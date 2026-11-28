@@ -3229,6 +3229,26 @@ Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from 
 - Residue: none
 - Unproven: none
 
+## `FvdepIO.Admit.Driver`
+
+- Contract: U7 Part B B4a
+- Claim: The program = `import Lean` alone, then J's codec, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire` + `FvdepIO.Observe` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` = `FvdepIO.Observe.run` under the request's digest.
+- Subject: `FvdepIO.Admit.Driver.driverText`
+- Path: none yet (wired by U7)
+- Uninterpreted: none
+- Residue: none
+- Unproven: `observe-driver` (the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields))
+
+## `FvdepIO.Observe`
+
+- Contract: U7 Part B B4a
+- Claim: `run`: `request.json` read back exactly (`readQuestions`), the library imported at run time, each question answered by the environment (the queries `fvdep index`'s filler runs in process), the answers printed as canonical J (`Answers.toJson`); its `StepSource` registers with admission's root (U7-B-P: a step's driver is reached).
+- Subject: `FvdepIO.Observe.run`
+- Path: none yet (wired by U7)
+- Uninterpreted: none
+- Residue: none
+- Unproven: `observe-driver` (the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields))
+
 ## `FvdepIO.Judge`
 
 - Contract: U7 J1, K1, K4
@@ -4574,3 +4594,4 @@ Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from 
 - `git` — git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`): an external program over a remote, with no Lean semantics: its two machine outputs are read by proved readers (`parseTree`, `parseBatch`) + the selection decided by the proved tables; tested by `lake test`'s library cases (real git over local fixture repositories: head, pin, warm pin, offline head, never fetched, received failures; the transport classifier over git 2.53.0's measured lines; a fake git: the exact environment + argv, the deadline's group kill, diagnostics scrubbed + escaped) + tester-7's L cases (U5b-O) (ruling: "`git` (an external program over a remote)")
 - `library-store` — the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader: filesystem semantics have no Lean model here; the selection + every refusal over the observed state are the proved tables (`start`, `afterPin`, `afterHead`) or tested texts; tested by `lake test`'s library cases (layout + modes, incomplete trees rebuilt, damaged records, the lock's timeout, a pin's warm serve) + tester-7's L + P cases (U5b-O) (ruling: "`library-store` (filesystem effects)")
 - `oracle-driver` — the evaluation step's driver (U5b W5, V3): `Driver.lean`'s file IO (`requests.txt` read, `/fvdep/work/out/replies.txt` written), the one generated line naming `@S.fn`, type-class resolution choosing W's `Native`/`Answer`/`Serve` instances for the spec's argument + result types (the bodies of `answer` + those instances, the dictionaries supplied: `ServeClaims`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the snapshot's view: the step runs the snapshot's code under the toolchain, + fvdep owns no proof of Lean's elaborator or interpreter; the conversions it runs are W's proved functions, shipped as their source (`include_str` + `lake test`'s Q4 byte check); tested by tester-7's W cases (one fixture entry per served representation, a 3-argument implicit-binder one, generated values vs independent references) + tester-1's `oracle.*` cases (ruling: "`oracle-driver` (the toolchain elaborating + interpreting the driver text)")
+- `observe-driver` — the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields): the answers are the toolchain's (fvdep owns no proof of Lean's elaborator, interpreter, importer or kernel API); the codecs + V5's criterion it runs are the proved functions, shipped as their source (`include_str` + `lake test`'s Q4 byte check); tested by `lake test`'s driver case (`lean --run` over the built library prints the bytes the same queries answer in process) (ruling: "residue `observe-driver`")

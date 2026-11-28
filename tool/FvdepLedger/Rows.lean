@@ -42,6 +42,7 @@ import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
+import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Profile
@@ -2860,6 +2861,22 @@ def residue : List Residue :=
           "W cases (one fixture entry per served representation, a 3-argument implicit-binder " ++
           "one, generated values vs independent references) + tester-1's `oracle.*` cases"
       ruling := "`oracle-driver` (the toolchain elaborating + interpreting the driver text)"
+      boundary := [] },
+    { id := "observe-driver"
+      what :=
+        "the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` " ++
+          "read, the answers written to `/fvdep/work/out/observe.json`), the toolchain " ++
+          "elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen " ++
+          "view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's " ++
+          "answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, " ++
+          "`extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields)"
+      reason :=
+        "the answers are the toolchain's (fvdep owns no proof of Lean's elaborator, " ++
+          "interpreter, importer or kernel API); the codecs + V5's criterion it runs are the " ++
+          "proved functions, shipped as their source (`include_str` + `lake test`'s Q4 byte " ++
+          "check); tested by `lake test`'s driver case (`lean --run` over the built library " ++
+          "prints the bytes the same queries answer in process)"
+      ruling := "residue `observe-driver`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -4210,6 +4227,38 @@ def judgeKernelRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U7 B4a: the observation step's program (its text). -/
+def observeDriverRow : Row :=
+  { component := `FvdepIO.Admit.Driver
+    contract := "U7 Part B B4a"
+    claim :=
+      "The program = `import Lean` alone, then J's codec, `FvdepCore.Index.Alpha`, " ++
+        "`FvdepCore.Admit.Wire` + `FvdepIO.Observe` after their import lines as fvdep was " ++
+        "built (embedded; `lake test` checks the bytes), then a `main` = `FvdepIO.Observe.run` " ++
+        "under the request's digest."
+    claims := []
+    subject := ``FvdepIO.Admit.Driver.driverText
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := ["observe-driver"] }
+
+/-- U7 B4a: the observation step's run (inside the step). -/
+def observeRunRow : Row :=
+  { component := `FvdepIO.Observe
+    contract := "U7 Part B B4a"
+    claim :=
+      "`run`: `request.json` read back exactly (`readQuestions`), the library imported at run " ++
+        "time, each question answered by the environment (the queries `fvdep index`'s filler " ++
+        "runs in process), the answers printed as canonical J (`Answers.toJson`); its " ++
+        "`StepSource` registers with admission's root (U7-B-P: a step's driver is reached)."
+    claims := []
+    subject := ``FvdepIO.Observe.run
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := ["observe-driver"] }
+
 /-- U7 B4a: V5's class of an ABI application type. -/
 def abiClassRow : Row :=
   { component := `FvdepCore.Index.Alpha
@@ -5507,21 +5556,21 @@ def ledger : Ledger :=
         exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
         judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
         judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
-        observeAnswersRow, observeIntakeRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
-        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
-        libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
-        wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
-        wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow,
-        wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow,
-        wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow, librarySnapshotRow,
-        projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
-        limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
-        phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
-        oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow]
+        observeAnswersRow, observeIntakeRow, observeDriverRow, observeRunRow, judgeKernelStepRow,
+        judgeProfileRow, projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow,
+        libraryBatchRow, libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow,
+        libraryToolchainRow, protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow,
+        wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow,
+        wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow,
+        wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
+        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
+        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
+        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow,
+        oracleIndexRow, oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow,
+        oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow,
+        versionTypeRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

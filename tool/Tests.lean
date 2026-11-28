@@ -1,6 +1,7 @@
 import FvdepCore
 import FvdepCore.Oracle
 import FvdepCore.Profile.Record
+import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Phase
@@ -3737,6 +3738,76 @@ def cases : List (String × (Unit → Bool)) :=
 
 end ObserveT
 
+/-! ## U7 B4a: the observation driver (residue `observe-driver`) -/
+
+namespace ObserveDriverT
+
+open Lean FvdepCore.Admit FvdepCore.Index.Registry
+
+def withDir (f : System.FilePath → IO Bool) : IO Bool := do
+  let d ← IO.FS.createTempDir
+  try
+    f d
+  finally
+    IO.FS.removeDirAll d
+
+/-- A request over the built library: present + absent names, an ABI pair of each class, a compat
+pair + one with a spec absent, the `notices` certificate, a structure + a non-structure. -/
+def request : Questions :=
+  { names :=
+      [`Fvdep.Base64.Encode.V1_0_0.encode, `Fvdep.Registry.modules, `Nat.add, `No.Such,
+        `Nat.toSuperDigitsAux]
+    abi :=
+      [(`Fvdep.Abi.V1_0_0.encoder, `Fvdep.Base64.Encode.V1_0_0.encode),
+        (`Fvdep.Abi.V1_0_0.encoder, `Fvdep.Semver.Compare.V1_0_0.compare)]
+    compat :=
+      [(`Fvdep.Base64.EncodeUrl.V1_0_0.encodeUrl, `Fvdep.Base64.Encode.V1_0_0.encode),
+        (`No.Such, `Nat.add)]
+    certificate :=
+      [(noticesName, (table (listLiteral noticeForm [])).getD []),
+        (modulesName, (table (listLiteral moduleForm [])).getD [])]
+    records := [`Fvdep.Registry.Types.V1.Module, `Nat] }
+
+def ioCases : List (String × IO Bool) :=
+  [("observe driver: Q4 — the program embeds J's codec, Alpha, Wire + Observe exactly", do
+      let es := FvdepIO.Admit.Driver.embedded
+      let same ←
+        es.allM fun m => do
+            return m.2 == (← IO.FS.readFile ⟨(m.1.toString.replace "." "/") ++ ".lean"⟩)
+      return same &&
+          es.map (·.1) ==
+            [`FvdepCore.Json.Value, `FvdepCore.Json.Decode, `FvdepCore.Json.Print,
+              `FvdepCore.Index.Alpha, `FvdepCore.Admit.Wire, `FvdepIO.Observe]),
+    ("observe driver: `lean --run` of the program over the built library prints the bytes the " ++
+        "same queries answer in process",
+      do
+      initSearchPath (← findSysroot)
+      let env ← importModules #[{ module := `Fvdep }, { module := `FvdepPreview }] {}
+      let a := FvdepIO.Observe.answers env request "d0"
+      let expected := FvdepCore.Json.print a.toJson
+      withDir fun dir => do
+          IO.FS.writeBinFile (dir / "request.json") (FvdepCore.Json.print request.toJson)
+          IO.FS.writeFile (dir / "Driver.lean")
+              (FvdepIO.Admit.Driver.driverText "d0" (dir / "observe.json").toString)
+          let out ←
+            IO.Process.output { cmd := "lean", args := #["--run", "Driver.lean"], cwd := dir }
+          let got ← IO.FS.readBinFile (dir / "observe.json")
+          return out.exitCode == 0 && got.data == expected.data &&
+              a.names.map Option.isSome == [true, true, true, false, true] &&
+              (a.names.head?.bind id).any
+                (fun x =>
+                  x.module == `Fvdep.Base64.Encode.V1_0_0 && x.kind == .defn && x.safety == .safe &&
+                    x.companion.isNone) &&
+              ((a.names.getD 4 none).any fun x =>
+                x.kind == .opaque &&
+                  x.companion.any fun c => c.2.1 == .defn && c.2.2 == .partial) &&
+              a.certificate == [true, false] &&
+              a.abi == [.bytes, .illTyped] &&
+              a.compat.map Option.isSome == [true, false] &&
+              a.records.map Option.isSome == [true, false])]
+
+end ObserveDriverT
+
 namespace LibraryT
 
 open FvdepCore.Library FvdepCore.Project
@@ -5721,6 +5792,7 @@ def main : IO UInt32 := do
             LibraryT.ioCases ++
             LibraryR.ioCases ++
             OracleT.ioCases ++
+            ObserveDriverT.ioCases ++
             JudgeX.ioCases ++
             ProfileC.ioCases).mapM
         fun c => checkIO c.1 c.2
