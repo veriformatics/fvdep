@@ -3249,6 +3249,128 @@ Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from 
 - Residue: none
 - Unproven: `observe-driver` (the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields))
 
+## `FvdepCore.Admit.Plan`
+
+- Contract: U7 Part B B1–B10
+- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read, the candidate roots + their grammar + roots, e1, the observation, B5 (the join, the countdowns, the certificate, C3, C4 + C6, C7 against the base), one proof build, each entry (B6 + B7: the first stop deciding, K once) until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`). K5's memo lives in the interpreter (B-P2: a hit starts no process).
+- Subject: `FvdepCore.Admit.Plan.plan`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.AdmitClaims.admitOrder` (hash 0x49275ce4), proved by `FvdepAudit.Admit.Run.Proof.admit_exact`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs) (code : UInt32),
+    (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs (some code) ↔
+      FvdepAudit.Admit.Run.Spec.AdmitRun h lim p dir rev evs code
+  ```
+- Statement `FvdepLedger.Rows.AdmitClaims.admitPrefix` (hash 0xac57801c), proved by `FvdepAudit.Admit.Run.Proof.admit_prefix`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs),
+    (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs none →
+      ∃ rest code, FvdepAudit.Admit.Run.Spec.AdmitRun h lim p dir rev (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.AdmitClaims.admitResults` (hash 0xf74e929), proved by `FvdepAudit.Admit.Run.Proof.admit_results`:
+
+  ```lean
+  ∀ (digest pid : String) (rs : List (FvdepCore.Admit.Outcome × List String)),
+    FvdepAudit.Admit.Run.Spec.Rendered digest pid rs (FvdepCore.Admit.Plan.render digest pid rs)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Discover`
+
+- Contract: U7 Part B B2, B4, B5
+- Claim: The candidate index = the declarations' countdown (`withinTree`: the tree size), then B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first occurrences with their entry (`candidateRootsExact`); the name bound = P4/T3's grammar + 1 MiB of argv (`firstBadNameExact`).
+- Subject: `FvdepCore.Admit.candidateIndex`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.AdmitStageClaims.candidateIndexExact` (hash 0x28c670f7), proved by `FvdepAudit.Admit.Run.Proof.candidateIndex_eq`:
+
+  ```lean
+  ∀ (k : Nat) (h : ByteArray → String) (tc : String) (o : FvdepCore.Index.Observed)
+    (prov : FvdepCore.Index.Registry.RawLists),
+    FvdepCore.Admit.candidateIndex k h tc o prov =
+      (FvdepAudit.Admit.Run.Spec.largeS k o.facts).elim
+        (FvdepAudit.Admit.Run.Spec.candidateS k h tc o prov) fun c =>
+        Except.error
+          (FvdepCore.Admit.Stop.refused "library"
+            (toString c ++ " passes its decode budget of " ++ toString k ++ " nodes"))
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.withinTreeExact` (hash 0x483ce133), proved by `FvdepAudit.Admit.Run.Proof.withinTree_eq`:
+
+  ```lean
+  ∀ (k : Nat) (e : Lean.Expr),
+    FvdepCore.Admit.withinTree k e =
+      if FvdepAudit.Admit.Run.Spec.treeSize e ≤ k then some (k - FvdepAudit.Admit.Run.Spec.treeSize e)
+      else none
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.budgetedRawExact` (hash 0x22f046d2), proved by `FvdepAudit.Admit.Run.Proof.budgetedRaw_eq`:
+
+  ```lean
+  ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts),
+    FvdepCore.Admit.budgetedRaw k F = FvdepAudit.Admit.Run.Spec.readS k F
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.candidateRootsExact` (hash 0x50e23bdd), proved by `FvdepAudit.Admit.Run.Proof.candidateRoots_eq`:
+
+  ```lean
+  ∀ (r : FvdepCore.Index.Registry.RawLists),
+    FvdepCore.Admit.candidateRoots r = FvdepAudit.Admit.Run.Spec.candS r
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.firstBadNameExact` (hash 0x44faace1), proved by `FvdepAudit.Admit.Run.Proof.firstBadName_eq`:
+
+  ```lean
+  ∀ (acc : Nat) (xs : List (String × Lean.Name)),
+    FvdepCore.Admit.firstBadName acc xs = FvdepAudit.Admit.Run.Spec.badS acc xs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Entry`
+
+- Contract: U7 Part B B6, B7
+- Claim: P_E's map under the countdown, then each statement's theorem in order (`mappingExact`); every statement's S → G → A first, the first stop ending the entry (`preAllExact`); a statement's outcome = U2 E5 under its key over E6's observations (`verdictExact`); after K the first statement not PROVEN decides (`judgedExact`).
+- Subject: `FvdepCore.Admit.judged`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.AdmitStageClaims.mappingExact` (hash 0xf4214feb), proved by `FvdepAudit.Admit.Run.Proof.mapping_eq`:
+
+  ```lean
+  ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts) (P : Lean.Name) (ss : List FvdepCore.Admit.Stmt),
+    FvdepCore.Admit.mapping k F P ss = FvdepAudit.Admit.Run.Spec.mappingS k F P ss
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.preAllExact` (hash 0xff0865), proved by `FvdepAudit.Admit.Run.Proof.preAll_eq`:
+
+  ```lean
+  ∀ (f : FvdepCore.Judge.Request → FvdepCore.Judge.Pre) (items : List FvdepCore.Admit.Item),
+    FvdepCore.Admit.preAll f items =
+      (List.find? (fun y => !y.snd.kernels) (List.map (fun y => (y.fst, f y.snd)) items)).elim
+        (Except.ok (List.map (fun y => (y.fst, f y.snd)) items)) Except.error
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.verdictExact` (hash 0xee7bc344), proved by `FvdepAudit.Admit.Run.Proof.verdict_eq`:
+
+  ```lean
+  ∀ (s : String) (d1 d2 : FvdepCore.Evidence.Digest) (k : Option FvdepCore.Evidence.ChallengeKey)
+    (pre : FvdepCore.Judge.Pre) (ks : List (FvdepCore.Evidence.Kernel × FvdepCore.Judge.KResult))
+    (extra : List FvdepCore.Evidence.Obs) (lines : List String),
+    FvdepCore.Admit.verdict s d1 d2 k pre ks extra lines =
+      FvdepAudit.Admit.Run.Spec.outcomeS s k d1 d2 pre ks extra lines
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.judgedExact` (hash 0x1f6ed864), proved by `FvdepAudit.Admit.Run.Proof.judged_eq`:
+
+  ```lean
+  ∀ (s : String) (d1 d2 : FvdepCore.Evidence.Digest)
+    (ps : List (Option FvdepCore.Evidence.ChallengeKey × FvdepCore.Judge.Pre))
+    (ks : List (FvdepCore.Evidence.Kernel × FvdepCore.Judge.KResult)) (lines : List String),
+    FvdepCore.Admit.judged s d1 d2 ps ks lines =
+      FvdepAudit.Admit.Run.Spec.verdictsS s d1 d2 ks lines ps
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
 ## `FvdepIO.Judge`
 
 - Contract: U7 J1, K1, K4

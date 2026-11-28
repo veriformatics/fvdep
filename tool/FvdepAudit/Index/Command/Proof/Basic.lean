@@ -329,6 +329,19 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
   | stdin => exact ⟨.stdin .absent, trivial⟩
   | evaluate => exact ⟨.evaluate (.error ⟨.io, ""⟩), trivial⟩
   | outBytes => exact ⟨.done, trivial⟩
+  | admit e =>
+    cases e with
+    | dest => exact ⟨.admit (.dest (.error "")), trivial⟩
+    | base => exact ⟨.admit (.base (.error (.usage ""))), trivial⟩
+    | tools => exact ⟨.admit (.tools (.error ⟨.io, ""⟩)), trivial⟩
+    | capture => exact ⟨.admit (.capture (.error ⟨.io, ""⟩)), trivial⟩
+    | barrier => exact ⟨.admit (.barrier (.error (.io, ""))), trivial⟩
+    | fill => exact ⟨.admit (.fill (.error ⟨.io, ""⟩)), trivial⟩
+    | roots => exact ⟨.admit (.roots (.ok none)), trivial⟩
+    | leanexport => exact ⟨.admit (.leanexport (.error ⟨.io, ""⟩)), trivial⟩
+    | observe => exact ⟨.admit (.observe (.error ⟨.io, ""⟩)), trivial⟩
+    | compile => exact ⟨.admit (.compile (.error ⟨.io, ""⟩)), trivial⟩
+    | kernels => exact ⟨.admit (.kernels (.error (.io, ""))), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

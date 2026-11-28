@@ -1,0 +1,557 @@
+import FvdepAudit.Admit.Run.Spec
+
+/-! The plan's pure helpers = their statements written apart (`FvdepAudit.Admit.Run.Spec`): B10's
+overlap, B2's projections + digest, B4's guessed modules + countdowns + candidate roots + name
+bound,
+B5's declaration countdown + pipeline + the base's subjects, B6's statements + map, B7's key,
+stages, first stop + verdicts, the texts. -/
+
+namespace FvdepAudit.Admit.Run.Proof
+
+open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Evidence FvdepCore.Judge
+open FvdepCore.Export FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules
+open FvdepCore.Index.Statuses FvdepAudit.Admit.Run.Spec
+open FvdepCore.Index.Command (uncertified)
+open FvdepCore.Index.Assemble (assemble)
+open FvdepCore.Oracle (Cause)
+
+/-! ## Texts -/
+
+theorem lines_eq (ms : List String) :
+    FvdepCore.Index.Command.lines ms = FvdepAudit.Index.Command.Spec.Out ms := rfl
+
+theorem codeWord_eq : codeWord = word := by
+  funext c
+  cases c <;> rfl
+
+theorem infraLine_eq (c : Code) (d : String) : infraLine c d = infraMsg c d := by
+  unfold infraLine infraMsg
+  rw [codeWord_eq]
+  rfl
+
+theorem causeLine_eq (c : Cause) : causeLine c = causeMsg c := by
+  unfold causeLine causeMsg
+  rw [infraLine_eq]
+
+theorem ioLine_eq (d : String) : ioLine d = ioMsg d := infraLine_eq _ _
+
+theorem refusedLine_eq (s r : String) : refusedLine s r = refusedMsg s r := rfl
+
+theorem internal_eq (what : String) : FvdepCore.Index.Command.internal what = kindMsg what := rfl
+
+/-! ## B10 -/
+
+theorem comps_eq (p : String) :
+    (p.splitOn "/").filter (· != "") = FvdepAudit.Admit.Run.Spec.comps p := by
+  unfold FvdepAudit.Admit.Run.Spec.comps
+  congr 1
+
+theorem inside_eq (a b : String) :
+    inside a b =
+      decide (FvdepAudit.Admit.Run.Spec.comps b <+: FvdepAudit.Admit.Run.Spec.comps a) := by
+  simp only [inside, comps_eq]
+  exact Bool.eq_iff_iff.mpr (by simp [List.isPrefixOf_iff_prefix])
+
+theorem overlap_eq (d : Dest) : overlap d = overlapS d := by
+  simp only [overlap, overlapS, inside_eq]
+
+/-! ## B2 -/
+
+theorem rootOf_eq (m : String) : rootOf m = firstComp m := by
+  unfold rootOf firstComp
+  rfl
+
+theorem phase1_eq (ms : List (String × String × ByteArray)) : phase1 ms = proj1S ms := by
+  simp only [phase1, proj1S, rootOf_eq]
+  congr 1
+
+theorem phase2_eq (ms : List (String × String × ByteArray)) : phase2 ms = proj2S ms := by
+  simp only [phase2, proj2S, rootOf_eq]
+  congr 1
+
+theorem paths1_eq (ms : List (String × String × ByteArray)) : paths1 ms = paths1S ms := by
+  simp only [paths1, paths1S, rootOf_eq]
+  congr 1
+
+theorem paths2_eq (ms : List (String × String × ByteArray)) : paths2 ms = paths2S ms := by
+  simp only [paths2, paths2S, rootOf_eq]
+  congr 1
+
+theorem sigmaDigest_eq (h : ByteArray → String) (s : Sigma) : sigmaDigest h s = sigmaDigestS h s :=
+  rfl
+
+/-! ## B4 -/
+
+theorem guessedModule_eq : guessedModule = guessS := by
+  funext n
+  match n with
+  | .str m s =>
+    by_cases hs : s = "entry"
+    · subst hs
+      rfl
+    · simp [guessedModule, guessS, hs, rootModule]
+  | .anonymous => rfl
+  | .num _ _ => rfl
+
+theorem provisionalFacts_eq (t : Tables) : provisionalFacts t = factsWith guessS t := by
+  unfold provisionalFacts
+  rw [guessedModule_eq]
+
+theorem find_overBudget (k : Nat) (F : Facts) (cs : List Name) :
+    (cs.find? fun c => (defValue? F c).any fun v => (withinF F k v [] [c]).isNone) =
+      overBudget k F cs := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [List.find?_cons, overBudget]
+    cases hv : defValue? F c with
+    | none => simp [ih]
+    | some v =>
+      cases hw : withinF F k v [] [c] with
+      | none => simp [hw]
+      | some n => simp [hw, ih]
+
+theorem budgetedRaw_eq (k : Nat) (F : Facts) : budgetedRaw k F = readS k F := by
+  unfold budgetedRaw readS
+  rw [show [modulesName, profilesName, noticesName, removedName] = registryS from rfl,
+    find_overBudget]
+  cases overBudget k F registryS with
+  | none => cases readRaw F <;> rfl
+  | some c => rfl
+
+/-- The first occurrences by key, recursively (the plan's `dedupRoots` + `dedupStr` shape). -/
+def dedupK {α β : Type} [BEq β] (key : α → β) : List α → List α
+  | [] => []
+  | x :: xs => x :: (dedupK key xs).filter fun y => key y != key x
+
+theorem dedupK_filter {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (q : β → Bool)
+    (xs : List α) :
+    dedupK key (xs.filter fun y => q (key y)) = (dedupK key xs).filter fun y => q (key y) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    by_cases hq : q (key x) = true
+    · simp only [List.filter_cons, hq, ↓reduceIte, dedupK, ih, List.filter_filter]
+      congr 1
+      apply List.filter_congr
+      intro y _
+      exact Bool.and_comm _ _
+    · simp only [List.filter_cons, hq, Bool.false_eq_true, ↓reduceIte, dedupK, ih,
+        List.filter_filter]
+      apply List.filter_congr
+      intro y _
+      by_cases hy : q (key y) = true
+      · have hne : (key y != key x) = true := by
+          simp only [bne_iff_ne, ne_eq]
+          intro he
+          exact hq (he ▸ hy)
+        simp [hy, hne]
+      · simp [hy]
+
+theorem fold_dedupK {α β : Type} [BEq β] [LawfulBEq β] (key : α → β) (xs acc : List α) :
+    xs.foldl (fun acc x => if acc.any (fun y => key y == key x) then acc else acc ++ [x]) acc =
+      acc ++ dedupK key (xs.filter fun y => !acc.any fun z => key z == key y) := by
+  induction xs generalizing acc with
+  | nil => simp [dedupK]
+  | cons x xs ih =>
+    simp only [List.foldl_cons]
+    by_cases ha : acc.any (fun y => key y == key x) = true
+    · simp only [ha, ↓reduceIte, ih, List.filter_cons, Bool.not_true, Bool.false_eq_true]
+    · simp only [ha, Bool.false_eq_true, ↓reduceIte, ih, List.filter_cons, Bool.not_false, dedupK,
+        List.append_assoc, List.cons_append, List.nil_append]
+      congr 1
+      congr 1
+      have hq :
+        (xs.filter fun y => !(acc ++ [x]).any fun z => key z == key y) =
+          (xs.filter fun y => !acc.any fun z => key z == key y).filter fun y =>
+            (fun b => b != key x) (key y) := by
+        rw [List.filter_filter]
+        apply List.filter_congr
+        intro y _
+        simp only [List.any_append, List.any_cons, List.any_nil, Bool.or_false, Bool.not_or]
+        by_cases h : key x = key y
+        · have h1 : (key x == key y) = true := by
+            rw [h]
+            exact beq_self_eq_true _
+          have h2 : (key y != key x) = false := by
+            rw [h]
+            simp
+          simp [h1, h2]
+        · have h1 : (key x == key y) = false := by simpa using h
+          have h2 : (key y != key x) = true := by
+            simp only [bne_iff_ne, ne_eq]
+            exact fun e => h e.symm
+          simp [h1, h2, Bool.and_comm]
+      rw [hq, dedupK_filter key (fun b => b != key x)]
+
+theorem dedupRoots_eq (xs : List (String × Name)) : dedupRoots xs = firstEach xs := by
+  have hk : dedupRoots xs = dedupK (·.2) xs := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih => simp [dedupRoots, dedupK, ih]
+  rw [hk]
+  unfold firstEach
+  rw [fold_dedupK (·.2) xs []]
+  simp only [List.any_nil, Bool.not_false, List.nil_append]
+  rw [List.filter_eq_self.mpr fun _ _ => rfl]
+
+theorem contains_any (acc : List String) (x : String) :
+    acc.contains x = acc.any fun y => id y == id x := by
+  induction acc with
+  | nil => rfl
+  | cons a acc ih =>
+    simp only [List.contains_cons, List.any_cons, id, ih]
+    rw [show (x == a) = (a == x) from
+        Bool.eq_iff_iff.mpr
+          ⟨fun e => beq_iff_eq.mpr (beq_iff_eq.mp e).symm, fun e =>
+            beq_iff_eq.mpr (beq_iff_eq.mp e).symm⟩]
+
+theorem dedupStr_eq (xs : List String) : dedupStr xs = firstStr xs := by
+  have hk : dedupStr xs = dedupK id xs := by
+    induction xs with
+    | nil => rfl
+    | cons x xs ih => simp only [dedupStr, dedupK, ih, id]
+  have hf :
+    firstStr xs =
+      xs.foldl (fun acc x => if acc.any (fun y => id y == id x) then acc else acc ++ [x]) [] := by
+    unfold firstStr
+    congr 1
+    funext acc x
+    rw [contains_any]
+  rw [hk, hf, fold_dedupK id xs []]
+  simp only [List.any_nil, Bool.not_false, List.nil_append]
+  rw [List.filter_eq_self.mpr fun _ _ => rfl]
+
+theorem candidateRoots_eq (r : RawLists) : candidateRoots r = candS r := by
+  unfold candidateRoots candS
+  rw [dedupRoots_eq]
+  rfl
+
+theorem firstBadName_eq (acc : Nat) (xs : List (String × Name)) :
+    firstBadName acc xs = badS acc xs := by
+  induction xs generalizing acc with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨s, n⟩ := x
+    simp only [firstBadName, badS, argvOf, ih]
+    by_cases hp : plainName n = true
+    · by_cases hb : acc + (dotted n).utf8ByteSize + 1 ≤ 1048576
+      · have hn : ¬1048576 < acc + ((dotted n).utf8ByteSize + 1) := by omega
+        simp [hp, hn, Nat.add_assoc]
+      · have hn : 1048576 < acc + ((dotted n).utf8ByteSize + 1) := by omega
+        simp [hp, hb, hn]
+    · simp [Bool.eq_false_iff.mpr hp]
+
+theorem missingRoot_eq : missingRoot = missingS := by
+  funext is rs l
+  unfold missingRoot missingS
+  cases l.bind (FvdepCore.Phase.rootAt is rs) <;> rfl
+
+theorem roots1_eq (cands : List Name) : roots1 cands = roots1S cands := by
+  unfold roots1 roots1S
+  rw [dedupStr_eq]
+  rfl
+
+theorem roots2_eq (ts : List Name) : roots2 ts = roots2S ts := by
+  unfold roots2 roots2S
+  rw [dedupStr_eq]
+
+/-! ## B5 -/
+
+theorem modFactsOf_eq (ms : List (String × String × ByteArray))
+    (fmods : List (String × List String)) : modFactsOf ms fmods = modFactsS ms fmods := by
+  simp only [modFactsOf, modFactsS, rootOf_eq]
+  congr 1
+
+theorem entryFilesOf_eq (ms : List (String × String × ByteArray)) :
+    entryFilesOf ms = entryFilesS ms := rfl
+
+theorem withinTree_eq (k : Nat) (e : Expr) :
+    withinTree k e = if treeSize e ≤ k then some (k - treeSize e) else none := by
+  induction e generalizing k with
+  | app f a ihf iha =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k =>
+      simp only [withinTree, treeSize, ihf]
+      by_cases hf : treeSize f ≤ k
+      · simp only [hf, ↓reduceIte, iha]
+        by_cases ha : treeSize a ≤ k - treeSize f
+        · have h3 : treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+          simp only [ha, h3, ↓reduceIte, Option.some.injEq]
+          omega
+        · have h3 : ¬treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+          simp only [ha, h3, ↓reduceIte]
+      · have h3 : ¬treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+        simp only [hf, h3, ↓reduceIte]
+  | lam _ f a _ ihf iha =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k =>
+      simp only [withinTree, treeSize, ihf]
+      by_cases hf : treeSize f ≤ k
+      · simp only [hf, ↓reduceIte, iha]
+        by_cases ha : treeSize a ≤ k - treeSize f
+        · have h3 : treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+          simp only [ha, h3, ↓reduceIte, Option.some.injEq]
+          omega
+        · have h3 : ¬treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+          simp only [ha, h3, ↓reduceIte]
+      · have h3 : ¬treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+        simp only [hf, h3, ↓reduceIte]
+  | forallE _ f a _ ihf iha =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k =>
+      simp only [withinTree, treeSize, ihf]
+      by_cases hf : treeSize f ≤ k
+      · simp only [hf, ↓reduceIte, iha]
+        by_cases ha : treeSize a ≤ k - treeSize f
+        · have h3 : treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+          simp only [ha, h3, ↓reduceIte, Option.some.injEq]
+          omega
+        · have h3 : ¬treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+          simp only [ha, h3, ↓reduceIte]
+      · have h3 : ¬treeSize f + treeSize a + 1 ≤ k + 1 := by omega
+        simp only [hf, h3, ↓reduceIte]
+  | letE _ t v b _ iht ihv ihb =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k =>
+      simp only [withinTree, treeSize, iht]
+      by_cases ht : treeSize t ≤ k
+      · simp only [ht, ↓reduceIte, ihv]
+        by_cases hv : treeSize v ≤ k - treeSize t
+        · simp only [hv, ↓reduceIte, ihb]
+          by_cases hb : treeSize b ≤ k - treeSize t - treeSize v
+          · have h3 : treeSize t + treeSize v + treeSize b + 1 ≤ k + 1 := by omega
+            simp only [hb, h3, ↓reduceIte, Option.some.injEq]
+            omega
+          · have h3 : ¬treeSize t + treeSize v + treeSize b + 1 ≤ k + 1 := by omega
+            simp only [hb, h3, ↓reduceIte]
+        · have h3 : ¬treeSize t + treeSize v + treeSize b + 1 ≤ k + 1 := by omega
+          simp only [hv, h3, ↓reduceIte]
+      · have h3 : ¬treeSize t + treeSize v + treeSize b + 1 ≤ k + 1 := by omega
+        simp only [ht, h3, ↓reduceIte]
+  | mdata _ b ih =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k =>
+      simp only [withinTree, treeSize, ih]
+      by_cases hb : treeSize b ≤ k
+      · have h3 : treeSize b + 1 ≤ k + 1 := by omega
+        simp only [hb, h3, ↓reduceIte, Option.some.injEq]
+        omega
+      · have h3 : ¬treeSize b + 1 ≤ k + 1 := by omega
+        simp only [hb, h3, ↓reduceIte]
+  | proj _ _ b ih =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k =>
+      simp only [withinTree, treeSize, ih]
+      by_cases hb : treeSize b ≤ k
+      · have h3 : treeSize b + 1 ≤ k + 1 := by omega
+        simp only [hb, h3, ↓reduceIte, Option.some.injEq]
+        omega
+      · have h3 : ¬treeSize b + 1 ≤ k + 1 := by omega
+        simp only [hb, h3, ↓reduceIte]
+  | _ =>
+    cases k with
+    | zero => simp [withinTree, treeSize]
+    | succ k => simp [withinTree, treeSize]
+
+theorem withinTree_none (k : Nat) (e : Expr) :
+    (withinTree k e).isNone = decide (k < treeSize e) := by
+  rw [withinTree_eq]
+  by_cases h : treeSize e ≤ k
+  · simp [h, Nat.not_lt.mpr h]
+  · simp [h, Nat.lt_of_not_le h]
+
+theorem largeDecl_eq (k : Nat) (F : Facts) : largeDecl k F = largeS k F := by
+  unfold largeDecl largeS
+  congr 1
+  congr 1
+  funext d
+  rw [withinTree_none]
+  cases d.value with
+  | none => simp
+  | some v => simp [withinTree_none]
+
+theorem foundStop_eq (f : Found) : foundStop f = foundS f := by
+  obtain ⟨s, v⟩ := f
+  cases v <;> rfl
+
+theorem candidateIndex_eq (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed)
+    (prov : RawLists) :
+    candidateIndex k h tc o prov =
+      (largeS k o.facts).elim (candidateS k h tc o prov) fun c =>
+        .error
+          (.refused "library"
+            (toString c ++ " passes its decode budget of " ++ toString k ++ " nodes")) := by
+  rw [← largeDecl_eq]
+  unfold candidateIndex candidateS
+  rw [budgetedRaw_eq]
+  cases largeDecl k o.facts with
+  | some c => rfl
+  | none =>
+    simp only
+    cases readS k o.facts with
+    | error rf => cases rf <;> rfl
+    | ok r =>
+      simp only [sameRaw]
+      by_cases hs :
+        (r.modules == prov.modules && r.profiles == prov.profiles && r.notices == prov.notices &&
+            r.removed == prov.removed) =
+          true
+      · simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+        cases uncertified o r with
+        | some c => rfl
+        | none =>
+          simp only
+          cases validate o.facts (Lists.ofRaw r) with
+          | some f => simp [foundStop_eq]
+          | none =>
+            simp only
+            cases assemble o.facts o.axioms (Lists.ofRaw r) tc h with
+            | error f => simp [foundStop_eq]
+            | ok vw =>
+              obtain ⟨v, w⟩ := vw
+              simp only
+              cases IndexFile.ofJson v <;> rfl
+      · simp only [Bool.not_eq_true] at hs
+        simp only [hs, Bool.not_false, ↓reduceIte]
+        rfl
+
+theorem baseStops_eq (i : IndexFile) (oid : String) (bi : Option IndexFile) :
+    baseStops i oid bi =
+      (History.history (.ok (some i)) ⟨oid, bi.map .ok⟩ []).map fun l =>
+        (subjectS l, l.render) := by
+  unfold baseStops
+  congr 1
+
+/-! ## B6 + B7 -/
+
+theorem statementsOf_eq (l : Lists) (e : Registry.Entry) : statementsOf l e = stmtsS l e := rfl
+
+theorem theoremOf_eq (p : Proofs) (s : Stmt) : theoremOf p s = theoremS p s := by
+  cases s with
+  | prop o =>
+    simp only [theoremOf, theoremS]
+    cases p.obligations.filter (·.1 == o) with
+    | nil => rfl
+    | cons x xs => cases xs <;> rfl
+  | compat _ _ => rfl
+
+theorem mapM_theoremOf (p : Proofs) (ss : List Stmt) : ss.mapM (theoremOf p) = theoremsS p ss := by
+  induction ss with
+  | nil => rfl
+  | cons s ss ih =>
+    simp only [List.mapM_cons, theoremsS, ← theoremOf_eq, ← ih]
+    cases theoremOf p s <;> cases ss.mapM (theoremOf p) <;> rfl
+
+theorem mapping_eq (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
+    mapping k F P ss = mappingS k F P ss := by
+  unfold mapping mappingS
+  cases defValue? F P with
+  | none => rfl
+  | some v =>
+    simp only [Option.isNone_iff_eq_none]
+    split
+    · rfl
+    · cases readProofs F P with
+      | error _ => rfl
+      | ok p =>
+        simp only [mapM_theoremOf]
+        cases theoremsS p ss <;> rfl
+
+theorem ignoredCompat_eq (s : String) (ss : List Stmt) (p : Proofs) :
+    (ignoredCompat s ss p).toList = warnS s ss p := by
+  unfold ignoredCompat warnS
+  cases p.compat with
+  | none => rfl
+  | some t =>
+    by_cases hc : ss.any Stmt.isCompat = true
+    · simp [hc]
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte, Option.toList_some]
+      rfl
+
+theorem keyOf_eq (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry) (t : Name)
+    (st : Stmt) :
+    ((keyBase h p c e).bind fun b => keyOf h b e t (templateOf e.spec t st)) =
+      keyS h p c e t st := by
+  unfold keyBase keyOf keyS
+  cases FvdepCore.Ids.Commit.parse (String.ofList (c.digest.toList.take 40)) with
+  | none => rfl
+  | some lib =>
+    simp only [Option.bind, Bind.bind, paths1_eq, paths2_eq]
+    cases FvdepCore.Ids.ModuleId.parse e.id with
+    | none => rfl
+    | some m =>
+      cases FvdepCore.Ids.EntryVersion.parse e.version with
+      | none => rfl
+      | some v => cases st <;> rfl
+
+theorem preOf_eq : preOf = preS := by
+  funext p d1 d2 w1 t2 r
+  unfold preOf preS
+  cases t2 <;> rfl
+
+theorem preAll_eq (f : Request → Pre) (items : List Admit.Item) :
+    preAll f items =
+      ((items.map fun y => (y.1, f y.2)).find? fun y => !y.2.kernels).elim
+        (.ok (items.map fun y => (y.1, f y.2))) .error := by
+  induction items with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [preAll, List.map_cons, List.find?_cons]
+    by_cases hk : (f x.2).kernels = true
+    · simp only [hk, ↓reduceIte, Bool.not_true, ih]
+      cases (xs.map fun y => (y.1, f y.2)).find? fun y => !y.2.kernels <;> rfl
+    · simp [hk]
+
+theorem verdict_eq (s : String) (d1 d2 : Digest) (k : Option ChallengeKey) (pre : Pre)
+    (ks : List (Kernel × KResult)) (extra : List Obs) (lines : List String) :
+    verdict s d1 d2 k pre ks extra lines = outcomeS s k d1 d2 pre ks extra lines := by
+  unfold verdict outcomeS
+  cases k with
+  | none => rfl
+  | some key =>
+    simp only [statementObs, judgeObs, obsS, outcomeOf, List.append_assoc]
+    cases result key _ <;> rfl
+
+theorem judged_eq (s : String) (d1 d2 : Digest) (ps : List (Option ChallengeKey × Pre))
+    (ks : List (Kernel × KResult)) (lines : List String) :
+    judged s d1 d2 ps ks lines = verdictsS s d1 d2 ks lines ps := by
+  unfold judged
+  simp only [verdict_eq]
+  induction ps with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.findSome?_cons, verdictsS]
+    cases houtcome : outcomeS s x.1 d1 d2 x.2 ks [] lines with
+    | admitted _ =>
+      simp only [Outcome.isAdmitted, ↓reduceIte]
+      exact ih
+    | refused _ _ _ => rfl
+    | infra _ _ _ => rfl
+
+theorem kresults_eq (ks : List (Kernel × Except (Infra × String) KernelStatus × String)) :
+    kresults ks = kresS ks := by
+  unfold kresults kresS
+  congr 1
+  funext x
+  cases x.2.1 <;> rfl
+
+theorem kernelLines_eq (ks : List (Kernel × Except (Infra × String) KernelStatus × String)) :
+    kernelLines ks = klinesS ks := by
+  unfold kernelLines klinesS
+  induction ks with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.filterMap_cons, List.filter_cons]
+    rcases x with ⟨k, r, l⟩
+    cases r with
+    | error e => simpa using ih
+    | ok st => cases st <;> simp [ih]
+
+end FvdepAudit.Admit.Run.Proof

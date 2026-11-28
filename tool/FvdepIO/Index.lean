@@ -239,11 +239,7 @@ def fileOf (sources : Array Source) (m : Name) : Option ByteArray :=
 
 /-- C3 V2: the entry files on disk (`Fvdep/Registry/<Dep>/<Op>/V*.lean`). -/
 def entryFiles (sources : Array Source) : List String :=
-  sources.toList.filterMap fun s =>
-    match s.path.splitOn "/" with
-    | ["Fvdep", "Registry", _, _, f] =>
-      if f.startsWith "V" && f.endsWith ".lean" then some s.path else none
-    | _ => none
+  sources.toList.filterMap fun s => if Rules.isEntryFile s.path then some s.path else none
 
 def runCore {α : Type} (env : Environment) (x : CoreM α) : IO α := do
   let (a, _) ← x.toIO { fileName := "<fvdep index>", fileMap := default } { env }

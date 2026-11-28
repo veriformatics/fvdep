@@ -1,4 +1,5 @@
 import FvdepAudit.Admit.Observe.Proof
+import FvdepAudit.Admit.Run.Proof.Claims
 import FvdepAudit.Admit.Wire.Proof
 import FvdepAudit.Build.Proof.Cache
 import FvdepAudit.Build.Proof.Key
@@ -1283,6 +1284,104 @@ def observeIntake : Prop :=
         a.certificate.length = q.certificate.length ∧ a.records.length = q.records.length
 
 end FvdepLedger.Rows.ObserveClaims
+
+namespace FvdepLedger.Rows.AdmitClaims
+
+open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Evidence FvdepCore.Judge
+  FvdepCore.Export FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules
+  FvdepCore.Index.Statuses FvdepAudit.Admit.Run.Spec
+
+/-- U7 B1–B10 `admitOrder`: a completed run of `fvdep admit` = exactly a run written apart
+(`AdmitRun`): B1's order (destinations, the base, tools, the capture + toolchain, the barrier,
+phase 1, B5, one proof build, each entry, the results), each stop's lines + exit, no
+fill/view/compile before the barrier accepts, no phase 2 before B5 passes, an entry's kernels
+only after its statements' S/G/A, the first failure deciding. -/
+def admitOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (dir : String) (rev : Option String)
+    (evs : Evs) (code : UInt32),
+    Plan.Runs (Plan.plan h lim p dir rev) evs (some code) ↔ AdmitRun h lim p dir rev evs code
+
+end FvdepLedger.Rows.AdmitClaims
+
+namespace FvdepLedger.Rows.AdmitClaims
+
+open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepAudit.Admit.Run.Spec
+
+/-- U2 X5 for `fvdep admit`: an interrupted run performed a prefix of a complete run written
+apart. -/
+def admitPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Plan.Limits) (p : FvdepCore.Judge.VProfile) (dir : String)
+    (rev : Option String) (evs : Evs) (_hr : Plan.Runs (Plan.plan h lim p dir rev) evs none),
+    ∃ rest code, AdmitRun h lim p dir rev (evs ++ rest) code
+
+/-- U7 B8 `admitResults`: the results' rendering = B8 written apart (stdout = each outcome's
+lines in order; stderr = the warnings, the scope line, the first infrastructure outcome's line;
+exit 2 > 1 > 0). -/
+def admitResults : Prop :=
+  ∀ (digest pid : String) (rs : List (Admit.Outcome × List String)),
+    Rendered digest pid rs (render digest pid rs)
+
+end FvdepLedger.Rows.AdmitClaims
+
+namespace FvdepLedger.Rows.AdmitStageClaims
+
+open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Evidence FvdepCore.Judge
+  FvdepCore.Export FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules
+  FvdepCore.Index.Statuses FvdepAudit.Admit.Run.Spec
+
+/-- U7 B5: the candidate index = the declarations' countdown, then B5's pipeline written apart
+(`candidateS`). -/
+def candidateIndexExact : Prop :=
+  ∀ (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed) (prov : RawLists),
+    candidateIndex k h tc o prov =
+      (largeS k o.facts).elim (candidateS k h tc o prov) fun c =>
+        .error
+          (.refused "library"
+            (toString c ++ " passes its decode budget of " ++ toString k ++ " nodes"))
+
+/-- U7 B5: the tree countdown = `k` minus the tree size, `none` past `k`. -/
+def withinTreeExact : Prop :=
+  ∀ (k : Nat) (e : Expr), withinTree k e = if treeSize e ≤ k then some (k - treeSize e) else none
+
+/-- U7 B4 + B5: the registry read = each list's countdown, then C2's read (`readS`). -/
+def budgetedRawExact : Prop := ∀ (k : Nat) (F : Facts), budgetedRaw k F = readS k F
+
+/-- U7 B4: the candidate roots = each entry's names in registry order, each at its first
+occurrence with its entry (`candS`). -/
+def candidateRootsExact : Prop := ∀ (r : RawLists), candidateRoots r = candS r
+
+/-- U7 B4 + B6 (3): the name bound = the first name outside the grammar or past 1 MiB of argv
+(`badS`). -/
+def firstBadNameExact : Prop :=
+  ∀ (acc : Nat) (xs : List (String × Name)), firstBadName acc xs = badS acc xs
+
+/-- U7 B6 (2): P_E's map under the countdown, then each statement's theorem in order
+(`mappingS`). -/
+def mappingExact : Prop :=
+  ∀ (k : Nat) (F : Facts) (P : Name) (ss : List Stmt), mapping k F P ss = mappingS k F P ss
+
+/-- U7 B7: every statement's S → G → A in order; the first that stops (no kernel phase) ends the
+entry. -/
+def preAllExact : Prop :=
+  ∀ (f : Request → Pre) (items : List Admit.Item),
+    preAll f items =
+      ((items.map fun y => (y.1, f y.2)).find? fun y => !y.2.kernels).elim
+        (.ok (items.map fun y => (y.1, f y.2))) .error
+
+/-- U7 B7: a statement's outcome = U2 E5 under its key over its observations in E6's order
+(`outcomeS`). -/
+def verdictExact : Prop :=
+  ∀ (s : String) (d1 d2 : Digest) (k : Option ChallengeKey) (pre : Pre)
+    (ks : List (Kernel × KResult)) (extra : List Obs) (lines : List String),
+    verdict s d1 d2 k pre ks extra lines = outcomeS s k d1 d2 pre ks extra lines
+
+/-- U7 B7: after K, the first statement not PROVEN decides, else ADMITTED (`verdictsS`). -/
+def judgedExact : Prop :=
+  ∀ (s : String) (d1 d2 : Digest) (ps : List (Option ChallengeKey × Pre))
+    (ks : List (Kernel × KResult)) (lines : List String),
+    judged s d1 d2 ps ks lines = verdictsS s d1 d2 ks lines ps
+
+end FvdepLedger.Rows.AdmitStageClaims
 
 namespace FvdepLedger.Rows.RulesClaims
 
@@ -4339,6 +4438,72 @@ def observeIntakeRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U7 Part B B1–B10: `fvdep admit` as a plan. -/
+def admitPlanRow : Row :=
+  { component := `FvdepCore.Admit.Plan
+    contract := "U7 Part B B1–B10"
+    claim :=
+      "A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the " ++
+        "destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's " ++
+        "phase-1 projection, the fills + view, the registry constants' roots, e1a + the " ++
+        "provisional read, the candidate roots + their grammar + roots, e1, the observation, " ++
+        "B5 (the join, the countdowns, the certificate, C3, C4 + C6, C7 against the base), one " ++
+        "proof build, each entry (B6 + B7: the first stop deciding, K once) until an " ++
+        "infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an " ++
+        "interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart " ++
+        "(`admitResults`). K5's memo lives in the interpreter (B-P2: a hit starts no process)."
+    claims :=
+      [(``AdmitClaims.admitOrder, ``FvdepAudit.Admit.Run.Proof.admit_exact),
+        (``AdmitClaims.admitPrefix, ``FvdepAudit.Admit.Run.Proof.admit_prefix),
+        (``AdmitClaims.admitResults, ``FvdepAudit.Admit.Run.Proof.admit_results)]
+    subject := ``FvdepCore.Admit.Plan.plan
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
+/-- U7 Part B B2 + B4 + B5: admission's phase-1 decisions. -/
+def admitDiscoverRow : Row :=
+  { component := `FvdepCore.Admit.Discover
+    contract := "U7 Part B B2, B4, B5"
+    claim :=
+      "The candidate index = the declarations' countdown (`withinTree`: the tree size), then " ++
+        "B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then " ++
+        "C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first " ++
+        "occurrences with their entry (`candidateRootsExact`); the name bound = P4/T3's " ++
+        "grammar + 1 MiB of argv (`firstBadNameExact`)."
+    claims :=
+      [(``AdmitStageClaims.candidateIndexExact, ``FvdepAudit.Admit.Run.Proof.candidateIndex_eq),
+        (``AdmitStageClaims.withinTreeExact, ``FvdepAudit.Admit.Run.Proof.withinTree_eq),
+        (``AdmitStageClaims.budgetedRawExact, ``FvdepAudit.Admit.Run.Proof.budgetedRaw_eq),
+        (``AdmitStageClaims.candidateRootsExact, ``FvdepAudit.Admit.Run.Proof.candidateRoots_eq),
+        (``AdmitStageClaims.firstBadNameExact, ``FvdepAudit.Admit.Run.Proof.firstBadName_eq)]
+    subject := ``FvdepCore.Admit.candidateIndex
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
+/-- U7 Part B B6 + B7: each entry's pure decisions. -/
+def admitEntryRow : Row :=
+  { component := `FvdepCore.Admit.Entry
+    contract := "U7 Part B B6, B7"
+    claim :=
+      "P_E's map under the countdown, then each statement's theorem in order (`mappingExact`); " ++
+        "every statement's S → G → A first, the first stop ending the entry (`preAllExact`); a " ++
+        "statement's outcome = U2 E5 under its key over E6's observations (`verdictExact`); " ++
+        "after K the first statement not PROVEN decides (`judgedExact`)."
+    claims :=
+      [(``AdmitStageClaims.mappingExact, ``FvdepAudit.Admit.Run.Proof.mapping_eq),
+        (``AdmitStageClaims.preAllExact, ``FvdepAudit.Admit.Run.Proof.preAll_eq),
+        (``AdmitStageClaims.verdictExact, ``FvdepAudit.Admit.Run.Proof.verdict_eq),
+        (``AdmitStageClaims.judgedExact, ``FvdepAudit.Admit.Run.Proof.judged_eq)]
+    subject := ``FvdepCore.Admit.judged
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
 /-- U7 B5: the per-walk decode budget. -/
 def decodeBudgetRow : Row :=
   { component := `FvdepCore.Index.Budget
@@ -5556,21 +5721,22 @@ def ledger : Ledger :=
         exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
         judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
         judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
-        observeAnswersRow, observeIntakeRow, observeDriverRow, observeRunRow, judgeKernelStepRow,
-        judgeProfileRow, projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow,
-        libraryBatchRow, libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow,
-        libraryToolchainRow, protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow,
-        wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow,
-        wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow,
-        wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
-        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
-        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
-        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow,
-        oracleIndexRow, oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow,
-        oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow,
-        versionTypeRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
-        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
-        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
+        observeAnswersRow, observeIntakeRow, observeDriverRow, observeRunRow, admitPlanRow,
+        admitDiscoverRow, admitEntryRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
+        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
+        libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
+        wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
+        wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow,
+        wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow,
+        wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow, librarySnapshotRow,
+        projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
+        limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
+        phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
+        oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
+        manifestTreeRow, libraryLimitsRow, versionTypeRow, profileTypesRow, profileRecordRow,
+        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
+        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
+        parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

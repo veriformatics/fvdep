@@ -199,6 +199,12 @@ def pathParts : Name → List String
   | .str p s => pathParts p ++ [s]
   | .num p n => pathParts p ++ [toString n]
 
+/-- C3 V2: an entry file's path (`Fvdep/Registry/<Dep>/<Op>/V*.lean`). -/
+def isEntryFile (p : String) : Bool :=
+  match p.splitOn "/" with
+  | ["Fvdep", "Registry", _, _, f] => f.startsWith "V" && f.endsWith ".lean"
+  | _ => false
+
 /-- A module's canonical source path (C4: `<module name, . → />.lean`). -/
 def modulePath (m : Name) : String := "/".intercalate (pathParts m) ++ ".lean"
 

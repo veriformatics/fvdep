@@ -184,26 +184,6 @@ def withJudgeLimits (p : VProfile) (work : Option Nat) (ds : List (Kernel × Nat
   | some w => { p with work := w }
   | none => p
 
-/-- D1: a reason code's interface §6 spelling. -/
-def codeWord : Code → String
-  | .profileConstruct => "profile_construct"
-  | .importNotAllowed => "import_not_allowed"
-  | .reservedModule => "reserved_module"
-  | .buildFailed => "build_failed"
-  | .statementMismatch => "statement_mismatch"
-  | .graphMismatch => "graph_mismatch"
-  | .axiom => "axiom"
-  | .kernelReject => "kernel_reject"
-  | .kernelCrash => "kernel_crash"
-  | .kernelTimeout => "kernel_timeout"
-  | .kernelDecline => "kernel_decline"
-  | .sandboxSetup => "sandbox_setup"
-  | .toolMissing => "tool_missing"
-  | .adapter => "adapter"
-  | .fetchFailed => "fetch_failed"
-  | .io => "io"
-  | _ => "internal"
-
 /-- D1: J's observation lines. -/
 def judgeLine : Obs → String
   | .statement _ _ b => s!"statement {if b then "matched" else "mismatch"}"

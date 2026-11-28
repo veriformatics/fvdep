@@ -39,9 +39,9 @@ theorem stages_sound (p : VProfile) (githash version : String) (r : Request) (d1
   · simp [stages, h1, h2] at hk
   rcases hs : statement (viewOf t1) (viewOf t2) r p.work {} with ⟨_ | c | c | _, fuel, memo⟩
   rotate_left
-  · simp [stages, h1, h2, hs] at hk
-  · simp [stages, h1, h2, hs] at hk
-  · simp [stages, h1, h2, hs] at hk
+  · simp [stages, stagesOn, h1, h2, hs] at hk
+  · simp [stages, stagesOn, h1, h2, hs] at hk
+  · simp [stages, stagesOn, h1, h2, hs] at hk
   have S :=
     statement_exact githash version b1 b2 t1 t2 r p.work {} (.matched, fuel, memo) h1 h2 (by simp)
       hs
@@ -49,19 +49,19 @@ theorem stages_sound (p : VProfile) (githash version : String) (r : Request) (d1
   rcases hg : graph (viewOf t1) (viewOf t2) r p.opaques fuel memo with
     ⟨_ | c | c | _, axs, fuel', memo'⟩
   rotate_left
-  · simp [stages, h1, h2, hs, hg] at hk
-  · simp [stages, h1, h2, hs, hg] at hk
-  · simp [stages, h1, h2, hs, hg] at hk
+  · simp [stages, stagesOn, h1, h2, hs, hg] at hk
+  · simp [stages, stagesOn, h1, h2, hs, hg] at hk
+  · simp [stages, stagesOn, h1, h2, hs, hg] at hk
   have G :=
     graph_exact githash version b1 b2 t1 t2 r p.opaques fuel memo (.matched, axs, fuel', memo') h1
       h2 hMemo hg
   obtain ⟨gH, oH, pH, hax, _, _⟩ := G.1 rfl
   have hall : ∀ a ∈ axs.map axiomText, a ∈ p.allowlist := by
-    simp only [stages, h1, h2, hs, hg, List.all_eq_true] at hk
+    simp only [stages, stagesOn, h1, h2, hs, hg, List.all_eq_true] at hk
     intro a ha
     simpa using hk a ha
   refine ⟨b1, b2, t1, t2, axs.map axiomText, rfl, rfl, h1, h2, hH, gH, oH, pH, ?_, ?_, hall, ?_⟩
-  · simp [stages, h1, h2, hs, hg]
+  · simp [stages, stagesOn, h1, h2, hs, hg]
   · intro a
     simp only [List.mem_map]
     exact ⟨fun ⟨c, hc, he⟩ => ⟨c, (hax c).1 hc, he⟩, fun ⟨c, hc, he⟩ => ⟨c, (hax c).2 hc, he⟩⟩
@@ -100,7 +100,7 @@ theorem stages_complete (p : VProfile) (githash version : String) (r : Request) 
       subst hm'
       obtain ⟨_, _, _, hax, _, _⟩ := G.1 rfl
       left
-      simp only [stages, h1, h2, hs, hg, List.all_eq_true]
+      simp only [stages, stagesOn, h1, h2, hs, hg, List.all_eq_true]
       intro x hx
       obtain ⟨a, ha, rfl⟩ := List.mem_map.1 hx
       simpa using hA a ((hax a).1 ha)

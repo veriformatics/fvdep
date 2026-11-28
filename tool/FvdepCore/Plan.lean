@@ -63,6 +63,164 @@ structure Cause where
 
 end FvdepCore.Oracle
 
+namespace FvdepCore.Admit
+
+open FvdepCore.Oracle (Cause)
+
+/-- B10's observation: `<dir>` + every existing write-bearing cache path, each canonicalized
+(an absent cache path = its nearest existing ancestor). -/
+structure Dest where
+  library : String
+  cache : List String
+
+/-- B2's capture: `lean-toolchain`'s bytes + every captured source as (path, bytes), in path
+order. -/
+structure Sigma where
+  toolchain : ByteArray
+  files : List (String × ByteArray)
+
+/-- B4's fills: a candidate's own failure (the module + Lean's first error line, or K2's refusal of
+its import graph), or one view + K2's discovery (each module's direct imports). -/
+inductive Filled where
+  | candidate (module line : String)
+  | ok (view : String) (mods : List (String × List String))
+
+/-- B6: one `FvdepProofs*` module's compile — built, its own failure, or skipped for a failed import
+(the failure it inherits: the first failed module its imports reach, in K2 order). -/
+inductive ModResult where
+  | ok
+  | failed (detail : String)
+  | skipped (detail : String)
+
+/-- B6's compile steps: the phase-2 view + each module's outcome (K2 order). -/
+structure Compiled where
+  view : String
+  mods : List (String × ModResult)
+
+/-- B9's failure: the caller's argument (usage) or infrastructure, each its line. -/
+inductive BaseFail where
+  | usage (line : String)
+  | infra (line : String)
+
+/-- `fvdep admit`'s effects (contract U7 Part B): each answers its raw observation. -/
+inductive Eff where
+  /-- B10: `<dir>` + the cache's write-bearing paths resolved. -/
+  | dest (dir : String)
+  /-- B9: `--base <rev>`'s commit + its `index.json` (`none` = absent there). -/
+  | base (dir rev : String)
+  /-- B1: T1's tools + K4's pins (the toolchain fingerprint back). -/
+  | tools
+  /-- B2: the library sources, captured once. -/
+  | capture (dir : String)
+  /-- B3: U6's parse step over `files` (module, bytes) with P5a's request bytes → P5c's
+  disposition. -/
+  | barrier (request : ByteArray) (files : List (String × ByteArray))
+  /-- B4: K2 + K3 over `files` (module, bytes): the fills of `Fvdep` + `FvdepPreview`, one view. -/
+  | fill (files : List (String × ByteArray))
+  /-- U5 P4: a roots check over `view`. -/
+  | roots (view : String) (imports roots : List String)
+  /-- U5 P4: an export step over `view`. -/
+  | leanexport (view : String) (imports roots : List String)
+  /-- B4a: the observation driver over `view` for the request digest `digest` (`request.json` beside
+  it, `seconds`). -/
+  | observe (view digest : String) (request : ByteArray) (seconds : Nat)
+  /-- B6: the compile steps over `files` (module, bytes: `FvdepProofs*`) against `view`. -/
+  | compile (view : String) (files : List (String × ByteArray))
+  /-- K1 + K4: the three kernels on `e2` (its SHA-256 = `digest`). -/
+  | kernels (e2 : ByteArray) (digest : String)
+
+/-- What an admission effect answered. -/
+inductive Response where
+  | dest (r : Except String Dest)
+  | base (r : Except BaseFail (String × Option ByteArray))
+  | tools (r : Except Cause String)
+  | capture (r : Except Cause Sigma)
+  | barrier (r : Except (FvdepCore.Evidence.Infra × String) ByteArray)
+  | fill (r : Except Cause Filled)
+  /-- `none` = every root present; `some l` = the check failed, its first diagnostic's line. -/
+  | roots (r : Except Cause (Option (Option Nat)))
+  /-- The inner error = the candidate's export failed (its reason). -/
+  | leanexport (r : Except Cause (Except String ByteArray))
+  | observe (r : Except Cause ByteArray)
+  | compile (r : Except Cause Compiled)
+  /-- Per kernel in U2's order: its status or its own infrastructure + J4's line. -/
+  |
+  kernels
+    (r :
+      Except (FvdepCore.Evidence.Infra × String)
+        (List
+          (FvdepCore.Evidence.Kernel ×
+            Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus × String)))
+
+/-! Each response kind's payload (`none` = another kind). -/
+
+def Response.dest? : Response → Option (Except String Dest)
+  | .dest r => some r
+  | _ => none
+
+def Response.base? : Response → Option (Except BaseFail (String × Option ByteArray))
+  | .base r => some r
+  | _ => none
+
+def Response.tools? : Response → Option (Except Cause String)
+  | .tools r => some r
+  | _ => none
+
+def Response.capture? : Response → Option (Except Cause Sigma)
+  | .capture r => some r
+  | _ => none
+
+def Response.barrier? : Response → Option (Except (FvdepCore.Evidence.Infra × String) ByteArray)
+  | .barrier r => some r
+  | _ => none
+
+def Response.fill? : Response → Option (Except Cause Filled)
+  | .fill r => some r
+  | _ => none
+
+def Response.roots? : Response → Option (Except Cause (Option (Option Nat)))
+  | .roots r => some r
+  | _ => none
+
+def Response.leanexport? : Response → Option (Except Cause (Except String ByteArray))
+  | .leanexport r => some r
+  | _ => none
+
+def Response.observe? : Response → Option (Except Cause ByteArray)
+  | .observe r => some r
+  | _ => none
+
+def Response.compile? : Response → Option (Except Cause Compiled)
+  | .compile r => some r
+  | _ => none
+
+def Response.kernels? :
+    Response →
+      Option
+        (Except (FvdepCore.Evidence.Infra × String)
+          (List
+            (FvdepCore.Evidence.Kernel ×
+              Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus × String)))
+  | .kernels r => some r
+  | _ => none
+
+/-- The responses an admission effect may get: its own kind. -/
+def Fits : Eff → Response → Prop
+  | .dest _, .dest _ => True
+  | .base _ _, .base _ => True
+  | .tools, .tools _ => True
+  | .capture _, .capture _ => True
+  | .barrier _ _, .barrier _ => True
+  | .fill _, .fill _ => True
+  | .roots _ _ _, .roots _ => True
+  | .leanexport _ _ _, .leanexport _ => True
+  | .observe _ _ _ _, .observe _ => True
+  | .compile _ _, .compile _ => True
+  | .kernels _ _, .kernels _ => True
+  | _, _ => False
+
+end FvdepCore.Admit
+
 namespace FvdepCore
 
 /-- The project files fvdep writes (Decisions `Data formats`; `index` = a library working copy's
@@ -109,6 +267,8 @@ inductive Eff where
   | evaluate (view : String) (driver : String) (requests : ByteArray) (seconds : Nat)
   /-- Bytes on stdout (the oracle's replies). -/
   | outBytes (b : ByteArray)
+  /-- `fvdep admit`'s effects (contract U7 Part B). -/
+  | admit (e : FvdepCore.Admit.Eff)
 
 /-- What an effect answered. -/
 inductive Response where
@@ -129,6 +289,7 @@ inductive Response where
   | leanexport (r : Except FvdepCore.Oracle.Cause ByteArray)
   | stdin (r : FvdepCore.Oracle.FileRead)
   | evaluate (r : Except FvdepCore.Oracle.Cause ByteArray)
+  | admit (r : FvdepCore.Admit.Response)
 
 /-- The responses an effect may get: `done` for an output write, a read result for a read, a
 replace result for a replace, an observation effect's own kind for it. -/
@@ -149,6 +310,7 @@ def Fits : Eff → Response → Prop
   | .stdin _, .stdin _ => True
   | .evaluate _ _ _ _, .evaluate _ => True
   | .outBytes _, .done => True
+  | .admit e, .admit r => FvdepCore.Admit.Fits e r
   | _, _ => False
 
 /-- A program over `Eff`: a result, or one effect + what to do with its response. -/

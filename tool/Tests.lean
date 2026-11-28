@@ -3808,6 +3808,365 @@ def ioCases : List (String × IO Bool) :=
 
 end ObserveDriverT
 
+/-! `fvdep admit`'s plan over scripted observations (contract U7 Part B B1–B10; B-P1): the global
+stage's stops + their texts, the effects' arguments (B2's projections), each entry's early stops,
+the loop's infrastructure stop, B8's rendering + exit precedence, the synthetic key's
+attribution. -/
+
+namespace AdmitT
+
+open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Evidence FvdepCore.Judge
+open FvdepCore.Index FvdepCore.Index.Registry
+
+def sha : ByteArray → String := FvdepIO.Hash.sha256Hex
+
+/-- A run's effect names + its stdout + stderr texts + its exit (fuel-bounded). -/
+def trace (answer : Admit.Eff → Admit.Response) :
+    Nat → Plan UInt32 → List String × String × String × Option UInt32
+  | 0, _ => ([], "", "", none)
+  | _ + 1, .pure a => ([], "", "", some a)
+  | n + 1, .step e k =>
+    let (name, r) : String × FvdepCore.Response :=
+      match e with
+      | .admit a =>
+        (match a with
+          | .dest _ => "dest"
+          | .base .. => "base"
+          | .tools => "tools"
+          | .capture _ => "capture"
+          | .barrier .. => "barrier"
+          | .fill _ => "fill"
+          | .roots .. => "roots"
+          | .leanexport .. => "export"
+          | .observe .. => "observe"
+          | .compile .. => "compile"
+          | .kernels .. => "kernels",
+          .admit (answer a))
+      | .out _ => ("out", .done)
+      | .err _ => ("err", .done)
+      | _ => ("other", .done)
+    let (es, o, er, x) := trace answer n (k r)
+    let o :=
+      match e with
+      | .out s => s ++ o
+      | _ => o
+    let er :=
+      match e with
+      | .err s => s ++ er
+      | _ => er
+    (name :: es, o, er, x)
+
+def tc : ByteArray := (FvdepCore.Index.Command.toolchain ++ "\n").toUTF8
+
+def files : List (String × ByteArray) :=
+  [("Fvdep.lean", "import Fvdep.X\n".toUTF8), ("Fvdep/X.lean", "def x := 1\n".toUTF8),
+    ("FvdepPreview.lean", "".toUTF8),
+    ("FvdepProofs/Y.lean", "theorem y : True := trivial\n".toUTF8)]
+
+def sigma : Sigma := ⟨tc, files⟩
+
+def dest : Admit.Response := .dest (.ok ⟨"/lib", ["/cache/runs", "/cache/locks"]⟩)
+
+/-- The barrier's request as the plan builds it from `sigma` + fingerprint `fp`. -/
+def req (fp : String) : FvdepCore.Profile.Request :=
+  FvdepCore.Profile.requestOf .library [] {}
+    [("Fvdep", sha "import Fvdep.X\n".toUTF8), ("Fvdep.X", sha "def x := 1\n".toUTF8),
+      ("FvdepPreview", sha "".toUTF8)]
+    fp
+
+/-- A P5b record for `req fp` with outcome `o`. -/
+def record (fp : String) (o : FvdepCore.Profile.Outcome) : ByteArray :=
+  let r := req fp
+  FvdepCore.Json.print
+    ({    modules := r.modules.map fun m => ⟨m.module, m.sha256, []⟩
+          outcome := o
+          profile := FvdepCore.Profile.profileId
+          recipe := r.recipe
+          request := sha (FvdepCore.Json.print r.toJson) } : FvdepCore.Profile.Record).toJson
+
+/-- The global stage's answers up to the fills (`fill`), the registry roots (`regRoots`), e1a. -/
+def early (fill : Admit.Response := .fill (.ok (.candidate "Fvdep.X" "Fvdep/X.lean:1:4: oops")))
+    (regRoots : Admit.Response := .roots (.ok none))
+    (exA : Admit.Response := .leanexport (.ok (.ok "junk".toUTF8))) : Admit.Eff → Admit.Response
+  | .dest _ => dest
+  | .base .. => .base (.error (.usage "--base main names no commit of /lib"))
+  | .tools => .tools (.ok "fp")
+  | .capture _ => .capture (.ok sigma)
+  | .barrier .. => .barrier (.ok (record "fp" .accepted))
+  | .fill _ => fill
+  | .roots .. => regRoots
+  | .leanexport .. => exA
+  | _ => .tools (.error ⟨.io, "unexpected"⟩)
+
+def run (a : Admit.Eff → Admit.Response) (rev : Option String := none) :
+    List String × String × String × Option UInt32 := trace a 100 (plan sha {} v1 "/lib" rev)
+
+/-- An entry record (`<id>@1.0.0`, spec `S.f`). -/
+def ent (id : String) (obls : List Name) (compat : Option String := none) : Registry.Entry :=
+  { module := s!"Fvdep.Registry.{id}.V1_0_0".toName
+    id
+    version := "1.0.0"
+    spec := `S.f
+    obligations := obls
+    abi := none
+    compat }
+
+def ctx (es : List Registry.Entry) : Ctx :=
+  { mods := []
+    digest := String.ofList (List.replicate 64 'a')
+    view := "view1"
+    d1 := "d1"
+    w1 := viewOf {}
+    facts := ⟨[], [], [], [], []⟩
+    lists := ⟨es, 0, [], []⟩ }
+
+def runE (es : List Registry.Entry) (a : Admit.Eff → Admit.Response) :
+    List String × String × String × Option UInt32 := trace a 100 (entries sha {} v1 (ctx es))
+
+def regMod (id : String) : String := s!"FvdepProofs.Registry.{id}.V1_0_0"
+
+def compiled (ms : List (String × ModResult)) : Admit.Response := .compile (.ok ⟨"view2", ms⟩)
+
+def scope : String := scopeLine (String.ofList (List.replicate 64 'a')) v1.id ++ "\n"
+
+def pfacts (v : Expr) : Facts :=
+  { decls :=
+      [{  name := `P.proofs
+          module := .anonymous
+          kind := .defn
+          value := some v
+          type := .sort .zero
+          safety := .safe
+          implementedBy := false
+          isExtern := false
+          isNoncomputable := false }]
+    modules := []
+    entryFiles := []
+    abiType := []
+    specDefeq := [] }
+
+def mapped (v : Expr) (ss : List Stmt) : Except MapFail (List Name) :=
+  (mapping 1000000 (pfacts v) `P.proofs ss).map (·.2)
+
+def isOk (r : Except MapFail (List Name)) (xs : List Name) : Bool :=
+  match r with
+  | .ok ys => ys == xs
+  | .error _ => false
+
+def isErr (r : Except MapFail (List Name)) (m : MapFail) : Bool :=
+  match r with
+  | .error n => n == m
+  | .ok _ => false
+
+def cases : List (String × (Unit → Bool)) :=
+  [("admit B10: a cache path inside the library or holding it stops before any other effect",
+      fun _ =>
+      inside "/a/b" "/a" && inside "/a" "/a" && !inside "/ab" "/a" && inside "/a" "/" &&
+        overlap ⟨"/lib", ["/x", "/lib/.c"]⟩ == some "/lib/.c" &&
+        overlap ⟨"/lib/sub", ["/lib"]⟩ == some "/lib" &&
+        overlap ⟨"/lib", ["/libx", "/l"]⟩ == none &&
+        run (fun _ => .dest (.ok ⟨"/lib", ["/lib/.cache/runs"]⟩)) ==
+          (["dest", "err"], "", "the cache directory /lib/.cache/runs overlaps the library /lib\n",
+            some 2)),
+    ("admit B9: --base is read right after the destinations; a bad revision = exit 2 alone",
+      fun _ =>
+      run (early) (some "main") ==
+        (["dest", "base", "err"], "", "--base main names no commit of /lib\n", some 2)),
+    ("admit T1 + K4: a tools failure = its infrastructure line, nothing captured", fun _ =>
+      run
+          (fun
+            | .dest _ => dest
+            | _ => .tools (.error ⟨.toolMissing, "bwrap is missing"⟩)) ==
+        (["dest", "tools", "err"], "", "infra tool_missing: bwrap is missing\n", some 2)),
+    ("admit B2: another toolchain = C9's text; a path outside the module grammar = infra io",
+      fun _ =>
+      run
+            (fun
+              | .dest _ => dest
+              | .tools => .tools (.ok "fp")
+              | _ => .capture (.ok ⟨"leanprover/lean4:v4.0.0\n".toUTF8, files⟩)) ==
+          (["dest", "tools", "capture", "err"], "",
+            FvdepCore.Index.Command.mismatch "leanprover/lean4:v4.0.0" ++ "\n", some 2) &&
+        (run
+              (fun
+                | .dest _ => dest
+                | .tools => .tools (.ok "fp")
+                | _ => .capture (.ok ⟨tc, [("Fvdep/a-b.lean", .empty)]⟩))).2.2 ==
+          ("infra io: Fvdep/a-b.lean is outside the library's module grammar\n", some 2) &&
+        moduleOfPath "Fvdep/A/B.lean" == some "Fvdep.A.B" &&
+        moduleOfPath ".lean" == none &&
+        moduleOfPath "Fvdep/A.lea" == none &&
+        moduleOfPath "Fvdep//A.lean" == none),
+    ("admit B2 + B3: the barrier gets Σ's phase-1 projection + its request", fun _ =>
+      let seen : List (ByteArray × List (String × ByteArray)) :=
+        match plan sha {} v1 "/lib" none with
+        | .step _ k =>
+          match k (.admit dest) with
+          | .step _ k =>
+            match k (.admit (.tools (.ok "fp"))) with
+            | .step _ k =>
+              match k (.admit (.capture (.ok sigma))) with
+              | .step (.admit (.barrier rb fs)) _ => [(rb, fs)]
+              | _ => []
+            | _ => []
+          | _ => []
+        | _ => []
+      (match seen with
+      | [(rb, fs)] =>
+        rb.data == (FvdepCore.Json.print (req "fp").toJson).data &&
+          fs.map (·.1) == ["Fvdep", "Fvdep.X", "FvdepPreview"] &&
+          fs.map (fun x => x.2.data) == [files[0]!.2.data, files[1]!.2.data, files[2]!.2.data]
+      | _ => false)),
+    ("admit B3: a profile refusal = REFUSED library at its location + cause, no build", fun _ =>
+      let refused : FvdepCore.Profile.Refusal := ⟨"Fvdep.X", 3, 4, "atom", ["termKind", "!"]⟩
+      let e0 : Admit.Eff → Admit.Response := early
+      run
+            (fun a =>
+              if a matches .barrier .. then .barrier (.ok (record "fp" (.refused refused)))
+              else e0 a) ==
+          (["dest", "tools", "capture", "barrier", "out"],
+            "REFUSED library: Fvdep.X 3:4 atom termKind !\n", "", some 1) &&
+        let g := sha (FvdepCore.Json.print (req "gp").toJson)
+        let e := sha (FvdepCore.Json.print (req "fp").toJson)
+        (run
+              (fun a =>
+                if a matches .barrier .. then .barrier (.ok (record "gp" .accepted))
+                else e0 a)).2.2 ==
+          (s!"infra io: profile, the result record names request {g}, expected {e}\n", some 2)),
+    ("admit B4: a candidate's build failure = REFUSED library; an absent registry constant = " ++
+        "C2's " ++
+        "form refusal before e1a",
+      fun _ =>
+      run early ==
+          (["dest", "tools", "capture", "barrier", "fill", "out"],
+            "REFUSED library: Fvdep.X failed to build: Fvdep/X.lean:1:4: oops\n", "", some 1) &&
+        run (early (.fill (.ok (.ok "view1" []))) (.roots (.ok (some (some 4))))) ==
+          (["dest", "tools", "capture", "barrier", "fill", "roots", "out"],
+            "REFUSED library: the registry uses a form fvdep cannot read: Fvdep.Registry.modules\n",
+            "", some 1) &&
+        let r := run (early (.fill (.ok (.ok "view1" []))))
+        r.1 == ["dest", "tools", "capture", "barrier", "fill", "roots", "export", "err"] &&
+          r.2.1 == "" &&
+          r.2.2.2 == some 2 &&
+          r.2.2.1.startsWith "infra io: the registry export is unreadable: line 1: "),
+    ("admit B4: the candidate roots keep the entry naming them; a non-plain name or the argv " ++
+        "bound " ++
+        "refuses that entry",
+      fun _ =>
+      let r : RawLists := ⟨[], [], [], []⟩
+      candidateRoots r == [] &&
+        firstBadName 0 [("a@1.0.0", `S.f), ("b@1.0.0", .num `S 3)] == some ("b@1.0.0", .num `S 3) &&
+        firstBadName 0 [("a@1.0.0", `S.f), ("b@1.0.0", `T.g)] == none &&
+        firstBadName 1048573 [("a@1.0.0", `S.f)] == some ("a@1.0.0", `S.f) &&
+        firstBadName 1048572 [("a@1.0.0", `S.f)] == none &&
+        plainName (.str .anonymous "a.b") == false &&
+        plainName `«end».x),
+    ("admit B5: the countdown counts every node of a tree (a shared subterm at each use)", fun _ =>
+      let rec dbl : Nat → Expr
+        | 0 => .const `c []
+        | n + 1 =>
+          let e := dbl n;
+          .app e e
+      withinTree 10 (.app (.const `f []) (.lam `x (.sort .zero) (.bvar 0) .default)) == some 5 &&
+        withinTree 4 (.app (.const `f []) (.lam `x (.sort .zero) (.bvar 0) .default)) == none &&
+        withinTree 1000000 (dbl 40) == none &&
+        withinTree (2 ^ 11) (dbl 10) == some 1),
+    ("admit B6: zero statements = REFUSED before any proof build; no entry = exit 0 + its line",
+      fun _ =>
+      runE [ent "a" []] (fun _ => .compile (.error ⟨.io, "x"⟩)) ==
+          (["out", "err"], "REFUSED a@1.0.0: no statement to prove\n", scope, some 1) &&
+        runE [] (fun _ => .compile (.error ⟨.io, "x"⟩)) ==
+          (["err"], "", "no entry to admit\n", some 0)),
+    ("admit B6: one build for every stating entry; an absent, failed or skipped registry module " ++
+        "refuses its entry alone",
+      fun _ =>
+      let es := [ent "a" [], ent "b" [`S.p], ent "c" [`S.p], ent "d" [`S.p]]
+      runE es
+          (fun _ =>
+            compiled
+              [(regMod "c", .failed "FvdepProofs/C.lean:2: bad"),
+                (regMod "d", .skipped "x:1: y")]) ==
+        (["compile", "out", "err"],
+          "REFUSED a@1.0.0: no statement to prove\nREFUSED b@1.0.0: no proof registry\n" ++
+            "REFUSED c@1.0.0: proof build failed (FvdepProofs/C.lean:2: bad)\n" ++
+            "REFUSED d@1.0.0: proof build failed (x:1: y)\n",
+          scope, some 1)),
+    ("admit B6: the registry's roots check + P_E's export failures; an entry's infrastructure " ++
+        "ends " ++
+        "the loop (its block + stderr's last line)",
+      fun _ =>
+      let es := [ent "a" [`S.p], ent "b" [`S.p], ent "c" [`S.p]]
+      runE es
+          (fun
+            | .compile .. => compiled [(regMod "a", .ok), (regMod "b", .ok), (regMod "c", .ok)]
+            | .roots _ _ rs =>
+              if rs == ["FvdepProofs.Registry.a.V1_0_0.proofs"] then .roots (.ok (some none))
+              else .roots (.ok none)
+            | .leanexport _ is _ =>
+              if is == [regMod "b"] then .leanexport (.ok (.error "exit 1"))
+              else .leanexport (.error ⟨.io, "signal 9"⟩)
+            | _ => .tools (.error ⟨.io, "unexpected"⟩)) ==
+        (["compile", "roots", "roots", "export", "roots", "export", "out", "err"],
+          "REFUSED a@1.0.0: no proof registry\n" ++
+            "REFUSED b@1.0.0: the export of its proofs failed: exit 1\n" ++
+            "infra io: c@1.0.0: signal 9\n",
+          scope ++ "infra io: c@1.0.0: signal 9\n", some 2)),
+    ("admit B6: the proof build's infrastructure = a global stop (no entry line)", fun _ =>
+      runE [ent "a" [`S.p]] (fun _ => .compile (.error ⟨.sandboxSetup, "bwrap: setup"⟩)) ==
+        (["compile", "err"], "", "infra sandbox_setup: bwrap: setup\n", some 2)),
+    ("admit B6 (2): the map's checks in statement order; a compat theorem without a compat = " ++
+        "C5's " ++
+        "warning",
+      fun _ =>
+      let lit := Statuses.proofsLit [(`S.p, `T.p), (`S.q, `T.q), (`S.q, `T.q2)] (some `T.c)
+      isOk (mapped lit [.prop `S.p]) [`T.p] &&
+        isOk (mapped lit [.prop `S.p, .compat "x@1.0.0" `O.f]) [`T.p, `T.c] &&
+        isErr (mapped lit [.prop `S.r]) (.unmapped `S.r) &&
+        isErr (mapped lit [.prop `S.p, .prop `S.q]) (.twice `S.q) &&
+        isErr (mapped (Statuses.proofsLit [(`S.p, `T.p)]) [.compat "x@1.0.0" `O.f]) .noCompat &&
+        isErr (mapped (.const `Nat.zero []) [.prop `S.p]) .unreadable &&
+        (mapping 3 (pfacts lit) `P.proofs [.prop `S.p]).toOption.isNone &&
+        ignoredCompat "a@1.0.0" [.prop `S.p] ⟨[], some `T.c⟩ ==
+          some "Warning: a@1.0.0: the compat theorem T.c is ignored: no compat is declared." &&
+        ignoredCompat "a@1.0.0" [.compat "x@1.0.0" `O.f] ⟨[], some `T.c⟩ == none),
+    ("admit B7: the synthetic key's honest observations attribute + pass (E6's order)", fun _ =>
+      match FvdepCore.Ids.Commit.parse (String.ofList (List.replicate 40 'a')) with
+      | none => false
+      | some lib =>
+        let kb : KeyBase :=
+          { specClosure := "s"
+            implSources := "i"
+            proofSources := "p"
+            library := lib
+            profile := v1.evidence }
+        let e := ent "base64.encode" [`S.p]
+        match keyOf sha kb e `T.p (templateOf e.spec `T.p (.prop `S.p)) with
+        | none => false
+        | some key =>
+          let pre : Pre :=
+            ⟨[.statement "d1" "d2" true, .graph "d1" "d2" true, .axioms "d2" []], [], true, 0⟩
+          let ks : List (Kernel × KResult) :=
+            [(.lean, .status .accept), (.conLeche, .status .accept), (.nanoda, .status .accept)]
+          statementObs "d1" "d2" pre ks == passing "d1" "d2" [] &&
+            result key ((statementObs "d1" "d2" pre ks).map (⟨key, ·⟩)) == .verdict .proven [] &&
+            judged "s" "d1" "d2" [(some key, pre)] ks [] == .admitted "s" &&
+            judged "s" "d1" "d2" [(some key, pre)]
+                [(.lean, .status .reject), (.conLeche, .status .accept), (.nanoda, .status .accept)]
+                ["lean: no"] ==
+              .refused "s" "kernel lean rejected the proof" ["lean: no"] &&
+            judged "s" "d1" "d2" [(none, pre)] ks [] ==
+              .infra "s" ⟨.internal, "a statement's challenge key is outside its grammar"⟩ []),
+    ("admit B8: the results' lines + exit precedence (2 > 1 > 0) + the scope line", fun _ =>
+      render "dg" "v1" [(.admitted "a@1", []), (.admitted "b@1", ["w"])] ==
+          (["ADMITTED a@1", "ADMITTED b@1"], ["w", scopeLine "dg" "v1"], 0) &&
+        render "dg" "v1" [(.admitted "a@1", []), (.refused "b@1" "r" ["d"], [])] ==
+          (["ADMITTED a@1", "REFUSED b@1: r", "  detail: d"], [scopeLine "dg" "v1"], 1) &&
+        render "dg" "v1" [(.refused "b@1" "r" [], []), (.infra "c@1" ⟨.io, "x"⟩ ["n"], [])] ==
+          (["REFUSED b@1: r", "infra io: c@1: x", "  detail: n"],
+            [scopeLine "dg" "v1", "infra io: c@1: x"], 2))]
+
+end AdmitT
+
 namespace LibraryT
 
 open FvdepCore.Library FvdepCore.Project
@@ -5763,6 +6122,7 @@ def main : IO UInt32 := do
             (Core.cases ++ Json.cases ++ Doc.cases ++ Index.cases ++ Registry.cases ++
                   Budget.cases ++
                   ObserveT.cases ++
+                  AdmitT.cases ++
                   Rules.cases ++
                   Statuses.cases ++
                   Assemble.cases ++

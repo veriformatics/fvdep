@@ -106,7 +106,8 @@ def unframe (b : ByteArray) : Option (String × List (String × ByteArray)) := d
   let files ← takeFilesAt b count none i []
   return (tag, files)
 
-/-- H3: frame domains: the digests' + the step helper's output frame (contract U5 R8). -/
+/-- H3: frame domains: the digests' + the step helper's output frame (contract U5 R8) + admission's
+source snapshot (contract U7 B2). -/
 inductive Tag where
   | specClosure
   | implSources
@@ -114,6 +115,7 @@ inductive Tag where
   | adapter
   | entry
   | step
+  | admitSource
   deriving Repr, DecidableEq
 
 /-- H3: the domain tag a digest of this kind frames. -/
@@ -124,6 +126,7 @@ def Tag.spelling : Tag → String
   | .adapter => "fvdep/adapter/1"
   | .entry => "fvdep/entry/1"
   | .step => "fvdep/step/1"
+  | .admitSource => "fvdep/admit-source/1"
 
 /-- H3: `fvdep/adapter/1`'s `""` payload: `u64be(count) ++` per argument `u64be(|arg|) ++ arg`, argv
 order, repeats kept. -/

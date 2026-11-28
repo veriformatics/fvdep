@@ -45,6 +45,7 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) : Eff → IO Re
     h.write b
     h.flush
     pure .done
+  | .admit _ => pure .done
 
 def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) : Plan α → IO α
   | .pure a => pure a
