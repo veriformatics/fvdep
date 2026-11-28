@@ -1,3 +1,4 @@
+import FvdepCore.Admit.Observe
 import FvdepCore.Cli
 import FvdepCore.Index.Budget
 import FvdepCore.Index.History

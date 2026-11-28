@@ -3128,6 +3128,107 @@ Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from 
 - Residue: none
 - Unproven: none
 
+## `FvdepCore.Index.Alpha`
+
+- Contract: U7 Part B B4a
+- Claim: `AbiType.classOf` = V5's criterion (`alphaEq` against the two canonical byte types; ill-typed = none), which the observation driver runs over the kernel's inferred type; `AbiType.toFacts` stores the class in V5's slot: V5 over the class = V5 over the type it stands for (`abiAdapter`).
+- Subject: `FvdepCore.Index.Rules.AbiType.toFacts`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.ObserveClaims.abiAdapter` (hash 0x752bc48e), proved by `FvdepAudit.Index.Alpha.Proof.abi_adapter`:
+
+  ```lean
+  ∀ (F G : FvdepCore.Index.Registry.Facts) (a spec : Lean.Name) (t : Option Lean.Expr),
+    FvdepCore.Index.Rules.abiTypeOf? F a spec =
+        some (FvdepCore.Index.Rules.AbiType.classOf t).toFacts →
+      FvdepCore.Index.Rules.abiTypeOf? G a spec = some t →
+        FvdepCore.Index.Rules.abiTypeCheck F a spec = FvdepCore.Index.Rules.abiTypeCheck G a spec
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Wire`
+
+- Contract: U7 Part B B4a
+- Claim: `Questions.toJson`: the request as canonical J (`fvdep/observe-request/1`; names as component arrays): a well-formed request's text reads back exactly + the reader accepts nothing else (`questionsRead`, `questionsExact`).
+- Subject: `FvdepCore.Admit.Questions.toJson`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsRead` (hash 0xe6a9a442), proved by `FvdepAudit.Admit.Wire.Proof.questions_read`:
+
+  ```lean
+  ∀ (q : FvdepCore.Admit.Questions),
+    q.ok = true → FvdepCore.Admit.readQuestions (FvdepCore.Json.print q.toJson) = some q
+  ```
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsExact` (hash 0x3b9ce478), proved by `FvdepAudit.Admit.Wire.Proof.questions_exact`:
+
+  ```lean
+  ∀ (b : ByteArray) (q : FvdepCore.Admit.Questions),
+    FvdepCore.Admit.readQuestions b = some q → q.ok = true ∧ FvdepCore.Json.print q.toJson = b
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Wire`
+
+- Contract: U7 Part B B4a
+- Claim: `table`: C2's literal subset (applications, constants at zero levels, string literals) as a flat node table, each child an earlier node: the table denotes that very literal (`literalTable`).
+- Subject: `FvdepCore.Admit.table`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.ObserveClaims.literalTable` (hash 0x29c9cf91), proved by `FvdepAudit.Admit.Wire.Proof.literal_table`:
+
+  ```lean
+  ∀ (e : Lean.Expr) (ns : List FvdepCore.Admit.Node),
+    FvdepCore.Admit.table e = some ns → FvdepCore.Admit.literal ns = some e
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Wire`
+
+- Contract: U7 Part B B4a
+- Claim: `readAnswers`: the driver's answers as canonical J (`fvdep/observe/1`): well-formed answers' text reads back exactly + another spelling, member or value is refused (`answersRead`, `answersExact`).
+- Subject: `FvdepCore.Admit.readAnswers`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.ObserveClaims.answersRead` (hash 0x8abdcde1), proved by `FvdepAudit.Admit.Wire.Proof.answers_read`:
+
+  ```lean
+  ∀ (a : FvdepCore.Admit.Answers),
+    a.ok = true → FvdepCore.Admit.readAnswers (FvdepCore.Json.print a.toJson) = some a
+  ```
+- Statement `FvdepLedger.Rows.ObserveClaims.answersExact` (hash 0xb18ea66b), proved by `FvdepAudit.Admit.Wire.Proof.answers_exact`:
+
+  ```lean
+  ∀ (b : ByteArray) (a : FvdepCore.Admit.Answers),
+    FvdepCore.Admit.readAnswers b = some a → a.ok = true ∧ FvdepCore.Json.print a.toJson = b
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Observe`
+
+- Contract: U7 Part B B4a
+- Claim: `observeRead`: the answers to this very request — canonical + well-formed, its digest echoed, one answer per question of each kind — else the first failing check (`observeIntake`).
+- Subject: `FvdepCore.Admit.observeRead`
+- Path: none yet (wired by U7)
+- Statement `FvdepLedger.Rows.ObserveClaims.observeIntake` (hash 0xe55a6b98), proved by `FvdepAudit.Admit.Observe.Proof.observe_intake`:
+
+  ```lean
+  ∀ (q : FvdepCore.Admit.Questions) (d : String) (b : ByteArray) (a : FvdepCore.Admit.Answers),
+    FvdepCore.Admit.observeRead q d b = Except.ok a ↔
+      FvdepCore.Admit.readAnswers b = some a ∧
+        a.request = d ∧
+          a.names.length = q.names.length ∧
+            a.abi.length = q.abi.length ∧
+              a.compat.length = q.compat.length ∧
+                a.certificate.length = q.certificate.length ∧ a.records.length = q.records.length
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
 ## `FvdepIO.Judge`
 
 - Contract: U7 J1, K1, K4

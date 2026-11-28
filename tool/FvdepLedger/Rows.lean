@@ -1,3 +1,5 @@
+import FvdepAudit.Admit.Observe.Proof
+import FvdepAudit.Admit.Wire.Proof
 import FvdepAudit.Build.Proof.Cache
 import FvdepAudit.Build.Proof.Key
 import FvdepAudit.Build.Proof.Plan
@@ -5,6 +7,7 @@ import FvdepAudit.Doc.Proof.Envelope
 import FvdepAudit.Doc.Proof.Lock
 import FvdepAudit.Export.Proof
 import FvdepAudit.Hash.Proof.Sha256
+import FvdepAudit.Index.Alpha.Proof
 import FvdepAudit.Index.Assemble.Proof.Claims
 import FvdepAudit.Index.Budget.Proof
 import FvdepAudit.Index.Command.Proof.Claims
@@ -1226,6 +1229,59 @@ def decodeBudget : Prop :=
     withinF F k e env p = if sizeF F e env p ≤ k then some (k - sizeF F e env p) else none
 
 end FvdepLedger.Rows.BudgetClaims
+
+namespace FvdepLedger.Rows.ObserveClaims
+
+open Lean FvdepCore.Admit FvdepCore.Index.Registry FvdepCore.Index.Rules
+
+/-- U7 B4a `abiAdapter`: V5 over the observed class's facts slot = V5 over the facts of the kernel's
+inferred type the class stands for (the driver answers `AbiType.classOf`; the join stores
+`toFacts`). -/
+def abiAdapter : Prop :=
+  ∀ (F G : Facts) (a spec : Name) (t : Option Expr),
+    abiTypeOf? F a spec = some (AbiType.classOf t).toFacts →
+      abiTypeOf? G a spec = some t → abiTypeCheck F a spec = abiTypeCheck G a spec
+
+/-- U7 B4a `questionsRead`: a well-formed request's canonical text reads back exactly (the driver's
+intake of the supervisor's questions). -/
+def questionsRead : Prop :=
+  ∀ (q : Questions) (_h : q.ok = true), readQuestions (FvdepCore.Json.print q.toJson) = some q
+
+/-- U7 B4a `questionsExact`: whatever `readQuestions` accepts is the canonical text of a well-formed
+request. -/
+def questionsExact : Prop :=
+  ∀ (b : ByteArray) (q : Questions) (_h : readQuestions b = some q),
+    q.ok = true ∧ FvdepCore.Json.print q.toJson = b
+
+/-- U7 B4a `answersRead`: well-formed answers' canonical text reads back exactly (the driver's
+printed document, as the supervisor reads it). -/
+def answersRead : Prop :=
+  ∀ (a : Answers) (_h : a.ok = true), readAnswers (FvdepCore.Json.print a.toJson) = some a
+
+/-- U7 B4a `answersExact`: whatever `readAnswers` accepts is the canonical text of well-formed
+answers (another spelling of the same value is refused). -/
+def answersExact : Prop :=
+  ∀ (b : ByteArray) (a : Answers) (_h : readAnswers b = some a),
+    a.ok = true ∧ FvdepCore.Json.print a.toJson = b
+
+/-- U7 B4a `literalTable`: a certificate literal's node table denotes that very literal (the driver
+checks the literal fvdep decoded, never another). -/
+def literalTable : Prop :=
+  ∀ (e : Expr) (ns : List Node) (_h : table e = some ns), literal ns = some e
+
+/-- U7 B4a `observeIntake`: the intake accepts exactly the canonical, well-formed answers to this
+very request — its digest echoed + one answer per question of each kind. -/
+def observeIntake : Prop :=
+  ∀ (q : Questions) (d : String) (b : ByteArray) (a : Answers),
+    observeRead q d b = .ok a ↔
+      readAnswers b = some a ∧
+        a.request = d ∧
+        a.names.length = q.names.length ∧
+        a.abi.length = q.abi.length ∧
+        a.compat.length = q.compat.length ∧
+        a.certificate.length = q.certificate.length ∧ a.records.length = q.records.length
+
+end FvdepLedger.Rows.ObserveClaims
 
 namespace FvdepLedger.Rows.RulesClaims
 
@@ -4154,6 +4210,86 @@ def judgeKernelRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U7 B4a: V5's class of an ABI application type. -/
+def abiClassRow : Row :=
+  { component := `FvdepCore.Index.Alpha
+    contract := "U7 Part B B4a"
+    claim :=
+      "`AbiType.classOf` = V5's criterion (`alphaEq` against the two canonical byte types; " ++
+        "ill-typed = none), which the observation driver runs over the kernel's inferred type; " ++
+        "`AbiType.toFacts` stores the class in V5's slot: V5 over the class = V5 over the type " ++
+        "it stands for (`abiAdapter`)."
+    claims := [(``ObserveClaims.abiAdapter, ``FvdepAudit.Index.Alpha.Proof.abi_adapter)]
+    subject := ``FvdepCore.Index.Rules.AbiType.toFacts
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
+/-- U7 B4a: the questions document. -/
+def observeQuestionsRow : Row :=
+  { component := `FvdepCore.Admit.Wire
+    contract := "U7 Part B B4a"
+    claim :=
+      "`Questions.toJson`: the request as canonical J (`fvdep/observe-request/1`; names as " ++
+        "component arrays): a well-formed request's text reads back exactly + the reader " ++
+        "accepts nothing else (`questionsRead`, `questionsExact`)."
+    claims :=
+      [(``ObserveClaims.questionsRead, ``FvdepAudit.Admit.Wire.Proof.questions_read),
+        (``ObserveClaims.questionsExact, ``FvdepAudit.Admit.Wire.Proof.questions_exact)]
+    subject := ``FvdepCore.Admit.Questions.toJson
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
+/-- U7 B4a: a certificate literal's node table. -/
+def observeLiteralRow : Row :=
+  { component := `FvdepCore.Admit.Wire
+    contract := "U7 Part B B4a"
+    claim :=
+      "`table`: C2's literal subset (applications, constants at zero levels, string literals) " ++
+        "as a flat node table, each child an earlier node: the table denotes that very literal " ++
+        "(`literalTable`)."
+    claims := [(``ObserveClaims.literalTable, ``FvdepAudit.Admit.Wire.Proof.literal_table)]
+    subject := ``FvdepCore.Admit.table
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
+/-- U7 B4a: the answers document. -/
+def observeAnswersRow : Row :=
+  { component := `FvdepCore.Admit.Wire
+    contract := "U7 Part B B4a"
+    claim :=
+      "`readAnswers`: the driver's answers as canonical J (`fvdep/observe/1`): well-formed " ++
+        "answers' text reads back exactly + another spelling, member or value is refused " ++
+        "(`answersRead`, `answersExact`)."
+    claims :=
+      [(``ObserveClaims.answersRead, ``FvdepAudit.Admit.Wire.Proof.answers_read),
+        (``ObserveClaims.answersExact, ``FvdepAudit.Admit.Wire.Proof.answers_exact)]
+    subject := ``FvdepCore.Admit.readAnswers
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
+/-- U7 B4a: the answers' intake. -/
+def observeIntakeRow : Row :=
+  { component := `FvdepCore.Admit.Observe
+    contract := "U7 Part B B4a"
+    claim :=
+      "`observeRead`: the answers to this very request — canonical + well-formed, its digest " ++
+        "echoed, one answer per question of each kind — else the first failing check " ++
+        "(`observeIntake`)."
+    claims := [(``ObserveClaims.observeIntake, ``FvdepAudit.Admit.Observe.Proof.observe_intake)]
+    subject := ``FvdepCore.Admit.observeRead
+    path := []
+    noCaller := "U7"
+    residue := []
+    unproven := [] }
+
 /-- U7 B5: the per-walk decode budget. -/
 def decodeBudgetRow : Row :=
   { component := `FvdepCore.Index.Budget
@@ -5370,7 +5506,8 @@ def ledger : Ledger :=
         phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow,
         exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
         judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
-        judgeReuseRow, decodeBudgetRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
+        judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
+        observeAnswersRow, observeIntakeRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
         librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
         libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
         wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
