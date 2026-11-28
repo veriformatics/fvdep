@@ -4797,12 +4797,13 @@ def ioCases : List (String × IO Bool) :=
         let pids :=
           ((FvdepCore.Index.Assemble.trimText (← IO.FS.readFile log)).splitOn " ").filterMap
             String.toNat?
+        -- One read: an existence check before it races the helper's reaping (gone = stopped).
         let stopped (pid : Nat) : IO Bool := do
-          let st := s!"/proc/{pid}/stat"
-          unless ← System.FilePath.pathExists st do
+          try
+            let text ← IO.FS.readFile s!"/proc/{pid}/stat"
+            return ((text.splitOn ") ").getLastD "").startsWith "Z"
+          catch _ =>
             return true
-          let text ← IO.FS.readFile st
-          return ((text.splitOn ") ").getLastD "").startsWith "Z"
         let mut helper := false
         for _ in [0:100] do
           if ← stopped (pids.getD 1 0) then
