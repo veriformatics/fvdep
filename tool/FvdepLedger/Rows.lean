@@ -112,6 +112,35 @@ def cliOracleUsage : Prop :=
         (Cli.run ("oracle" :: rest)).stdout = "" ∧
         (Cli.run ("oracle" :: rest)).stderr = Oracle.Command.usage
 
+/-- U7 B1's grammar: a well-formed `admit` line = `admit <dir>`, or with one `--base <rev>` on
+either side of the directory; neither argument starts with `-`. -/
+def cliAdmitArgs : Prop :=
+  ∀ (args : List String) (d : String) (r : Option String),
+    Cli.admitArgs args = some (d, r) ↔
+      d.startsWith "-" = false ∧
+        (args = ["admit", d] ∧ r = none ∨
+          ∃ b,
+            r = some b ∧
+              b.startsWith "-" = false ∧
+              (args = ["admit", d, "--base", b] ∨ args = ["admit", "--base", b, d]))
+
+/-- U7 B1: a well-formed `fvdep admit` line runs the admission plan with SHA-256 hex digests, T's
+default limits + the verification profile `v1`. -/
+def cliAdmit : Prop :=
+  ∀ (args : List String) (d : String) (r : Option String),
+    Cli.admitArgs args = some (d, r) →
+      Cli.plan args = Admit.Plan.plan Cli.sha {} FvdepCore.Judge.v1 d r
+
+/-- U7 B1: an `admit` line outside the grammar (`cliAdmitArgs`), `admit --help` aside = exit 2,
+`admit`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliAdmitUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.admitArgs ("admit" :: rest) = none →
+      (Cli.run ("admit" :: rest)).exit = 2 ∧
+        (Cli.run ("admit" :: rest)).stdout = "" ∧
+        (Cli.run ("admit" :: rest)).stderr = Admit.Plan.usage
+
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
   ∀ {α : Type} (a : α) (evs : List (Eff × Response)) (r : Option α),
@@ -2887,7 +2916,9 @@ def residue : List Residue :=
         "the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path " ++
           "component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → " ++
           "`EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads " ++
-          "under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`)"
+          "under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); " ++
+          "admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + " ++
+          "`readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)"
       reason :=
         "C + the OS have no Lean semantics: the export is one reviewed `openat` + `fstat` " ++
           "pair; each step's decision is pure (`snapNames`, `snapDecide`, `snapRead`); the IO " ++
@@ -2896,7 +2927,8 @@ def residue : List Residue :=
           "paths, names outside T3's grammar, both caps at n and n + 1, the shim's name " ++
           "guard, descriptors on every path)"
       ruling := "the project snapshot's reads"
-      boundary := [``FvdepIO.Snapshot.openAt] },
+      boundary :=
+        [``FvdepIO.Snapshot.openAt, ``FvdepIO.Snapshot.namesAt, ``FvdepIO.Snapshot.nlinkAt] },
     { id := "failure-bundle"
       what :=
         "B2's failure bundles (`FvdepIO.Bundle.write`: the inputs listed + copied, the record, " ++
@@ -2982,11 +3014,12 @@ def cliRow : Row :=
   { component := `FvdepCore.Cli
     contract := "U1 K2; docs/interface.md §1–§2; U2 X5"
     claim :=
-      "Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`) + a well-formed " ++
+      "Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed " ++
         "`fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default " ++
-        "limits), every invocation writes one stream alone: exit 0 with stderr empty, or exit " ++
-        "2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line) + stdout " ++
-        "empty. The " ++
+        "limits) + a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
+        "profile `v1`), every invocation writes one stream alone: exit 0 with stderr empty, or " ++
+        "exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line, " ++
+        "`admit`'s for an `admit` line) + stdout empty. The " ++
         "plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run " ++
         "a prefix of them; it never reads or replaces a file."
     claims :=
@@ -3010,7 +3043,7 @@ def planRow : Row :=
         (``planBindSome, ``Plan.runs_bind_some), (``planBindNone, ``Plan.runs_bind_none)]
     subject := ``Plan.bind
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -3104,7 +3137,7 @@ def evidenceRow : Row :=
         (``EvidenceClaims.proofIgnoresComparisons, ``FvdepCore.Evidence.proof_ignores_compare)]
     subject := ``FvdepCore.Evidence.result
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -3832,7 +3865,7 @@ def historyRow : Row :=
     claims := [(``HistoryClaims.historyExact, ``FvdepAudit.Index.History.Proof.history_exact)]
     subject := ``FvdepCore.Index.History.history
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4033,7 +4066,7 @@ def phaseSnapRow : Row :=
         (``PhaseClaims.snapNamesSome, ``FvdepAudit.Phase.Proof.snap_names_some)]
     subject := ``FvdepCore.Phase.snapDecide
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4183,7 +4216,7 @@ def judgeExprRow : Row :=
     claims := [(``JudgeClaims.eqExprExact, ``FvdepAudit.Judge.Proof.eqExpr_exact)]
     subject := ``FvdepCore.Judge.eqExpr
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4199,7 +4232,7 @@ def judgeDeclRow : Row :=
     claims := [(``JudgeClaims.declEqExact, ``FvdepAudit.Judge.Proof.declEq_exact)]
     subject := ``FvdepCore.Judge.declEq
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4214,7 +4247,7 @@ def judgeViewRow : Row :=
     claims := [(``StatementClaims.viewLookup, ``FvdepAudit.Judge.Proof.view_lookup)]
     subject := ``FvdepCore.Judge.viewOf
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4239,7 +4272,7 @@ def judgeStatementRow : Row :=
         (``StatementClaims.statementStop, ``FvdepAudit.Judge.Proof.statement_stop)]
     subject := ``FvdepCore.Judge.statement
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4260,7 +4293,7 @@ def judgeTemplateRow : Row :=
         (``StatementClaims.templateInjective, ``FvdepAudit.Judge.Proof.template_injective)]
     subject := ``FvdepCore.Judge.statementDigest
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4286,7 +4319,7 @@ def judgeGraphRow : Row :=
         (``GraphClaims.graphStop, ``FvdepAudit.Judge.Proof.graph_stop)]
     subject := ``FvdepCore.Judge.graph
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4302,7 +4335,7 @@ def judgeAxiomsRow : Row :=
     claims := [(``GraphClaims.axiomTextExact, ``FvdepAudit.Judge.Proof.axiomText_exact)]
     subject := ``FvdepCore.Judge.axiomText
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4322,7 +4355,7 @@ def judgeKernelRow : Row :=
     claims := [(``KernelClaims.kernelStatusExact, ``FvdepAudit.Judge.Proof.kernelStatus_exact)]
     subject := ``FvdepCore.Judge.kernelStatus
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4338,7 +4371,7 @@ def observeDriverRow : Row :=
     claims := []
     subject := ``FvdepIO.Admit.Driver.driverText
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := ["observe-driver"] }
 
@@ -4349,12 +4382,13 @@ def observeRunRow : Row :=
     claim :=
       "`run`: `request.json` read back exactly (`readQuestions`), the library imported at run " ++
         "time, each question answered by the environment (the queries `fvdep index`'s filler " ++
-        "runs in process), the answers printed as canonical J (`Answers.toJson`); its " ++
-        "`StepSource` registers with admission's root (U7-B-P: a step's driver is reached)."
+        "runs in process), the answers printed as canonical J (`Answers.toJson`); the step = " ++
+        "`Ledger.steps`' observation entry (driver `driverText`, written by admission's " ++
+        "`observe` effect)."
     claims := []
     subject := ``FvdepIO.Observe.run
     path := []
-    noCaller := "U7"
+    noCaller := "step"
     residue := []
     unproven := ["observe-driver"] }
 
@@ -4370,7 +4404,7 @@ def abiClassRow : Row :=
     claims := [(``ObserveClaims.abiAdapter, ``FvdepAudit.Index.Alpha.Proof.abi_adapter)]
     subject := ``FvdepCore.Index.Rules.AbiType.toFacts
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4387,7 +4421,7 @@ def observeQuestionsRow : Row :=
         (``ObserveClaims.questionsExact, ``FvdepAudit.Admit.Wire.Proof.questions_exact)]
     subject := ``FvdepCore.Admit.Questions.toJson
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4402,7 +4436,7 @@ def observeLiteralRow : Row :=
     claims := [(``ObserveClaims.literalTable, ``FvdepAudit.Admit.Wire.Proof.literal_table)]
     subject := ``FvdepCore.Admit.table
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4419,7 +4453,7 @@ def observeAnswersRow : Row :=
         (``ObserveClaims.answersExact, ``FvdepAudit.Admit.Wire.Proof.answers_exact)]
     subject := ``FvdepCore.Admit.readAnswers
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4434,7 +4468,7 @@ def observeIntakeRow : Row :=
     claims := [(``ObserveClaims.observeIntake, ``FvdepAudit.Admit.Observe.Proof.observe_intake)]
     subject := ``FvdepCore.Admit.observeRead
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4451,16 +4485,48 @@ def admitPlanRow : Row :=
         "proof build, each entry (B6 + B7: the first stop deciding, K once) until an " ++
         "infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an " ++
         "interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart " ++
-        "(`admitResults`). K5's memo lives in the interpreter (B-P2: a hit starts no process)."
+        "(`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan " ++
+        "with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit " ++
+        "--help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`). K5's memo lives in " ++
+        "the interpreter (B-P2: a hit starts no process)."
     claims :=
       [(``AdmitClaims.admitOrder, ``FvdepAudit.Admit.Run.Proof.admit_exact),
         (``AdmitClaims.admitPrefix, ``FvdepAudit.Admit.Run.Proof.admit_prefix),
-        (``AdmitClaims.admitResults, ``FvdepAudit.Admit.Run.Proof.admit_results)]
+        (``AdmitClaims.admitResults, ``FvdepAudit.Admit.Run.Proof.admit_results),
+        (``cliAdmit, ``Cli.plan_admit), (``cliAdmitArgs, ``Cli.admitArgs_eq),
+        (``cliAdmitUsage, ``Cli.run_admit_malformed)]
     subject := ``FvdepCore.Admit.Plan.plan
-    path := []
-    noCaller := "U7"
-    residue := []
+    path := [``main, ``Cli.plan, ``FvdepCore.Admit.Plan.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
+        "lean-parser", "observe-driver", "kernels", "toolchain-install", "project-snapshot",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
+
+/-- U7 Part B: admission's effects (tested residues). -/
+def admitEffectsRow : Row :=
+  { component := `FvdepIO.Admit
+    contract := "U7 Part B B1–B10"
+    claim :=
+      "Each admission effect → its raw observation: B10's destinations (the directory + the " ++
+        "cache's subtrees resolved), B9's git reads (own process group, a deadline, U5b L3's " ++
+        "environment, `parseTree` + `parseBatch`), T1's tools + K4's pins, S1's capture of Σ, " ++
+        "the barrier's parse step, K3's fills + the view (a candidate's compile failure kept " ++
+        "as the candidate's), the roots + export steps, the observation step (the driver's " ++
+        "program over the view, its framed answers), the proof build (K2's order, one phase " ++
+        "deadline; a module fails alone — its header, a proof import Σ lacks, an import " ++
+        "cycle, its compile — + each module importing it is skipped with that failure), the " ++
+        "kernel phase over each staged e2; the run directory + the cache's pins released at " ++
+        "the end."
+    claims := []
+    subject := ``FvdepIO.Admit.perform
+    path := []
+    noCaller := "support"
+    residue := ["hacl-sha256", "sys-shim", "os", "runtime"]
+    unproven :=
+      ["git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
+        "observe-driver", "kernels", "toolchain-install", "project-snapshot"] }
 
 /-- U7 Part B B2 + B4 + B5: admission's phase-1 decisions. -/
 def admitDiscoverRow : Row :=
@@ -4480,7 +4546,7 @@ def admitDiscoverRow : Row :=
         (``AdmitStageClaims.firstBadNameExact, ``FvdepAudit.Admit.Run.Proof.firstBadName_eq)]
     subject := ``FvdepCore.Admit.candidateIndex
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4500,7 +4566,7 @@ def admitEntryRow : Row :=
         (``AdmitStageClaims.judgedExact, ``FvdepAudit.Admit.Run.Proof.judged_eq)]
     subject := ``FvdepCore.Admit.judged
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4517,7 +4583,7 @@ def decodeBudgetRow : Row :=
     claims := [(``BudgetClaims.decodeBudget, ``FvdepAudit.Index.Budget.Proof.withinF_eq)]
     subject := ``FvdepCore.Index.Registry.withinF
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4604,7 +4670,7 @@ def judgeProfileRow : Row :=
         (``KernelClaims.pinCheckExact, ``FvdepAudit.Judge.Proof.pinCheck_exact)]
     subject := ``FvdepCore.Judge.v1
     path := []
-    noCaller := "U7"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -5468,7 +5534,7 @@ def profileRecordRow : Row :=
         (``ProfileClaims.intakeExact, ``FvdepAudit.Profile.Proof.intake_exact)]
     subject := ``FvdepCore.Profile.intake
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -5698,7 +5764,7 @@ def profileStepRow : Row :=
     claims := []
     subject := ``FvdepIO.Profile.runStep
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["os", "runtime"]
     unproven := ["sandbox-spawn", "lean-parser"] }
 
@@ -5722,21 +5788,21 @@ def ledger : Ledger :=
         judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
         judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
         observeAnswersRow, observeIntakeRow, observeDriverRow, observeRunRow, admitPlanRow,
-        admitDiscoverRow, admitEntryRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
-        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
-        libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
-        wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
-        wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow,
-        wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow,
-        wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow, librarySnapshotRow,
-        projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
-        limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
-        phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
-        oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow]
+        admitDiscoverRow, admitEntryRow, admitEffectsRow, judgeKernelStepRow, judgeProfileRow,
+        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
+        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
+        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
+        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
+        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
+        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
+        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
+        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
+        bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
+        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
+        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow,
+        profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow,
+        profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow,
+        profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
@@ -5751,6 +5817,10 @@ def ledger : Ledger :=
           call := ``FvdepCore.Oracle.Driver.call
           classes :=
             [``FvdepCore.Oracle.Wire.Native, ``FvdepCore.Oracle.Wire.Answer,
-              ``FvdepCore.Oracle.Wire.Serve] }] }
+              ``FvdepCore.Oracle.Wire.Serve] },
+        { driver := ``FvdepIO.Admit.Driver.driverText
+          embedded := ``FvdepIO.Admit.Driver.embedded
+          call := ``FvdepIO.Admit.Driver.call
+          classes := [] }] }
 
 end FvdepLedger.Rows

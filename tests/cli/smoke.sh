@@ -77,6 +77,16 @@ else
     fails=$((fails + 1))
 fi
 
+# `fvdep admit` (contract U7 Part B B1): its help + the usage refusals of a line outside the grammar
+# (before any effect: no directory read, nothing written).
+admit_line='Usage: fvdep admit <dir> [--base <rev>]'
+case_ "admit --help" 0 stdout "$admit_line" admit --help
+case_ "help admit" 0 stdout "$admit_line" help admit
+case_ "admit without a directory" 2 stderr "$admit_line" admit
+case_ "admit unknown option" 2 stderr "$admit_line" admit --frobnicate
+case_ "admit --base without a revision" 2 stderr "$admit_line" admit . --base
+case_ "admit two directories" 2 stderr "$admit_line" admit a b
+
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full
 # fails every write; `>&-` closes the stream. Each case truncates out + err first.

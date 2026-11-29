@@ -1,4 +1,5 @@
 import Fvdep.Version
+import FvdepCore.Admit.Plan
 import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
 import FvdepIO.Sha256
@@ -21,6 +22,7 @@ def usage : String :=
   "Usage: fvdep <command> [<arguments>]\n\n" ++
     "Checks Lean implementations against fvdep's formal specifications.\n\n" ++
     "Commands:\n" ++
+    "  admit <dir>       Check a library working copy for admission.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
     "  oracle <id>@<version>\n" ++
@@ -47,23 +49,28 @@ def ok (out : String) : Outcome := ⟨out, "", 0⟩
 def usageError : Outcome := ⟨"", usage, 2⟩
 
 /-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`,
-`oracle --help`, `help oracle`; any other `oracle` line = its usage error; anything else is a usage
-error (`fvdep index [--check]` + a well-formed `fvdep oracle` itself = `plan`). -/
+`oracle --help`, `help oracle`, `admit --help`, `help admit`; any other `oracle` or `admit` line =
+its command's usage error; anything else is a usage error (`fvdep index [--check]`, a well-formed
+`fvdep oracle` + a well-formed `fvdep admit` themselves = `plan`). -/
 def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
   | ["index", "--help"] | ["help", "index"] => ok indexUsage
   | ["oracle", "--help"] | ["help", "oracle"] => ok Oracle.Command.usage
   | "oracle" :: _ => ⟨"", Oracle.Command.usage, 2⟩
+  | ["admit", "--help"] | ["help", "admit"] => ok Admit.Plan.usage
+  | "admit" :: _ => ⟨"", Admit.Plan.usage, 2⟩
   | _ => usageError
 
-/-- The usage a failing command line gets: `oracle`'s own for an `oracle` line, else fvdep's. -/
+/-- The usage a failing command line gets: `oracle`'s own for an `oracle` line, `admit`'s for an
+`admit` line, else fvdep's. -/
 def usageOf : List String → String
   | "oracle" :: _ => Oracle.Command.usage
+  | "admit" :: _ => Admit.Plan.usage
   | _ => usage
 
 /-- Every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on
-stderr (`oracle`'s own for an `oracle` line) + stdout empty. -/
+stderr (`oracle`'s own for an `oracle` line, `admit`'s for an `admit` line) + stdout empty. -/
 theorem run_streams (args : List String) :
     ((run args).exit = 0 ∧ (run args).stderr = "") ∨
       ((run args).exit = 2 ∧ (run args).stdout = "" ∧ (run args).stderr = usageOf args) := by
@@ -95,9 +102,18 @@ def oracleArgs : List String → Option (Oracle.Target × Option String)
     (Oracle.Command.parseArgs rest).bind fun (t, p) => (Oracle.Target.parse t).map fun x => (x, p)
   | _ => none
 
+/-- A well-formed `fvdep admit` line (contract U7 Part B B1): the library directory + `--base`, on
+either side of it; an argument starting with `-` is no directory or revision. -/
+def admitArgs : List String → Option (String × Option String)
+  | ["admit", d] => if d.startsWith "-" then none else some (d, none)
+  | ["admit", d, "--base", r] | ["admit", "--base", r, d] =>
+    if d.startsWith "-" || r.startsWith "-" then none else some (d, some r)
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
-[--check]` (contract U4 C1) + a well-formed `fvdep oracle` (contract U5b O1, T's default limits) =
-their own plans, every other command line = its outcome. -/
+[--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits) + a
+well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`) = their own plans,
+every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -105,12 +121,16 @@ def plan (args : List String) : Plan UInt32 :=
   | _ =>
     match oracleArgs args with
     | some (t, p) => Oracle.Command.plan sha {} t p
-    | none => emit (run args)
+    | none =>
+      match admitArgs args with
+      | some (d, r) => Admit.Plan.plan sha {} FvdepCore.Judge.v1 d r
+      | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed
-`fvdep oracle`. -/
+`fvdep oracle`, a well-formed `fvdep admit`. -/
 def PlanArgs (args : List String) : Prop :=
-  args = ["index"] ∨ args = ["index", "--check"] ∨ (oracleArgs args).isSome
+  args = ["index"] ∨
+    args = ["index", "--check"] ∨ (oracleArgs args).isSome ∨ (admitArgs args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -197,18 +217,87 @@ theorem run_oracle_malformed (rest : List String) (help : rest ≠ ["--help"])
   unfold run
   split <;> simp_all
 
+/-- A well-formed `fvdep admit` runs the admission plan with SHA-256 hex digests, T's default
+limits + the verification profile `v1` (contract U7 Part B B1). -/
+theorem plan_admit (args : List String) (d : String) (r : Option String)
+    (h : admitArgs args = some (d, r)) :
+    plan args = Admit.Plan.plan sha {} FvdepCore.Judge.v1 d r := by
+  have ho : oracleArgs args = none := by
+    unfold admitArgs at h
+    split at h <;> simp_all [oracleArgs]
+  unfold plan
+  split
+  · simp [admitArgs] at h
+  · simp [admitArgs] at h
+  · simp [ho, h]
+
+/-- U7 B1's grammar: a well-formed `admit` line = `admit <dir>`, or with one `--base <rev>` on
+either side of the directory; neither argument starts with `-`. -/
+theorem admitArgs_eq (args : List String) (d : String) (r : Option String) :
+    admitArgs args = some (d, r) ↔
+      d.startsWith "-" = false ∧
+        (args = ["admit", d] ∧ r = none ∨
+          ∃ b,
+            r = some b ∧
+              b.startsWith "-" = false ∧
+              (args = ["admit", d, "--base", b] ∨ args = ["admit", "--base", b, d])) := by
+  constructor
+  · intro h
+    unfold admitArgs at h
+    split at h
+    · rename_i x
+      cases hx : x.startsWith "-"
+      · simp only [hx, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨hx, .inl ⟨rfl, rfl⟩⟩
+      · simp [hx] at h
+    · rename_i x y
+      cases hx : x.startsWith "-" <;> cases hy : y.startsWith "-"
+      · simp only [hx, hy, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+          Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨hx, .inr ⟨y, rfl, hy, .inl rfl⟩⟩
+      all_goals simp [hx, hy] at h
+    · rename_i y x _
+      cases hx : x.startsWith "-" <;> cases hy : y.startsWith "-"
+      · simp only [hx, hy, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+          Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        exact ⟨hx, .inr ⟨y, rfl, hy, .inr rfl⟩⟩
+      all_goals simp [hx, hy] at h
+    · simp at h
+  · rintro ⟨hd, ⟨rfl, rfl⟩ | ⟨b, rfl, hb, rfl | rfl⟩⟩
+    · simp [admitArgs, hd]
+    · simp [admitArgs, hd, hb]
+    · by_cases e : b = "--base"
+      · subst e
+        simp at hb
+      · simp [admitArgs, hd, hb]
+
+/-- An `admit` line outside the grammar (`admitArgs`), `admit --help` aside: exit 2, `admit`'s usage
+on stderr, stdout empty (contract U7 Part B B1; its plan performs that outcome: `plan_complete`). -/
+theorem run_admit_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : admitArgs ("admit" :: rest) = none) :
+    (run ("admit" :: rest)).exit = 2 ∧
+      (run ("admit" :: rest)).stdout = "" ∧ (run ("admit" :: rest)).stderr = Admit.Plan.usage := by
+  unfold run
+  split <;> simp_all
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
   · exact absurd (.inl rfl) h
   · exact absurd (.inr (.inl rfl)) h
   · match ho : oracleArgs args with
-    | some _ => exact absurd (.inr (.inr (by simp [ho]))) h
-    | none => rfl
+    | some _ => exact absurd (.inr (.inr (.inl (by simp [ho])))) h
+    | none =>
+      match ha : admitArgs args with
+      | some _ => exact absurd (.inr (.inr (.inr (by simp [ha])))) h
+      | none => simp only
 
-/-- Outside `fvdep index [--check]` + a well-formed `fvdep oracle`, a completed run of the plan
-performs exactly the outcome's outputs + ends with its exit code; it never reads or replaces a
-file. -/
+/-- Outside `fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit`, a
+completed run of the plan performs exactly the outcome's outputs + ends with its exit code; it never
+reads or replaces a file. -/
 theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response))
     (code : UInt32) :
     Plan.Runs (plan args) evs (some code) ↔ evs = outputs (run args) ∧ code = (run args).exit := by
@@ -236,8 +325,8 @@ theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (E
     · rintro ⟨rfl, rfl⟩
       exact ⟨_, _, rfl, rfl, rfl, rfl⟩
 
-/-- Outside `fvdep index [--check]` + a well-formed `fvdep oracle`, an interrupted run performs a
-prefix of the outcome's outputs. -/
+/-- Outside `fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit`, an
+interrupted run performs a prefix of the outcome's outputs. -/
 theorem plan_interrupted (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response)) :
     Plan.Runs (plan args) evs none → evs <+: outputs (run args) := by
   rw [plan_outcome args hi]

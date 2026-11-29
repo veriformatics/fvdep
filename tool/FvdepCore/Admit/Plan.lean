@@ -492,4 +492,19 @@ def plan (h : ByteArray → String) (lim : Limits) (p : VProfile) (dir : String)
     | .error g => gstop g
     | .ok c => entries h lim p c
 
+/-! ## The command line -/
+
+/-- Human-facing usage text of `fvdep admit` (CLI help). -/
+def usage : String :=
+  "Usage: fvdep admit <dir> [--base <rev>]\n\n" ++
+    "Checks a library working copy for admission to the fvdep library.\n" ++
+    "Reads the library sources in <dir> once and builds them in the sandbox.\n" ++
+    "Then checks the proofs of each entry under the verification profile.\n\n" ++
+    "Prints one line for each entry: ADMITTED, or REFUSED with the reason.\n" ++
+    "No file under <dir> changes. fvdep's own cache can change.\n\n" ++
+    "Options:\n" ++
+    "  --base <rev>  Also check that no published entry changes against the\n" ++
+    "                index.json of commit <rev>.\n" ++
+    "  --help        Show this help.\n"
+
 end FvdepCore.Admit.Plan

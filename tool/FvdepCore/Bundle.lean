@@ -66,16 +66,20 @@ def mapPath (p : String) : String :=
         ((rel.splitOn ".").headD rel).map fun c => if c == '/' then '.' else c
       | none => p
 
+/-- B1's diagnostic text: `<path>:<line>: <message>` (the path mapped), `<message>` without a
+position, `fallback` without a diagnostic; the message = its first line. -/
+def diagText (d : Option Diag) (fallback : String) : String :=
+  match d with
+  | some { file := some f, line := some n, message } => s!"{mapPath f}:{n}: {firstLine message}"
+  | some d => firstLine d.message
+  | none => fallback
+
 /-- B1: a phase's reason from its failing step's first error diagnostic — `<label> build failed
 (<path>:<line>: <message>)`, `(<message>)` without a position, `(<tool> exited with code <n>)`
-without any; the message = its first line; the path mapped first, interface §1's line rule last. -/
+without any (`diagText`); interface §1's line rule last. -/
 def reason (label : String) (d : Option Diag) (tool : String) (code : Nat) : String :=
-  let inner :=
-    match d with
-    | some { file := some f, line := some n, message } => s!"{mapPath f}:{n}: {firstLine message}"
-    | some d => firstLine d.message
-    | none => s!"{tool} exited with code {code}"
-  FvdepCore.Doc.escapeControls s!"{label} build failed ({inner})"
+  FvdepCore.Doc.escapeControls
+    s!"{label} build failed ({diagText d s!"{tool} exited with code {code}"})"
 
 /-! ## B2 picks + record -/
 

@@ -55,6 +55,9 @@ detail. -/
 structure Failure where
   code : FvdepCore.Evidence.Infra
   detail : String
+  /-- A library candidate's own failure (U7 B1: admission's typed branch): the module + its reason;
+  trusted callers keep the failure as infrastructure. -/
+  candidate : Option (String × String) := none
 
 def io (detail : String) : Failure := { code := .io, detail }
 
@@ -294,7 +297,9 @@ def fill (e : Env) (key : String) (input : KeyInput) (src : ByteArray) (isModule
     | .infra code detail =>
       return .error { code, detail := s!"library module {input.module}: {detail}" }
     | .failed reason =>
-      return .error (io s!"library module {input.module} did not build: {reason}")
+      return .error
+          { io s!"library module {input.module} did not build: {reason}" with
+            candidate := some (input.module, reason) }
     | .pass =>
       pure ()
     let .ok o := obs.frame
@@ -464,6 +469,41 @@ def refusalText : Refusal → String
   | .missing none t => s!"{t} has no source in the library"
   | .stuck ms => s!"library modules import each other: {", ".intercalate ms}"
 
+/-- The module a K2 refusal names first. -/
+def refusalModule : Refusal → String
+  | .duplicate n => n
+  | .missing (some a) _ => a
+  | .missing none t => t
+  | .stuck ms => ms.headD ""
+
+/-- K2's discovery over in-memory sources (U7 B2: Σ's projection, no directory read): as `discover`,
+each module's bytes looked up in `files` (module, bytes); a header that does not parse = the
+candidate's own failure. -/
+def discoverIn (files : List (String × ByteArray)) (roots : List String) :
+    IO (Except Failure (Array Source)) := do
+  let mut todo := roots
+  let mut seen : Array Source := #[]
+  let mut visited : Array String := #[]
+  repeat
+    match todo with
+    | [] =>
+      break
+    | m :: rest =>
+      todo := rest
+      if visited.contains m || toolchainModule m then
+        continue
+      visited := visited.push m
+      let some bytes := files.lookup m
+        | continue
+      let rel := FvdepCore.Phase.stem m ++ ".lean"
+      match ← FvdepIO.Header.observe rel bytes with
+      | .error why =>
+        return .error { io s!"library module {m}: {why}" with candidate := some (m, why) }
+      | .ok h =>
+        seen := seen.push { module := m, bytes, header := h }
+        todo := todo ++ (h.imports.map (·.module)).filter (!toolchainModule ·)
+  return .ok seen
+
 /-- One closure module's entry as `build` resolved it. -/
 structure Resolved where
   module : String
@@ -483,7 +523,7 @@ def buildFrom (e : Env) (sources : Array Source) (roots : List String) :
     | .ok o =>
       pure o
     | .error r =>
-      return .error (io (refusalText r))
+      return .error { io (refusalText r) with candidate := some (refusalModule r, refusalText r) }
   let mut done : Array (String × String × Use × Manifest) := #[]
   for m in order do
     let some s := sources.find? (·.module == m)

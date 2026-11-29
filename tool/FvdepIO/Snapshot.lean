@@ -1,4 +1,5 @@
 import FvdepCore.Phase
+import FvdepCore.Plan
 import FvdepIO.Spawn
 import FvdepIO.Sys
 
@@ -137,5 +138,158 @@ def read (root : System.FilePath) (impl proof : List String) (l : SourceLimits :
               got := got.push (m, bytes)
           return .ok ⟨got.toList.take impl.length, got.toList.drop impl.length⟩)
         (discard <| FvdepIO.Sys.Native.close rootFd.toUInt32)
+
+/-! ## U7 B2: the library capture (`fvdep admit`) -/
+
+/-- B2: the names in the open directory `dir`, as read (a `dup` of it listed: `dir` stays open). -/
+@[extern "fvdep_snapshot_names"]
+opaque namesAt (dir : UInt32) : IO (Except Nat (Array ByteArray))
+
+/-- B2: `st_nlink` of the open `fd` (C4's hard-link alias rule). -/
+@[extern "fvdep_snapshot_nlink"]
+opaque nlinkAt (fd : UInt32) : IO (Except Nat Nat)
+
+/-- B2's running capture: the sources read, their bytes so far, the entries seen. -/
+structure Cap where
+  files : Array (String × ByteArray) := #[]
+  used : Nat := 0
+  entries : Nat := 0
+
+/-- B2: a regular file opened as `fd` (path `here`, `size` bytes by `fstat`): one link, within S1's
+caps → its bytes appended. -/
+def leaf (l : SourceLimits) (fd : UInt32) (here : String) (size : Nat) (st : Cap) :
+    IO (Except String Cap) := do
+  match ← nlinkAt fd with
+  | .error n =>
+    return .error s!"{here} could not be inspected ({FvdepIO.Spawn.errnoText n})"
+  | .ok 1 =>
+    match snapDecide l st.used true (.file .regular size) with
+    | .read cap =>
+      match ← readCapped fd cap with
+      | .error n =>
+        return .error (detail here here (.unread n))
+      | .ok bytes =>
+        match snapRead l st.used cap bytes.size with
+        | .error r =>
+          return .error (detail here here r)
+        | .ok total =>
+          return .ok
+              { st with
+                files := st.files.push (here, bytes), used := total }
+    | .refuse r =>
+      return .error (detail here here r)
+    | .descend =>
+      return .error s!"internal: {here} descended as a file"
+  | .ok k =>
+    return .error s!"{here} is a hard link ({k} names: one file under two paths)"
+
+/-- B2: the tree under the open directory `dir` (path `rel`, `depth` components): each entry
+opened without following + `fstat`ed on its descriptor — a directory descends (a path past C1's 64
+components is out), a regular `.lean` file is read (`leaf`), any other regular file is left out, a
+link or special file anywhere refuses, naming it; ≤ 65,536 entries. -/
+partial def tree (l : SourceLimits) (dir : UInt32) (rel : String) (depth : Nat) (st : Cap) :
+    IO (Except String Cap) := do
+  match ← namesAt dir with
+  | .error n =>
+    return .error s!"{rel} could not be listed ({FvdepIO.Spawn.errnoText n})"
+  | .ok raw =>
+    let mut names : Array String := #[]
+    for b in raw do
+      match String.fromUTF8? b with
+      | some x =>
+        names := names.push x
+      | none =>
+        return .error s!"{rel} holds an entry whose name is not UTF-8"
+    let mut st := st
+    for name in names.qsort (· < ·) do
+      st := { st with entries := st.entries + 1 }
+      if 65536 < st.entries then
+        return .error "the library holds more than 65,536 entries"
+      let here := rel ++ "/" ++ name
+      match ← openAt dir name with
+      | .error n =>
+        return .error (detail here here (.unopened n))
+      | .ok #[fd, mode, size] =>
+        let fd := fd.toUInt32
+        let r ←
+          tryFinally
+              (do
+                match Kind.ofMode mode with
+                | .directory =>
+                  if 63 ≤ depth then
+                    pure (.ok st)
+                  else
+                    tree l fd here (depth + 1) st
+                | .regular =>
+                  if name.endsWith ".lean" then
+                    leaf l fd here size st
+                  else
+                    pure (.ok st)
+                | k =>
+                  pure (.error (detail here here (.kind k))))
+              (discard <| FvdepIO.Sys.Native.close fd)
+        match r with
+        | .error e =>
+          return .error e
+        | .ok s' =>
+          st := s'
+      | .ok _ =>
+        return .error s!"internal: {here}: an unexpected stat answer"
+    return .ok st
+
+/-- B2: one root entry of the library (`name` under the open root): absent = left out, else a
+regular file read (`leaf`) or a directory captured (`tree`). -/
+def rootEntry (l : SourceLimits) (root : UInt32) (name : String) (dirs : Bool) (st : Cap) :
+    IO (Except String Cap) := do
+  match ← openAt root name with
+  | .error 2 =>
+    return .ok st
+  | .error n =>
+    return .error (detail name name (.unopened n))
+  | .ok #[fd, mode, size] =>
+    let fd := fd.toUInt32
+    tryFinally
+        (match Kind.ofMode mode, dirs with
+        | .directory, true => tree l fd name 1 st
+        | .regular, false => leaf l fd name size st
+        | k, _ => pure (.error (detail name name (.kind k))))
+        (discard <| FvdepIO.Sys.Native.close fd)
+  | .ok _ =>
+    return .error s!"internal: {name}: an unexpected stat answer"
+
+/-- U7 B2: the library's sources at `root`, read once through descriptors: `lean-toolchain`
+(≤ 64 KiB), the roots `Fvdep.lean`, `FvdepPreview.lean`, `FvdepProofs.lean`, every `.lean` under
+`Fvdep/`, `FvdepPreview/`, `FvdepProofs/` (S1's caps over them all), in path order. -/
+def capture (root : System.FilePath) (l : SourceLimits := {}) :
+    IO (Except String FvdepCore.Admit.Sigma) := do
+  let some p := FvdepIO.Sys.Path.ofString? root.toString
+    | return .error s!"the library directory {root.toString.quote} holds a NUL character"
+  match ← FvdepIO.Sys.Native.openDir p.toString with
+  | .error n =>
+    return .error s!"the library directory {root} could not be opened ({FvdepIO.Spawn.errnoText n})"
+  | .ok rootFd =>
+    let fd := rootFd.toUInt32
+    tryFinally
+        (do
+          let tc ←
+            match
+              ←
+                walk { fileBytes := 65536, totalBytes := 65536 } 0 "lean-toolchain" fd []
+                    ["lean-toolchain"] with
+            | .ok (b, _) =>
+              pure b
+            | .error d =>
+              return .error d
+          let mut st : Cap := {}
+          for (name, dirs) in
+            [("Fvdep.lean", false), ("FvdepPreview.lean", false), ("FvdepProofs.lean", false),
+              ("Fvdep", true), ("FvdepPreview", true), ("FvdepProofs", true)] do
+            match ← rootEntry l fd name dirs st with
+            | .error e =>
+              return .error e
+            | .ok s' =>
+              st := s'
+          return .ok ⟨tc, (st.files.qsort fun a b => a.1 < b.1).toList⟩)
+        (discard <| FvdepIO.Sys.Native.close fd)
 
 end FvdepIO.Snapshot

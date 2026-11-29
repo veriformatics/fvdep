@@ -1,3 +1,4 @@
+import FvdepIO.Admit
 import FvdepIO.Index
 import FvdepIO.Oracle
 
@@ -13,7 +14,8 @@ open FvdepCore
 /-- One effect against the real streams, the working directory's `index.json`, the library
 observations + the oracle's (`FvdepIO.Oracle`). `fvdep.lock` + `fvdep.toml` reads + writes arrive
 with U8: their effects answer an error + write nothing (no command emits them yet). -/
-def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) : Eff → IO Response
+def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Admit.State) :
+    Eff → IO Response
   | .out s => do
     let h ← IO.getStdout
     h.putStr s
@@ -45,13 +47,15 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) : Eff → IO Re
     h.write b
     h.flush
     pure .done
-  | .admit _ => pure .done
+  | .admit e => do
+    return .admit (← Admit.perform as e)
 
-def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) : Plan α → IO α
+def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
+    (as : IO.Ref Admit.State) : Plan α → IO α
   | .pure a => pure a
   | .step e k => do
-    let r ← perform st os e
-    runPlan st os (k r)
+    let r ← perform st os as e
+    runPlan st os as (k r)
 
 /-- The interpreter; `replies` = the dev seam's substitute evaluation replies (`none` = the step
 runs, U5b Q3). A failed write of fvdep's own output = I/O failure (`docs/interface.md` §2): exit 2,
@@ -61,10 +65,12 @@ tools do. The run directories go in every case (U4 C1, U5b O). -/
 def executeWith (replies : Option ByteArray) (p : Plan UInt32) : IO UInt32 := do
   let st ← IO.mkRef ({} : Index.State)
   let os ← IO.mkRef ({ replies } : Oracle.State)
-  tryFinally (outputFailure (runPlan st os p))
+  let as ← IO.mkRef ({} : Admit.State)
+  tryFinally (outputFailure (runPlan st os as p))
       (do
         Index.cleanup st;
-        Oracle.cleanup os)
+        Oracle.cleanup os;
+        Admit.cleanup as)
 where outputFailure (run : IO UInt32) : IO UInt32 := do
     try
       run

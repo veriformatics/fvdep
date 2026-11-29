@@ -161,7 +161,7 @@ probe() {
 # The coverage probes (≈ 5 GiB each: the checker loads the whole environment) alternate with
 # lighter ones: four at once peak at the run's 24 GiB cap.
 first=(coverage vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
-    coverage-step lean-style coverage-step-binding sys-suite index-registry fast-gate cli
+    coverage-step admit lean-style coverage-step-binding sys-suite index-registry fast-gate cli
     index-drift manifest-suite codec-suite library-conformance)
 launch() {
     local i name order=() seen=" "
@@ -720,6 +720,27 @@ plant_canary_case() {
 probe verification-canaries plant_canary_case "FAIL raw/bad/002_badDef.ndjson" \
     env FVDEP_CANARY_CASE=raw/bad/002_badDef.ndjson bash -c 'source tools/gate.sh; verification_canaries'
 
+# admit: a launch entry's mapped theorem replaced by a forged one of its type (a metaprogram adds it
+# under `debug.skipKernelTC`: S, G + A pass) → the entry refused by the kernels, named.
+plant_admit_forged() {
+    cat >FvdepProofs/Probe.lean <<'EOF'
+import Fvdep.Base64.Encode.V1_0_0
+import Lean
+
+open Lean Elab Term Meta in
+set_option debug.skipKernelTC true in
+run_elab
+  addDecl (.thmDecl
+    { name := `FvdepProofs.Probe.bits, levelParams := []
+      type := mkConst ``Fvdep.Base64.Encode.V1_0_0.bits, value := mkConst ``True.intro })
+EOF
+    sed -i -e 's/^import FvdepProofs\.Base64\.Encode\.V1_0_0$/&\nimport FvdepProofs.Probe/' \
+        -e 's/FvdepProofs\.Base64\.Encode\.V1_0_0\.bits)/FvdepProofs.Probe.bits)/' \
+        FvdepProofs/Registry/Base64/Encode/V1_0_0.lean
+}
+probe admit plant_admit_forged "REFUSED base64.encode@1.0.0: kernel lean rejected the proof" \
+    bash -c 'source tools/gate.sh; admit'
+
 # profile-suite: a usage case expecting the outcome of a run fails, named (one case, no launch).
 plant_profile_case() {
     sed -i 's/        r.usage("profile check", "--role")/        r.code(0)/' tests/profile/boundary_cases.py
@@ -778,7 +799,8 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # mirrors docs/interface.md §1–§2 whole, failed writes included (exit 2; the message unless the pipe
 # broke) — Python, since sh cannot tell a broken pipe from a full device — + the `index` cases
 # smoke.sh runs (contract U4 C9: help, a usage refusal, the presence refusal outside a library;
-# inside one the fake builds nothing → exit 2).
+# inside one the fake builds nothing → exit 2) + its `admit` cases (contract U7 Part B B1: help, a
+# line outside the grammar → `admit`'s usage, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -788,6 +810,7 @@ fake_binary() {
 import os, sys
 usage = "Usage: fvdep <command> [<arguments>]\n"
 no_library = 'No fvdep library found here. Run "fvdep index" in a library working copy.\n'
+admit_usage = "Usage: fvdep admit <dir> [--base <rev>]\n"
 args = sys.argv[1:]
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -798,6 +821,10 @@ elif args in (["index", "--help"], ["help", "index"]):
 elif args in (["index"], ["index", "--check"]):
     library = os.path.exists("lean-toolchain") and os.path.exists("Fvdep/Registry.lean")
     fd, text, code = 2, "Build failed: the fake builds no library\n" if library else no_library, 2
+elif args in (["admit", "--help"], ["help", "admit"]):
+    fd, text, code = 1, admit_usage + "\nOptions:\n  --base <rev>  Check against commit <rev>.\n", 0
+elif args[:1] == ["admit"]:
+    fd, text, code = 2, admit_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

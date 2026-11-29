@@ -1877,7 +1877,44 @@ def openFds : IO Nat := do
   return (← System.FilePath.readDir "/proc/self/fd").size
 
 def ioCases : List (String × IO Bool) :=
-  [("snapshot: each module's bytes, read once, in the listed order + split",
+  [("snapshot: admission's capture — lean-toolchain + the roots + every .lean under the three " ++
+        "trees, in path order, other files left out",
+      withProject fun _ p => do
+        put p "lean-toolchain" "tc\n".toUTF8
+        put p "Fvdep.lean" "r".toUTF8
+        put p "Fvdep/A.lean" "a".toUTF8
+        put p "Fvdep/B/C.lean" "c".toUTF8
+        put p "Fvdep/notes.txt" "n".toUTF8
+        put p "FvdepProofs/X.lean" "x".toUTF8
+        match ← FvdepIO.Snapshot.capture p with
+        | .ok sg =>
+          return sg.toolchain.toList == "tc\n".toUTF8.toList &&
+              sg.files.map (fun x => (x.1, x.2.toList)) ==
+                [("Fvdep.lean", "r".toUTF8.toList), ("Fvdep/A.lean", "a".toUTF8.toList),
+                  ("Fvdep/B/C.lean", "c".toUTF8.toList), ("FvdepProofs/X.lean", "x".toUTF8.toList)]
+        | .error _ =>
+          return false),
+    ("snapshot: the capture refuses a link (any name), a hard link + a FIFO in a tree, naming each",
+      withProject fun d p => do
+        put p "lean-toolchain" "tc\n".toUTF8
+        put p "Fvdep/A.lean" "a".toUTF8
+        put d "out.txt" "o".toUTF8
+        let made ← sh "ln" #["-s", (d / "out.txt").toString, (p / "Fvdep" / "L.txt").toString]
+        let r1 ← FvdepIO.Snapshot.capture p
+        IO.FS.removeFile (p / "Fvdep" / "L.txt")
+        let made2 ← sh "ln" #[(p / "Fvdep" / "A.lean").toString, (p / "Fvdep" / "H.lean").toString]
+        let r2 ← FvdepIO.Snapshot.capture p
+        IO.FS.removeFile (p / "Fvdep" / "H.lean")
+        let made3 ← sh "mkfifo" #[(p / "Fvdep" / "F.lean").toString]
+        let r3 ← FvdepIO.Snapshot.capture p
+        let txt (r : Except String FvdepCore.Admit.Sigma) : String :=
+          match r with
+          | .error e => e
+          | .ok _ => "accepted"
+        return made && made2 && made3 && txt r1 == "Fvdep/L.txt is a symbolic link" &&
+            txt r2 == "Fvdep/A.lean is a hard link (2 names: one file under two paths)" &&
+            txt r3 == "Fvdep/F.lean is a named pipe (FIFO)"),
+    ("snapshot: each module's bytes, read once, in the listed order + split",
       withProject fun _ p => do
         put p "A/B.lean" "ab".toUTF8
         put p "C.lean" "c".toUTF8

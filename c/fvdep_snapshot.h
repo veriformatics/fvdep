@@ -14,4 +14,12 @@
  * name ignores it, C would cut at the NUL). */
 LEAN_EXPORT lean_obj_res fvdep_snapshot_open(uint32_t dir, b_lean_obj_arg name);
 
+/* U7 B2: the names in the open directory `dir` (a `dup` of it read by `fdopendir` + `readdir`:
+ * `dir`'s own descriptor stays open), `.` + `..` left out, each name's bytes as read →
+ * `.ok #[name…]` (ByteArrays, directory order) | `.error errno`. */
+LEAN_EXPORT lean_obj_res fvdep_snapshot_names(uint32_t dir);
+
+/* U7 B2: `fstat(fd)`'s `st_nlink` → `.ok n` | `.error errno` (C4's hard-link alias rule). */
+LEAN_EXPORT lean_obj_res fvdep_snapshot_nlink(uint32_t fd);
+
 #endif
