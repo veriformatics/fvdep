@@ -1,0 +1,20 @@
+---
+paths:
+  - "tool/FvdepCore/Admit/**"
+  - "tool/FvdepCore/Admit.lean"
+  - "tool/FvdepIO/Admit.lean"
+  - "tool/FvdepIO/Admit/**"
+  - "tool/FvdepIO/Observe.lean"
+  - "tool/FvdepAudit/Admit/**"
+  - "tool/FvdepDev/Admit.lean"
+  - "tests/admit/**"
+---
+
+# Library admission (`fvdep admit`; contract `docs/contracts/U7-judge.md` Part B)
+
+- The plan (`FvdepCore.Admit.Plan`) = B1–B10 as a pure effect plan; `AdmitRun` (`FvdepAudit/Admit/Run/Spec.lean`) restates it apart and `admitOrder` + `admitPrefix` + `admitResults` + the stage claims (`AdmitStageClaims`) prove the two equal ⇒ a plan edit = the spec's matching edit + its proofs (`Run/Proof/{Pure,Global,Entries,Claims,Trace}.lean`) in the same unit; a helper the spec calls by name instead of restating = a shared block, named in the claim's docstring (reviewers grade restated vs shared).
+- The observation step: the supervisor's questions (`questionsOf`: e1's constants in the reader's order — the answers are positional) + the join (`observed`: real e1 rows before synthetic companions) are claimed (`questionsAsked`, `joinExact`); the driver (`FvdepIO.Observe` + `Admit.Driver`) = residue `observe-driver`: its embedded module texts = the files (`lake test` Q4) ⇒ an edit to an embedded module rebuilds the driver text; a new driver dependency joins `embedded` + the ledger's `StepSource`.
+- Caps: the observation request ≤ `Limits.requestBytes` (checked by the plan before staging), its answers ≤ 16 MiB, B5's per-walk `decodeNodes`; each value changes only on a Q2 re-measurement (`tests/admit/measure.py`, below).
+- Q2 (`.claude/rules/judge.md`): `fvdep-dev admit <lib> --measure <file>` runs the shipped plan + interpreter + records each effect, kernel, export, statement + walk; `fvdep-dev admit <lib> --limit <name>=<n>…` = the plan under overridden T limits (dev only); `--candidate` = B5's index.
+- The verification freeze's closure includes admission's statement policy (`statementsOf`, `requestOf`, `templateOf`, `keyOf`, `candidateRoots`, `roots1`, `roots2` + the helpers they reach) ⇒ an edit there moves `docs/verification-freeze.txt`: until U8's first receipt or a release (a git tag or a GitHub release; a push of `main` alone does not fix the id — user ruling) the record is re-recorded under the kept id with the ruling in the commit body, after it = a new profile id.
+- Stage `admit` (`tests/admit/run.sh`) = the launch library end to end + B6's proof failures + B10's cache cases + B9's base + B5's oracle + B4a's request cap + B·G's fixture controls (`controls.py`); the IO-routed controls are credited by interpreter mutants (a mutant per routing decision), the pure-decided ones are smoke of proved paths.

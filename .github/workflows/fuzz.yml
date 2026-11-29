@@ -36,6 +36,8 @@ jobs:
           - git-tree
           - git-batch
           - oracle-result
+          - profile-record
+          - observe-decode
           - sha256
           - sys-actions
     runs-on: ubuntu-26.04

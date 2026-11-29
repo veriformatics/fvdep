@@ -5,6 +5,7 @@ import FvdepFuzz.Json
 import FvdepFuzz.Library
 import FvdepFuzz.Lock
 import FvdepFuzz.Manifest
+import FvdepFuzz.Observe
 import FvdepFuzz.Oracle
 import FvdepFuzz.Profile
 import FvdepFuzz.Protocol
