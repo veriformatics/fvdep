@@ -150,11 +150,17 @@ def latest_numeric(ctx):
     assert len(matches) == 1 and matches[0]["version"] == "1.0.10", matches
 
 
+# Admission builds + kernel-checks a whole library (vflab: 172-239 s alone, 597-819 s under the
+# gate's parallel load); the harness's 240 s per call is a generic default, no admission bound (the
+# contract states none) => each admission call gets 1,800 s.
+ADMIT_SECONDS = 1800
+
+
 @case("library.admit-read-only", "U7", "Decisions Automation; library Registry; interface §3 admit", "Admission of an already valid library reports results without changing its working tree")
 def admit_read_only(ctx):
     root, _ = ctx.library()
     before = ctx.git(root, "status", "--porcelain", "--untracked-files=all")
-    result = ctx.call("admit", str(root)).code(0)
+    result = ctx.call("admit", str(root), timeout=ADMIT_SECONDS).code(0)
     assert "ADMITTED " in result.stdout, result.stdout
     assert ctx.git(root, "status", "--porcelain", "--untracked-files=all") == before
 
@@ -165,7 +171,7 @@ def admit_mutated(ctx):
     path = root / "Fvdep/Base64/Encode/V1_0_0.lean"
     path.write_text(path.read_text() + "\n-- a new byte changes this published identity\n")
     before = path.read_bytes()
-    result = ctx.call("admit", str(root), "--base", pin).code(1)
+    result = ctx.call("admit", str(root), "--base", pin, timeout=ADMIT_SECONDS).code(1)
     assert "REFUSED " in result.stdout, result.stdout
     assert path.read_bytes() == before
 
@@ -174,7 +180,7 @@ def admit_mutated(ctx):
 def admit_wrong_compat(ctx):
     root, pin = ctx.library()
     add_version(ctx, "1.1.0", compat=True, bad_compat=True)
-    result = ctx.call("admit", str(root), "--base", pin).code(1)
+    result = ctx.call("admit", str(root), "--base", pin, timeout=ADMIT_SECONDS).code(1)
     assert "REFUSED " in result.stdout
 
 
