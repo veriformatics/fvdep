@@ -1,5 +1,6 @@
 import FvdepAudit.Admit.Observe.Proof
 import FvdepAudit.Admit.Run.Proof.Claims
+import FvdepAudit.Admit.Run.Proof.Trace
 import FvdepAudit.Admit.Wire.Proof
 import FvdepAudit.Build.Proof.Cache
 import FvdepAudit.Build.Proof.Key
@@ -1349,6 +1350,50 @@ exit 2 > 1 > 0). -/
 def admitResults : Prop :=
   ∀ (digest pid : String) (rs : List (Admit.Outcome × List String)),
     Rendered digest pid rs (render digest pid rs)
+
+end FvdepLedger.Rows.AdmitClaims
+
+namespace FvdepLedger.Rows.AdmitClaims
+
+/-- U7 B10 `admitNoWrite`: every effect of every run of `fvdep admit` = an admission effect or an
+output write — no project-file read or replace (the admission effects' writes = the interpreter's,
+under fvdep's cache: tested residue). -/
+def admitNoWrite : Prop :=
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
+    (r : Option UInt32),
+    FvdepCore.Plan.Runs (FvdepCore.Admit.Plan.plan h lim p dir rev) evs r →
+      ∀ x ∈ evs, (∃ a, x.1 = .admit a) ∨ (∃ s, x.1 = .out s) ∨ ∃ s, x.1 = .err s
+
+/-- Interface §1's line rule for `fvdep admit`: every output write of every run = lines, each
+ending in LF, with no Unicode `Cc` character inside a line. -/
+def admitLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
+    (r : Option UInt32),
+    FvdepCore.Plan.Runs (FvdepCore.Admit.Plan.plan h lim p dir rev) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U7 B2 `frozenShared`: in every run of `fvdep admit`, once the capture answered Σ (its modules
+`ms`), the barrier + the fills read exactly Σ's phase-1 projection and the proof build exactly its
+phase-2 projection, byte for byte. -/
+def frozenShared : Prop :=
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
+    (r : Option UInt32),
+    FvdepCore.Plan.Runs (FvdepCore.Admit.Plan.plan h lim p dir rev) evs r →
+      ∀ (d : String) (σ : FvdepCore.Admit.Sigma) (ms : List (String × String × ByteArray)),
+        (FvdepCore.Eff.admit (.capture d), FvdepCore.Response.admit (.capture (.ok σ))) ∈ evs →
+          FvdepCore.Admit.sigmaModules σ = .ok ms →
+          ∀ x ∈ evs,
+            (∀ rb fs, x.1 = .admit (.barrier rb fs) → fs = FvdepCore.Admit.phase1 ms) ∧
+              (∀ fs, x.1 = .admit (.fill fs) → fs = FvdepCore.Admit.phase1 ms) ∧
+              ∀ v fs, x.1 = .admit (.compile v fs) → fs = FvdepCore.Admit.phase2 ms
 
 end FvdepLedger.Rows.AdmitClaims
 
@@ -4518,12 +4563,17 @@ def admitPlanRow : Row :=
         "interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart " ++
         "(`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan " ++
         "with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit " ++
-        "--help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`). K5's memo lives in " ++
-        "the interpreter (B-P2: a hit starts no process)."
+        "--help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's " ++
+        "effects = admission effects + output writes, no project file (`admitNoWrite`), each " ++
+        "write whole lines (`admitLines`), each consumer of Σ reading its projection " ++
+        "(`frozenShared`). K5's memo lives in the interpreter (a hit starts no process)."
     claims :=
       [(``AdmitClaims.admitOrder, ``FvdepAudit.Admit.Run.Proof.admit_exact),
         (``AdmitClaims.admitPrefix, ``FvdepAudit.Admit.Run.Proof.admit_prefix),
         (``AdmitClaims.admitResults, ``FvdepAudit.Admit.Run.Proof.admit_results),
+        (``AdmitClaims.admitNoWrite, ``FvdepAudit.Admit.Run.Proof.admit_no_write),
+        (``AdmitClaims.admitLines, ``FvdepAudit.Admit.Run.Proof.admit_lines),
+        (``AdmitClaims.frozenShared, ``FvdepAudit.Admit.Run.Proof.admit_frozen_shared),
         (``cliAdmit, ``Cli.plan_admit), (``cliAdmitArgs, ``Cli.admitArgs_eq),
         (``cliAdmitUsage, ``Cli.run_admit_malformed)]
     subject := ``FvdepCore.Admit.Plan.plan

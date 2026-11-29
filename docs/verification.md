@@ -3263,7 +3263,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Plan`
 
 - Contract: U7 Part B B1–B10
-- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read, the candidate roots + their grammar + roots, e1, the observation, B5 (the join, the countdowns, the certificate, C3, C4 + C6, C7 against the base), one proof build, each entry (B6 + B7: the first stop deciding, K once) until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`). K5's memo lives in the interpreter (B-P2: a hit starts no process).
+- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read, the candidate roots + their grammar + roots, e1, the observation, B5 (the join, the countdowns, the certificate, C3, C4 + C6, C7 against the base), one proof build, each entry (B6 + B7: the first stop deciding, K once) until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's effects = admission effects + output writes, no project file (`admitNoWrite`), each write whole lines (`admitLines`), each consumer of Σ reading its projection (`frozenShared`). K5's memo lives in the interpreter (a hit starts no process).
 - Subject: `FvdepCore.Admit.Plan.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Admit.Plan.plan`
 - Statement `FvdepLedger.Rows.AdmitClaims.admitOrder` (hash 0x49275ce4), proved by `FvdepAudit.Admit.Run.Proof.admit_exact`:
@@ -3287,6 +3287,59 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (digest pid : String) (rs : List (FvdepCore.Admit.Outcome × List String)),
     FvdepAudit.Admit.Run.Spec.Rendered digest pid rs (FvdepCore.Admit.Plan.render digest pid rs)
+  ```
+- Statement `FvdepLedger.Rows.AdmitClaims.admitNoWrite` (hash 0x6d954757), proved by `FvdepAudit.Admit.Run.Proof.admit_no_write`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
+    (r : Option UInt32),
+    (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          (∃ a, x.fst = FvdepCore.Eff.admit a) ∨
+            (∃ s, x.fst = FvdepCore.Eff.out s) ∨ ∃ s, x.fst = FvdepCore.Eff.err s
+  ```
+- Statement `FvdepLedger.Rows.AdmitClaims.admitLines` (hash 0x2ef14448), proved by `FvdepAudit.Admit.Run.Proof.admit_lines`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
+    (r : Option UInt32),
+    (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.AdmitClaims.frozenShared` (hash 0xd3c75ca4), proved by `FvdepAudit.Admit.Run.Proof.admit_frozen_shared`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
+    (r : Option UInt32),
+    (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs r →
+      ∀ (d : String) (σ : FvdepCore.Admit.Sigma) (ms : List (String × String × ByteArray)),
+        (FvdepCore.Eff.admit (FvdepCore.Admit.Eff.capture d),
+              FvdepCore.Response.admit (FvdepCore.Admit.Response.capture (Except.ok σ))) ∈
+            evs →
+          FvdepCore.Admit.sigmaModules σ = Except.ok ms →
+            ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+              x ∈ evs →
+                (∀ (rb : ByteArray) (fs : List (String × ByteArray)),
+                    x.fst = FvdepCore.Eff.admit (FvdepCore.Admit.Eff.barrier rb fs) →
+                      fs = FvdepCore.Admit.phase1 ms) ∧
+                  (∀ (fs : List (String × ByteArray)),
+                      x.fst = FvdepCore.Eff.admit (FvdepCore.Admit.Eff.fill fs) →
+                        fs = FvdepCore.Admit.phase1 ms) ∧
+                    ∀ (v : String) (fs : List (String × ByteArray)),
+                      x.fst = FvdepCore.Eff.admit (FvdepCore.Admit.Eff.compile v fs) →
+                        fs = FvdepCore.Admit.phase2 ms
   ```
 - Statement `FvdepLedger.Rows.cliAdmit` (hash 0x757d7b06), proved by `FvdepCore.Cli.plan_admit`:
 
