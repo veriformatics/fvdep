@@ -77,6 +77,38 @@ theorem paths2_eq (ms : List (String × String × ByteArray)) : paths2 ms = path
   simp only [paths2, paths2S, rootOf_eq]
   congr 1
 
+/-- U7 B2 `sigmaPreserves` (reviewer-27 A19): Σ's modules keep each captured (path, bytes) in path
+order, each module the one its path names (C1's grammar, `moduleOfPath`) — the bytes every
+consumer's projection reads are the captured ones. -/
+theorem sigma_preserves (s : Sigma) (ms : List (String × String × ByteArray))
+    (h : sigmaModules s = .ok ms) :
+    ms.map (fun x => (x.1, x.2.2)) = s.files ∧ ∀ x ∈ ms, moduleOfPath x.1 = some x.2.1 := by
+  unfold sigmaModules at h
+  generalize s.files = fs at h ⊢
+  induction fs generalizing ms with
+  | nil =>
+    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
+    subst h
+    simp
+  | cons f fs ih =>
+    simp only [List.mapM_cons, bind, Except.bind, pure, Except.pure] at h
+    cases hm : moduleOfPath f.1 with
+    | none => simp [hm] at h
+    | some m =>
+      simp only [hm] at h
+      split at h
+      · cases h
+      · rename_i rest hr
+        simp only [Except.ok.injEq] at h
+        subst h
+        obtain ⟨h1, h2⟩ := ih rest hr
+        refine ⟨by simp [h1], ?_⟩
+        intro x hx
+        simp only [List.mem_cons] at hx
+        rcases hx with rfl | hx
+        · exact hm
+        · exact h2 x hx
+
 theorem sigmaDigest_eq (h : ByteArray → String) (s : Sigma) : sigmaDigest h s = sigmaDigestS h s :=
   rfl
 
@@ -442,12 +474,40 @@ theorem theoremOf_eq (p : Proofs) (s : Stmt) : theoremOf p s = theoremS p s := b
     | cons x xs => cases xs <;> rfl
   | compat _ _ => rfl
 
-theorem mapM_theoremOf (p : Proofs) (ss : List Stmt) : ss.mapM (theoremOf p) = theoremsS p ss := by
+theorem theoremsOf_go (p : Proofs) :
+    ∀ (ss : List Stmt) (used prior : List Name),
+      (∀ x, x ∈ used ↔ x ∈ prior) → theoremsOf p ss used = theoremsS.go p prior ss := by
+  intro ss
   induction ss with
-  | nil => rfl
+  | nil =>
+    intro _ _ _; rfl
   | cons s ss ih =>
-    simp only [List.mapM_cons, theoremsS, ← theoremOf_eq, ← ih]
-    cases theoremOf p s <;> cases ss.mapM (theoremOf p) <;> rfl
+    intro used prior hm
+    cases s with
+    | prop o =>
+      simp only [theoremsOf, theoremsS.go, theoremOf_eq]
+      cases theoremS p (.prop o) with
+      | error m => rfl
+      | ok t =>
+        by_cases h : t ∈ prior
+        · have hu : used.contains t = true := List.contains_iff_mem.mpr ((hm t).mpr h)
+          simp only [hu, h, ↓reduceIte]
+        · have hu : used.contains t = false := by
+            cases hc : used.contains t with
+            | false => rfl
+            | true => exact absurd ((hm t).mp (List.contains_iff_mem.mp hc)) h
+          have hm' : ∀ x, x ∈ t :: used ↔ x ∈ prior ++ [t] := fun x => by
+            simp only [List.mem_cons, List.mem_append, List.not_mem_nil, or_false, hm]
+            exact Or.comm
+          simp only [hu, h, Bool.false_eq_true, ↓reduceIte, ih (t :: used) (prior ++ [t]) hm']
+          cases theoremsS.go p (prior ++ [t]) ss <;> rfl
+    | compat tg old =>
+      simp only [theoremsOf, theoremsS.go, theoremOf_eq]
+      cases theoremS p (.compat tg old) with
+      | error m => rfl
+      | ok t =>
+        simp only [ih used prior hm]
+        cases theoremsS.go p prior ss <;> rfl
 
 theorem mapping_eq (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
     mapping k F P ss = mappingS k F P ss := by
@@ -461,8 +521,8 @@ theorem mapping_eq (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
     · cases readProofs F P with
       | error _ => rfl
       | ok p =>
-        simp only [mapM_theoremOf]
-        cases theoremsS p ss <;> rfl
+        simp only [theoremsOf_go p ss [] [] (fun _ => Iff.rfl), theoremsS]
+        cases theoremsS.go p [] ss <;> rfl
 
 theorem ignoredCompat_eq (s : String) (ss : List Stmt) (p : Proofs) :
     (ignoredCompat s ss p).toList = warnS s ss p := by
@@ -491,8 +551,21 @@ theorem keyOf_eq (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Regist
       | none => rfl
       | some v => cases st <;> rfl
 
-theorem preOf_eq : preOf = preS := by
-  funext p d1 d2 w1 t2 r
+theorem isInfra_eq : Admit.Outcome.isInfra = infraS := by
+  funext o
+  cases o <;> rfl
+
+theorem isRefused_eq : Admit.Outcome.isRefused = refusedS := by
+  funext o
+  cases o <;> rfl
+
+theorem kernelObs_eq : kernelObs = kernelObsS := by
+  funext d2 k r
+  cases r <;> rfl
+
+theorem preOf_eq (p : VProfile) (d1 d2 : Digest) (w1 : View) (t2 : Except Export.Refusal Tables) :
+    preOf p d1 d2 w1 (t2.map viewOf) = preS p d1 d2 w1 t2 := by
+  funext r
   unfold preOf preS
   cases t2 <;> rfl
 
@@ -515,8 +588,9 @@ theorem verdict_eq (s : String) (d1 d2 : Digest) (k : Option ChallengeKey) (pre 
   unfold verdict outcomeS
   cases k with
   | none => rfl
-  | some key =>
-    simp only [statementObs, judgeObs, obsS, outcomeOf, List.append_assoc]
+  | some
+    key =>
+    simp only [statementObs, judgeObs, obsS, outcomeOf, List.append_assoc, kernelObs_eq]
     cases result key _ <;> rfl
 
 theorem judged_eq (s : String) (d1 d2 : Digest) (ps : List (Option ChallengeKey × Pre))

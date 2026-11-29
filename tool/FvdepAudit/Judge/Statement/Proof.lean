@@ -623,7 +623,7 @@ theorem solution_error {g v : String} {b1 b2 : ByteArray} {t1 t2 : Tables}
   simp [solution, hp, thmOf?, hcf] at hs
 
 /-- U7 S `statementExact`. -/
-theorem statement_exact (githash version : String) (b1 b2 : ByteArray) (t1 t2 : Tables)
+theorem statement_exact_core (githash version : String) (b1 b2 : ByteArray) (t1 t2 : Tables)
     (r : Request) (fuel : Nat) (seen : Std.HashSet Pair) (o : Outcome × Nat × Std.HashSet Pair) :
     readTables githash version b1 = .ok t1 →
       readTables githash version b2 = .ok t2 →
@@ -781,5 +781,40 @@ theorem statement_exact (githash version : String) (b1 b2 : ByteArray) (t1 t2 : 
           obtain ⟨x1, _, _, hci, hri⟩ := same hH
           rw [hci, hri] at hcr'
           cases hcr'
+
+/-- Part B B7 (reviewer-26 J3): a kind's roots present in e1 but outside its form = the statement's
+mismatch, whatever the fuel (the root check precedes every comparison). -/
+theorem statement_form {githash version : String} {b1 : ByteArray} {t1 : Tables} {v2 : View}
+    {r : Request} {fuel : Nat} {seen : Std.HashSet Pair} {o : Outcome × Nat × Std.HashSet Pair}
+    (hb1 : readTables githash version b1 = .ok t1) (ho : statement (viewOf t1) v2 r fuel seen = o) :
+    r.kind ≠ .eq → Trusted t1 r → (¬∃ T, Target t1 r T) → ∃ c, o.1 = .mismatch c := by
+  intro _ hTr hno
+  unfold statement at ho
+  cases hf : front (viewOf t1) r with
+  | error e =>
+    simp only [hf] at ho
+    subst ho
+    rcases front_error hb1 hf with ⟨⟨c, rfl⟩, hn⟩ | ⟨⟨m, rfl⟩, _, _⟩
+    · exact absurd hTr hn
+    · exact ⟨m, rfl⟩
+  | ok tT =>
+    obtain ⟨T, _, hTg, _⟩ := front_ok hb1 hf
+    exact absurd ⟨T, hTg⟩ hno
+
+/-- U7 S1–S4 + Part B B7 `statementExact`: `statement_exact_core` + a present root of another form
+= the mismatch at every fuel (`statement_form`). -/
+theorem statement_exact (githash version : String) (b1 b2 : ByteArray) (t1 t2 : Tables)
+    (r : Request) (fuel : Nat) (seen : Std.HashSet Pair) (o : Outcome × Nat × Std.HashSet Pair) :
+    readTables githash version b1 = .ok t1 →
+      readTables githash version b2 = .ok t2 →
+      (∀ p, seen.contains p = true → PairEq t1 t2 p) →
+      statement (viewOf t1) (viewOf t2) r fuel seen = o →
+      ((∃ c, o.1 = .infra c) ↔ ¬Trusted t1 r) ∧
+        (o.1 = .matched → Holds t1 t2 r ∧ ∀ p, o.2.2.contains p = true → PairEq t1 t2 p) ∧
+        (Holds t1 t2 r → o.1 = .matched ∨ o.1 = .exhausted) ∧
+        (r.kind ≠ .eq → Trusted t1 r → (¬∃ T, Target t1 r T) → ∃ c, o.1 = .mismatch c) := by
+  intro hb1 hb2 hs ho
+  obtain ⟨a, b, c⟩ := statement_exact_core githash version b1 b2 t1 t2 r fuel seen o hb1 hb2 hs ho
+  exact ⟨a, b, c, statement_form hb1 ho⟩
 
 end FvdepAudit.Judge.Proof

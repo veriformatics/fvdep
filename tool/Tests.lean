@@ -1,6 +1,7 @@
 import FvdepCore
 import FvdepCore.Oracle
 import FvdepCore.Profile.Record
+import FvdepIO.Admit
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
@@ -1914,6 +1915,18 @@ def ioCases : List (String × IO Bool) :=
         return made && made2 && made3 && txt r1 == "Fvdep/L.txt is a symbolic link" &&
             txt r2 == "Fvdep/A.lean is a hard link (2 names: one file under two paths)" &&
             txt r3 == "Fvdep/F.lean is a named pipe (FIFO)"),
+    ("snapshot: the capture refuses a hard-linked lean-toolchain like every captured file " ++
+        "(B2: one name per file)",
+      withProject fun d p => do
+        put p "lean-toolchain" "tc\n".toUTF8
+        put p "Fvdep/A.lean" "a".toUTF8
+        let made ← sh "ln" #[(p / "lean-toolchain").toString, (d / "tc-alias").toString]
+        let r ← FvdepIO.Snapshot.capture p
+        let txt :=
+          match r with
+          | .error e => e
+          | .ok _ => "accepted"
+        return made && txt == "lean-toolchain is a hard link (2 names: one file under two paths)"),
     ("snapshot: each module's bytes, read once, in the listed order + split",
       withProject fun _ p => do
         put p "A/B.lean" "ab".toUTF8
@@ -4200,6 +4213,36 @@ def cases : List (String × (Unit → Bool)) :=
         ignoredCompat "a@1.0.0" [.prop `S.p] ⟨[], some `T.c⟩ ==
           some "Warning: a@1.0.0: the compat theorem T.c is ignored: no compat is declared." &&
         ignoredCompat "a@1.0.0" [.compat "x@1.0.0" `O.f] ⟨[], some `T.c⟩ == none),
+    ("admit B6 (2) + (4): one theorem mapped by two obligations = the later one's " ++
+        "`mapped twice`",
+      fun _ =>
+      let shared := Statuses.proofsLit [(`S.p, `T.t), (`S.q, `T.t)] none
+      isErr (mapped shared [.prop `S.p, .prop `S.q]) (.twice `S.q) &&
+        isOk (mapped shared [.prop `S.p]) [`T.t]),
+    ("admit B5: the declaration countdown = every type + the definitions' values (a theorem's " ++
+        "or an opaque's body is never walked)",
+      fun _ =>
+      let decl (k : Registry.DeclKind) (v : Expr) (ty : Expr := .sort .zero) : Registry.Decl :=
+        { name := `Fvdep.t
+          module := `Fvdep.M
+          kind := k
+          value := some v
+          type := ty
+          safety := .safe
+          implementedBy := false
+          isExtern := false
+          isNoncomputable := false }
+      let facts (d : Registry.Decl) : Facts :=
+        { decls := [d]
+          modules := []
+          entryFiles := []
+          abiType := []
+          specDefeq := [] }
+      let body : Expr := .app (.const `f []) (.const `g [])
+      largeDecl 1 (facts (decl .thm body)) == none &&
+        largeDecl 1 (facts (decl .opaque body)) == none &&
+        largeDecl 1 (facts (decl .defn body)) == some `Fvdep.t &&
+        largeDecl 1 (facts (decl .thm (.sort .zero) body)) == some `Fvdep.t),
     ("admit B7: the synthetic key's honest observations attribute + pass (E6's order)", fun _ =>
       match FvdepCore.Ids.Commit.parse (String.ofList (List.replicate 40 'a')) with
       | none => false
@@ -4237,6 +4280,45 @@ def cases : List (String × (Unit → Bool)) :=
             [scopeLine "dg" "v1", "infra io: c@1: x"], 2))]
 
 end AdmitT
+
+/-! Admission's step runner guards stage `admit` cannot reach through a library (contract U7 Part
+B; residues `cache-fs` + `sandbox-spawn`). -/
+
+namespace AdmitIO
+
+def ioCases : List (String × IO Bool) :=
+  [("admit B6: an already-expired phase window starts no step (U5 P1: the phase deadline's own " ++
+        "infrastructure, nothing staged)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let run := dir / "run"
+        IO.FS.createDirAll run
+        let e : FvdepIO.Cache.Env :=
+          { root := dir / "cache"
+            bwrap := "bwrap"
+            sysroot := dir
+            helper := dir
+            recipe := FvdepCore.Build.library "r" "f"
+            limits := {}
+            step := {}
+            trace := none
+            run
+            handles := ← IO.mkRef #[]
+            counter := ← IO.mkRef 0 }
+        let o ←
+          FvdepIO.Admit.step {} e run (dir / "view").toString (.compile "M") [] ["true"] [] [] {}
+              (fun _ => pure ()) "" (some 0)
+        let staged ← (run / "step-0").pathExists
+        let expired :=
+          match o with
+          | .infra c => c.code == .io && c.detail == "the phase deadline was exceeded"
+          | _ => false
+        return expired && !staged
+      finally
+        IO.FS.removeDirAll dir)]
+
+end AdmitIO
 
 namespace LibraryT
 
@@ -6221,6 +6303,7 @@ def main : IO UInt32 := do
   let ioResults ←
     (Manifest.ioCases ++ Sys.ioCases ++ Spawn.ioCases ++ Cache.ioCases ++ Snapshot.ioCases ++
             PhaseIO.ioCases ++
+            AdmitIO.ioCases ++
             LibraryT.ioCases ++
             LibraryR.ioCases ++
             OracleT.ioCases ++

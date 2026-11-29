@@ -19,10 +19,12 @@ open FvdepCore.Index.Command (lines stop internal textOfBytes mismatch)
 open FvdepCore.Index.Assemble (trimText entryFrame)
 open FvdepCore.Oracle (Cause)
 
-/-- T's admission limits (B·Q2 measures them; the dev seam overrides). -/
+/-- T's admission limits (B·Q2 measures them; the dev seam overrides): B4a's request cap =
+`requestBytes` (B·Q2: the launch library's 180,589 bytes). -/
 structure Limits where
   decodeNodes : Nat := 1000000
   observeSeconds : Nat := 300
+  requestBytes : Nat := 1048576
   profile : FvdepCore.Profile.Limits := {}
   deriving DecidableEq, Repr
 
@@ -170,9 +172,12 @@ def onExport1 (x : Run) (view : String) (prov : RawLists) (fmods : List (String 
       | none => gfail (.fail (ioLine "internal: a certificate literal outside the node tables"))
       | some q =>
         let rb := FvdepCore.Json.print q.toJson
-        ask (.observe view (x.h rb) rb x.lim.observeSeconds) Admit.Response.observe?
-          (gfail (.fail (internal "the observation")))
-          (onObserve x view b1 t1 q (x.h rb) prov fmods)
+        if x.lim.requestBytes < rb.size then
+          gfail (.fail (ioLine s!"the observation request passes {x.lim.requestBytes} bytes"))
+        else
+          ask (.observe view (x.h rb) rb x.lim.observeSeconds) Admit.Response.observe?
+            (gfail (.fail (internal "the observation")))
+            (onObserve x view b1 t1 q (x.h rb) prov fmods)
   | .ok (.error why) => gfail (.fail (ioLine s!"the trusted export failed: {why}"))
   | .error c => gfail (.fail (causeLine c))
 
@@ -363,8 +368,9 @@ def onExport2 (j : Job) (items : List (Stmt × Name)) (ws : List String) :
       items.map fun y =>
         (kb.bind fun b => keyOf j.h b j.e y.2 (templateOf j.e.spec y.2 y.1),
           requestOf j.e.spec y.2 y.1)
-    match
-      preAll (preOf j.p j.c.d1 d2 j.c.w1 (readTables Lean.githash Lean.versionString b2)) js with
+    -- B7: e2_E parsed + indexed once, its view shared by every statement.
+    let w2 := (readTables Lean.githash Lean.versionString b2).map viewOf
+    match preAll (preOf j.p j.c.d1 d2 j.c.w1 w2) js with
     | .error (key, pre) => .pure (verdict j.s j.c.d1 d2 key pre [] [] [], ws)
     | .ok ps =>
       ask (.kernels b2 d2) Admit.Response.kernels? (.pure (internalOf j.s "the kernels", ws))

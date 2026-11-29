@@ -9,6 +9,7 @@
 # `admit.cache-inside` + `admit.cache-beside` = B10 (a relative cache inside `<dir>` refused, an
 # absent one beside it passed); `admit.base-unknown` = B9 (`--base` naming no commit);
 # `admit.candidate` = B5's oracle (`fvdep-dev admit . --candidate` vs `index.json`);
+# `admit.request-cap` = B4a's request cap (`fvdep-dev admit . --limit requestBytes=1024`);
 # `admit.controls` = B·G's controls over fixture libraries (`controls.py`; one alone:
 # `--case admit.control.<id>`). The cases
 # run at once, the two admissions on one fresh FVDEP_CACHE outside every library (the fills are
@@ -148,6 +149,25 @@ candidate() {
     tail -n 6 "$logs/cand.err" | sed 's/^/  stderr: /'
     return 1
 }
+# B4a: the observation's request past its cap (here 1,024 bytes through the dev seam's limit
+# override; T's default = 1 MiB, the launch library's request 180,589 bytes) = `infra io` before the
+# step is staged, stdout empty, that one stderr line.
+request_cap() {
+    local s rc want='infra io: the observation request passes 1024 bytes'
+    s=$(date +%s)
+    FVDEP_CACHE=$cache "$dev" admit . --limit requestBytes=1024 >"$logs/request-cap.out" \
+        2>"$logs/request-cap.err"
+    rc=$?
+    if [ "$rc" = 2 ] && [ ! -s "$logs/request-cap.out" ] &&
+        [ "$(cat "$logs/request-cap.err")" = "$want" ]; then
+        echo "PASS admit.request-cap $(( $(date +%s) - s ))s"
+        return 0
+    fi
+    echo "FAIL admit.request-cap rc=$rc (want 2 + \"$want\", stdout empty)"
+    sed 's/^/  stdout: /' "$logs/request-cap.out" | head -n 4
+    tail -n 6 "$logs/request-cap.err" | sed 's/^/  stderr: /'
+    return 1
+}
 # B·G's controls: one small fixture library per control (`controls.py`, 4 at once), the stage's
 # cache shared (T1's toolchain record computed once).
 controls() {
@@ -158,7 +178,8 @@ controls() {
     python3 -I tests/admit/controls.py "$bin" "$cache" --jobs 4 "${sel[@]}"
 }
 # The cases, in report order (each = a function above, its name with `_` for `-`).
-cases=(launch proof-failures cache-inside cache-beside base-unknown candidate controls)
+cases=(launch proof-failures cache-inside cache-beside base-unknown candidate request-cap
+    controls)
 pids=()
 for c in "${cases[@]}"; do
     if [ -z "$only" ] || [ "$only" = "admit.$c" ] ||

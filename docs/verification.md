@@ -2821,7 +2821,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `statement`: e2's proof constant vs the template over e1's trusted constants — fn `@Eq.{u} T impl spec` (T = the spec's type), abi `@Eq.{u} T impl (shape spec)` (T = the codomain of the shape's closed nondependent arrow type), Part B's `prop` = the obligation constant itself (a safe definition of type `Prop` without level parameters), `compat` = `@Eq.{u} T new old` (T = the new spec's type), u = the proof's own `Eq` level, T compared by `eqExpr`: infrastructure exactly without the trusted data (part A: T; part B: an absent root — a present root of another form = the mismatch), `.matched` ⇒ `Holds` (the memo kept sound), `Holds` ⇒ matched or `exhausted` (`statementExact`); `exhausted` only with no work unit left (`statementStop`); the causes' texts = J4's tested detail lines.
 - Subject: `FvdepCore.Judge.statement`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatementClaims.statementExact` (hash 0xce73dcb0), proved by `FvdepAudit.Judge.Proof.statement_exact`:
+- Statement `FvdepLedger.Rows.StatementClaims.statementExact` (hash 0x827a1557), proved by `FvdepAudit.Judge.Proof.statement_exact`:
 
   ```lean
   ∀ (githash version : String) (b1 b2 : ByteArray) (t1 t2 : FvdepCore.Export.Tables)
@@ -2841,7 +2841,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     ∀ (p : FvdepCore.Judge.Pair),
                       o.snd.snd.contains p = true → FvdepAudit.Judge.Spec.PairEq t1 t2 p) ∧
                 (FvdepAudit.Judge.Statement.Spec.Holds t1 t2 r →
-                  o.fst = FvdepCore.Judge.Outcome.matched ∨ o.fst = FvdepCore.Judge.Outcome.exhausted)
+                    o.fst = FvdepCore.Judge.Outcome.matched ∨
+                      o.fst = FvdepCore.Judge.Outcome.exhausted) ∧
+                  (r.kind ≠ FvdepCore.Judge.Kind.eq →
+                    FvdepAudit.Judge.Statement.Spec.Trusted t1 r →
+                      (¬∃ T, FvdepAudit.Judge.Statement.Spec.Target t1 r T) →
+                        ∃ c, o.fst = FvdepCore.Judge.Outcome.mismatch c)
   ```
 - Statement `FvdepLedger.Rows.StatementClaims.statementStop` (hash 0xc52e9793), proved by `FvdepAudit.Judge.Proof.statement_stop`:
 
@@ -3039,7 +3044,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U7 J1–J3, X8
 - Claim: `stages`: e1 + e2 read once each (a trusted-side read or parse fault = infrastructure, the solution's unreadable export = a statement mismatch), then S → G → A, the first failure or infrastructure stopping every later stage: the kernel phase is reached only on two parsed exports whose statement, graph + proof closure hold, every reached axiom allowlisted, the stages then observing exactly statement + graph + axioms, the axiom names = the reached axioms' texts (`stagesSound`); on such exports it is reached unless S ran out of W or S matched + G ran out (`stagesComplete`); J3's export roots (`exportRoots1`, `exportRoots2`, `trustedRoots`) + `judgeObs`'s kernel observations = tested data (`tests/judge`: the launch cases).
 - Subject: `FvdepCore.Judge.stages`
-- Path: none yet (wired by U7)
+- Path: none yet (wired by U8)
 - Statement `FvdepLedger.Rows.JudgePlanClaims.stagesSound` (hash 0x3238d217), proved by `FvdepAudit.Judge.Proof.stages_sound`:
 
   ```lean
@@ -3104,16 +3109,23 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Judge.Reuse`
 
 - Contract: U7 Part B K5
-- Claim: `Memo`: a lookup answers exactly with the first recordable answer (a completed status: accept, reject, crash, decline — never infrastructure or a timeout) the command's run events gave under that very key (the full invocation context, the kernel, the staged e2's digest) — sound (an earlier event of this key) + local (never another key's).
-- Subject: `FvdepCore.Judge.Memo.ofEvents`
-- Path: none yet (wired by U7)
-- Statement `FvdepLedger.Rows.JudgeReuseClaims.reuseExact` (hash 0xaa8c3e32), proved by `FvdepAudit.Judge.Proof.reuse_exact`:
+- Claim: `Memo`: a lookup answers exactly with the first recordable answer (a completed status: accept, reject, crash, decline — never infrastructure or a timeout) the command's run events gave under that very key (the full invocation context, the kernel, the staged e2's digest) — sound (an earlier event of this key) + local (never another key's) (`reuseExact`); the live memo admission's kernel phase keeps (one `record` per miss) = `Memo.ofEvents` of its runs so far (`recordStep`).
+- Subject: `FvdepCore.Judge.Memo.record`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.JudgeReuseClaims.reuseExact` (hash 0xe11d79e5), proved by `FvdepAudit.Judge.Proof.reuse_exact`:
 
   ```lean
   ∀ (es : List (FvdepCore.Judge.ReuseKey × FvdepCore.Judge.Answer)) (k : FvdepCore.Judge.ReuseKey),
     (FvdepCore.Judge.Memo.ofEvents es).lookup k =
       Option.map (fun x => x.snd)
-        (List.find? (fun e => e.fst == k && FvdepCore.Judge.recordable e.snd.fst) es)
+        (List.find? (fun e => e.fst == k && FvdepAudit.Judge.Reuse.Spec.recordableS e.snd.fst) es)
+  ```
+- Statement `FvdepLedger.Rows.JudgeReuseClaims.recordStep` (hash 0x2576024b), proved by `FvdepAudit.Judge.Proof.record_step`:
+
+  ```lean
+  ∀ (es : List (FvdepCore.Judge.ReuseKey × FvdepCore.Judge.Answer))
+    (e : FvdepCore.Judge.ReuseKey × FvdepCore.Judge.Answer),
+    FvdepCore.Judge.Memo.ofEvents (es ++ [e]) = (FvdepCore.Judge.Memo.ofEvents es).record e.fst e.snd
   ```
 - Uninterpreted: none
 - Residue: none
@@ -3142,7 +3154,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Alpha`
 
 - Contract: U7 Part B B4a
-- Claim: `AbiType.classOf` = V5's criterion (`alphaEq` against the two canonical byte types; ill-typed = none), which the observation driver runs over the kernel's inferred type; `AbiType.toFacts` stores the class in V5's slot: V5 over the class = V5 over the type it stands for (`abiAdapter`).
+- Claim: `AbiType.toFacts` stores the class the observation driver computes (`AbiType.classOf`) in V5's slot: V5's verdict over the class = V5's verdict over the type it stands for (`abiAdapter`: the verdict, not the four-way class — which class `classOf` names = tested, `lake test` `observe:` + reviewer-26 J7).
 - Subject: `FvdepCore.Index.Rules.AbiType.toFacts`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.ObserveClaims.abiAdapter` (hash 0x752bc48e), proved by `FvdepAudit.Index.Alpha.Proof.abi_adapter`:
@@ -3221,7 +3233,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Observe`
 
 - Contract: U7 Part B B4a
-- Claim: `observeRead`: the answers to this very request — canonical + well-formed, its digest echoed, one answer per question of each kind — else the first failing check (`observeIntake`).
+- Claim: `observeRead`: exactly the answers to this very request pass — canonical + well-formed, its digest echoed, one answer per question of each kind (`observeIntake`); which check a refusal names = tested (`lake test` `observe:`).
 - Subject: `FvdepCore.Admit.observeRead`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.ObserveClaims.observeIntake` (hash 0xe55a6b98), proved by `FvdepAudit.Admit.Observe.Proof.observe_intake`:
@@ -3235,6 +3247,74 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             a.abi.length = q.abi.length ∧
               a.compat.length = q.compat.length ∧
                 a.certificate.length = q.certificate.length ∧ a.records.length = q.records.length
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Observe`
+
+- Contract: U7 Part B B4a
+- Claim: `questionsOf` over e1's names: a request always exists — each constant of e1 (none else), each entry's (ABI shape, spec), each compat entry's (spec, the first listed target's spec), each certificate literal as a table denoting it + the three record types (`questionsAsked`).
+- Subject: `FvdepCore.Admit.questionsOf`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsAsked` (hash 0xa1b1a713), proved by `FvdepAudit.Admit.Observe.Join.questions_asked`:
+
+  ```lean
+  ∀ (t : FvdepCore.Export.Tables) (r : FvdepCore.Index.Registry.RawLists),
+    ∃ q,
+      FvdepCore.Admit.questionsOf (FvdepCore.Admit.e1Names t) r = some q ∧
+        (∀ (n : Lean.Name), n ∈ q.names ↔ ∃ e, FvdepAudit.Judge.Statement.Spec.Named t n e) ∧
+          (∀ (x : Lean.Name × Lean.Name),
+              x ∈ q.abi ↔
+                FvdepAudit.Admit.Observe.Spec.AbiAsked (FvdepCore.Index.Registry.Lists.ofRaw r) x) ∧
+            (∀ (x : Lean.Name × Lean.Name),
+                x ∈ q.compat ↔
+                  FvdepAudit.Admit.Observe.Spec.CompatAsked (FvdepCore.Index.Registry.Lists.ofRaw r)
+                    x) ∧
+              List.map (fun y => (y.fst, FvdepCore.Admit.literal y.snd)) q.certificate =
+                  List.map
+                    (fun x =>
+                      (x.fst, some (FvdepCore.Index.Registry.listLiteral x.snd.fst x.snd.snd)))
+                    (FvdepCore.Index.Registry.certificate r) ∧
+                q.records = FvdepAudit.Admit.Observe.Spec.recordTypesS
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Admit.Observe`
+
+- Contract: U7 Part B B5
+- Claim: `observed`: each e1 constant's declarations from its own positional answer (origin, kind, safety, marks, companion) + e1's type + value, the modules + entry files as given, each ABI, compat, record + certificate answer with its own question (`joinExact`).
+- Subject: `FvdepCore.Admit.observed`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x30081123), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
+
+  ```lean
+  ∀ (t : FvdepCore.Export.Tables) (q : FvdepCore.Admit.Questions) (a : FvdepCore.Admit.Answers)
+    (mods : List FvdepCore.Index.Registry.ModFacts) (files : List String)
+    (o : FvdepCore.Index.Observed),
+    a.names.length = (FvdepAudit.Admit.Observe.Spec.constsS t).length →
+      FvdepCore.Admit.observed t q a mods files = Except.ok o →
+        (∃ dss,
+            o.facts.decls = dss.flatten ∧
+              dss.length = (FvdepAudit.Admit.Observe.Spec.constsS t).length ∧
+                ∀ (i : Nat) (n : Lean.Name) (e : FvdepCore.Judge.Entry),
+                  (FvdepAudit.Admit.Observe.Spec.constsS t)[i]? = some (n, e) →
+                    ∃ x ty ds,
+                      FvdepAudit.Admit.Observe.Spec.AnsweredAt t a i n e x ty ∧
+                        dss[i]? = some ds ∧ ds = FvdepAudit.Admit.Observe.Spec.joinS t n e x ty) ∧
+          o.facts.modules = mods ∧
+            o.facts.entryFiles = files ∧
+              o.axioms = [] ∧
+                o.facts.abiType = List.map (fun x => (x.fst, x.snd.toFacts)) (q.abi.zip a.abi) ∧
+                  o.facts.specDefeq =
+                      List.filterMap (fun x => Option.map (fun x_1 => (x.fst, x_1)) x.snd)
+                        (q.compat.zip a.compat) ∧
+                    o.fields = q.records.zip a.records ∧
+                      o.certified =
+                        List.map (fun x => (x.fst.fst, x.snd)) (q.certificate.zip a.certificate)
   ```
 - Uninterpreted: none
 - Residue: none
@@ -3341,7 +3421,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       x.fst = FvdepCore.Eff.admit (FvdepCore.Admit.Eff.compile v fs) →
                         fs = FvdepCore.Admit.phase2 ms
   ```
-- Statement `FvdepLedger.Rows.cliAdmit` (hash 0x757d7b06), proved by `FvdepCore.Cli.plan_admit`:
+- Statement `FvdepLedger.Rows.cliAdmit` (hash 0xb0752797), proved by `FvdepCore.Cli.plan_admit`:
 
   ```lean
   ∀ (args : List String) (d : String) (r : Option String),
@@ -3377,7 +3457,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Discover`
 
 - Contract: U7 Part B B2, B4, B5
-- Claim: The candidate index = the declarations' countdown (`withinTree`: the tree size), then B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first occurrences with their entry (`candidateRootsExact`); the name bound = P4/T3's grammar + 1 MiB of argv (`firstBadNameExact`).
+- Claim: The candidate index = the declarations' countdown (`withinTree`: the tree size), then B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first occurrences with their entry (`candidateRootsExact`); the name bound = P4/T3's grammar + 1 MiB of argv (`firstBadNameExact`), that grammar written apart (`plainNameExact`); Σ's modules keep every captured (path, bytes) (`sigmaPreserves`).
 - Subject: `FvdepCore.Admit.candidateIndex`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.AdmitStageClaims.candidateIndexExact` (hash 0x28c670f7), proved by `FvdepAudit.Admit.Run.Proof.candidateIndex_eq`:
@@ -3417,6 +3497,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (acc : Nat) (xs : List (String × Lean.Name)),
     FvdepCore.Admit.firstBadName acc xs = FvdepAudit.Admit.Run.Spec.badS acc xs
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.sigmaPreserves` (hash 0x6f502f14), proved by `FvdepAudit.Admit.Run.Proof.sigma_preserves`:
+
+  ```lean
+  ∀ (s : FvdepCore.Admit.Sigma) (ms : List (String × String × ByteArray)),
+    FvdepCore.Admit.sigmaModules s = Except.ok ms →
+      List.map (fun x => (x.fst, x.snd.snd)) ms = s.files ∧
+        ∀ (x : String × String × ByteArray),
+          x ∈ ms → FvdepCore.Admit.moduleOfPath x.fst = some x.snd.fst
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.plainNameExact` (hash 0x4d59d991), proved by `FvdepAudit.Admit.Run.Proof.plainName_iff`:
+
+  ```lean
+  ∀ (n : Lean.Name), FvdepCore.Admit.plainName n = true ↔ FvdepAudit.Admit.Run.Proof.PlainS n
   ```
 - Uninterpreted: none
 - Residue: none
@@ -3479,7 +3573,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U7 J1, K1, K4
 - Claim: `judge`: each frozen export read once for S, G + A + checked against its phase's digest, J's `stages` (each cause cut to J4's 1,024 bytes), then — reached — `run`: K4's pins before any step, in K4's order while acquired (T1's fingerprint, then each kernel binary hashed + compared in turn: `pinCheck`, the profile row's `pinCheckExact`); e2 + NanoDa's config staged into a fresh source directory (a second read of e2: the copy's SHA-256 = the frozen export's, X8); each kernel alone through U5's runner in U2's order, every one run whatever another reported (an exception = that kernel's infrastructure), each observation judged by K2's `kernelStatus` (`kframeOf` + `kernelRunOf`: tested) + its own line kept for J4.
 - Subject: `FvdepIO.Judge.judge`
-- Path: none yet (wired by U7)
+- Path: none yet (wired by U8)
 - Uninterpreted: `FvdepIO.Hash.Sha256.absorb`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Hash.Sha256.squeeze`, `FvdepIO.Hash.sha256`, `FvdepIO.Hash.Sha256.initState`
 - Residue: `kernels` (the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints), `export-parse` (each other kernel's own reading of the export file: con-leche's + NanoDa's parsers of e2 (fvdep's reader = Lean's `LeanExport.parseStream` on the accepted subset, X9)), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven: `kernel-steps` (`FvdepIO.Judge`'s IO: the three kernel binaries hashed, e2 + NanoDa's config + D3's stubs staged into a fresh directory (the copy re-hashed), each kernel step through `FvdepIO.Sandbox.run`)
@@ -4787,7 +4881,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.Profile`
 
 - Contract: U6 P1, P5a
-- Claim: The supervisor stages the request + the frozen batch + the parse child beside the step helper, runs the parse step through U5's runner (its deadline = P6's `seconds`) + hands its observation to `judge` as P5c's `Run`; a library's rows = each trusted header's explicit imports in source order.
+- Claim: The supervisor stages the request + the frozen batch + the parse child beside the step helper and runs the parse step through U5's runner (its deadline = P6's `seconds`); its observation goes to P5c's `Run` (U6's `judge`; admission reads it through `disposition` + `verdictOf`, U6 B3's same steps); a library's rows = each trusted header's explicit imports in source order.
 - Subject: `FvdepIO.Profile.runStep`
 - Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Spawn.bwrap`

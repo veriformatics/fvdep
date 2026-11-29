@@ -62,6 +62,20 @@ def theoremOf (p : Proofs) : Stmt → Except MapFail Name
     | some t => .ok t
     | none => .error .noCompat
 
+/-- B6 (2) + (4): each statement's theorem in statement order, else the first failing check — an
+obligation whose theorem an earlier obligation of the entry already maps = its `mapped twice`
+(`used` = the earlier obligations' theorems). -/
+def theoremsOf (p : Proofs) : List Stmt → List Name → Except MapFail (List Name)
+  | [], _ => .ok []
+  | s :: ss, used =>
+    match theoremOf p s with
+    | .error m => .error m
+    | .ok t =>
+      match s with
+      | .prop o =>
+        if used.contains t then .error (.twice o) else (theoremsOf p ss (t :: used)).map (t :: ·)
+      | .compat .. => (theoremsOf p ss used).map (t :: ·)
+
 /-- B6 (2): the map `P` under the countdown → the map + each statement's theorem (statement order),
 or the first failing check. -/
 def mapping (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
@@ -73,7 +87,7 @@ def mapping (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
     else
       match readProofs F P with
       | .error _ => .error .unreadable
-      | .ok p => (ss.mapM (theoremOf p)).map (p, ·)
+      | .ok p => (theoremsOf p ss []).map (p, ·)
 
 /-- C5's warning: a compat theorem mapped while the entry declares no compat statement. -/
 def ignoredCompat (s : String) (ss : List Stmt) (p : Proofs) : Option String :=
@@ -137,15 +151,16 @@ def keyOf (h : ByteArray → String) (b : KeyBase) (e : Registry.Entry) (t : Nam
         profile := b.profile
         statement := statementDigest h x }
 
-/-- B7: one statement's S → G → A over e1's view + e2_E's (an unreadable e2_E = J1's statement
-mismatch with its line, as `stages` reads it). -/
-def preOf (p : VProfile) (d1 d2 : Digest) (w1 : View) (t2 : Except Export.Refusal Tables)
+/-- B7: one statement's S → G → A over e1's view + e2_E's (each export parsed + indexed once: the
+caller builds `w2` once per e2_E; an unreadable e2_E = J1's statement mismatch with its line, as
+`stages` reads it). -/
+def preOf (p : VProfile) (d1 d2 : Digest) (w1 : View) (w2 : Except Export.Refusal View)
     (r : Request) : Pre :=
-  match t2 with
+  match w2 with
   | .error f =>
     ⟨[.statement d1 d2 false], [s!"the solution export is unreadable: line {f.line}: {f.reason}"],
       false, 0⟩
-  | .ok t => stagesOn p r d1 d2 w1 (viewOf t)
+  | .ok w => stagesOn p r d1 d2 w1 w
 
 /-- B7: a statement as judged — its challenge key (`none`: outside the key's grammar) + its
 request. -/

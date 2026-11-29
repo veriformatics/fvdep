@@ -1,3 +1,4 @@
+import FvdepAudit.Judge.Reuse.Spec
 import FvdepCore.Judge.Reuse
 
 /-! Proofs: K5's memo (contract `docs/contracts/U7-judge.md` Part B K5) — a lookup answers exactly
@@ -5,7 +6,7 @@ with the first recordable answer a command's run events gave under that very key
 
 namespace FvdepAudit.Judge.Proof
 
-open FvdepCore.Judge
+open FvdepCore.Judge FvdepAudit.Judge.Reuse.Spec
 
 theorem lookup_append (m : Memo) (k k' : ReuseKey) (a : Answer) :
     Memo.lookup (m ++ [(k', a)]) k = (m.lookup k).or (if k' == k then some a else none) := by
@@ -38,9 +39,16 @@ theorem lookup_record (m : Memo) (k k' : ReuseKey) (a : Answer) :
       · simp [hk]
   · simp [hr]
 
-/-- U7 part B K5 `reuseExact`. -/
+theorem recordable_eq : recordable = recordableS := by
+  funext r
+  cases r with
+  | infra _ _ => rfl
+  | status s => cases s <;> rfl
+
+/-- U7 part B K5 `reuseExact` (its eligibility = the spec's own `recordableS`). -/
 theorem reuse_exact (es : List (ReuseKey × Answer)) (k : ReuseKey) :
-    (Memo.ofEvents es).lookup k = (es.find? fun e => e.1 == k && recordable e.2.1).map (·.2) := by
+    (Memo.ofEvents es).lookup k = (es.find? fun e => e.1 == k && recordableS e.2.1).map (·.2) := by
+  rw [← recordable_eq]
   have h :
     ∀ (m : Memo) (es : List (ReuseKey × Answer)),
       (es.foldl (fun m e => m.record e.1 e.2) m).lookup k =
@@ -55,5 +63,12 @@ theorem reuse_exact (es : List (ReuseKey × Answer)) (k : ReuseKey) :
       · simp [hc]
       · simp [hc]
   simpa [Memo.ofEvents, Memo.lookup] using h [] es
+
+/-- U7 part B K5 `recordStep`: the command's memo after one more run event = that event recorded
+into the memo of the earlier ones (`kernelPhaseMemo` records each miss in turn ⇒ its memo =
+`Memo.ofEvents` of its runs so far, the trace `reuseExact` judges). -/
+theorem record_step (es : List (ReuseKey × Answer)) (e : ReuseKey × Answer) :
+    Memo.ofEvents (es ++ [e]) = (Memo.ofEvents es).record e.1 e.2 := by
+  simp [Memo.ofEvents, List.foldl_append]
 
 end FvdepAudit.Judge.Proof

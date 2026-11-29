@@ -147,9 +147,12 @@ theorem runs_onExport1 (x : Plan.Run) (view : String) (prov : RawLists)
       | none => simp only [runs_gfail, ioLine_eq]
       | some q =>
         simp only
-        exact
-          runs_ask _ Admit.Response.observe? _ (fit_observe _ _ _ _) (fun _ => rfl) _ _ _ _ _
-            fun a rest => runs_onObserve x view b1 t1 q _ prov fmods a rest r
+        split
+        · simp only [runs_gfail, ioLine_eq]
+          rfl
+        · exact
+            runs_ask _ Admit.Response.observe? _ (fit_observe _ _ _ _) (fun _ => rfl) _ _ _ _ _
+              fun a rest => runs_onObserve x view b1 t1 q _ prov fmods a rest r
 
 theorem runs_onRoots1 (x : Plan.Run) (view : String) (prov : RawLists)
     (fmods : List (String × List String)) (cands : List (String × Name))

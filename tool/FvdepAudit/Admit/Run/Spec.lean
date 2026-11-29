@@ -208,11 +208,13 @@ def treeSize : Expr → Nat
   | _ => 1
 
 /-- B5's countdown over the declarations: the first library declaration (first component exactly
-`Fvdep`) whose type or definition value passes `k` nodes. -/
+`Fvdep`) whose type or definition value passes `k` nodes (a theorem's or an opaque's value is never
+counted: C3 walks definition values alone). -/
 def largeS (k : Nat) (F : Facts) : Option Name :=
   (F.decls.find? fun d =>
         d.module.getRoot == `Fvdep &&
-          (decide (k < treeSize d.type) || d.value.any fun v => decide (k < treeSize v))).map
+          (decide (k < treeSize d.type) ||
+            d.kind == .defn && d.value.any fun v => decide (k < treeSize v))).map
     (·.name)
 
 /-- C9's violation as B5's stop. -/
@@ -323,8 +325,16 @@ def Exported1 (x : Plan.Run) (view : String) (prov : RawLists) (fmods : List (St
           (.error (.fail (ioMsg "internal: a certificate literal outside the node tables")))
       | some q =>
         let rb := FvdepCore.Json.print q.toJson
-        Asked (.observe view (x.h rb) rb x.lim.observeSeconds) Admit.Response.observe evs
-          (Observed1 x view b1 t1 q (x.h rb) prov fmods · · r)
+        -- B4a: the request file ≤ the cap (B1: a cap passed = infrastructure), else not staged.
+        if x.lim.requestBytes < rb.size then
+          Ends evs r
+            (.error
+              (.fail
+                (ioMsg
+                  ("the observation request passes " ++ toString x.lim.requestBytes ++ " bytes"))))
+        else
+          Asked (.observe view (x.h rb) rb x.lim.observeSeconds) Admit.Response.observe evs
+            (Observed1 x view b1 t1 q (x.h rb) prov fmods · · r)
 
 /-- B4: the candidate roots' roots check → e1. -/
 def Rooted1 (x : Plan.Run) (view : String) (prov : RawLists) (fmods : List (String × List String))
@@ -493,16 +503,26 @@ def theoremS (p : Proofs) : Stmt → Except MapFail Name
     | some t => .ok t
     | none => .error .noCompat
 
-/-- B6 (2): the first statement whose theorem the map does not give, else every theorem. -/
-def theoremsS (p : Proofs) : List Stmt → Except MapFail (List Name)
-  | [] => .ok []
-  | x :: xs =>
-    match theoremS p x with
-    | .error m => .error m
-    | .ok t =>
-      match theoremsS p xs with
+/-- B6 (2) + (4): the first statement whose theorem the map does not give — no row, two rows, or
+(an obligation) a theorem an earlier obligation of the entry maps (`prior`) — else every theorem. -/
+def theoremsS (p : Proofs) (ss : List Stmt) : Except MapFail (List Name) := go [] ss
+where go (prior : List Name) : List Stmt → Except MapFail (List Name)
+    | [] => .ok []
+    | x :: xs =>
+      match theoremS p x with
       | .error m => .error m
-      | .ok ts => .ok (t :: ts)
+      | .ok t =>
+        match x with
+        | .prop o =>
+          if t ∈ prior then .error (.twice o)
+          else
+            match go (prior ++ [t]) xs with
+            | .error m => .error m
+            | .ok ts => .ok (t :: ts)
+        | .compat .. =>
+          match go prior xs with
+          | .error m => .error m
+          | .ok ts => .ok (t :: ts)
 
 /-- B6 (2): the map under B5's countdown, then each statement's theorem. -/
 def mappingS (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
@@ -561,12 +581,19 @@ def keyS (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry
           some (h (FvdepCore.Hash.frame "fvdep/proof-sources/1" (paths2S c.mods))), none⟩,
         lib, ⟨p.id, p.allowlist⟩, statementDigest h (tmplS e.spec t st)⟩
 
+/-- J2: one kernel's answer as U2's observation — a completed status = that kernel's own `kernel`
+observation on e2, its infrastructure = `infra` (reviewer-27 A11: written apart from
+`kernelObs`). -/
+def kernelObsS (d2 : Digest) (k : Kernel) : KResult → Obs
+  | .status s => .kernel d2 k s
+  | .infra c d => .infra c d
+
 /-- B7: a statement's observations — no implementation profile, phase 1 (e1), phase 2 (e2_E), the
 judge's stages, the kernels (when the stages reached them) + `extra`. -/
 def obsS (d1 d2 : Digest) (pre : Pre) (ks : List (Kernel × KResult)) (extra : List Obs) :
     List Obs :=
   [.implProfile none, .phase1 (.ok d1), .phase2 d1 (.ok d2)] ++ pre.obs ++
-    (if pre.kernels then ks.map fun x => kernelObs d2 x.1 x.2 else []) ++
+    (if pre.kernels then ks.map fun x => kernelObsS d2 x.1 x.2 else []) ++
     extra
 
 /-- U2 E5 under the key → the entry's outcome (one `detail` line per listed reason). -/
@@ -719,6 +746,16 @@ def EntryRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : 
       Asked (.roots cp.view [R] [dotted (proofsName e.module)]) Admit.Response.roots evs
         (RootedP ⟨h, lim, p, c, cp, e, s, R⟩ ss · · r)
 
+/-- An outcome's class by its constructor (B8; reviewer-27 A3: written apart from
+`Outcome.isInfra` + `isRefused`, which `render` + `loop` call). -/
+def infraS : Admit.Outcome → Bool
+  | .infra .. => true
+  | _ => false
+
+def refusedS : Admit.Outcome → Bool
+  | .refused .. => true
+  | _ => false
+
 /-- The entries in registry order; an infrastructure outcome ends the loop (it is the last). -/
 def LoopRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx) (cp : Compiled) :
     List Registry.Entry → Evs → List (Admit.Outcome × List String) → Prop
@@ -727,7 +764,7 @@ def LoopRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : C
     ∃ evs₁ evs₂ o,
       evs = evs₁ ++ evs₂ ∧
         EntryRun h lim p c cp e evs₁ o ∧
-        if o.1.isInfra then evs₂ = [] ∧ rs = [o]
+        if infraS o.1 then evs₂ = [] ∧ rs = [o]
         else ∃ rest, LoopRun h lim p c cp es evs₂ rest ∧ rs = o :: rest
 
 /-- B8's writes: the results' stdout, then stderr, then the exit (`render` = B8: `admitResults`). -/
@@ -792,11 +829,11 @@ def Rendered (digest pid : String) (rs : List (Admit.Outcome × List String))
         ["Admitted scope: library snapshot " ++ digest ++ ", verification profile " ++ pid ++
             "; checked = each " ++
             "entry's statement closure; not published, not delivered; trusted base: fvdep trust"] ++
-        (match rs.find? fun r => r.1.isInfra with
+        (match rs.find? fun r => infraS r.1 with
         | some (.infra s c _, _) => [infraMsg c.code (s ++ ": " ++ c.detail)]
         | _ => []) ∧
     out.2.2 =
-      if rs.any fun r => r.1.isInfra then (2 : UInt32)
-      else if rs.any fun r => r.1.isRefused then 1 else 0
+      if rs.any fun r => infraS r.1 then (2 : UInt32)
+      else if rs.any fun r => refusedS r.1 then 1 else 0
 
 end FvdepAudit.Admit.Run.Spec

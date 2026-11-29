@@ -180,12 +180,13 @@ def withinTree (k : Nat) (e : Expr) : Option Nat :=
     | _ => some k
 
 /-- B5: the first library declaration (first component exactly `Fvdep`: the ones C3's walks visit)
-whose type or definition value passes the countdown. -/
+whose type or definition value passes the countdown (a theorem's or an opaque's value never: C3
+walks definition values alone). -/
 def largeDecl (k : Nat) (F : Facts) : Option Name :=
   (F.decls.find? fun d =>
         d.module.getRoot == `Fvdep &&
           ((withinTree k d.type).isNone ||
-            (d.value.map fun v => (withinTree k v).isNone) == some true)).map
+            d.kind == .defn && (d.value.map fun v => (withinTree k v).isNone) == some true)).map
     (·.name)
 
 /-- A global B5 stop: a candidate refusal (`REFUSED <subject>: <reason>`, subject `<id>@<version>`

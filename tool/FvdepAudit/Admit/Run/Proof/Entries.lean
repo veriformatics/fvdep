@@ -173,6 +173,7 @@ theorem runs_loop (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) 
     refine exists_congr fun evs₁ => exists_congr fun evs₂ => exists_congr fun o => ?_
     rw [runs_entry]
     refine and_congr_right fun _ => and_congr_right fun _ => ?_
+    rw [← isInfra_eq]
     cases hi : o.1.isInfra with
     | true => simp only [↓reduceIte, Plan.runs_pure_iff, Option.some.injEq]
     | false =>

@@ -12,7 +12,9 @@ import FvdepIO.Run
   sizes (`size`); then, recomputed by the plan's own pure functions over the recorded exports + the
   global context: each export's size, each statement's S + G work, whether its kernels ran + the
   opaques G3 reached (`work`), each decode walk's expanded size (`walk`: B5's countdowns from a
-  budget no launch walk reaches); last the run's wall (`total`). -/
+  budget no launch walk reaches); last the run's wall (`total`).
+- `fvdep-dev admit <dir> [--base <rev>] --limit <name>=<n>…`: `fvdep admit`'s plan under T's
+  admission limits overridden (stage `admit`'s `request-cap` case: B4a's cap at a small value). -/
 
 namespace FvdepDev.Admit
 
@@ -21,7 +23,9 @@ open FvdepCore.Index.Registry FvdepCore.Index.Statuses
 
 def usage : String :=
   "usage: fvdep-dev admit <dir> --candidate\n" ++
-    "       fvdep-dev admit <dir> --measure <file> [--base <rev>]\n"
+    "       fvdep-dev admit <dir> --measure <file> [--base <rev>]\n" ++
+    "       fvdep-dev admit <dir> [--base <rev>] --limit <name>=<n> [--limit <name>=<n>]…\n" ++
+    "         (names: decodeNodes, observeSeconds, requestBytes)\n"
 
 /-- The global stage, then its candidate index on stdout (exit 0), else its stop's writes. -/
 def candidatePlan (dir : String) : Plan UInt32 :=
@@ -167,14 +171,14 @@ def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (pE e2 : ByteArray) : L
     match mapping big F P ss with
     | .error _ => sizes ++ walk ++ [tsv ["skip", s, "the map refused"]]
     | .ok (_, ts) =>
-      let t2 := readTables Lean.githash Lean.versionString e2
+      let w2 := (readTables Lean.githash Lean.versionString e2).map viewOf
       sizes ++ walk ++
         (ss.zip ts).map fun y =>
           let r := requestOf e.spec y.2 y.1
-          let pre := preOf v1 c.d1 d2 c.w1 t2 r
+          let pre := preOf v1 c.d1 d2 c.w1 w2 r
           let ops :=
-            match t2 with
-            | .ok t => reached c.w1 (viewOf t) r
+            match w2 with
+            | .ok w => reached c.w1 w r
             | .error _ => []
           tsv
             ["work", s, stmtWord y.1, toString pre.used, toString pre.kernels,
@@ -225,10 +229,36 @@ def measure (dir file : String) (rev : Option String) : IO UInt32 := do
   IO.FS.writeFile file (String.join (lines.toList.map (· ++ "\n")))
   return code
 
+/-- `--limit <name>=<n>` over T's admission limits (a dev override: `fvdep admit` runs `{}`). -/
+def limitOf (l : Admit.Plan.Limits) (s : String) : Option Admit.Plan.Limits :=
+  match s.splitOn "=" with
+  | [k, v] =>
+    v.toNat?.bind fun n =>
+      match k with
+      | "decodeNodes" => some { l with decodeNodes := n }
+      | "observeSeconds" => some { l with observeSeconds := n }
+      | "requestBytes" => some { l with requestBytes := n }
+      | _ => none
+  | _ => none
+
+/-- The options after `<dir>` of the override form: `--base <rev>` once, `--limit` at least once. -/
+def overrides (l : Admit.Plan.Limits) (rev : Option String) (seen : Bool) :
+    List String → Option (Admit.Plan.Limits × Option String)
+  | [] => if seen then some (l, rev) else none
+  | "--base" :: r :: rest => if rev.isSome then none else overrides l (some r) seen rest
+  | "--limit" :: s :: rest => (limitOf l s).bind fun l' => overrides l' rev true rest
+  | _ => none
+
 def run : List String → IO UInt32
   | [dir, "--candidate"] => FvdepIO.executeWith none (candidatePlan dir)
   | [dir, "--measure", file] => measure dir file none
   | [dir, "--measure", file, "--base", r] => measure dir file (some r)
+  | dir :: rest =>
+    match overrides {} none false rest with
+    | some (lim, rev) => FvdepIO.executeWith none (Admit.Plan.plan Cli.sha lim v1 dir rev)
+    | none => do
+      IO.eprint usage
+      return 2
   | _ => do
     IO.eprint usage
     return 2

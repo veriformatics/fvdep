@@ -87,7 +87,7 @@ theorem stages_complete (p : VProfile) (githash version : String) (r : Request) 
   rcases hs : statement (viewOf t1) (viewOf t2) r p.work {} with ⟨o, fuel, memo⟩
   have S :=
     statement_exact githash version b1 b2 t1 t2 r p.work {} (o, fuel, memo) h1 h2 (by simp) hs
-  rcases S.2.2 hH with hm | he
+  rcases S.2.2.1 hH with hm | he
   · simp only at hm
     subst hm
     obtain ⟨_, hMemo⟩ := S.2.1 rfl

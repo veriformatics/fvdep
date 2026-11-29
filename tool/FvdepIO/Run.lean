@@ -81,7 +81,7 @@ where outputFailure (run : IO UInt32) : IO UInt32 := do
       | _ =>
         try
           let err ← IO.getStderr
-          err.putStr s!"Could not write the output: {e}.\n"
+          err.putStr s!"Could not write the output: {FvdepCore.Doc.escapeControls (toString e)}.\n"
           err.flush
         catch _ =>
           pure ()

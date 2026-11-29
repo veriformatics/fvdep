@@ -257,6 +257,32 @@ def rootEntry (l : SourceLimits) (root : UInt32) (name : String) (dirs : Bool) (
   | .ok _ =>
     return .error s!"internal: {name}: an unexpected stat answer"
 
+/-- B2: `lean-toolchain` under the open root — a regular file of one link (C4's rule, like every
+captured file: `leaf`), ≤ 64 KiB → its bytes; absent or another kind = its refusal. -/
+def toolchainFile (root : UInt32) : IO (Except String ByteArray) := do
+  let name := "lean-toolchain"
+  match ← openAt root name with
+  | .error n =>
+    return .error (detail name name (.unopened n))
+  | .ok #[fd, mode, size] =>
+    let fd := fd.toUInt32
+    tryFinally
+        (match Kind.ofMode mode with
+        | .regular => do
+          match ← leaf { fileBytes := 65536, totalBytes := 65536 } fd name size {} with
+          | .ok s =>
+            match s.files.toList with
+            | [(_, b)] =>
+              pure (.ok b)
+            | _ =>
+              pure (.error s!"internal: {name}: no bytes captured")
+          | .error e =>
+            pure (.error e)
+        | k => pure (.error (detail name name (.kind k))))
+        (discard <| FvdepIO.Sys.Native.close fd)
+  | .ok _ =>
+    return .error s!"internal: {name}: an unexpected stat answer"
+
 /-- U7 B2: the library's sources at `root`, read once through descriptors: `lean-toolchain`
 (≤ 64 KiB), the roots `Fvdep.lean`, `FvdepPreview.lean`, `FvdepProofs.lean`, every `.lean` under
 `Fvdep/`, `FvdepPreview/`, `FvdepProofs/` (S1's caps over them all), in path order. -/
@@ -272,11 +298,8 @@ def capture (root : System.FilePath) (l : SourceLimits := {}) :
     tryFinally
         (do
           let tc ←
-            match
-              ←
-                walk { fileBytes := 65536, totalBytes := 65536 } 0 "lean-toolchain" fd []
-                    ["lean-toolchain"] with
-            | .ok (b, _) =>
+            match ← toolchainFile fd with
+            | .ok b =>
               pure b
             | .error d =>
               return .error d

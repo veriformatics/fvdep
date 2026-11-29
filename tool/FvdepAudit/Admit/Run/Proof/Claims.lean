@@ -61,6 +61,8 @@ order, stderr = the warnings + the scope line + the first infrastructure outcome
 2 > 1 > 0. -/
 theorem admit_results (digest pid : String) (rs : List (Admit.Outcome × List String)) :
     Rendered digest pid rs (render digest pid rs) := by
+  unfold Rendered
+  rw [← isInfra_eq, ← isRefused_eq]
   refine ⟨?_, ?_, ?_⟩
   · simp only [render, outLines_eq]
   · simp only [render]

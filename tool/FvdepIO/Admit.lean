@@ -168,6 +168,16 @@ def step (s : State) (env : FvdepIO.Cache.Env) (run : System.FilePath) (view : S
     (stepKind : FvdepCore.Phase.Step) (pre cmd : List String) (extra : List (String × String))
     (fam : List String) (lim : FvdepCore.Sandbox.Limits) (write : System.FilePath → IO Unit)
     (file : String) (untilMs : Option Nat := none) : IO Out := do
+  -- U5 P1: an already-expired phase window starts no step (the runner's own timed-out verdict).
+  if let some u := untilMs then
+    if u ≤ (← IO.monoMsNow) then
+      match
+        FvdepCore.Phase.stepVerdict stepKind
+          { outcome := .timedOut, frame := .missing, exhausted := false, diagnostic := "" } with
+      | .infra code d =>
+        return .infra ⟨code, d⟩
+      | _ =>
+        return .infra ⟨.io, "the phase deadline was exceeded"⟩
   let n ← env.counter.modifyGet fun k => (k, k + 1)
   let src := run / s!"step-{n}"
   IO.FS.createDirAll src
