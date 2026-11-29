@@ -441,6 +441,45 @@ def findings (env : Environment) (l : Ledger) (spec : String) (axioms : NameMap 
         out := out.push ⟨root, "ruling", s!"residue {e.id}: its ruling is absent from Decisions"⟩
     return out
 
+/-- A `(string, string)` pair literal. -/
+def strPair (env : Environment) (e : Expr) : Except String (String × String) :=
+  let e := unfold env e
+  match e.getAppFn.constName?, e.getAppArgs with
+  | some ``Prod.mk, #[_, _, a, b] => do
+    return (← str env fuel a, ← str env fuel b)
+  | _, _ => .error s!"not a pair literal: {e}"
+
+/-- U7 B·T T2: `fvdep trust`'s shipped reasons (`FvdepCore.Trust.residues`) against the ledger's
+residue registry — the same ids in the same order, each reason one nonempty line of printable ASCII
+without a backtick (no Lean identifier reaches the user's text). -/
+def trustFindings (env : Environment) (l : Ledger) : Array Finding :=
+  Id.run do
+    let mk (code d : String) : Finding := ⟨"trust", code, d⟩
+    let decl := `FvdepCore.Trust.residues
+    let some v := (env.find? decl).bind (·.value?)
+      | return #[mk "ids" s!"{decl} not found"]
+    match list env (strPair env) fuel v with
+    | .error e =>
+      return #[mk "ids" s!"{decl} is not a literal list: {e}"]
+    | .ok rs =>
+      let mut out := #[]
+      let got := rs.map (·.1)
+      let want := l.residue.map (·.id)
+      unless got == want do
+        let i := ((got.zip want).findIdx? fun (a, b) => a != b).getD (min got.length want.length)
+        out :=
+          out.push
+            (mk "ids"
+              (s!"{decl} lists {got.length} ids, the registry {want.length}; " ++
+                s!"first difference at {i + 1}: {(got[i]?).getD "(none)"} vs " ++
+                s!"{(want[i]?).getD "(none)"}"))
+      for (i, t) in rs do
+        unless !t.isEmpty && t.all fun c => 32 ≤ c.toNat && c.toNat < 127 && c != '`' do
+          out :=
+            out.push
+              (mk "text" s!"{i}: not one nonempty line of printable ASCII without a backtick")
+      return out
+
 /-! ## Axioms, replay, rendering -/
 
 /-- Statements print whole: deep terms never collapse to `⋯`. -/
@@ -554,11 +593,12 @@ structure Args where
   freezePrint : Bool := false
   vfreeze : Option System.FilePath := none
   vfreezeWrite : Bool := false
+  trust : Bool := false
 
 def usage : String :=
   "usage: fvdep-ledger (--check|--write) <doc> [--module <M>] [--ledger <decl>] [--spec <file>] " ++
     "[--freeze <record> | --freeze-write <record>] " ++
-    "[--vfreeze <record> | --vfreeze-write <record>] | --freeze-print [--module <M>]"
+    "[--vfreeze <record> | --vfreeze-write <record>] [--trust] | --freeze-print [--module <M>]"
 
 def parse : List String → Option Args → Option Args
   | [], acc => acc
@@ -576,6 +616,7 @@ def parse : List String → Option Args → Option Args
         { a with
           freeze := some f, freezeWrite := true })
   | "--vfreeze" :: f :: rest, some a => parse rest (some { a with vfreeze := some f })
+  | "--trust" :: rest, some a => parse rest (some { a with trust := true })
   | "--vfreeze-write" :: f :: rest, some a =>
     parse rest
       (some
@@ -669,6 +710,9 @@ unsafe def main (argv : List String) : IO UInt32 := do
                 s!"{fr} records {oneLine old}, the {label} profile is {oneLine line}: a rule " ++
                   s!"or datum changed under the same id — a new version id + requalification " ++
                   s!"({cite}), or a review-ruled re-record ({rewrite})"⟩
+  -- U7 B·T T2: `fvdep trust`'s reasons = the registry's ids, one plain line each.
+  if a.trust then
+    fs := fs ++ trustFindings env l
   let text ← render env l a.ledger
   unless fs.isEmpty do
     for f in fs do

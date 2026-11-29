@@ -84,7 +84,7 @@ invocation.command-help.profile	U8	interface §1	profile --help needs no project
 invocation.command-help.scan	U8	interface §1	scan --help needs no project or library	example	unmerged
 invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	unmerged
 invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	unmerged
-invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	unmerged
+invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	merged
 invocation.command-help.upgrade	U8	interface §1	upgrade --help needs no project or library	example	unmerged
 invocation.explicit-project	U8	interface §1	--project overrides the working directory	example	unmerged
 invocation.nearest-project	U8	interface §1	Commands find the nearest ancestor manifest	example	unmerged

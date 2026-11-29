@@ -2802,10 +2802,13 @@ def residue : List Residue :=
       ruling := "`fvdep index`'s observation filler (tested)"
       boundary := [] },
     { id := "literal"
-      what := "literal data (the version string `Fvdep.version`)"
+      what :=
+        "literal data: the version string `Fvdep.version` + `fvdep trust`'s reasons " ++
+          "(`FvdepCore.Trust.residues`)"
       reason :=
-        "a constant has no behaviour to prove; the gate's `meta` stage holds it equal to both " ++
-          "lakefiles"
+        "a constant has no behaviour to prove; the gate's `meta` stage holds the version equal " ++
+          "to both lakefiles, stage `coverage`'s `--trust` the reasons' ids equal to this " ++
+          "registry's (in order), each one line of printable ASCII (contract U7 B·T T2)"
       ruling := "Literal data (the version string) is checked by the gate's `meta` stage"
       boundary := [] },
     { id := "bwrap"
@@ -2852,6 +2855,17 @@ def residue : List Residue :=
           "C's raw controls, stage `verification-canaries`, + `R.forged`); C's canaries run " ++
           "each against known-good + known-false inputs"
       ruling := "kernels (diversity above)"
+      boundary := [] },
+    { id := "export-parse"
+      what :=
+        "each other kernel's own reading of the export file: con-leche's + NanoDa's parsers of " ++
+          "e2 (fvdep's reader = Lean's `LeanExport.parseStream` on the accepted subset, X9)"
+      reason :=
+        "the other kernels' parsers are their own code, outside fvdep: X9 differential-tests " ++
+          "fvdep's projection against Lean's reader alone (`lake test` over the `export-decode` " ++
+          "corpus + the launch exports); C's canaries reach each kernel's parser on known-good " ++
+          "+ known-false inputs"
+      ruling := "the other kernels' parsers assumed (residue `export-parse`)"
       boundary := [] },
     { id := "toolchain-install"
       what :=
@@ -3030,6 +3044,23 @@ def cliRow : Row :=
     noCaller := ""
     residue := ["interpreter", "hacl-sha256", "runtime"]
     unproven := [] }
+
+/-- U7 Part B B·T: `fvdep trust`'s text (tested data). -/
+def trustRow : Row :=
+  { component := `FvdepCore.Trust
+    contract := "U7 Part B B·T; docs/interface.md §3"
+    claim :=
+      "`fvdep trust` = T1's lines from the compiled-in `v1` (the profile id, the toolchain, " ++
+        "each kernel's command + pinned SHA-256 + deadline + threads in U2's order, the axioms, " ++
+        "the export format, the implementation profile + its freeze, the opaques, the canaries, " ++
+        "W), then `Trusted residue:` + one `<id>: <reason>` line per residue in the ledger's " ++
+        "order (`residues`: the ids = this registry's, stage `coverage`'s `--trust`)."
+    claims := []
+    subject := ``FvdepCore.Trust.text
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := ["literal"] }
 
 def planRow : Row :=
   { component := `FvdepCore.Plan
@@ -4500,8 +4531,8 @@ def admitPlanRow : Row :=
     noCaller := ""
     residue :=
       ["interpreter", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
-        "lean-parser", "observe-driver", "kernels", "toolchain-install", "project-snapshot",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+        "lean-parser", "observe-driver", "kernels", "export-parse", "toolchain-install",
+        "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U7 Part B: admission's effects (tested residues). -/
@@ -4646,8 +4677,8 @@ def judgeKernelStepRow : Row :=
     path := []
     noCaller := "U7"
     residue :=
-      ["kernels", "toolchain-install", "sandbox-spawn", "step-helper", "hacl-sha256", "bwrap", "os",
-        "runtime"]
+      ["kernels", "export-parse", "toolchain-install", "sandbox-spawn", "step-helper",
+        "hacl-sha256", "bwrap", "os", "runtime"]
     unproven := ["kernel-steps"] }
 
 /-- U7 V1–V2: the verification profile v1. -/
@@ -5774,35 +5805,35 @@ def ledger : Ledger :=
     plan := ``Cli.plan
     libs := [`FvdepCore, `FvdepIO]
     rows :=
-      [cliRow, planRow, interpreterRow, versionRow, idsRow, evidenceRow, statusRow, jsonValueRow,
-        jsonDecodeRow, jsonPrintRow, docReceiptRow, docLockRow, docEnvelopeRow, docClipRow,
-        hashFrameRow, sha256DigestRow, sha256StreamRow, manifestTextRow, manifestValidateRow,
-        manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow, sysDirectoryRow,
-        sysReplaceRow, sysReadRow, sysLockRow, sysNativeRow, protocolRow, protocolSigRow,
-        indexDecodeRow, indexEncodeRow, registryReadRow, registryProofsRow, registryLiteralRow,
-        registryCertificateRow, validateRow, closureRow, statusesRow, closureFilesRow, assembleRow,
-        historyRow, indexCommandRow, indexFillerRow, sandboxArgsRow, sandboxOutcomeRow,
-        buildPlanRow, buildKeyRow, buildEvictRow, buildValidateRow, phaseVerdictRow, phaseDriveRow,
-        phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow,
-        exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
-        judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
-        judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
-        observeAnswersRow, observeIntakeRow, observeDriverRow, observeRunRow, admitPlanRow,
-        admitDiscoverRow, admitEntryRow, admitEffectsRow, judgeKernelStepRow, judgeProfileRow,
-        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
-        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
-        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
-        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
-        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
-        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
-        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
-        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
-        bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
-        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
-        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow,
-        profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow,
-        profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow,
-        profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
+      [cliRow, trustRow, planRow, interpreterRow, versionRow, idsRow, evidenceRow, statusRow,
+        jsonValueRow, jsonDecodeRow, jsonPrintRow, docReceiptRow, docLockRow, docEnvelopeRow,
+        docClipRow, hashFrameRow, sha256DigestRow, sha256StreamRow, manifestTextRow,
+        manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
+        sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysNativeRow, protocolRow,
+        protocolSigRow, indexDecodeRow, indexEncodeRow, registryReadRow, registryProofsRow,
+        registryLiteralRow, registryCertificateRow, validateRow, closureRow, statusesRow,
+        closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow, sandboxArgsRow,
+        sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow, buildValidateRow,
+        phaseVerdictRow, phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow,
+        phaseStepsRow, phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow,
+        judgeViewRow, judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow,
+        judgeKernelRow, judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow,
+        observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow,
+        observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow,
+        admitEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow,
+        libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow, libraryStartRow,
+        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
+        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
+        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
+        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
+        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
+        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
+        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow,
+        oracleIndexRow, oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow,
+        oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow,
+        versionTypeRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

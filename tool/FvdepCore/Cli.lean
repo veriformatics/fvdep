@@ -2,6 +2,7 @@ import Fvdep.Version
 import FvdepCore.Admit.Plan
 import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
+import FvdepCore.Trust
 import FvdepIO.Sha256
 
 /-! Command-line dispatch as a pure function (`docs/interface.md` §1; contract U1 K2): the IO layer
@@ -26,7 +27,8 @@ def usage : String :=
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
     "  oracle <id>@<version>\n" ++
-    "                    Answer adapter protocol requests with a library spec.\n\n" ++
+    "                    Answer adapter protocol requests with a library spec.\n" ++
+    "  trust             Show what fvdep trusts, and why.\n\n" ++
     "Options:\n" ++
     "  --help            Show this help.\n" ++
     "  --version         Show the fvdep version.\n"
@@ -49,9 +51,10 @@ def ok (out : String) : Outcome := ⟨out, "", 0⟩
 def usageError : Outcome := ⟨"", usage, 2⟩
 
 /-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`,
-`oracle --help`, `help oracle`, `admit --help`, `help admit`; any other `oracle` or `admit` line =
-its command's usage error; anything else is a usage error (`fvdep index [--check]`, a well-formed
-`fvdep oracle` + a well-formed `fvdep admit` themselves = `plan`). -/
+`oracle --help`, `help oracle`, `admit --help`, `help admit`, `trust`, `trust --help`, `help trust`;
+any other `oracle`, `admit` or `trust` line = its command's usage error; anything else is a usage
+error (`fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit`
+themselves = `plan`). -/
 def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
@@ -60,13 +63,17 @@ def run : List String → Outcome
   | "oracle" :: _ => ⟨"", Oracle.Command.usage, 2⟩
   | ["admit", "--help"] | ["help", "admit"] => ok Admit.Plan.usage
   | "admit" :: _ => ⟨"", Admit.Plan.usage, 2⟩
+  | ["trust"] => ok (Trust.text FvdepCore.Judge.v1)
+  | ["trust", "--help"] | ["help", "trust"] => ok Trust.usage
+  | "trust" :: _ => ⟨"", Trust.usage, 2⟩
   | _ => usageError
 
 /-- The usage a failing command line gets: `oracle`'s own for an `oracle` line, `admit`'s for an
-`admit` line, else fvdep's. -/
+`admit` line, `trust`'s for a `trust` line, else fvdep's. -/
 def usageOf : List String → String
   | "oracle" :: _ => Oracle.Command.usage
   | "admit" :: _ => Admit.Plan.usage
+  | "trust" :: _ => Trust.usage
   | _ => usage
 
 /-- Every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on

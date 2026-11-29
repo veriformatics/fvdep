@@ -3461,6 +3461,39 @@ def ioCases : List (String × IO Bool) :=
           some [(.lean, .infra .io _), (.conLeche, .status .accept), (.nanoda, .status .accept)] =>
             true
           | _ => false),
+    ("judge K5: one command's memo — a second phase on the same e2 (other host directories) " ++
+        "starts no step for a recorded answer + reruns the unrecorded timeout; another e2 misses",
+      do
+      let calls ← IO.mkRef 0
+      let ok (out : String) : FvdepIO.Sandbox.Observation :=
+        { outcome := .exited 0
+          stdout := { head := kText out, total := (kText out).size }
+          stderr := {}
+          frame := .ok ⟨⟨.exited 0, false, false⟩, []⟩ }
+      let step : FvdepIO.Judge.StepRunner := fun spec _ => do
+        calls.modify (· + 1)
+        if spec.argv.any (·.endsWith "con-leche") then
+          return .ok (ok "con-leche: accepted 1 declarations (--verified)\n")
+        if spec.argv.any (·.endsWith "nanoda_bin") then
+          return .ok { ok "" with outcome := .timedOut }
+        return .ok (ok FvdepCore.Judge.leanAccept)
+      let (a, m1) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" v1 "d1" []
+      let n1 ← calls.get
+      let (b, m2) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h2" "/x2" "fp" v1 "d1" m1
+      let n2 ← calls.get
+      let (_, m3) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" v1 "d2" m2
+      let n3 ← calls.get
+      let res (xs : List FvdepIO.Judge.KernelOut) : List (FvdepCore.Evidence.Kernel × KResult) :=
+        xs.map fun x => (x.kernel, x.result)
+      let shape (xs : List (FvdepCore.Evidence.Kernel × KResult)) : Bool :=
+        match xs with
+        |
+        [(.lean, .status .accept), (.conLeche, .status .accept), (.nanoda, .status (.timeout _))] =>
+          true
+        | _ => false
+      return n1 == 3 && n2 == 4 && n3 == 7 && m1.length == 2 && m2.length == 2 && m3.length == 4 &&
+          shape (res a) &&
+          shape (res b)),
     ("judge K4: the pins in K4's order while acquired — T1's fingerprint first, then each " ++
         "kernel binary hashed + compared in turn (a mismatch named before a later missing binary)",
       do

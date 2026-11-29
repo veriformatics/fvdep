@@ -555,8 +555,11 @@ plant_freeze() {
     # U7 V3 (one coverage run, both freezes): a K2 text drifts under the verification profile's id
     sed -i 's/^def nanodaReject : String := "Error: export file declares unpermitted axiom"$/def nanodaReject : String := "Error: export file declares unpermitted axiom!"/' \
         tool/FvdepCore/Judge/Kernel.lean
+    # U7 B·T T2 (the same coverage run): an id renamed in `fvdep trust`'s shipped reasons
+    sed -i 's/^    ("os", /    ("os-probe", /' tool/FvdepCore/Trust.lean
 }
-probe coverage-freeze plant_freeze $'ledger: profile: freeze:\nledger: verification: freeze:' \
+probe coverage-freeze plant_freeze \
+    $'ledger: profile: freeze:\nledger: verification: freeze:\nledger: trust: ids:' \
     bash -c 'source tools/gate.sh; coverage'
 
 # coverage, extra roots: a further executable's entry not shaped `fun a => interpreter (plan a)`
@@ -799,8 +802,8 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # mirrors docs/interface.md §1–§2 whole, failed writes included (exit 2; the message unless the pipe
 # broke) — Python, since sh cannot tell a broken pipe from a full device — + the `index` cases
 # smoke.sh runs (contract U4 C9: help, a usage refusal, the presence refusal outside a library;
-# inside one the fake builds nothing → exit 2) + its `admit` cases (contract U7 Part B B1: help, a
-# line outside the grammar → `admit`'s usage, exit 2).
+# inside one the fake builds nothing → exit 2) + its `admit` + `trust` cases (contract U7 Part B B1
+# + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -811,6 +814,7 @@ import os, sys
 usage = "Usage: fvdep <command> [<arguments>]\n"
 no_library = 'No fvdep library found here. Run "fvdep index" in a library working copy.\n'
 admit_usage = "Usage: fvdep admit <dir> [--base <rev>]\n"
+trust_usage = "Usage: fvdep trust\n"
 args = sys.argv[1:]
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -825,6 +829,12 @@ elif args in (["admit", "--help"], ["help", "admit"]):
     fd, text, code = 1, admit_usage + "\nOptions:\n  --base <rev>  Check against commit <rev>.\n", 0
 elif args[:1] == ["admit"]:
     fd, text, code = 2, admit_usage, 2
+elif args == ["trust"]:
+    fd, text, code = 1, "Verification profile fvdep/verification/1\nTrusted residue:\n", 0
+elif args in (["trust", "--help"], ["help", "trust"]):
+    fd, text, code = 1, trust_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args[:1] == ["trust"]:
+    fd, text, code = 2, trust_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

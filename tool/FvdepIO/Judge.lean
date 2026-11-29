@@ -1,4 +1,5 @@
 import FvdepCore.Judge.Plan
+import FvdepCore.Judge.Reuse
 import FvdepIO.Sandbox
 import FvdepIO.Sha256
 
@@ -93,28 +94,62 @@ structure KernelOut where
   line : String
   ms : Nat
 
-/-- K1: each kernel alone in U2's order — every one run whatever another reported — its binary the
-toolchain's, or D3's stub staged in `src`; each with J4's line (the kernel's own message). -/
+/-- K1: kernel `k`'s one step — its binary the toolchain's, or D3's stub staged in `src` — judged
+by K2, with J4's line (the kernel's own message); an exception = that kernel's infrastructure. -/
+def runKernel (step : StepRunner) (sys stepDir src : System.FilePath) (p : VProfile)
+    (stubs : List Kernel) (k : Kernel) : IO KernelOut := do
+  let t0 ← IO.monoMsNow
+  let bin := if stubs.contains k then stubPath k else kernelPath k
+  let spec :=
+    kernelSpec sys.toString stepDir.toString src.toString p.step (p.kernel k).threads k bin
+  let r ←
+    tryCatch
+        (do
+          match ← step spec (p.limits k) with
+          | .ok o =>
+            let kr := kernelRunOf (p.kernel k).deadline o
+            pure (kernelStatus k kr, kernelLine kr)
+          | .error e =>
+            pure (.infra .sandboxSetup e, e))
+        fun ex => pure (.infra .io s!"the kernel step failed: {ex}", s!"{ex}")
+  return ⟨k, r.1, r.2, (← IO.monoMsNow) - t0⟩
+
+/-- K1: each kernel alone in U2's order — every one run whatever another reported. -/
 def kernelPhaseWith (step : StepRunner) (sys stepDir src : System.FilePath) (p : VProfile)
-    (stubs : List Kernel) : IO (List KernelOut) := do
+    (stubs : List Kernel) : IO (List KernelOut) :=
+  kernels.mapM (runKernel step sys stepDir src p stubs)
+
+/-- K5's key for kernel `k` on the staged e2 `digest`: T1's fingerprint, the kernel's pinned
+binary digest, its step with the call's own host directories as fixed placeholders (the bytes
+staged there are keyed by their digests: e2's + the config's), its limits, the kernel. -/
+def reuseKey (sys : System.FilePath) (fingerprint : String) (p : VProfile) (digest : String)
+    (k : Kernel) : FvdepCore.Judge.ReuseKey :=
+  { invocation :=
+      { fingerprint
+        pin := (p.kernel k).sha256
+        spec := kernelSpec sys.toString "" "" p.step (p.kernel k).threads k (kernelPath k)
+        limits := p.limits k
+        config := FvdepIO.Hash.sha256Hex (nanodaConfig p.allowlist p.nanoda.threads) }
+    kernel := k
+    e2 := digest }
+
+/-- K1 + K5: each kernel in U2's order; an answer the command's memo holds for its key answers it
+with no process, a miss runs its step + is recorded (a completed status alone: `Memo.record`). -/
+def kernelPhaseMemo (step : StepRunner) (sys stepDir src : System.FilePath) (fingerprint : String)
+    (p : VProfile) (digest : String) (memo : FvdepCore.Judge.Memo) :
+    IO (List KernelOut × FvdepCore.Judge.Memo) := do
   let mut out := []
+  let mut m := memo
   for k in kernels do
-    let t0 ← IO.monoMsNow
-    let bin := if stubs.contains k then stubPath k else kernelPath k
-    let spec :=
-      kernelSpec sys.toString stepDir.toString src.toString p.step (p.kernel k).threads k bin
-    let r ←
-      tryCatch
-          (do
-            match ← step spec (p.limits k) with
-            | .ok o =>
-              let kr := kernelRunOf (p.kernel k).deadline o
-              pure (kernelStatus k kr, kernelLine kr)
-            | .error e =>
-              pure (.infra .sandboxSetup e, e))
-          fun ex => pure (.infra .io s!"the kernel step failed: {ex}", s!"{ex}")
-    out := out ++ [⟨k, r.1, r.2, (← IO.monoMsNow) - t0⟩]
-  return out
+    let key := reuseKey sys fingerprint p digest k
+    match m.lookup key with
+    | some (r, line) =>
+      out := out ++ [⟨k, r, line, 0⟩]
+    | none =>
+      let o ← runKernel step sys stepDir src p [] k
+      m := m.record key (o.result, o.line)
+      out := out ++ [o]
+  return (out, m)
 
 /-- The kernel phase: K4's pins, the staged source directory `src`, then the three steps;
 infrastructure before any step = `.error (code, detail)`. -/
@@ -130,12 +165,32 @@ def runWith (step : StepRunner) (sys stepDir src : System.FilePath) (fingerprint
   | .ok () =>
     return .ok (← kernelPhaseWith step sys stepDir src p stubKs)
 
+/-- K5's kernel phase for one command: K4's pins + K1's staging on every call (a hit never skips
+them), then `kernelPhaseMemo` over the command's memo. -/
+def runMemoWith (step : StepRunner) (sys stepDir src : System.FilePath) (fingerprint : String)
+    (p : VProfile) (e2 : System.FilePath) (digest : String) (memo : FvdepCore.Judge.Memo) :
+    IO (Except (Infra × String) (List KernelOut × FvdepCore.Judge.Memo)) := do
+  if let some why← pins sys fingerprint p [] then
+    return .error (.toolMissing, why)
+  match ← stage src e2 digest p [] with
+  | .error e =>
+    return .error (.io, e)
+  | .ok () =>
+    return .ok (← kernelPhaseMemo step sys stepDir src fingerprint p digest memo)
+
 /-- The kernel phase through U5's runner. -/
 def run (bwrap : String) (sys stepDir src : System.FilePath) (fingerprint : String) (p : VProfile)
     (e2 : System.FilePath) (digest : String) (stubs : List (Kernel × System.FilePath)) :
     IO (Except (Infra × String) (List KernelOut)) :=
   runWith (fun spec lim => FvdepIO.Sandbox.run bwrap spec lim) sys stepDir src fingerprint p e2
     digest stubs
+
+/-- K5's kernel phase through U5's runner. -/
+def runMemo (bwrap : String) (sys stepDir src : System.FilePath) (fingerprint : String)
+    (p : VProfile) (e2 : System.FilePath) (digest : String) (memo : FvdepCore.Judge.Memo) :
+    IO (Except (Infra × String) (List KernelOut × FvdepCore.Judge.Memo)) :=
+  runMemoWith (fun spec lim => FvdepIO.Sandbox.run bwrap spec lim) sys stepDir src fingerprint p e2
+    digest memo
 
 /-- At most `cap` bytes of the file at `path` through one handle: a `cap + 1`-th byte ends the
 read as over the cap (the file is never read whole first); a read failure = its error text. -/

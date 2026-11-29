@@ -224,12 +224,13 @@ cli() { bash tests/cli/smoke.sh "$root/tool/.lake/build/bin/fvdep"; }
 # The checker loads `FvdepLedger.Rows` at run time (`lake exe` builds its own imports alone) ⇒ the
 # rows' build first: a row edit or plant is checked as written, never a stale `.olean`. + the two
 # freezes: docs/profile-freeze.txt (U6 Q2) + docs/verification-freeze.txt (U7 V3) = `<id> <digest>`
-# of each profile's normative content.
+# of each profile's normative content. + `--trust` (U7 B·T T2): `fvdep trust`'s reasons
+# (`FvdepCore.Trust.residues`) = the ledger's residue ids in order, one line of printable ASCII each.
 coverage() {
     suite coverage "$(stage_key coverage)" "" \
         bash -c 'cd tool && lake build -q FvdepLedger &&
             lake exe fvdep-ledger --check ../docs/verification.md --freeze ../docs/profile-freeze.txt \
-                --vfreeze ../docs/verification-freeze.txt'
+                --vfreeze ../docs/verification-freeze.txt --trust'
 }
 
 # SHA-256 over the tracked + untracked-unignored files under PATH…, both Lake configs + toolchain

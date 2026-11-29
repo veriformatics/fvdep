@@ -87,6 +87,14 @@ case_ "admit unknown option" 2 stderr "$admit_line" admit --frobnicate
 case_ "admit --base without a revision" 2 stderr "$admit_line" admit . --base
 case_ "admit two directories" 2 stderr "$admit_line" admit a b
 
+# `fvdep trust` (contract U7 Part B B·T): the compiled-in profile + the trusted residue (no project,
+# no library), its help + a line outside the grammar.
+trust_line='Usage: fvdep trust'
+case_ "trust" 0 stdout "Verification profile fvdep/verification/1" trust
+case_ "trust --help" 0 stdout "$trust_line" trust --help
+case_ "help trust" 0 stdout "$trust_line" help trust
+case_ "trust with an argument" 2 stderr "$trust_line" trust extra
+
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full
 # fails every write; `>&-` closes the stream. Each case truncates out + err first.

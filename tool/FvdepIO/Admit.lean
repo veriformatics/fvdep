@@ -1,5 +1,4 @@
 import FvdepCore.Admit.Plan
-import FvdepCore.Judge.Reuse
 import FvdepCore.Library
 import FvdepIO.Admit.Driver
 import FvdepIO.Cache
@@ -275,8 +274,9 @@ def observe (st : IO.Ref State) (view digest : String) (request : ByteArray) (se
   | .infra c =>
     return .observe (.error c)
 
-/-- K4 + K1: e2 staged (re-hashed against `digest`), the three kernels each alone through U5's
-runner, every one run whatever another reported (`FvdepIO.Judge.run`). -/
+/-- K4 + K1 + K5: e2 staged (re-hashed against `digest`), each kernel alone through U5's runner in
+U2's order — every one run whatever another reported — unless the command's memo answers its key
+(`FvdepIO.Judge.runMemo`: a hit starts no process). -/
 def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Response := do
   let s ← st.get
   let (some env, some sys, some run) := (s.env, s.sys, s.run)
@@ -286,11 +286,12 @@ def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Re
   IO.FS.writeBinFile e2path e2
   match
     ←
-      FvdepIO.Judge.run env.bwrap sys env.helper (run / s!"kernels-{n}") s.fp FvdepCore.Judge.v1
-          e2path digest [] with
+      FvdepIO.Judge.runMemo env.bwrap sys env.helper (run / s!"kernels-{n}") s.fp FvdepCore.Judge.v1
+          e2path digest s.memo with
   | .error (c, d) =>
     return .kernels (.error (c, d))
-  | .ok ks =>
+  | .ok (ks, memo) =>
+    st.modify fun x => { x with memo }
     return .kernels
         (.ok
           (ks.map fun k =>

@@ -1,0 +1,120 @@
+import FvdepCore.Judge.Profile
+
+/-! U7 Part B B·T: `fvdep trust` — T1's lines, rendered from the compiled-in verification profile
+(never a live pin check, never `docs/verification-profile.json`), then each trusted residue with its
+reason in plain words, in the ledger's order (T2: stage `coverage`'s `--trust` holds the ids = the
+ledger's residue registry, in order, each reason one line of printable ASCII). Pure. -/
+
+namespace FvdepCore.Trust
+
+open FvdepCore.Judge FvdepCore.Evidence
+
+/-- T2: each trusted residue (the ledger registry's id order) + its user-facing reason. -/
+def residues : List (String × String) :=
+  [("interpreter",
+      "The layer that turns each planned step of a command into real file, process and stream " ++
+        "operations. The proofs cover the plan; tests check these operations."),
+    ("profile-table",
+      "The implementation profile's table of allowed Lean syntax. It is reviewed data, not " ++
+        "code: tests with accepted and refused modules check it, and a recorded digest detects " ++
+        "a change."),
+    ("lean-parser",
+      "Lean's parser, and the fvdep helper program that runs it and converts its output for " ++
+        "the profile check. fvdep trusts that the syntax it checks is the syntax Lean builds; " ++
+        "tests cover the parse step and its limits."),
+    ("runtime",
+      "The Lean compiler and runtime. fvdep trusts that compiled code behaves as the checked " ++
+        "definitions say."),
+    ("os", "The operating system: its filesystem and its process semantics."),
+    ("hacl-sha256",
+      "SHA-256 from HACL*, whose C code is verified upstream for memory safety and " ++
+        "correctness. fvdep's FFI wrapper around it is tested."),
+    ("toml-parse",
+      "The TOML parser of Lake, Lean's build tool, which reads project manifests. It is part " ++
+        "of the Lean toolchain."),
+    ("sys-shim",
+      "The small C shim that makes fvdep's filesystem calls when it reads and writes project " ++
+        "files, and its one-writer guard. Fault-injection and sanitizer tests check them."),
+    ("lean-env",
+      "The part of fvdep index that builds the library and reads its facts from Lean's " ++
+        "environment. Tests check it."),
+    ("literal",
+      "The version string and the reasons on these lines. Build checks compare the version " ++
+        "with the package metadata and these lines with fvdep's own ledger."),
+    ("bwrap",
+      "bubblewrap (bwrap), the sandbox that runs every build and check step. fvdep trusts how " ++
+        "it reads its arguments and what each sandbox option does."),
+    ("lean-toolchain",
+      "Lean's parser, elaborator and exporter, run as processes for builds and exports. fvdep " ++
+        "trusts their results as Lean reports them."),
+    ("cache-fs",
+      "The filesystem operations of fvdep's build cache: published entries, locks, pins and " ++
+        "eviction. Tests check them."),
+    ("kernels",
+      "The three proof checkers: the Lean kernel, con-leche and NanoDa. A proof counts only " ++
+        "when all three accept it, so one faulty checker cannot pass a proof alone."),
+    ("export-parse",
+      "How con-leche and NanoDa read the proof export. fvdep's own reader matches Lean's " ++
+        "reader in tests; the readers of the other two checkers are trusted."),
+    ("toolchain-install",
+      "The installed Lean toolchain has not changed since fvdep last hashed all of its files, " ++
+        "and it does not change during a command. Later commands check a file stamp, not the " ++
+        "content; fvdep hashes the three checker binaries in each command that runs them."),
+    ("kernel-steps",
+      "The code that stages a proof export and runs the three checkers in the sandbox. Tests " ++
+        "check it."),
+    ("sandbox-spawn",
+      "The C code that starts each sandbox process and closes inherited files, and fvdep's " ++
+        "code that enforces the time limit. Tests check them."),
+    ("step-helper",
+      "fvdep-step, the small helper that runs inside each sandbox step, applies its limits and " ++
+        "returns its outputs. Tests check it."),
+    ("project-snapshot",
+      "The code that reads a project's or a library's files once, without following links, " ++
+        "before any build. Tests check it."),
+    ("failure-bundle",
+      "The code that saves the inputs of a failed build so that the failure can be run again. " ++
+        "Tests check it."),
+    ("git",
+      "git, which fetches library snapshots and reads earlier revisions, and fvdep's code that " ++
+        "runs it under a time limit. fvdep trusts git's answers about a repository."),
+    ("library-store",
+      "The filesystem operations of fvdep's local library store: fetched snapshots, locks and " ++
+        "the recorded head. Tests check them."),
+    ("oracle-driver",
+      "The generated program that evaluates a spec in the sandbox for fvdep oracle. Lean " ++
+        "compiles and runs it; its answers are development evidence, not proof."),
+    ("observe-driver",
+      "The generated program that reads facts about a library from Lean's environment in the " ++
+        "sandbox during admission. fvdep trusts the facts that Lean reports.")]
+
+/-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
+def kernelLine (p : VProfile) (k : Kernel) : String :=
+  let v := p.kernel k
+  s!"kernel {kernelName k} {" ".intercalate (kernelArgv v.threads k)} sha256 {v.sha256} " ++
+    s!"deadline {v.deadline} threads {v.threads}"
+
+/-- T1: `fvdep trust`'s output for profile `p` (each line LF-ended). -/
+def text (p : VProfile) : String :=
+  String.join
+    (([s!"Verification profile {p.id}",
+            s!"toolchain {p.toolchain} {p.githash} fingerprint {p.fingerprint}"] ++
+          kernels.map (kernelLine p) ++
+          [s!"axioms {" ".intercalate p.allowlist}", s!"export format {p.exportFormat}",
+            s!"implementation profile {FvdepCore.Profile.profileId} {p.implementationFreeze}",
+            s!"opaques {" ".intercalate (p.opaques.map toString)}", s!"canaries {p.canaries}",
+            s!"work {p.work}", "Trusted residue:"] ++
+          residues.map fun r => r.1 ++ ": " ++ r.2).map
+      (· ++ "\n"))
+
+/-- Human-facing usage text of `fvdep trust`. -/
+def usage : String :=
+  "Usage: fvdep trust\n\n" ++
+    "Shows what fvdep trusts when it reports a result. First the verification profile:\n" ++
+    "the Lean toolchain, the three proof checkers with their pinned digests, and the\n" ++
+    "allowed axioms. Then each part of the system that fvdep does not prove, with the\n" ++
+    "reason it is trusted.\n\n" ++
+    "Options:\n" ++
+    "  --help  Show this help.\n"
+
+end FvdepCore.Trust
