@@ -66,7 +66,8 @@ def overlap (d : Dest) : Option String :=
 /-! ## The global stage (B1 → B5) -/
 
 /-- What the global stage hands to the entries: Σ's modules + digest, the phase-1 view, e1 (its
-digest + its tables' view), Facts₁ + the registry lists. -/
+digest + its tables' view), Facts₁ + the registry lists + the candidate index (B5's; the dev seam's
+`--candidate` prints it). -/
 structure Ctx where
   mods : List (String × String × ByteArray)
   digest : String
@@ -75,6 +76,7 @@ structure Ctx where
   w1 : View
   facts : Facts
   lists : Lists
+  index : IndexFile
 
 /-- A global stop: `REFUSED` lines on stdout (exit 1), or one stderr line (exit 2). -/
 inductive GStop where
@@ -147,7 +149,7 @@ def onObserve (x : Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q : Ques
         | .error (.refused s r) => gfail (.refused [refusedLine s r])
         | .error (.infra d) => gfail (.fail (ioLine d))
         | .ok (i, l) =>
-          let ctx : Ctx := ⟨x.mods, x.digest, view, x.h b1, viewOf t1, o.facts, l⟩
+          let ctx : Ctx := ⟨x.mods, x.digest, view, x.h b1, viewOf t1, o.facts, l, i⟩
           match x.base with
           | none => .pure (.ok ctx)
           | some (oid, bi) =>

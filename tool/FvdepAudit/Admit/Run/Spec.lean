@@ -293,7 +293,7 @@ def Observed1 (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q :
           | .error (.refused s m) => Ends evs r (.error (.refused [refusedMsg s m]))
           | .error (.infra d) => Ends evs r (.error (.fail (ioMsg d)))
           | .ok (i, l) =>
-            let ctx : Ctx := ⟨x.mods, x.digest, view, x.h b1, viewOf t1, o.facts, l⟩
+            let ctx : Ctx := ⟨x.mods, x.digest, view, x.h b1, viewOf t1, o.facts, l, i⟩
             match x.base with
             | none => Ends evs r (.ok ctx)
             | some (oid, bi) =>

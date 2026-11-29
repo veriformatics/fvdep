@@ -3988,7 +3988,8 @@ def ctx (es : List Registry.Entry) : Ctx :=
     d1 := "d1"
     w1 := viewOf {}
     facts := ⟨[], [], [], [], []⟩
-    lists := ⟨es, 0, [], []⟩ }
+    lists := ⟨es, 0, [], []⟩
+    index := ⟨"", [], [], []⟩ }
 
 def runE (es : List Registry.Entry) (a : Admit.Eff → Admit.Response) :
     List String × String × String × Option UInt32 := trace a 100 (entries sha {} v1 (ctx es))

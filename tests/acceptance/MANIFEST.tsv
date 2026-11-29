@@ -36,9 +36,9 @@ oracle.semver.compare.preorder	U4	library Shared type obligations	Compare is ant
 oracle.semver.compare.reference	U4	library Shared type; SemVer 2.0.0 §11	Compare follows the whole-type reference including arbitrary tagged identifiers	property	merged
 oracle.semver.parse.reference	U4	library Shared type; SemVer 2.0.0 §§2/9/10	SemVer parse matches the independent grammar including large numeric components	property	merged
 oracle.unknown-target	U4	interface §§2–3	An absent oracle target exits 2 rather than serving another operation	example	merged
-library.admit-mutated-published	U7	Decisions Retraction; Library layout + identity; library Registry	Admission refuses a byte edit to a published source closure	example	unmerged
-library.admit-read-only	U7	Decisions Automation; library Registry; interface §3 admit	Admission of an already valid library reports results without changing its working tree	example	unmerged
-library.admit-wrong-compat	U7	Decisions Module updates; library Registry (proof registry)	A tagged theorem of True cannot certify the new=old compatibility statement	example	unmerged
+library.admit-mutated-published	U7	Decisions Retraction; Library layout + identity; library Registry	Admission refuses a byte edit to a published source closure	example	merged
+library.admit-read-only	U7	Decisions Automation; library Registry; interface §3 admit	Admission of an already valid library reports results without changing its working tree	example	merged
+library.admit-wrong-compat	U7	Decisions Module updates; library Registry (proof registry)	A tagged theorem of True cannot certify the new=old compatibility statement	example	merged
 adapter.partial-unsupported	U8	interface §8	Unsupported requests are skipped when other requests match	example	unmerged
 adapter.reject.crash	U8	interface §§2/8	Adapter mode crash produces exit 2 without updating either project file	example	unmerged
 adapter.reject.extra	U8	interface §§2/8	Adapter mode extra produces exit 2 without updating either project file	example	unmerged

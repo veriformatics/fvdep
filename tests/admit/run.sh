@@ -7,7 +7,10 @@
 # compile error under one proof registry): each module fails alone, so only `semver.parse` is
 # refused (`proof build failed (<its compile's reason>)`), the other five admitted, exit 1;
 # `admit.cache-inside` + `admit.cache-beside` = B10 (a relative cache inside `<dir>` refused, an
-# absent one beside it passed); `admit.base-unknown` = B9 (`--base` naming no commit). The cases
+# absent one beside it passed); `admit.base-unknown` = B9 (`--base` naming no commit);
+# `admit.candidate` = B5's oracle (`fvdep-dev admit . --candidate` vs `index.json`);
+# `admit.controls` = B·G's controls over fixture libraries (`controls.py`; one alone:
+# `--case admit.control.<id>`). The cases
 # run at once, the two admissions on one fresh FVDEP_CACHE outside every library (the fills are
 # shared, K3). `--case <name>` runs one. Its steps run fvdep-step ⇒ a PID namespace of the job's own
 # (pidns-check).
@@ -15,6 +18,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 bash tools/pidns-check.sh || exit 2
 bin=$PWD/tool/.lake/build/bin/fvdep
+dev=$PWD/tool/.lake/build/bin/fvdep-dev
 only=""
 [ "${1:-}" = "--case" ] && only="${2:-}"
 cache=$(mktemp -d); logs=$(mktemp -d)
@@ -126,11 +130,39 @@ base_unknown() {
     sed 's/^/  stderr: /' "$logs/base.err" | head -n 4
     return 1
 }
+# B5's oracle: the candidate index the shipped plan's global stage builds (`fvdep-dev admit .
+# --candidate`) = the committed `index.json` on the toolchain, notices, removed records + each
+# operation's (id, version, digest) (`candidate.py`; statuses excluded: provisional in phase 1).
+candidate() {
+    local s rc
+    s=$(date +%s)
+    FVDEP_CACHE=$cache "$dev" admit . --candidate >"$logs/cand.out" 2>"$logs/cand.err"
+    rc=$?
+    if [ "$rc" = 0 ] &&
+        python3 -I tests/admit/candidate.py "$logs/cand.out" index.json >"$logs/cand.cmp"; then
+        echo "PASS admit.candidate $(( $(date +%s) - s ))s"
+        return 0
+    fi
+    echo "FAIL admit.candidate rc=$rc (want 0 + index.json's toolchain, notices, removed, ops)"
+    sed 's/^/  /' "$logs/cand.cmp" 2>/dev/null | head -n 6
+    tail -n 6 "$logs/cand.err" | sed 's/^/  stderr: /'
+    return 1
+}
+# B·G's controls: one small fixture library per control (`controls.py`, 4 at once), the stage's
+# cache shared (T1's toolchain record computed once).
+controls() {
+    local sel=()
+    if [ -n "$only" ] && [ "$only" != "admit.controls" ]; then
+        sel=(--case "$only")
+    fi
+    python3 -I tests/admit/controls.py "$bin" "$cache" --jobs 4 "${sel[@]}"
+}
 # The cases, in report order (each = a function above, its name with `_` for `-`).
-cases=(launch proof-failures cache-inside cache-beside base-unknown)
+cases=(launch proof-failures cache-inside cache-beside base-unknown candidate controls)
 pids=()
 for c in "${cases[@]}"; do
-    if [ -z "$only" ] || [ "$only" = "admit.$c" ]; then
+    if [ -z "$only" ] || [ "$only" = "admit.$c" ] ||
+        { [ "$c" = controls ] && [[ "$only" == admit.control.* ]]; }; then
         "${c//-/_}" >"$logs/$c.verdict" 2>&1 &
         pids+=("$c:$!")
     fi

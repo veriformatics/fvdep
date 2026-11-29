@@ -135,8 +135,8 @@ tree-clean  lean suites probes checks
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='index-suite acceptance sandbox-suite oracle-suite judge-suite admit sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance=10 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 ledger-suite=3 sys-suite=3 admit=4'
+GATE_FIRST='index-suite acceptance admit sandbox-suite oracle-suite judge-suite sys-suite profile-suite coverage'
+GATE_WEIGHTS='index-suite=9 acceptance=10 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 ledger-suite=3 sys-suite=3 admit=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
@@ -441,7 +441,7 @@ stage_key() { # NAME
     acceptance) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     verification-canaries) sandbox_closure tests/canaries ;;
-    admit) sandbox_closure tests/admit tool/Main.lean tool/ParseMain.lean ;;
+    admit) sandbox_closure tests/admit index.json tool/Main.lean tool/ParseMain.lean ;;
     index) index_key ;;
     *)
         printf 'stage_key: %s is no keyed stage\n' "$1" >&2
