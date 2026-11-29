@@ -1,15 +1,27 @@
 import FvdepCore.Cli
 import FvdepIO.Run
 
-/-! U7 Part B G's B5 oracle seam: `fvdep-dev admit <dir> --candidate` — the shipped plan's global
-stage (B10 → B5) through the shipped interpreter, then the candidate index B5 built (canonical J),
-never an entry's proofs; a global stop = `fvdep admit`'s own lines + exit code. -/
+/-! U7 Part B's dev seams over `fvdep admit`'s shipped plan + interpreter:
+- `fvdep-dev admit <dir> --candidate` (B·G's B5 oracle): the global stage (B10 → B5), then the
+  candidate index B5 built (canonical J), never an entry's proofs; a global stop = `fvdep admit`'s
+  own lines + exit code.
+- `fvdep-dev admit <dir> --measure <file> [--base <rev>]` (B·Q2): `fvdep admit`'s plan — the global
+  stage, then the entries (`plan`'s own bind) — its writes + exit code unchanged; `<file>` = one
+  tab-separated record per observation: each admission effect's wall (`effect`), each kernel's wall
+  + status (`kernel`, through `FvdepIO.Admit.kernelsWith`), the observation's request + answer
+  sizes (`size`); then, recomputed by the plan's own pure functions over the recorded exports + the
+  global context: each export's size, each statement's S + G work, whether its kernels ran + the
+  opaques G3 reached (`work`), each decode walk's expanded size (`walk`: B5's countdowns from a
+  budget no launch walk reaches); last the run's wall (`total`). -/
 
 namespace FvdepDev.Admit
 
-open FvdepCore
+open Lean FvdepCore FvdepCore.Admit FvdepCore.Judge FvdepCore.Export FvdepCore.Index
+open FvdepCore.Index.Registry FvdepCore.Index.Statuses
 
-def usage : String := "usage: fvdep-dev admit <dir> --candidate\n"
+def usage : String :=
+  "usage: fvdep-dev admit <dir> --candidate\n" ++
+    "       fvdep-dev admit <dir> --measure <file> [--base <rev>]\n"
 
 /-- The global stage, then its candidate index on stdout (exit 0), else its stop's writes. -/
 def candidatePlan (dir : String) : Plan UInt32 :=
@@ -20,8 +32,203 @@ def candidatePlan (dir : String) : Plan UInt32 :=
       | some s => .step (.out (if s.endsWith "\n" then s else s ++ "\n")) fun _ => .pure 0
       | none => .step (.err "fvdep-dev: the candidate index does not encode\n") fun _ => .pure 2
 
+/-! ## B·Q2's measurement -/
+
+/-- The measuring interpreter's record: its lines so far + each export (its imports, its bytes). -/
+structure Rec where
+  lines : Array String := #[]
+  exports : Array (List String × ByteArray) := #[]
+
+def tsv (xs : List String) : String := "\t".intercalate xs
+
+def effName : Admit.Eff → String
+  | .dest _ => "dest"
+  | .base .. => "base"
+  | .tools => "tools"
+  | .capture _ => "capture"
+  | .barrier .. => "barrier"
+  | .fill _ => "fill"
+  | .roots .. => "roots"
+  | .leanexport .. => "leanexport"
+  | .observe .. => "observe"
+  | .compile .. => "compile"
+  | .kernels .. => "kernels"
+
+def resultWord : KResult → String
+  | .status .accept => "accept"
+  | .status .reject => "reject"
+  | .status .crash => "crash"
+  | .status (.timeout s) => s!"timeout {s}"
+  | .status (.decline _) => "decline"
+  | .infra .. => "infra"
+
+/-- `FvdepIO.runPlan` with each admission effect timed + recorded, each export's bytes kept, the
+kernels through `kernelsWith` (each kernel's own wall + status). -/
+def measured {α : Type} (st : IO.Ref FvdepIO.Index.State) (os : IO.Ref FvdepIO.Oracle.State)
+    (as : IO.Ref FvdepIO.Admit.State) (log : IO.Ref Rec) : Plan α → IO α
+  | .pure a => pure a
+  | .step e k => do
+    let t0 ← IO.monoMsNow
+    let r ←
+      match e with
+      | .admit (.kernels e2 d) =>
+        let seen (ks : List FvdepIO.Judge.KernelOut) : IO Unit :=
+          log.modify fun m =>
+            { m with
+              lines :=
+                m.lines ++
+                  (ks.map fun x =>
+                      tsv
+                        ["kernel", d, Evidence.kernelName x.kernel, toString x.ms,
+                          resultWord x.result]).toArray }
+        pure (.admit (← FvdepIO.Admit.kernelsWith seen as e2 d))
+      | _ =>
+        FvdepIO.perform st os as e
+    let ms := (← IO.monoMsNow) - t0
+    if let .admit a := e then
+      log.modify fun m => { m with lines := m.lines.push (tsv ["effect", effName a, toString ms]) }
+      match a, r with
+      | .leanexport _ imps _, .admit (.leanexport (.ok (.ok b))) =>
+        log.modify fun m => { m with exports := m.exports.push (imps, b) }
+      | .observe _ _ q _, .admit (.observe (.ok b)) =>
+        log.modify fun m =>
+            { m with
+              lines :=
+                m.lines ++
+                  #[tsv ["size", "request", "library", toString q.size],
+                    tsv ["size", "answers", "library", toString b.size]] }
+      | _, _ =>
+        pure ()
+    measured st os as log (k r)
+
+/-- A budget no launch walk reaches: a countdown from it = the walk's expanded size. -/
+def big : Nat := 1000000000000
+
+/-- A countdown's record: the walk's expanded size (`over` past `big`). -/
+def walkLine (who what : String) (rest : Option Nat) : String :=
+  tsv
+    ["walk", who, what,
+      match rest with
+      | some r => toString (big - r)
+      | none => "over"]
+
+/-- B5's four registry walks over `F` (`tag`: e1a's provisional facts or Facts₁). -/
+def registryWalks (tag : String) (F : Facts) : List String :=
+  [modulesName, profilesName, noticesName, removedName].filterMap fun c =>
+    (defValue? F c).map fun v => walkLine "library" s!"{tag} {c}" (withinF F big v [] [c])
+
+/-- B5's declaration walks (`largeDecl`'s: each library declaration's type + value), the largest
+over every kind (`largeDecl` walks each value it holds) + over the definitions alone (C3's walks
+read definition values): its size, its declaration + how many were walked. -/
+def declWalks (F : Facts) : List String :=
+  let ds := F.decls.filter fun d => d.module.getRoot == `Fvdep
+  let size (e : Expr) : Nat := big - (withinTree big e).getD 0
+  let best (xs : List Registry.Decl) : Name × Nat :=
+    xs.foldl
+      (fun (acc : Name × Nat) d =>
+        let n := max (size d.type) ((d.value.map size).getD 0)
+        if acc.2 < n then (d.name, n) else acc)
+      (.anonymous, 0)
+  let defs := ds.filter (·.kind == .defn)
+  let (a, b) := (best ds, best defs)
+  [tsv ["walk", "library", "declaration", toString a.2, s!"{a.1} of {ds.length}"],
+    tsv ["walk", "library", "definition", toString b.2, s!"{b.1} of {defs.length}"]]
+
+def isOpaque (w : View) (n : Name) : Bool :=
+  match w.byName[n]? with
+  | some (.opaque ..) => true
+  | _ => false
+
+def stmtWord : Stmt → String
+  | .prop o => s!"prop {o}"
+  | .compat t _ => s!"compat {t}"
+
+/-- The opaques G3's closure reaches for `r`, in reach order (S passed; else none). -/
+def reached (w1 w2 : View) (r : Request) : List Name :=
+  match statement w1 w2 r v1.work {} with
+  | (.matched, fuel, memo) =>
+    (graphWalk w1 w2 (fuel + 1) (walkStart r fuel memo)).2.order.reverse.filter (isOpaque w1)
+  | _ => []
+
+/-- One entry's records from its two exports (P_E, e2_E): their sizes, P_E's decode walk, each
+statement's work as the plan computed it (`preOf` over the same views + request). -/
+def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (pE e2 : ByteArray) : List String :=
+  let s := FvdepCore.Index.Rules.subject e.id e.version
+  let d2 := Cli.sha e2
+  let sizes :=
+    [tsv ["size", "P_E", s, toString pE.size], tsv ["size", "e2", s, toString e2.size, d2]]
+  match readTables Lean.githash Lean.versionString pE with
+  | .error _ => sizes ++ [tsv ["skip", s, "P_E unreadable"]]
+  | .ok tp =>
+    let F := proofFacts tp
+    let P := proofsName e.module
+    let walk := ((defValue? F P).map fun v => walkLine s "proofs" (withinF F big v [] [P])).toList
+    let ss := statementsOf c.lists e
+    match mapping big F P ss with
+    | .error _ => sizes ++ walk ++ [tsv ["skip", s, "the map refused"]]
+    | .ok (_, ts) =>
+      let t2 := readTables Lean.githash Lean.versionString e2
+      sizes ++ walk ++
+        (ss.zip ts).map fun y =>
+          let r := requestOf e.spec y.2 y.1
+          let pre := preOf v1 c.d1 d2 c.w1 t2 r
+          let ops :=
+            match t2 with
+            | .ok t => reached c.w1 (viewOf t) r
+            | .error _ => []
+          tsv
+            ["work", s, stmtWord y.1, toString pre.used, toString pre.kernels,
+              ",".intercalate (ops.map toString)]
+
+/-- After the run: e1a + e1's sizes, B5's walks (e1a's provisional facts, Facts₁), then each entry
+whose two exports were made. -/
+def summary (c : Admit.Plan.Ctx) (xs : List (List String × ByteArray)) : List String :=
+  let glob :=
+    match (xs.filter (·.1 == Admit.Plan.libRoots)).map (·.2) with
+    | a :: e1 :: _ =>
+      [tsv ["size", "e1a", "library", toString a.size],
+          tsv ["size", "e1", "library", toString e1.size]] ++
+        match readTables Lean.githash Lean.versionString a with
+        | .ok ta => registryWalks "provisional" (provisionalFacts ta)
+        | .error _ => [tsv ["skip", "library", "e1a unreadable"]]
+    | _ => [tsv ["skip", "library", "no e1a + e1"]]
+  glob ++ registryWalks "authoritative" c.facts ++ declWalks c.facts ++
+    c.lists.entries.flatMap fun e =>
+      match (xs.filter (·.1 == [dotted (reroot e.module)])).map (·.2) with
+      | [pE, e2] => entryLines c e pE e2
+      | ys => [tsv ["skip", FvdepCore.Index.Rules.subject e.id e.version, s!"{ys.length} exports"]]
+
+/-- B·Q2: `fvdep admit <dir> [--base <rev>]`'s plan through the measuring interpreter (`FvdepIO`'s
+state + cleanup), its records into `file`. -/
+def measure (dir file : String) (rev : Option String) : IO UInt32 := do
+  let st ← IO.mkRef ({} : FvdepIO.Index.State)
+  let os ← IO.mkRef ({} : FvdepIO.Oracle.State)
+  let as ← IO.mkRef ({} : FvdepIO.Admit.State)
+  let log ← IO.mkRef ({} : Rec)
+  let t0 ← IO.monoMsNow
+  let code ←
+    tryFinally
+        (do
+          match ← measured st os as log (Admit.Plan.global Cli.sha {} dir rev) with
+          | .error g =>
+            measured st os as log (Admit.Plan.gstop g)
+          | .ok c =>
+            let code ← measured st os as log (Admit.Plan.entries Cli.sha {} v1 c)
+            let xs := (← log.get).exports.toList
+            log.modify fun m => { m with lines := m.lines ++ (summary c xs).toArray }
+            pure code)
+        (do
+          FvdepIO.Index.cleanup st
+          FvdepIO.Oracle.cleanup os
+          FvdepIO.Admit.cleanup as)
+  let lines := (← log.get).lines.push (tsv ["total", toString ((← IO.monoMsNow) - t0)])
+  IO.FS.writeFile file (String.join (lines.toList.map (· ++ "\n")))
+  return code
+
 def run : List String → IO UInt32
   | [dir, "--candidate"] => FvdepIO.executeWith none (candidatePlan dir)
+  | [dir, "--measure", file] => measure dir file none
+  | [dir, "--measure", file, "--base", r] => measure dir file (some r)
   | _ => do
     IO.eprint usage
     return 2

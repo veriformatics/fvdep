@@ -109,30 +109,38 @@ def profileSpec : Spec :=
 /-- U7 V3: the verification profile — the value (pins, deadlines, W, the allowlist, G5's list, the
 canary digest), K's table + texts + step layout (+ the per-file cap + the helper's exit rule it
 reads, + U2's kernel order K1 runs + V2 prints) + NanoDa's config, J's stages + J3's export roots,
-P4's export request (`stepCommand`'s
-argv, `exportRequestImports`' order, the export cap), the reader (X), S/G/A's code + G1's
-inventory, the claims' spec modules (deep: a spec edit changes what a claim says) + their
-statements; the IO interpreter (residue) outside it. -/
+P4's export request (`stepCommand`'s argv, `exportRequestImports`' order, the export cap), the
+reader (X), S/G/A's code (the statement kinds included) + G1's inventory, K5's key + memo
+(`FvdepCore.Judge.Reuse`), admission's statement policy (Part B B·Q2: which statements an entry
+states, each one's request, template + challenge key, the candidate + phase-1/2 export roots;
+`FvdepCore.Admit` = own, so the helpers they reach hash by body), the claims' spec modules (deep: a
+spec edit changes what a claim says) + their statements; the IO interpreter (residue) + the
+admission plan's order (its own claims, `AdmitClaims`) outside it. -/
 def verificationSpec : Spec :=
   { idConst := `FvdepCore.Judge.verificationId
     own := fun m =>
-      [`FvdepCore.Judge, `FvdepAudit.Judge, `FvdepCore.Export, `FvdepAudit.Export].any fun p =>
-        p.isPrefixOf m
+      [`FvdepCore.Judge, `FvdepAudit.Judge, `FvdepCore.Export, `FvdepAudit.Export,
+            `FvdepCore.Admit].any
+        fun p => p.isPrefixOf m
     rootMods :=
       [`FvdepCore.Judge.Profile, `FvdepCore.Judge.Kernel, `FvdepCore.Judge.Plan,
         `FvdepCore.Judge.Statement, `FvdepCore.Judge.Graph, `FvdepCore.Judge.Axioms,
         `FvdepCore.Judge.Compare, `FvdepCore.Judge.View, `FvdepCore.Judge.Template,
-        `FvdepCore.Export, `FvdepAudit.Judge.Spec, `FvdepAudit.Judge.Statement.Spec,
-        `FvdepAudit.Judge.Graph.Spec, `FvdepAudit.Judge.Kernel.Spec, `FvdepAudit.Export.Spec]
+        `FvdepCore.Judge.Reuse, `FvdepCore.Export, `FvdepAudit.Judge.Spec,
+        `FvdepAudit.Judge.Statement.Spec, `FvdepAudit.Judge.Graph.Spec,
+        `FvdepAudit.Judge.Kernel.Spec, `FvdepAudit.Export.Spec]
     roots :=
       [`FvdepCore.Judge.v1, `FvdepCore.Judge.verificationId, `FvdepCore.Sandbox.Limits.fileCap,
         `FvdepCore.Sandbox.Limits.exportCap, `FvdepCore.Phase.Child.helperExit,
         `FvdepIO.Phase.stepCommand, `FvdepIO.Phase.exportRequestImports,
-        `FvdepCore.Evidence.kernels]
+        `FvdepCore.Evidence.kernels, `FvdepCore.Admit.Stmt, `FvdepCore.Admit.statementsOf,
+        `FvdepCore.Admit.requestOf, `FvdepCore.Admit.templateOf, `FvdepCore.Admit.keyOf,
+        `FvdepCore.Admit.candidateRoots, `FvdepCore.Admit.Plan.roots1, `FvdepCore.Admit.Plan.roots2]
     claims :=
       [`FvdepLedger.Rows.ExportClaims, `FvdepLedger.Rows.JudgeClaims,
         `FvdepLedger.Rows.StatementClaims, `FvdepLedger.Rows.GraphClaims,
-        `FvdepLedger.Rows.KernelClaims, `FvdepLedger.Rows.JudgePlanClaims] }
+        `FvdepLedger.Rows.KernelClaims, `FvdepLedger.Rows.JudgePlanClaims,
+        `FvdepLedger.Rows.JudgeReuseClaims] }
 
 /-- A profile's id (its id constant's string literal) + its digest, or why they cannot be read. -/
 def currentOf (env : Environment) (sp : Spec) : Except String (String × String) := do
@@ -153,8 +161,5 @@ def currentOf (env : Environment) (sp : Spec) : Except String (String × String)
   let h ← digest env deep shallow (own := sp.own)
   let hex := String.ofList ((Nat.toDigits 16 h.toNat).leftpad 16 '0')
   return (id, hex)
-
-/-- U6 Q2's profile id + digest. -/
-def current (env : Environment) : Except String (String × String) := currentOf env profileSpec
 
 end FvdepLedger.Freeze

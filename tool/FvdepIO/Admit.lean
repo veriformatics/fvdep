@@ -276,8 +276,10 @@ def observe (st : IO.Ref State) (view digest : String) (request : ByteArray) (se
 
 /-- K4 + K1 + K5: e2 staged (re-hashed against `digest`), each kernel alone through U5's runner in
 U2's order — every one run whatever another reported — unless the command's memo answers its key
-(`FvdepIO.Judge.runMemo`: a hit starts no process). -/
-def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Response := do
+(`FvdepIO.Judge.runMemo`: a hit starts no process); `seen` gets each kernel's own observation, its
+wall included (B·Q2's measurement seam, `fvdep-dev admit --measure`). -/
+def kernelsWith (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State) (e2 : ByteArray)
+    (digest : String) : IO Admit.Response := do
   let s ← st.get
   let (some env, some sys, some run) := (s.env, s.sys, s.run)
     | return .kernels (.error (.io, "the tools were not prepared"))
@@ -292,6 +294,7 @@ def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Re
     return .kernels (.error (c, d))
   | .ok (ks, memo) =>
     st.modify fun x => { x with memo }
+    seen ks
     return .kernels
         (.ok
           (ks.map fun k =>
@@ -300,6 +303,10 @@ def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Re
               | .status x => .ok x
               | .infra c d => .error (c, d)),
               k.line)))
+
+/-- `kernelsWith`, nothing seen (`perform`'s). -/
+def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Response :=
+  kernelsWith (fun _ => pure ()) st e2 digest
 
 /-- U5 P1's phase-2 deadline (one window over every compile). -/
 def phase2Seconds : Nat := 600

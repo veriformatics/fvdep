@@ -591,6 +591,7 @@ structure Args where
   freeze : Option System.FilePath := none
   freezeWrite : Bool := false
   freezePrint : Bool := false
+  vfreezePrint : Bool := false
   vfreeze : Option System.FilePath := none
   vfreezeWrite : Bool := false
   trust : Bool := false
@@ -598,7 +599,8 @@ structure Args where
 def usage : String :=
   "usage: fvdep-ledger (--check|--write) <doc> [--module <M>] [--ledger <decl>] [--spec <file>] " ++
     "[--freeze <record> | --freeze-write <record>] " ++
-    "[--vfreeze <record> | --vfreeze-write <record>] [--trust] | --freeze-print [--module <M>]"
+    "[--vfreeze <record> | --vfreeze-write <record>] [--trust] | " ++
+    "(--freeze-print | --vfreeze-print) [--module <M>]"
 
 def parse : List String → Option Args → Option Args
   | [], acc => acc
@@ -606,6 +608,8 @@ def parse : List String → Option Args → Option Args
   | "--write" :: d :: rest, none => parse rest (some { write := true, doc := d })
   | "--freeze-print" :: rest, none =>
     parse rest (some { write := false, doc := "", freezePrint := true })
+  | "--vfreeze-print" :: rest, none =>
+    parse rest (some { write := false, doc := "", freezePrint := true, vfreezePrint := true })
   | "--module" :: m :: rest, some a => parse rest (some { a with module := m.toName })
   | "--ledger" :: n :: rest, some a => parse rest (some { a with ledger := n.toName })
   | "--spec" :: f :: rest, some a => parse rest (some { a with spec := f })
@@ -650,12 +654,15 @@ unsafe def main (argv : List String) : IO UInt32 := do
       IO.eprintln s!"ledger: usage: cannot load {a.module}: {e}"
       return 2
   if a.freezePrint then
-    match Freeze.current env with
+    let (label, sp) :=
+      if a.vfreezePrint then ("verification", Freeze.verificationSpec)
+      else ("profile", Freeze.profileSpec)
+    match Freeze.currentOf env sp with
     | .ok (id, hex) =>
       IO.println s!"{id} {hex}"
       return 0
     | .error e =>
-      IO.eprintln s!"ledger: profile: freeze: {e}"
+      IO.eprintln s!"ledger: {label}: freeze: {e}"
       return 2
   let some ci := env.find? a.ledger
     |
