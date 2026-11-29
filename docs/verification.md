@@ -3258,26 +3258,27 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `questionsOf` over e1's names: a request always exists — each constant of e1 (none else), each entry's (ABI shape, spec), each compat entry's (spec, the first listed target's spec), each certificate literal as a table denoting it + the three record types (`questionsAsked`).
 - Subject: `FvdepCore.Admit.questionsOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.questionsAsked` (hash 0xa1b1a713), proved by `FvdepAudit.Admit.Observe.Join.questions_asked`:
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsAsked` (hash 0xb9bc33a8), proved by `FvdepAudit.Admit.Observe.Join.questions_asked`:
 
   ```lean
   ∀ (t : FvdepCore.Export.Tables) (r : FvdepCore.Index.Registry.RawLists),
     ∃ q,
       FvdepCore.Admit.questionsOf (FvdepCore.Admit.e1Names t) r = some q ∧
-        (∀ (n : Lean.Name), n ∈ q.names ↔ ∃ e, FvdepAudit.Judge.Statement.Spec.Named t n e) ∧
-          (∀ (x : Lean.Name × Lean.Name),
-              x ∈ q.abi ↔
-                FvdepAudit.Admit.Observe.Spec.AbiAsked (FvdepCore.Index.Registry.Lists.ofRaw r) x) ∧
+        q.names = List.map Prod.fst (FvdepAudit.Admit.Observe.Spec.constsS t) ∧
+          (∀ (n : Lean.Name), n ∈ q.names ↔ ∃ e, FvdepAudit.Judge.Statement.Spec.Named t n e) ∧
             (∀ (x : Lean.Name × Lean.Name),
-                x ∈ q.compat ↔
-                  FvdepAudit.Admit.Observe.Spec.CompatAsked (FvdepCore.Index.Registry.Lists.ofRaw r)
-                    x) ∧
-              List.map (fun y => (y.fst, FvdepCore.Admit.literal y.snd)) q.certificate =
-                  List.map
-                    (fun x =>
-                      (x.fst, some (FvdepCore.Index.Registry.listLiteral x.snd.fst x.snd.snd)))
-                    (FvdepCore.Index.Registry.certificate r) ∧
-                q.records = FvdepAudit.Admit.Observe.Spec.recordTypesS
+                x ∈ q.abi ↔
+                  FvdepAudit.Admit.Observe.Spec.AbiAsked (FvdepCore.Index.Registry.Lists.ofRaw r) x) ∧
+              (∀ (x : Lean.Name × Lean.Name),
+                  x ∈ q.compat ↔
+                    FvdepAudit.Admit.Observe.Spec.CompatAsked (FvdepCore.Index.Registry.Lists.ofRaw r)
+                      x) ∧
+                List.map (fun y => (y.fst, FvdepCore.Admit.literal y.snd)) q.certificate =
+                    List.map
+                      (fun x =>
+                        (x.fst, some (FvdepCore.Index.Registry.listLiteral x.snd.fst x.snd.snd)))
+                      (FvdepCore.Index.Registry.certificate r) ∧
+                  q.records = FvdepAudit.Admit.Observe.Spec.recordTypesS
   ```
 - Uninterpreted: none
 - Residue: none
@@ -3286,10 +3287,10 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Observe`
 
 - Contract: U7 Part B B5
-- Claim: `observed`: each e1 constant's declarations from its own positional answer (origin, kind, safety, marks, companion) + e1's type + value, the modules + entry files as given, each ABI, compat, record + certificate answer with its own question (`joinExact`).
+- Claim: `observed`: each e1 constant's declaration from its own positional answer (origin, kind, safety, marks) + e1's type + value, then the companions answers name that no e1 row declares (real rows first: a first-name lookup meets them), the modules + entry files as given, each ABI, compat, record + certificate answer with its own question (`joinExact`).
 - Subject: `FvdepCore.Admit.observed`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x30081123), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
+- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x6750c2e8), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
 
   ```lean
   ∀ (t : FvdepCore.Export.Tables) (q : FvdepCore.Admit.Questions) (a : FvdepCore.Admit.Answers)
@@ -3297,14 +3298,19 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (o : FvdepCore.Index.Observed),
     a.names.length = (FvdepAudit.Admit.Observe.Spec.constsS t).length →
       FvdepCore.Admit.observed t q a mods files = Except.ok o →
-        (∃ dss,
-            o.facts.decls = dss.flatten ∧
-              dss.length = (FvdepAudit.Admit.Observe.Spec.constsS t).length ∧
+        (∃ ps,
+            o.facts.decls =
+                FvdepAudit.Admit.Observe.Spec.withCompanionsS (List.map (fun x => x.fst) ps)
+                  (List.flatMap (fun x => x.snd) ps) ∧
+              ps.length = (FvdepAudit.Admit.Observe.Spec.constsS t).length ∧
                 ∀ (i : Nat) (n : Lean.Name) (e : FvdepCore.Judge.Entry),
                   (FvdepAudit.Admit.Observe.Spec.constsS t)[i]? = some (n, e) →
-                    ∃ x ty ds,
+                    ∃ x ty,
                       FvdepAudit.Admit.Observe.Spec.AnsweredAt t a i n e x ty ∧
-                        dss[i]? = some ds ∧ ds = FvdepAudit.Admit.Observe.Spec.joinS t n e x ty) ∧
+                        ps[i]? =
+                          some
+                            (FvdepAudit.Admit.Observe.Spec.mainS t n e x ty,
+                              FvdepAudit.Admit.Observe.Spec.compS n x)) ∧
           o.facts.modules = mods ∧
             o.facts.entryFiles = files ∧
               o.axioms = [] ∧

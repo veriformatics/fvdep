@@ -131,9 +131,10 @@ def companionDecl (n : Name) (c : Name × DKind × DSafety) : Registry.Decl :=
     isExtern := false
     isNoncomputable := false }
 
-/-- One e1 constant ⋈ its answer: the declaration (+ its companion), or why the two disagree. -/
+/-- One e1 constant ⋈ its answer: the declaration + its companion's (when the answer names one),
+or why the two disagree. -/
 def joinOne (t : Tables) (n : Name) (e : Judge.Entry) (a : Option NameAnswer) :
-    Except String (List Registry.Decl) :=
+    Except String (Registry.Decl × List Registry.Decl) :=
   match a with
   | none => .error s!"the observation lacks {n}, a constant of the trusted export"
   | some a =>
@@ -152,7 +153,12 @@ def joinOne (t : Tables) (n : Name) (e : Judge.Entry) (a : Option NameAnswer) :
             implementedBy := a.implementedBy
             isExtern := a.isExtern
             isNoncomputable := a.isNoncomputable }
-        .ok (d :: a.companion.toList.map (companionDecl n))
+        .ok (d, a.companion.toList.map (companionDecl n))
+
+/-- B5 (reviewer-26 J11-2): e1's own declarations first, then each synthetic companion no e1 row
+already declares — a first-name lookup (`libDecl?`) meets a real row before any synthetic one. -/
+def withCompanions (mains comps : List Registry.Decl) : List Registry.Decl :=
+  mains ++ comps.filter fun c => !mains.any (·.name == c.name)
 
 /-- B5: `Observed` from e1, the questions + their answers, K2's modules (imports) + Σ's files. -/
 def observed (t : Tables) (q : Questions) (a : Answers) (mods : List ModFacts)
@@ -161,7 +167,7 @@ def observed (t : Tables) (q : Questions) (a : Answers) (mods : List ModFacts)
   let ds ← (es.zip a.names).mapM fun x => joinOne t x.1.1 x.1.2 x.2
   pure {
         facts :=
-          { decls := ds.flatten
+          { decls := withCompanions (ds.map (·.1)) (ds.flatMap (·.2))
             modules := mods
             entryFiles
             abiType := (q.abi.zip a.abi).map fun x => (x.1, x.2.toFacts)

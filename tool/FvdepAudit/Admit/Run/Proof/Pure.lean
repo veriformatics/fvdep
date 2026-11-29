@@ -78,8 +78,8 @@ theorem paths2_eq (ms : List (String × String × ByteArray)) : paths2 ms = path
   congr 1
 
 /-- U7 B2 `sigmaPreserves` (reviewer-27 A19): Σ's modules keep each captured (path, bytes) in path
-order, each module the one its path names (C1's grammar, `moduleOfPath`) — the bytes every
-consumer's projection reads are the captured ones. -/
+order — the bytes every consumer's projection reads are the captured ones; each module's spelling =
+`moduleOfPath` of its path (C1's grammar, shared with the code — reviewer-27 A19-2). -/
 theorem sigma_preserves (s : Sigma) (ms : List (String × String × ByteArray))
     (h : sigmaModules s = .ok ms) :
     ms.map (fun x => (x.1, x.2.2)) = s.files ∧ ∀ x ∈ ms, moduleOfPath x.1 = some x.2.1 := by

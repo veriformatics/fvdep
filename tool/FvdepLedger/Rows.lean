@@ -1323,14 +1323,16 @@ open Lean FvdepCore.Admit FvdepCore.Export FvdepCore.Judge FvdepCore.Index Fvdep
   FvdepCore.Index.Rules FvdepCore.Index.Command FvdepAudit.Judge.Statement.Spec
   FvdepAudit.Admit.Observe.Spec
 
-/-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10): a request always exists; it asks about
-each constant of e1 (none else), each entry's (ABI shape, spec), each compat entry's (spec, the
+/-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10; reviewer-27 A1-2): a request always
+exists; it asks about each constant of e1 in the reader's order (the join's positions: answer `i`
+belongs to constant `i`), none else, each entry's (ABI shape, spec), each compat entry's (spec, the
 first listed target's spec), each certificate literal (its table denotes that literal) + the three
 record types. -/
 def questionsAsked : Prop :=
   ∀ (t : Tables) (r : RawLists),
     ∃ q,
       questionsOf (e1Names t) r = some q ∧
+        q.names = (constsS t).map Prod.fst ∧
         (∀ n, n ∈ q.names ↔ ∃ e, Named t n e) ∧
         (∀ x, x ∈ q.abi ↔ AbiAsked (Lists.ofRaw r) x) ∧
         (∀ x, x ∈ q.compat ↔ CompatAsked (Lists.ofRaw r) x) ∧
@@ -1338,20 +1340,22 @@ def questionsAsked : Prop :=
           (certificate r).map (fun x => (x.1, some (listLiteral x.2.1 x.2.2))) ∧
         q.records = recordTypesS
 
-/-- U7 B5 `joinExact` (reviewer-26 J11): on answers of the request's length, a successful join
-holds, for each e1 constant at its position, the declarations its own answer makes with e1's type +
-value (`joinS`), the modules + entry files as given, no axiom list, and each ABI, compat, record +
-certificate answer paired with its own question by position. -/
+/-- U7 B5 `joinExact` (reviewer-26 J11 + J11-2): on answers of the request's length, a successful
+join holds, for each e1 constant at its position, the declaration its own answer makes with e1's
+type + value (`mainS`) and the companion it names (`compS`) — every real row before any synthetic
+companion, a companion an e1 row already declares dropped (`withCompanionsS`) —, the modules +
+entry files as given, no axiom list, and each ABI, compat, record + certificate answer paired with
+its own question by position. -/
 def joinExact : Prop :=
   ∀ (t : Tables) (q : Questions) (a : Answers) (mods : List ModFacts) (files : List String)
     (o : Observed) (_hlen : a.names.length = (constsS t).length)
     (_h : observed t q a mods files = .ok o),
-    (∃ dss : List (List Registry.Decl),
-        o.facts.decls = dss.flatten ∧
-          dss.length = (constsS t).length ∧
+    (∃ ps : List (Registry.Decl × List Registry.Decl),
+        o.facts.decls = withCompanionsS (ps.map (·.1)) (ps.flatMap (·.2)) ∧
+          ps.length = (constsS t).length ∧
           ∀ i n e,
             (constsS t)[i]? = some (n, e) →
-              ∃ x ty ds, AnsweredAt t a i n e x ty ∧ dss[i]? = some ds ∧ ds = joinS t n e x ty) ∧
+              ∃ x ty, AnsweredAt t a i n e x ty ∧ ps[i]? = some (mainS t n e x ty, compS n x)) ∧
       o.facts.modules = mods ∧
       o.facts.entryFiles = files ∧
       o.axioms = [] ∧
@@ -1515,8 +1519,9 @@ P4/T3's plain name written apart (`PlainS`: string components, at least one, eac
 def plainNameExact : Prop := ∀ (n : Name), plainName n = true ↔ FvdepAudit.Admit.Run.Proof.PlainS n
 
 /-- U7 B2 `sigmaPreserves` (reviewer-27 A19): Σ's modules keep each captured (path, bytes) in path
-order, each module the one its path names — the bytes every consumer's projection reads are the
-captured ones. -/
+order — the bytes every consumer's projection reads are the captured ones; each module's spelling =
+`moduleOfPath` of its path (C1's path grammar, shared with the code: no path ↔ module relation is
+restated here — reviewer-27 A19-2). -/
 def sigmaPreserves : Prop :=
   ∀ (s : Sigma) (ms : List (String × String × ByteArray)) (_h : sigmaModules s = .ok ms),
     ms.map (fun x => (x.1, x.2.2)) = s.files ∧ ∀ x ∈ ms, moduleOfPath x.1 = some x.2.1
@@ -4643,9 +4648,10 @@ def observeJoinRow : Row :=
   { component := `FvdepCore.Admit.Observe
     contract := "U7 Part B B5"
     claim :=
-      "`observed`: each e1 constant's declarations from its own positional answer (origin, " ++
-        "kind, safety, marks, companion) + e1's type + value, the modules + entry files as " ++
-        "given, each ABI, compat, record + certificate answer with its own question " ++
+      "`observed`: each e1 constant's declaration from its own positional answer (origin, " ++
+        "kind, safety, marks) + e1's type + value, then the companions answers name that no e1 " ++
+        "row declares (real rows first: a first-name lookup meets them), the modules + entry " ++
+        "files as given, each ABI, compat, record + certificate answer with its own question " ++
         "(`joinExact`)."
     claims := [(``ObserveClaims.joinExact, ``FvdepAudit.Admit.Observe.Join.observed_exact)]
     subject := ``FvdepCore.Admit.observed

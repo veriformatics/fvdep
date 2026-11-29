@@ -3,9 +3,9 @@ import FvdepAudit.Admit.Wire.Proof
 import FvdepAudit.Judge.Proof.View
 
 /-! Proofs: U7 Part B B4a's questions (`questions_asked`: every e1 constant, the ABI + compat pairs,
-each certificate literal's table, the record types — J8 + J10) + B5's join (`observed_exact`: each
-e1 constant's declarations from its own positional answer; `observed_total`: every constant
-answered, of its kind, with its type ⇒ the join succeeds — J11). -/
+each certificate literal's table, the record types, the names in e1's order — J8 + J10 +
+reviewer-27 A1-2) + B5's join (`observed_exact`: each e1 constant's declaration from its own
+positional answer, the real rows before any synthetic companion — J11 + J11-2). -/
 
 namespace FvdepAudit.Admit.Observe.Join
 
@@ -264,13 +264,22 @@ theorem certificate_tables (r : RawLists) :
     · simp [List.mapM_cons, ht, hcs]
     · simp only [List.map_cons, hmap, FvdepAudit.Admit.Wire.Proof.literal_table _ _ hns]
 
-/-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10): a request always exists; it asks
-about each constant of e1 (none else), each entry's (ABI shape, spec), each compat entry's (spec,
-the first listed target's spec), each certificate literal (its table denotes that literal) + the
-three record types. -/
+/-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10; reviewer-27 A1-2): a request always
+exists; it asks about each constant of e1 in the reader's order (the join's positions: answer `i`
+belongs to constant `i`), none else, each entry's (ABI shape, spec), each compat entry's (spec, the
+first listed target's spec), each certificate literal (its table denotes that literal) + the three
+record types. -/
+theorem e1Names_consts (t : Tables) : e1Names t = (constsS t).map Prod.fst := by
+  unfold e1Names constsS
+  rw [List.map_filterMap]
+  congr 1
+  funext e
+  cases t.names[e.name]? <;> rfl
+
 theorem questions_asked (t : Tables) (r : RawLists) :
     ∃ q,
       questionsOf (e1Names t) r = some q ∧
+        q.names = (constsS t).map Prod.fst ∧
         (∀ n, n ∈ q.names ↔ ∃ e, Named t n e) ∧
         (∀ x, x ∈ q.abi ↔ AbiAsked (Lists.ofRaw r) x) ∧
         (∀ x, x ∈ q.compat ↔ CompatAsked (Lists.ofRaw r) x) ∧
@@ -280,7 +289,7 @@ theorem questions_asked (t : Tables) (r : RawLists) :
   obtain ⟨cs, hcs, hmap⟩ := certificate_tables r
   refine
     ⟨_, by
-      simp only [questionsOf, hcs]; rfl, ?_, ?_, ?_, hmap, ?_⟩
+      simp only [questionsOf, hcs]; rfl, e1Names_consts t, ?_, ?_, ?_, hmap, ?_⟩
   · exact mem_e1Names t
   · intro x
     simp only [List.mem_filterMap, Option.map_eq_some_iff, AbiAsked]
@@ -307,10 +316,12 @@ theorem type_eq (e : FvdepCore.Judge.Entry) : entryType e = typeIdxS e := by cas
 theorem value_eq (e : FvdepCore.Judge.Entry) : entryValue? e = valueIdxS e := by cases e <;> rfl
 
 theorem joinOne_ok (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (a : Option NameAnswer)
-    (ds : List Registry.Decl) :
-    joinOne t n e a = .ok ds ↔
+    (p : Registry.Decl × List Registry.Decl) :
+    joinOne t n e a = .ok p ↔
       ∃ x ty,
-        a = some x ∧ x.kind = kindS e ∧ t.exprs[typeIdxS e]? = some ty ∧ ds = joinS t n e x ty := by
+        a = some x ∧
+          x.kind = kindS e ∧
+          t.exprs[typeIdxS e]? = some ty ∧ p = (mainS t n e x ty, compS n x) := by
   cases a with
   | none => simp [joinOne]
   | some x =>
@@ -323,11 +334,11 @@ theorem joinOne_ok (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (a : Opti
         simp only [joinOne, hne, Bool.false_eq_true, ↓reduceIte, hty, Except.ok.injEq]
         constructor
         · rintro rfl
-          exact ⟨x, ty, rfl, hk.symm, rfl, by simp [joinS, companionDecl, value_eq]⟩
+          exact ⟨x, ty, rfl, hk.symm, rfl, by simp [mainS, compS, companionDecl, value_eq]⟩
         · rintro ⟨x', ty', hx, -, hty', rfl⟩
           simp only [Option.some.injEq] at hx hty'
           subst hx hty'
-          simp [joinS, companionDecl, value_eq]
+          simp [mainS, compS, companionDecl, value_eq]
     · have hne : (entryKind e != x.kind) = true := by simp [hk]
       constructor
       · intro h
@@ -336,6 +347,14 @@ theorem joinOne_ok (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (a : Opti
         simp only [Option.some.injEq] at hx
         subst hx
         exact absurd hk'.symm hk
+
+theorem withCompanions_eq : withCompanions = withCompanionsS := by
+  funext mains comps
+  unfold withCompanions withCompanionsS
+  congr 1
+  congr 1
+  funext c
+  simp [List.all_eq_not_any_not, bne, Bool.not_not]
 
 theorem mapM_zip_ok {α β γ : Type} (f : α × β → Except String γ) :
     ∀ (xs : List α) (ys : List β) (zs : List γ),
@@ -373,19 +392,21 @@ theorem mapM_zip_ok {α β γ : Type} (f : α × β → Except String γ) :
   | [], _ :: _, _, hl, _ => by simp at hl
   | _ :: _, [], _, hl, _ => by simp at hl
 
-/-- U7 B5 `joinExact` (reviewer-26 J11): on answers of the request's length, a successful join
-holds, for each e1 constant at its position, the declarations its own answer makes with e1's type +
-value (`joinS`), the modules + entry files as given, no axiom list, and each ABI, compat, record +
-certificate answer paired with its own question by position. -/
+/-- U7 B5 `joinExact` (reviewer-26 J11 + J11-2): on answers of the request's length, a successful
+join holds, for each e1 constant at its position, the declaration its own answer makes with e1's
+type + value (`mainS`) and the companion it names (`compS`) — every real row before any synthetic
+companion, a companion an e1 row already declares dropped (`withCompanionsS`) —, the modules +
+entry files as given, no axiom list, and each ABI, compat, record + certificate answer paired with
+its own question by position. -/
 theorem observed_exact (t : Tables) (q : Questions) (a : Answers) (mods : List ModFacts)
     (files : List String) (o : Observed) (hlen : a.names.length = (constsS t).length)
     (h : observed t q a mods files = .ok o) :
-    (∃ dss : List (List Registry.Decl),
-        o.facts.decls = dss.flatten ∧
-          dss.length = (constsS t).length ∧
+    (∃ ps : List (Registry.Decl × List Registry.Decl),
+        o.facts.decls = withCompanionsS (ps.map (·.1)) (ps.flatMap (·.2)) ∧
+          ps.length = (constsS t).length ∧
           ∀ i n e,
             (constsS t)[i]? = some (n, e) →
-              ∃ x ty ds, AnsweredAt t a i n e x ty ∧ dss[i]? = some ds ∧ ds = joinS t n e x ty) ∧
+              ∃ x ty, AnsweredAt t a i n e x ty ∧ ps[i]? = some (mainS t n e x ty, compS n x)) ∧
       o.facts.modules = mods ∧
       o.facts.entryFiles = files ∧
       o.axioms = [] ∧
@@ -397,19 +418,19 @@ theorem observed_exact (t : Tables) (q : Questions) (a : Answers) (mods : List M
   simp only [bind, Except.bind] at h
   split at h
   · cases h
-  · rename_i dss hd
+  · rename_i ps hd
     simp only [pure, Except.pure, Except.ok.injEq] at h
     subst h
     have hl : (constsS t).length = a.names.length := hlen.symm
-    obtain ⟨hlen', hall⟩ := mapM_zip_ok _ (constsS t) a.names dss hl hd
-    refine ⟨⟨dss, rfl, hlen', ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨hlen', hall⟩ := mapM_zip_ok _ (constsS t) a.names ps hl hd
+    refine ⟨⟨ps, by rw [withCompanions_eq], hlen', ?_⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     intro i n e hi
     have hb : ∃ y, a.names[i]? = some y := by
       have hlt : i < (constsS t).length := (List.getElem?_eq_some_iff.mp hi).1
       exact ⟨a.names[i]'(by omega), List.getElem?_eq_getElem (by omega)⟩
     obtain ⟨y, hy⟩ := hb
-    obtain ⟨ds, hds, hj⟩ := hall i (n, e) y hi hy
-    obtain ⟨x, ty, rfl, hk, hty, rfl⟩ := (joinOne_ok t n e y ds).mp hj
-    exact ⟨x, ty, _, ⟨hi, hy, hk, hty⟩, hds, rfl⟩
+    obtain ⟨p, hp, hj⟩ := hall i (n, e) y hi hy
+    obtain ⟨x, ty, rfl, hk, hty, rfl⟩ := (joinOne_ok t n e y p).mp hj
+    exact ⟨x, ty, ⟨hi, hy, hk, hty⟩, hp⟩
 
 end FvdepAudit.Admit.Observe.Join

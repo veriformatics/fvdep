@@ -67,30 +67,37 @@ def valueIdxS : FvdepCore.Judge.Entry → Option Nat
   | .defn _ _ _ _ _ _ v | .thm _ _ _ _ v | .opaque _ _ _ _ _ v => some v
   | _ => none
 
-/-- B5: the declarations e1's constant `n` (record `e`, type `ty`) + its answer `x` make — the
-answer's origin, kind, safety + marks with e1's type + value, then the answer's partial-safety
-companion (its module, kind + safety; no type or value observed). -/
-def joinS (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (x : NameAnswer) (ty : Expr) :
-    List Registry.Decl :=
-  {   name := n
-      module := x.module
-      kind := x.kind.toDecl
-      value := (valueIdxS e).bind fun i => t.exprs[i]?
-      type := ty
-      safety := x.safety.toDecl
-      implementedBy := x.implementedBy
-      isExtern := x.isExtern
-      isNoncomputable := x.isNoncomputable } ::
-    x.companion.toList.map fun c =>
-      { name := .str n "_unsafe_rec"
-        module := c.1
-        kind := c.2.1.toDecl
-        value := none
-        type := .sort .zero
-        safety := c.2.2.toDecl
-        implementedBy := false
-        isExtern := false
-        isNoncomputable := false }
+/-- B5: the declaration e1's constant `n` (record `e`, type `ty`) + its answer `x` make — the
+answer's origin, kind, safety + marks with e1's type + value. -/
+def mainS (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (x : NameAnswer) (ty : Expr) :
+    Registry.Decl :=
+  { name := n
+    module := x.module
+    kind := x.kind.toDecl
+    value := (valueIdxS e).bind fun i => t.exprs[i]?
+    type := ty
+    safety := x.safety.toDecl
+    implementedBy := x.implementedBy
+    isExtern := x.isExtern
+    isNoncomputable := x.isNoncomputable }
+
+/-- B5: the partial-safety companion an answer names for `n` — its module, kind + safety (no type
+or value observed). -/
+def compS (n : Name) (x : NameAnswer) : List Registry.Decl :=
+  x.companion.toList.map fun c =>
+    { name := .str n "_unsafe_rec"
+      module := c.1
+      kind := c.2.1.toDecl
+      value := none
+      type := .sort .zero
+      safety := c.2.2.toDecl
+      implementedBy := false
+      isExtern := false
+      isNoncomputable := false }
+
+/-- B5 (reviewer-26 J11-2): the real rows first, then each synthetic companion no real row names. -/
+def withCompanionsS (mains comps : List Registry.Decl) : List Registry.Decl :=
+  mains ++ comps.filter fun c => mains.all fun m => m.name != c.name
 
 /-- B5: e1's constant at position `i` got its own answer, of the record's kind, its type in e1. -/
 def AnsweredAt (t : Tables) (a : Answers) (i : Nat) (n : Name) (e : FvdepCore.Judge.Entry)

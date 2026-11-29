@@ -3800,7 +3800,7 @@ def cases : List (String × (Unit → Bool)) :=
         ns == [`T, `spec, `impl] &&
           (match observed t q a [] ["e"] with
           | .ok o =>
-            o.facts.decls.map (·.name) == [`T, `spec, .str `spec "_unsafe_rec", `impl] &&
+            o.facts.decls.map (·.name) == [`T, `spec, `impl, .str `spec "_unsafe_rec"] &&
               o.facts.decls.all (·.module != .anonymous) &&
               (o.facts.decls.find? (·.name == `spec)).any (·.value.isSome) &&
               o.facts.abiType.length == 1 &&
@@ -3817,7 +3817,23 @@ def cases : List (String × (Unit → Bool)) :=
           | .ok _ => false) &&
           (match observed t q { a with names := [some (ans .defn none), none, none] } [] [] with
           | .error w => w == "the observation disagrees with the export on T's kind"
-          | .ok _ => false))]
+          | .ok _ => false)),
+    ("observe: B5's join puts the real rows first + drops a synthetic companion a real row " ++
+        "names (reviewer-26 J11-2)",
+      fun _ =>
+      let d (n m : Name) : FvdepCore.Index.Registry.Decl :=
+        { name := n
+          module := m
+          kind := .defn
+          value := none
+          type := .sort .zero
+          safety := .safe
+          implementedBy := false
+          isExtern := false
+          isNoncomputable := false }
+      let u : Name := .str `b "_unsafe_rec"
+      (withCompanions [d `a `M, d u `M] [d u `S, d `c `S]).map (fun x => (x.name, x.module)) ==
+        [(`a, `M), (u, `M), (`c, `S)])]
 
 end ObserveT
 
