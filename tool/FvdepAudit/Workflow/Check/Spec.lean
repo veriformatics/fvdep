@@ -1,0 +1,549 @@
+import FvdepAudit.Index.Command.Spec
+import FvdepCore.Workflow.Check
+
+/-! `fvdep check [<id>…]` written apart (contract `docs/contracts/U8-workflow.md` C1–C6, C8, C11 +
+Q1–Q6, W1): a complete run as a relation over the observation answers, in C2's order — the project
+(Q1), the manifest (Q3: Q2's read, the text stage, Lake's parse, `validate`), C1's requested ids,
+the lock (Q4), W1's cache check, the pinned snapshot (Q5: its notice, the toolchain, `index.json`),
+the consumer's Lake pin (Q6: its line), the one capture + T1 (+ K4) + the library's rows (none for a
+request without a proof entry) — then each requested entry in manifest order (C3: the index row,
+K's discovery + E2's coherence, the digests, the projection; C4: the barrier; C5: the view, E3's
+export + the entry's spec + ABI shape, the shape + trusted-root checks, the key; C6: the phases,
+the exports re-hashed, J's S → G → A, K once, E5), the clock once, then the report (C8 + C11).
+This unit's decisions are restated here from the contract (Q's maps + their messages, C1's
+membership, the capture's module list, C3–C5's stops, the key, the phases' request, the
+attribution check, C11's exit). Shared with the shipped code: the claimed functions
+(`selectProject`, `textStage`, `validate`, `decodeLock`, `toolchainRefusal`, `decodeIndex`,
+`rowOf`, `coherence`, `entrySpec`, `entryAbi`, `requestOf` + `verdictOf` (U6), `Export.read`,
+`stages` + `judgeObs` (U7 J), `result` (U2 E5), `statementDigest` (U7 S0), `frame` (U3 H3),
+`closureFiles` + `closure` (U4 C4), `receiptOf`, `lockState`, `entriesFor`, `agreement`,
+`retraction`, `checkExit` (U2 P3–P9), `overlap` (U7 B10)), Q6's reading of Lake's lock
+(`lakeRev`), C4's reason + cause (`refusedReason`, `refusalCause`: U6's refusal classed by its
+rule, the frozen fragment), the data adapters (`factsOf`, `sourceFiles`, `kresults`,
+`kernelLines`, `modulePath`, `cutDetail`, `dotted`, `nameOf`, `leanModule`, `entryModule`), the
+grammar + presentation (`escapeControls`, the U3/U4 refusal renderings, `codeWord`,
+`PublicCode.spelling`, `Trust.residues`, `render`), the effect vocabulary. -/
+
+namespace FvdepAudit.Workflow.Check.Spec
+
+open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
+open FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check
+open FvdepCore.Project (Choice FileObs selectProject)
+open FvdepCore.Oracle (Cause Snap Src)
+open FvdepCore.Doc (PublicCode)
+open FvdepAudit.Index.Command.Spec (Out)
+
+abbrev Evs := List (FvdepCore.Eff × FvdepCore.Response)
+
+/-! ## Q's maps + messages (Q1–Q6, C1) -/
+
+/-- A stop whose line is its detail. -/
+def plainS (c : PublicCode) (d : String) : Stop := ⟨c, d, d⟩
+
+/-- An infrastructure stop: `infra <code>: <detail>`. -/
+def infraS (c : PublicCode) (d : String) : Stop := ⟨c, d, s!"infra {c.spelling}: {d}"⟩
+
+def noProjectS : String := "No fvdep.toml found. Run \"fvdep init\" in your project directory."
+
+/-- A project file found where a regular file must be. -/
+def irregularS (file : String) (link : Bool) : String :=
+  if link then s!"{file} is a link (never followed)" else s!"{file} is not a regular file"
+
+/-- Q1: none found (search or `--project`) = `no_project`; a link or special file, an `lstat`
+fault = `io` naming the manifest. -/
+def projectS : Choice → Except Stop String
+  | .project d => .ok d
+  | .none => .error (plainS .noProject noProjectS)
+  | .refuse (.notFound _) => .error (plainS .noProject noProjectS)
+  | .refuse (.irregular d f) => .error (infraS .io (irregularS s!"{d}/fvdep.toml" (f == .link)))
+  | .refuse (.fault d r) => .error (infraS .io s!"{d}/fvdep.toml could not be examined: {r}")
+
+/-- U3 T's refusal naming the manifest. -/
+def manifestS (dir : String) (e : FvdepCore.Manifest.ReadError) : Stop :=
+  infraS e.code s!"{dir}/fvdep.toml: {e.detail}"
+
+/-- Q3 before Lake's parse. -/
+def manifestTextS (dir : String) : FileObs → Except Stop String
+  | .bytes b =>
+    match FvdepCore.Manifest.textStage b with
+    | .ok t => .ok t
+    | .error e => .error (manifestS dir (.text e))
+  | .tooLarge => .error (manifestS dir (.text .tooLarge))
+  | .absent => .error (plainS .noProject noProjectS)
+  | .nonregular k => .error (infraS .io (irregularS s!"{dir}/fvdep.toml" (k == .link)))
+  | .fault r => .error (infraS .io s!"{dir}/fvdep.toml could not be read: {r}")
+
+/-- Q3 after Lake's parse. -/
+def manifestOfS (dir : String) :
+    Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree →
+      Except Stop FvdepCore.Manifest.ManifestFile
+  | .ok t =>
+    match FvdepCore.Manifest.validate t with
+    | .ok m => .ok m
+    | .error e => .error (manifestS dir (.schema e))
+  | .error e => .error (manifestS dir (.parse e))
+
+/-- C1: the first requested id outside the manifest = `usage`; else the requested entries in
+manifest order (none requested = all). -/
+def requestedS (mf : FvdepCore.Manifest.ManifestFile) (ids : List ModuleId) :
+    Except Stop (List FvdepCore.Manifest.Entry) :=
+  match ids.find? fun m => !mf.modules.any (·.decl.module == m) with
+  | some m => .error (plainS .usage s!"{m} is not a module of fvdep.toml")
+  | none =>
+    .ok (if ids = [] then mf.modules else mf.modules.filter fun e => ids.contains e.decl.module)
+
+/-- Q4: absent = no lock; a link or special file, a fault = `io`; over 1 MiB = `schema`
+`too_large`; D4's refusal = `schema` + its pointer. -/
+def lockOfS (dir : String) : FileObs → Except Stop (Option Lock)
+  | .absent => .ok none
+  | .nonregular k => .error (infraS .io (irregularS s!"{dir}/fvdep.lock" (k == .link)))
+  | .fault r => .error (infraS .io s!"{dir}/fvdep.lock could not be read: {r}")
+  | .tooLarge => .error (infraS .schema s!"{dir}/fvdep.lock: too_large")
+  | .bytes b =>
+    match FvdepCore.Doc.decodeLock b with
+    | .ok l => .ok (some l)
+    | .error e => .error (infraS .schema s!"{dir}/fvdep.lock: {e.render}")
+
+/-- Q5: §1's toolchain message (`toolchain`), then `index.json` (outside schema 1 = `schema`). -/
+def libraryOfS (s : Snap) : Except Stop IndexFile :=
+  match
+    FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
+      FvdepCore.Index.Command.toolchain with
+  | some r => .error (plainS .toolchain r)
+  | none =>
+    match FvdepCore.Index.decodeIndex s.index with
+    | .ok i => .ok i
+    | .error e =>
+      .error
+        (infraS .schema
+          s!"the library snapshot {s.commit} holds an index.json outside schema 1: {e.render}")
+
+/-- Q6's stderr line (`none` = no line): never an exit change. -/
+def lakeLineS (pin : String) : FileObs → Option String
+  | .absent => none
+  | .nonregular _ => some "lake-manifest.json is not a regular file; the Lake pin was not compared."
+  | .fault r => some s!"lake-manifest.json could not be read: {r}; the Lake pin was not compared."
+  | .tooLarge =>
+    some "lake-manifest.json could not be read: it passes 1 MiB; the Lake pin was not compared."
+  | .bytes b =>
+    match FvdepCore.Json.decode b with
+    | .error _ =>
+      some "lake-manifest.json could not be read: it is not JSON; the Lake pin was not compared."
+    | .ok v =>
+      match lakeRev v with
+      | some x =>
+        if x = pin then none
+        else
+          some
+            (s!"Your Lake package requires fvdep at {x}; fvdep checks {pin}. " ++
+              s!"Update the requirement to {pin}.")
+      | none => none
+
+/-- C2's one capture: the requested proof entries' implementation + proof modules, the first
+occurrence of each, in manifest order. -/
+def captureModsS (es : List FvdepCore.Manifest.Entry) : List String :=
+  (((es.filter fun e => e.decl.kind = .proof).flatMap fun e =>
+        e.implModules ++ e.proofModules).foldl
+    (fun acc m => if m ∈ acc then acc else acc ++ [m]) [])
+
+/-- Interface §6's code of an infrastructure cause. -/
+def publicS : Infra → PublicCode
+  | .sandboxSetup => .sandboxSetup
+  | .toolMissing => .toolMissing
+  | .adapter => .adapter
+  | .fetchFailed => .fetchFailed
+  | .io => .io
+
+/-- A response of another kind (no fitting run gets one). -/
+def internalS (what : String) : Stop :=
+  plainS .internal s!"internal: {what} got another effect's response"
+
+/-! ## The preflight (C2 through the rows) -/
+
+/-- The preflight's end: no further effect, its value. -/
+def Ends (evs : Evs) (r v : Except Stop Ctx) : Prop := evs = [] ∧ r = v
+
+/-- One workflow effect + its answer of kind `inj`, then `P`. -/
+def Asked {β : Type} (e : Workflow.Eff) (inj : β → Workflow.Response) (evs : Evs)
+    (P : β → Evs → Prop) : Prop :=
+  ∃ x rest, evs = (.workflow e, .workflow (inj x)) :: rest ∧ P x rest
+
+/-- C2: the one capture, T1 (+ K4), the rows — none for a request without a proof entry. -/
+def CaptureRun (c : Ctx) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+  if c.entries.any (fun e => e.decl.kind = .proof) then
+    Asked (.capture c.dir (captureModsS c.entries)) Workflow.Response.capture evs fun fs rest =>
+      match fs with
+      | .error d => Ends rest r (.error (infraS .io d))
+      | .ok files =>
+        Asked (.tools true) Workflow.Response.tools rest fun t rest2 =>
+          match t with
+          | .error k => Ends rest2 r (.error (infraS (publicS k.code) k.detail))
+          | .ok fp =>
+            Asked (.rows c.snap.tree) Workflow.Response.rows rest2 fun rw rest3 =>
+              match rw with
+              | .error why => Ends rest3 r (.error (infraS .io why))
+              | .ok rows =>
+                Ends rest3 r
+                  (.ok
+                    { c with
+                      files
+                      fp
+                      rows })
+  else Ends evs r (.ok c)
+
+/-- Q5 after the snapshot: the toolchain + `index.json`, Q6's read + line, then the capture. -/
+def ServedRun (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+  match libraryOfS s with
+  | .error st => Ends evs r (.error st)
+  | .ok i =>
+    ∃ o rest,
+      evs = (.file g.dir "lake-manifest.json" lockBytes, .file o) :: rest ∧
+        let c : Ctx :=
+          { dir := g.dir
+            mf := g.mf
+            lock := g.lock
+            snap := s
+            index := i
+            entries := g.entries }
+        match lakeLineS (toString g.mf.library) o with
+        | some l => ∃ rest2, rest = (.err (Out [l]), .done) :: rest2 ∧ CaptureRun c rest2 r
+        | none => CaptureRun c rest r
+
+/-- Q5: the pinned snapshot (L's failure = its line), its notice first on stderr. -/
+def SnapRun (g : Got) (sr : Except String Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+  match sr with
+  | .error x => Ends evs r (.error ⟨.fetchFailed, x, x⟩)
+  | .ok s =>
+    match s.notice with
+    | some n => ∃ rest, evs = (.err (Out [n]), .done) :: rest ∧ ServedRun g s rest r
+    | none => ServedRun g s evs r
+
+/-- W1: the cache inside the project or holding it = `io`; then Q5's snapshot of the pin. -/
+def DestRun (lim : Limits) (g : Got) (d : Except String FvdepCore.Admit.Dest) (evs : Evs)
+    (r : Except Stop Ctx) : Prop :=
+  match d with
+  | .error why => Ends evs r (.error (infraS .io why))
+  | .ok dd =>
+    match FvdepCore.Admit.Plan.overlap dd with
+    | some x =>
+      Ends evs r (.error (infraS .io s!"the cache directory {x} overlaps the project {dd.library}"))
+    | none =>
+      ∃ sr rest,
+        evs = (.snapshot (some (toString g.mf.library)) lim.library, .snapshot sr) :: rest ∧
+          SnapRun g sr rest r
+
+/-- Q3 → C1 → Q4 → W1. -/
+def ManifestRun (lim : Limits) (a : Args) (dir : String) (o : FileObs) (evs : Evs)
+    (r : Except Stop Ctx) : Prop :=
+  match manifestTextS dir o with
+  | .error st => Ends evs r (.error st)
+  | .ok text =>
+    ∃ pr rest,
+      evs = (.parse text, .parse pr) :: rest ∧
+        match manifestOfS dir pr with
+        | .error st => Ends rest r (.error st)
+        | .ok mf =>
+          match requestedS mf a.ids with
+          | .error st => Ends rest r (.error st)
+          | .ok es =>
+            ∃ lo rest2,
+              rest = (.file dir "fvdep.lock" lockBytes, .file lo) :: rest2 ∧
+                match lockOfS dir lo with
+                | .error st => Ends rest2 r (.error st)
+                | .ok lock =>
+                  Asked (.dest dir) Workflow.Response.dest rest2 fun d rest3 =>
+                    DestRun lim ⟨dir, mf, lock, es⟩ d rest3 r
+
+/-- C2 through the rows: Q1 → Q3 → … (its first stop, or what the entries need). -/
+def PreflightRun (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+  ∃ seen rest,
+    evs = (.project a.project, .project seen) :: rest ∧
+      match projectS (selectProject seen) with
+      | .error st => Ends rest r (.error st)
+      | .ok dir =>
+        ∃ o rest2,
+          rest = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest2 ∧
+            ManifestRun lim a dir o rest2 r
+
+/-! ## Each entry (C3–C6) -/
+
+def subjectS (e : FvdepCore.Manifest.Entry) : String := s!"{e.decl.module}@{e.decl.version}"
+
+/-- C3: the frozen bytes of `ms` from the capture's answer (`none` = a module it lacks). -/
+def projS (files : List (String × ByteArray)) (ms : List String) :
+    Option (List (String × ByteArray)) := ms.mapM fun m => (files.lookup m).map fun b => (m, b)
+
+/-- C5's refusals of the snapshot's entry. -/
+def whyS (c : Ctx) (s : String) : FvdepCore.Oracle.Why → Stop
+  | .inconsistent r => infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {r}"
+  | .budget => infraS .io s!"{s}: the registry entry passes its decode budget"
+  | .cannotCarry => infraS .schema s!"{s}: the spec has a type the adapter protocol cannot carry"
+
+/-- C6: each failed phase's recorded cause (J4's cap). -/
+def phaseCausesS (os : List Obs) : List String :=
+  os.filterMap fun o =>
+    match o with
+    | .phase1 (.failed r) => some (FvdepCore.Profile.cutDetail r)
+    | .phase2 _ (.failed r) => some (FvdepCore.Profile.cutDetail r)
+    | _ => none
+
+/-- C6: the first phase-2 export built + the phase-1 digest it ran on. -/
+def builtS (os : List Obs) : Option (Digest × Digest) :=
+  os.findSome? fun o =>
+    match o with
+    | .phase2 d1 (.ok d2) => some (d1, d2)
+    | _ => none
+
+/-- U2 E5 over every observation, attributed to `key`. -/
+def judgedS (key : ChallengeKey) (os : List Obs) (ds : List String)
+    (ex : Option (Digest × Digest)) : ModOut :=
+  .judged key (result key (os.map fun x => ⟨key, x⟩)) ds ex
+
+/-- C6 after the phases: both exports built → each re-hashed against its observation (else
+infrastructure), S → G → A (`stages` under `v1`), then — reached — K once on e2 (its own
+infrastructure kept beside the stages' observations); else E5 over what the phases observed. -/
+def JudgeRun (h : ByteArray → String) (key : ChallengeKey) (jr : FvdepCore.Judge.Request) (i : Nat)
+    (s : String) (pr : Except Cause PhaseOut) (evs : Evs) (o : ModOut) : Prop :=
+  match pr with
+  | .error k => evs = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+  | .ok out =>
+    let base := Obs.implProfile none :: out.obs
+    match builtS out.obs, out.e1, out.e2 with
+    | some (d1, d2), some e1, some e2 =>
+      if h e1 ≠ d1 ∨ h e2 ≠ d2 then
+        evs = [] ∧
+          o =
+            judgedS key
+              (base ++ [.infra .io "the frozen exports differ from their phases' digests"]) [] none
+      else
+        let pre := stages v1 Lean.githash Lean.versionString jr d1 d2 (.ok e1) (.ok e2)
+        let ds := pre.details.map FvdepCore.Profile.cutDetail
+        if pre.kernels then
+          Asked (.kernels i e2 d2) Workflow.Response.kernels evs fun ks rest =>
+            rest = [] ∧
+              o =
+                match ks with
+                | .ok ks =>
+                  judgedS key (base ++ judgeObs pre d2 (FvdepCore.Admit.kresults ks))
+                    (ds ++ FvdepCore.Admit.kernelLines ks) (some (d1, d2))
+                | .error (k, d) => judgedS key (base ++ pre.obs ++ [.infra k d]) ds (some (d1, d2))
+        else evs = [] ∧ o = judgedS key (base ++ pre.obs) ds (some (d1, d2))
+    | some _, _, _ =>
+      evs = [] ∧
+        o = judgedS key (base ++ [.infra .io "the phases returned no frozen export"]) [] none
+    | none, _, _ => evs = [] ∧ o = judgedS key base (phaseCausesS out.obs) none
+
+/-- C5 after E3: `abi` over an entry without an ABI shape = `schema`; a manifest constant naming a
+trusted root (J3: the mandatory inventory, `Eq`, the spec, the ABI shape in use) = `schema`; else
+the key (S0's template over the manifest's + the registry's names, the pin, `v1`) + the phases. -/
+def ResolvedRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray)) (spec : Name)
+    (abi : Option (Name × Name)) (evs : Evs) (o : ModOut) : Prop :=
+  match e.decl.impl, e.decl.proof, e.decl.shape with
+  | some implC, some proofC, some shape =>
+    if shape = .abi ∧ abi = none then
+      evs = [] ∧ o = .stop (infraS .schema s!"{s} declares no ABI shape")
+    else
+      let used := if shape = .abi then abi else none
+      let trusted := FvdepCore.Judge.mandatory ++ [`Eq, spec] ++ (used.map (·.2)).toList
+      let implN := FvdepCore.Oracle.nameOf implC
+      let proofN := FvdepCore.Oracle.nameOf proofC
+      let named (cn role : String) :=
+        evs = [] ∧
+          o =
+            .stop
+              (infraS .schema
+                s!"fvdep.toml's {e.decl.module} names the trusted constant {cn} as its {role}")
+      if implN ∈ trusted then named implC "impl"
+      else
+        if proofN ∈ trusted then named proofC "proof"
+        else
+          let jr : FvdepCore.Judge.Request := ⟨implN, spec, proofN, used.map (·.2), .eq⟩
+          let key : ChallengeKey :=
+            ⟨⟨e.decl, specClosure, some implD, some proofD, none⟩, c.mf.library, v1.evidence,
+              statementDigest h
+                ⟨shape, implC, toString spec, proofC, used.map (toString ·.2), .eq, none⟩⟩
+          let req : Workflow.PhaseReq :=
+            ⟨c.snap.tree, impl, proof,
+              FvdepCore.Oracle.Command.dotted (leanModule e.decl.module e.decl.version),
+              toString spec, used.map fun x => (FvdepCore.Oracle.Command.dotted x.1, toString x.2),
+              (exportRoots1 jr).map toString, (exportRoots2 jr).map toString,
+              (trustedRoots jr).map toString⟩
+          Asked (.phases i req) Workflow.Response.phases evs fun pr rest =>
+            JudgeRun h key jr i s pr rest o
+  | _, _, _ => evs = [] ∧ o = .stop (internalS "the manifest entry")
+
+/-- C3 → C4 → C5 for a proof entry. -/
+def ProofRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) : Prop :=
+  let s := subjectS e
+  let m := e.decl.module
+  let v := e.decl.version
+  match FvdepCore.Oracle.rowOf c.index m v with
+  | none =>
+    evs = [] ∧
+      o =
+        .stop
+          (infraS .schema
+            (if c.index.removed.any fun r => r.id == m && r.version == v then
+              s!"{s} was removed from library commit {c.mf.library}"
+            else s!"{s} is no operation of library commit {c.mf.library}"))
+  | some row =>
+    let M := FvdepCore.Index.Rules.entryModule m v
+    let Md := FvdepCore.Oracle.Command.dotted M
+    Asked (.closure i c.snap.tree [Md]) Workflow.Response.closure evs fun cl rest =>
+      match cl with
+      | .error why => rest = [] ∧ o = .stop (infraS .io s!"{s}: the library: {why}")
+      | .ok srcs =>
+        match
+          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+            c.index row M srcs with
+        | some why =>
+          rest = [] ∧
+            o =
+              .stop (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
+        | none =>
+          match projS c.files e.implModules, projS c.files e.proofModules with
+          | some impl, some proof =>
+            let F := FvdepCore.Oracle.factsOf srcs
+            let specClosure :=
+              h
+                (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                  (FvdepCore.Index.Statuses.closureFiles F M))
+            let implD :=
+              h
+                (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling
+                  (FvdepCore.Phase.sourceFiles impl))
+            let proofD :=
+              h
+                (FvdepCore.Hash.frame FvdepCore.Hash.Tag.proofSources.spelling
+                  (FvdepCore.Phase.sourceFiles proof))
+            let req :=
+              FvdepCore.Profile.requestOf .consumer c.rows lim.profile
+                (impl.map fun y => (y.1, h y.2)) c.fp
+            let rb := FvdepCore.Json.print req.toJson
+            Asked (.barrier i rb impl) Workflow.Response.barrier rest fun bv rest2 =>
+              match bv with
+              | .error (k, d) => rest2 = [] ∧ o = .stop (infraS (publicS k) s!"{s}: {d}")
+              | .ok b =>
+                match FvdepCore.Profile.verdictOf req (h rb) b with
+                | .refused _ f => rest2 = [] ∧ o = .refused (refusedReason impl f) [refusalCause f]
+                | .infra k d => rest2 = [] ∧ o = .stop (infraS (publicS k) s!"{s}: {d}")
+                | .accepted _ =>
+                  Asked (.view i c.snap.tree [Md]) Workflow.Response.view rest2 fun vw rest3 =>
+                    match vw with
+                    | .error k =>
+                      rest3 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+                    | .ok view =>
+                      Asked (.leanexport i view [Md] [Md ++ ".entry"]) Workflow.Response.leanexport
+                        rest3 fun ex rest4 =>
+                        match ex with
+                        | .error k =>
+                          rest4 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+                        | .ok b3 =>
+                          match Export.read Lean.githash Lean.versionString b3 with
+                          | .error r =>
+                            rest4 = [] ∧
+                              o =
+                                .stop
+                                  (infraS .io
+                                    (s!"{s}: the registry export is unreadable at line " ++
+                                      s!"{r.line}: {r.reason}"))
+                          | .ok ds =>
+                            let mods := FvdepCore.Index.Rules.closure F M
+                            match FvdepCore.Oracle.entrySpec lim.decodeNodes m v mods ds,
+                              FvdepCore.Oracle.entryAbi lim.decodeNodes m v mods ds with
+                            | .ok spec, .ok abi =>
+                              ResolvedRun h c i e s specClosure implD proofD impl proof spec abi
+                                rest4 o
+                            | .error w, _ => rest4 = [] ∧ o = .stop (whyS c s w)
+                            | _, .error w => rest4 = [] ∧ o = .stop (whyS c s w)
+          | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
+
+/-- C2's per-entry dispatch: proof = C3–C6; differential = an explicit infrastructure stop until
+U8-E (never skipped, never MATCHED). -/
+def EntryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) : Prop :=
+  if e.decl.kind = .proof then ProofRun h lim c i e evs o
+  else
+    evs = [] ∧
+      o =
+        .stop
+          (infraS .internal s!"{subjectS e}: differential checks are not available in this fvdep")
+
+/-- Each requested entry in manifest order, `i` its run namespace; every entry runs (C6). -/
+def LoopRun (h : ByteArray → String) (lim : Limits) (c : Ctx) :
+    Nat → List FvdepCore.Manifest.Entry → Evs → List (FvdepCore.Manifest.Entry × ModOut) → Prop
+  | _, [], evs, outs => evs = [] ∧ outs = []
+  | i, e :: es, evs, outs =>
+    ∃ evs₁ evs₂ o rest,
+      evs = evs₁ ++ evs₂ ∧
+        EntryRun h lim c i e evs₁ o ∧ LoopRun h lim c (i + 1) es evs₂ rest ∧ outs = (e, o) :: rest
+
+/-- C8's writes after the clock: the report's stdout, then its stderr when it holds a line. -/
+def Finished (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs)
+    (code : UInt32) : Prop :=
+  evs =
+      (.out (Out (render c t outs).1), .done) ::
+        (if (render c t outs).2.1 = [] then [] else [(.err (Out (render c t outs).2.1), .done)]) ∧
+    code = (render c t outs).2.2
+
+/-- C2 → C11: a complete run of `fvdep check` — the preflight, then its stop (its line, exit 2) or
+every requested entry, the clock once, the report. -/
+def CheckRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (code : UInt32) :
+    Prop :=
+  ∃ evs₁ evs₂ r,
+    evs = evs₁ ++ evs₂ ∧
+      PreflightRun lim a evs₁ r ∧
+      match r with
+      | .error st => evs₂ = [(.err (Out [st.line]), .done)] ∧ code = 2
+      | .ok c =>
+        ∃ evs₃ evs₄ outs,
+          evs₂ = evs₃ ++ evs₄ ∧
+            LoopRun h lim c 0 c.entries evs₃ outs ∧
+            ∃ t rest,
+              evs₄ = (.workflow .clock, .workflow (.clock t)) :: rest ∧ Finished c t outs rest code
+
+/-! ## The trace claims' vocabulary (C2, C3) -/
+
+/-- An effect `fvdep check` may issue: the project's selection, a project file's read, Lake's
+parse, the snapshot, a workflow effect, an output. -/
+def Allowed (e : FvdepCore.Eff) : Prop :=
+  (∃ x, e = .project x) ∨
+    (∃ d n c, e = .file d n c) ∨
+    (∃ t, e = .parse t) ∨
+    (∃ p l, e = .snapshot p l) ∨ (∃ w, e = .workflow w) ∨ (∃ s, e = .out s) ∨ ∃ s, e = .err s
+
+/-- A later effect of entry `i` (C3: after its barrier): its view, export, phases or kernels. -/
+def EntryLater (i : Nat) (e : FvdepCore.Eff) : Prop :=
+  (∃ t rs, e = .workflow (.view i t rs)) ∨
+    (∃ v im rs, e = .workflow (.leanexport i v im rs)) ∨
+    (∃ q, e = .workflow (.phases i q)) ∨ ∃ e2 d, e = .workflow (.kernels i e2 d)
+
+/-- Entry `i`'s barrier answered accepted: P5a's request bytes of some request, U6's verdict over
+the answer = accepted. -/
+def BarrierOk (h : ByteArray → String) (y : FvdepCore.Eff × FvdepCore.Response) (i : Nat) : Prop :=
+  ∃ rb fs b req r,
+    y = (.workflow (.barrier i rb fs), .workflow (.barrier (.ok b))) ∧
+      rb = FvdepCore.Json.print req.toJson ∧ FvdepCore.Profile.verdictOf req (h rb) b = .accepted r
+
+/-! ## C8 + C11 (`checkResults`) -/
+
+/-- C11: a module's result for the exit — a stop = infrastructure, the barrier's refusal = NOT
+PROVEN, a judged module = its U2 result. -/
+def resultS : ModOut → Result
+  | .stop s => .infra ⟨.internal, s.detail⟩ []
+  | .refused r _ => .verdict .notProven [r]
+  | .judged _ r _ _ => r
+
+/-- P8's status snapshot before any fetch: the pinned snapshot's notices. -/
+def statusS (i : IndexFile) : Snapshot :=
+  ⟨i.notices.map fun n => ⟨n.id, n.version, n.reason, n.replacement⟩⟩
+
+/-- U2 P3: a judged module's fresh receipt (its key's request, the pin, `v1`, the saved policy,
+the clock's `t`). -/
+def freshS (c : Ctx) (t : String) : ModOut → Option Receipt
+  | .judged key r _ ex => receiptOf ⟨key.request, c.mf.library, v1.id, c.mf.policy, t⟩ r ex
+  | _ => none
+
+end FvdepAudit.Workflow.Check.Spec

@@ -2,6 +2,7 @@ import FvdepCore.Evidence
 import FvdepCore.Index.Registry
 import FvdepCore.Library.Limits
 import FvdepCore.Manifest.Tree
+import FvdepCore.Profile.Types
 import FvdepCore.Project
 
 /-! Effect plans (contract `docs/contracts/U2-core.md` X1): what fvdep does, as data. A command
@@ -220,6 +221,147 @@ def Fits : Eff → Response → Prop
 
 end FvdepCore.Admit
 
+namespace FvdepCore.Workflow
+
+open FvdepCore.Oracle (Cause)
+
+/-- C6: one module's phases (U5 P1–P8 over the pinned tree as its library): the frozen sources
+(implementation, proof: (module, bytes)), the spec module + constant, the ABI shape (module,
+constant), J3's export roots + the trusted ones (absent → infrastructure). -/
+structure PhaseReq where
+  tree : String
+  impl : List (String × ByteArray)
+  proof : List (String × ByteArray)
+  specModule : String
+  spec : String
+  abi : Option (String × String)
+  roots1 : List String
+  roots2 : List String
+  trusted : List String
+
+/-- C6: what the phases observed (U5 P5: phase 1, the handoff, phase 2, infrastructure) + the frozen
+exports' bytes when built (e1, e2: the plan re-hashes each against its observation). -/
+structure PhaseOut where
+  obs : List FvdepCore.Evidence.Obs
+  e1 : Option ByteArray
+  e2 : Option ByteArray
+
+/-- The project workflow's effects (contract `docs/contracts/U8-workflow.md`; each module's
+effects carry its index `i`: its own run namespace, C6). -/
+inductive Eff where
+  /-- W1: the project directory + the cache's write-bearing paths resolved (U7 B10's). -/
+  | dest (dir : String)
+  /-- C2: S1's one capture of `mods` (module names: `A/B.lean` each) under `dir`. -/
+  | capture (dir : String) (mods : List String)
+  /-- C2: T1's tools (+ K4's kernel pins when `pins`) → the toolchain fingerprint. -/
+  | tools (pins : Bool)
+  /-- C4: the pinned tree's library modules + their header imports (P5a's consumer rows). -/
+  | rows (tree : String)
+  /-- C3: K's discovery of the modules `roots` reach in `tree` (sources + imports). -/
+  | closure (i : Nat) (tree : String) (roots : List String)
+  /-- C5: the fills of that closure + one view (its handle back). -/
+  | view (i : Nat) (tree : String) (roots : List String)
+  /-- C5: an export step over the view (E3's registry entry). -/
+  | leanexport (i : Nat) (view : String) (imports roots : List String)
+  /-- C4: U6's parse step over `files` (module, bytes) with P5a's request bytes → P5c's
+  disposition. -/
+  | barrier (i : Nat) (request : ByteArray) (files : List (String × ByteArray))
+  /-- C6: module `i`'s phases. -/
+  | phases (i : Nat) (req : PhaseReq)
+  /-- C6: K1 + K4, the three kernels on `e2` (its SHA-256 = `digest`; K5's memo). -/
+  | kernels (i : Nat) (e2 : ByteArray) (digest : String)
+  /-- The receipts' check time: UTC, read once (K1). -/
+  | clock
+
+/-- What a workflow effect answered. -/
+inductive Response where
+  | dest (r : Except String FvdepCore.Admit.Dest)
+  | capture (r : Except String (List (String × ByteArray)))
+  | tools (r : Except Cause String)
+  | rows (r : Except String (List FvdepCore.Profile.LibModule))
+  | closure (r : Except String (List FvdepCore.Oracle.Src))
+  | view (r : Except Cause String)
+  | leanexport (r : Except Cause ByteArray)
+  | barrier (r : Except (FvdepCore.Evidence.Infra × String) ByteArray)
+  | phases (r : Except Cause PhaseOut)
+  |
+  kernels
+    (r :
+      Except (FvdepCore.Evidence.Infra × String)
+        (List
+          (FvdepCore.Evidence.Kernel ×
+            Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus × String)))
+  | clock (t : String)
+
+/-- The responses a workflow effect may get: its own kind. -/
+def Fits : Eff → Response → Prop
+  | .dest _, .dest _ => True
+  | .capture _ _, .capture _ => True
+  | .tools _, .tools _ => True
+  | .rows _, .rows _ => True
+  | .closure _ _ _, .closure _ => True
+  | .view _ _ _, .view _ => True
+  | .leanexport _ _ _ _, .leanexport _ => True
+  | .barrier _ _ _, .barrier _ => True
+  | .phases _ _, .phases _ => True
+  | .kernels _ _ _, .kernels _ => True
+  | .clock, .clock _ => True
+  | _, _ => False
+
+/-! Each response kind's payload (`none` = another kind). -/
+
+def Response.dest? : Response → Option (Except String FvdepCore.Admit.Dest)
+  | .dest r => some r
+  | _ => none
+
+def Response.capture? : Response → Option (Except String (List (String × ByteArray)))
+  | .capture r => some r
+  | _ => none
+
+def Response.tools? : Response → Option (Except Cause String)
+  | .tools r => some r
+  | _ => none
+
+def Response.rows? : Response → Option (Except String (List FvdepCore.Profile.LibModule))
+  | .rows r => some r
+  | _ => none
+
+def Response.closure? : Response → Option (Except String (List FvdepCore.Oracle.Src))
+  | .closure r => some r
+  | _ => none
+
+def Response.view? : Response → Option (Except Cause String)
+  | .view r => some r
+  | _ => none
+
+def Response.leanexport? : Response → Option (Except Cause ByteArray)
+  | .leanexport r => some r
+  | _ => none
+
+def Response.barrier? : Response → Option (Except (FvdepCore.Evidence.Infra × String) ByteArray)
+  | .barrier r => some r
+  | _ => none
+
+def Response.phases? : Response → Option (Except Cause PhaseOut)
+  | .phases r => some r
+  | _ => none
+
+def Response.kernels? :
+    Response →
+      Option
+        (Except (FvdepCore.Evidence.Infra × String)
+          (List
+            (FvdepCore.Evidence.Kernel ×
+              Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus × String)))
+  | .kernels r => some r
+  | _ => none
+
+def Response.clock? : Response → Option String
+  | .clock t => some t
+  | _ => none
+
+end FvdepCore.Workflow
+
 namespace FvdepCore
 
 /-- The project files fvdep writes (Decisions `Data formats`; `index` = a library working copy's
@@ -269,6 +411,8 @@ inductive Eff where
   | outBytes (b : ByteArray)
   /-- `fvdep admit`'s effects (contract U7 Part B). -/
   | admit (e : FvdepCore.Admit.Eff)
+  /-- The project workflow's effects (contract U8). -/
+  | workflow (e : FvdepCore.Workflow.Eff)
 
 /-- What an effect answered. -/
 inductive Response where
@@ -290,6 +434,7 @@ inductive Response where
   | stdin (r : FvdepCore.Oracle.FileRead)
   | evaluate (r : Except FvdepCore.Oracle.Cause ByteArray)
   | admit (r : FvdepCore.Admit.Response)
+  | workflow (r : FvdepCore.Workflow.Response)
 
 /-- The responses an effect may get: `done` for an output write, a read result for a read, a
 replace result for a replace, an observation effect's own kind for it. -/
@@ -311,6 +456,7 @@ def Fits : Eff → Response → Prop
   | .evaluate _ _ _ _, .evaluate _ => True
   | .outBytes _, .done => True
   | .admit e, .admit r => FvdepCore.Admit.Fits e r
+  | .workflow e, .workflow r => FvdepCore.Workflow.Fits e r
   | _, _ => False
 
 /-- A program over `Eff`: a result, or one effect + what to do with its response. -/

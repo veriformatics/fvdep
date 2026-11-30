@@ -165,6 +165,34 @@ def entrySpec (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name
               | n => .error (.inconsistent s!"{c} names the spec {n}, not {S}.<fn>")
     | _, _ => .error (.inconsistent s!"{c} is not a definition")
 
+/-- U8 C5 + U4 V5a: export 1's declarations → the entry record's ABI shape (`none` = none): the
+same read as `entrySpec` (`M.entry` a definition with a value within `budget`, decoded by C2), its
+`abi` a name `P.<shape>` whose module `P` lies in `M`'s closure `mods` → (`P`, the shape). -/
+def entryAbi (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
+    (ds : List Export.Decl) : Except Why (Option (Name × Name)) :=
+  let M := entryModule m v
+  let c := Name.str M "entry"
+  match ds.find? (·.name == c) with
+  | none => .error (.inconsistent s!"export 1 declares no {c}")
+  | some d =>
+    match d.kind, d.value with
+    | .defn, some val =>
+      match within budget val [] with
+      | none => .error .budget
+      | some _ =>
+        match decode noFacts moduleForm val [] [c] with
+        | .error n => .error (.inconsistent s!"{c} uses a form fvdep cannot read: {n}")
+        | .ok payload =>
+          match (entryOf (.entry M payload)).abi with
+          | none => .ok none
+          | some a =>
+            match a with
+            | .str P _ =>
+              if mods.contains P then .ok (some (P, a))
+              else .error (.inconsistent s!"{M} does not import {P}")
+            | n => .error (.inconsistent s!"{c} names the ABI shape {n}, not <module>.<shape>")
+    | _, _ => .error (.inconsistent s!"{c} is not a definition")
+
 /-- A spec constant's function name (its last component). -/
 def fnOf : Name → String
   | .str _ s => s

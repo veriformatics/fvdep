@@ -1,0 +1,250 @@
+import FvdepAudit.Workflow.Check.Proof.Preflight
+
+/-! Each entry's runs = `EntryRun` (C3–C6) + the loop = `LoopRun`: one lemma per stage,
+bottom-up. -/
+
+namespace FvdepAudit.Workflow.Check.Proof
+
+open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
+open FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check FvdepAudit.Workflow.Check.Spec
+open FvdepCore.Oracle (Cause)
+open FvdepAudit.Index.Command.Proof (runs_fit runs_then)
+
+theorem runs_pure_out (v : ModOut) (evs : Evs) (o : ModOut) :
+    Plan.Runs (.pure v : E) evs (some o) ↔ evs = [] ∧ o = v := by
+  rw [Plan.runs_pure_iff]
+  simp [eq_comm]
+
+theorem built2_eq (os : List Obs) : built2 os = builtS os := rfl
+
+theorem phaseCauses_eq (os : List Obs) : phaseCauses os = phaseCausesS os := rfl
+
+theorem causeOut_eq (s : String) (k : Cause) :
+    causeOut s k = .stop (infraS (publicS k.code) s!"{s}: {k.detail}") := by
+  simp only [causeOut, infra_eq, publicOf_eq]
+
+theorem whyStop_eq (c : Ctx) (s : String) (w : FvdepCore.Oracle.Why) :
+    whyStop c s w = whyS c s w := by cases w <;> rfl
+
+theorem runs_onKernels (j : Job) (pre : Pre) (d1 d2 : Digest) (base : List Obs)
+    (ks : Except (Infra × String) (List (Kernel × Except (Infra × String) KernelStatus × String)))
+    (evs : Evs) (o : ModOut) :
+    Plan.Runs (onKernels j pre d1 d2 base ks) evs (some o) ↔
+      evs = [] ∧
+        o =
+          match ks with
+          | .ok ks =>
+            judgedS j.key (base ++ judgeObs pre d2 (FvdepCore.Admit.kresults ks))
+              (pre.details.map FvdepCore.Profile.cutDetail ++ FvdepCore.Admit.kernelLines ks)
+              (some (d1, d2))
+          | .error (k, d) =>
+            judgedS j.key (base ++ pre.obs ++ [.infra k d])
+              (pre.details.map FvdepCore.Profile.cutDetail) (some (d1, d2)) := by
+  cases ks with
+  | ok ks => exact runs_pure_out _ evs o
+  | error kd =>
+    obtain ⟨k, d⟩ := kd
+    exact runs_pure_out _ evs o
+
+theorem runs_onPhases (h : ByteArray → String) (j : Job) (pr : Except Cause PhaseOut) (evs : Evs)
+    (o : ModOut) :
+    Plan.Runs (onPhases h j pr) evs (some o) ↔ JudgeRun h j.key j.jr j.i j.s pr evs o := by
+  cases pr with
+  | error k => simp only [onPhases, JudgeRun, runs_pure_out, causeOut_eq]
+  | ok out =>
+    simp only [onPhases, JudgeRun, built2_eq, phaseCauses_eq]
+    cases builtS out.obs with
+    | none => exact runs_pure_out _ evs o
+    | some p =>
+      obtain ⟨d1, d2⟩ := p
+      cases out.e1 with
+      | none => exact runs_pure_out _ evs o
+      | some e1 =>
+        cases out.e2 with
+        | none => exact runs_pure_out _ evs o
+        | some e2 =>
+          simp only
+          by_cases hd : h e1 ≠ d1 ∨ h e2 ≠ d2
+          · have hb : (h e1 != d1 || h e2 != d2) = true := by simpa [bne_iff_ne] using hd
+            simp only [hb, hd, ↓reduceIte]
+            exact runs_pure_out _ evs o
+          · have hb : (h e1 != d1 || h e2 != d2) = false := by simpa [bne_iff_ne] using hd
+            simp only [hb, hd, Bool.false_eq_true, ↓reduceIte]
+            split
+            · exact
+                runs_ask _ _ _ (fit_kernels _ _ _) (fun _ => rfl) _ _ evs o _ fun ks rest =>
+                  runs_onKernels j _ d1 d2 _ ks rest o
+            · exact runs_pure_out _ evs o
+
+theorem subjectOf_eq (e : FvdepCore.Manifest.Entry) : subjectOf e = subjectS e := rfl
+
+theorem projection_eq (files : List (String × ByteArray)) (ms : List String) :
+    projection files ms = projS files ms := rfl
+
+theorem runs_resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray)) (spec : Name)
+    (abi : Option (Name × Name)) (evs : Evs) (o : ModOut) :
+    Plan.Runs (resolved h c i e s specClosure implD proofD impl proof spec abi) evs (some o) ↔
+      ResolvedRun h c i e s specClosure implD proofD impl proof spec abi evs o := by
+  unfold resolved ResolvedRun
+  cases hI : e.decl.impl with
+  | none => simp only [runs_pure_out, internalOut, internalStop_eq]
+  | some implC =>
+    cases hP : e.decl.proof with
+    | none => simp only [runs_pure_out, internalOut, internalStop_eq]
+    | some proofC =>
+      cases hS : e.decl.shape with
+      | none => simp only [runs_pure_out, internalOut, internalStop_eq]
+      | some shape =>
+        simp only [trustedNames]
+        by_cases hc : shape = .abi ∧ abi = none
+        · simp only [hc, and_self, ↓reduceIte, runs_pure_out, infra_eq]
+        · simp only [hc, ↓reduceIte]
+          by_cases h1 :
+            FvdepCore.Oracle.nameOf implC ∈
+              FvdepCore.Judge.mandatory ++ [`Eq, spec] ++
+                ((if shape = .abi then abi else none).map (·.2)).toList
+          · simp only [h1, ↓reduceIte, runs_pure_out, infra_eq]
+          · simp only [h1, ↓reduceIte]
+            by_cases h2 :
+              FvdepCore.Oracle.nameOf proofC ∈
+                FvdepCore.Judge.mandatory ++ [`Eq, spec] ++
+                  ((if shape = .abi then abi else none).map (·.2)).toList
+            · simp only [h2, ↓reduceIte, runs_pure_out, infra_eq]
+            · simp only [h2, ↓reduceIte]
+              exact
+                runs_ask _ Workflow.Response.phases? Workflow.Response.phases (fit_phases _ _)
+                  (fun _ => rfl) _ _ evs o _ fun pr rest => runs_onPhases h _ pr rest o
+
+theorem runs_onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
+    (impl proof : List (String × ByteArray)) (mods : List Name) (ex : Except Cause ByteArray)
+    (evs : Evs) (o : ModOut) :
+    Plan.Runs (onEntryExport h lim c i e s specClosure implD proofD impl proof mods ex) evs
+        (some o) ↔
+      match ex with
+      | .error k => evs = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+      | .ok b3 =>
+        match Export.read Lean.githash Lean.versionString b3 with
+        | .error r =>
+          evs = [] ∧
+            o =
+              .stop
+                (infraS .io
+                  (s!"{s}: the registry export is unreadable at line " ++ s!"{r.line}: {r.reason}"))
+        | .ok ds =>
+          match FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version mods ds,
+            FvdepCore.Oracle.entryAbi lim.decodeNodes e.decl.module e.decl.version mods ds with
+          | .ok spec, .ok abi =>
+            ResolvedRun h c i e s specClosure implD proofD impl proof spec abi evs o
+          | .error w, _ => evs = [] ∧ o = .stop (whyS c s w)
+          | _, .error w => evs = [] ∧ o = .stop (whyS c s w) := by
+  cases ex with
+  | error k => simp only [onEntryExport, runs_pure_out, causeOut_eq]
+  | ok b3 =>
+    simp only [onEntryExport]
+    cases Export.read Lean.githash Lean.versionString b3 with
+    | error r => simp only [runs_pure_out, infra_eq]
+    | ok ds =>
+      simp only
+      cases FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version mods ds with
+      | error w => simp only [runs_pure_out, whyStop_eq]
+      | ok spec =>
+        cases FvdepCore.Oracle.entryAbi lim.decodeNodes e.decl.module e.decl.version mods ds with
+        | error w => simp only [runs_pure_out, whyStop_eq]
+        | ok abi => exact runs_resolved h c i e s specClosure implD proofD impl proof spec abi evs o
+
+theorem runs_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) :
+    Plan.Runs (entryProof h lim c i e) evs (some o) ↔ ProofRun h lim c i e evs o := by
+  unfold entryProof ProofRun
+  simp only [subjectOf_eq]
+  cases FvdepCore.Oracle.rowOf c.index e.decl.module e.decl.version with
+  | none =>
+    simp only
+    split <;> simp only [runs_pure_out, infra_eq]
+  | some row =>
+    simp only
+    refine
+      runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
+        (fun _ => rfl) _ _ evs o _ fun cl rest => ?_
+    cases cl with
+    | error why => simp only [runs_pure_out, infra_eq]
+    | ok srcs =>
+      simp only
+      cases
+        FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain) c.index
+          row (FvdepCore.Index.Rules.entryModule e.decl.module e.decl.version) srcs with
+      | some why => simp only [runs_pure_out, infra_eq]
+      | none =>
+        simp only [projection_eq]
+        cases hi : projS c.files e.implModules with
+        | none => simp only [runs_pure_out, infra_eq]
+        | some impl =>
+          cases hp : projS c.files e.proofModules with
+          | none => simp only [runs_pure_out, infra_eq]
+          | some proof =>
+            simp only
+            refine
+              runs_ask _ Workflow.Response.barrier? Workflow.Response.barrier (fit_barrier _ _ _)
+                (fun _ => rfl) _ _ rest o _ fun bv rest2 => ?_
+            cases bv with
+            | error kd =>
+              obtain ⟨k, d⟩ := kd
+              simp only [onBarrier, runs_pure_out, infra_eq, publicOf_eq]
+            | ok b =>
+              simp only [onBarrier]
+              cases FvdepCore.Profile.verdictOf _ _ b with
+              | refused r f => exact runs_pure_out _ rest2 o
+              | infra k d => simp only [runs_pure_out, infra_eq, publicOf_eq]
+              | accepted r =>
+                simp only [afterBarrier]
+                refine
+                  runs_ask _ Workflow.Response.view? Workflow.Response.view (fit_view _ _ _)
+                    (fun _ => rfl) _ _ rest2 o _ fun vw rest3 => ?_
+                cases vw with
+                | error k => simp only [runs_pure_out, causeOut_eq]
+                | ok view =>
+                  exact
+                    runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport
+                      (fit_leanexport _ _ _ _) (fun _ => rfl) _ _ rest3 o _ fun ex rest4 =>
+                      runs_onEntryExport h lim c i e _ _ _ _ impl proof _ ex rest4 o
+
+theorem runs_entryOut (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) :
+    Plan.Runs (entryOut h lim c i e) evs (some o) ↔ EntryRun h lim c i e evs o := by
+  unfold entryOut EntryRun isProof
+  by_cases hp : e.decl.kind = .proof
+  · simp only [hp, ↓reduceIte]
+    exact runs_entryProof h lim c i e evs o
+  · have hb : (e.decl.kind == .proof) = false := by simpa using hp
+    simp only [hb, hp, Bool.false_eq_true, ↓reduceIte, runs_pure_out, infra_eq, subjectOf_eq]
+
+theorem runs_loop (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (es : List FvdepCore.Manifest.Entry) (evs : Evs)
+    (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
+    Plan.Runs (loop h lim c i es) evs (some outs) ↔ LoopRun h lim c i es evs outs := by
+  induction es generalizing i evs outs with
+  | nil =>
+    simp only [loop, LoopRun]
+    rw [Plan.runs_pure_iff]
+    simp
+  | cons e es ih =>
+    simp only [loop, LoopRun]
+    rw [Plan.runs_bind_some]
+    constructor
+    · rintro ⟨evs₁, evs₂, o, rfl, h1, h2⟩
+      rw [Plan.runs_bind_some] at h2
+      obtain ⟨evs₃, evs₄, rest, rfl, h3, h4⟩ := h2
+      rw [Plan.runs_pure_iff] at h4
+      obtain ⟨rfl, h4⟩ := h4
+      cases h4
+      exact
+        ⟨evs₁, evs₃, o, rest, by simp, (runs_entryOut h lim c i e evs₁ o).mp h1,
+          (ih (i + 1) evs₃ rest).mp h3, rfl⟩
+    · rintro ⟨evs₁, evs₂, o, rest, rfl, h1, h2, rfl⟩
+      refine ⟨evs₁, evs₂, o, rfl, (runs_entryOut h lim c i e evs₁ o).mpr h1, ?_⟩
+      rw [Plan.runs_bind_some]
+      exact ⟨evs₂, [], rest, by simp, (ih (i + 1) evs₂ rest).mpr h2, Plan.Runs.done _⟩
+
+end FvdepAudit.Workflow.Check.Proof

@@ -4796,6 +4796,113 @@ end WireT
 
 /-! ## U5b E + V + O: entry resolution, staging, the driver text, the oracle plan -/
 
+/-! ## U8-B2: `fvdep check`'s plan (scripted runs: each stop's line + the exit) -/
+
+namespace CheckT
+
+open FvdepCore FvdepCore.Workflow.Check
+
+/-- A run's writes (`out:` / `err:` + the text, in order) + its exit, each effect answered by
+`answer` (fuel-bounded). -/
+def writes (answer : Eff → Response) : Nat → Plan UInt32 → List String × Option UInt32
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let w :=
+      match e with
+      | .out s => ["out:" ++ s]
+      | .err s => ["err:" ++ s]
+      | _ => []
+    let (ws, r) := writes answer n (k (answer e))
+    (w ++ ws, r)
+
+def runCheck (a : Args) (answer : Eff → Response) : List String × Option UInt32 :=
+  writes answer 60 (FvdepCore.Workflow.Check.plan (fun _ => "") {} a)
+
+def noProjectLine : String := "No fvdep.toml found. Run \"fvdep init\" in your project directory.\n"
+
+def cases : List (String × (Unit → Bool)) :=
+  [("check: no project (search or --project) = interface §1's line, exit 2 (U8 Q1)", fun _ =>
+      runCheck {}
+            (fun
+              | .project _ => .project (.ancestors [("/a/b", .absent), ("/a", .absent)])
+              | _ => .done) ==
+          (["err:" ++ noProjectLine], some 2) &&
+        runCheck { project := some "/p" }
+            (fun
+              | .project _ => .project (.explicit "/p" .absent)
+              | _ => .done) ==
+          (["err:" ++ noProjectLine], some 2)),
+    ("check: a linked manifest + an lstat fault = io naming the file, exit 2 (U8 Q1)", fun _ =>
+      runCheck { project := some "/p" }
+            (fun
+              | .project _ => .project (.explicit "/p" .link)
+              | _ => .done) ==
+          (["err:infra io: /p/fvdep.toml is a link (never followed)\n"], some 2) &&
+        runCheck {}
+            (fun
+              | .project _ => .project (.ancestors [("/a", .fault "EACCES")])
+              | _ => .done) ==
+          (["err:infra io: /a/fvdep.toml could not be examined: EACCES\n"], some 2)),
+    ("check: a manifest over 64 KiB = schema naming it, before any other read (U8 Q3)", fun _ =>
+      match
+        runCheck { project := some "/p" }
+          (fun
+            | .project _ => .project (.explicit "/p" .file)
+            | .file _ _ _ => .file .tooLarge
+            | _ => .done) with
+      | ([w], some 2) => w.startsWith "err:infra schema: /p/fvdep.toml: "
+      | _ => false)]
+
+/-- `fvdep.toml` text → Lake's parse (IO), then a scripted run over it. -/
+def manifestRun (a : Args) (toml : String) (lock : Project.FileObs) (snap : Oracle.Snap) :
+    IO (List String × Option UInt32) := do
+  let tree ← FvdepIO.Toml.parseTree toml
+  return runCheck a fun
+      | .project _ => .project (.explicit "/p" .file)
+      | .file _ "fvdep.toml" _ => .file (.bytes toml.toUTF8)
+      | .parse _ => .parse tree
+      | .file _ "fvdep.lock" _ => .file lock
+      | .file _ _ _ => .file .absent
+      | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
+      | .snapshot _ _ => .snapshot (.ok snap)
+      | .workflow .clock => .workflow (.clock "2026-11-30T00:00:00Z")
+      | _ => .done
+
+def pin : String := "0123456789abcdef0123456789abcdef01234567"
+
+def emptyToml : String := s!"schema = 1\n\n[library]\ncommit = \"{pin}\"\n"
+
+def snapOf (idx : ByteArray) : Oracle.Snap :=
+  ⟨pin, "/t", none, FvdepCore.Index.Command.toolchain.toUTF8, idx⟩
+
+def ioCases : List (String × IO Bool) :=
+  [("check: an empty manifest, no lock = the status line alone, exit 0 (U8 C2, C8)", do
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      | .error _ =>
+        return false
+      | .ok idx =>
+        let r ← manifestRun {} emptyToml .absent (snapOf idx)
+        return r == ([s!"out:Status as of library commit {pin} (never fetched)\n"], some 0)),
+    ("check: a requested id outside the manifest = usage naming it, exit 2 (U8 C1)", do
+      match FvdepCore.Ids.ModuleId.parse "base64.decode" with
+      | none =>
+        return false
+      | some m =>
+        let r ← manifestRun { ids := [m] } emptyToml .absent (snapOf .empty)
+        return r == (["err:base64.decode is not a module of fvdep.toml\n"], some 2)),
+    ("check: a lock over its cap = schema too_large; another toolchain = §1's message (Q4, Q5)", do
+      let r1 ← manifestRun {} emptyToml .tooLarge (snapOf .empty)
+      let r2 ←
+        manifestRun {} emptyToml .absent ⟨pin, "/t", none, "leanprover/lean4:v4.0.0".toUTF8, .empty⟩
+      return r1 == (["err:infra schema: /p/fvdep.lock: too_large\n"], some 2) &&
+          match r2 with
+          | ([w], some 2) =>
+            w.startsWith s!"err:Library commit {pin} uses Lean leanprover/lean4:v4.0.0"
+          | _ => false)]
+
+end CheckT
+
 namespace OracleT
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Protocol FvdepCore.Oracle FvdepCore.Index
@@ -6420,6 +6527,7 @@ def main : IO UInt32 := do
                   LibraryR.cases seed ++
                   WireT.cases seed ++
                   OracleT.cases ++
+                  CheckT.cases ++
                   ProfileR.cases ++
                   ProfileC.cases).map
               fun c => check c.1 c.2).mapM
@@ -6431,6 +6539,7 @@ def main : IO UInt32 := do
             LibraryT.ioCases ++
             LibraryR.ioCases ++
             OracleT.ioCases ++
+            CheckT.ioCases ++
             ObserveDriverT.ioCases ++
             JudgeX.ioCases ++
             ProfileC.ioCases).mapM

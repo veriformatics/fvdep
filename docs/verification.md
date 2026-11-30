@@ -4635,6 +4635,188 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 
+## `FvdepCore.Workflow.Check`
+
+- Contract: U8 C1–C6, C8, C11, Q1–Q6, W1
+- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output = escaped lines (`checkLines`), each entry's later effects after its barrier accepted (`checkBarrierFirst`), one capture feeding every barrier + phases request (`captureLineage`), the exit + the fresh receipts (`checkResults`).
+- Subject: `FvdepCore.Workflow.Check.plan`
+- Path: none yet (wired by U8)
+- Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs) (code : UInt32),
+    (FvdepCore.Workflow.Check.plan h lim a).Runs evs (some code) ↔
+      FvdepAudit.Workflow.Check.Spec.CheckRun h lim a evs code
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.checkPrefix` (hash 0xde1b2415), proved by `FvdepAudit.Workflow.Check.Proof.check_prefix`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs),
+    (FvdepCore.Workflow.Check.plan h lim a).Runs evs none →
+      ∃ rest code, FvdepAudit.Workflow.Check.Spec.CheckRun h lim a (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.checkNoWrite` (hash 0xa9e7be6c), proved by `FvdepAudit.Workflow.Check.Proof.check_no_write`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Check.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs → FvdepAudit.Workflow.Check.Spec.Allowed x.fst
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.checkLines` (hash 0x9ebde413), proved by `FvdepAudit.Workflow.Check.Proof.check_lines`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Check.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.checkBarrierFirst` (hash 0x30b70b7b), proved by `FvdepAudit.Workflow.Check.Proof.check_barrier_first`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Check.plan h lim a).Runs evs r →
+      ∀ (pre : List (FvdepCore.Eff × FvdepCore.Response)) (x : FvdepCore.Eff × FvdepCore.Response)
+        (post : List (FvdepCore.Eff × FvdepCore.Response)),
+        evs = pre ++ x :: post →
+          ∀ (i : Nat),
+            FvdepAudit.Workflow.Check.Spec.EntryLater i x.fst →
+              ∃ y, y ∈ pre ∧ FvdepAudit.Workflow.Check.Spec.BarrierOk h y i
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0x558db086), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Check.plan h lim a).Runs evs r →
+      ∀ (pre : List (FvdepCore.Eff × FvdepCore.Response)) (x : FvdepCore.Eff × FvdepCore.Response)
+        (post : List (FvdepCore.Eff × FvdepCore.Response)),
+        evs = pre ++ x :: post →
+          (∀ (d : String) (ms : List String),
+              x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d ms) →
+                ∀ (y : FvdepCore.Eff × FvdepCore.Response),
+                  y ∈ pre →
+                    ∀ (d' : String) (ms' : List String),
+                      y.fst ≠ FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d' ms')) ∧
+            (∀ (i : Nat) (rb : ByteArray) (fs : List (String × ByteArray)),
+                x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.barrier i rb fs) →
+                  ∃ d ms cs,
+                    (FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d ms),
+                          FvdepCore.Response.workflow
+                            (FvdepCore.Workflow.Response.capture (Except.ok cs))) ∈
+                        pre ∧
+                      ∀ (y : String × ByteArray), y ∈ fs → y ∈ cs) ∧
+              ∀ (i : Nat) (q : FvdepCore.Workflow.PhaseReq),
+                x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.phases i q) →
+                  ∃ d ms cs,
+                    (FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d ms),
+                          FvdepCore.Response.workflow
+                            (FvdepCore.Workflow.Response.capture (Except.ok cs))) ∈
+                        pre ∧
+                      (∀ (y : String × ByteArray), y ∈ q.impl → y ∈ cs) ∧
+                        ∀ (y : String × ByteArray), y ∈ q.proof → y ∈ cs
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.checkResults` (hash 0xaa069f22), proved by `FvdepAudit.Workflow.Check.Proof.check_results`:
+
+  ```lean
+  ∀ (c : FvdepCore.Workflow.Check.Ctx) (t : String)
+    (outs : List (FvdepCore.Manifest.Entry × FvdepCore.Workflow.Check.ModOut)),
+    (FvdepCore.Workflow.Check.render c t outs).snd.snd =
+        (FvdepCore.Status.checkExit c.mf.policy
+            (List.map
+              (fun x =>
+                (FvdepAudit.Workflow.Check.Spec.resultS x.snd,
+                  FvdepCore.Status.retraction (FvdepAudit.Workflow.Check.Spec.statusS c.index)
+                    x.fst.decl.module x.fst.decl.version))
+              outs)).code ∧
+      ∀ (x : FvdepCore.Manifest.Entry × FvdepCore.Workflow.Check.ModOut),
+        x ∈ outs →
+          FvdepCore.Workflow.Check.freshOf c t x.snd = FvdepAudit.Workflow.Check.Spec.freshS c t x.snd
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Workflow.Files`
+
+- Contract: U8 Q1–Q6
+- Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, the snapshot's toolchain + `index.json`, the consumer's Lake pin line — each a typed stop (interface §6's code + the stderr line) = its table written apart.
+- Subject: `FvdepCore.Workflow.lakeLine`
+- Path: none yet (wired by U8)
+- Statement `FvdepLedger.Rows.CheckClaims.filesProject` (hash 0xbbea2120), proved by `FvdepAudit.Workflow.Check.Proof.projectDir_eq`:
+
+  ```lean
+  ∀ (c : FvdepCore.Project.Choice),
+    FvdepCore.Workflow.projectDir c = FvdepAudit.Workflow.Check.Spec.projectS c
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.filesManifestText` (hash 0xfcc15c6e), proved by `FvdepAudit.Workflow.Check.Proof.manifestText_eq`:
+
+  ```lean
+  ∀ (dir : String) (o : FvdepCore.Project.FileObs),
+    FvdepCore.Workflow.manifestText dir o = FvdepAudit.Workflow.Check.Spec.manifestTextS dir o
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.filesManifestOf` (hash 0xb406af02), proved by `FvdepAudit.Workflow.Check.Proof.manifestOf_eq`:
+
+  ```lean
+  ∀ (dir : String) (r : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree),
+    FvdepCore.Workflow.manifestOf dir r = FvdepAudit.Workflow.Check.Spec.manifestOfS dir r
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.filesLock` (hash 0x55c9b38e), proved by `FvdepAudit.Workflow.Check.Proof.lockOf_eq`:
+
+  ```lean
+  ∀ (dir : String) (o : FvdepCore.Project.FileObs),
+    FvdepCore.Workflow.lockOf dir o = FvdepAudit.Workflow.Check.Spec.lockOfS dir o
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.filesLibrary` (hash 0x3b34eefa), proved by `FvdepAudit.Workflow.Check.Proof.libraryOf_eq`:
+
+  ```lean
+  ∀ (s : FvdepCore.Oracle.Snap),
+    FvdepCore.Workflow.libraryOf s = FvdepAudit.Workflow.Check.Spec.libraryOfS s
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.filesLake` (hash 0x21ba6e6), proved by `FvdepAudit.Workflow.Check.Proof.lakeLine_eq`:
+
+  ```lean
+  ∀ (pin : String) (o : FvdepCore.Project.FileObs),
+    FvdepCore.Workflow.lakeLine pin o = FvdepAudit.Workflow.Check.Spec.lakeLineS pin o
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
+## `FvdepCore.Oracle.Resolve`
+
+- Contract: U8 C5, U4 V5a
+- Claim: `entryAbi`: E3's read of `M.entry` (as `entrySpec`'s) → the record's ABI shape `P.<shape>` with `P` in the entry's closure, else the snapshot contradicts itself.
+- Subject: `FvdepCore.Oracle.entryAbi`
+- Path: none yet (wired by U8)
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiSound` (hash 0xa847e1b), proved by `FvdepAudit.Workflow.Check.Proof.entry_abi_sound`:
+
+  ```lean
+  ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
+    (mods : List Lean.Name) (ds : List FvdepCore.Export.Decl) (P a : Lean.Name),
+    FvdepCore.Oracle.entryAbi budget m v mods ds = Except.ok (some (P, a)) →
+      P ∈ mods ∧ ∃ x, a = P.str x
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven: none
+
 ## `FvdepCore.FileKind`
 
 - Contract: U5 S1, U8 Q2

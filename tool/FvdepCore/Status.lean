@@ -781,7 +781,8 @@ theorem commitFiles_prefix (fs : List (ProjectFile × ByteArray)) (evs : List (E
       | leanexport _
       | stdin _
       | evaluate _
-      | admit _ => simp [Fits] at hf
+      | admit _
+      | workflow _ => simp [Fits] at hf
       | replace x =>
         cases x with
         | ok u => exact ih tail hr
@@ -817,7 +818,8 @@ theorem commitFiles_ok (fs : List (ProjectFile × ByteArray)) (evs : List (Eff �
       | leanexport _
       | stdin _
       | evaluate _
-      | admit _ => simp [Fits] at hf
+      | admit _
+      | workflow _ => simp [Fits] at hf
       | replace x =>
         cases x with
         | ok u => simp [ih tail hr]
@@ -851,7 +853,8 @@ theorem commitFiles_failed (fs : List (ProjectFile × ByteArray)) (evs : List (E
       | leanexport _
       | stdin _
       | evaluate _
-      | admit _ => simp [Fits] at hf
+      | admit _
+      | workflow _ => simp [Fits] at hf
       | replace x =>
         cases x with
         | ok u =>

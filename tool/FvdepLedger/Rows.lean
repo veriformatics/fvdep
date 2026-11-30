@@ -46,6 +46,7 @@ import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
+import FvdepAudit.Workflow.Check.Proof.Trace
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
@@ -1377,6 +1378,126 @@ def joinExact : Prop :=
       o.certified = (q.certificate.zip a.certificate).map fun x => (x.1.1, x.2)
 
 end FvdepLedger.Rows.ObserveClaims
+
+namespace FvdepLedger.Rows.CheckClaims
+
+open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
+  FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check FvdepAudit.Workflow.Check.Spec
+
+/-- U8 C2–C11 `checkOrder`: a completed run of `fvdep check` = exactly a run written apart
+(`CheckRun`): C2's order (the project, the manifest + the requested ids, the lock, W1's cache
+check, the pinned snapshot + its toolchain + `index.json`, the Lake pin's line, the one capture +
+T1 + K4 + the library's rows for a request holding a proof entry), then each requested entry in
+manifest order (C3's row + discovery + coherence + digests + projection, C4's barrier, C5's view +
+E3 export + spec + ABI shape + checks + key, C6's phases + the exports re-hashed + S → G → A + K
+once + E5; a differential entry = an explicit stop until U8-E), the clock once, then C8's report
+(stdout, then stderr when it holds a line; C11's exit); each preflight stop = its line + exit 2. -/
+def checkOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (code : UInt32),
+    Plan.Runs (Check.plan h lim a) evs (some code) ↔ CheckRun h lim a evs code
+
+/-- U8 C2 `checkPrefix`: an interrupted run of `fvdep check` = a prefix of a complete one. -/
+def checkPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs),
+    Plan.Runs (Check.plan h lim a) evs none → ∃ rest code, CheckRun h lim a (evs ++ rest) code
+
+/-- U8 C2 `checkNoWrite`: every effect of every run of `fvdep check`, completed or interrupted, is
+the project's selection, a project file's read, Lake's parse, the snapshot, a workflow effect
+(discovery, the capture, T1 + K4, the rows, the barrier, views, exports, the phases, the kernels,
+the clock — none writes a project file) or an output; no `replace`, no writer lock. -/
+def checkNoWrite : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (Check.plan h lim a) evs r → ∀ x ∈ evs, Allowed x.1
+
+/-- Interface §1's line rule for `fvdep check`: every output write of every run = lines, each
+ending in LF, with no Unicode `Cc` character inside a line. -/
+def checkLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (Check.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U8 C3 `checkBarrierFirst`: in every run of `fvdep check`, a later effect of entry `i` (its
+view, export, phases or kernels) comes after `i`'s barrier answered accepted (U6 B1's order on
+the plan; the phases' internal order = U5's claims + residue). -/
+def checkBarrierFirst : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (Check.plan h lim a) evs r →
+      ∀ pre x post, evs = pre ++ x :: post → ∀ i, EntryLater i x.1 → ∃ y ∈ pre, BarrierOk h y i
+
+/-- U8 C2 `captureLineage`: in every run of `fvdep check` the capture is issued at most once, and
+every barrier's frozen files + every phases request's implementation + proof files are entries of
+the answer that capture gave before it. -/
+def captureLineage : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (Check.plan h lim a) evs r →
+      ∀ pre x post,
+        evs = pre ++ x :: post →
+          (∀ d ms,
+              x.1 = .workflow (.capture d ms) →
+                ∀ y ∈ pre, ∀ d' ms', y.1 ≠ .workflow (.capture d' ms')) ∧
+            (∀ i rb fs,
+              x.1 = .workflow (.barrier i rb fs) →
+                ∃ d ms cs,
+                  (FvdepCore.Eff.workflow (.capture d ms),
+                        FvdepCore.Response.workflow (.capture (.ok cs))) ∈
+                      pre ∧
+                    ∀ y ∈ fs, y ∈ cs) ∧
+            ∀ i q,
+              x.1 = .workflow (.phases i q) →
+                ∃ d ms cs,
+                  (FvdepCore.Eff.workflow (.capture d ms),
+                        FvdepCore.Response.workflow (.capture (.ok cs))) ∈
+                      pre ∧
+                    (∀ y ∈ q.impl, y ∈ cs) ∧ ∀ y ∈ q.proof, y ∈ cs
+
+/-- U8 C8 + C11 `checkResults`: the report's exit = U2's `checkExit` under the saved policy over
+each module's result with P8's retraction from the pinned snapshot's notices; each block's lock
+line judges P9's `lockState` of the fresh receipt = U2 P3's `receiptOf` over the module's key, the
+pin, `v1`, the policy + the clock (the lines' wording = tested presentation). -/
+def checkResults : Prop :=
+  ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
+    (render c t outs).2.2 =
+        (checkExit c.mf.policy
+            (outs.map fun x =>
+              (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version))).code ∧
+      ∀ x ∈ outs, freshOf c t x.2 = freshS c t x.2
+
+/-- U8 C5 (U4 V5a): an ABI shape `entryAbi` reads names a declaration `P.<shape>` whose module `P`
+lies in the entry's closure `mods`. -/
+def entryAbiSound : Prop :=
+  ∀ (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
+    (ds : List FvdepCore.Export.Decl) (P a : Name),
+    FvdepCore.Oracle.entryAbi budget m v mods ds = .ok (some (P, a)) → P ∈ mods ∧ ∃ x, a = .str P x
+
+/-- U8 Q1: the project's typed stop = the table written apart. -/
+def filesProject : Prop := ∀ (c : FvdepCore.Project.Choice), projectDir c = projectS c
+
+/-- U8 Q3 before Lake's parse: the manifest's text or its typed stop = the table written apart. -/
+def filesManifestText : Prop :=
+  ∀ (dir : String) (o : FvdepCore.Project.FileObs), manifestText dir o = manifestTextS dir o
+
+/-- U8 Q3 after Lake's parse: `validate`'s manifest or its typed stop = the table written apart. -/
+def filesManifestOf : Prop :=
+  ∀ (dir : String) (r : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree),
+    manifestOf dir r = manifestOfS dir r
+
+/-- U8 Q4: the lock or its typed stop = the table written apart. -/
+def filesLock : Prop :=
+  ∀ (dir : String) (o : FvdepCore.Project.FileObs), lockOf dir o = lockOfS dir o
+
+/-- U8 Q5: the toolchain check + `index.json` or the typed stop = the table written apart. -/
+def filesLibrary : Prop := ∀ (s : FvdepCore.Oracle.Snap), libraryOf s = libraryOfS s
+
+/-- U8 Q6: the Lake pin's line = the table written apart. -/
+def filesLake : Prop :=
+  ∀ (pin : String) (o : FvdepCore.Project.FileObs), lakeLine pin o = lakeLineS pin o
+
+end FvdepLedger.Rows.CheckClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -5771,6 +5892,66 @@ def profileRequestRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U8 C1–C6, C8, C11 + Q + W1: `fvdep check`'s plan (U8-B2; the CLI routes it in U8-B3). -/
+def checkPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Check
+    contract := "U8 C1–C6, C8, C11, Q1–Q6, W1"
+    claim :=
+      "`fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run " ++
+        "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output = " ++
+        "escaped lines (`checkLines`), each entry's later effects after its barrier accepted " ++
+        "(`checkBarrierFirst`), one capture feeding every barrier + phases request " ++
+        "(`captureLineage`), the exit + the fresh receipts (`checkResults`)."
+    claims :=
+      [(``CheckClaims.checkOrder, ``FvdepAudit.Workflow.Check.Proof.check_exact),
+        (``CheckClaims.checkPrefix, ``FvdepAudit.Workflow.Check.Proof.check_prefix),
+        (``CheckClaims.checkNoWrite, ``FvdepAudit.Workflow.Check.Proof.check_no_write),
+        (``CheckClaims.checkLines, ``FvdepAudit.Workflow.Check.Proof.check_lines),
+        (``CheckClaims.checkBarrierFirst, ``FvdepAudit.Workflow.Check.Proof.check_barrier_first),
+        (``CheckClaims.captureLineage, ``FvdepAudit.Workflow.Check.Proof.capture_lineage),
+        (``CheckClaims.checkResults, ``FvdepAudit.Workflow.Check.Proof.check_results)]
+    subject := ``FvdepCore.Workflow.Check.plan
+    path := []
+    noCaller := "U8"
+    residue := []
+    unproven := [] }
+
+/-- U8 Q1–Q6: the project + its files as typed stops. -/
+def workflowFilesRow : Row :=
+  { component := `FvdepCore.Workflow.Files
+    contract := "U8 Q1–Q6"
+    claim :=
+      "Q's maps: the project's selection, the manifest's text + validation, the lock's read + " ++
+        "D4's decode, the snapshot's toolchain + `index.json`, the consumer's Lake pin line — " ++
+        "each a typed stop (interface §6's code + the stderr line) = its table written apart."
+    claims :=
+      [(``CheckClaims.filesProject, ``FvdepAudit.Workflow.Check.Proof.projectDir_eq),
+        (``CheckClaims.filesManifestText, ``FvdepAudit.Workflow.Check.Proof.manifestText_eq),
+        (``CheckClaims.filesManifestOf, ``FvdepAudit.Workflow.Check.Proof.manifestOf_eq),
+        (``CheckClaims.filesLock, ``FvdepAudit.Workflow.Check.Proof.lockOf_eq),
+        (``CheckClaims.filesLibrary, ``FvdepAudit.Workflow.Check.Proof.libraryOf_eq),
+        (``CheckClaims.filesLake, ``FvdepAudit.Workflow.Check.Proof.lakeLine_eq)]
+    subject := ``FvdepCore.Workflow.lakeLine
+    path := []
+    noCaller := "U8"
+    residue := []
+    unproven := [] }
+
+/-- U8 C5 (U4 V5a): the entry record's ABI shape + its defining module inside the entry closure. -/
+def entryAbiRow : Row :=
+  { component := `FvdepCore.Oracle.Resolve
+    contract := "U8 C5, U4 V5a"
+    claim :=
+      "`entryAbi`: E3's read of `M.entry` (as `entrySpec`'s) → the record's ABI shape " ++
+        "`P.<shape>` " ++
+        "with `P` in the entry's closure, else the snapshot contradicts itself."
+    claims := [(``CheckClaims.entryAbiSound, ``FvdepAudit.Workflow.Check.Proof.entry_abi_sound)]
+    subject := ``FvdepCore.Oracle.entryAbi
+    path := []
+    noCaller := "U8"
+    residue := []
+    unproven := [] }
+
 /-- U5 S1 + U8 Q2: a file's type as `fstat` reports it + `openat`'s answer (data shapes; the mode's
 reading). -/
 def fileKindRow : Row :=
@@ -6032,10 +6213,11 @@ def ledger : Ledger :=
         limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
         phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
         oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow]
+        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, workflowFilesRow,
+        entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow,
+        profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow,
+        profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow,
+        profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

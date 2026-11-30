@@ -11,6 +11,22 @@ namespace FvdepIO
 
 open FvdepCore
 
+/-- U8's workflow effects before their interpreter (U8-B3): each answers its own kind's failure;
+no shipped plan issues one yet. -/
+def unwired : FvdepCore.Workflow.Eff → FvdepCore.Workflow.Response
+  | .dest _ => .dest (.error why)
+  | .capture _ _ => .capture (.error why)
+  | .tools _ => .tools (.error ⟨.io, why⟩)
+  | .rows _ => .rows (.error why)
+  | .closure _ _ _ => .closure (.error why)
+  | .view _ _ _ => .view (.error ⟨.io, why⟩)
+  | .leanexport _ _ _ _ => .leanexport (.error ⟨.io, why⟩)
+  | .barrier _ _ _ => .barrier (.error (.io, why))
+  | .phases _ _ => .phases (.error ⟨.io, why⟩)
+  | .kernels _ _ _ => .kernels (.error (.io, why))
+  | .clock => .clock ""
+where why := "the project workflow's effects arrive with U8-B3"
+
 /-- One effect against the real streams, the working directory's `index.json`, the library
 observations + the oracle's (`FvdepIO.Oracle`). `fvdep.lock` + `fvdep.toml` reads + writes arrive
 with U8: their effects answer an error + write nothing (no command emits them yet). -/
@@ -50,6 +66,7 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
     pure .done
   | .admit e => do
     return .admit (← Admit.perform as e)
+  | .workflow e => pure (.workflow (unwired e))
 
 def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
     (as : IO.Ref Admit.State) : Plan α → IO α

@@ -342,6 +342,19 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | observe => exact ⟨.admit (.observe (.error ⟨.io, ""⟩)), trivial⟩
     | compile => exact ⟨.admit (.compile (.error ⟨.io, ""⟩)), trivial⟩
     | kernels => exact ⟨.admit (.kernels (.error (.io, ""))), trivial⟩
+  | workflow e =>
+    cases e with
+    | dest => exact ⟨.workflow (.dest (.error "")), trivial⟩
+    | capture => exact ⟨.workflow (.capture (.error "")), trivial⟩
+    | tools => exact ⟨.workflow (.tools (.error ⟨.io, ""⟩)), trivial⟩
+    | rows => exact ⟨.workflow (.rows (.error "")), trivial⟩
+    | closure => exact ⟨.workflow (.closure (.error "")), trivial⟩
+    | view => exact ⟨.workflow (.view (.error ⟨.io, ""⟩)), trivial⟩
+    | leanexport => exact ⟨.workflow (.leanexport (.error ⟨.io, ""⟩)), trivial⟩
+    | barrier => exact ⟨.workflow (.barrier (.error (.io, ""))), trivial⟩
+    | phases => exact ⟨.workflow (.phases (.error ⟨.io, ""⟩)), trivial⟩
+    | kernels => exact ⟨.workflow (.kernels (.error (.io, ""))), trivial⟩
+    | clock => exact ⟨.workflow (.clock ""), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with
