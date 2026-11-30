@@ -4483,7 +4483,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Oracle.Command`
 
 - Contract: U5b E1–E5, V1–V5, O1–O3
-- Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = P2's `manifest` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`).
+- Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = P2's `manifest` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, `cliOracleUsageLeading`).
 - Subject: `FvdepCore.Oracle.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Oracle.Command.plan`
 - Statement `FvdepLedger.Rows.OracleRunClaims.oracleExact` (hash 0x439556c), proved by `FvdepAudit.Oracle.Command.Proof.oracle_exact`:
@@ -4537,7 +4537,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Cli.oracleArgs args = some (t, p) →
       FvdepCore.Cli.plan args = FvdepCore.Oracle.Command.plan FvdepCore.Cli.sha { } t p
   ```
-- Statement `FvdepLedger.Rows.cliOracleArgs` (hash 0x5544302d), proved by `FvdepCore.Cli.oracleArgs_eq`:
+- Statement `FvdepLedger.Rows.cliOracleArgs` (hash 0x6884cf1c), proved by `FvdepCore.Cli.oracleArgs_eq`:
 
   ```lean
   ∀ (args : List String) (t : FvdepCore.Oracle.Target) (p : Option String),
@@ -4548,7 +4548,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             ∃ d,
               p = some d ∧
                 (args = ["oracle", "--project", d, s] ∨
-                  s ≠ "--project" ∧ args = ["oracle", s, "--project", d]))
+                  s ≠ "--project" ∧ args = ["oracle", s, "--project", d] ∨
+                    args = ["--project", d, "oracle", s]))
   ```
 - Statement `FvdepLedger.Rows.cliOracleUsage` (hash 0x498e911), proved by `FvdepCore.Cli.run_oracle_malformed`:
 
@@ -4559,6 +4560,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (FvdepCore.Cli.run ("oracle" :: rest)).exit = 2 ∧
           (FvdepCore.Cli.run ("oracle" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("oracle" :: rest)).stderr = FvdepCore.Oracle.Command.usage
+  ```
+- Statement `FvdepLedger.Rows.cliOracleUsageLeading` (hash 0x9db31ae8), proved by `FvdepCore.Cli.run_oracle_malformed_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.oracleArgs ("--project" :: d :: "oracle" :: rest) = none →
+        (FvdepCore.Cli.run ("--project" :: d :: "oracle" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("--project" :: d :: "oracle" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("--project" :: d :: "oracle" :: rest)).stderr =
+              FvdepCore.Oracle.Command.usage
   ```
 - Uninterpreted: none
 - Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `oracle-driver` (the evaluation step's driver (U5b W5, V3): `Driver.lean`'s file IO (`requests.txt` read, `/fvdep/work/out/replies.txt` written), the one generated line naming `@S.fn`, type-class resolution choosing W's `Native`/`Answer`/`Serve` instances for the spec's argument + result types (the bodies of `answer` + those instances, the dictionaries supplied: `ServeClaims`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the snapshot's view), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)

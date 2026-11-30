@@ -142,7 +142,7 @@ def string_value(t: Tree, path: list[str | int], predicate: Any) -> str:
     return value
 
 
-def list_value(t: Tree, path: list[str | int], adapter: bool) -> list[str]:
+def list_value(t: Tree, path: list[str | int], adapter: bool, reserve: bool = True) -> list[str]:
     xs = as_kind(t, "arr", path, "array")
     if not xs:
         refuse(path, "bad_value")
@@ -151,7 +151,8 @@ def list_value(t: Tree, path: list[str | int], adapter: bool) -> list[str]:
         s = as_kind(x, "str", path + [i], "string")
         valid = (len(s.encode()) <= CAP and "\0" not in s and (i > 0 or bool(s))) if adapter else (
             len(s.encode()) <= 256 and NAME.fullmatch(s) is not None and
-            s.split(".")[0] not in {"Init", "Std", "Lean", "Lake"} and not s.split(".")[0].startswith("Fvdep"))
+            (not reserve or (s.split(".")[0] not in {"Init", "Std", "Lean", "Lake"} and
+                             not s.split(".")[0].startswith("Fvdep"))))
         if not valid:
             refuse(path + [i], "bad_value")
         out.append(s)
@@ -183,7 +184,8 @@ def validate_entry(t: Tree, module_id: str, path: list[str | int]) -> Manifest:
         elif key in {"impl", "proof"}:
             result[key] = string_value(d[key], p, lambda s: len(s.encode()) <= 1024 and NAME.fullmatch(s) is not None)
         elif key in {"impl_modules", "proof_modules", "adapter"}:
-            result[key] = list_value(d[key], p, key == "adapter")
+            # U8 A2: an implementation module's reserved root = U6 I2's NOT PROVEN, not T3's.
+            result[key] = list_value(d[key], p, key == "adapter", key == "proof_modules")
     for name in result["impl_modules"]:
         if name in result["proof_modules"]:
             refuse(path, "in_both_lists", name=name)

@@ -5,7 +5,7 @@ Binding source = `.agent/spec.md` `Decisions` (Public interface, Data formats, L
 ## 1 Invocation
 
 - `fvdep <command> [args]`. `fvdep --version` → stdout `fvdep <version>`, exit 0. `fvdep help [<command>]`, `fvdep --help`, `fvdep <command> --help` → usage on stdout, exit 0. No command, unknown command, unknown option, missing or extra argument → usage on stderr, exit 2, no effect.
-- Project = nearest ancestor of the working directory holding `fvdep.toml`, or `--project <dir>`. Commands needing a project: `check`, `status`, `lock`, `upgrade`, `outdated`, `build-lib`. Outside one → stderr `No fvdep.toml found. Run "fvdep init" in your project directory.`, exit 2.
+- Project = nearest ancestor of the working directory holding `fvdep.toml`, or `--project <dir>`: one leading global option (`fvdep --project <dir> <command> …`) or one option after the command name, never both (two → usage, no effect), on `check`, `status`, `lock`, `init`, `list`, `show`, `brief` + `oracle` alone (another command with it → usage). Commands needing a project: `check`, `status`, `lock`, `upgrade`, `outdated`, `build-lib`. Outside one → stderr `No fvdep.toml found. Run "fvdep init" in your project directory.`, exit 2.
 - Library snapshot = the full commit in `fvdep.toml` `[library] commit`. fvdep fetches + builds that commit in its own cache, never the project's `.lake/packages` copy, so a consumer Lean package requiring `fvdep` at another commit cannot change a verdict: stderr `Your Lake package requires fvdep at <x>; fvdep checks <y>. Update the requirement to <y>.`, exit unchanged.
 - Library source = environment variable `FVDEP_LIBRARY_URL` (any git remote URL — `https://…`, `ssh://…`, the scp-like `host:path` — or local repository path, never the name of a configured remote; default `https://github.com/veriformatics/fvdep`). It serves the pinned snapshot + the lifecycle feed (the source's `main` head). Tests + offline use point it at a local repository.
 - fvdep's own state = `FVDEP_CACHE` (default `$XDG_CACHE_HOME/fvdep`, else `~/.cache/fvdep`): library snapshots + builds, per-source lifecycle status snapshots (observed retractions never disappear from it). Tests point it at a temporary directory.
@@ -112,7 +112,7 @@ adapter = ["python3", "impl/decode.py"]
 
 - Top level: `schema` (= 1), `[library] commit` (40 lowercase hex), optional `[policy] proof`, `[modules."<id>"]` tables (zero or more; `<id>` = a library operation id).
 - Proof entry: `version`, `shape`, `impl_modules`, `proof_modules`, `impl`, `proof`, all required. Differential entry: `version`, `evidence = "differential"`, `adapter`, all required; proof-entry keys forbidden there.
-- Module lists: nonempty, no repeats, no module in both lists; module `A.B` = file `A/B.lean` under the project directory; reserved prefixes (`docs/library.md` Naming) refused. `adapter` = nonempty argv, run from the project directory.
+- Module lists: nonempty, no repeats, no module in both lists; module `A.B` = file `A/B.lean` under the project directory; reserved prefixes (`docs/library.md` Naming) refused in `proof_modules`; an implementation module with a reserved name = NOT PROVEN (`reserved_module`: the implementation profile's refusal). `adapter` = nonempty argv, run from the project directory.
 - Unknown key, duplicate key, missing required key, forbidden key, wrong type, unknown `schema` → exit 2 naming it.
 - Size: at most 64 KiB (65,536 bytes). A larger `fvdep.toml` → exit 2 `schema`.
 

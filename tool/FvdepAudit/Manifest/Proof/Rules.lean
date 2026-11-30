@@ -87,6 +87,33 @@ theorem reserved_iff (h : List Char) :
   rw [reserved_root]
   simp [ReservedHead]
 
+theorem isModuleSyntax_iff (s : String) : isModuleSyntax s = true ↔ ModuleSyntax s := by
+  unfold isModuleSyntax ModuleSyntax
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  constructor
+  · rintro ⟨hb, hm⟩
+    refine ⟨hb, ?_⟩
+    have hj := join_cut '.' s.toList
+    cases hc : cut '.' s.toList with
+    | nil => exact absurd hc (cut_ne_nil '.' s.toList)
+    | cons first rest =>
+      rw [hc] at hm hj
+      simp only [Bool.and_eq_true, List.all_eq_true] at hm
+      obtain ⟨hf, hr⟩ := hm
+      exact
+        ⟨first, rest, by rw [← join_eq, hj], (isComponent_iff _).mp hf, fun c hc' =>
+          (isComponent_iff _).mp (hr c hc')⟩
+  · rintro ⟨hb, h, rest, hs, hh, hr⟩
+    refine ⟨hb, ?_⟩
+    have hall : ∀ p ∈ h :: rest, Component p := by
+      intro p hp
+      rcases List.mem_cons.mp hp with rfl | hp
+      · exact hh
+      · exact hr p hp
+    rw [hs, cut_intercalate (List.cons_ne_nil h rest) hall]
+    simp only [Bool.and_eq_true, List.all_eq_true]
+    exact ⟨(isComponent_iff _).mpr hh, fun c hc => (isComponent_iff _).mpr (hr c hc)⟩
+
 theorem isModuleName_iff (s : String) : isModuleName s = true ↔ ModuleName s := by
   unfold isModuleName ModuleName
   simp only [Bool.and_eq_true, decide_eq_true_eq]

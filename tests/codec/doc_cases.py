@@ -202,10 +202,10 @@ def add_field_examples(s: Suite) -> None:
         for i, text in enumerate(["x", "a" * 1024, "é" * 512, "a /~.😀", "\u0085", "￿"]):
             r = replace(d.Receipt(), impl=text) if field == "impl" else replace(d.Receipt(), proof=text)
             receipt_cases(s, f"D.constant.valid.{field}.{i}", r, ("D2-constant-profile",))
-    for i, text in enumerate(["", "a" * 257, "a b", "x/y", "x:y", "é", "x\0", "x\x7f"]):
+    for i, text in enumerate(["", "a" * 257, "a b", "x|y", "x:y", "é", "x\0", "x\x7f"]):
         receipt_decode(s, f"D.profile.invalid.{i}", update(proof, ("verification_profile",), o.string(text)),
                        ("D2-constant-profile",), (("verification_profile",), "bad_value"))
-    for i, text in enumerate(["a", "@", "+-._", "A" * 256, "aZ09._@+-"]):
+    for i, text in enumerate(["a", "@", "+-._", "A" * 256, "aZ09._@+-", "fvdep/verification/1", "x/y", "/"]):
         receipt_cases(s, f"D.profile.valid.{i}", replace(d.Receipt(), profile=text), ("D2-constant-profile",))
     argv_cases: list[tuple[str, tuple[str, ...], tuple[o.Segment, ...] | None]] = [
         ("empty-array", (), ("request", "adapter")), ("empty-program", ("",), ("request", "adapter", 0)),
@@ -531,7 +531,7 @@ def add_properties(s: Suite, rng: random.Random) -> None:
         elif choice == 2:
             value = update(base, ("digests", "spec_closure"), o.string("A" * 64))
         else:
-            value = update(base, ("verification_profile",), o.string("bad/profile"))
+            value = update(base, ("verification_profile",), o.string("bad profile"))
         receipt_decode(s, f"D.schema.gen.{i:03}", value,
                        ("D5-types-values", "D2-commit-digest", "D2-utc", "D2-id-version", "D2-constant-profile"), method="property(seed)")
     for i in range(32):

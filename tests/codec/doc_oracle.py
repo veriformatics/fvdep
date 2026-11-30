@@ -75,7 +75,7 @@ def constant(s: str) -> bool:
 
 
 def profile(s: str) -> bool:
-    return 1 <= utf8_size(s) <= 256 and re.fullmatch(r"[A-Za-z0-9._@+\-]+", s) is not None
+    return 1 <= utf8_size(s) <= 256 and re.fullmatch(r"[A-Za-z0-9._@+/\-]+", s) is not None
 
 
 def argv_valid(argv: tuple[str, ...]) -> bool:

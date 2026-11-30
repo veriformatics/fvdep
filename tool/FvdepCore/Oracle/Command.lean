@@ -312,7 +312,7 @@ def usage : String :=
     "The library snapshot is the commit that fvdep.toml pins. Outside a project,\n" ++
     "it is the head of the library source (FVDEP_LIBRARY_URL).\n\n" ++
     "Options:\n" ++
-    "  --project <dir>  Use the project in <dir>.\n" ++
+    "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"
 
 /-- `oracle`'s arguments: one target + at most one `--project <dir>`, on either side of it (a first

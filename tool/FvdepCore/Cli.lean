@@ -51,16 +51,18 @@ def ok (out : String) : Outcome := ⟨out, "", 0⟩
 def usageError : Outcome := ⟨"", usage, 2⟩
 
 /-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`,
-`oracle --help`, `help oracle`, `admit --help`, `help admit`, `trust`, `trust --help`, `help trust`;
-any other `oracle`, `admit` or `trust` line = its command's usage error; anything else is a usage
-error (`fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit`
-themselves = `plan`). -/
+`oracle --help` (a leading `--project <dir>` too), `help oracle`, `admit --help`, `help admit`,
+`trust`, `trust --help`, `help trust`; any other `oracle` line (a leading `--project <dir>` too),
+`admit` or `trust` line = its command's usage error; anything else is a usage error
+(`fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit` themselves =
+`plan`). -/
 def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
   | ["index", "--help"] | ["help", "index"] => ok indexUsage
-  | ["oracle", "--help"] | ["help", "oracle"] => ok Oracle.Command.usage
-  | "oracle" :: _ => ⟨"", Oracle.Command.usage, 2⟩
+  | ["oracle", "--help"] | ["help", "oracle"] | ["--project", _, "oracle", "--help"] =>
+    ok Oracle.Command.usage
+  | "oracle" :: _ | "--project" :: _ :: "oracle" :: _ => ⟨"", Oracle.Command.usage, 2⟩
   | ["admit", "--help"] | ["help", "admit"] => ok Admit.Plan.usage
   | "admit" :: _ => ⟨"", Admit.Plan.usage, 2⟩
   | ["trust"] => ok (Trust.text FvdepCore.Judge.v1)
@@ -68,10 +70,10 @@ def run : List String → Outcome
   | "trust" :: _ => ⟨"", Trust.usage, 2⟩
   | _ => usageError
 
-/-- The usage a failing command line gets: `oracle`'s own for an `oracle` line, `admit`'s for an
-`admit` line, `trust`'s for a `trust` line, else fvdep's. -/
+/-- The usage a failing line gets: `oracle`'s for an `oracle` line (a leading `--project <dir>`
+too), `admit`'s for an `admit` line, `trust`'s for a `trust` line, else fvdep's. -/
 def usageOf : List String → String
-  | "oracle" :: _ => Oracle.Command.usage
+  | "oracle" :: _ | "--project" :: _ :: "oracle" :: _ => Oracle.Command.usage
   | "admit" :: _ => Admit.Plan.usage
   | "trust" :: _ => Trust.usage
   | _ => usage
@@ -107,6 +109,7 @@ def sha (b : ByteArray) : String := FvdepIO.Hash.sha256Hex b
 def oracleArgs : List String → Option (Oracle.Target × Option String)
   | "oracle" :: rest =>
     (Oracle.Command.parseArgs rest).bind fun (t, p) => (Oracle.Target.parse t).map fun x => (x, p)
+  | ["--project", d, "oracle", s] => (Oracle.Target.parse s).map fun x => (x, some d)
   | _ => none
 
 /-- A well-formed `fvdep admit` line (contract U7 Part B B1): the library directory + `--base`, on
@@ -154,8 +157,9 @@ theorem plan_oracle (args : List String) (t : Oracle.Target) (p : Option String)
   · simp [oracleArgs] at h
   · simp [h]
 
-/-- U5b O1's grammar: a well-formed `oracle` line = `oracle <target>`, or with one `--project <dir>`
-on either side of the target (a first `--project` = the option), the target parsing (E1). -/
+/-- U5b O1's grammar (+ U8 A3's leading option): a well-formed `oracle` line = `oracle <target>`,
+or with one `--project <dir>` on either side of the target (a first `--project` = the option) or
+before the command, the target parsing (E1). -/
 theorem oracleArgs_eq (args : List String) (t : Oracle.Target) (p : Option String) :
     oracleArgs args = some (t, p) ↔
       ∃ s,
@@ -164,55 +168,51 @@ theorem oracleArgs_eq (args : List String) (t : Oracle.Target) (p : Option Strin
             ∃ d,
               p = some d ∧
                 (args = ["oracle", "--project", d, s] ∨
-                  s ≠ "--project" ∧ args = ["oracle", s, "--project", d])) := by
-  cases args with
-  | nil => simp [oracleArgs]
-  | cons a rest =>
-    by_cases ha : a = "oracle"
-    · subst ha
-      simp only [oracleArgs, Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq,
-        List.cons.injEq, true_and]
-      constructor
-      · rintro ⟨⟨s, p'⟩, hp, x, hx, rfl, rfl⟩
-        refine ⟨s, hx, ?_⟩
-        match rest, hp with
-        | [_], hp =>
-          simp only [Oracle.Command.parseArgs, Option.some.injEq, Prod.mk.injEq] at hp
+                  s ≠ "--project" ∧ args = ["oracle", s, "--project", d] ∨
+                  args = ["--project", d, "oracle", s])) := by
+  constructor
+  · intro h
+    unfold oracleArgs at h
+    split at h
+    next rest =>
+      simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] at h
+      obtain ⟨⟨s, p'⟩, hp, x, hx, rfl, rfl⟩ := h
+      refine ⟨s, hx, ?_⟩
+      match rest, hp with
+      | [_], hp =>
+        simp only [Oracle.Command.parseArgs, Option.some.injEq, Prod.mk.injEq] at hp
+        obtain ⟨rfl, rfl⟩ := hp
+        exact .inl ⟨rfl, rfl⟩
+      | [a, b, c], hp =>
+        simp only [Oracle.Command.parseArgs] at hp
+        by_cases h1 : a = "--project"
+        · subst h1
+          simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hp
           obtain ⟨rfl, rfl⟩ := hp
-          exact .inl ⟨rfl, rfl⟩
-        | [a, b, c], hp =>
-          simp only [Oracle.Command.parseArgs] at hp
-          by_cases h1 : a = "--project"
-          · subst h1
+          exact .inr ⟨b, rfl, .inl rfl⟩
+        · have h1' : (a == "--project") = false := by simpa using h1
+          simp only [h1', Bool.false_eq_true, ↓reduceIte] at hp
+          by_cases h2 : b = "--project"
+          · subst h2
             simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hp
             obtain ⟨rfl, rfl⟩ := hp
-            exact .inr ⟨b, rfl, .inl rfl⟩
-          · have h1' : (a == "--project") = false := by simpa using h1
-            simp only [h1', Bool.false_eq_true, ↓reduceIte] at hp
-            by_cases h2 : b = "--project"
-            · subst h2
-              simp only [beq_self_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hp
-              obtain ⟨rfl, rfl⟩ := hp
-              exact .inr ⟨c, rfl, .inr ⟨h1, rfl⟩⟩
-            · have h2' : (b == "--project") = false := by simpa using h2
-              simp [h2'] at hp
-        | [], hp => simp [Oracle.Command.parseArgs] at hp
-        | [_, _], hp => simp [Oracle.Command.parseArgs] at hp
-        | _ :: _ :: _ :: _ :: _, hp => simp [Oracle.Command.parseArgs] at hp
-      · rintro ⟨s, hx, ⟨rfl, rfl⟩ | ⟨d, rfl, rfl | ⟨hs, rfl⟩⟩⟩
-        · exact ⟨(s, none), rfl, t, hx, rfl, rfl⟩
-        · exact ⟨(s, some d), by simp [Oracle.Command.parseArgs], t, hx, rfl, rfl⟩
-        · have hs' : (s == "--project") = false := by simpa using hs
-          exact ⟨(s, some d), by simp [Oracle.Command.parseArgs, hs'], t, hx, rfl, rfl⟩
-    · have hne : ∀ r, a :: rest ≠ "oracle" :: r := fun r h => ha (List.cons.inj h).1
-      constructor
-      · intro h
-        unfold oracleArgs at h
-        split at h
-        · rename_i r heq
-          exact absurd heq (hne r)
-        · cases h
-      · rintro ⟨s, _, ⟨h, _⟩ | ⟨d, _, h | ⟨_, h⟩⟩⟩ <;> exact absurd h (hne _)
+            exact .inr ⟨c, rfl, .inr (.inl ⟨h1, rfl⟩)⟩
+          · have h2' : (b == "--project") = false := by simpa using h2
+            simp [h2'] at hp
+      | [], hp => simp [Oracle.Command.parseArgs] at hp
+      | [_, _], hp => simp [Oracle.Command.parseArgs] at hp
+      | _ :: _ :: _ :: _ :: _, hp => simp [Oracle.Command.parseArgs] at hp
+    next d s =>
+      simp only [Option.map_eq_some_iff, Prod.mk.injEq] at h
+      obtain ⟨x, hx, rfl, rfl⟩ := h
+      exact ⟨s, hx, .inr ⟨d, rfl, .inr (.inr rfl)⟩⟩
+    next => cases h
+  · rintro ⟨s, hx, ⟨rfl, rfl⟩ | ⟨d, rfl, rfl | ⟨hs, rfl⟩ | rfl⟩⟩
+    · simp [oracleArgs, Oracle.Command.parseArgs, hx]
+    · simp [oracleArgs, Oracle.Command.parseArgs, hx]
+    · have hs' : (s == "--project") = false := by simpa using hs
+      simp [oracleArgs, Oracle.Command.parseArgs, hs', hx]
+    · simp [oracleArgs, hx]
 
 /-- An `oracle` line outside the grammar (`oracleArgs`), `oracle --help` aside: exit 2, `oracle`'s
 usage on stderr, stdout empty (contract U5b O1; its plan performs that outcome: `plan_complete`). -/
@@ -221,6 +221,16 @@ theorem run_oracle_malformed (rest : List String) (help : rest ≠ ["--help"])
     (run ("oracle" :: rest)).exit = 2 ∧
       (run ("oracle" :: rest)).stdout = "" ∧
       (run ("oracle" :: rest)).stderr = Oracle.Command.usage := by
+  unfold run
+  split <;> simp_all
+
+/-- U8 A3: a leading-`--project` `oracle` line outside the grammar (`oracleArgs`), `--help` aside:
+exit 2, `oracle`'s usage on stderr, stdout empty (as `run_oracle_malformed`). -/
+theorem run_oracle_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : oracleArgs ("--project" :: d :: "oracle" :: rest) = none) :
+    (run ("--project" :: d :: "oracle" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "oracle" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "oracle" :: rest)).stderr = Oracle.Command.usage := by
   unfold run
   split <;> simp_all
 

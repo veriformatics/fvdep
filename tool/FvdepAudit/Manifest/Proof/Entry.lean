@@ -104,7 +104,7 @@ theorem entryValue_proof (p : List PathSeg) (w : Tree) :
 
 theorem entryValue_implModules (p : List PathSeg) (w : Tree) :
     entryValue p "impl_modules" w =
-      arrayCheck (fun _ => isModuleName) true (p ++ [.key "impl_modules"]) w := by
+      arrayCheck (fun _ => isModuleSyntax) true (p ++ [.key "impl_modules"]) w := by
   simp [entryValue]
 
 theorem entryValue_proofModules (p : List PathSeg) (w : Tree) :
@@ -254,7 +254,7 @@ theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String �
     refine
       ⟨by split <;> simp, ⟨si, rfl, (isConstName_iff si).mp hsi⟩,
         ⟨sp, rfl, (isConstName_iff sp).mp hsp⟩, rfl,
-        ⟨himne, himnd rfl, fun y hy => (isModuleName_iff y).mp (elemsOk_const.mp himok y hy)⟩,
+        ⟨himne, himnd rfl, fun y hy => (isModuleSyntax_iff y).mp (elemsOk_const.mp himok y hy)⟩,
         ⟨hpmne, hpmnd rfl, fun y hy => (isModuleName_iff y).mp (elemsOk_const.mp hpmok y hy)⟩, hovl⟩
   · have :
       entryLayout
@@ -381,6 +381,12 @@ theorem arrayCheck_modules {im : List String} {p : List PathSeg} (h : ModuleList
     ⟨im, rfl, h.1, elemsOk_const.mpr fun y hy => (isModuleName_iff y).mpr (h.2.2 y hy), fun _ =>
       h.2.1⟩
 
+theorem arrayCheck_implModules {im : List String} {p : List PathSeg} (h : ImplModuleList im) :
+    arrayCheck (fun _ => isModuleSyntax) true p (.arr (im.map .str)) = none :=
+  arrayCheck_none_iff.mpr
+    ⟨im, rfl, h.1, elemsOk_const.mpr fun y hy => (isModuleSyntax_iff y).mpr (h.2.2 y hy), fun _ =>
+      h.2.1⟩
+
 /-- T3: a table holding a well-formed entry's layout (any member order) passes the check and reads
 back as that entry. -/
 theorem layout_entry {p : List PathSeg} {e : Entry} {fs : List (String × Tree)} (hw : EntryWF e)
@@ -415,7 +421,7 @@ theorem layout_entry {p : List PathSeg} {e : Entry} {fs : List (String × Tree)}
       cases sh <;>
         simp [entryLayout, entryValue_version, entryValue_shape, entryValue_impl, entryValue_proof,
           entryValue_implModules, entryValue_proofModules, strField, isVersion_toString _ hvfit,
-          (isConstName_iff _).mpr hi, (isConstName_iff _).mpr hx, arrayCheck_modules him,
+          (isConstName_iff _).mpr hi, (isConstName_iff _).mpr hx, arrayCheck_implModules him,
           arrayCheck_modules hpm, shapeWord, isShape]
     · have hi' : listOf (fs.lookup "impl_modules") = im := by
         rw [hlk]

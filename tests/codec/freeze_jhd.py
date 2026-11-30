@@ -30,7 +30,7 @@ def inventory() -> list[str]:
         code = r.check.__code__
         rows.append('\t'.join([r.id, 'relation', hashlib.sha256('\0'.join(r.targets).encode()).hexdigest(),
                                hashlib.sha256(code.co_code + repr(code.co_consts).encode()).hexdigest()]))
-    assert len(rows) == 7306
+    assert len(rows) == 7321
     return rows
 
 
@@ -45,7 +45,7 @@ def main() -> int:
             print('FROZEN\t' + row)
     else:
         assert args.baseline.read_text().splitlines() == rows, 'B3-2 breach: J/H/D inventory changed'
-    print('CONTROL frozen-JHD cases=7305 PASS')
+    print('CONTROL frozen-JHD cases=7320 PASS')
     return 0
 
 

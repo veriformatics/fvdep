@@ -107,8 +107,16 @@ def isComponent : List Char → Bool
   | c :: cs => headChar c && cs.all tailChar
   | [] => false
 
-/-- T3: a module name: dot-separated components, ≤ 256 bytes, its first component not reserved
-(`docs/library.md` Naming = U2 I5's `reserved`). -/
+/-- T3: an implementation module name: dot-separated components, ≤ 256 bytes (U8 A2: its
+reservation = U6 I2's `header name`, NOT PROVEN `reserved_module`, never a manifest refusal). -/
+def isModuleSyntax (s : String) : Bool :=
+  s.utf8ByteSize ≤ 256 &&
+    match cut '.' s.toList with
+    | first :: rest => isComponent first && rest.all isComponent
+    | [] => false
+
+/-- T3: a proof module name: dot-separated components, ≤ 256 bytes, its first component not
+reserved (`docs/library.md` Naming = U2 I5's `reserved`). -/
 def isModuleName (s : String) : Bool :=
   s.utf8ByteSize ≤ 256 &&
     match cut '.' s.toList with
@@ -235,7 +243,7 @@ def entryValue (p : List PathSeg) (k : String) (v : Tree) : Option ManifestError
   match k with
   | "adapter" => arrayCheck (fun i s => isArg (i == 0) s) false (p ++ [.key k]) v
   | "impl" => strField isConstName (p ++ [.key k]) v
-  | "impl_modules" => arrayCheck (fun _ => isModuleName) true (p ++ [.key k]) v
+  | "impl_modules" => arrayCheck (fun _ => isModuleSyntax) true (p ++ [.key k]) v
   | "proof" => strField isConstName (p ++ [.key k]) v
   | "proof_modules" => arrayCheck (fun _ => isModuleName) true (p ++ [.key k]) v
   | "shape" => strField isShape (p ++ [.key k]) v

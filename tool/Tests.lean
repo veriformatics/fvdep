@@ -254,6 +254,13 @@ def ids (n : Nat) : List String :=
     let s := toString i
     "m" ++ String.ofList (List.replicate (5 - s.length) '0') ++ s ++ ".op"
 
+/-- U8 A1: `lockOf ms` with every receipt under U7's verification profile id. -/
+def v1Lock (ms : List String) : Lock :=
+  ⟨cm,
+    (lockOf ms).entries.map fun
+      | .proof c a b => .proof { c with profile := FvdepCore.Judge.verificationId } a b
+      | .differential c => .differential { c with profile := FvdepCore.Judge.verificationId }⟩
+
 def roundTrips (l : Lock) : Bool :=
   match decodeLock (encodeLock l) with
   | .ok l' => l' == l
@@ -290,6 +297,10 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let l := lockOf ["base64.decode", "base64.encode"]
       l.wellFormed && roundTrips l),
+    ("doc: a lock naming U7's verification profile `fvdep/verification/1` round-trips (U8 A1)",
+      fun _ =>
+      let l := v1Lock ["base64.decode", "base64.encode"]
+      FvdepCore.Judge.verificationId == "fvdep/verification/1" && l.wellFormed && roundTrips l),
     ("doc: an unsorted lock is refused at the second module id; normalize repairs it", fun _ =>
       let l := lockOf ["base64.encode", "base64.decode"]
       !l.wellFormed && l.normalize.wellFormed &&
@@ -6287,7 +6298,19 @@ def main : IO UInt32 := do
               check s!"cli: {generated.length} generated argument lists match the contract table"
                 fun _ => generated.all fun args => run args == expected args,
               check "cli: generated lists reach every outcome class" fun _ =>
-                [0, 2].all fun rc => generated.any fun args => (run args).exit == rc] ++
+                [0, 2].all fun rc => generated.any fun args => (run args).exit == rc,
+              check "cli: a leading --project routes oracle; two --project options = none (U8 A3)"
+                fun _ =>
+                (FvdepCore.Cli.oracleArgs ["--project", "p", "oracle", "base64.encode@1.0.0"]).map
+                      (·.2) ==
+                    some (some "p") &&
+                  (FvdepCore.Cli.oracleArgs
+                      ["--project", "p", "oracle", "base64.encode@1.0.0", "--project",
+                        "q"]).isNone &&
+                  (FvdepCore.Cli.oracleArgs ["--project", "p", "oracle", "--project"]).isNone &&
+                  run ["--project", "p", "oracle", "--help"] ==
+                    ⟨FvdepCore.Oracle.Command.usage, "", 0⟩ &&
+                  run ["--project", "p", "oracle"] == ⟨"", FvdepCore.Oracle.Command.usage, 2⟩] ++
             (Core.cases ++ Json.cases ++ Doc.cases ++ Index.cases ++ Registry.cases ++
                   Budget.cases ++
                   ObserveT.cases ++

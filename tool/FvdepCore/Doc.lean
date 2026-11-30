@@ -126,10 +126,11 @@ def isConstant (s : String) : Bool :=
   1 ≤ s.utf8ByteSize && s.utf8ByteSize ≤ 1024 &&
     s.toList.all fun c => !(c.toNat < 32 || c.toNat == 127)
 
-/-- 1–256 bytes of `[A-Za-z0-9._@+-]`. -/
+/-- 1–256 bytes, each an ASCII letter, a digit or one of `.` `_` `@` `+` `/` `-` (U8 A1: U7's
+`fvdep/verification/1`). -/
 def isProfileId (s : String) : Bool :=
   1 ≤ s.utf8ByteSize && s.utf8ByteSize ≤ 256 &&
-    s.toList.all fun c => c.isAlphanum || ['.', '_', '@', '+', '-'].contains c
+    s.toList.all fun c => c.isAlphanum || ['.', '_', '@', '+', '/', '-'].contains c
 
 /-- An adapter argument: ≤ 65,536 UTF-8 bytes (`argv[0]`: ≥ 1), no U+0000. -/
 def isArg (first : Bool) (s : String) : Bool :=

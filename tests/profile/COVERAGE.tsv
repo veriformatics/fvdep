@@ -419,4 +419,6 @@ phase.step.file-over	phase	R/P5c/D2/D3	2; exact child fault, one parse launch, n
 phase.step.setup	phase	P5c/D2/D3/interface §1	2; bwrap setup failure, control-free line, no compile
 phase.step.old-bwrap	phase	P5c/D2/D3/U5 T1	2; tool_missing names bwrap; version query only
 phase.snapshot.link	phase	R/D2/D3/U5 S1	2; S1 symbolic-link refusal before source digests or launch
-phase.manifest.reserved	phase	R/D2/D3/U3 T3	2; schema names impl_modules; no launch
+phase.manifest.reserved	phase	R/D2/D3/B1/U8 A2	1; refused Fvdep.Impl 1:0 header name Fvdep.Impl; no compile
+phase.manifest.shadow-spec	phase	R/D2/D3/B1/U8 A2	1; refused <spec module> 1:0 header name; no fill, no compile
+phase.manifest.reserved-proof	phase	R/D2/D3/U3 T3/U8 A2	2; schema names proof_modules; no launch

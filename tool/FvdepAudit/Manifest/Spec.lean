@@ -91,7 +91,14 @@ def Component (cs : List Char) : Prop :=
 starting with `Fvdep`). -/
 def ReservedHead (h : String) : Prop := h ∈ ["Init", "Std", "Lean", "Lake"] ∨ h.startsWith "Fvdep"
 
-/-- T3: a module name: components joined by `.`, ≤ 256 UTF-8 bytes, first component not reserved. -/
+/-- T3: an implementation module name: components joined by `.`, ≤ 256 UTF-8 bytes (U8 A2: its
+reservation is the implementation profile's). -/
+def ModuleSyntax (s : String) : Prop :=
+  s.utf8ByteSize ≤ 256 ∧
+    ∃ h rest, s.toList = ['.'].intercalate (h :: rest) ∧ Component h ∧ ∀ c ∈ rest, Component c
+
+/-- T3: a proof module name: components joined by `.`, ≤ 256 UTF-8 bytes, first component not
+reserved. -/
 def ModuleName (s : String) : Prop :=
   s.utf8ByteSize ≤ 256 ∧
     ∃ h rest,
@@ -108,7 +115,11 @@ def VersionText (s : String) : Prop := ∃ x : EntryVersion, s = toString x ∧ 
 /-- T3: a module id's canonical spelling within D2's bound. -/
 def IdText (s : String) : Prop := ∃ m : ModuleId, s = toString m ∧ SpellingFits s
 
-/-- T3: a module list: nonempty, no repeats, every element a module name. -/
+/-- T3: an implementation module list: nonempty, no repeats, every element an implementation module
+name. -/
+def ImplModuleList (xs : List String) : Prop := xs ≠ [] ∧ xs.Nodup ∧ ∀ x ∈ xs, ModuleSyntax x
+
+/-- T3: a proof module list: nonempty, no repeats, every element a proof module name. -/
 def ModuleList (xs : List String) : Prop := xs ≠ [] ∧ xs.Nodup ∧ ∀ x ∈ xs, ModuleName x
 
 /-! ## T2 + T3 well-formed manifests -/
@@ -127,7 +138,7 @@ def EntryWF (e : Entry) : Prop :=
         (∃ i, d.impl = some i ∧ ConstName i) ∧
         (∃ x, d.proof = some x ∧ ConstName x) ∧
         d.adapter = none ∧
-        ModuleList e.implModules ∧
+        ImplModuleList e.implModules ∧
         ModuleList e.proofModules ∧ ∀ x ∈ e.implModules, x ∉ e.proofModules
     | .differential =>
       d.shape = none ∧
@@ -268,11 +279,12 @@ def entryValueSpec (p : List PathSeg) (k : String) (v : Tree) : List ManifestErr
   else
     if k = "impl" ∨ k = "proof" then strSpec ConstName (p ++ [.key k]) v
     else
-      if k = "impl_modules" ∨ k = "proof_modules" then
-        arraySpec (fun _ => ModuleName) true (p ++ [.key k]) v
+      if k = "impl_modules" then arraySpec (fun _ => ModuleSyntax) true (p ++ [.key k]) v
       else
-        if k = "shape" then strSpec (· ∈ ["fn", "abi"]) (p ++ [.key k]) v
-        else if k = "version" then strSpec VersionText (p ++ [.key k]) v else []
+        if k = "proof_modules" then arraySpec (fun _ => ModuleName) true (p ++ [.key k]) v
+        else
+          if k = "shape" then strSpec (· ∈ ["fn", "abi"]) (p ++ [.key k]) v
+          else if k = "version" then strSpec VersionText (p ++ [.key k]) v else []
 
 /-- T3 (a): an entry's discriminator `evidence`: absent = proof, "differential" = differential, a
 non-string → `wrong_type` (string), another string → `bad_value`. -/

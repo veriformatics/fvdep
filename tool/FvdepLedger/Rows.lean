@@ -86,8 +86,9 @@ def cliPlanInterrupted : Prop :=
       ∀ (evs : List (Eff × Response)),
         Plan.Runs (Cli.plan args) evs none → evs <+: Cli.outputs (Cli.run args)
 
-/-- U5b O1's grammar: a well-formed `oracle` line = `oracle <target>`, or with one `--project <dir>`
-on either side of the target (a first `--project` = the option), the target parsing (E1). -/
+/-- U5b O1's grammar (+ U8 A3's leading option): a well-formed `oracle` line = `oracle <target>`,
+or with one `--project <dir>` on either side of the target (a first `--project` = the option) or
+before the command, the target parsing (E1). -/
 def cliOracleArgs : Prop :=
   ∀ (args : List String) (t : Oracle.Target) (p : Option String),
     Cli.oracleArgs args = some (t, p) ↔
@@ -97,7 +98,8 @@ def cliOracleArgs : Prop :=
             ∃ d,
               p = some d ∧
                 (args = ["oracle", "--project", d, s] ∨
-                  s ≠ "--project" ∧ args = ["oracle", s, "--project", d]))
+                  s ≠ "--project" ∧ args = ["oracle", s, "--project", d] ∨
+                  args = ["--project", d, "oracle", s]))
 
 /-- U5b O1: a well-formed `fvdep oracle` line runs the oracle plan with SHA-256 hex digests + T's
 default limits. -/
@@ -114,6 +116,16 @@ def cliOracleUsage : Prop :=
       (Cli.run ("oracle" :: rest)).exit = 2 ∧
         (Cli.run ("oracle" :: rest)).stdout = "" ∧
         (Cli.run ("oracle" :: rest)).stderr = Oracle.Command.usage
+
+/-- U8 A3: a leading-`--project` `oracle` line outside the grammar (`cliOracleArgs`), `--help`
+aside = exit 2, `oracle`'s usage on stderr, stdout empty. -/
+def cliOracleUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.oracleArgs ("--project" :: d :: "oracle" :: rest) = none →
+      (Cli.run ("--project" :: d :: "oracle" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "oracle" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "oracle" :: rest)).stderr = Oracle.Command.usage
 
 /-- U7 B1's grammar: a well-formed `admit` line = `admit <dir>`, or with one `--base <rev>` on
 either side of the directory; neither argument starts with `-`. -/
@@ -5606,14 +5618,16 @@ def oracleCommandRow : Row :=
         "every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); " ++
         "the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's " ++
         "default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + " ++
-        "`oracle`'s usage alone (`cliOracleUsage`)."
+        "`oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, " ++
+        "`cliOracleUsageLeading`)."
     claims :=
       [(``OracleRunClaims.oracleExact, ``FvdepAudit.Oracle.Command.Proof.oracle_exact),
         (``OracleRunClaims.oraclePrefix, ``FvdepAudit.Oracle.Command.Proof.oracle_prefix),
         (``OracleRunClaims.oracleFiles, ``FvdepAudit.Oracle.Command.Proof.oracle_files),
         (``OracleRunClaims.oracleLines, ``FvdepAudit.Oracle.Command.Proof.oracle_lines),
         (``cliOracle, ``Cli.plan_oracle), (``cliOracleArgs, ``Cli.oracleArgs_eq),
-        (``cliOracleUsage, ``Cli.run_oracle_malformed)]
+        (``cliOracleUsage, ``Cli.run_oracle_malformed),
+        (``cliOracleUsageLeading, ``Cli.run_oracle_malformed_leading)]
     subject := ``FvdepCore.Oracle.Command.plan
     path := [``main, ``Cli.plan, ``FvdepCore.Oracle.Command.plan]
     noCaller := ""

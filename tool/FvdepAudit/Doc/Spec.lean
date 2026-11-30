@@ -63,11 +63,13 @@ def UtcText (s : String) : Prop :=
 def ConstantText (s : String) : Prop :=
   1 ≤ s.utf8ByteSize ∧ s.utf8ByteSize ≤ 1024 ∧ ∀ c ∈ s.toList, 0x20 ≤ c.toNat ∧ c.toNat ≠ 0x7F
 
-/-- 1–256 bytes of `[A-Za-z0-9._@+-]`. -/
+/-- 1–256 bytes, each an ASCII letter, a digit or one of `.` `_` `@` `+` `/` `-` (U8 A1: U7's
+`fvdep/verification/1`). -/
 def ProfileText (s : String) : Prop :=
   1 ≤ s.utf8ByteSize ∧
     s.utf8ByteSize ≤ 256 ∧
-    ∀ c ∈ s.toList, 'A' ≤ c ∧ c ≤ 'Z' ∨ 'a' ≤ c ∧ c ≤ 'z' ∨ Digit c ∨ c ∈ ['.', '_', '@', '+', '-']
+    ∀ c ∈ s.toList,
+      'A' ≤ c ∧ c ≤ 'Z' ∨ 'a' ≤ c ∧ c ≤ 'z' ∨ Digit c ∨ c ∈ ['.', '_', '@', '+', '/', '-']
 
 /-- An adapter argument: ≤ 65,536 UTF-8 bytes (`argv[0]`: ≥ 1), no U+0000. -/
 def ArgText (first : Bool) (s : String) : Prop :=

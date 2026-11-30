@@ -512,11 +512,38 @@ def phase_link(c: Context) -> None:
     early_snapshot(c.phase(proj, c.library()), "Impl.lean")
 
 
-@case("phase.manifest.reserved", "R/D2/D3/U3 T3", "2; schema names impl_modules; no launch")
+@case("phase.manifest.reserved", "R/D2/D3/B1/U8 A2", "1; refused Fvdep.Impl 1:0 header name Fvdep.Impl; no compile")
 def manifest_reserved(c: Context) -> None:
-    proj, _ = c.project(IMPL, modules=["Fvdep.Impl"])
+    # U8 A2: an implementation module's reserved root passes U3 T3 + reaches I2's `header name`.
+    batch = sources({"Fvdep.Impl": PHASE_IMPL})
+    proj, proof = c.project(batch)
+    r = c.phase(proj, c.library())
+    tail = output(c, r, batch, refusal(1, 0, "header name Fvdep.Impl", "Fvdep.Impl"), grammar={},
+                  headers=LIBRARY_HEADERS, proof=proof)
+    need(not tail, f"phase effects after barrier failure: {tail!r}")
+    r.no_build(launches=1)
+
+
+@case("phase.manifest.shadow-spec", "R/D2/D3/B1/U8 A2", "1; refused <spec module> 1:0 header name; no fill, no compile")
+def manifest_shadow_spec(c: Context) -> None:
+    # U8 A2's trace control: a consumer module named like the library's spec module (phase 1's K2
+    # would take the listed module over the library's) stops at the barrier, before any build.
+    batch = sources({SPEC_MODULE: PHASE_IMPL})
+    proj, proof = c.project(batch)
+    r = c.phase(proj, c.library())
+    tail = output(c, r, batch, refusal(1, 0, f"header name {SPEC_MODULE}", SPEC_MODULE), grammar={},
+                  headers=LIBRARY_HEADERS, proof=proof)
+    need(not tail, f"phase effects after barrier failure: {tail!r}")
+    r.no_build(launches=1)
+
+
+@case("phase.manifest.reserved-proof", "R/D2/D3/U3 T3/U8 A2", "2; schema names proof_modules; no launch")
+def manifest_reserved_proof(c: Context) -> None:
+    proj, _ = c.project(IMPL)
+    toml = proj / "fvdep.toml"
+    toml.write_text(toml.read_text().replace('proof_modules = ["Proof"]', 'proof_modules = ["Fvdep.Proof"]'))
     r = c.phase(proj, c.library())
     r.code(2)
-    need(any("schema" in line and "impl_modules" in line for line in r.output + lines(r.err)),
-         f"expected schema refusal naming impl_modules: {r.output!r} {r.err!r}")
+    need(any("schema" in line and "proof_modules" in line for line in r.output + lines(r.err)),
+         f"expected schema refusal naming proof_modules: {r.output!r} {r.err!r}")
     r.no_build(launches=0)

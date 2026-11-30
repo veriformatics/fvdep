@@ -178,7 +178,7 @@ theorem entryValue_eq (p : List PathSeg) (k : String) (v : Tree) :
   · subst h4
     rw [entryValue_implModules]
     simp only [entryValueSpec]
-    simp [arrayCheck_eq (fun _ s => isModuleName_iff s)]
+    simp [arrayCheck_eq (fun _ s => isModuleSyntax_iff s)]
   by_cases h5 : k = "proof_modules"
   · subst h5
     rw [entryValue_proofModules]
