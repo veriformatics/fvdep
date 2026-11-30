@@ -74,7 +74,8 @@ def argLists (seed : UInt64) (count : Nat) : List (List String) :=
       out := args :: out
     return out
 
-/-- The contract's outcome for `args` (K2 + `docs/interface.md` §1), stated as a table. -/
+/-- The contract's outcome for `args` (K2 + `docs/interface.md` §1: a command's own usage for its
+lines, U5b O1 + U8 C1), stated as a table. -/
 def expected (args : List String) : Outcome :=
   if args == ["--version"] then ⟨s!"fvdep {Fvdep.version}\n", "", 0⟩
   else
@@ -84,8 +85,13 @@ def expected (args : List String) : Outcome :=
       if [["oracle", "--help"], ["help", "oracle"]].contains args then
         ⟨FvdepCore.Oracle.Command.usage, "", 0⟩
       else
-        if args.head? == some "oracle" then ⟨"", FvdepCore.Oracle.Command.usage, 2⟩
-        else ⟨"", usage, 2⟩
+        if [["check", "--help"], ["help", "check"]].contains args then
+          ⟨FvdepCore.Workflow.Check.usage, "", 0⟩
+        else
+          if args.head? == some "oracle" then ⟨"", FvdepCore.Oracle.Command.usage, 2⟩
+          else
+            if args.head? == some "check" then ⟨"", FvdepCore.Workflow.Check.usage, 2⟩
+            else ⟨"", usage, 2⟩
 
 /-! Core regressions (contract U2 E3, E5, P7, P9): named cases from reviewer-2's counterexamples. -/
 
@@ -6502,7 +6508,34 @@ def main : IO UInt32 := do
                   (FvdepCore.Cli.oracleArgs ["--project", "p", "oracle", "--project"]).isNone &&
                   run ["--project", "p", "oracle", "--help"] ==
                     ⟨FvdepCore.Oracle.Command.usage, "", 0⟩ &&
-                  run ["--project", "p", "oracle"] == ⟨"", FvdepCore.Oracle.Command.usage, 2⟩] ++
+                  run ["--project", "p", "oracle"] == ⟨"", FvdepCore.Oracle.Command.usage, 2⟩,
+              check "cli: check's grammar (U8 C1 + A3): ids, --json once, one --project" fun _ =>
+                let p := FvdepCore.Cli.checkArgs
+                (p ["check"]).map (·.ids.length) == some 0 &&
+                  (p ["check", "base64.encode", "semver.parse"]).map (·.ids.length) == some 2 &&
+                  (p ["check", "base64.encode", "--project", "d"]).map (·.project) ==
+                    some (some "d") &&
+                  (p ["--project", "d", "check", "base64.encode"]).map (·.project) ==
+                    some (some "d") &&
+                  (p ["check", "--json"]).map (·.json) == some true &&
+                  (p ["--project", "d", "check", "--project", "e"]).isNone &&
+                  (p ["check", "--project", "d", "--project", "e"]).isNone &&
+                  (p ["check", "--project"]).isNone &&
+                  (p ["check", "--json", "--json"]).isNone &&
+                  (p ["check", "--frobnicate"]).isNone &&
+                  (p ["check", "Not-An-Id"]).isNone &&
+                  (p ["checks"]).isNone,
+              check "cli: check routes without --json; help + usage (U8 C1; --json = U8-B4)"
+                fun _ =>
+                (FvdepCore.Cli.checkRoute ["check", "--json"]).isNone &&
+                  (FvdepCore.Cli.checkRoute ["check", "base64.encode"]).isSome &&
+                  run ["check", "--help"] == ⟨FvdepCore.Workflow.Check.usage, "", 0⟩ &&
+                  run ["help", "check"] == ⟨FvdepCore.Workflow.Check.usage, "", 0⟩ &&
+                  run ["--project", "p", "check", "--help"] ==
+                    ⟨FvdepCore.Workflow.Check.usage, "", 0⟩ &&
+                  run ["check", "--json"] == ⟨"", FvdepCore.Workflow.Check.usage, 2⟩ &&
+                  run ["--project", "p", "check", "x", "--help"] ==
+                    ⟨"", FvdepCore.Workflow.Check.usage, 2⟩] ++
             (Core.cases ++ Json.cases ++ Doc.cases ++ Index.cases ++ Registry.cases ++
                   Budget.cases ++
                   ObserveT.cases ++

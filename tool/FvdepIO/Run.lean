@@ -1,6 +1,7 @@
 import FvdepIO.Admit
 import FvdepIO.Index
 import FvdepIO.Oracle
+import FvdepIO.Workflow
 
 /-! The interpreter (contract `docs/contracts/U2-core.md` X6; ledger residue `interpreter`): each
 effect → its IO primitive. Tested, never proved: the U1 K2 smoke cases cover the output mapping;
@@ -11,27 +12,11 @@ namespace FvdepIO
 
 open FvdepCore
 
-/-- U8's workflow effects before their interpreter (U8-B3): each answers its own kind's failure;
-no shipped plan issues one yet. -/
-def unwired : FvdepCore.Workflow.Eff → FvdepCore.Workflow.Response
-  | .dest _ => .dest (.error why)
-  | .capture _ _ => .capture (.error why)
-  | .tools _ => .tools (.error ⟨.io, why⟩)
-  | .rows _ => .rows (.error why)
-  | .closure _ _ _ => .closure (.error why)
-  | .view _ _ _ => .view (.error ⟨.io, why⟩)
-  | .leanexport _ _ _ _ => .leanexport (.error ⟨.io, why⟩)
-  | .barrier _ _ _ => .barrier (.error (.io, why))
-  | .phases _ _ => .phases (.error ⟨.io, why⟩)
-  | .kernels _ _ _ => .kernels (.error (.io, why))
-  | .clock => .clock ""
-where why := "the project workflow's effects arrive with U8-B3"
-
 /-- One effect against the real streams, the working directory's `index.json`, the library
 observations + the oracle's (`FvdepIO.Oracle`). `fvdep.lock` + `fvdep.toml` reads + writes arrive
 with U8: their effects answer an error + write nothing (no command emits them yet). -/
-def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Admit.State) :
-    Eff → IO Response
+def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Admit.State)
+    (ws : IO.Ref Workflow.State) : Eff → IO Response
   | .out s => do
     let h ← IO.getStdout
     h.putStr s
@@ -66,14 +51,15 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
     pure .done
   | .admit e => do
     return .admit (← Admit.perform as e)
-  | .workflow e => pure (.workflow (unwired e))
+  | .workflow e => do
+    return .workflow (← Workflow.perform ws as e)
 
 def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
-    (as : IO.Ref Admit.State) : Plan α → IO α
+    (as : IO.Ref Admit.State) (ws : IO.Ref Workflow.State) : Plan α → IO α
   | .pure a => pure a
   | .step e k => do
-    let r ← perform st os as e
-    runPlan st os as (k r)
+    let r ← perform st os as ws e
+    runPlan st os as ws (k r)
 
 /-- The interpreter; `replies` = the dev seam's substitute evaluation replies (`none` = the step
 runs, U5b Q3). A failed write of fvdep's own output = I/O failure (`docs/interface.md` §2): exit 2,
@@ -84,7 +70,8 @@ def executeWith (replies : Option ByteArray) (p : Plan UInt32) : IO UInt32 := do
   let st ← IO.mkRef ({} : Index.State)
   let os ← IO.mkRef ({ replies } : Oracle.State)
   let as ← IO.mkRef ({} : Admit.State)
-  tryFinally (outputFailure (runPlan st os as p))
+  let ws ← IO.mkRef ({} : Workflow.State)
+  tryFinally (outputFailure (runPlan st os as ws p))
       (do
         Index.cleanup st;
         Oracle.cleanup os;

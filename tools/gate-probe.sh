@@ -791,6 +791,13 @@ plant_judge_case() {
 probe judge-suite plant_judge_case "FAIL E.fn.parse" \
     env FVDEP_JUDGE_CASE=E.fn.parse bash -c 'source tools/gate.sh; judge_suite'
 
+# workflow-suite: a case expecting another refusal line fails, named (one case, no build).
+plant_workflow_case() {
+    sed -i 's/is not a module of fvdep.toml\\n/is no module of fvdep.toml\\n/' tests/workflow/cases.py
+}
+probe workflow-suite plant_workflow_case "FAIL W.absent" \
+    env FVDEP_WORKFLOW_MAIN=W.absent bash -c 'source tools/gate.sh; workflow_suite'
+
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
     sed -i 's/^\(raw\/bad\/002_badDef\.ndjson\t[0-9a-f]*\t\).*/\1accept accept accept/' \
@@ -879,7 +886,9 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # broke) — Python, since sh cannot tell a broken pipe from a full device — + the `index` cases
 # smoke.sh runs (contract U4 C9: help, a usage refusal, the presence refusal outside a library;
 # inside one the fake builds nothing → exit 2) + its `admit` + `trust` cases (contract U7 Part B B1
-# + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2).
+# + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2) + its
+# `check` cases (contract U8 C1 + A3: help, a line outside the grammar → check's usage, exit 2; no
+# project → §1's line, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -891,7 +900,10 @@ usage = "Usage: fvdep <command> [<arguments>]\n"
 no_library = 'No fvdep library found here. Run "fvdep index" in a library working copy.\n'
 admit_usage = "Usage: fvdep admit <dir> [--base <rev>]\n"
 trust_usage = "Usage: fvdep trust\n"
+check_usage = "Usage: fvdep check [<id>...] [--project <dir>]\n"
+no_project = 'No fvdep.toml found. Run "fvdep init" in your project directory.\n'
 args = sys.argv[1:]
+leading = args[:1] == ["--project"] and args[2:3] == ["check"]
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
 elif args in (["help"], ["--help"], ["help", "help"], ["help", "--help"]):
@@ -911,6 +923,12 @@ elif args in (["trust", "--help"], ["help", "trust"]):
     fd, text, code = 1, trust_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["trust"]:
     fd, text, code = 2, trust_usage, 2
+elif args in (["check", "--help"], ["help", "check"]) or (leading and args[3:] == ["--help"]):
+    fd, text, code = 1, check_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args == ["check"]:
+    fd, text, code = 2, no_project, 2
+elif args[:1] == ["check"] or leading:
+    fd, text, code = 2, check_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

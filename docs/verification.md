@@ -11,7 +11,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Cli`
 
 - Contract: U1 K2; docs/interface.md §1–§2; U2 X5
-- Claim: Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed `fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default limits) + a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification profile `v1`), every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line, `admit`'s for an `admit` line) + stdout empty. The plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of them; it never reads or replaces a file.
+- Claim: Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed `fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification profile `v1`) + a well-formed `fvdep check` without `--json` (row `FvdepCore.Workflow.Check`), every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line) + stdout empty. The plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of them; it never reads or replaces a file.
 - Subject: `FvdepCore.Cli.plan`
 - Path: `main` → `FvdepCore.Cli.plan`
 - Statement `FvdepLedger.Rows.cliStreams` (hash 0x927654a6), proved by `FvdepCore.Cli.run_streams`:
@@ -957,7 +957,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U3 D2 + D4 + D5 + D7 + D8; Decisions Data formats
 - Claim: `fvdep.lock`: a lock's JSON is exactly the D4 layout; on a J1-valid value `Lock.ofJson` accepts exactly the layouts of well-formed locks and refuses with the D5 walk's first violation; `decodeLock` returns a well-formed lock's canonical bytes back as that lock and refuses with J3's text error first, else the walk's first violation; `Lock.normalize` keeps the receipts + library, orders module ids (stable), and yields a well-formed lock from distinct well-formed receipts; `Lock.wellFormed` decides well-formedness; each field's general type in the schema data = interface §6's.
 - Subject: `FvdepCore.Doc.decodeLock`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.DocClaims.lockEncodeExact` (hash 0x4b3a96fd), proved by `FvdepAudit.Doc.Proof.lock_encode`:
 
   ```lean
@@ -1146,7 +1146,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U3 S1–S4 + H3
 - Claim: `digest t files` = lowercase hex of SHA-256 over `frame t.spelling files`; SHA-256 = HACL*'s verified C behind the FFI (tested residue `hacl-sha256`; `digest` itself: S5's blind suite, stage `codec-suite`, against an independent frame encoder). Its hash step `sha256Hex` = `fvdep index`'s (`Cli.sha` over `entryFrame` = `digest .entry` of the closure files, by `rfl` in `tool/Tests.lean`).
 - Subject: `FvdepIO.Hash.digest`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Hash.sha256`
 - Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven: `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`))
@@ -2367,7 +2367,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 P8
 - Claim: `drive exec steps` runs exactly the steps up to + including the first that does not pass, in order, + returns it with its verdict; every step passing ⇒ all run + `none`.
 - Subject: `FvdepCore.Phase.drive`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.PhaseClaims.driveTrace` (hash 0xd2ae82af), proved by `FvdepAudit.Phase.Proof.drive_trace`:
 
   ```lean
@@ -2503,7 +2503,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 K2, P5
 - Claim: `importClass`: an import is the consumer's own refusal exactly when no listed, phase-1, toolchain or library-held module bears its name; it reads the library exactly when the library holds it + nothing earlier matches.
 - Subject: `FvdepCore.Phase.importClass`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.PhaseClaims.importAbsent` (hash 0xb20c4c8d), proved by `FvdepAudit.Phase.Proof.import_absent`:
 
   ```lean
@@ -2548,7 +2548,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 P5, P6, P8
 - Claim: `observe1`/`observe2`: `ok` exactly when every step passed, `failed r` exactly when the stopping step failed with `r` (phase 2 bound to its e1), its infrastructure otherwise; `handoff`: phase 2 runs on `e1` exactly when phase 1 observed `ok e1`; the driver never stops on a passing step.
 - Subject: `FvdepCore.Phase.observe1`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.PhaseClaims.observe1Exact` (hash 0x7351a5e5), proved by `FvdepAudit.Phase.Proof.observe1_exact`:
 
   ```lean
@@ -2604,7 +2604,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 P1, P2
 - Claim: `steps`: each compile in K2's order, then the roots check, then the export; `family`: `.olean`, `.ilean`, `.c` + under a `module` header `.olean.server`, `.olean.private`, `.ir`, `.ir.sig`.
 - Subject: `FvdepCore.Phase.steps`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.PhaseClaims.stepsPlan` (hash 0x43270957), proved by `FvdepAudit.Phase.Proof.steps_plan`:
 
   ```lean
@@ -3044,7 +3044,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U7 J1–J3, X8
 - Claim: `stages`: e1 + e2 read once each (a trusted-side read or parse fault = infrastructure, the solution's unreadable export = a statement mismatch), then S → G → A, the first failure or infrastructure stopping every later stage: the kernel phase is reached only on two parsed exports whose statement, graph + proof closure hold, every reached axiom allowlisted, the stages then observing exactly statement + graph + axioms, the axiom names = the reached axioms' texts (`stagesSound`); on such exports it is reached unless S ran out of W or S matched + G ran out (`stagesComplete`); J3's export roots (`exportRoots1`, `exportRoots2`, `trustedRoots`) + `judgeObs`'s kernel observations = tested data (`tests/judge`: the launch cases).
 - Subject: `FvdepCore.Judge.stages`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.JudgePlanClaims.stagesSound` (hash 0x3238d217), proved by `FvdepAudit.Judge.Proof.stages_sound`:
 
   ```lean
@@ -3573,6 +3573,16 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Uninterpreted: `FvdepIO.Sys.Native.write`, `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.unlink`, `FvdepIO.Hash.Sha256.absorb`, `FvdepIO.Snapshot.nlinkAt`, `FvdepIO.Sys.Native.writerRelease`, `FvdepIO.Sys.Native.lock`, `FvdepIO.Git.killGroup`, `FvdepIO.Sys.Native.writerNew`, `FvdepIO.Sys.Native.openFile`, `FvdepIO.Sys.Native.openLock`, `FvdepIO.Cache.touch`, `FvdepIO.Git.spawn`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Sys.Native.writerMarkClosed`, `FvdepIO.Sys.Native.sync`, `FvdepIO.Sys.Native.writerAcquire`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Sys.Native.rename`, `FvdepIO.Hash.Sha256.squeeze`, `FvdepIO.Cache.link`, `FvdepIO.Snapshot.openAt`, `FvdepIO.Sys.Native.read`, `FvdepIO.Hash.sha256`, `FvdepIO.Hash.Sha256.initState`, `FvdepIO.Sys.Native.openRead`
 - Residue: `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven: `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`)), `observe-driver` (the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields)), `kernels` (the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`))
+
+## `FvdepIO.Workflow`
+
+- Contract: U8 C2–C6, W1, O2
+- Claim: Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its view), K3's fills + the view, the registry export, the barrier's parse step, U5's phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC clock; each module's effects under its own run namespace; an exception inside an effect = that effect's own failure (never an output failure).
+- Subject: `FvdepIO.Workflow.perform`
+- Path: none (a supporting component)
+- Uninterpreted: `FvdepIO.Sys.Native.write`, `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.unlink`, `FvdepIO.Hash.Sha256.absorb`, `FvdepIO.Sys.Native.writerRelease`, `FvdepIO.Sys.Native.lock`, `FvdepIO.Sys.Native.writerNew`, `FvdepIO.Sys.Native.openFile`, `FvdepIO.Sys.Native.openLock`, `FvdepIO.Cache.touch`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Sys.Native.writerMarkClosed`, `FvdepIO.Sys.Native.sync`, `FvdepIO.Sys.Native.writerAcquire`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Sys.Native.rename`, `FvdepIO.Hash.Sha256.squeeze`, `FvdepIO.Cache.link`, `FvdepIO.Snapshot.openAt`, `FvdepIO.Sys.Native.read`, `FvdepIO.Hash.sha256`, `FvdepIO.Hash.Sha256.initState`, `FvdepIO.Sys.Native.openRead`
+- Residue: `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven: `workflow-io` (`fvdep check`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock — under per-module run namespaces), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`)), `kernels` (the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`))
 
 ## `FvdepIO.Judge`
 
@@ -4326,7 +4336,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 S1, T3
 - Claim: Each listed module's `A/B.lean` under the project directory, read once: every path component opened without following a link + `fstat`ed on its descriptor; a link, a missing name, a FIFO, socket or device, a directory as the file, a file on the way, a name outside T3's grammar or listed twice, a file over 1 MiB or a snapshot over 16 MiB → refused, naming the file, the component + the cause, before any compile.
 - Subject: `FvdepIO.Snapshot.read`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Snapshot.openAt`
 - Residue: `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven: `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`))
@@ -4336,7 +4346,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 B1, B2
 - Claim: B1: a failing step's reason = its first error diagnostic (the project path + line, the message's first line, the line rule last), else the tool's exit code; B2: inputs omitted largest first until the bound holds, the newest 16 bundles kept.
 - Subject: `FvdepCore.Bundle.reason`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven: `failure-bundle` (B2's failure bundles (`FvdepIO.Bundle.write`: the inputs listed + copied, the record, staging + rename under `bundles/lock`, retention's removals) + B1's reason text + B2's picks (`omitOrder`, `retainPick`))
@@ -4346,7 +4356,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5 P1–P8, K2, B1
 - Claim: Each phase's sources graphed (headers, `importClass`, `plan`: a refusal = the phase's `failed`), the library closure filled + viewed (a failure = infrastructure), then `drive` over phase 1's library roots check + `steps` (each compile in K2's order, the roots check, the export) within the phase deadline, each step judged by `stepVerdict`, each phase observed by `observe1`/`observe2`; phase 2 only after `phase1 (ok e1)`, bound to that e1; built files read as bytes alone.
 - Subject: `FvdepIO.Phase.check`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Sys.Native.write`, `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.unlink`, `FvdepIO.Sys.Native.writerRelease`, `FvdepIO.Sys.Native.lock`, `FvdepIO.Sys.Native.writerNew`, `FvdepIO.Sys.Native.openFile`, `FvdepIO.Sys.Native.openLock`, `FvdepIO.Cache.touch`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Sys.Native.writerMarkClosed`, `FvdepIO.Sys.Native.sync`, `FvdepIO.Sys.Native.writerAcquire`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Sys.Native.rename`, `FvdepIO.Cache.link`, `FvdepIO.Sys.Native.read`, `FvdepIO.Hash.sha256`, `FvdepIO.Sys.Native.openRead`
 - Residue: `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven: `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over)
@@ -4638,9 +4648,9 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Check`
 
 - Contract: U8 C1–C6, C8, C11, Q1–Q6, W1
-- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output = escaped lines (`checkLines`), each entry's later effects after its barrier accepted (`checkBarrierFirst`), one capture feeding every barrier + phases request (`captureLineage`), the exit + the fresh receipts (`checkResults`).
+- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output = escaped lines (`checkLines`), each entry's later effects after its barrier accepted (`checkBarrierFirst`), one capture feeding every barrier + phases request (`captureLineage`), the exit + the fresh receipts (`checkResults`); the `check` grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
 - Subject: `FvdepCore.Workflow.Check.plan`
-- Path: none yet (wired by U8)
+- Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Check.plan`
 - Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
 
   ```lean
@@ -4749,8 +4759,42 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         x ∈ outs →
           FvdepCore.Workflow.Check.freshOf c t x.snd = FvdepAudit.Workflow.Check.Spec.freshS c t x.snd
   ```
+- Statement `FvdepLedger.Rows.cliCheck` (hash 0x3562c44c), proved by `FvdepCore.Cli.plan_check`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Check.Args),
+    FvdepCore.Cli.checkRoute args = some a →
+      FvdepCore.Cli.plan args = FvdepCore.Workflow.Check.plan FvdepCore.Cli.sha { } a
+  ```
+- Statement `FvdepLedger.Rows.cliCheckArgs` (hash 0xbb222c93), proved by `FvdepAudit.Workflow.Check.Proof.check_args_eq`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Check.Args),
+    FvdepCore.Cli.checkArgs args = some a ↔ FvdepAudit.Workflow.Check.Spec.CheckLine args a
+  ```
+- Statement `FvdepLedger.Rows.cliCheckUsage` (hash 0x1ab6babb), proved by `FvdepCore.Cli.run_check_malformed`:
+
+  ```lean
+  ∀ (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.checkRoute ("check" :: rest) = none →
+        (FvdepCore.Cli.run ("check" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("check" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("check" :: rest)).stderr = FvdepCore.Workflow.Check.usage
+  ```
+- Statement `FvdepLedger.Rows.cliCheckUsageLeading` (hash 0x952d3558), proved by `FvdepCore.Cli.run_check_malformed_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.checkRoute ("--project" :: d :: "check" :: rest) = none →
+        (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).stderr =
+              FvdepCore.Workflow.Check.usage
+  ```
 - Uninterpreted: none
-- Residue: none
+- Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (`fvdep check`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock — under per-module run namespaces), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`)), `kernels` (the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
 - Unproven: none
 
 ## `FvdepCore.Workflow.Files`
@@ -4758,7 +4802,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U8 Q1–Q6
 - Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, the snapshot's toolchain + `index.json`, the consumer's Lake pin line — each a typed stop (interface §6's code + the stderr line) = its table written apart.
 - Subject: `FvdepCore.Workflow.lakeLine`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CheckClaims.filesProject` (hash 0xbbea2120), proved by `FvdepAudit.Workflow.Check.Proof.projectDir_eq`:
 
   ```lean
@@ -4804,7 +4848,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U8 C5, U4 V5a
 - Claim: `entryAbi`: E3's read of `M.entry` (as `entrySpec`'s) → the record's ABI shape `P.<shape>` with `P` in the entry's closure, else the snapshot contradicts itself.
 - Subject: `FvdepCore.Oracle.entryAbi`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CheckClaims.entryAbiSound` (hash 0xa847e1b), proved by `FvdepAudit.Workflow.Check.Proof.entry_abi_sound`:
 
   ```lean
@@ -5124,3 +5168,4 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - `library-store` — the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader: filesystem semantics have no Lean model here; the selection + every refusal over the observed state are the proved tables (`start`, `afterPin`, `afterHead`) or tested texts; tested by `lake test`'s library cases (layout + modes, incomplete trees rebuilt, damaged records, the lock's timeout, a pin's warm serve) + tester-7's L + P cases (U5b-O) (ruling: "`library-store` (filesystem effects)")
 - `oracle-driver` — the evaluation step's driver (U5b W5, V3): `Driver.lean`'s file IO (`requests.txt` read, `/fvdep/work/out/replies.txt` written), the one generated line naming `@S.fn`, type-class resolution choosing W's `Native`/`Answer`/`Serve` instances for the spec's argument + result types (the bodies of `answer` + those instances, the dictionaries supplied: `ServeClaims`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the snapshot's view: the step runs the snapshot's code under the toolchain, + fvdep owns no proof of Lean's elaborator or interpreter; the conversions it runs are W's proved functions, shipped as their source (`include_str` + `lake test`'s Q4 byte check); tested by tester-7's W cases (one fixture entry per served representation, a 3-argument implicit-binder one, generated values vs independent references) + tester-1's `oracle.*` cases (ruling: "`oracle-driver` (the toolchain elaborating + interpreting the driver text)")
 - `observe-driver` — the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields): the answers are the toolchain's (fvdep owns no proof of Lean's elaborator, interpreter, importer or kernel API); the codecs + V5's criterion it runs are the proved functions, shipped as their source (`include_str` + `lake test`'s Q4 byte check); tested by `lake test`'s driver case (`lean --run` over the built library prints the bytes the same queries answer in process) (ruling: "residue `observe-driver`")
+- `workflow-io` — `fvdep check`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock — under per-module run namespaces: an IO primitive has no Lean semantics to prove against; the plan's decisions over the answers are the claims (`checkOrder` … `checkResults`); tested by the workflow suite (`fvdep check` end to end: the launch project PROVEN, a barrier refusal with no later step, the residue cases) + interpreter mutants (ruling: "residue `workflow-io`")

@@ -86,7 +86,10 @@ def residues : List (String × String) :=
         "compiles and runs it; its answers are development evidence, not proof."),
     ("observe-driver",
       "The generated program that reads facts about a library from Lean's environment in the " ++
-        "sandbox during admission. fvdep trusts the facts that Lean reports.")]
+        "sandbox during admission. fvdep trusts the facts that Lean reports."),
+    ("workflow-io",
+      "The layer that turns each planned step of fvdep check into real file, sandbox and " ++
+        "process operations. The proofs cover the plan; tests check these operations.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

@@ -30,6 +30,8 @@ structure State where
   memo : FvdepCore.Judge.Memo := []
   /-- Phase 2's view: its handle → (the library view, phase 2's frozen artifacts). -/
   views : List (String × System.FilePath × System.FilePath) := []
+  /-- The parse child staged in `<run>/step` (once per command). -/
+  parse : Bool := false
 
 def noCache : String := "no cache directory (FVDEP_CACHE, XDG_CACHE_HOME + HOME unset)"
 
@@ -52,21 +54,25 @@ def canonical (p : System.FilePath) : IO System.FilePath := do
     k := k - 1
   return abs
 
-/-- B10: `<dir>` + the cache root (`canonical`: an absent root = where it will be created) + every
-existing write-bearing cache subtree, canonicalized. -/
-def dest (dir : String) : IO Admit.Response := do
+/-- B10 + U8 W1: `<dir>` + the cache root (`canonical`: an absent root = where it will be created) +
+every existing write-bearing cache subtree, canonicalized; a failure = its reason. -/
+def destOf (dir : String) : IO (Except String Dest) := do
   tryCatch
       (do
         let lib ← IO.FS.realPath dir
-        let some root ← FvdepIO.Tools.cacheRoot | return .dest (.error s!"infra io: {noCache}")
+        let some root ← FvdepIO.Tools.cacheRoot | return .error noCache
         let mut cs := #[(← canonical root).toString]
         for s in
           [root / "runs", root / "build" / "v1" / "entries", root / "build" / "v1" / "tmp",
             root / "build" / "v1" / "locks", root / "toolchain"] do
           if ← s.pathExists then
             cs := cs.push (← IO.FS.realPath s).toString
-        return .dest (.ok ⟨lib.toString, cs.toList⟩))
-      fun e => return .dest (.error s!"infra io: {dir} could not be resolved: {e}")
+        return .ok ⟨lib.toString, cs.toList⟩)
+      fun e => return .error s!"{dir} could not be resolved: {e}"
+
+/-- B10: `destOf`, a failure as admission's `infra io` line. -/
+def dest (dir : String) : IO Admit.Response := do
+  return .dest ((← destOf dir).mapError ("infra io: " ++ ·))
 
 /-- The command's run directory (created once, on the cache's filesystem). -/
 def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := do
@@ -78,27 +84,33 @@ def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := 
     st.modify fun x => { x with run := some r }
     return r
 
-/-- T1 (bwrap, the toolchain, the helper, the fingerprint) + K4 (the kernels' pins against v1). -/
-def tools (st : IO.Ref State) : IO Admit.Response := do
-  let some root ← FvdepIO.Tools.cacheRoot | return .tools (.error ⟨.io, noCache⟩)
+/-- T1 (bwrap, the toolchain, the helper, the fingerprint) + K4 (the kernels' pins against v1) when
+`pins`. -/
+def toolsWith (st : IO.Ref State) (pins : Bool) : IO (Except Cause String) := do
+  let some root ← FvdepIO.Tools.cacheRoot | return .error ⟨.io, noCache⟩
   let bwrap ←
     match ← FvdepIO.Tools.preflightBwrap with
     | .ok b =>
       pure b
     | .error e =>
-      return .tools (.error ⟨.toolMissing, e⟩)
+      return .error ⟨.toolMissing, e⟩
   let run ← runDir st root
   match ← FvdepIO.Tools.tools root run with
   | .error e =>
-    return .tools (.error ⟨.toolMissing, e⟩)
+    return .error ⟨.toolMissing, e⟩
   | .ok (sys, fp) =>
-    if let some why← FvdepIO.Judge.pins sys fp FvdepCore.Judge.v1 [] then
-      return .tools (.error ⟨.toolMissing, why⟩)
+    if pins then
+      if let some why← FvdepIO.Judge.pins sys fp FvdepCore.Judge.v1 [] then
+        return .error ⟨.toolMissing, why⟩
     let env ← FvdepIO.Tools.env root run {} bwrap sys (run / "step") fp
     st.modify fun x =>
         { x with
           env := some { env with trace := none }, sys := some sys, fp }
-    return .tools (.ok fp)
+    return .ok fp
+
+/-- T1 + K4 (admission's). -/
+def tools (st : IO.Ref State) : IO Admit.Response := do
+  return .tools (← toolsWith st true)
 
 /-- B2: the library's sources, read once (`FvdepIO.Snapshot.capture`). -/
 def capture (dir : String) : IO Admit.Response := do
@@ -111,20 +123,29 @@ def capture (dir : String) : IO Admit.Response := do
 /-- U6 P6's parse-step deadline. -/
 def barrierSeconds : Nat := 120
 
+/-- B3 + U8 C4: U6's parse step over `files` with P5a's request bytes (staged in `src`, default
+`<run>/profile-src`) → P5c's disposition; the parse child staged once per command. -/
+def barrierIn (st : IO.Ref State) (src : Option System.FilePath) (req : ByteArray)
+    (files : List (String × ByteArray)) :
+    IO (Except (FvdepCore.Evidence.Infra × String) ByteArray) := do
+  let s ← st.get
+  let (some env, some sys, some run) := (s.env, s.sys, s.run)
+    | return .error (.io, "the tools were not prepared")
+  unless s.parse do
+    match ← FvdepIO.Profile.installParse run none with
+    | .error e =>
+      return .error (.toolMissing, e)
+    | .ok () =>
+      st.modify fun x => { x with parse := true }
+  let lim : FvdepCore.Sandbox.Limits := { deadline := barrierSeconds }
+  let r ← FvdepIO.Profile.runStep env.bwrap sys run req files lim src
+  return FvdepCore.Profile.disposition lim.deadline lim.frameBytes r
+
 /-- B3: U6's parse step over the phase-1 projection with P5a's request bytes → P5c's
 disposition. -/
 def barrier (st : IO.Ref State) (req : ByteArray) (files : List (String × ByteArray)) :
     IO Admit.Response := do
-  let s ← st.get
-  let (some env, some sys, some run) := (s.env, s.sys, s.run)
-    | return .barrier (.error (.io, "the tools were not prepared"))
-  match ← FvdepIO.Profile.installParse run none with
-  | .error e =>
-    return .barrier (.error (.toolMissing, e))
-  | .ok () =>
-    let lim : FvdepCore.Sandbox.Limits := { deadline := barrierSeconds }
-    let r ← FvdepIO.Profile.runStep env.bwrap sys run req files lim
-    return .barrier (FvdepCore.Profile.disposition lim.deadline lim.frameBytes r)
+  return .barrier (← barrierIn st none req files)
 
 /-- B4: K2's discovery over Σ's phase-1 projection + K3's fills of `Fvdep` + `FvdepPreview` (the
 library recipe) + one view; a candidate's own failure (a module that does not build, an import graph
@@ -284,35 +305,47 @@ def observe (st : IO.Ref State) (view digest : String) (request : ByteArray) (se
   | .infra c =>
     return .observe (.error c)
 
-/-- K4 + K1 + K5: e2 staged (re-hashed against `digest`), each kernel alone through U5's runner in
-U2's order — every one run whatever another reported — unless the command's memo answers its key
-(`FvdepIO.Judge.runMemo`: a hit starts no process); `seen` gets each kernel's own observation, its
-wall included (B·Q2's measurement seam, `fvdep-dev admit --measure`). -/
-def kernelsWith (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State) (e2 : ByteArray)
-    (digest : String) : IO Admit.Response := do
+/-- K4 + K1 + K5: e2 staged at `e2path` (re-hashed against `digest`), each kernel alone through U5's
+runner under `dir` in U2's order — every one run whatever another reported — unless the command's
+memo answers its key (`FvdepIO.Judge.runMemo`: a hit starts no process); `seen` gets each kernel's
+own observation, its wall included (B·Q2's measurement seam, `fvdep-dev admit --measure`). -/
+def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State)
+    (e2path dir : System.FilePath) (e2 : ByteArray) (digest : String) :
+    IO
+      (Except (FvdepCore.Evidence.Infra × String)
+        (List
+          (FvdepCore.Evidence.Kernel ×
+            Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus ×
+            String))) :=
+  do
   let s ← st.get
-  let (some env, some sys, some run) := (s.env, s.sys, s.run)
-    | return .kernels (.error (.io, "the tools were not prepared"))
-  let n ← env.counter.modifyGet fun k => (k, k + 1)
-  let e2path := run / s!"e2-{n}.ndjson"
+  let (some env, some sys) := (s.env, s.sys) | return .error (.io, "the tools were not prepared")
   IO.FS.writeBinFile e2path e2
   match
     ←
-      FvdepIO.Judge.runMemo env.bwrap sys env.helper (run / s!"kernels-{n}") s.fp FvdepCore.Judge.v1
-          e2path digest s.memo with
+      FvdepIO.Judge.runMemo env.bwrap sys env.helper dir s.fp FvdepCore.Judge.v1 e2path digest
+          s.memo with
   | .error (c, d) =>
-    return .kernels (.error (c, d))
+    return .error (c, d)
   | .ok (ks, memo) =>
     st.modify fun x => { x with memo }
     seen ks
-    return .kernels
-        (.ok
-          (ks.map fun k =>
-            (k.kernel,
-              (match k.result with
-              | .status x => .ok x
-              | .infra c d => .error (c, d)),
-              k.line)))
+    return .ok
+        (ks.map fun k =>
+          (k.kernel,
+            (match k.result with
+            | .status x => .ok x
+            | .infra c d => .error (c, d)),
+            k.line))
+
+/-- `kernelsAt` under the command's run directory, one staged e2 per call. -/
+def kernelsWith (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State) (e2 : ByteArray)
+    (digest : String) : IO Admit.Response := do
+  let s ← st.get
+  let (some env, some run) := (s.env, s.run)
+    | return .kernels (.error (.io, "the tools were not prepared"))
+  let n ← env.counter.modifyGet fun k => (k, k + 1)
+  return .kernels (← kernelsAt seen st (run / s!"e2-{n}.ndjson") (run / s!"kernels-{n}") e2 digest)
 
 /-- `kernelsWith`, nothing seen (`perform`'s). -/
 def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Response :=

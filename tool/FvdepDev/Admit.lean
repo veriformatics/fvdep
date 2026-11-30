@@ -69,7 +69,8 @@ def resultWord : KResult → String
 /-- `FvdepIO.runPlan` with each admission effect timed + recorded, each export's bytes kept, the
 kernels through `kernelsWith` (each kernel's own wall + status). -/
 def measured {α : Type} (st : IO.Ref FvdepIO.Index.State) (os : IO.Ref FvdepIO.Oracle.State)
-    (as : IO.Ref FvdepIO.Admit.State) (log : IO.Ref Rec) : Plan α → IO α
+    (as : IO.Ref FvdepIO.Admit.State) (ws : IO.Ref FvdepIO.Workflow.State) (log : IO.Ref Rec) :
+    Plan α → IO α
   | .pure a => pure a
   | .step e k => do
     let t0 ← IO.monoMsNow
@@ -87,7 +88,7 @@ def measured {α : Type} (st : IO.Ref FvdepIO.Index.State) (os : IO.Ref FvdepIO.
                           resultWord x.result]).toArray }
         pure (.admit (← FvdepIO.Admit.kernelsWith seen as e2 d))
       | _ =>
-        FvdepIO.perform st os as e
+        FvdepIO.perform st os as ws e
     let ms := (← IO.monoMsNow) - t0
     if let .admit a := e then
       log.modify fun m => { m with lines := m.lines.push (tsv ["effect", effName a, toString ms]) }
@@ -103,7 +104,7 @@ def measured {α : Type} (st : IO.Ref FvdepIO.Index.State) (os : IO.Ref FvdepIO.
                     tsv ["size", "answers", "library", toString b.size]] }
       | _, _ =>
         pure ()
-    measured st os as log (k r)
+    measured st os as ws log (k r)
 
 /-- A budget no launch walk reaches: a countdown from it = the walk's expanded size. -/
 def big : Nat := 1000000000000
@@ -208,16 +209,17 @@ def measure (dir file : String) (rev : Option String) : IO UInt32 := do
   let st ← IO.mkRef ({} : FvdepIO.Index.State)
   let os ← IO.mkRef ({} : FvdepIO.Oracle.State)
   let as ← IO.mkRef ({} : FvdepIO.Admit.State)
+  let ws ← IO.mkRef ({} : FvdepIO.Workflow.State)
   let log ← IO.mkRef ({} : Rec)
   let t0 ← IO.monoMsNow
   let code ←
     tryFinally
         (do
-          match ← measured st os as log (Admit.Plan.global Cli.sha {} dir rev) with
+          match ← measured st os as ws log (Admit.Plan.global Cli.sha {} dir rev) with
           | .error g =>
-            measured st os as log (Admit.Plan.gstop g)
+            measured st os as ws log (Admit.Plan.gstop g)
           | .ok c =>
-            let code ← measured st os as log (Admit.Plan.entries Cli.sha {} v1 c)
+            let code ← measured st os as ws log (Admit.Plan.entries Cli.sha {} v1 c)
             let xs := (← log.get).exports.toList
             log.modify fun m => { m with lines := m.lines ++ (summary c xs).toArray }
             pure code)

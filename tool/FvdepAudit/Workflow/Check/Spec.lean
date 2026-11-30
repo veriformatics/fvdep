@@ -546,4 +546,32 @@ def freshS (c : Ctx) (t : String) : ModOut → Option Receipt
   | .judged key r _ ex => receiptOf ⟨key.request, c.mf.library, v1.id, c.mf.policy, t⟩ r ex
   | _ => none
 
+/-! ## C1's command line (claim `cliCheckArgs`) -/
+
+/-- C1 + A3: `check`'s tokens read from `a` to `b` — an id appends to the requested ids, `--json`
+sets the flag once, one command-local `--project <dir>`. -/
+inductive TokensFrom : Args → List String → Args → Prop
+  | done (a : Args) : TokensFrom a [] a
+  |
+  json (a b : Args) (rest : List String) :
+    a.json = false → TokensFrom { a with json := true } rest b → TokensFrom a ("--json" :: rest) b
+  |
+  project (a b : Args) (d : String) (rest : List String) :
+    a.project = none →
+      TokensFrom { a with project := some d } rest b → TokensFrom a ("--project" :: d :: rest) b
+  |
+  id (a b : Args) (s : String) (m : ModuleId) (rest : List String) :
+    s ≠ "--json" →
+      s ≠ "--project" →
+      ModuleId.parse s = some m →
+      TokensFrom { a with ids := a.ids ++ [m] } rest b → TokensFrom a (s :: rest) b
+
+/-- C1 + A3: a well-formed `check` line — `check` + its tokens from the empty request, or a leading
+`--project <dir>` + `check` + tokens holding no command-local `--project`. -/
+def CheckLine (args : List String) (a : Args) : Prop :=
+  (∃ rest, args = "check" :: rest ∧ TokensFrom {} rest a) ∨
+    ∃ d rest b,
+      args = "--project" :: d :: "check" :: rest ∧
+        TokensFrom {} rest b ∧ b.project = none ∧ a = { b with project := some d }
+
 end FvdepAudit.Workflow.Check.Spec

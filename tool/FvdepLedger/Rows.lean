@@ -46,6 +46,7 @@ import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
+import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Trace
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
@@ -156,6 +157,40 @@ def cliAdmitUsage : Prop :=
       (Cli.run ("admit" :: rest)).exit = 2 ∧
         (Cli.run ("admit" :: rest)).stdout = "" ∧
         (Cli.run ("admit" :: rest)).stderr = Admit.Plan.usage
+
+/-- U8 C1 + A3: a well-formed `check` line = the grammar written apart (`CheckLine`: `check` + its
+tokens — ids, `--json` once, one command-local `--project <dir>` — or a leading `--project <dir>`
++ `check` + tokens without a second one). -/
+def cliCheckArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Check.Args),
+    Cli.checkArgs args = some a ↔ FvdepAudit.Workflow.Check.Spec.CheckLine args a
+
+/-- U8 C1: a well-formed `fvdep check` line without `--json` runs the check plan with SHA-256 hex
+digests + T's default limits. -/
+def cliCheck : Prop :=
+  ∀ (args : List String) (a : Workflow.Check.Args),
+    Cli.checkRoute args = some a → Cli.plan args = Workflow.Check.plan Cli.sha {} a
+
+/-- U8 C1: a `check` line outside the routed grammar (`cliCheckArgs` without `--json`), `check
+--help` aside = exit 2, `check`'s usage on stderr, stdout empty (its plan performs that outcome:
+`cliPlanComplete`). -/
+def cliCheckUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.checkRoute ("check" :: rest) = none →
+      (Cli.run ("check" :: rest)).exit = 2 ∧
+        (Cli.run ("check" :: rest)).stdout = "" ∧
+        (Cli.run ("check" :: rest)).stderr = Workflow.Check.usage
+
+/-- U8 A3: a leading-`--project` `check` line outside the routed grammar, `--help` aside = exit 2,
+`check`'s usage on stderr, stdout empty. -/
+def cliCheckUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.checkRoute ("--project" :: d :: "check" :: rest) = none →
+      (Cli.run ("--project" :: d :: "check" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "check" :: rest)).stderr = Workflow.Check.usage
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -3279,6 +3314,19 @@ def residue : List Residue :=
           "check); tested by `lake test`'s driver case (`lean --run` over the built library " ++
           "prints the bytes the same queries answer in process)"
       ruling := "residue `observe-driver`"
+      boundary := [] },
+    { id := "workflow-io"
+      what :=
+        "`fvdep check`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the " ++
+          "cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, " ++
+          "K3's fills + views, the export, parse, phase + kernel steps, the clock — under " ++
+          "per-module run namespaces"
+      reason :=
+        "an IO primitive has no Lean semantics to prove against; the plan's decisions over " ++
+          "the answers are the claims (`checkOrder` … `checkResults`); tested by the " ++
+          "workflow suite (`fvdep check` end to end: the launch project PROVEN, a barrier " ++
+          "refusal with no later step, the residue cases) + interpreter mutants"
+      ruling := "residue `workflow-io`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -3287,10 +3335,12 @@ def cliRow : Row :=
     claim :=
       "Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed " ++
         "`fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default " ++
-        "limits) + a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
-        "profile `v1`), every invocation writes one stream alone: exit 0 with stderr empty, or " ++
-        "exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line, " ++
-        "`admit`'s for an `admit` line) + stdout empty. The " ++
+        "limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
+        "profile `v1`) + a well-formed `fvdep check` without `--json` (row " ++
+        "`FvdepCore.Workflow.Check`), every invocation writes one stream alone: exit 0 with " ++
+        "stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an " ++
+        "`oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line) + " ++
+        "stdout empty. The " ++
         "plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run " ++
         "a prefix of them; it never reads or replaces a file."
     claims :=
@@ -3592,7 +3642,7 @@ def docLockRow : Row :=
         (``DocClaims.normalizeSorted, ``FvdepAudit.Doc.Proof.normalize_sorted)]
     subject := ``FvdepCore.Doc.decodeLock
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -3663,7 +3713,7 @@ def sha256DigestRow : Row :=
     claims := []
     subject := ``FvdepIO.Hash.digest
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["runtime"]
     unproven := ["hacl-sha256"] }
 
@@ -4332,7 +4382,7 @@ def phaseDriveRow : Row :=
     claims := [(``PhaseClaims.driveTrace, ``FvdepAudit.Phase.Proof.drive_trace)]
     subject := ``FvdepCore.Phase.drive
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4374,7 +4424,7 @@ def phaseImportRow : Row :=
         (``PhaseClaims.importToolchain, ``FvdepAudit.Phase.Proof.import_toolchain)]
     subject := ``FvdepCore.Phase.importClass
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4394,7 +4444,7 @@ def phaseObserveRow : Row :=
         (``PhaseClaims.driveStopsNotPass, ``FvdepAudit.Phase.Proof.drive_stops_not_pass)]
     subject := ``FvdepCore.Phase.observe1
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4413,7 +4463,7 @@ def phaseStepsRow : Row :=
         (``PhaseClaims.phasePlanFirst, ``FvdepAudit.Phase.Proof.phase_plan_first)]
     subject := ``FvdepCore.Phase.steps
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4854,6 +4904,26 @@ def admitEffectsRow : Row :=
       ["git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
         "observe-driver", "kernels", "toolchain-install", "project-snapshot"] }
 
+/-- U8 C2–C6 + W1: `fvdep check`'s workflow effects (tested residue `workflow-io`). -/
+def workflowEffectsRow : Row :=
+  { component := `FvdepIO.Workflow
+    contract := "U8 C2–C6, W1, O2"
+    claim :=
+      "Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's " ++
+        "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
+        "view), K3's fills + the view, the registry export, the barrier's parse step, U5's " ++
+        "phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC " ++
+        "clock; each module's effects under its own run namespace; an exception inside an " ++
+        "effect = that effect's own failure (never an output failure)."
+    claims := []
+    subject := ``FvdepIO.Workflow.perform
+    path := []
+    noCaller := "support"
+    residue := ["hacl-sha256", "sys-shim", "os", "runtime"]
+    unproven :=
+      ["workflow-io", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
+        "lean-parser", "kernels", "toolchain-install", "project-snapshot"] }
+
 /-- U7 Part B B2 + B4 + B5: admission's phase-1 decisions. -/
 def admitDiscoverRow : Row :=
   { component := `FvdepCore.Admit.Discover
@@ -4955,7 +5025,7 @@ def judgePlanRow : Row :=
         (``JudgePlanClaims.stagesComplete, ``FvdepAudit.Judge.Proof.stages_complete)]
     subject := ``FvdepCore.Judge.stages
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -5590,7 +5660,7 @@ def snapshotRow : Row :=
     claims := []
     subject := ``FvdepIO.Snapshot.read
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["sys-shim", "os", "runtime"]
     unproven := ["project-snapshot"] }
 
@@ -5605,7 +5675,7 @@ def bundleCoreRow : Row :=
     claims := []
     subject := ``FvdepCore.Bundle.reason
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["runtime"]
     unproven := ["failure-bundle"] }
 
@@ -5624,7 +5694,7 @@ def phaseRunRow : Row :=
     claims := []
     subject := ``FvdepIO.Phase.check
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["bwrap", "lean-toolchain", "hacl-sha256", "sys-shim", "os", "runtime"]
     unproven := ["sandbox-spawn", "step-helper", "cache-fs"] }
 
@@ -5892,7 +5962,7 @@ def profileRequestRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U8 C1–C6, C8, C11 + Q + W1: `fvdep check`'s plan (U8-B2; the CLI routes it in U8-B3). -/
+/-- U8 C1–C6, C8, C11 + Q + W1: `fvdep check`'s plan + its command line. -/
 def checkPlanRow : Row :=
   { component := `FvdepCore.Workflow.Check
     contract := "U8 C1–C6, C8, C11, Q1–Q6, W1"
@@ -5901,7 +5971,12 @@ def checkPlanRow : Row :=
         "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output = " ++
         "escaped lines (`checkLines`), each entry's later effects after its barrier accepted " ++
         "(`checkBarrierFirst`), one capture feeding every barrier + phases request " ++
-        "(`captureLineage`), the exit + the fresh receipts (`checkResults`)."
+        "(`captureLineage`), the exit + the fresh receipts (`checkResults`); the `check` " ++
+        "grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this " ++
+        "plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check " ++
+        "--help` aside = " ++
+        "exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, " ++
+        "`cliCheckUsageLeading`)."
     claims :=
       [(``CheckClaims.checkOrder, ``FvdepAudit.Workflow.Check.Proof.check_exact),
         (``CheckClaims.checkPrefix, ``FvdepAudit.Workflow.Check.Proof.check_prefix),
@@ -5909,11 +5984,18 @@ def checkPlanRow : Row :=
         (``CheckClaims.checkLines, ``FvdepAudit.Workflow.Check.Proof.check_lines),
         (``CheckClaims.checkBarrierFirst, ``FvdepAudit.Workflow.Check.Proof.check_barrier_first),
         (``CheckClaims.captureLineage, ``FvdepAudit.Workflow.Check.Proof.capture_lineage),
-        (``CheckClaims.checkResults, ``FvdepAudit.Workflow.Check.Proof.check_results)]
+        (``CheckClaims.checkResults, ``FvdepAudit.Workflow.Check.Proof.check_results),
+        (``cliCheck, ``Cli.plan_check),
+        (``cliCheckArgs, ``FvdepAudit.Workflow.Check.Proof.check_args_eq),
+        (``cliCheckUsage, ``Cli.run_check_malformed),
+        (``cliCheckUsageLeading, ``Cli.run_check_malformed_leading)]
     subject := ``FvdepCore.Workflow.Check.plan
-    path := []
-    noCaller := "U8"
-    residue := []
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Check.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "library-store", "git", "cache-fs", "sandbox-spawn",
+        "step-helper", "bwrap", "lean-toolchain", "lean-parser", "kernels", "toolchain-install",
+        "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
@@ -5933,7 +6015,7 @@ def workflowFilesRow : Row :=
         (``CheckClaims.filesLake, ``FvdepAudit.Workflow.Check.Proof.lakeLine_eq)]
     subject := ``FvdepCore.Workflow.lakeLine
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -5948,7 +6030,7 @@ def entryAbiRow : Row :=
     claims := [(``CheckClaims.entryAbiSound, ``FvdepAudit.Workflow.Check.Proof.entry_abi_sound)]
     subject := ``FvdepCore.Oracle.entryAbi
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -6202,22 +6284,22 @@ def ledger : Ledger :=
         judgeKernelRow, judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow,
         observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
         observeJoinRow, observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow,
-        admitEntryRow, admitEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
-        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
-        libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
-        wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
-        wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow,
-        wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow,
-        wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow, librarySnapshotRow,
-        projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
-        limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
-        phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
-        oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, workflowFilesRow,
-        entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow,
-        profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow,
-        profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow,
-        profileStepRow]
+        admitEntryRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow,
+        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
+        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
+        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
+        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
+        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
+        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
+        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
+        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
+        bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
+        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
+        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
+        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
+        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
+        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
+        parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

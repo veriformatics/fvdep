@@ -3,6 +3,7 @@ import FvdepCore.Admit.Plan
 import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
+import FvdepCore.Workflow.Check
 import FvdepIO.Sha256
 
 /-! Command-line dispatch as a pure function (`docs/interface.md` §1; contract U1 K2): the IO layer
@@ -24,6 +25,7 @@ def usage : String :=
     "Checks Lean implementations against fvdep's formal specifications.\n\n" ++
     "Commands:\n" ++
     "  admit <dir>       Check a library working copy for admission.\n" ++
+    "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
     "  oracle <id>@<version>\n" ++
@@ -52,10 +54,10 @@ def usageError : Outcome := ⟨"", usage, 2⟩
 
 /-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`,
 `oracle --help` (a leading `--project <dir>` too), `help oracle`, `admit --help`, `help admit`,
-`trust`, `trust --help`, `help trust`; any other `oracle` line (a leading `--project <dir>` too),
-`admit` or `trust` line = its command's usage error; anything else is a usage error
-(`fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit` themselves =
-`plan`). -/
+`trust`, `trust --help`, `help trust`, `check --help` (a leading `--project <dir>` too), `help
+check`; any other `oracle` or `check` line (a leading `--project <dir>` too), `admit` or
+`trust` line = its command's usage error; anything else is a usage error (`fvdep index
+[--check]`, a well-formed `fvdep oracle`, `fvdep admit` + `fvdep check` themselves = `plan`). -/
 def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
@@ -68,14 +70,19 @@ def run : List String → Outcome
   | ["trust"] => ok (Trust.text FvdepCore.Judge.v1)
   | ["trust", "--help"] | ["help", "trust"] => ok Trust.usage
   | "trust" :: _ => ⟨"", Trust.usage, 2⟩
+  | ["check", "--help"] | ["help", "check"] | ["--project", _, "check", "--help"] =>
+    ok Workflow.Check.usage
+  | "check" :: _ | "--project" :: _ :: "check" :: _ => ⟨"", Workflow.Check.usage, 2⟩
   | _ => usageError
 
-/-- The usage a failing line gets: `oracle`'s for an `oracle` line (a leading `--project <dir>`
-too), `admit`'s for an `admit` line, `trust`'s for a `trust` line, else fvdep's. -/
+/-- The usage a failing line gets: `oracle`'s for an `oracle` line + `check`'s for a `check` line (a
+leading `--project <dir>` too), `admit`'s for an `admit` line, `trust`'s for a `trust` line, else
+fvdep's. -/
 def usageOf : List String → String
   | "oracle" :: _ | "--project" :: _ :: "oracle" :: _ => Oracle.Command.usage
   | "admit" :: _ => Admit.Plan.usage
   | "trust" :: _ => Trust.usage
+  | "check" :: _ | "--project" :: _ :: "check" :: _ => Workflow.Check.usage
   | _ => usage
 
 /-- Every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on
@@ -120,10 +127,36 @@ def admitArgs : List String → Option (String × Option String)
     if d.startsWith "-" || r.startsWith "-" then none else some (d, some r)
   | _ => none
 
+/-- C1's tokens after `check`, read from `a`: ids in order, `--json` once, one command-local
+`--project <dir>` (U8 A3); anything else (an unknown option, a malformed id, a missing value) =
+`none`. -/
+def checkToks : List String → Workflow.Check.Args → Option Workflow.Check.Args
+  | [], a => some a
+  | "--json" :: rest, a => if a.json then none else checkToks rest { a with json := true }
+  | "--project" :: d :: rest, a =>
+    if a.project.isSome then none else checkToks rest { a with project := some d }
+  | ["--project"], _ => none
+  | s :: rest, a =>
+    (Ids.ModuleId.parse s).bind fun m => checkToks rest { a with ids := a.ids ++ [m] }
+
+/-- A well-formed `fvdep check` line (contract U8 C1 + A3): `check` + its tokens, or a leading
+`--project <dir>` + `check` + tokens without a second `--project`. -/
+def checkArgs : List String → Option Workflow.Check.Args
+  | "check" :: rest => checkToks rest {}
+  | "--project" :: d :: "check" :: rest =>
+    (checkToks rest {}).bind fun a =>
+      if a.project.isSome then none else some { a with project := some d }
+  | _ => none
+
+/-- The `check` lines `plan` runs: a well-formed one without `--json` (U8-B4 routes `--json`). -/
+def checkRoute (args : List String) : Option Workflow.Check.Args :=
+  (checkArgs args).bind fun a => if a.json then none else some a
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
-[--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits) + a
-well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`) = their own plans,
-every other command line = its outcome. -/
+[--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
+well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`) + a well-formed `fvdep
+check` without `--json` (contract U8 C1, T's default limits) = their own plans, every other command
+line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -134,13 +167,17 @@ def plan (args : List String) : Plan UInt32 :=
     | none =>
       match admitArgs args with
       | some (d, r) => Admit.Plan.plan sha {} FvdepCore.Judge.v1 d r
-      | none => emit (run args)
+      | none =>
+        match checkRoute args with
+        | some a => Workflow.Check.plan sha {} a
+        | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed
-`fvdep oracle`, a well-formed `fvdep admit`. -/
+`fvdep oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check` without `--json`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
-    args = ["index", "--check"] ∨ (oracleArgs args).isSome ∨ (admitArgs args).isSome
+    args = ["index", "--check"] ∨
+    (oracleArgs args).isSome ∨ (admitArgs args).isSome ∨ (checkRoute args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -300,6 +337,43 @@ theorem run_admit_malformed (rest : List String) (help : rest ≠ ["--help"])
   unfold run
   split <;> simp_all
 
+/-- A well-formed `fvdep check` line without `--json` runs the check plan with SHA-256 hex digests +
+T's default limits (contract U8 C1). -/
+theorem plan_check (args : List String) (a : Workflow.Check.Args) (h : checkRoute args = some a) :
+    plan args = Workflow.Check.plan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold checkRoute checkArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold checkRoute checkArgs at h
+    split at h <;> simp_all [admitArgs]
+  unfold plan
+  split
+  · simp [checkRoute, checkArgs] at h
+  · simp [checkRoute, checkArgs] at h
+  · simp [ho, ha, h]
+
+/-- A `check` line outside the routed grammar (`checkRoute`: a malformed line, or `--json` before
+U8-B4), `check --help` aside: exit 2, `check`'s usage on stderr, stdout empty (contract U8 C1; its
+plan performs that outcome: `plan_complete`). -/
+theorem run_check_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : checkRoute ("check" :: rest) = none) :
+    (run ("check" :: rest)).exit = 2 ∧
+      (run ("check" :: rest)).stdout = "" ∧
+      (run ("check" :: rest)).stderr = Workflow.Check.usage := by
+  unfold run
+  split <;> simp_all
+
+/-- U8 A3: a leading-`--project` `check` line outside the routed grammar, `--help` aside: exit 2,
+`check`'s usage on stderr, stdout empty (as `run_check_malformed`). -/
+theorem run_check_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : checkRoute ("--project" :: d :: "check" :: rest) = none) :
+    (run ("--project" :: d :: "check" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "check" :: rest)).stderr = Workflow.Check.usage := by
+  unfold run
+  split <;> simp_all
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -309,12 +383,15 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
     | some _ => exact absurd (.inr (.inr (.inl (by simp [ho])))) h
     | none =>
       match ha : admitArgs args with
-      | some _ => exact absurd (.inr (.inr (.inr (by simp [ha])))) h
-      | none => simp only
+      | some _ => exact absurd (.inr (.inr (.inr (.inl (by simp [ha]))))) h
+      | none =>
+        match hc : checkRoute args with
+        | some _ => exact absurd (.inr (.inr (.inr (.inr (by simp [hc]))))) h
+        | none => simp only
 
-/-- Outside `fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit`, a
-completed run of the plan performs exactly the outcome's outputs + ends with its exit code; it never
-reads or replaces a file. -/
+/-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit` + `fvdep check`
+lines `plan` runs, a completed run of the plan performs exactly the outcome's outputs + ends with
+its exit code; it never reads or replaces a file. -/
 theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response))
     (code : UInt32) :
     Plan.Runs (plan args) evs (some code) ↔ evs = outputs (run args) ∧ code = (run args).exit := by
@@ -342,8 +419,8 @@ theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (E
     · rintro ⟨rfl, rfl⟩
       exact ⟨_, _, rfl, rfl, rfl, rfl⟩
 
-/-- Outside `fvdep index [--check]`, a well-formed `fvdep oracle` + a well-formed `fvdep admit`, an
-interrupted run performs a prefix of the outcome's outputs. -/
+/-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit` + `fvdep check`
+lines `plan` runs, an interrupted run performs a prefix of the outcome's outputs. -/
 theorem plan_interrupted (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response)) :
     Plan.Runs (plan args) evs none → evs <+: outputs (run args) := by
   rw [plan_outcome args hi]

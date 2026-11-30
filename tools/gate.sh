@@ -113,6 +113,7 @@ profile-suite accept
 profile-witness accept
 acceptance  accept
 judge-suite suites
+workflow-suite oracle
 verification-canaries lean
 admit       proof
 index       proof
@@ -138,12 +139,12 @@ tree-clean  lean suites accept proof oracle probes checks
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='index-suite acceptance admit sandbox-suite oracle-suite judge-suite sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance=10 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 ledger-suite=3 sys-suite=3 admit=5'
+GATE_FIRST='index-suite acceptance admit sandbox-suite oracle-suite judge-suite workflow-suite sys-suite profile-suite coverage'
+GATE_WEIGHTS='index-suite=9 acceptance=10 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance judge-suite verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance judge-suite workflow-suite verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -363,6 +364,15 @@ judge_suite() {
         bash tests/judge/run.sh ${FVDEP_JUDGE_CASE:+--case "$FVDEP_JUDGE_CASE"}
 }
 
+# The workflow suite (MAIN's; U8 C1–C8, C11, W1): `fvdep check` end to end through the shipped CLI —
+# the launch examples PROVEN, a subset, an absent id, a barrier refusal launching nothing after the
+# parse step, R's proof regressions. Its steps run fvdep-step ⇒ tests/workflow/suite.sh refuses
+# outside a PID namespace of the job's own.
+workflow_suite() {
+    suite workflow-suite "$(stage_key workflow-suite)" "${FVDEP_WORKFLOW_MAIN:-}" \
+        bash tests/workflow/suite.sh
+}
+
 # The canaries (U7 C1): the raw controls (`tests/canaries/MANIFEST.tsv`: pinned Lean Kernel Arena
 # inputs + their expected vectors) through the three pinned kernels alone (`fvdep-dev judge
 # kernels`). Its steps run fvdep-step ⇒ tests/canaries/run.sh refuses outside a PID namespace of the
@@ -417,7 +427,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance judge-suite verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance judge-suite workflow-suite verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -443,6 +453,9 @@ stage_key() { # NAME
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
     acceptance) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
+    workflow-suite)
+        sandbox_closure tests/workflow examples/launch tests/judge/r tool/Main.lean tool/ParseMain.lean
+        ;;
     verification-canaries) sandbox_closure tests/canaries ;;
     admit) sandbox_closure tests/admit index.json tool/Main.lean tool/ParseMain.lean ;;
     index) index_key ;;

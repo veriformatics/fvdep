@@ -635,4 +635,15 @@ def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
         ask .clock Workflow.Response.clock? (FvdepCore.Index.Command.stop [internal "the clock"] 2)
           (finish c · outs)
 
+/-- Human-facing usage text of `fvdep check` (`--json` = U8-B4). -/
+def usage : String :=
+  "Usage: fvdep check [<id>...] [--project <dir>]\n\n" ++
+    "Checks the modules of fvdep.toml against the library commit that it pins.\n" ++
+    "Prints one verdict block for each module: PROVEN, or NOT PROVEN with the reason.\n" ++
+    "With no <id>, checks every module of fvdep.toml.\n" ++
+    "fvdep.toml and fvdep.lock do not change. fvdep's own cache can change.\n\n" ++
+    "Options:\n" ++
+    "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
+    "  --help           Show this help.\n"
+
 end FvdepCore.Workflow.Check
