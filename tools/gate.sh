@@ -87,32 +87,35 @@ stage() {
 # Stage · CI shards. A full run takes every stage in this order, each running the function of its
 # name (`-` → `_`). CI runs one job per shard (gate.yml: the matrix + job `probes`), each on a fresh
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
-# these shards. `lean` + `suites` split the run phase (each CI job ≤ 40 min); `probes` runs after
-# them on their green marks (CI: an artifact; `marks` refuses a missing or stale one).
+# these shards. Five run shards split the run phase by measured CI time, each holding one
+# memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9, acceptance
+# 10, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload); `probes` runs
+# after them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split
+# into PROBE_PARTS jobs.
 STAGES='
-tools       lean suites probes checks
-lean-build  lean suites probes
-lean-style  lean
+tools       lean suites accept proof oracle probes checks
+lean-build  lean suites accept proof oracle probes
+lean-style  oracle
 lean-test   lean
 cli         lean
-coverage    lean
-ledger-suite lean
-codec-suite suites
-manifest-suite suites
-library-suite suites
+coverage    proof
+ledger-suite proof
+codec-suite oracle
+manifest-suite oracle
+library-suite oracle
 index-suite suites
-fuzz-replay suites
-sys-suite   suites
+fuzz-replay oracle
+sys-suite   lean
 sandbox-suite lean
 isolation   lean
-oracle-suite lean
-profile-suite lean
-profile-witness lean
-acceptance  suites
+oracle-suite oracle
+profile-suite accept
+profile-witness accept
+acceptance  accept
 judge-suite suites
 verification-canaries lean
-admit       lean
-index       lean
+admit       proof
+index       proof
 index-history lean
 imports     checks
 preview     checks
@@ -129,7 +132,7 @@ deps        checks
 renovate    checks
 meta        checks
 probes      probes
-tree-clean  lean suites probes checks
+tree-clean  lean suites accept proof oracle probes checks
 '
 
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
@@ -477,8 +480,27 @@ index() {
 index_history() { "$root/tool/.lake/build/bin/fvdep-dev" index history "$root"; }
 
 # Each purpose-built check passes on a clean copy, fails on its planted input, passes restored.
-# The full stage runs every probe: an inherited FVDEP_PROBE (a narrowing rehearsal's) is cleared.
-probes() { marks && env -u FVDEP_PROBE bash tools/gate-probe.sh && python3 tools/test-vflab-identity.py; }
+# The full stage runs every probe: an inherited FVDEP_PROBE (a narrowing rehearsal's) is cleared;
+# CI's probes jobs = PROBE_PARTS parts (gate.yml's probes matrix, held by `fanout`): under
+# `--shard probes`, FVDEP_PROBE_PART=k/PROBE_PARTS runs part k alone (`part_ok` refuses any other
+# value + the variable in every other run, before any stage).
+PROBE_PARTS=3
+probes() {
+    marks && env -u FVDEP_PROBE bash tools/gate-probe.sh && python3 tools/test-vflab-identity.py
+}
+
+# The CI jobs a green run holds, one per line (tools/ci-gate.sh): `gate (<line>)` each — every
+# shard, the probes shard as its PROBE_PARTS parts.
+ci_jobs() {
+    local s k
+    while read -r s; do
+        if [[ $s == probes ]]; then
+            for ((k = 1; k <= PROBE_PARTS; k++)); do printf 'probes %d/%d\n' "$k" "$PROBE_PARTS"; done
+        else
+            printf '%s\n' "$s"
+        fi
+    done < <(shard_names)
+}
 
 # Library modules import Init, Std + the library; tool modules add Lean, Lake + the tool's libs.
 imports() { bash tools/check-imports.sh imports; }
@@ -571,20 +593,23 @@ fanout() {
         job == "gate:" {
             if ($0 ~ /^    (if|continue-on-error):/) jobmask = 1
             if ($0 ~ /^      fail-fast: false$/) failfast = 1
+            if ($0 ~ /^        (include|exclude):/) widened = 1
             if ($0 ~ /^      SHARD: \$\{\{ matrix\.shard \}\}$/) bound = 1
             if ($0 ~ /^      - /) flush()
             if ($0 ~ /^        run: bash tools\/gate\.sh --shard "\$SHARD"$/) run = 1
             if ($0 ~ /^(      - |        )(if|continue-on-error):/) cond = 1
         }
-        END { flush(); print runs + 0, masked + 0, jobmask + 0, failfast + 0, bound + 0 }' "$wf")"
-    if [[ "$facts" != "1 0 0 1 1" ]]; then
-        printf 'fanout: %s job gate needs one unconditional, unmasked gate step, SHARD bound to the matrix + fail-fast false (runs masked job-mask fail-fast bound = %s)\n' \
+        END { flush(); print runs + 0, masked + 0, jobmask + 0, failfast + 0, bound + 0, widened + 0 }' "$wf")"
+    if [[ "$facts" != "1 0 0 1 1 0" ]]; then
+        printf 'fanout: %s job gate needs one unconditional, unmasked gate step, SHARD bound to the matrix, fail-fast false + no include/exclude (runs masked job-mask fail-fast bound widened = %s)\n' \
             "$wf" "$facts" >&2
         rc=1
     fi
-    # Job `probes` (shard `probes`): after the matrix, on the run shards' green marks (`marks`).
+    # Job `probes` (shard `probes`): after the matrix, on the run shards' green marks (`marks`), one
+    # job per part: matrix `part` = 1..PROBE_PARTS (no include/exclude), FVDEP_PROBE_PART bound to
+    # it at job level, its name the part's (tools/ci-gate.sh: `ci_jobs`), fail-fast off.
     # shellcheck disable=SC2016
-    facts="$(awk '
+    facts="$(awk -v n="$PROBE_PARTS" -v parts="$(seq -s ', ' 1 "$PROBE_PARTS")" '
         function flush() { if (run) { runs++; if (cond) masked++ } run = 0; cond = 0 }
         /^[^ #]/ { flush(); top = $0 }
         top == "jobs:" && /^  [^ #]/ { flush(); job = $1 }
@@ -596,11 +621,32 @@ fanout() {
             if ($0 ~ /^          path: \.gate$/) into = 1
             if ($0 ~ /^        run: bash tools\/gate\.sh --shard probes$/) run = 1
             if ($0 ~ /^(      - |        )(if|continue-on-error):/) cond = 1
+            if ($0 == "    name: gate (probes ${{ matrix.part }}/" n ")") named = 1
+            if ($0 == "      fail-fast: false") failfast = 1
+            if ($0 ~ /^        part: /) { partlines++; if ($0 == "        part: [" parts "]") partsok = 1 }
+            if ($0 ~ /^        (include|exclude):/) widened = 1
+            if ($0 == "      FVDEP_PROBE_PART: ${{ matrix.part }}/" n) bound = 1
         }
-        END { flush(); print runs + 0, masked + 0, jobmask + 0, needs + 0, dl * into }' "$wf")"
-    if [[ "$facts" != "1 0 0 1 1" ]]; then
-        printf 'fanout: %s job probes needs gate, the green marks downloaded into .gate + one unconditional, unmasked probes step (runs masked job-mask needs marks = %s)\n' \
-            "$wf" "$facts" >&2
+        END {
+            flush()
+            print runs + 0, masked + 0, jobmask + 0, needs + 0, dl * into, named + 0, failfast + 0,
+                (partlines == 1 && partsok && !widened) + 0, bound + 0
+        }' "$wf")"
+    if [[ "$facts" != "1 0 0 1 1 1 1 1 1" ]]; then
+        printf 'fanout: %s job probes needs gate, the green marks downloaded into .gate, one unconditional, unmasked probes step + its %d parts: name, fail-fast false, matrix part = 1..%d, FVDEP_PROBE_PART bound (runs masked job-mask needs marks name fail-fast parts bound = %s)\n' \
+            "$wf" "$PROBE_PARTS" "$PROBE_PARTS" "$facts" >&2
+        rc=1
+    fi
+    # The parts hold every probe exactly once (gate-probe.sh's list mode: no probe runs).
+    local all parted k
+    all="$(env -u FVDEP_PROBE FVDEP_PROBE_LIST=1 bash tools/gate-probe.sh | cut -d' ' -f2- | sort)"
+    parted="$(for ((k = 1; k <= PROBE_PARTS; k++)); do
+        env -u FVDEP_PROBE FVDEP_PROBE_LIST=1 FVDEP_PROBE_PART="$k/$PROBE_PARTS" \
+            bash tools/gate-probe.sh | cut -d' ' -f2-
+    done | sort)"
+    if [[ -z "$all" || "$all" != "$parted" ]]; then
+        printf 'fanout: the %d probe parts do not hold every probe exactly once (in no part or in two: %s)\n' \
+            "$PROBE_PARTS" "$(comm -3 <(printf '%s\n' "$all") <(printf '%s\n' "$parted") | tr -d '\t' | paste -sd' ' -)" >&2
         rc=1
     fi
     return $rc
@@ -707,6 +753,19 @@ knobs_ok() {
     return 1
 }
 
+# FVDEP_PROBE_PART (SHARD): unset, or k/PROBE_PARTS (1 ≤ k ≤ PROBE_PARTS) under `--shard probes`;
+# else rc 2 before any stage — a stray part would let a `probes` stage pass on a fraction of them.
+part_ok() {
+    [[ -z ${FVDEP_PROBE_PART+set} ]] && return 0
+    if [[ $1 == probes && $FVDEP_PROBE_PART =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] &&
+        ((BASH_REMATCH[2] == PROBE_PARTS && BASH_REMATCH[1] <= PROBE_PARTS)); then
+        return 0
+    fi
+    printf 'gate: FVDEP_PROBE_PART=%s: want k/%d (1 ≤ k ≤ %d) under --shard probes alone\n' \
+        "$FVDEP_PROBE_PART" "$PROBE_PARTS" "$PROBE_PARTS" >&2
+    return 1
+}
+
 # STAGE… at once (G1; bash ≥ 5.1: `wait -n -p`): at most `gate_jobs` running, their weights
 # (GATE_WEIGHTS) summed within `gate_budget` (a stage over it starts alone), started GATE_FIRST
 # first, then in the given order, each started as soon as it fits; each stage's block, rc line +
@@ -785,6 +844,7 @@ main() {
         shard="$2"
     fi
     knobs_ok || exit 2
+    part_ok "$shard" || exit 2
     start="$(stamp)"
     if [[ -n "$shard" ]]; then ledger_begin "shard:$shard"; else ledger_begin gate; fi
     mapfile -t rows <<<"$STAGES"

@@ -9,8 +9,9 @@
 # invalid call.
 set -uo pipefail
 
-# Shards (arguments) without exactly one job `gate (<shard>)` of conclusion success in a
-# `gh run view --json jobs` document (stdin-free: the document is $1). Probed with fixtures.
+# Jobs (arguments: tools/gate.sh `ci_jobs` — each shard, the probes shard's parts `probes k/N`)
+# without exactly one job `gate (<job>)` of conclusion success in a `gh run view --json jobs`
+# document (stdin-free: the document is $1). Probed with fixtures.
 ci_missing() {
     local doc="$1"
     shift
@@ -77,7 +78,7 @@ main() {
     fi
     sha="$(git rev-parse HEAD)" || exit 2
     tree="$(git rev-parse 'HEAD^{tree}')" || exit 2
-    mapfile -t shards < <(bash -c 'source tools/gate.sh; shard_names')
+    mapfile -t shards < <(bash -c 'source tools/gate.sh; ci_jobs')
     [[ ${#shards[@]} -gt 0 ]] || {
         printf 'ci-gate: tools/gate.sh names no shard\n' >&2
         exit 2

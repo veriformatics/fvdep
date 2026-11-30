@@ -21,14 +21,14 @@ concurrency:
 
 jobs:
   # Shards run in parallel, each on a fresh checkout (tools/gate.sh STAGES; its `fanout` stage holds
-  # this matrix + job `probes` equal to the shards there): `lean` + `suites` split the run phase so
-  # each job stays within 40 min; `checks` = the scanners.
+  # this matrix + job `probes` equal to the shards there): five run shards split the run phase by
+  # measured CI time (each job within 40 min); `checks` = the scanners.
   gate:
     name: gate (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, suites, checks]
+        shard: [lean, suites, accept, proof, oracle, checks]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -69,12 +69,19 @@ jobs:
           retention-days: 1
 
   # The probes (tools/gate-probe.sh) after the run shards, on their green marks: every probe copy's
-  # control + restored runs reuse those verdicts; `marks` refuses a missing or stale one.
+  # control + restored runs reuse those verdicts; `marks` refuses a missing or stale one. One job per
+  # part (tools/gate.sh PROBE_PARTS): each probe runs in exactly one part.
   probes:
-    name: gate (probes)
+    name: gate (probes ${{ matrix.part }}/3)
     needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    env:
+      FVDEP_PROBE_PART: ${{ matrix.part }}/3
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -12,13 +12,36 @@ set -uo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root" || exit 1
 
+# FVDEP_PROBE_PART = k/N: part k of N (CI's probes jobs; tools/gate.sh holds N = PROBE_PARTS) =
+# the probes whose launch position `part_of` gives k — a snake over the launch order (longest
+# first), so each part takes every N-th of the long ones: disjoint + total by construction. Unset =
+# every probe. Read once + unset: no check a probe runs inherits it (tools/gate.sh refuses it
+# outside --shard probes). FVDEP_PROBE_LIST=1 prints `<part> <name>` per probe in launch order (the
+# part's alone when FVDEP_PROBE_PART is set; `-` without it) + exits, running nothing (`fanout`).
+part="${FVDEP_PROBE_PART:-}" list="${FVDEP_PROBE_LIST:-}"
+unset FVDEP_PROBE_PART FVDEP_PROBE_LIST
+part_k=0 part_n=0
+if [[ -n $part ]]; then
+    if [[ $part =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= BASH_REMATCH[2])); then
+        part_k="${BASH_REMATCH[1]}" part_n="${BASH_REMATCH[2]}"
+    else
+        printf 'gate-probe: FVDEP_PROBE_PART=%s: want k/N with 1 ≤ k ≤ N\n' "$part" >&2
+        exit 2
+    fi
+fi
+# Launch position (0-based) → part (1-based) of N: rows of N, every other row reversed.
+part_of() { # POSITION N
+    local row=$(($1 / $2)) col=$(($1 % $2))
+    if ((row % 2 == 0)); then echo $((col + 1)); else echo $(($2 - col)); fi
+}
+
 # A keyed stage (gate.sh `suite`) in a copy reuses the tree's green verdict for an identical input
 # closure: control + restored = the tree's closure, so the planted run alone executes; a plant
 # outside the stage's key would reuse a green there too, which fails the probe.
 export FVDEP_REUSE=1
 
 # lean-style probes share the gate tree's lean-fmt build (tools/lean-style.sh FVDEP_LEAN_FMT).
-(cd tools/lean-fmt && lake build «lean-fmt» >/dev/null 2>&1) || {
+[[ -n $list ]] || (cd tools/lean-fmt && lake build «lean-fmt» >/dev/null 2>&1) || {
     printf 'gate-probe: lean-fmt does not build\n' >&2
     exit 1
 }
@@ -164,7 +187,7 @@ first=(coverage vendor-upstream coverage-extra-reach index-replay coverage-extra
     coverage-step admit lean-style coverage-step-binding sys-suite index-registry fast-gate cli
     index-drift manifest-suite codec-suite library-conformance)
 launch() {
-    local i name order=() seen=" "
+    local i name pos=0 order=() mine=() seen=" "
     for name in "${first[@]}"; do
         for i in "${!queued[@]}"; do
             [[ "${queued[i]%% *}" == "$name" ]] && order+=("$i") && seen+="$i "
@@ -174,6 +197,20 @@ launch() {
         [[ "$seen" == *" $i "* ]] || order+=("$i")
     done
     for i in "${order[@]}"; do
+        if ((part_n == 0)); then
+            mine+=("$i")
+            [[ -z $list ]] || printf -- '- %s\n' "${queued[i]%% *}"
+        elif (("$(part_of "$pos" "$part_n")" == part_k)); then
+            mine+=("$i")
+            [[ -z $list ]] || printf '%d %s\n' "$part_k" "${queued[i]%% *}"
+        fi
+        pos=$((pos + 1))
+    done
+    [[ -z $list ]] || exit 0
+    ((part_n == 0)) || printf 'gate-probe: part %d/%d: %d of %d probes\n' "$part_k" "$part_n" \
+        "${#mine[@]}" "${#order[@]}"
+    n="${#mine[@]}"
+    for i in "${mine[@]}"; do
         while [[ "$(jobs -rp | wc -l)" -ge $jobs ]]; do wait -n; done
         with_suites="${suites_of[i]}" with_build="${builds_of[i]}" eval "run_probe ${queued[i]}" \
             >"$results/$(printf '%03d' "$i")" 2>&1 &
@@ -268,6 +305,27 @@ knobs() {
     return 0
 }
 with_build=0 probe gate-knobs plant_marker "FVDEP_GATE_JOBS + FVDEP_GATE_MEMORY (GiB) must be positive integers" knobs
+
+# A probe part outside `--shard probes` (control: unset) or out of range there (control: 3/3)
+# fails before any stage runs, rc 2: a stray part would pass a `probes` stage on a fraction of them.
+part_knob() { # SHARD BAD-VALUE GOOD-VALUE (empty = unset)
+    local out rc value="$3" stages=$'\nok-stage '"$1"$'\n'
+    [[ -e .planted ]] && value="$2"
+    if [[ -n $value ]]; then
+        out="$(export FVDEP_PROBE_PART="$value"; run_main "$stages" "ok_stage() { return 0; }" --shard "$1")"
+    else
+        out="$(unset FVDEP_PROBE_PART; run_main "$stages" "ok_stage() { return 0; }" --shard "$1")"
+    fi
+    rc=$?
+    printf '%s\n' "$out"
+    [[ $rc -eq 0 ]] && return 0
+    [[ $rc -eq 2 && "$out" != *"=== "* ]] && return 2
+    return 0
+}
+part_shard() { part_knob lean 1/3 ""; }
+with_build=0 probe gate-part-shard plant_marker "FVDEP_PROBE_PART=1/3: want k/3" part_shard
+part_range() { part_knob probes 4/3 3/3; }
+with_build=0 probe gate-part-range plant_marker "FVDEP_PROBE_PART=4/3: want k/3" part_range
 
 # G2: an unknown shard → rc 2, no stage runs (control: a real shard).
 usage() {
@@ -450,7 +508,10 @@ probe lean-fmt plant_misformat "Version.lean" lean_style_stage
 
 # fanout: a missing shard; a disabled gate step; a masked one; SHARD unbound; fail-fast on.
 fanout_stage() { bash -c 'source tools/gate.sh; fanout'; }
-plant_matrix() { sed -i 's/^\( *shard: \)\[lean, suites, checks\]$/\1[lean, checks]/' .github/workflows/gate.yml; }
+plant_matrix() {
+    sed -i 's/^\( *shard: \)\[lean, suites, accept, proof, oracle, checks\]$/\1[lean, checks]/' \
+        .github/workflows/gate.yml
+}
 with_build=0 probe fanout-shards plant_matrix "matrix shards" fanout_stage
 plant_disabled() {
     sed -i 's/^\(      - name: Run the gate shard\)$/\1\n        if: false/' .github/workflows/gate.yml
@@ -467,6 +528,21 @@ with_build=0 probe fanout-failfast plant_failfast "fail-fast false" fanout_stage
 # fanout, job `probes`: its probes step removed → the job no longer runs the probes shard.
 plant_probes_job() { sed -i '/^        run: bash tools\/gate.sh --shard probes$/d' .github/workflows/gate.yml; }
 with_build=0 probe fanout-probes-job plant_probes_job "job probes needs gate" fanout_stage
+# fanout, the probe parts: a part dropped from the probes matrix; a part excluded from it; a shard
+# excluded from the gate matrix; a part function that leaves the first probe in no part.
+plant_parts() { sed -i 's/^        part: \[1, 2, 3\]$/        part: [1, 2]/' .github/workflows/gate.yml; }
+with_build=0 probe fanout-parts plant_parts "its 3 parts" fanout_stage
+plant_part_exclude() {
+    sed -i 's/^\(        part: \[1, 2, 3\]\)$/\1\n        exclude:\n          - part: 2/' .github/workflows/gate.yml
+}
+with_build=0 probe fanout-part-exclude plant_part_exclude "matrix part = 1..3" fanout_stage
+plant_shard_exclude() {
+    sed -i 's/^\(        shard: \[.*\]\)$/\1\n        exclude:\n          - shard: oracle/' .github/workflows/gate.yml
+}
+with_build=0 probe fanout-shard-exclude plant_shard_exclude "no include/exclude" fanout_stage
+# shellcheck disable=SC2016
+plant_part_of() { sed -i '/^part_of() {/a\    (($1 == 0)) && { echo 0; return; }' tools/gate-probe.sh; }
+with_build=0 probe fanout-partition plant_part_of "do not hold every probe exactly once" fanout_stage
 
 # marks: a keyed stage's green mark from another input closure → `marks` refuses it, named (the
 # probes job's input: the run shards' marks).
@@ -886,6 +962,20 @@ ci_verdict() {
     return 1
 }
 with_build=0 probe ci-verdict plant_marker "not green: checks" ci_verdict
+
+# ci-gate: the probes shard = its PROBE_PARTS jobs (`ci_jobs`): a run missing one part's job is not
+# green, named (control: every `ci_jobs` job a success).
+ci_parts() {
+    local doc missing
+    mapfile -t names < <(bash -c 'source tools/gate.sh; ci_jobs')
+    [[ -e .planted ]] && mapfile -t names < <(printf '%s\n' "${names[@]}" | grep -v -x -F 'probes 2/3')
+    doc="$(printf '%s\n' "${names[@]}" | jq -R '{name: "gate (\(.))", conclusion: "success"}' | jq -s '{jobs: .}')"
+    missing="$(bash -c 'source tools/gate.sh; source tools/ci-gate.sh; mapfile -t j < <(ci_jobs); ci_missing "$1" "${j[@]}"' _ "$doc")" || return 1
+    [[ -z "$missing" ]] && return 0
+    printf 'not green: %s\n' "$missing"
+    return 1
+}
+with_build=0 probe ci-parts plant_marker "not green: probes 2/3" ci_parts
 
 # ci-gate: a watch that ends early (a transient API error) is no verdict — `ci_await` watches again
 # until the run reports completed (control: a stub `gh` whose first watch fails like an HTTP 502);
