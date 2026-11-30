@@ -36,30 +36,22 @@ theorem first_unique {pre pre' rest rest' : List (String × Found)} {x x' : Stri
       simp only [List.cons_append, List.cons.injEq] at h
       exact ih (fun w hw => hp w (by simp [hw])) (fun w hw => hp' w (by simp [hw])) h.2
 
-theorem selectProject_exact (s : Seen) (p : Pick) :
-    pick (selectProject s) = p ↔ ProjectSpec s p := by
+theorem judgeFound_iff (d : String) (f : Found) (c : Choice) :
+    judgeFound d f = c ↔ AtCandidate d f c := by
+  cases f <;> simp only [judgeFound] <;> constructor <;> (try rintro rfl) <;> (try constructor) <;>
+    intro h <;>
+    cases h <;>
+    rfl
+
+theorem selectProject_exact (s : Seen) (c : Choice) : selectProject s = c ↔ ProjectSpec s c := by
   cases s with
   | explicit d f =>
-    cases f with
-    | file =>
-      simp only [selectProject, pick]
-      constructor
-      · rintro rfl
-        exact .explicit d
-      · intro h
-        cases h with
-        | explicit => rfl
-        | explicitNot _ _ hf => exact absurd rfl hf
-    | absent
-    | link
-    | special =>
-      simp only [selectProject, pick]
-      constructor
-      · rintro rfl
-        exact .explicitNot d _ (by decide)
-      · intro h
-        cases h
-        rfl
+    simp only [selectProject, judgeFound_iff]
+    constructor
+    · exact .explicit d f c
+    · intro h
+      cases h with
+      | explicit _ _ _ hc => exact hc
   | ancestors ds =>
     cases hf : ds.find? (·.2 != .absent) with
     | none =>
@@ -67,66 +59,39 @@ theorem selectProject_exact (s : Seen) (p : Pick) :
         intro x hx
         have := List.find?_eq_none.1 hf x hx
         simpa using this
-      simp only [selectProject, hf, pick]
+      simp only [selectProject, hf]
       constructor
       · rintro rfl
         exact .none ds hall
       · intro h
         cases h with
-        | nearest pre d rest _ => exact absurd (hall (d, .file) (by simp)) (by simp)
-        | nearestIrregular pre d f rest _
-          hfl =>
-          have := hall (d, f) (by simp)
-          rcases hfl with rfl | rfl <;> simp at this
+        | nearest pre d f rest _ _ hne => exact absurd (hall (d, f) (by simp)) hne
         | none => rfl
     | some x =>
       obtain ⟨hx, pre, rest, hds, hpre⟩ := List.find?_eq_some_iff_append.1 hf
       have hpre' : ∀ y ∈ pre, y.2 = .absent := fun y hy => by simpa using hpre y hy
       have hx' : x.2 ≠ .absent := by simpa using hx
       rcases x with ⟨d, f⟩
-      cases f with
-      | absent => exact absurd rfl hx'
-      | file =>
-        simp only [selectProject, hf, pick]
-        constructor
-        · rintro rfl
-          rw [hds]
-          exact .nearest pre d rest hpre'
-        · intro h
-          cases h with
-          | nearest pre2 d2 rest2
-            hp2 =>
-            have := first_unique hpre' hp2 (by simp) (by simp) hds.symm
-            simp only [Prod.mk.injEq] at this
-            rw [this.1]
-          | nearestIrregular pre2 d2 f2 rest2 hp2
-            hf2 =>
-            have :=
-              first_unique hpre' hp2 (by simp) (by rcases hf2 with rfl | rfl <;> simp) hds.symm
-            simp only [Prod.mk.injEq] at this
-            rcases hf2 with rfl | rfl <;> simp at this
-          | none _ hall => exact absurd (hall (d, .file) (by simp [hds])) (by simp)
-      | link
-      | special =>
-        simp only [selectProject, hf, pick]
-        constructor
-        · rintro rfl
-          rw [hds]
-          exact .nearestIrregular pre d _ rest hpre' (by simp)
-        · intro h
-          cases h with
-          | nearest pre2 d2 rest2
-            hp2 =>
-            have := first_unique hpre' hp2 (by simp) (by simp) hds.symm
-            simp at this
-          | nearestIrregular => rfl
-          | none _ hall =>
-            exact
-              absurd
-                (hall _
-                  (by
-                    rw [hds]; exact List.mem_append_right _ (List.mem_cons_self ..)))
-                hx'
+      simp only [selectProject, hf, judgeFound_iff]
+      constructor
+      · intro hc
+        rw [hds]
+        exact .nearest pre d f rest c hpre' hx' hc
+      · intro h
+        cases h with
+        | nearest pre2 d2 f2 rest2 _ hp2 hne2
+          hc2 =>
+          have := first_unique hpre' hp2 hx' hne2 hds.symm
+          simp only [Prod.mk.injEq] at this
+          obtain ⟨rfl, rfl⟩ := this
+          exact hc2
+        | none _ hall =>
+          exact
+            absurd
+              (hall _
+                (by
+                  rw [hds]; exact List.mem_append_right _ (List.mem_cons_self ..)))
+              hx'
 
 /-! ## L6 -/
 

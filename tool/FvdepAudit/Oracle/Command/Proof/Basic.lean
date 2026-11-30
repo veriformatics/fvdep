@@ -17,8 +17,8 @@ open FvdepCore.Index.Rules (entryModule closure)
 theorem fits_project (x : Option String) (resp : Response) :
     Fits (.project x) resp ↔ ∃ r, resp = .project r := by cases resp <;> simp [Fits]
 
-theorem fits_manifest (d : String) (resp : Response) :
-    Fits (.manifest d) resp ↔ ∃ r, resp = .manifest r := by cases resp <;> simp [Fits]
+theorem fits_file (d n : String) (c : Nat) (resp : Response) :
+    Fits (.file d n c) resp ↔ ∃ r, resp = .file r := by cases resp <;> simp [Fits]
 
 theorem fits_parse (t : String) (resp : Response) :
     Fits (.parse t) resp ↔ ∃ r, resp = .parse r := by cases resp <;> simp [Fits]
@@ -306,15 +306,27 @@ theorem runs_fetch (h : ByteArray → String) (lim : Command.Limits) (t : Target
       refine exists_congr fun post => and_congr_right fun _ => ?_
       exact runs_served h lim t sn post code
 
+theorem irregularLine_eq (dir : String) (link : Bool) :
+    irregularLine dir link = irregularMsg dir link := by
+  unfold irregularLine irregularMsg
+  cases link <;> rfl
+
+theorem refusedLine_eq (x : FvdepCore.Project.Refused) : refusedLine x = refusalMsg x := by
+  cases x <;> simp only [refusedLine, refusalMsg, irregularLine_eq] <;> rfl
+
 theorem runs_onManifest (h : ByteArray → String) (lim : Command.Limits) (t : Target) (dir : String)
-    (r : FileRead) (evs : List (Eff × Response)) (code : UInt32) :
-    Plan.Runs (onManifest h lim t dir (.manifest r)) evs (some code) ↔
+    (r : FvdepCore.Project.FileObs) (evs : List (Eff × Response)) (code : UInt32) :
+    Plan.Runs (onManifest h lim t dir (.file r)) evs (some code) ↔
       ManifestRead h lim t dir r evs code := by
   unfold onManifest ManifestRead
   cases r with
   | absent => exact refuse_iff _ (one_ne _) evs code
   | tooLarge => exact refuse_iff _ (one_ne _) evs code
-  | failed x => exact refuse_iff _ (one_ne _) evs code
+  | nonregular k =>
+    dsimp only
+    rw [irregularLine_eq]
+    exact refuse_iff _ (one_ne _) evs code
+  | fault x => exact refuse_iff _ (one_ne _) evs code
   | bytes b =>
     dsimp only
     cases FvdepCore.Manifest.textStage b with
@@ -344,10 +356,13 @@ theorem runs_plan (h : ByteArray → String) (lim : Command.Limits) (t : Target)
   dsimp only
   cases FvdepCore.Project.selectProject seen with
   | none => exact runs_fetch h lim t none rest code
-  | refuse x => exact refuse_iff _ (one_ne _) rest code
+  | refuse x =>
+    dsimp only
+    rw [refusedLine_eq]
+    exact refuse_iff _ (one_ne _) rest code
   | project dir =>
     dsimp only
-    rw [runs_fit (fits_manifest _)]
+    rw [runs_fit (fits_file _ _ _)]
     refine exists_congr fun r => exists_congr fun post => and_congr_right fun _ => ?_
     exact runs_onManifest h lim t dir r post code
 

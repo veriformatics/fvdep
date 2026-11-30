@@ -34,7 +34,8 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
   | .libraryFacts => Index.libraryFacts st
   | .replay => Index.replay st
   | .project explicit => Oracle.project explicit
-  | .manifest dir => Oracle.manifest dir
+  | .file dir name cap => do
+    return .file (← Project.file dir name cap)
   | .parse text => Oracle.parse text
   | .snapshot pin lim => Oracle.snapshot pin lim
   | .closure tree roots => Oracle.closure os tree roots

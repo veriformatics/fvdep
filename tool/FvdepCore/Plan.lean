@@ -33,8 +33,7 @@ end FvdepCore.Index
 
 namespace FvdepCore.Oracle
 
-/-- A bounded read (a project's `fvdep.toml`, stdin): its bytes, absent, more than the cap, or the
-failure's reason. -/
+/-- A bounded read (stdin): its bytes, absent, more than the cap, or the failure's reason. -/
 inductive FileRead where
   | bytes (b : ByteArray)
   | absent
@@ -249,8 +248,9 @@ inductive Eff where
   /-- U5b P1: `fvdep.toml` as `lstat` sees it in `--project <dir>`, else in each ancestor of the
   working directory, nearest first. -/
   | project (explicit : Option String)
-  /-- U5b P2: the chosen project's `fvdep.toml` (at most 64 KiB + 1 bytes). -/
-  | manifest (dir : String)
+  /-- U8 Q2: the project file `name` in `dir` (U5 S1's `openat` + `fstat`; at most `cap` bytes:
+  more = `tooLarge`). -/
+  | file (dir name : String) (cap : Nat)
   /-- U3 T1: Lake's parse of `fvdep.toml`'s text, then `ofLake`. -/
   | parse (text : String)
   /-- U5b L: the snapshot of `pin` (`none` = the source's head) under the library limits. -/
@@ -281,7 +281,7 @@ inductive Response where
   /-- `none` = every module replayed; `some (module, kernel line)` = a rejection. -/
   | replay (r : Except String (Option (String × String)))
   | project (seen : FvdepCore.Project.Seen)
-  | manifest (r : FvdepCore.Oracle.FileRead)
+  | file (r : FvdepCore.Project.FileObs)
   | parse (r : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree)
   | snapshot (r : Except String FvdepCore.Oracle.Snap)
   | closure (r : Except String (List FvdepCore.Oracle.Src))
@@ -301,7 +301,7 @@ def Fits : Eff → Response → Prop
   | .libraryFacts, .facts _ => True
   | .replay, .replay _ => True
   | .project _, .project _ => True
-  | .manifest _, .manifest _ => True
+  | .file _ _ _, .file _ => True
   | .parse _, .parse _ => True
   | .snapshot _ _, .snapshot _ => True
   | .closure _ _, .closure _ => True

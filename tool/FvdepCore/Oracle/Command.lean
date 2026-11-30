@@ -52,6 +52,17 @@ def causeLine (stage : String) (c : Cause) : String :=
 def manifestLine (dir : String) (e : FvdepCore.Manifest.ReadError) : String :=
   s!"infra {e.code.spelling}: {dir}/fvdep.toml: {e.detail}"
 
+/-- A manifest found where a regular file must be (P1's `lstat`, Q2's read). -/
+def irregularLine (dir : String) (link : Bool) : String :=
+  if link then s!"infra io: {dir}/fvdep.toml is a link (never followed)"
+  else s!"infra io: {dir}/fvdep.toml is not a regular file (special file)"
+
+/-- P3's refusal (U8 Q1's typed cause) as `oracle` prints it. -/
+def refusedLine : FvdepCore.Project.Refused → String
+  | .notFound d => s!"No fvdep.toml found in {d}."
+  | .irregular d f => irregularLine d (f == .link)
+  | .fault d r => s!"infra io: {d}/fvdep.toml could not be examined: {r}"
+
 def unknownLine (t : Target) (commit : String) : String :=
   s!"unknown target {t.text}: the library snapshot {commit} does not list it"
 
@@ -279,13 +290,14 @@ def onParse (h : ByteArray → String) (lim : Limits) (t : Target) (dir : String
 /-- P2 after the read: the text stage, then Lake's parse. -/
 def onManifest (h : ByteArray → String) (lim : Limits) (t : Target) (dir : String) :
     Response → Plan UInt32
-  | .manifest (.bytes b) =>
+  | .file (.bytes b) =>
     match FvdepCore.Manifest.textStage b with
     | .ok text => .step (.parse text) (onParse h lim t dir)
     | .error e => refuse [manifestLine dir (.text e)]
-  | .manifest .tooLarge => refuse [manifestLine dir (.text .tooLarge)]
-  | .manifest .absent => refuse [s!"No fvdep.toml found in {dir}."]
-  | .manifest (.failed r) => refuse [s!"infra io: {dir}/fvdep.toml could not be read: {r}"]
+  | .file .tooLarge => refuse [manifestLine dir (.text .tooLarge)]
+  | .file .absent => refuse [s!"No fvdep.toml found in {dir}."]
+  | .file (.nonregular k) => refuse [irregularLine dir (k == .link)]
+  | .file (.fault r) => refuse [s!"infra io: {dir}/fvdep.toml could not be read: {r}"]
   | _ => refuse [internal "the manifest read"]
 
 /-- P1–P3: the project (its pin) or none (the head). -/
@@ -293,8 +305,9 @@ def onProject (h : ByteArray → String) (lim : Limits) (t : Target) : Response 
   | .project seen =>
     match FvdepCore.Project.selectProject seen with
     | .none => fetch h lim t none
-    | .project dir => .step (.manifest dir) (onManifest h lim t dir)
-    | .refuse r => refuse [r]
+    | .project dir =>
+      .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (onManifest h lim t dir)
+    | .refuse r => refuse [refusedLine r]
   | _ => refuse [internal "the project observation"]
 
 /-- `fvdep oracle <target> [--project <dir>]` (`h` = the digest function; IO: SHA-256 hex). -/

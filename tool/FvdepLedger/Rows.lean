@@ -2292,10 +2292,10 @@ namespace FvdepLedger.Rows.LibraryClaims
 
 open FvdepCore.Json FvdepCore.Library FvdepCore.Project FvdepAudit.Library.Spec
 
-/-- P3: the project choice (refusal text erased) = the table: `--project` decides alone, else the
-nearest candidate holding a manifest, else none. -/
-def selectProjectExact : Prop :=
-  ∀ (s : Seen) (p : Pick), pick (selectProject s) = p ↔ ProjectSpec s p
+/-- P3 + U8 Q1: the project choice, its refusal typed = the table: `--project` decides alone, else
+the nearest candidate whose manifest is not absent (a regular file, a link, a special file or an
+`lstat` fault), else none. -/
+def selectProjectExact : Prop := ∀ (s : Seen) (c : Choice), selectProject s = c ↔ ProjectSpec s c
 
 /-- L6 before a fetch: a published pin is served; an unpublished pin is fetched; no project fetches
 the head. -/
@@ -2591,8 +2591,8 @@ def oraclePrefix : Prop :=
       ∃ rest code, OracleRun h lim t explicit (evs ++ rest) code
 
 /-- U5b O1: no run of `fvdep oracle`, completed or interrupted, writes a project file or reads one
-through the generic project-file effects (the selected project's `fvdep.toml` arrives through P2's
-`manifest` effect alone: `oracleExact`). -/
+through the generic project-file effects (the selected project's `fvdep.toml` arrives through U8
+Q2's `file` effect alone: `oracleExact`). -/
 def oracleFiles : Prop :=
   ∀ (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits) (t : FvdepCore.Oracle.Target)
     (explicit : Option String) (evs : List (Eff × Response)) (r : Option UInt32),
@@ -4892,7 +4892,7 @@ def projectSelectRow : Row :=
     contract := "U5b P1–P3"
     claim :=
       "`selectProject`: `--project` decides alone, else the nearest candidate holding a " ++
-        "manifest."
+        "manifest (its refusal typed: not found, a link or special file, an `lstat` fault)."
     claims := [(``LibraryClaims.selectProjectExact, ``FvdepAudit.Library.Proof.selectProject_exact)]
     subject := ``FvdepCore.Project.selectProject
     path := []
@@ -5281,12 +5281,14 @@ def librarySnapshotRow : Row :=
 `library-store`). -/
 def projectReadRow : Row :=
   { component := `FvdepIO.Project
-    contract := "U5b P1–P2"
+    contract := "U5b P1–P2, U8 Q1–Q2"
     claim :=
-      "`fvdep.toml` candidates observed by `lstat` (never followed, never opened); `pin` = the " ++
-        "chosen manifest (at most 64 KiB + 1 bytes) through U3's reader → its pin, or U3's " ++
-        "refusal naming the file (the dev seam + `lake test`; `fvdep oracle` runs the same " ++
-        "stages as plan effects: `manifest`, `parse`)."
+      "`fvdep.toml` candidates observed by `lstat` (never followed, never opened; a failure " ++
+        "other than no such file kept as a fault); `file` = Q2's reader (`openat` with " ++
+        "`O_NOFOLLOW` + `O_NONBLOCK`, `fstat`: absent, the bytes within the cap, a link or " ++
+        "another kind never read, over the cap, a fault); `pin` = the chosen manifest through " ++
+        "U3's reader (the dev seam + `lake test`; `fvdep oracle` runs the same stages as plan " ++
+        "effects: `file`, `parse`)."
     claims := []
     subject := ``FvdepIO.Project.observe
     path := []
@@ -5614,7 +5616,7 @@ def oracleCommandRow : Row :=
         "evaluation (none for no valid request), the merge, the batch budget, then the replies " ++
         "in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; " ++
         "an interrupted run = a prefix of one; no project file written, none read through the " ++
-        "generic project-file effects (the selected `fvdep.toml` = P2's `manifest` effect); " ++
+        "generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); " ++
         "every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); " ++
         "the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's " ++
         "default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + " ++
@@ -5768,6 +5770,22 @@ def profileRequestRow : Row :=
     noCaller := "support"
     residue := []
     unproven := [] }
+
+/-- U5 S1 + U8 Q2: a file's type as `fstat` reports it + `openat`'s answer (data shapes; the mode's
+reading). -/
+def fileKindRow : Row :=
+  { component := `FvdepCore.FileKind
+    contract := "U5 S1, U8 Q2"
+    claim :=
+      "`Kind` (`st_mode & S_IFMT`'s file types, `Kind.ofMode` = Linux's `<sys/stat.h>` values) " ++
+        "+ `Opened` (`openat`'s errno, or the kind + size): data shapes + their derived " ++
+        "instances, read by S1's snapshot + Q2's project-file reader."
+    claims := []
+    subject := ``FvdepCore.Phase.Kind.ofMode
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["runtime"] }
 
 /-- U6 P5a, P5b, P6, T, C1: the profile's data (data shapes; the role's spelling). -/
 def profileTypesRow : Row :=
@@ -6014,10 +6032,10 @@ def ledger : Ledger :=
         limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
         phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
         oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow]
+        manifestTreeRow, libraryLimitsRow, versionTypeRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

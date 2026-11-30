@@ -273,13 +273,25 @@ def Fetched (h : ByteArray → String) (lim : Command.Limits) (t : Target) (pin 
 def manifestMsg (dir : String) (e : FvdepCore.Manifest.ReadError) : String :=
   "infra " ++ e.code.spelling ++ ": " ++ dir ++ "/fvdep.toml: " ++ e.detail
 
+/-- A manifest found where a regular file must be (P1's `lstat`, U8 Q2's read). -/
+def irregularMsg (dir : String) (link : Bool) : String :=
+  if link then "infra io: " ++ dir ++ "/fvdep.toml is a link (never followed)"
+  else "infra io: " ++ dir ++ "/fvdep.toml is not a regular file (special file)"
+
+/-- P3's refusal (U8 Q1's typed cause). -/
+def refusalMsg : FvdepCore.Project.Refused → String
+  | .notFound d => "No fvdep.toml found in " ++ d ++ "."
+  | .irregular d f => irregularMsg d (f == .link)
+  | .fault d r => "infra io: " ++ d ++ "/fvdep.toml could not be examined: " ++ r
+
 /-- P2 after the read: U3's text stage, Lake's parse, `validate` → the pin. -/
 def ManifestRead (h : ByteArray → String) (lim : Command.Limits) (t : Target) (dir : String)
-    (r : FileRead) (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+    (r : FvdepCore.Project.FileObs) (evs : List (Eff × Response)) (code : UInt32) : Prop :=
   match r with
   | .absent => Refused ["No fvdep.toml found in " ++ dir ++ "."] evs code
   | .tooLarge => Refused [manifestMsg dir (.text .tooLarge)] evs code
-  | .failed x => Refused ["infra io: " ++ dir ++ "/fvdep.toml could not be read: " ++ x] evs code
+  | .nonregular k => Refused [irregularMsg dir (k == .link)] evs code
+  | .fault x => Refused ["infra io: " ++ dir ++ "/fvdep.toml could not be read: " ++ x] evs code
   | .bytes b =>
     match FvdepCore.Manifest.textStage b with
     | .error e => Refused [manifestMsg dir (.text e)] evs code
@@ -300,9 +312,11 @@ def OracleRun (h : ByteArray → String) (lim : Command.Limits) (t : Target)
   ∃ seen rest,
     evs = (.project explicit, .project seen) :: rest ∧
       match FvdepCore.Project.selectProject seen with
-      | .refuse x => Refused [x] rest code
+      | .refuse x => Refused [refusalMsg x] rest code
       | .none => Fetched h lim t none rest code
       | .project dir =>
-        ∃ r post, rest = (.manifest dir, .manifest r) :: post ∧ ManifestRead h lim t dir r post code
+        ∃ r post,
+          rest = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file r) :: post ∧
+            ManifestRead h lim t dir r post code
 
 end FvdepAudit.Oracle.Command.Spec

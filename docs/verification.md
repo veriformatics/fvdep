@@ -3612,15 +3612,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Project`
 
 - Contract: U5b P1–P3
-- Claim: `selectProject`: `--project` decides alone, else the nearest candidate holding a manifest.
+- Claim: `selectProject`: `--project` decides alone, else the nearest candidate holding a manifest (its refusal typed: not found, a link or special file, an `lstat` fault).
 - Subject: `FvdepCore.Project.selectProject`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.selectProjectExact` (hash 0x5a7a30ab), proved by `FvdepAudit.Library.Proof.selectProject_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.selectProjectExact` (hash 0xbadf5ae5), proved by `FvdepAudit.Library.Proof.selectProject_exact`:
 
   ```lean
-  ∀ (s : FvdepCore.Project.Seen) (p : FvdepAudit.Library.Spec.Pick),
-    FvdepAudit.Library.Spec.pick (FvdepCore.Project.selectProject s) = p ↔
-      FvdepAudit.Library.Spec.ProjectSpec s p
+  ∀ (s : FvdepCore.Project.Seen) (c : FvdepCore.Project.Choice),
+    FvdepCore.Project.selectProject s = c ↔ FvdepAudit.Library.Spec.ProjectSpec s c
   ```
 - Uninterpreted: none
 - Residue: none
@@ -4176,8 +4175,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepIO.Project`
 
-- Contract: U5b P1–P2
-- Claim: `fvdep.toml` candidates observed by `lstat` (never followed, never opened); `pin` = the chosen manifest (at most 64 KiB + 1 bytes) through U3's reader → its pin, or U3's refusal naming the file (the dev seam + `lake test`; `fvdep oracle` runs the same stages as plan effects: `manifest`, `parse`).
+- Contract: U5b P1–P2, U8 Q1–Q2
+- Claim: `fvdep.toml` candidates observed by `lstat` (never followed, never opened; a failure other than no such file kept as a fault); `file` = Q2's reader (`openat` with `O_NOFOLLOW` + `O_NONBLOCK`, `fstat`: absent, the bytes within the cap, a link or another kind never read, over the cap, a fault); `pin` = the chosen manifest through U3's reader (the dev seam + `lake test`; `fvdep oracle` runs the same stages as plan effects: `file`, `parse`).
 - Subject: `FvdepIO.Project.observe`
 - Path: none (a supporting component)
 - Uninterpreted: none
@@ -4483,7 +4482,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Oracle.Command`
 
 - Contract: U5b E1–E5, V1–V5, O1–O3
-- Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = P2's `manifest` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, `cliOracleUsageLeading`).
+- Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, `cliOracleUsageLeading`).
 - Subject: `FvdepCore.Oracle.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Oracle.Command.plan`
 - Statement `FvdepLedger.Rows.OracleRunClaims.oracleExact` (hash 0x439556c), proved by `FvdepAudit.Oracle.Command.Proof.oracle_exact`:
@@ -4631,6 +4630,16 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U4 A; U5b W1
 - Claim: `Version` + `Ident` (the library's shared type, admitted with the semver entries) + their derived instances (the toolchain's deriving handlers).
 - Subject: `Fvdep.Semver.Version.V1_0_0.Version.major`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+
+## `FvdepCore.FileKind`
+
+- Contract: U5 S1, U8 Q2
+- Claim: `Kind` (`st_mode & S_IFMT`'s file types, `Kind.ofMode` = Linux's `<sys/stat.h>` values) + `Opened` (`openat`'s errno, or the kind + size): data shapes + their derived instances, read by S1's snapshot + Q2's project-file reader.
+- Subject: `FvdepCore.Phase.Kind.ofMode`
 - Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none

@@ -1,16 +1,20 @@
-/-! Project selection, the pure part (contract `docs/contracts/U5b-oracle.md` P1–P3; U8 reuses
-it): `--project <dir>`, else the nearest ancestor of the working directory holding `fvdep.toml`.
-The residue observes each candidate's `fvdep.toml` with `lstat` (never followed); the manifest
-read + validation = U3's reader. -/
+import FvdepCore.FileKind
+
+/-! Project selection, the pure part (contract `docs/contracts/U5b-oracle.md` P1–P3 + U8 Q1):
+`--project <dir>`, else the nearest ancestor of the working directory holding `fvdep.toml`. The
+residue observes each candidate's `fvdep.toml` with `lstat` (never followed); a project file's read
+= U8 Q2's reader (`FileObs`). -/
 
 namespace FvdepCore.Project
 
-/-- P1: what a directory's `fvdep.toml` is (`lstat`: a link is never followed). -/
+/-- P1: what a directory's `fvdep.toml` is (`lstat`: a link is never followed); `fault` = an `lstat`
+failure other than "no such file" (U8 Q1: never read as absence). -/
 inductive Found where
   | absent
   | file
   | link
   | special
+  | fault (reason : String)
   deriving DecidableEq, Repr
 
 /-- P1: the observation — `--project <dir>` with its manifest's kind, or the working directory's
@@ -20,29 +24,70 @@ inductive Seen where
   | ancestors (dirs : List (String × Found))
   deriving DecidableEq, Repr
 
+/-- P3 + U8 Q1: why a selection refuses — `--project <dir>` without `fvdep.toml`, a manifest that
+is a link or special file, a candidate's `lstat` fault (each a typed cause; texts = each command's
+presentation). -/
+inductive Refused where
+  | notFound (dir : String)
+  | irregular (dir : String) (found : Found)
+  | fault (dir reason : String)
+  deriving DecidableEq, Repr
+
 /-- P1 + P3: no project, a project directory, or a refusal (exit 2). -/
 inductive Choice where
   | none
   | project (dir : String)
-  | refuse (reason : String)
+  | refuse (r : Refused)
   deriving DecidableEq, Repr
 
-/-- A manifest found where a regular file must be: its refusal. -/
-def irregular (dir : String) : Found → String
-  | .link => s!"infra io: {dir}/fvdep.toml is a link (never followed)"
-  | _ => s!"infra io: {dir}/fvdep.toml is not a regular file (special file)"
+/-- A candidate's manifest as P3 judges it: a regular file → the project; absent → (explicit) not
+found; a fault → the fault; a link or special file → irregular. -/
+def judgeFound (d : String) : Found → Choice
+  | .file => .project d
+  | .absent => .refuse (.notFound d)
+  | .fault r => .refuse (.fault d r)
+  | f => .refuse (.irregular d f)
 
-/-- P3: `--project` → that directory (its manifest absent, a link or special = refused); else the
-first ancestor holding a manifest: a regular file → its directory, anything else → refused; none →
-no project. -/
+/-- P3: `--project` → that directory (its manifest absent, a link, special or a fault = refused);
+else the first ancestor whose manifest is not absent: a regular file → its directory, anything else
+→ refused; none → no project. -/
 def selectProject : Seen → Choice
-  | .explicit d .file => .project d
-  | .explicit d .absent => .refuse s!"No fvdep.toml found in {d}."
-  | .explicit d f => .refuse (irregular d f)
+  | .explicit d f => judgeFound d f
   | .ancestors ds =>
     match ds.find? (·.2 != .absent) with
     | none => .none
-    | some (d, .file) => .project d
-    | some (d, f) => .refuse (irregular d f)
+    | some (d, f) => judgeFound d f
+
+/-! ## U8 Q2: a project file as the reader found it -/
+
+/-- Q2: one project file read by `openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC |
+O_NOCTTY)` + `fstat` (U5 S1's primitive): absent (`ENOENT` alone), its bytes (a regular file within
+the cap), a link or another kind (never followed, never read; a FIFO never blocks), more than the
+cap, or another failure's reason. -/
+inductive FileObs where
+  | absent
+  | bytes (b : ByteArray)
+  | nonregular (kind : FvdepCore.Phase.Kind)
+  | tooLarge
+  | fault (reason : String)
+
+/-- Q2's step after `openat` + `fstat`: done (the observation) or read the regular file, at most
+`cap` + 1 bytes (`fileRead` decides). An `openat` error: `ENOENT` (2) = absent, `ELOOP` (40: a link
+under `O_NOFOLLOW`) = a link; any other = a fault (its reason rendered by the residue). -/
+inductive FileStep where
+  | done (o : FileObs)
+  | fault (errno : Nat)
+  | read
+
+def fileDecide (cap : Nat) : FvdepCore.Phase.Opened → FileStep
+  | .error 2 => .done .absent
+  | .error 40 => .done (.nonregular .link)
+  | .error n => .fault n
+  | .file .regular size => if cap < size then .done .tooLarge else .read
+  | .file k _ => .done (.nonregular k)
+
+/-- Q2: a regular file's read of at most `cap` + 1 bytes → its bytes, or `tooLarge` (it grew past
+the cap after `fstat`). -/
+def fileRead (cap : Nat) (b : ByteArray) : FileObs := if cap < b.size then .tooLarge else .bytes b
 
 end FvdepCore.Project

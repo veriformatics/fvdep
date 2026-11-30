@@ -4491,20 +4491,105 @@ def cases (seed : UInt64) : List (String × (Unit → Bool)) :=
     ("project: --project decides alone; the nearest manifest decides; links never followed",
       fun _ =>
       selectProject (.explicit "/p" .file) == .project "/p" &&
-        (match selectProject (.explicit "/p" .link) with
-        | .refuse r => (r.splitOn "link").length > 1 && (r.splitOn "fvdep.toml").length > 1
-        | _ => false) &&
+        selectProject (.explicit "/p" .link) == .refuse (.irregular "/p" .link) &&
+        selectProject (.explicit "/p" .absent) == .refuse (.notFound "/p") &&
         selectProject (.ancestors [("/a/b", .absent), ("/a", .file), ("/", .file)]) ==
           .project "/a" &&
-        (match selectProject (.ancestors [("/a/b", .absent), ("/a", .special), ("/", .file)]) with
-        | .refuse r => (r.splitOn "special").length > 1
+        selectProject (.ancestors [("/a/b", .absent), ("/a", .special), ("/", .file)]) ==
+          .refuse (.irregular "/a" .special) &&
+        selectProject (.ancestors [("/a", .absent)]) == .none &&
+        FvdepCore.Oracle.Command.refusedLine (.irregular "/p" .link) ==
+          "infra io: /p/fvdep.toml is a link (never followed)" &&
+        FvdepCore.Oracle.Command.refusedLine (.irregular "/a" .special) ==
+          "infra io: /a/fvdep.toml is not a regular file (special file)" &&
+        FvdepCore.Oracle.Command.refusedLine (.notFound "/p") == "No fvdep.toml found in /p."),
+    ("project: an lstat fault stops the search + names its candidate (U8 Q1)", fun _ =>
+      selectProject (.explicit "/p" (.fault "EACCES")) == .refuse (.fault "/p" "EACCES") &&
+        selectProject (.ancestors [("/a/b", .absent), ("/a", .fault "EIO"), ("/", .file)]) ==
+          .refuse (.fault "/a" "EIO") &&
+        FvdepCore.Oracle.Command.refusedLine (.fault "/a" "EIO") ==
+          "infra io: /a/fvdep.toml could not be examined: EIO"),
+    ("project: Q2's decision — ENOENT absent, ELOOP a link, a regular file within its cap read",
+      fun _ =>
+      let isAbsent : FileStep → Bool
+        | .done .absent => true
+        | _ => false
+      let isLink : FileStep → Bool
+        | .done (.nonregular .link) => true
+        | _ => false
+      let isFifo : FileStep → Bool
+        | .done (.nonregular .fifo) => true
+        | _ => false
+      let isLarge : FileStep → Bool
+        | .done .tooLarge => true
+        | _ => false
+      let isRead : FileStep → Bool
+        | .read => true
+        | _ => false
+      let isFault : FileStep → Bool
+        | .fault 13 => true
+        | _ => false
+      isAbsent (fileDecide 10 (.error 2)) && isLink (fileDecide 10 (.error 40)) &&
+        isFault (fileDecide 10 (.error 13)) &&
+        isFifo (fileDecide 10 (.file .fifo 0)) &&
+        isLarge (fileDecide 10 (.file .regular 11)) &&
+        isRead (fileDecide 10 (.file .regular 10)) &&
+        (match fileRead 2 "abc".toUTF8 with
+        | .tooLarge => true
         | _ => false) &&
-        selectProject (.ancestors [("/a", .absent)]) == .none)]
+        match fileRead 3 "abc".toUTF8 with
+        | .bytes b => b == "abc".toUTF8
+        | _ => false)]
+
+/-- Q2's observation kind (a test's view). -/
+def obsKind : FileObs → String
+  | .absent => "absent"
+  | .bytes b => s!"bytes {b.size}"
+  | .nonregular .link => "link"
+  | .nonregular .fifo => "fifo"
+  | .nonregular .directory => "directory"
+  | .nonregular _ => "nonregular"
+  | .tooLarge => "tooLarge"
+  | .fault _ => "fault"
+
+def foundKind : Found → String
+  | .absent => "absent"
+  | .file => "file"
+  | .link => "link"
+  | .special => "special"
+  | .fault _ => "fault"
 
 /-- The committed `git-tree` seed (byte 0 = the fuzz mode) = git 2.53.0's real `ls-tree -r -t -l -z
 --full-tree` output of this repository's library paths. -/
 def ioCases : List (String × IO Bool) :=
-  [("library: git 2.53.0's real listing of the library reads + plans (82 entries, 40 blobs)", do
+  [("project: Q2's reader over real files + P1's lstat (U8 Q1 + Q2): bytes, absent, a link, " ++
+        "a FIFO (never blocks), a directory, over the cap; ENOTDIR = absent, EACCES = a fault",
+      do
+      let d ← IO.FS.createTempDir
+      tryFinally
+          (do
+            IO.FS.writeFile (d / "f") "abc"
+            IO.FS.createDirAll (d / "sub")
+            let sh (args : Array String) : IO Unit :=
+              discard <| IO.Process.output { cmd := args[0]!, args := args.extract 1 args.size }
+            sh #["ln", "-s", "f", (d / "l").toString]
+            sh #["mkfifo", (d / "p").toString]
+            sh #["mkdir", "-m", "600", (d / "locked").toString]
+            let kinds ←
+              ["f", "nope", "l", "p", "sub"].mapM fun n => do
+                  return obsKind (← FvdepIO.Project.file d.toString n 3)
+            let over := obsKind (← FvdepIO.Project.file d.toString "f" 2)
+            let f1 := foundKind (← FvdepIO.Project.found d)
+            IO.FS.writeFile (d / "fvdep.toml") "schema = 1\n"
+            let f2 := foundKind (← FvdepIO.Project.found d)
+            let f3 := foundKind (← FvdepIO.Project.found (d / "f"))
+            let f4 := foundKind (← FvdepIO.Project.found (d / "locked"))
+            sh #["chmod", "700", (d / "locked").toString]
+            return kinds == ["bytes 3", "absent", "link", "fifo", "directory"] &&
+                over == "tooLarge" &&
+                [f1, f2, f3, f4] == ["absent", "file", "absent", "fault"])
+          (IO.FS.removeDirAll d)),
+    ("library: git 2.53.0's real listing of the library reads + plans (82 entries, 40 blobs)", do
       let b ← IO.FS.readBinFile "../tests/fuzz/git-tree/library-listing"
       match parseTree (b.extract 1 b.size) with
       | some es =>
@@ -4757,7 +4842,7 @@ def trace (answer : Eff → Response) : Nat → Plan UInt32 → List String × O
     let name :=
       match e with
       | .project _ => "project"
-      | .manifest _ => "manifest"
+      | .file _ _ _ => "file"
       | .parse _ => "parse"
       | .snapshot _ _ => "snapshot"
       | .closure _ _ => "closure"
@@ -4915,10 +5000,10 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let ans : Eff → Response
         | .project _ => .project (.ancestors [("/p", .file)])
-        | .manifest _ => .manifest (.bytes "schema = [\n".toUTF8)
+        | .file _ _ _ => .file (.bytes "schema = [\n".toUTF8)
         | .parse _ => .parse (.error (.syntax 1 9 "x"))
         | _ => .done
-      runOracle "a.b@1.0.0" ans == (["project", "manifest", "parse", "err"], some 2))]
+      runOracle "a.b@1.0.0" ans == (["project", "file", "parse", "err"], some 2))]
 
 /-- Q4: the embedded list = W0's two modules, each text = its file's bytes as built (a stale
 embedding fails; the ledger's `StepSource` reads the same list). -/

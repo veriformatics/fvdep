@@ -226,12 +226,13 @@ theorem every_fetch (h : ByteArray → String) (lim : Command.Limits) (t : Targe
       exact every_served h lim t sn
 
 theorem every_onManifest (h : ByteArray → String) (lim : Command.Limits) (t : Target) (dir : String)
-    (r : FileRead) : EveryFit OSafe (onManifest h lim t dir (.manifest r)) := by
+    (r : FvdepCore.Project.FileObs) : EveryFit OSafe (onManifest h lim t dir (.file r)) := by
   unfold onManifest
   cases r with
   | absent => exact every_refuse _ (one_ne _)
   | tooLarge => exact every_refuse _ (one_ne _)
-  | failed x => exact every_refuse _ (one_ne _)
+  | nonregular k => exact every_refuse _ (one_ne _)
+  | fault x => exact every_refuse _ (one_ne _)
   | bytes b =>
     dsimp only
     cases FvdepCore.Manifest.textStage b with
@@ -258,7 +259,7 @@ theorem every_plan (h : ByteArray → String) (lim : Command.Limits) (t : Target
   | none => exact every_fetch h lim t none
   | refuse x => exact every_refuse _ (one_ne _)
   | project dir =>
-    exact every_obs (fits_manifest _) (osafe_obs trivial) fun r => every_onManifest h lim t dir r
+    exact every_obs (fits_file _ _ _) (osafe_obs trivial) fun r => every_onManifest h lim t dir r
 
 /-! ## The claims -/
 
@@ -285,8 +286,8 @@ theorem oracle_prefix (h : ByteArray → String) (lim : FvdepCore.Oracle.Command
   exact ⟨rest, code, (runs_plan h lim t explicit _ code).mp hc⟩
 
 /-- U5b O1: no run of `fvdep oracle`, completed or interrupted, writes a project file or reads one
-through the generic project-file effects (the selected project's `fvdep.toml` arrives through P2's
-`manifest` effect alone: `oracleExact`). -/
+through the generic project-file effects (the selected project's `fvdep.toml` arrives through U8
+Q2's `file` effect alone: `oracleExact`). -/
 theorem oracle_files (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits)
     (t : FvdepCore.Oracle.Target) (explicit : Option String) (evs : List (Eff × Response))
     (r : Option UInt32) :

@@ -773,7 +773,7 @@ theorem commitFiles_prefix (fs : List (ProjectFile × ByteArray)) (evs : List (E
       | facts _
       | replay _
       | project _
-      | manifest _
+      | file _
       | parse _
       | snapshot _
       | closure _
@@ -809,7 +809,7 @@ theorem commitFiles_ok (fs : List (ProjectFile × ByteArray)) (evs : List (Eff �
       | facts _
       | replay _
       | project _
-      | manifest _
+      | file _
       | parse _
       | snapshot _
       | closure _
@@ -843,7 +843,7 @@ theorem commitFiles_failed (fs : List (ProjectFile × ByteArray)) (evs : List (E
       | facts _
       | replay _
       | project _
-      | manifest _
+      | file _
       | parse _
       | snapshot _
       | closure _

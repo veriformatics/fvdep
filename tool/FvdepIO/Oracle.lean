@@ -30,22 +30,6 @@ def noCache : String := "no cache directory (FVDEP_CACHE, XDG_CACHE_HOME + HOME 
 def project (explicit : Option String) : IO Response := do
   return .project (← FvdepIO.Project.observe explicit)
 
-/-- P2: `dir/fvdep.toml`, at most 64 KiB + 1 bytes (more = `tooLarge`). -/
-def manifest (dir : String) : IO Response := do
-  match FvdepIO.Sys.Path.ofString? dir, FvdepIO.Sys.Name.ofString? "fvdep.toml" with
-  | some p, some n =>
-    match ← FvdepIO.Sys.readFile p n (FvdepCore.Manifest.maxBytes + 1) with
-    | .ok (some b) =>
-      return .manifest (.bytes b)
-    | .ok none =>
-      return .manifest .absent
-    | .error e =>
-      if e.cause matches .tooLarge then
-        return .manifest .tooLarge
-      return .manifest (.failed e.reason)
-  | _, _ =>
-    return .manifest (.failed "its path holds a NUL")
-
 /-- U3 T1: Lake's parse + `ofLake`. -/
 def parse (text : String) : IO Response := do
   return .parse (← FvdepIO.Toml.parseTree text)

@@ -128,32 +128,26 @@ def HeadWF (h : Head) : Prop :=
 
 /-! ## P3 + L6 the tables (refusal + notice texts = tested presentation, outside the claims) -/
 
-/-- P3's outcome with the refusal text erased. -/
-inductive Pick where
-  | none
-  | project (dir : String)
-  | refuse
-  deriving DecidableEq, Repr
+/-- P3 + U8 Q1 at one candidate `d` whose manifest is `f` (not absent among the ancestors): a
+regular file → the project; a link or special file → irregular; a fault → the fault; absent (an
+explicit `--project` alone) → not found. -/
+inductive AtCandidate (d : String) : Found → Choice → Prop
+  | file : AtCandidate d .file (.project d)
+  | absent : AtCandidate d .absent (.refuse (.notFound d))
+  | link : AtCandidate d .link (.refuse (.irregular d .link))
+  | special : AtCandidate d .special (.refuse (.irregular d .special))
+  | fault (r : String) : AtCandidate d (.fault r) (.refuse (.fault d r))
 
-def pick : Choice → Pick
-  | .none => .none
-  | .project d => .project d
-  | .refuse _ => .refuse
-
-/-- P3: `--project` decides alone (its manifest a regular file, else refused); else the nearest
-candidate holding a manifest decides (a regular file → its directory, a link or special file →
-refused); no candidate holding one → no project. -/
-inductive ProjectSpec : Seen → Pick → Prop
-  | explicit (d : String) : ProjectSpec (.explicit d .file) (.project d)
-  | explicitNot (d : String) (f : Found) : f ≠ .file → ProjectSpec (.explicit d f) .refuse
+/-- P3 + U8 Q1: `--project` decides alone (its manifest's kind, typed); else the nearest candidate
+whose manifest is not absent decides (typed the same way); none → no project. -/
+inductive ProjectSpec : Seen → Choice → Prop
   |
-  nearest (pre : List (String × Found)) (d : String) (rest : List (String × Found)) :
-    (∀ x ∈ pre, x.2 = .absent) → ProjectSpec (.ancestors (pre ++ (d, .file) :: rest)) (.project d)
+  explicit (d : String) (f : Found) (c : Choice) : AtCandidate d f c → ProjectSpec (.explicit d f) c
   |
-  nearestIrregular (pre : List (String × Found)) (d : String) (f : Found)
-    (rest : List (String × Found)) :
+  nearest (pre : List (String × Found)) (d : String) (f : Found) (rest : List (String × Found))
+    (c : Choice) :
     (∀ x ∈ pre, x.2 = .absent) →
-      f = .link ∨ f = .special → ProjectSpec (.ancestors (pre ++ (d, f) :: rest)) .refuse
+      f ≠ .absent → AtCandidate d f c → ProjectSpec (.ancestors (pre ++ (d, f) :: rest)) c
   |
   none (ds : List (String × Found)) : (∀ x ∈ ds, x.2 = .absent) → ProjectSpec (.ancestors ds) .none
 
