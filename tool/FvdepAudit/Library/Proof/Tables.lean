@@ -201,6 +201,72 @@ theorem afterHead_exact (s : HeadState) (f : Fetch) (v : Verdict) :
       cases h
       rfl
 
+/-- L6 + U8 Q5: a pin fetch refuses exactly with `Fetch failed` + the failure's reason. -/
+theorem afterPin_refusal (pin : String) (f : Fetch) (r : Refusal) :
+    afterPin pin f = .refuse r ↔ PinRefused f r := by
+  constructor
+  · intro h
+    cases f with
+    | ok c => simp [afterPin] at h
+    | transport x
+    | received x
+    | localFault x
+    | unclassified x =>
+      simp only [afterPin, Selected.refuse.injEq] at h
+      subst h
+      exact .failed _ x rfl
+  · intro h
+    cases h with
+    | failed x hr =>
+      cases f with
+      | ok c => simp [reasonOf] at hr
+      | transport y
+      | received y
+      | localFault y
+      | unclassified y =>
+        simp only [reasonOf, Option.some.injEq] at hr
+        subst hr
+        rfl
+
+/-- L6 + U8 Q5: a head fetch refuses exactly as `HeadRefused` reads it. -/
+theorem afterHead_refusal (s : HeadState) (f : Fetch) (r : Refusal) :
+    afterHead s f = .refuse r ↔ HeadRefused s f r := by
+  constructor
+  · intro h
+    cases f with
+    | ok c => simp [afterHead] at h
+    | transport x =>
+      cases s with
+      | absent =>
+        simp only [afterHead, Selected.refuse.injEq] at h
+        subst h
+        exact .never x
+      | valid hd => simp [afterHead] at h
+      | damaged d =>
+        simp only [afterHead, Selected.refuse.injEq] at h
+        subst h
+        exact .damaged d x
+    | received x
+    | localFault x
+    | unclassified x =>
+      simp only [afterHead, Selected.refuse.injEq] at h
+      subst h
+      exact .other s _ x (fun _ he => by cases he) rfl
+  · intro h
+    cases h with
+    | never x => rfl
+    | damaged d x => rfl
+    | other s f x hn hr =>
+      cases f with
+      | ok c => simp [reasonOf] at hr
+      | transport y => exact absurd rfl (hn y)
+      | received y
+      | localFault y
+      | unclassified y =>
+        simp only [reasonOf, Option.some.injEq] at hr
+        subst hr
+        rfl
+
 /-! ## L1 + L7 -/
 
 theorem sourceKey_exact (h : ByteArray → String) (s t : String) :

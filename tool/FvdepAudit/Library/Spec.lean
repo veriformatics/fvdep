@@ -186,4 +186,23 @@ inductive HeadSpec : HeadState → Fetch → Verdict → Prop
   other (s : HeadState) (f : Fetch) :
     (∀ c, f ≠ .ok c) → (∀ r, f ≠ .transport r) → HeadSpec s f .refuse
 
+/-- L6: a failed fetch's reason (`none`: a fetched commit). -/
+def reasonOf : Fetch → Option String
+  | .ok _ => none
+  | .transport r | .received r | .localFault r | .unclassified r => some r
+
+/-- L6 + U8 Q5: a pin fetch's refusal = `Fetch failed` with the failure's reason. -/
+inductive PinRefused : Fetch → Refusal → Prop
+  | failed (f : Fetch) (r : String) : reasonOf f = some r → PinRefused f (.failed r)
+
+/-- L6 + U8 Q5: a head fetch's refusal: a transport failure with no head record = `never` with its
+reason, with a damaged record = that store fault; any other failure = `Fetch failed` with its
+reason. -/
+inductive HeadRefused : HeadState → Fetch → Refusal → Prop
+  | never (r : String) : HeadRefused .absent (.transport r) (.never r)
+  | damaged (d r : String) : HeadRefused (.damaged d) (.transport r) (.store d)
+  |
+  other (s : HeadState) (f : Fetch) (r : String) :
+    (∀ x, f ≠ .transport x) → reasonOf f = some r → HeadRefused s f (.failed r)
+
 end FvdepAudit.Library.Spec

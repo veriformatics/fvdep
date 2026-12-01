@@ -120,7 +120,7 @@ theorem served_noBP {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except 
           (capture_noBP hr)
     · exact capture_noBP hr
 
-theorem snap_noBP {g : Got} {sr : Except String FvdepCore.Oracle.Snap} {L : Evs}
+theorem snap_noBP {g : Got} {sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap} {L : Evs}
     {r : Except Stop Ctx} (hr : SnapRun g sr L r) : ∀ x ∈ L, NoBP x.1 := by
   unfold SnapRun at hr
   split at hr

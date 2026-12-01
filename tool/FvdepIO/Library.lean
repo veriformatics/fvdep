@@ -308,7 +308,7 @@ def headState (s : Store) : IO HeadState := do
 lock); else the store locked within `lockSeconds` (else `stayedLocked`), stale temps removed,
 `start` again → at most one `attempt` → `afterPin` | `afterHead` (the head record read only after a
 transport failure) → served | the refusal (exit 2). -/
-def snapshot (s : Store) (pin : Option String) : IO (Except String Served) := do
+def snapshot (s : Store) (pin : Option String) : IO (Except Refusal Served) := do
   let ready (pin : Option String) : IO Bool :=
     match pin with
     | some p => published s p
@@ -316,10 +316,10 @@ def snapshot (s : Store) (pin : Option String) : IO (Except String Served) := do
   -- A published tree is complete + never removed (L2): a pin served there takes no lock.
   if let .serve c := start pin (← ready pin) then
     return .ok ⟨c, s.trees / c, none⟩
-  let locked : IO (Except String Served) := do
+  let locked : IO (Except Refusal Served) := do
     for d in ← s.tmp.readDir do
       removeAll d.path
-    let serve (c : String) (notice : Option String) : Except String Served :=
+    let serve (c : String) (notice : Option String) : Except Refusal Served :=
       .ok ⟨c, s.trees / c, notice⟩
     match start pin (← ready pin) with
     | .serve c =>
@@ -348,10 +348,10 @@ def snapshot (s : Store) (pin : Option String) : IO (Except String Served) := do
         IO.FS.createDirAll s.tmp
         let h ← IO.FS.Handle.mk (s.dir / "lock") .append
         unless ← FvdepIO.Cache.exclusive h ((← IO.monoMsNow) + s.limits.lockSeconds * 1000) do
-          return .error (stayedLocked s.source)
+          return .error (.store (stayedLocked s.source))
         tryFinally locked h.unlock)
       fun e => do
       let why := escapeControls (toString e)
-      return .error s!"infra io: the library store of {redact s.source}: {why}"
+      return .error (.store s!"the library store of {redact s.source}: {why}")
 
 end FvdepIO.Library

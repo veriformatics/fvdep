@@ -263,7 +263,7 @@ def Fetched (h : ByteArray → String) (lim : Command.Limits) (t : Target) (pin 
   ∃ r rest,
     evs = (.snapshot pin lim.library, .snapshot r) :: rest ∧
       match r with
-      | .error x => Refused [x] rest code
+      | .error x => Refused [x.line] rest code
       | .ok s =>
         match s.notice with
         | none => Served h lim t s rest code

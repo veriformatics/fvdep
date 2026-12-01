@@ -219,10 +219,18 @@ def ServedRun (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
         | some l => ∃ rest2, rest = (.err (Out [l]), .done) :: rest2 ∧ CaptureRun c rest2 r
         | none => CaptureRun c rest r
 
-/-- Q5: the pinned snapshot (L's failure = its line), its notice first on stderr. -/
-def SnapRun (g : Got) (sr : Except String Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+/-- Q5: L's typed refusal — every `Fetch failed` refusal = `fetch_failed` (its line, L6's text,
+the detail), a store fault = `io` (`infra io: <detail>`). -/
+def snapStopS : FvdepCore.Library.Refusal → Stop
+  | .failed r => plainS .fetchFailed s!"Fetch failed: {r}."
+  | .never r => plainS .fetchFailed s!"Fetch failed: {r}. Last successful fetch: never."
+  | .store d => infraS .io d
+
+/-- Q5: the pinned snapshot (L's typed refusal = its stop), its notice first on stderr. -/
+def SnapRun (g : Got) (sr : Except FvdepCore.Library.Refusal Snap) (evs : Evs)
+    (r : Except Stop Ctx) : Prop :=
   match sr with
-  | .error x => Ends evs r (.error ⟨.fetchFailed, x, x⟩)
+  | .error x => Ends evs r (.error (snapStopS x))
   | .ok s =>
     match s.notice with
     | some n => ∃ rest, evs = (.err (Out [n]), .done) :: rest ∧ ServedRun g s rest r

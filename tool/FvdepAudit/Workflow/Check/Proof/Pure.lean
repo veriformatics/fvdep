@@ -70,6 +70,9 @@ theorem lockOf_eq (dir : String) (o : FileObs) : lockOf dir o = lockOfS dir o :=
   | tooLarge
   | fault _ => rfl
 
+/-- Q5: L's typed refusal = its stop as written apart. -/
+theorem snapStop_eq (r : FvdepCore.Library.Refusal) : snapStop r = snapStopS r := by cases r <;> rfl
+
 theorem libraryOf_eq (s : Snap) : libraryOf s = libraryOfS s := by
   unfold libraryOf libraryOfS
   cases

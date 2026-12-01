@@ -352,7 +352,7 @@ inductive Fetch where
   | unclassified (reason : String)
   deriving DecidableEq, Repr
 
-/-- L5 + L6: the head record's state. -/
+/-- L5 + L6: the head record's state (`damaged`: the store fault's detail). -/
 inductive HeadState where
   | absent
   | valid (h : Head)
@@ -374,13 +374,13 @@ def start : Option String → Bool → Start
 /-- L6: the selection: the served commit + a stderr notice, or the refusal (exit 2). -/
 inductive Selected where
   | serve (commit : String) (notice : Option String)
-  | refuse (reason : String)
+  | refuse (r : Refusal)
   deriving DecidableEq, Repr
 
 /-- L6 after a pin fetch: its tree, or `Fetch failed` (a pin never falls back). -/
 def afterPin (pin : String) : Fetch → Selected
   | .ok _ => .serve pin none
-  | .transport r | .received r | .localFault r | .unclassified r => .refuse s!"Fetch failed: {r}."
+  | .transport r | .received r | .localFault r | .unclassified r => .refuse (.failed r)
 
 /-- L6 after a head fetch: its tree; a transport failure → the last head (+ notice) or `never`;
 any other failure → its reason, no fallback; a damaged head record = a store fault. -/
@@ -389,9 +389,9 @@ def afterHead (head : HeadState) : Fetch → Selected
   | .transport r =>
     match head with
     | .valid h => .serve h.commit (some s!"Fetch failed: {r}. Last successful fetch: {h.fetched}.")
-    | .absent => .refuse s!"Fetch failed: {r}. Last successful fetch: never."
-    | .damaged why => .refuse why
-  | .received r | .localFault r | .unclassified r => .refuse s!"Fetch failed: {r}."
+    | .absent => .refuse (.never r)
+    | .damaged why => .refuse (.store why)
+  | .received r | .localFault r | .unclassified r => .refuse (.failed r)
 
 /-! ## L2–L6 the residue's settings + texts (tested; outside the claims) -/
 
@@ -521,12 +521,12 @@ def firstLine (source : String) (err : ByteArray) : Option String :=
   (lines.find? fun l => (trimEnd l).any fun c => !c.isWhitespace).map fun l =>
     FvdepCore.Doc.escapeControls (scrub source (trimEnd l))
 
-/-- L2 + L5: a store fault (`infra io`, exit 2). -/
+/-- L2 + L5: a store fault's detail (its line `infra io: <detail>`, exit 2). -/
 def damaged (source why : String) : String :=
-  s!"infra io: the library store of {redact source} is damaged: {why}"
+  s!"the library store of {redact source} is damaged: {why}"
 
 def stayedLocked (source : String) : String :=
-  s!"infra io: the library store of {redact source} stayed locked"
+  s!"the library store of {redact source} stayed locked"
 
 /-- L5: `head.json`'s record for the store of `key`: a record of another source = damaged. -/
 def recordOf (key : String) (b : ByteArray) : Except String Head :=

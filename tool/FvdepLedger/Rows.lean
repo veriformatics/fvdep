@@ -1559,8 +1559,8 @@ def checkResults : Prop :=
 
 /-- U8 C5 (U4 V5a; reviewer-29 R9): the ABI stage yields `r` exactly when `<M>.entry` is a
 definition with a value within the budget that C2 reads (no read-through facts) as a record whose
-`abi` field is absent (`r = none`) or a name `P.<x>` whose namespace prefix `P` (fvdep's reading
-of the shape's module: contract C5) lies in `M`'s closure (`r = some (P, P.<x>)`). -/
+`abi` field is absent (`r = none`) or a name `P.<x>` whose namespace prefix `P` (fvdep's import
+reading, not the declaring module: contract C5) lies in `M`'s closure (`r = some (P, P.<x>)`). -/
 def entryAbiExact : Prop :=
   ∀ (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
     (ds : List FvdepCore.Export.Decl) (r : Option (Name × Name)),
@@ -1600,6 +1600,10 @@ def filesLock : Prop :=
 
 /-- U8 Q5: the toolchain check + `index.json` or the typed stop = the table written apart. -/
 def filesLibrary : Prop := ∀ (s : FvdepCore.Oracle.Snap), libraryOf s = libraryOfS s
+
+/-- U8 Q5: L's typed refusal = the command's stop as written apart (`Fetch failed` = `fetch_failed`,
+a store fault = `io`; never a rendered line read back). -/
+def filesSnapshot : Prop := ∀ (r : FvdepCore.Library.Refusal), snapStop r = snapStopS r
 
 /-- U8 Q6: the Lake pin's line = the table written apart. -/
 def filesLake : Prop :=
@@ -2540,6 +2544,15 @@ def pinExact : Prop :=
 notice (no record or a damaged one refuses); every other failure refuses. -/
 def headSelectExact : Prop :=
   ∀ (s : HeadState) (f : Fetch) (v : Verdict), verdict (afterHead s f) = v ↔ HeadSpec s f v
+
+/-- L6 + U8 Q5: a pin fetch's refusal = `Fetch failed` with the failure's reason. -/
+def pinRefusalExact : Prop :=
+  ∀ (pin : String) (f : Fetch) (r : Refusal), afterPin pin f = .refuse r ↔ PinRefused f r
+
+/-- L6 + U8 Q5: a head fetch's refusal: a transport failure with no head record = `never`, with a
+damaged record = that store fault; any other failure = `Fetch failed` with its reason. -/
+def headRefusalExact : Prop :=
+  ∀ (s : HeadState) (f : Fetch) (r : Refusal), afterHead s f = .refuse r ↔ HeadRefused s f r
 
 /-- L1: the key = `h` of exactly the anchored spelling's UTF-8 bytes, and unequal spellings have
 unequal bytes: a shared key on unequal sources = a collision of `h` (SHA-256 in IO) on two named
@@ -5239,8 +5252,12 @@ def libraryStartRow : Row :=
 def libraryPinRow : Row :=
   { component := `FvdepCore.Library
     contract := "U5b L6"
-    claim := "`afterPin`: the pin's tree, or a refusal (no fallback)."
-    claims := [(``LibraryClaims.pinExact, ``FvdepAudit.Library.Proof.afterPin_exact)]
+    claim :=
+      "`afterPin`: the pin's tree, or `Fetch failed` with the failure's reason (no fallback; " ++
+        "U8 Q5's typed refusal)."
+    claims :=
+      [(``LibraryClaims.pinExact, ``FvdepAudit.Library.Proof.afterPin_exact),
+        (``LibraryClaims.pinRefusalExact, ``FvdepAudit.Library.Proof.afterPin_refusal)]
     subject := ``FvdepCore.Library.afterPin
     path := []
     noCaller := "support"
@@ -5252,8 +5269,11 @@ def libraryHeadSelectRow : Row :=
     contract := "U5b L6"
     claim :=
       "`afterHead`: the head's tree; a transport failure → the last head + a notice; else " ++
-        "refused."
-    claims := [(``LibraryClaims.headSelectExact, ``FvdepAudit.Library.Proof.afterHead_exact)]
+        "refused, typed (U8 Q5): no head record = `never`, a damaged record = its store fault, " ++
+        "any other failure = `Fetch failed` with its reason."
+    claims :=
+      [(``LibraryClaims.headSelectExact, ``FvdepAudit.Library.Proof.afterHead_exact),
+        (``LibraryClaims.headRefusalExact, ``FvdepAudit.Library.Proof.afterHead_refusal)]
     subject := ``FvdepCore.Library.afterHead
     path := []
     noCaller := "support"
@@ -6044,10 +6064,10 @@ def checkPlanRow : Row :=
         "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output " ++
         "write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each " ++
         "message's spelling = §1's `escapeControls`, shared tested presentation), each entry's " ++
-        "later effects after its barrier accepted (`checkBarrierFirst`), one capture whose " ++
-        "projection for each requested entry is exactly what its barrier checks under the " ++
-        "request printed from it + its phases request compiles (`captureLineage`; the " ++
-        "request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), the " ++
+        "later effects after its barrier accepted (`checkBarrierFirst`), at most one capture; " ++
+        "each barrier or phases request that occurs uses its proof entry's projection, the " ++
+        "barrier under the request printed from it (`captureLineage`; the request's fields: " ++
+        "`requestLayout`), the reason code of a refusal (`refusalCode`), the " ++
         "exit + the fresh receipts (`checkResults`); the `check` grammar exact " ++
         "(`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with " ++
         "SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = " ++
@@ -6082,7 +6102,8 @@ def workflowFilesRow : Row :=
     contract := "U8 Q1–Q6"
     claim :=
       "Q's maps: the project's selection, the manifest's text + validation, the lock's read + " ++
-        "D4's decode, the snapshot's toolchain + `index.json` — each a typed stop (interface " ++
+        "D4's decode, L's typed refusal (`Fetch failed` = `fetch_failed`, a store fault = " ++
+        "`io`), the snapshot's toolchain + `index.json` — each a typed stop (interface " ++
         "§6's code + the stderr line) or its value = its table written apart; the consumer's " ++
         "Lake pin: a stderr warning line or none, never an exit change, given the observed " ++
         "revision (`lakeRev`'s extraction = tested presentation); the stop texts (U3 T's " ++
@@ -6093,6 +6114,7 @@ def workflowFilesRow : Row :=
         (``CheckClaims.filesManifestOf, ``FvdepAudit.Workflow.Check.Proof.manifestOf_eq),
         (``CheckClaims.filesLock, ``FvdepAudit.Workflow.Check.Proof.lockOf_eq),
         (``CheckClaims.filesLibrary, ``FvdepAudit.Workflow.Check.Proof.libraryOf_eq),
+        (``CheckClaims.filesSnapshot, ``FvdepAudit.Workflow.Check.Proof.snapStop_eq),
         (``CheckClaims.filesLake, ``FvdepAudit.Workflow.Check.Proof.lakeLine_eq)]
     subject := ``FvdepCore.Workflow.lakeLine
     path := []
@@ -6100,7 +6122,8 @@ def workflowFilesRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U8 C5 (U4 V5a): the entry record's ABI shape + its defining module inside the entry closure. -/
+/-- U8 C5 (U4 V5a): the entry record's ABI field exactly (its namespace prefix = the import, inside
+the entry closure). -/
 def entryAbiRow : Row :=
   { component := `FvdepCore.Oracle.Resolve
     contract := "U8 C5, U4 V5a"

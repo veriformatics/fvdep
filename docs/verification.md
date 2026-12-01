@@ -3742,7 +3742,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Library`
 
 - Contract: U5b L6
-- Claim: `afterPin`: the pin's tree, or a refusal (no fallback).
+- Claim: `afterPin`: the pin's tree, or `Fetch failed` with the failure's reason (no fallback; U8 Q5's typed refusal).
 - Subject: `FvdepCore.Library.afterPin`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.LibraryClaims.pinExact` (hash 0x68f3add1), proved by `FvdepAudit.Library.Proof.afterPin_exact`:
@@ -3752,6 +3752,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepAudit.Library.Spec.verdict (FvdepCore.Library.afterPin pin f) = v ↔
       FvdepAudit.Library.Spec.PinSpec pin f v
   ```
+- Statement `FvdepLedger.Rows.LibraryClaims.pinRefusalExact` (hash 0x1bb3472d), proved by `FvdepAudit.Library.Proof.afterPin_refusal`:
+
+  ```lean
+  ∀ (pin : String) (f : FvdepCore.Library.Fetch) (r : FvdepCore.Library.Refusal),
+    FvdepCore.Library.afterPin pin f = FvdepCore.Library.Selected.refuse r ↔
+      FvdepAudit.Library.Spec.PinRefused f r
+  ```
 - Uninterpreted: none
 - Residue: none
 - Unproven: none
@@ -3759,7 +3766,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Library`
 
 - Contract: U5b L6
-- Claim: `afterHead`: the head's tree; a transport failure → the last head + a notice; else refused.
+- Claim: `afterHead`: the head's tree; a transport failure → the last head + a notice; else refused, typed (U8 Q5): no head record = `never`, a damaged record = its store fault, any other failure = `Fetch failed` with its reason.
 - Subject: `FvdepCore.Library.afterHead`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.LibraryClaims.headSelectExact` (hash 0xcd88be8f), proved by `FvdepAudit.Library.Proof.afterHead_exact`:
@@ -3769,6 +3776,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (v : FvdepAudit.Library.Spec.Verdict),
     FvdepAudit.Library.Spec.verdict (FvdepCore.Library.afterHead s f) = v ↔
       FvdepAudit.Library.Spec.HeadSpec s f v
+  ```
+- Statement `FvdepLedger.Rows.LibraryClaims.headRefusalExact` (hash 0x216fbb7d), proved by `FvdepAudit.Library.Proof.afterHead_refusal`:
+
+  ```lean
+  ∀ (s : FvdepCore.Library.HeadState) (f : FvdepCore.Library.Fetch) (r : FvdepCore.Library.Refusal),
+    FvdepCore.Library.afterHead s f = FvdepCore.Library.Selected.refuse r ↔
+      FvdepAudit.Library.Spec.HeadRefused s f r
   ```
 - Uninterpreted: none
 - Residue: none
@@ -4648,7 +4662,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Check`
 
 - Contract: U8 C1–C6, C8, C11, Q1–Q6, W1
-- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation), each entry's later effects after its barrier accepted (`checkBarrierFirst`), one capture whose projection for each requested entry is exactly what its barrier checks under the request printed from it + its phases request compiles (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), the exit + the fresh receipts (`checkResults`); the `check` grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
+- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation), each entry's later effects after its barrier accepted (`checkBarrierFirst`), at most one capture; each barrier or phases request that occurs uses its proof entry's projection, the barrier under the request printed from it (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), the exit + the fresh receipts (`checkResults`); the `check` grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
 - Subject: `FvdepCore.Workflow.Check.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Check.plan`
 - Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
@@ -4846,7 +4860,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Files`
 
 - Contract: U8 Q1–Q6
-- Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, the snapshot's toolchain + `index.json` — each a typed stop (interface §6's code + the stderr line) or its value = its table written apart; the consumer's Lake pin: a stderr warning line or none, never an exit change, given the observed revision (`lakeRev`'s extraction = tested presentation); the stop texts (U3 T's details, D4's render, the toolchain message) = shared tested presentation.
+- Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, L's typed refusal (`Fetch failed` = `fetch_failed`, a store fault = `io`), the snapshot's toolchain + `index.json` — each a typed stop (interface §6's code + the stderr line) or its value = its table written apart; the consumer's Lake pin: a stderr warning line or none, never an exit change, given the observed revision (`lakeRev`'s extraction = tested presentation); the stop texts (U3 T's details, D4's render, the toolchain message) = shared tested presentation.
 - Subject: `FvdepCore.Workflow.lakeLine`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CheckClaims.filesProject` (hash 0xbbea2120), proved by `FvdepAudit.Workflow.Check.Proof.projectDir_eq`:
@@ -4878,6 +4892,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (s : FvdepCore.Oracle.Snap),
     FvdepCore.Workflow.libraryOf s = FvdepAudit.Workflow.Check.Spec.libraryOfS s
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.filesSnapshot` (hash 0x6b96426e), proved by `FvdepAudit.Workflow.Check.Proof.snapStop_eq`:
+
+  ```lean
+  ∀ (r : FvdepCore.Library.Refusal),
+    FvdepCore.Workflow.snapStop r = FvdepAudit.Workflow.Check.Spec.snapStopS r
   ```
 - Statement `FvdepLedger.Rows.CheckClaims.filesLake` (hash 0x21ba6e6), proved by `FvdepAudit.Workflow.Check.Proof.lakeLine_eq`:
 

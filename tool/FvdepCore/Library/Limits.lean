@@ -1,5 +1,6 @@
-/-! Library snapshots' limits (contract `docs/contracts/U5b-oracle.md` L2–L4, T): a leaf module, so
-the effect vocabulary (`FvdepCore.Plan`) names the `snapshot` effect's limits. -/
+/-! Library snapshots' limits + refusal (contract `docs/contracts/U5b-oracle.md` L2–L4, L6, T;
+U8 Q5): a leaf module, so the effect vocabulary (`FvdepCore.Plan`) names the `snapshot` effect's
+limits + its typed refusal. -/
 
 namespace FvdepCore.Library
 
@@ -32,5 +33,19 @@ def Limits.set (l : Limits) (name : String) (n : Nat) : Option Limits :=
   | "treeEntries" => some { l with caps := { l.caps with entries := n } }
   | "snapshotBytes" => some { l with caps := { l.caps with totalBytes := n } }
   | _ => none
+
+/-- L6 + U8 Q5: a refused snapshot (exit 2): a fetch failure (its reason), a head fetch's transport
+failure with no head record (`never`), or a store fault (its detail; `infra io`). -/
+inductive Refusal where
+  | failed (reason : String)
+  | never (reason : String)
+  | store (detail : String)
+  deriving DecidableEq, Repr
+
+/-- L6's line (interface §1; tested presentation). -/
+def Refusal.line : Refusal → String
+  | .failed r => s!"Fetch failed: {r}."
+  | .never r => s!"Fetch failed: {r}. Last successful fetch: never."
+  | .store d => s!"infra io: {d}"
 
 end FvdepCore.Library

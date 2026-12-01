@@ -67,7 +67,7 @@ def fetch (args : List String) : IO UInt32 := do
   let source := anchor (← IO.currentDir).toString (sourceOf (← IO.getEnv "FVDEP_LIBRARY_URL"))
   match ← FvdepIO.Library.snapshot (← FvdepIO.Library.Store.of cache source limits) pin with
   | .error r =>
-    say [r]
+    say [r.line]
     return 2
   | .ok s =>
     if let some n := s.notice then

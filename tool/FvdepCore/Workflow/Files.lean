@@ -26,6 +26,13 @@ def Stop.plain (c : PublicCode) (d : String) : Stop := ⟨c, d, d⟩
 /-- An infrastructure stop: `infra <code>: <detail>`. -/
 def Stop.infra (c : PublicCode) (d : String) : Stop := ⟨c, d, s!"infra {c.spelling}: {d}"⟩
 
+/-- Q5: L's typed refusal as the command's stop (never a rendered line read back) — a fetch failure
+= `fetch_failed` (its line = its detail), a store fault = `io` (`infra io: <detail>`). -/
+def snapStop (r : FvdepCore.Library.Refusal) : Stop :=
+  match r with
+  | .failed _ | .never _ => .plain .fetchFailed r.line
+  | .store d => .infra .io d
+
 /-- Interface §1's message outside a project. -/
 def noProject : String := "No fvdep.toml found. Run \"fvdep init\" in your project directory."
 

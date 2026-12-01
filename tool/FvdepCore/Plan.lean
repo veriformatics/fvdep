@@ -427,7 +427,7 @@ inductive Response where
   | project (seen : FvdepCore.Project.Seen)
   | file (r : FvdepCore.Project.FileObs)
   | parse (r : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree)
-  | snapshot (r : Except String FvdepCore.Oracle.Snap)
+  | snapshot (r : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap)
   | closure (r : Except String (List FvdepCore.Oracle.Src))
   | view (r : Except FvdepCore.Oracle.Cause String)
   | leanexport (r : Except FvdepCore.Oracle.Cause ByteArray)

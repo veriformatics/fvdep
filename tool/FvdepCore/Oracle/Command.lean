@@ -270,7 +270,7 @@ def onSnapshot (h : ByteArray → String) (lim : Limits) (t : Target) : Response
     match s.notice with
     | some n => .step (.err (lines [n])) fun _ => served h lim t s
     | none => served h lim t s
-  | .snapshot (.error r) => refuse [r]
+  | .snapshot (.error r) => refuse [r.line]
   | _ => refuse [internal "the library snapshot"]
 
 /-- L for the pin (a project's) or the head. -/

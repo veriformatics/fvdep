@@ -143,13 +143,14 @@ def served (g : Got) (s : Snap) : P :=
           index := i
           entries := g.entries })
 
-/-- Q5: the pinned snapshot (never the head; L's failure = its line), its notice first on stderr. -/
+/-- Q5: the pinned snapshot (never the head; L's typed refusal = its stop), its notice first on
+stderr. -/
 def onSnapshot (g : Got) : FvdepCore.Response → P
   | .snapshot (.ok s) =>
     match s.notice with
     | some n => .step (.err (lines [n])) fun _ => served g s
     | none => served g s
-  | .snapshot (.error r) => pstop ⟨.fetchFailed, r, r⟩
+  | .snapshot (.error r) => pstop (snapStop r)
   | _ => pstop (internalStop "the library snapshot")
 
 /-- W1 (U7 B10's check): fvdep's cache inside the project directory or holding it → `io`, before

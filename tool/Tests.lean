@@ -4487,13 +4487,26 @@ def cases (seed : UInt64) : List (String × (Unit → Bool)) :=
     ("library: selection — pin never falls back; the head falls back on transport alone", fun _ =>
       start (some oidA) true == .serve oidA && start (some oidA) false == .fetchPin oidA &&
         start none true == .fetchHead &&
-        afterPin oidA (.transport "down") == .refuse "Fetch failed: down." &&
+        afterPin oidA (.transport "down") == .refuse (.failed "down") &&
         afterHead (.valid head) (.transport "down") ==
           .serve oidA (some "Fetch failed: down. Last successful fetch: 2026-11-20T08:00:00Z.") &&
-        afterHead .absent (.transport "down") ==
-          .refuse "Fetch failed: down. Last successful fetch: never." &&
-        afterHead (.valid head) (.received "fsck") == .refuse "Fetch failed: fsck." &&
+        afterHead .absent (.transport "down") == .refuse (.never "down") &&
+        afterHead (.damaged "d") (.transport "down") == .refuse (.store "d") &&
+        afterHead (.valid head) (.received "fsck") == .refuse (.failed "fsck") &&
         afterHead (.valid head) (.ok oidB) == .serve oidB none),
+    ("library: a refusal's line (L6's text) + its stop's code (U8 Q5: Fetch failed = " ++
+        "fetch_failed, a store fault = io)",
+      fun _ =>
+      (FvdepCore.Library.Refusal.failed "down").line == "Fetch failed: down." &&
+        (FvdepCore.Library.Refusal.never "down").line ==
+          "Fetch failed: down. Last successful fetch: never." &&
+        (FvdepCore.Library.Refusal.store "d").line == "infra io: d" &&
+        FvdepCore.Workflow.snapStop (.failed "down") ==
+          ⟨.fetchFailed, "Fetch failed: down.", "Fetch failed: down."⟩ &&
+        FvdepCore.Workflow.snapStop (.never "down") ==
+          ⟨.fetchFailed, "Fetch failed: down. Last successful fetch: never.",
+            "Fetch failed: down. Last successful fetch: never."⟩ &&
+        FvdepCore.Workflow.snapStop (.store "d") == ⟨.io, "d", "infra io: d"⟩),
     ("project: --project decides alone; the nearest manifest decides; links never followed",
       fun _ =>
       selectProject (.explicit "/p" .file) == .project "/p" &&
@@ -5180,7 +5193,12 @@ def receivedLines : List String :=
     "remote: fatal: '/w/gone' does not appear to be a git repository",
     "fatal: the remote end hung up unexpectedly", "fatal: early EOF", ""]
 
-def errIs {α : Type} (r : Except String α) (msg : String) : Bool :=
+def errIs {α : Type} (r : Except FvdepCore.Library.Refusal α) (msg : String) : Bool :=
+  match r with
+  | .error e => e.line == msg
+  | .ok _ => false
+
+def strErrIs {α : Type} (r : Except String α) (msg : String) : Bool :=
   match r with
   | .error e => e == msg
   | .ok _ => false
@@ -5287,9 +5305,9 @@ def cases (seed : UInt64) : List (String × (Unit → Bool)) :=
       (match recordOf k (headText h) with
         | .ok h' => h' == h
         | .error _ => false) &&
-        errIs (recordOf (String.ofList (List.replicate 64 'b')) (headText h))
+        strErrIs (recordOf (String.ofList (List.replicate 64 'b')) (headText h))
           "head.json names another source" &&
-        errIs (recordOf k "{".toUTF8) "head.json is no head record")]
+        strErrIs (recordOf k "{".toUTF8) "head.json is no head record")]
 
 /-- `git` with a neutral configuration (no user or system config, an identity, no hooks). -/
 def git (repo : System.FilePath) (args : Array String) : IO String := do
@@ -5349,9 +5367,9 @@ def mode (p : System.FilePath) : IO String := do
 def bytesOf (p : System.FilePath) : IO (List UInt8) := do
   return (← IO.FS.readBinFile p).toList
 
-def isError (r : Except String FvdepIO.Library.Served) (needle : String) : Bool :=
-  match r with
-  | .error e => (e.splitOn needle).length > 1
+def isError (r : Except FvdepCore.Library.Refusal FvdepIO.Library.Served) (needle : String) :
+    Bool := match r with
+  | .error e => (e.line.splitOn needle).length > 1
   | .ok _ => false
 
 def libraryFiles : List String :=
@@ -5401,7 +5419,7 @@ def ioCases : List (String × IO Bool) :=
         let gitless ← store d src (program := "/nonexistent/git")
         let warm ← FvdepIO.Library.snapshot gitless (some first)
         let cold ← FvdepIO.Library.snapshot gitless (some (String.ofList (List.replicate 40 'e')))
-        let servedFirst (x : Except String FvdepIO.Library.Served) : Bool :=
+        let servedFirst (x : Except FvdepCore.Library.Refusal FvdepIO.Library.Served) : Bool :=
           match x with
           | .ok sv => sv.commit == first && sv.notice.isNone
           | .error _ => false
@@ -5428,7 +5446,8 @@ def ioCases : List (String × IO Bool) :=
         IO.FS.rename (d / "away") src
         discard <| git src #["branch", "-m", "main", "side"]
         let noMain ← FvdepIO.Library.snapshot s none
-        let lastNotice (x : Except String FvdepIO.Library.Served) (first : String) : Bool :=
+        let lastNotice (x : Except FvdepCore.Library.Refusal FvdepIO.Library.Served)
+          (first : String) : Bool :=
           match x with
           | .ok sv =>
             sv.commit == second && sv.notice == some s!"{first} Last successful fetch: {fetched}."
@@ -5620,7 +5639,7 @@ def ioCases : List (String × IO Bool) :=
             ("for a in \"$@\"; do if [ \"$a\" = fetch ]; then cat '" ++ err.toString ++
               "' >&2; exit 128; fi; done\nexec git \"$@\"\n")
         let src := "file://user:" ++ "pw@localhost/nonexistent"
-        let run (l : Limits) : IO (Except String FvdepIO.Library.Served) := do
+        let run (l : Limits) : IO (Except FvdepCore.Library.Refusal FvdepIO.Library.Served) := do
           let st ← FvdepIO.Library.Store.of (d / "cache") src l (d / "git").toString
           FvdepIO.Library.snapshot st none
         IO.FS.writeFile err
@@ -5698,9 +5717,9 @@ def ioCases : List (String × IO Bool) :=
             (match schema with
             | .error e => e.startsWith s!"infra schema: {file}: " && (e.splitOn "schema").length > 2
             | .ok _ => false) &&
-            errIs big tooLarge &&
-            errIs huge tooLarge &&
-            errIs (← FvdepIO.Project.pin (d / "none").toString)
+            strErrIs big tooLarge &&
+            strErrIs huge tooLarge &&
+            strErrIs (← FvdepIO.Project.pin (d / "none").toString)
               s!"No fvdep.toml found in {d}/none."),
     ("library: fvdep-dev library fetch end to end — a project's pin under umask 077 still " ++
         "writes 0644 files; git through PATH, no inherited descriptor; stdout = served <commit>",

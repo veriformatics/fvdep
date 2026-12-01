@@ -327,8 +327,9 @@ theorem mon_served_after (h : ByteArray → String) (g : Got) (s : Snap) (m : Mo
 
 -- The snapshot's `Snap` + `served`'s matches make each `exact` against the split goal costly.
 set_option maxHeartbeats 1000000 in
-theorem mon_onSnapshot (h : ByteArray → String) (g : Got) (sr : Except String Snap) (m : Mon)
-    (hs : m.seen = false) : MonV h Vpre m (onSnapshot g (.snapshot sr)) := by
+theorem mon_onSnapshot (h : ByteArray → String) (g : Got)
+    (sr : Except FvdepCore.Library.Refusal Snap) (m : Mon) (hs : m.seen = false) :
+    MonV h Vpre m (onSnapshot g (.snapshot sr)) := by
   cases sr with
   | error x => exact mon_pstop h m _
   | ok s =>

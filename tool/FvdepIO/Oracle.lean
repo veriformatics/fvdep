@@ -37,7 +37,7 @@ def parse (text : String) : IO Response := do
 /-- L: the snapshot of `pin` from `FVDEP_LIBRARY_URL` (anchored at the working directory) under
 `FVDEP_CACHE`, + the served tree's `lean-toolchain` + `index.json` (each ≤ L4's 1 MiB per file). -/
 def snapshot (pin : Option String) (lim : FvdepCore.Library.Limits) : IO Response := do
-  let some root ← FvdepIO.Tools.cacheRoot | return .snapshot (.error s!"infra io: {noCache}")
+  let some root ← FvdepIO.Tools.cacheRoot | return .snapshot (.error (.store noCache))
   let source :=
     FvdepCore.Library.anchor (← IO.currentDir).toString
       (FvdepCore.Library.sourceOf (← IO.getEnv "FVDEP_LIBRARY_URL"))
@@ -59,8 +59,9 @@ def snapshot (pin : Option String) (lim : FvdepCore.Library.Limits) : IO Respons
       fun e =>
       return .snapshot
           (.error
-            (s!"infra io: the library snapshot {s.commit}: " ++
-              FvdepCore.Doc.escapeControls (toString e)))
+            (.store
+              (s!"the library snapshot {s.commit}: " ++
+                FvdepCore.Doc.escapeControls (toString e))))
 
 /-- K2: the library modules `roots` reach in `tree` (kept for the view's build). -/
 def closure (st : IO.Ref State) (tree : String) (roots : List String) : IO Response := do

@@ -74,8 +74,8 @@ def EntryOver (budget : Nat) (m : ModuleId) (v : EntryVersion) (ds : List Export
 /-- U8 C5 + U4 V5a: the ABI stage yields `r` exactly when `<M>.entry` is a definition with a value
 whose expanded size is within the budget, C2 reads that value (`moduleForm`, no read-through
 facts) as a record whose `abi` field is absent (`r = none`) or a name `P.<x>` whose namespace
-prefix `P` (fvdep's reading of the shape's module: contract C5) lies in `M`'s closure `mods`
-(`r = some (P, P.<x>)`). -/
+prefix `P` (fvdep's import reading, not the declaring module: contract C5) lies in `M`'s closure
+`mods` (`r = some (P, P.<x>)`). -/
 def AbiOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
     (ds : List Export.Decl) (r : Option (Name × Name)) : Prop :=
   ∃ d val payload,

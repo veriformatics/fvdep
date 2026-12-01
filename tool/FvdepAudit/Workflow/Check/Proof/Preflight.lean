@@ -170,11 +170,16 @@ theorem runs_served (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) :
     refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
     exact runs_onLake _ o rest r
 
-theorem runs_onSnapshot (g : Got) (sr : Except String Snap) (evs : Evs) (r : Except Stop Ctx) :
+theorem runs_onSnapshot (g : Got) (sr : Except FvdepCore.Library.Refusal Snap) (evs : Evs)
+    (r : Except Stop Ctx) :
     Plan.Runs (onSnapshot g (.snapshot sr)) evs (some r) ↔ SnapRun g sr evs r := by
   unfold onSnapshot SnapRun
   cases sr with
-  | error x => exact runs_pstop _ evs r
+  | error
+    x =>
+    show Plan.Runs (pstop (snapStop x)) evs (some r) ↔ Ends evs r (.error (snapStopS x))
+    rw [snapStop_eq]
+    exact runs_pstop _ evs r
   | ok s =>
     simp only
     cases s.notice with
