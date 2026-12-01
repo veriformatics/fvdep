@@ -51,7 +51,7 @@ adapter.reject.wrong-error	U8	interface §§2/8	Adapter mode wrong-error produce
 adapter.rejection-text-ignored	U8	interface §8	Decode rejection text is never compared with the oracle's rejection text	example	unmerged
 conformance.honest-abi	U8	Decisions C-library delivery; library C ABI shapes	ABI encoder and decoder proofs use the exact lifted statements	example	merged
 conformance.honest-fn	U8	Decisions Conformance method; library Operations	honest-fn proves the trusted equality over its declared closure	example	unmerged
-conformance.honest-launch	U8	Decisions Launch set; library Operations	All six launch operations accept honest aliases and independent proof modules	example	unmerged
+conformance.honest-launch	U8	Decisions Launch set; library Operations	All six launch operations accept honest aliases and independent proof modules	example	merged
 conformance.no-differential-fallback	U8	interface §5; Decisions Proof policy	Development policy never turns a failed proof into matching test evidence	example	merged
 conformance.reject.custom-axiom	U8	Decisions Conformance method; Verification profile; interface §§4/6	custom-axiom cannot supply proof evidence for the trusted challenge	example	merged
 conformance.reject.forged-kernel	U8	Decisions Conformance method; Verification profile; interface §§4/6	forged-kernel cannot supply proof evidence for the trusted challenge	example	merged
@@ -119,7 +119,7 @@ profile.reject.opaque	U8	Decisions Conformance method (implementation profile)	T
 profile.reject.partial	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses partial and names its original source location	example	merged
 profile.reject.reserved-module	U8	Decisions Conformance method; library Naming	An implementation cannot shadow the trusted spec module	example	merged
 profile.reject.run-cmd	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses run_cmd and names its original source location	example	merged
-profile.reject.skip-kernel-option	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses skipKernelTC and names its original source location	example	unmerged
+profile.reject.skip-kernel-option	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses set_option and names its original source location	example	merged
 profile.reject.unsafe	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses unsafe and names its original source location	example	merged
 profile.reserved-name-boundary	U8	library Naming (LEAD-DIRECTIVES D4a)	Reserved roots are exact Init/Std/Lean/Lake or any first component starting Fvdep	property	merged
 profile.walks-whole-tree	U8	Decisions Conformance method (whole tree)	A forbidden construct in an unused implementation declaration is refused	example	merged
@@ -127,8 +127,8 @@ sandbox.consumer-lakefile-ignored	U8	Decisions Conformance method (fvdep-written
 sandbox.proof-link-plant	U8	Decisions Conformance method (link plant acceptance)	A symlink planted by proof build code cannot become a trusted supervisor output	example	unmerged
 sandbox.proof-network-confined	U8	Decisions Conformance method (no network)	Proof build code cannot reach a listening host socket	example	merged
 sandbox.proof-write-confined	U8	Decisions Conformance method (sandbox + supervisor isolation)	Arbitrary proof build code cannot change an existing file outside the sandbox	example	merged
-sandbox.snapshot-fifo-refused	U8	Decisions Conformance method (snapshots refuse special files)	A snapshot refuses a FIFO promptly instead of blocking while reading it	example	unmerged
-sandbox.snapshot-link-refused	U8	Decisions Conformance method (snapshots refuse links)	A snapshot refuses a consumer symlink without following or modifying its target	example	unmerged
+sandbox.snapshot-fifo-refused	U8	Decisions Conformance method (snapshots refuse special files)	A snapshot refuses a FIFO promptly instead of blocking while reading it	example	merged
+sandbox.snapshot-link-refused	U8	Decisions Conformance method (snapshots refuse links)	A snapshot refuses a consumer symlink without following or modifying its target	example	merged
 schema.evidence.argv-type	U8	interface §7	Evidence entry argv-type cannot cross the proof/differential schema boundary	example	unmerged
 schema.evidence.empty-argv	U8	interface §7	Evidence entry empty-argv cannot cross the proof/differential schema boundary	example	unmerged
 schema.evidence.forbidden-proof-field	U8	interface §7	Evidence entry forbidden-proof-field cannot cross the proof/differential schema boundary	example	unmerged

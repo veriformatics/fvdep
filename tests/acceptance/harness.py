@@ -132,7 +132,10 @@ class Context:
         self.temp.cleanup()
 
     def call(self, *args: str, cwd: Path | None = None, data: str | None = None,
-             env: dict | None = None, timeout: float = 240) -> Result:
+             env: dict | None = None, timeout: float = 1800) -> Result:
+        # 1,800 s: a hang's bound, not a performance claim (the contract bounds no command total). The
+        # earlier 240 s fired on honest proofs under the gate's own load: `conformance.honest-abi` (two
+        # proofs in one call) in U8-B4b's full gate, `conformance.honest-launch` (six) at 373 s.
         return raw_run([self.binary, *args], cwd=cwd or self.base,
                        env=self.env | (env or {}), data=data, timeout=timeout)
 

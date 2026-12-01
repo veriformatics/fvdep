@@ -64,7 +64,7 @@ for fixture, codes, detail in [
 for fixture, needle in [
     ("implemented-by", "implemented_by"), ("extern", "extern"), ("run-cmd", "run_cmd"),
     ("initialize", "initialize"), ("unsafe", "unsafe"), ("partial", "partial"),
-    ("opaque", "opaque"), ("metaprogram", "macro"), ("skip-kernel-option", "skipKernelTC"),
+    ("opaque", "opaque"), ("metaprogram", "macro"), ("skip-kernel-option", "set_option"),
 ]:
     @case(f"profile.reject.{fixture}", "U8", "Decisions Conformance method (implementation profile)", f"The positive allowlist refuses {needle} and names its original source location")
     def profile_refusal(ctx, fixture=fixture, needle=needle):
@@ -219,27 +219,39 @@ def proof_link(ctx):
 
 @case("sandbox.snapshot-link-refused", "U8", "Decisions Conformance method (snapshots refuse links)", "A snapshot refuses a consumer symlink without following or modifying its target")
 def snapshot_link(ctx):
+    # The plant sits at a named module path (U5 S1 reads the manifest's modules alone) and its
+    # referent holds the honest implementation: a reader that follows the link would prove it.
     project = ctx.project()
+    source = project / "Impl.lean"
     sentinel = ctx.base / "outside-canary"
-    sentinel.write_text("outside")
-    (project / "plant").symlink_to(sentinel)
+    outside = source.read_text()
+    sentinel.write_text(outside)
+    source.unlink()
+    source.symlink_to(sentinel)
     before = saved(project)
-    result = ctx.call("check", "--json", cwd=project)
-    assert result.returncode in {1, 2}, result.text
+    result = ctx.call("check", "--json", cwd=project).code(2)
+    document = result.document()
+    assert document["error"]["code"] == "io" and "Impl.lean" in document["error"]["detail"], document["error"]
+    assert document["result"]["modules"] == [], document["result"]
     assert re.search(r"link|symlink", result.text, re.IGNORECASE), result.text
-    assert sentinel.read_text() == "outside"
+    assert source.is_symlink() and sentinel.read_text() == outside
     unchanged(project, before)
 
 
 @case("sandbox.snapshot-fifo-refused", "U8", "Decisions Conformance method (snapshots refuse special files)", "A snapshot refuses a FIFO promptly instead of blocking while reading it")
 def snapshot_fifo(ctx):
+    # The plant sits at a named module path (U5 S1 reads the manifest's modules alone); the refusal
+    # is prompt: the 15 s deadline is the blocking reader's verdict, never a pass.
     project = ctx.project()
-    fifo = project / "plant-fifo"
+    fifo = project / "Impl.lean"
+    fifo.unlink()
     os.mkfifo(fifo)
-    assert stat.S_ISFIFO(fifo.stat().st_mode)
+    assert stat.S_ISFIFO(fifo.lstat().st_mode)
     before = saved(project)
-    result = ctx.call("check", "--json", cwd=project, timeout=15)
-    assert result.returncode in {1, 2}, result.text
+    result = ctx.call("check", "--json", cwd=project, timeout=15).code(2)
+    document = result.document()
+    assert document["error"]["code"] == "io" and "Impl.lean" in document["error"]["detail"], document["error"]
+    assert document["result"]["modules"] == [], document["result"]
     assert re.search(r"special|fifo|regular", result.text, re.IGNORECASE), result.text
     unchanged(project, before)
 
