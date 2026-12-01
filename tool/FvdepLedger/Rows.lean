@@ -5734,7 +5734,8 @@ def cacheRow : Row :=
     claim :=
       "A closure's entries resolved in `plan` order: valid (`validate` over the observed files, " ++
         "the manifest taken in canonical form alone) + pinned under `LOCK_SH`, else filled " ++
-        "under `LOCK_EX` (within `lockWait`) by one step against a view of hard links + " ++
+        "under `LOCK_EX` (within `lockWait`; a waiter takes the entry once another command's " ++
+        "fill made it valid) by one step against a view of hard links + " ++
         "published durably (temp, fsync, rename, directory fsync); eviction = `evictPlan` over " ++
         "the observed entries under `evict.lock`, each removal under its key's lock."
     claims := []

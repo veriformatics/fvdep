@@ -387,9 +387,30 @@ inductive Use where
   | built
   deriving DecidableEq, Repr
 
+/-- K3's miss waited out (`deadline` = monotonic ms; polled: `flock` has no timeout): `some none` =
+`LOCK_EX` held (the caller rechecks + fills); `some (some m)` = `LOCK_SH` held on an entry another
+command made valid meanwhile — its pin + every later reader's hold `LOCK_EX` off until their final
+unpins, so a waiter insisting on `LOCK_EX` waits for whole commands; `none` = neither by the
+deadline. The look before `LOCK_SH` holds no lock (a hint; the read under the lock decides) ⇒
+waiters on an invalid entry never keep each other from `LOCK_EX`. -/
+partial def await (e : Env) (key : String) (h : IO.FS.Handle) (deadline : Nat) :
+    IO (Option (Option Manifest)) := do
+  if ← h.tryLock (exclusive := true) then
+    return some none
+  if (← valid e key).isSome then
+    if ← h.tryLock (exclusive := false) then
+      if let some m← valid e key then
+        return some (some m)
+      h.unlock
+  if deadline ≤ (← IO.monoMsNow) then
+    return none
+  IO.sleep 50
+  await e key h deadline
+
 /-- K3: entry `key` valid + pinned (`LOCK_SH`, held until `unpinAll`), `fillIt` run under `LOCK_EX`
-(within `lockWait`, the key's temps reclaimed, rechecked first) when it is absent or invalid; after
-a fill the new entry is revalidated under `LOCK_SH` + K5's eviction runs. -/
+(within `lockWait`, the key's temps reclaimed, rechecked first) when it is absent or invalid — or
+the entry taken as another command filled it meanwhile (`await`); after a fill the new entry is
+revalidated under `LOCK_SH` + K5's eviction runs. -/
 def resolve (e : Env) (key : String) (fillIt : IO (Except Failure Unit)) :
     IO (Except Failure (Use × Manifest)) := do
   let h ← handle e key
@@ -397,8 +418,13 @@ def resolve (e : Env) (key : String) (fillIt : IO (Except Failure Unit)) :
   if let some m← valid e key then
     return (← stamp e key).map fun () => (.reused, m)
   h.unlock
-  unless ← exclusive h ((← IO.monoMsNow) + e.limits.lockWait * 1000) do
+  match ← await e key h ((← IO.monoMsNow) + e.limits.lockWait * 1000) with
+  | none =>
     return .error (io s!"the lock of entry {key} stayed held past {e.limits.lockWait} s")
+  | some (some m) =>
+    return (← stamp e key).map fun () => (.reused, m)
+  | some none =>
+    pure ()
   let use ←
     tryFinally
         (do

@@ -4318,7 +4318,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.Cache`
 
 - Contract: U5 K2–K5, K7
-- Claim: A closure's entries resolved in `plan` order: valid (`validate` over the observed files, the manifest taken in canonical form alone) + pinned under `LOCK_SH`, else filled under `LOCK_EX` (within `lockWait`) by one step against a view of hard links + published durably (temp, fsync, rename, directory fsync); eviction = `evictPlan` over the observed entries under `evict.lock`, each removal under its key's lock.
+- Claim: A closure's entries resolved in `plan` order: valid (`validate` over the observed files, the manifest taken in canonical form alone) + pinned under `LOCK_SH`, else filled under `LOCK_EX` (within `lockWait`; a waiter takes the entry once another command's fill made it valid) by one step against a view of hard links + published durably (temp, fsync, rename, directory fsync); eviction = `evictPlan` over the observed entries under `evict.lock`, each removal under its key's lock.
 - Subject: `FvdepIO.Cache.build`
 - Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Sys.Native.write`, `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.unlink`, `FvdepIO.Sys.Native.writerRelease`, `FvdepIO.Sys.Native.lock`, `FvdepIO.Sys.Native.writerNew`, `FvdepIO.Sys.Native.openFile`, `FvdepIO.Sys.Native.openLock`, `FvdepIO.Cache.touch`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Sys.Native.writerMarkClosed`, `FvdepIO.Sys.Native.sync`, `FvdepIO.Sys.Native.writerAcquire`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Sys.Native.rename`, `FvdepIO.Cache.link`, `FvdepIO.Sys.Native.read`, `FvdepIO.Hash.sha256`, `FvdepIO.Sys.Native.openRead`

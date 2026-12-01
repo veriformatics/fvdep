@@ -1794,6 +1794,67 @@ def ioCases : List (String × IO Bool) :=
             | .error _ => false) &&
             linked matches .error _
       finally
+        IO.FS.removeDirAll dir),
+    ("cache: K3 a command that missed an entry takes it under LOCK_SH once another command's " ++
+        "fill made it valid, that command's pin still live (one fill, no wait for the unpin)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let root := dir / "cache"
+        let limits : CacheLimits := { lockWait := 3 }
+        let reader ← FvdepIO.Tools.env root (dir / "r0") limits
+        let winner ← FvdepIO.Tools.env root (dir / "r1") limits
+        let late ← FvdepIO.Tools.env root (dir / "r2") limits
+        let input : KeyInput :=
+          { recipe := winner.recipe
+            module := "Wait.M"
+            path := "Wait/M.lean"
+            source := FvdepIO.Hash.sha256Hex "x".toUTF8
+            imports := [] }
+        let key := keyOf FvdepIO.Hash.sha256Hex input
+        let fills ← IO.mkRef 0
+        let fill (e : FvdepIO.Cache.Env) : IO (Except FvdepIO.Cache.Failure Unit) := do
+          fills.modify (· + 1)
+          let entry := e.entries / key
+          IO.FS.createDirAll entry
+          IO.FS.writeFile (entry / "M.olean") "olean"
+          IO.FS.writeFile (entry / "used") ""
+          IO.FS.writeBinFile (entry / "manifest.json")
+              (manifestText
+                { schema := 1
+                  input
+                  artifacts :=
+                    [{ path := "M.olean", size := 5,
+                       sha256 := FvdepIO.Hash.sha256Hex "olean".toUTF8 }] })
+          return .ok ()
+        -- Another command mid-check holds LOCK_SH ⇒ the late command misses, finds LOCK_EX taken +
+        -- starts its wait before any fill (the state a near-simultaneous miss leaves it in).
+        let h0 ← FvdepIO.Cache.handle reader key
+        h0.lock (exclusive := false)
+        let waiting ← IO.asTask (prio := .dedicated) (FvdepIO.Cache.resolve late key (fill late))
+        let mut n := 0
+        repeat
+          if !(← late.handles.get).isEmpty || n ≥ 200 then
+            break
+          IO.sleep 10
+          n := n + 1
+        IO.sleep 300
+        h0.unlock
+        -- The winner misses, fills + keeps its pin (no `unpinAll` before the late command ends).
+        let first ← FvdepIO.Cache.resolve winner key (fill winner)
+        let second ← IO.ofExcept (← IO.wait waiting)
+        FvdepIO.Cache.unpinAll winner
+        FvdepIO.Cache.unpinAll late
+        FvdepIO.Cache.unpinAll reader
+        -- The late command's poll can land between `h0.unlock` + the winner's LOCK_EX: then it
+        -- fills + the winner reuses. Either way: one fill, the other a reuse, within `lockWait`.
+        let shared :=
+          match first, second with
+          | .ok (.built, _), .ok (.reused, _) => true
+          | .ok (.reused, _), .ok (.built, _) => true
+          | _, _ => false
+        return shared && (← fills.get) == 1
+      finally
         IO.FS.removeDirAll dir)]
 
 end Cache
