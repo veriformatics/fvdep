@@ -15,6 +15,7 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SEED = 0xF4DE_2026
+SEED_ENV = "FVDEP_ACCEPTANCE_SEED"  # run.py: the per-run seed cache
 CASES: dict[str, "Case"] = {}
 
 
@@ -109,6 +110,28 @@ def raw_run(argv, *, cwd: Path, env: dict | None = None, data: str | None = None
     return Result(proc.returncode, proc.stdout, proc.stderr)
 
 
+def link_seed(seed: Path, cache: Path) -> None:
+    """A case's cache starts as the per-run seed (run.py `build_seed`): T1's toolchain record + the filled
+    library entries. Artifacts + manifests = hard links (immutable once published: U5 K3), the record + each
+    `used` stamp = copies (K5 stamps per cache); lock files stay per cache (a shared inode would share its
+    flock). fvdep validates every entry + the record at use (K6, T1): a seed saves work, never decides."""
+    for part in ("toolchains", "build/v1/entries"):
+        if not (seed / part).is_dir():
+            continue
+        for src in sorted((seed / part).rglob("*")):
+            if src.is_symlink() or not src.is_file():
+                continue
+            dst = cache / src.relative_to(seed)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if part == "toolchains" or src.name == "used":
+                shutil.copy2(src, dst)
+                continue
+            try:
+                os.link(src, dst)
+            except OSError:  # another filesystem
+                shutil.copy2(src, dst)
+
+
 class Context:
     def __init__(self):
         self.binary = self._binary("FVDEP_BIN", ROOT / "tool/.lake/build/bin/fvdep")
@@ -120,6 +143,7 @@ class Context:
         self._library: Path | None = None
         self._pin: str | None = None
         self._serial = 0
+        self._seeded = False
 
     @staticmethod
     def _binary(key: str, default: Path) -> Path:
@@ -136,8 +160,21 @@ class Context:
         # 1,800 s: a hang's bound, not a performance claim (the contract bounds no command total). The
         # earlier 240 s fired on honest proofs under the gate's own load: `conformance.honest-abi` (two
         # proofs in one call) in U8-B4b's full gate, `conformance.honest-launch` (six) at 373 s.
-        return raw_run([self.binary, *args], cwd=cwd or self.base,
-                       env=self.env | (env or {}), data=data, timeout=timeout)
+        full = self.env | (env or {})
+        self._seed(full)
+        return raw_run([self.binary, *args], cwd=cwd or self.base, env=full, data=data, timeout=timeout)
+
+    def _seed(self, env: dict) -> None:
+        """Once, at the first call on this context's own cache after `library()`: the per-run seed linked in.
+        Lazy: a case that takes no library (the usage + help cases: `base` must stay empty) or points fvdep
+        elsewhere (the environment cases) gets no seed."""
+        cache = self.base / "cache"
+        if self._seeded or self._library is None or env.get("FVDEP_CACHE") != str(cache):
+            return
+        self._seeded = True
+        seed = os.environ.get(SEED_ENV)
+        if seed and not cache.exists():
+            link_seed(Path(seed), cache)
 
     def grow(self, *args: str, env: dict | None = None) -> Result:
         binary = self._binary("FVDEP_GROW_BIN", ROOT / "tool/.lake/build/bin/fvdep-grow")

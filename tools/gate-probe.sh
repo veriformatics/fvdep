@@ -878,6 +878,16 @@ plant_acceptance() {
 probe acceptance plant_acceptance "FAIL invocation.version:" \
     env FVDEP_ACCEPTANCE_CASE=invocation.version bash -c 'source tools/gate.sh; acceptance'
 
+# acceptance-library: the library-building cases = their own stage; a merged one whose expectation
+# no longer holds fails it, named.
+plant_acceptance_library() {
+    sed -i 's/assert "REFUSED " in result.stdout, result.stdout/assert "NEVER " in result.stdout, result.stdout/' \
+        tests/acceptance/test_library.py
+}
+probe acceptance-library plant_acceptance_library "FAIL library.admit-mutated-published:" \
+    env FVDEP_ACCEPTANCE_LIBRARY_CASE=library.admit-mutated-published \
+    bash -c 'source tools/gate.sh; acceptance_library'
+
 # codec-suite's frozen inventories (expected values change only by their own unit): one expected
 # value flipped → the freeze guard names the breach before any case runs.
 plant_frozen() { # FILE

@@ -88,8 +88,8 @@ stage() {
 # name (`-` → `_`). CI runs one job per shard (gate.yml: the matrix + job `probes`), each on a fresh
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
 # these shards. Five run shards split the run phase by measured CI time, each holding one
-# memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9, acceptance
-# 10, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload); `probes` runs
+# memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9,
+# acceptance-library 9, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload); `probes` runs
 # after them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split
 # into PROBE_PARTS jobs.
 STAGES='
@@ -112,6 +112,7 @@ oracle-suite oracle
 profile-suite accept
 profile-witness accept
 acceptance  accept
+acceptance-library accept
 judge-suite suites
 workflow-suite oracle
 verification-canaries lean
@@ -139,12 +140,12 @@ tree-clean  lean suites accept proof oracle probes checks
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='acceptance index-suite admit sandbox-suite oracle-suite workflow-suite judge-suite sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance=10 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
+GATE_FIRST='index-suite acceptance-library acceptance admit sandbox-suite oracle-suite workflow-suite judge-suite sys-suite profile-suite coverage'
+GATE_WEIGHTS='index-suite=9 acceptance-library=9 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance judge-suite workflow-suite verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -414,11 +415,21 @@ profile_witness() {
 }
 
 # The blind acceptance suite (tester-1; Intent + Decisions + interface): the cases merged into the
-# gate (MANIFEST status `merged`) through the built `fvdep`; the rest wait for their units.
+# gate (MANIFEST status `merged`) through the built `fvdep`, two stages by memory class — the cases
+# that build or admit a library (run.py LIBRARY_BUILDS: ≈ 3 GB each) = `acceptance-library`, every
+# other case = `acceptance`; the unmerged cases wait for their units.
 acceptance() {
     suite acceptance "$(stage_key acceptance)" \
         "${FVDEP_ACCEPTANCE_CASE:-}" env FVDEP_BIN="$root/tool/.lake/build/bin/fvdep" \
-        python3 -I tests/acceptance/run.py --merged ${FVDEP_ACCEPTANCE_CASE:+-k "$FVDEP_ACCEPTANCE_CASE"}
+        python3 -I tests/acceptance/run.py --merged --part rest \
+        ${FVDEP_ACCEPTANCE_CASE:+-k "$FVDEP_ACCEPTANCE_CASE"}
+}
+
+acceptance_library() {
+    suite acceptance-library "$(stage_key acceptance-library)" \
+        "${FVDEP_ACCEPTANCE_LIBRARY_CASE:-}" env FVDEP_BIN="$root/tool/.lake/build/bin/fvdep" \
+        python3 -I tests/acceptance/run.py --merged --part library \
+        ${FVDEP_ACCEPTANCE_LIBRARY_CASE:+-k "$FVDEP_ACCEPTANCE_LIBRARY_CASE"}
 }
 
 # C7: the committed index.json = the bytes `fvdep index` makes of the library sources (a fresh
@@ -428,7 +439,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance judge-suite workflow-suite verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -452,7 +463,7 @@ stage_key() { # NAME
     isolation) sandbox_closure tests/isolation ;;
     oracle-suite) sandbox_closure tests/oracle tool/Main.lean ;;
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
-    acceptance) shipped_closure tests/acceptance tool/Main.lean ;;
+    acceptance | acceptance-library) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
         sandbox_closure tests/workflow examples/launch tests/judge/r tool/Main.lean tool/ParseMain.lean
