@@ -246,6 +246,14 @@ structure PhaseOut where
   e1 : Option ByteArray
   e2 : Option ByteArray
 
+/-- K1: what taking the writer lock answered — held (to the run's end), another fvdep writer holds
+it, a node at `.fvdep-writer.lock` that is no regular file (never opened), a fault. -/
+inductive GuardObs where
+  | held
+  | busy
+  | nonregular (kind : FvdepCore.Phase.Kind)
+  | fault (reason : String)
+
 /-- The project workflow's effects (contract `docs/contracts/U8-workflow.md`; each module's
 effects carry its index `i`: its own run namespace, C6). -/
 inductive Eff where
@@ -272,6 +280,9 @@ inductive Eff where
   | kernels (i : Nat) (e2 : ByteArray) (digest : String)
   /-- The receipts' check time: UTC, read once (K1). -/
   | clock
+  /-- K1: the writer lock `<dir>/.fvdep-writer.lock` (U3 F), held from its answer to the run's end:
+  the interpreter runs the rest of the plan inside the lock's scope. -/
+  | guard (dir : String)
 
 /-- What a workflow effect answered. -/
 inductive Response where
@@ -292,6 +303,7 @@ inductive Response where
           (FvdepCore.Evidence.Kernel ×
             Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus × String)))
   | clock (t : String)
+  | guard (r : GuardObs)
 
 /-- The responses a workflow effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -306,6 +318,7 @@ def Fits : Eff → Response → Prop
   | .phases _ _, .phases _ => True
   | .kernels _ _ _, .kernels _ => True
   | .clock, .clock _ => True
+  | .guard _, .guard _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -358,6 +371,10 @@ def Response.kernels? :
 
 def Response.clock? : Response → Option String
   | .clock t => some t
+  | _ => none
+
+def Response.guard? : Response → Option GuardObs
+  | .guard r => some r
   | _ => none
 
 end FvdepCore.Workflow

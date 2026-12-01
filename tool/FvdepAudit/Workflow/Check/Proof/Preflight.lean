@@ -264,6 +264,18 @@ theorem runs_onManifest (lim : Limits) (a : Args) (dir : String) (o : FileObs) (
     refine exists_congr fun pr => exists_congr fun rest => and_congr_right fun _ => ?_
     exact runs_onParse lim a dir pr rest r
 
+/-- C2 from the project directory on (`lock` reaches it after K1's guard): Q3's read, then
+`ManifestRun`. -/
+theorem runs_fromDir (lim : Limits) (a : Args) (dir : String) (evs : Evs) (r : Except Stop Ctx) :
+    Plan.Runs (fromDir lim a dir) evs (some r) ↔
+      ∃ o rest,
+        evs = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest ∧
+          ManifestRun lim a dir o rest r := by
+  unfold fromDir
+  rw [runs_fit (fits_file _ _ _)]
+  refine exists_congr fun o => exists_congr fun rest2 => and_congr_right fun _ => ?_
+  exact runs_onManifest lim a dir o rest2 r
+
 theorem runs_preflight (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) :
     Plan.Runs (preflight lim a) evs (some r) ↔ PreflightRun lim a evs r := by
   unfold preflight PreflightRun
@@ -274,8 +286,6 @@ theorem runs_preflight (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ct
   | error st => exact runs_pstop st rest r
   | ok dir =>
     simp only
-    rw [runs_fit (fits_file _ _ _)]
-    refine exists_congr fun o => exists_congr fun rest2 => and_congr_right fun _ => ?_
-    exact runs_onManifest lim a dir o rest2 r
+    exact runs_fromDir lim a dir rest r
 
 end FvdepAudit.Workflow.Check.Proof

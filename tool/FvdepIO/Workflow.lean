@@ -1,6 +1,7 @@
 import FvdepCore.Workflow.Check
 import FvdepIO.Admit
 import FvdepIO.Oracle
+import FvdepIO.Sys
 import Std.Time.DateTime.Timestamp
 
 /-! `fvdep check`'s workflow effects (contract `docs/contracts/U8-workflow.md` C2–C6 + W1; residue
@@ -19,6 +20,8 @@ open FvdepCore.Workflow
 coherence check hashed). -/
 structure State where
   discovered : List (Nat × String × List String × Array FvdepIO.Cache.Source) := []
+  /-- K1: the project directory whose writer lock the run holds (W1: `replace` writes there). -/
+  guarded : Option FvdepIO.Sys.Path := none
 
 /-- An exception's text, §1-escaped. -/
 def errText (e : IO.Error) : String := FvdepCore.Doc.escapeControls (toString e)
@@ -153,6 +156,34 @@ def clock : IO Response := do
   let secs := (← Std.Time.Timestamp.now).toSecondsSinceUnixEpoch.val.toNat
   return .clock (FvdepCore.Library.utcText secs)
 
+/-- K1: the kind of a node at `<dir>/.fvdep-writer.lock` that is no regular file (`none` = absent or
+regular: `withWriterLock` opens it, creating it). `lstat`: never followed, never opened — U3 F's
+`open` would take a FIFO, so the refusal precedes it (a node swapped in between = the
+stable-directory premise). -/
+def guardNode (dir : String) : IO (Option FvdepCore.Phase.Kind) := do
+  try
+    let m ← (System.FilePath.mk dir / FvdepIO.Sys.lockName).symlinkMetadata
+    match m.type with
+    | .file =>
+      return none
+    | .symlink =>
+      return some .link
+    | .dir =>
+      return some .directory
+    | .other =>
+      return some (.other 0)
+  catch _ =>
+    return none
+
+/-- W1: `replace` = U3 F2 in the guarded project directory (none guarded = a refusal). -/
+def replaceIn (ws : IO.Ref State) (f : FvdepCore.ProjectFile) (b : ByteArray) :
+    IO FvdepCore.Response := do
+  match (← ws.get).guarded, FvdepIO.Sys.Name.ofString? (FvdepCore.Status.fileName f) with
+  | some d, some n =>
+    return .replace ((← FvdepIO.Sys.replace d n b).mapError FvdepIO.Sys.SysError.reason)
+  | _, _ =>
+    return .replace (.error "no project directory is guarded")
+
 /-- An effect's failure in its own kind, `why` its reason (O2). -/
 def failure : Eff → String → Response
   | .dest _, why => .dest (.error why)
@@ -166,6 +197,7 @@ def failure : Eff → String → Response
   | .phases _ _, why => .phases (.error ⟨.io, why⟩)
   | .kernels _ _ _, why => .kernels (.error (.io, why))
   | .clock, _ => .clock ""
+  | .guard _, why => .guard (.fault why)
 
 /-- One workflow effect → its IO; an exception = `failure`. -/
 def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Response :=
@@ -185,5 +217,6 @@ where go : Eff → IO Response
     | .phases i req => phases as i req
     | .kernels i e2 d => kernels as i e2 d
     | .clock => clock
+    | .guard _ => pure (.guard (.fault "the writer lock is the interpreter's scope"))
 
 end FvdepIO.Workflow

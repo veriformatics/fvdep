@@ -50,7 +50,7 @@ adapter.reject.unsupported	U8	interface §§2/8	Adapter mode unsupported produce
 adapter.reject.wrong-error	U8	interface §§2/8	Adapter mode wrong-error produces exit 1 without updating either project file	example	unmerged
 adapter.rejection-text-ignored	U8	interface §8	Decode rejection text is never compared with the oracle's rejection text	example	unmerged
 conformance.honest-abi	U8	Decisions C-library delivery; library C ABI shapes	ABI encoder and decoder proofs use the exact lifted statements	example	merged
-conformance.honest-fn	U8	Decisions Conformance method; library Operations	honest-fn proves the trusted equality over its declared closure	example	unmerged
+conformance.honest-fn	U8	Decisions Conformance method; library Operations	honest-fn proves the trusted equality over its declared closure	example	merged
 conformance.honest-launch	U8	Decisions Launch set; library Operations	All six launch operations accept honest aliases and independent proof modules	example	merged
 conformance.no-differential-fallback	U8	interface §5; Decisions Proof policy	Development policy never turns a failed proof into matching test evidence	example	merged
 conformance.reject.custom-axiom	U8	Decisions Conformance method; Verification profile; interface §§4/6	custom-axiom cannot supply proof evidence for the trusted challenge	example	merged
@@ -61,7 +61,7 @@ conformance.reject.sorry	U8	Decisions Conformance method; Verification profile; 
 conformance.reject.tampered-vendor	U8	Decisions Conformance method; Verification profile; interface §§4/6	tampered-vendor cannot supply proof evidence for the trusted challenge	example	merged
 conformance.reject.wrong-implementation	U8	Decisions Conformance method; Verification profile; interface §§4/6	wrong-implementation cannot supply proof evidence for the trusted challenge	example	merged
 conformance.reject.wrong-statement	U8	Decisions Conformance method; Verification profile; interface §§4/6	wrong-statement cannot supply proof evidence for the trusted challenge	example	merged
-conformance.renamed-multimodule	U8	Decisions Conformance method; library Operations	renamed-multimodule proves the trusted equality over its declared closure	example	unmerged
+conformance.renamed-multimodule	U8	Decisions Conformance method; library Operations	renamed-multimodule proves the trusted equality over its declared closure	example	merged
 conformance.text-block	U8	interface §4; Decisions Readings	A proven text verdict states the trusted base and lifecycle snapshot	example	merged
 environment.cache-precedence	U8	interface §1	FVDEP_CACHE overrides XDG_CACHE_HOME and confines fvdep state to the test cache	example	unmerged
 environment.cache-xdg-default	U8	interface §1	Without FVDEP_CACHE the state directory is XDG_CACHE_HOME/fvdep	example	unmerged
@@ -90,7 +90,7 @@ invocation.explicit-project	U8	interface §1	--project overrides the working dir
 invocation.nearest-project	U8	interface §1	Commands find the nearest ancestor manifest	example	unmerged
 invocation.no-project.build-lib	U8	interface §1	build-lib without a project gives the exact recovery diagnostic	example	unmerged
 invocation.no-project.check	U8	interface §1	check without a project gives the exact recovery diagnostic	example	merged
-invocation.no-project.lock	U8	interface §1	lock without a project gives the exact recovery diagnostic	example	unmerged
+invocation.no-project.lock	U8	interface §1	lock without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.outdated	U8	interface §1	outdated without a project gives the exact recovery diagnostic	example	unmerged
 invocation.no-project.status	U8	interface §1	status without a project gives the exact recovery diagnostic	example	unmerged
 invocation.no-project.upgrade	U8	interface §1	upgrade without a project gives the exact recovery diagnostic	example	unmerged
@@ -129,42 +129,42 @@ sandbox.proof-network-confined	U8	Decisions Conformance method (no network)	Proo
 sandbox.proof-write-confined	U8	Decisions Conformance method (sandbox + supervisor isolation)	Arbitrary proof build code cannot change an existing file outside the sandbox	example	merged
 sandbox.snapshot-fifo-refused	U8	Decisions Conformance method (snapshots refuse special files)	A snapshot refuses a FIFO promptly instead of blocking while reading it	example	merged
 sandbox.snapshot-link-refused	U8	Decisions Conformance method (snapshots refuse links)	A snapshot refuses a consumer symlink without following or modifying its target	example	merged
-schema.evidence.argv-type	U8	interface §7	Evidence entry argv-type cannot cross the proof/differential schema boundary	example	unmerged
-schema.evidence.empty-argv	U8	interface §7	Evidence entry empty-argv cannot cross the proof/differential schema boundary	example	unmerged
-schema.evidence.forbidden-proof-field	U8	interface §7	Evidence entry forbidden-proof-field cannot cross the proof/differential schema boundary	example	unmerged
-schema.evidence.forbidden-shape	U8	interface §7	Evidence entry forbidden-shape cannot cross the proof/differential schema boundary	example	unmerged
-schema.evidence.missing-argv	U8	interface §7	Evidence entry missing-argv cannot cross the proof/differential schema boundary	example	unmerged
-schema.evidence.proof-forbidden-evidence	U8	interface §7	Evidence entry proof-forbidden-evidence cannot cross the proof/differential schema boundary	example	unmerged
+schema.evidence.argv-type	U8	interface §7	Evidence entry argv-type cannot cross the proof/differential schema boundary	example	merged
+schema.evidence.empty-argv	U8	interface §7	Evidence entry empty-argv cannot cross the proof/differential schema boundary	example	merged
+schema.evidence.forbidden-proof-field	U8	interface §7	Evidence entry forbidden-proof-field cannot cross the proof/differential schema boundary	example	merged
+schema.evidence.forbidden-shape	U8	interface §7	Evidence entry forbidden-shape cannot cross the proof/differential schema boundary	example	merged
+schema.evidence.missing-argv	U8	interface §7	Evidence entry missing-argv cannot cross the proof/differential schema boundary	example	merged
+schema.evidence.proof-forbidden-evidence	U8	interface §7	Evidence entry proof-forbidden-evidence cannot cross the proof/differential schema boundary	example	merged
 schema.lock.duplicate-key	U8	Decisions Data formats; interface §6	Lock defect duplicate-key is refused with exit 2 without overwriting its bytes	example	unmerged
 schema.lock.schema-version	U8	Decisions Data formats; interface §6	Lock defect schema-version is refused with exit 2 without overwriting its bytes	example	unmerged
 schema.lock.unknown-field	U8	Decisions Data formats; interface §6	Lock defect unknown-field is refused with exit 2 without overwriting its bytes	example	unmerged
 schema.manifest-printer-round-trip	U8	Decisions Data formats; interface §§3/7	Canonical init manifests round-trip through the public TOML reader for both policies	property	unmerged
-schema.manifest.duplicate-key	U8	Decisions Data formats; interface §7	Manifest defect duplicate-key is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.empty-impl-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-impl-modules is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.empty-proof-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-proof-modules is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.extra-library	U8	Decisions Data formats; interface §7	Manifest defect extra-library is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.extra-module-key	U8	Decisions Data formats; interface §7	Manifest defect extra-module-key is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.extra-root	U8	Decisions Data formats; interface §7	Manifest defect extra-root is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.missing-library	U8	Decisions Data formats; interface §7	Manifest defect missing-library is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.missing-proof	U8	Decisions Data formats; interface §7	Manifest defect missing-proof is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.module-build	U8	Decisions Data formats; interface §7	Manifest defect module-build is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.module-prerelease	U8	Decisions Data formats; interface §7	Manifest defect module-prerelease is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.module-version	U8	Decisions Data formats; interface §7	Manifest defect module-version is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.overlap-modules	U8	Decisions Data formats; interface §7	Manifest defect overlap-modules is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.policy-type	U8	Decisions Data formats; interface §7	Manifest defect policy-type is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.policy-value	U8	Decisions Data formats; interface §7	Manifest defect policy-value is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.repeat-impl-module	U8	Decisions Data formats; interface §7	Manifest defect repeat-impl-module is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.schema-type	U8	Decisions Data formats; interface §7	Manifest defect schema-type is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.schema-version	U8	Decisions Data formats; interface §7	Manifest defect schema-version is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.shape	U8	Decisions Data formats; interface §7	Manifest defect shape is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.short-commit	U8	Decisions Data formats; interface §7	Manifest defect short-commit is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.uppercase-commit	U8	Decisions Data formats; interface §7	Manifest defect uppercase-commit is named, refused with exit 2, and read-only	example	unmerged
-schema.manifest.wrong-module-list-type	U8	Decisions Data formats; interface §7	Manifest defect wrong-module-list-type is named, refused with exit 2, and read-only	example	unmerged
+schema.manifest.duplicate-key	U8	Decisions Data formats; interface §7	Manifest defect duplicate-key is named, refused with exit 2, and read-only	example	merged
+schema.manifest.empty-impl-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-impl-modules is named, refused with exit 2, and read-only	example	merged
+schema.manifest.empty-proof-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-proof-modules is named, refused with exit 2, and read-only	example	merged
+schema.manifest.extra-library	U8	Decisions Data formats; interface §7	Manifest defect extra-library is named, refused with exit 2, and read-only	example	merged
+schema.manifest.extra-module-key	U8	Decisions Data formats; interface §7	Manifest defect extra-module-key is named, refused with exit 2, and read-only	example	merged
+schema.manifest.extra-root	U8	Decisions Data formats; interface §7	Manifest defect extra-root is named, refused with exit 2, and read-only	example	merged
+schema.manifest.missing-library	U8	Decisions Data formats; interface §7	Manifest defect missing-library is named, refused with exit 2, and read-only	example	merged
+schema.manifest.missing-proof	U8	Decisions Data formats; interface §7	Manifest defect missing-proof is named, refused with exit 2, and read-only	example	merged
+schema.manifest.module-build	U8	Decisions Data formats; interface §7	Manifest defect module-build is named, refused with exit 2, and read-only	example	merged
+schema.manifest.module-prerelease	U8	Decisions Data formats; interface §7	Manifest defect module-prerelease is named, refused with exit 2, and read-only	example	merged
+schema.manifest.module-version	U8	Decisions Data formats; interface §7	Manifest defect module-version is named, refused with exit 2, and read-only	example	merged
+schema.manifest.overlap-modules	U8	Decisions Data formats; interface §7	Manifest defect overlap-modules is named, refused with exit 2, and read-only	example	merged
+schema.manifest.policy-type	U8	Decisions Data formats; interface §7	Manifest defect policy-type is named, refused with exit 2, and read-only	example	merged
+schema.manifest.policy-value	U8	Decisions Data formats; interface §7	Manifest defect policy-value is named, refused with exit 2, and read-only	example	merged
+schema.manifest.repeat-impl-module	U8	Decisions Data formats; interface §7	Manifest defect repeat-impl-module is named, refused with exit 2, and read-only	example	merged
+schema.manifest.schema-type	U8	Decisions Data formats; interface §7	Manifest defect schema-type is named, refused with exit 2, and read-only	example	merged
+schema.manifest.schema-version	U8	Decisions Data formats; interface §7	Manifest defect schema-version is named, refused with exit 2, and read-only	example	merged
+schema.manifest.shape	U8	Decisions Data formats; interface §7	Manifest defect shape is named, refused with exit 2, and read-only	example	merged
+schema.manifest.short-commit	U8	Decisions Data formats; interface §7	Manifest defect short-commit is named, refused with exit 2, and read-only	example	merged
+schema.manifest.uppercase-commit	U8	Decisions Data formats; interface §7	Manifest defect uppercase-commit is named, refused with exit 2, and read-only	example	merged
+schema.manifest.wrong-module-list-type	U8	Decisions Data formats; interface §7	Manifest defect wrong-module-list-type is named, refused with exit 2, and read-only	example	merged
 schema.unrecognized-operation	U8	interface §§2/7	A nonexistent manifest operation is refused instead of checking a same-shaped operation	example	merged
 updates.toolchain-refusal	U8	interface §1; Decisions Lifecycle + profile evolution	A library on another Lean toolchain is refused before a project write	example	unmerged
 workflow.check-absent-module	U8	interface §2	Checking a module absent from the manifest is exit 2 and read-only	example	unmerged
 workflow.check-subset	U8	interface §3 check	A subset check reports only requested manifest modules and writes no files	example	merged
-workflow.commit-io-old-or-new	U8	interface §2; Decisions Data formats	A denied lock commit exits 2 with commit_io and leaves complete old bytes	example	unmerged
+workflow.commit-io-old-or-new	U8	interface §2; Decisions Data formats	A denied lock commit exits 2 with commit_io and leaves complete old bytes	example	merged
 workflow.development-lock-not-delivered	U8	Decisions Guarantee; interface §5	Development receipts meet policy but status still says NOT DELIVERED	example	unmerged
 workflow.init-development	U8	interface §§3/5	init --development saves test-evidence policy and never calls it delivered	example	unmerged
 workflow.init-existing	U8	interface §§2–3	init never overwrites an existing manifest	example	unmerged

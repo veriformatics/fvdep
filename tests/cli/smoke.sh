@@ -121,6 +121,16 @@ else
         "$rc" "$(wc -c <"$tmp/out")" "$(wc -c <"$tmp/err")"
     fails=$((fails + 1))
 fi
+# `fvdep lock` (contract U8 K1 + A3): its help, the usage refusals of a line outside the grammar,
+# the §1 line outside a project (before any writer lock: there is no project directory to guard)
+lock_line='Usage: fvdep lock [--json] [--project <dir>]'
+case_ "lock --help" 0 stdout "$lock_line" lock --help
+case_ "help lock" 0 stdout "$lock_line" help lock
+case_ "--project <dir> lock --help" 0 stdout "$lock_line" --project x lock --help
+case_ "lock unknown option" 2 stderr "$lock_line" lock --frobnicate
+case_ "lock with an argument" 2 stderr "$lock_line" lock base64.encode
+case_ "lock two --project options" 2 stderr "$lock_line" --project a lock --project b
+here="$tmp/empty" case_ "lock outside a project" 2 stderr "$no_project" lock
 
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full

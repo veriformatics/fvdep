@@ -355,6 +355,7 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | phases => exact ⟨.workflow (.phases (.error ⟨.io, ""⟩)), trivial⟩
     | kernels => exact ⟨.workflow (.kernels (.error (.io, ""))), trivial⟩
     | clock => exact ⟨.workflow (.clock ""), trivial⟩
+    | guard => exact ⟨.workflow (.guard .busy), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

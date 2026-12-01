@@ -30,7 +30,7 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
   | .read .index => Index.readIndex
   | .read _ => pure (.read (.error "file reads of the project files arrive with U8"))
   | .replace .index b => Index.replaceIndex b
-  | .replace _ _ => pure (.replace (.error "file writes of the project files arrive with U8"))
+  | .replace f b => Workflow.replaceIn ws f b
   | .probe => Index.probe
   | .libraryFacts => Index.libraryFacts st
   | .replay => Index.replay st
@@ -57,6 +57,27 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
 def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
     (as : IO.Ref Admit.State) (ws : IO.Ref Workflow.State) : Plan α → IO α
   | .pure a => pure a
+  | .step (.workflow (.guard dir)) k => do
+    -- K1: the writer lock = a scope over the rest of the plan (every output + exception path).
+    match ← Workflow.guardNode dir with
+    | some kind =>
+      runPlan st os as ws (k (.workflow (.guard (.nonregular kind))))
+    | none =>
+      match Sys.Path.ofString? dir with
+      | none =>
+        runPlan st os as ws (k (.workflow (.guard (.fault "the project directory is no path"))))
+      | some d =>
+        let held : IO α := do
+          ws.modify fun x => { x with guarded := some d }
+          runPlan st os as ws (k (.workflow (.guard .held)))
+        match ← Sys.withWriterLock d held with
+        | .ok a =>
+          pure a
+        | .error e =>
+          if e.cause == .busy then
+            runPlan st os as ws (k (.workflow (.guard .busy)))
+          else
+            runPlan st os as ws (k (.workflow (.guard (.fault e.reason))))
   | .step e k => do
     let r ← perform st os as ws e
     runPlan st os as ws (k r)

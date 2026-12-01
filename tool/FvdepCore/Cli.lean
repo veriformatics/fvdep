@@ -4,6 +4,7 @@ import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
 import FvdepCore.Workflow.Check
+import FvdepCore.Workflow.Lock
 import FvdepIO.Sha256
 
 /-! Command-line dispatch as a pure function (`docs/interface.md` §1; contract U1 K2): the IO layer
@@ -28,6 +29,7 @@ def usage : String :=
     "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
+    "  lock              Check every module of the project, then write fvdep.lock.\n" ++
     "  oracle <id>@<version>\n" ++
     "                    Answer adapter protocol requests with a library spec.\n" ++
     "  trust             Show what fvdep trusts, and why.\n\n" ++
@@ -73,6 +75,9 @@ def run : List String → Outcome
   | ["check", "--help"] | ["help", "check"] | ["--project", _, "check", "--help"] =>
     ok Workflow.Check.usage
   | "check" :: _ | "--project" :: _ :: "check" :: _ => ⟨"", Workflow.Check.usage, 2⟩
+  | ["lock", "--help"] | ["help", "lock"] | ["--project", _, "lock", "--help"] =>
+    ok Workflow.Lock.usage
+  | "lock" :: _ | "--project" :: _ :: "lock" :: _ => ⟨"", Workflow.Lock.usage, 2⟩
   | _ => usageError
 
 /-- The usage a failing line gets: `oracle`'s for an `oracle` line + `check`'s for a `check` line (a
@@ -83,6 +88,7 @@ def usageOf : List String → String
   | "admit" :: _ => Admit.Plan.usage
   | "trust" :: _ => Trust.usage
   | "check" :: _ | "--project" :: _ :: "check" :: _ => Workflow.Check.usage
+  | "lock" :: _ | "--project" :: _ :: "lock" :: _ => Workflow.Lock.usage
   | _ => usage
 
 /-- Every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on
@@ -148,6 +154,24 @@ def checkArgs : List String → Option Workflow.Check.Args
       if a.project.isSome then none else some { a with project := some d }
   | _ => none
 
+/-- K1's tokens after `lock`, read from `a`: `--json` once, one command-local `--project <dir>` (U8
+A3); anything else = `none`. -/
+def lockToks : List String → Workflow.Lock.Args → Option Workflow.Lock.Args
+  | [], a => some a
+  | "--json" :: rest, a => if a.json then none else lockToks rest { a with json := true }
+  | "--project" :: d :: rest, a =>
+    if a.project.isSome then none else lockToks rest { a with project := some d }
+  | _, _ => none
+
+/-- A well-formed `fvdep lock` line (contract U8 K1 + A3): `lock` + its tokens, or a leading
+`--project <dir>` + `lock` + tokens without a second `--project`. -/
+def lockArgs : List String → Option Workflow.Lock.Args
+  | "lock" :: rest => lockToks rest {}
+  | "--project" :: d :: "lock" :: rest =>
+    (lockToks rest {}).bind fun a =>
+      if a.project.isSome then none else some { a with project := some d }
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`) + a well-formed `fvdep
@@ -166,14 +190,18 @@ def plan (args : List String) : Plan UInt32 :=
       | none =>
         match checkArgs args with
         | some a => Workflow.Check.plan sha {} a
-        | none => emit (run args)
+        | none =>
+          match lockArgs args with
+          | some a => Workflow.Lock.plan sha {} a
+          | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed
 `fvdep oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
-    (oracleArgs args).isSome ∨ (admitArgs args).isSome ∨ (checkArgs args).isSome
+    (oracleArgs args).isSome ∨
+    (admitArgs args).isSome ∨ (checkArgs args).isSome ∨ (lockArgs args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -369,6 +397,44 @@ theorem run_check_malformed_leading (d : String) (rest : List String) (help : re
   unfold run
   split <;> simp_all
 
+/-- A well-formed `fvdep lock` line (`--json` included) runs the lock plan with SHA-256 hex digests
++ T's default limits (contract U8 K1 + J1). -/
+theorem plan_lock (args : List String) (a : Workflow.Lock.Args) (h : lockArgs args = some a) :
+    plan args = Workflow.Lock.plan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold lockArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold lockArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold lockArgs at h
+    split at h <;> simp_all [checkArgs]
+  unfold plan
+  split
+  · simp [lockArgs] at h
+  · simp [lockArgs] at h
+  · simp [ho, ha, hc, h]
+
+/-- A `lock` line outside the grammar (`lockArgs`), `lock --help` aside: exit 2, `lock`'s usage on
+stderr, stdout empty (contract U8 K1; its plan performs that outcome: `plan_complete`). -/
+theorem run_lock_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : lockArgs ("lock" :: rest) = none) :
+    (run ("lock" :: rest)).exit = 2 ∧
+      (run ("lock" :: rest)).stdout = "" ∧ (run ("lock" :: rest)).stderr = Workflow.Lock.usage := by
+  unfold run
+  split <;> simp_all
+
+/-- U8 A3: a leading-`--project` `lock` line outside the grammar, `--help` aside: exit 2, `lock`'s
+usage on stderr, stdout empty (as `run_lock_malformed`). -/
+theorem run_lock_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : lockArgs ("--project" :: d :: "lock" :: rest) = none) :
+    (run ("--project" :: d :: "lock" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "lock" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "lock" :: rest)).stderr = Workflow.Lock.usage := by
+  unfold run
+  split <;> simp_all
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -381,8 +447,11 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
       | some _ => exact absurd (.inr (.inr (.inr (.inl (by simp [ha]))))) h
       | none =>
         match hc : checkArgs args with
-        | some _ => exact absurd (.inr (.inr (.inr (.inr (by simp [hc]))))) h
-        | none => simp only
+        | some _ => exact absurd (.inr (.inr (.inr (.inr (.inl (by simp [hc])))))) h
+        | none =>
+          match hl : lockArgs args with
+          | some _ => exact absurd (.inr (.inr (.inr (.inr (.inr (by simp [hl])))))) h
+          | none => simp only
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit` + `fvdep check`
 lines `plan` runs, a completed run of the plan performs exactly the outcome's outputs + ends with

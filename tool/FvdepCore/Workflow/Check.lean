@@ -202,13 +202,17 @@ def onManifest (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response →
     | .ok text => .step (.parse text) (onParse lim a dir)
   | _ => pstop (internalStop "the manifest read")
 
+/-- C2 from the project directory on (`lock` takes K1's guard before it): Q3's read, then the
+rest. -/
+def fromDir (lim : Limits) (a : Args) (dir : String) : P :=
+  .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (onManifest lim a dir)
+
 /-- Q1: the project, then its manifest. -/
 def onProject (lim : Limits) (a : Args) : FvdepCore.Response → P
   | .project seen =>
     match projectDir (selectProject seen) with
     | .error st => pstop st
-    | .ok dir =>
-      .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (onManifest lim a dir)
+    | .ok dir => fromDir lim a dir
   | _ => pstop (internalStop "the project observation")
 
 /-- C2 through the rows: its first stop, or what the entries need. -/

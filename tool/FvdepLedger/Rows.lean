@@ -49,6 +49,9 @@ import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
+import FvdepAudit.Workflow.Lock.Proof.Cli
+import FvdepAudit.Workflow.Lock.Proof.Results
+import FvdepAudit.Workflow.Lock.Proof.Trace
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
@@ -191,6 +194,39 @@ def cliCheckUsageLeading : Prop :=
       (Cli.run ("--project" :: d :: "check" :: rest)).exit = 2 ∧
         (Cli.run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
         (Cli.run ("--project" :: d :: "check" :: rest)).stderr = Workflow.Check.usage
+
+/-- U8 K1 + A3: a well-formed `lock` line = the grammar written apart (`LockLine`: `lock` + its
+tokens — `--json` once, one command-local `--project <dir>` — or a leading `--project <dir>` +
+`lock` + tokens without a second one). -/
+def cliLockArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Lock.Args),
+    Cli.lockArgs args = some a ↔ FvdepAudit.Workflow.Lock.Spec.LockLine args a
+
+/-- U8 K1 + J1: a well-formed `fvdep lock` line (`--json` included) runs the lock plan with SHA-256
+hex digests + T's default limits. -/
+def cliLock : Prop :=
+  ∀ (args : List String) (a : Workflow.Lock.Args),
+    Cli.lockArgs args = some a → Cli.plan args = Workflow.Lock.plan Cli.sha {} a
+
+/-- U8 K1: a `lock` line outside the grammar (`cliLockArgs`), `lock --help` aside = exit 2,
+`lock`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliLockUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.lockArgs ("lock" :: rest) = none →
+      (Cli.run ("lock" :: rest)).exit = 2 ∧
+        (Cli.run ("lock" :: rest)).stdout = "" ∧
+        (Cli.run ("lock" :: rest)).stderr = Workflow.Lock.usage
+
+/-- U8 A3: a leading-`--project` `lock` line outside the grammar, `--help` aside = exit 2, `lock`'s
+usage on stderr, stdout empty. -/
+def cliLockUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.lockArgs ("--project" :: d :: "lock" :: rest) = none →
+      (Cli.run ("--project" :: d :: "lock" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "lock" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "lock" :: rest)).stderr = Workflow.Lock.usage
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -1644,6 +1680,103 @@ def filesLake : Prop :=
   ∀ (pin : String) (o : FvdepCore.Project.FileObs), lakeLine pin o = lakeLineS pin o
 
 end FvdepLedger.Rows.CheckClaims
+
+namespace FvdepLedger.Rows.LockClaims
+
+open Lean FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow FvdepCore.Workflow.Check
+  FvdepAudit.Workflow.Check.Spec FvdepAudit.Workflow.Lock.Spec
+
+/-- U8 K1 + K2 `lockOrder`: a completed run of `fvdep lock` = exactly a run written apart
+(`LockRun`): Q1's project, the writer lock's guard (another writer, a node that is no regular file
+or a fault = a stop before any project file is read: `guardStopS`), C2's chain from the project
+directory over every manifest module (`ManifestRun`, `LoopRun`: `check`'s), the clock once, the
+commit step (`CommitRun`: every fresh result meets the saved policy, else nothing is written; each
+module's receipt, the lock = the pin + the receipts, ids ascending, within schema 1 + 1 MiB, else a
+stop; one `replace` of `fvdep.lock` with its canonical bytes, a failed one = `commit_io` + §2's
+line), then the writes (`Finished`: text = stdout, then stderr when it holds a line; `--json` = that
+stderr, then the envelope, the last write); each stop = `Stopped` (its line, exit 2; `--json`: then
+its envelope). Shared with the plan: `check`'s pieces + their claims, the writes' layouts
+(`lockResults`), each message's wording (tested presentation). -/
+def lockOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs (some code) ↔ LockRun h lim a evs code
+
+/-- U8 K1 `lockPrefix`: an interrupted run of `fvdep lock` = a prefix of a complete one. -/
+def lockPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs none),
+    ∃ rest code, LockRun h lim a (evs ++ rest) code
+
+/-- U8 K1 `lockWriteSet`: every effect of every run of `fvdep lock`, completed or interrupted, is
+one `check` may issue (`Allowed`: none writes a project file), the writer lock's guard or a
+`replace` of `fvdep.lock` (`LockAllowed`: no other file, no manifest write); a run holds at most one
+`replace`. -/
+def lockWriteSet : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs r →
+      (∀ x ∈ evs, LockAllowed x.1) ∧
+        ∀ pre x post,
+          evs = pre ++ x :: post →
+            (∃ f b, x.1 = .replace f b) → ∀ y, y ∈ pre ∨ y ∈ post → ∀ f b, y.1 ≠ .replace f b
+
+/-- U8 K1 + K2 `lockNoWriteBeforeDecision`: in every run of `fvdep lock`, completed or interrupted,
+the events before a `replace` are exactly Q1's project, the guard answered held, C2's chain to a
+context, every entry + the clock; every fresh result meets the saved policy; the `replace` names
+`fvdep.lock` + carries the canonical bytes of the lock made of the pin + each module's fresh
+receipt, ids ascending, within schema 1 + 1 MiB (`Decided`) ⇒ a refusal, an earlier stop or an
+interruption before that point replaces nothing. -/
+def lockNoWriteBeforeDecision : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs r →
+      ∀ pre x post, evs = pre ++ x :: post → ∀ f b, x.1 = .replace f b → Decided h lim a pre x.1
+
+/-- Interface §1's line rule for `fvdep lock`, its structural half: every text write of every run
+(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line (each
+message's spelling = `escapeControls`: shared tested presentation); `--json`'s envelope = the one
+`outBytes` write, outside this premise (`lockOrder` + `lockResults`). -/
+def lockLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U8 K1 + K2 + J1 + J2 `lockResults`: `lock`'s text after the commit step = its layout written
+apart (`textsS`: P9 refused = `check`'s text over the report; a commit = its blocks + §3's `Wrote
+fvdep.lock (<n> modules)`; a stop inside the step = the blocks, the causes + the stop's line, exit
+2); its envelope is always well-formed + = J2's layout under `lock` (`envelopeLS`: `check`'s module
+objects — each `lock` field null —, `wrote` = `fvdep.lock` after an acknowledged replace alone, a
+stop inside the step = exit 2 + its code + detail) whenever that layout is well-formed, else fvdep's
+own fault (`lock`, exit 2, `internal`, the default `result`, no trusted base); a stop's envelope =
+its layout (`stopEnvelopeLS`) + well-formed; the guard's stop = its table (`guardStopS`: held =
+none, another writer = `busy` + §2's line, a node that is no regular file or a fault = `io` naming
+the lock file). The blocks' + causes' wording (`present`) = tested presentation. -/
+def lockResults : Prop :=
+  (∀ (r : Report) (k : FvdepCore.Workflow.Lock.Commit),
+      FvdepCore.Workflow.Lock.texts r k = textsS r k) ∧
+    (∀ (r : Report) (k : FvdepCore.Workflow.Lock.Commit),
+      (FvdepCore.Workflow.Lock.envelope r k).wellFormed = true ∧
+        ((envelopeLS r k).wellFormed = true →
+          FvdepCore.Workflow.Lock.envelope r k = envelopeLS r k) ∧
+        ((envelopeLS r k).wellFormed = false →
+          (FvdepCore.Workflow.Lock.envelope r k).command = .lock ∧
+            (FvdepCore.Workflow.Lock.envelope r k).exit = .failure ∧
+            (FvdepCore.Workflow.Lock.envelope r k).error.map (·.code) = some .internal ∧
+            (FvdepCore.Workflow.Lock.envelope r k).result = emptyResultS ∧
+            (FvdepCore.Workflow.Lock.envelope r k).trusted = [])) ∧
+    (∀ st : Stop,
+      FvdepCore.Workflow.Lock.stopEnvelope st = stopEnvelopeLS st ∧
+        (FvdepCore.Workflow.Lock.stopEnvelope st).wellFormed = true) ∧
+    ∀ (dir : String) (g : GuardObs), FvdepCore.Workflow.Lock.guardStop dir g = guardStopS dir g
+
+end FvdepLedger.Rows.LockClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -3437,15 +3570,18 @@ def residue : List Residue :=
       boundary := [] },
     { id := "workflow-io"
       what :=
-        "`fvdep check`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the " ++
+        "`fvdep check`'s + `fvdep lock`'s workflow effects (`FvdepIO.Workflow`): each effect → " ++
+          "its IO — the " ++
           "cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, " ++
-          "K3's fills + views, the export, parse, phase + kernel steps, the clock — under " ++
-          "per-module run namespaces"
+          "K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer " ++
+          "lock's guard, the replace in the guarded directory — under per-module run namespaces"
       reason :=
         "an IO primitive has no Lean semantics to prove against; the plan's decisions over " ++
-          "the answers are the claims (`checkOrder` … `checkResults`); tested by the " ++
-          "workflow suite (`fvdep check` end to end: the launch project PROVEN, a barrier " ++
-          "refusal with no later step, the residue cases) + interpreter mutants"
+          "the answers are the claims (`checkOrder` … `checkResults`, `lockOrder` … " ++
+          "`lockResults`); tested by the workflow suite (`fvdep check` + `fvdep lock` end to " ++
+          "end: the launch project PROVEN, a barrier refusal with no later step, a commit + " ++
+          "its bytes, the residue cases: the guard's node kinds, another writer, commit " ++
+          "faults) + interpreter mutants"
       ruling := "residue `workflow-io`"
       boundary := [] }]
 
@@ -3456,10 +3592,12 @@ def cliRow : Row :=
       "Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed " ++
         "`fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default " ++
         "limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
-        "profile `v1`) + a well-formed `fvdep check` (row " ++
-        "`FvdepCore.Workflow.Check`), every invocation writes one stream alone: exit 0 with " ++
+        "profile `v1`), a well-formed `fvdep check` (row " ++
+        "`FvdepCore.Workflow.Check`) + a well-formed `fvdep lock` (row " ++
+        "`FvdepCore.Workflow.Lock`), every invocation writes one stream alone: exit 0 with " ++
         "stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an " ++
-        "`oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line) + " ++
+        "`oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line, `lock`'s " ++
+        "for a `lock` line) + " ++
         "stdout empty. The " ++
         "plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run " ++
         "a prefix of them; it never reads or replaces a file."
@@ -3507,11 +3645,13 @@ def planRow : Row :=
 
 def interpreterRow : Row :=
   { component := `FvdepIO.Run
-    contract := "U1 K2 (failed output write → exit 2); U2 X6"
+    contract := "U1 K2 (failed output write → exit 2); U2 X6; U8 K1, W1"
     claim :=
       "`main`'s interpreter performs each effect on the real streams; a failed output write " ++
         "exits 2, with `Could not write the output: <reason>.` on stderr unless the reader " ++
-        "closed the pipe."
+        "closed the pipe; a `guard` holds the project's writer lock (U3 F) over the rest of the " ++
+        "plan, every output + exception path included; a `replace` lands in the guarded " ++
+        "directory (U3 F2)."
     claims := []
     subject := ``FvdepIO.execute
     path := [``main, ``FvdepIO.execute]
@@ -3996,7 +4136,7 @@ def sysDirectoryRow : Row :=
     residue := ["runtime"]
     unproven := [] }
 
-/-- U3 F2 + F4: the durable replace (U8 wires it for every project write). -/
+/-- U3 F2 + F4: the durable replace (every project write: `index.json`, U8 W1's `fvdep.lock`). -/
 def sysReplaceRow : Row :=
   { component := `FvdepIO.Sys.Policy
     contract := "U3 F2 + F4"
@@ -4042,7 +4182,8 @@ def sysReadRow : Row :=
     residue := ["runtime"]
     unproven := [] }
 
-/-- U3 F2 + F4: the writer lock (U8 decides which commands hold it). -/
+/-- U3 F2 + F4: the writer lock (U8 K1: `fvdep lock` holds it through the interpreter's guard
+scope). -/
 def sysLockRow : Row :=
   { component := `FvdepIO.Sys.Policy
     contract := "U3 F2 + F4"
@@ -4053,7 +4194,7 @@ def sysLockRow : Row :=
     claims := [(``SysClaims.lockExact, ``FvdepAudit.Sys.Proof.lock_exact)]
     subject := ``FvdepIO.Sys.Policy.withLock
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["runtime"]
     unproven := [] }
 
@@ -5024,16 +5165,20 @@ def admitEffectsRow : Row :=
       ["git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
         "observe-driver", "kernels", "toolchain-install", "project-snapshot"] }
 
-/-- U8 C2–C6 + W1: `fvdep check`'s workflow effects (tested residue `workflow-io`). -/
+/-- U8 C2–C6 + K1 + W1: `fvdep check`'s + `fvdep lock`'s workflow effects (tested residue
+`workflow-io`). -/
 def workflowEffectsRow : Row :=
   { component := `FvdepIO.Workflow
-    contract := "U8 C2–C6, W1, O2"
+    contract := "U8 C2–C6, K1, W1, O2"
     claim :=
       "Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's " ++
         "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
         "view), K3's fills + the view, the registry export, the barrier's parse step, U5's " ++
         "phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC " ++
-        "clock; each module's effects under its own run namespace; an exception inside an " ++
+        "clock, K1's guard (a node at `.fvdep-writer.lock` that is no regular file refused " ++
+        "before any open; else U3 F's writer lock, held by the interpreter over the rest of " ++
+        "the plan), W1's `replace` (U3 F2 in the guarded directory; none guarded = a " ++
+        "failure); each module's effects under its own run namespace; an exception inside an " ++
         "effect = that effect's own failure (never an output failure)."
     claims := []
     subject := ``FvdepIO.Workflow.perform
@@ -6134,6 +6279,49 @@ def checkPlanRow : Row :=
         "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U8 K1 + K2: `fvdep lock` as a pure effect plan. -/
+def lockPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Lock
+    contract := "U8 K1, K2, J1, J2, W1"
+    claim :=
+      "`fvdep lock` as a pure effect plan: K1's order exact (`lockOrder`: Q1's project, the " ++
+        "writer lock's guard — its refusal a stop before any project file is read —, `check`'s " ++
+        "chain over every manifest module, the clock once, P9's decision, the commit step, " ++
+        "then the writes), an interrupted run a prefix of one (`lockPrefix`); every effect = " ++
+        "one `check` may issue, the guard or a `replace` of `fvdep.lock`, at most one per run " ++
+        "(`lockWriteSet`); a `replace` comes after the guard held, the whole chain + every " ++
+        "fresh result meeting the saved policy, with the canonical bytes of the lock made of " ++
+        "the pin + each fresh receipt (`lockNoWriteBeforeDecision`: a refusal or an earlier " ++
+        "stop replaces nothing); every output write = whole LF-ended lines with no raw Cc " ++
+        "inside (`lockLines`); the text after the commit step, the `--json` envelope (always " ++
+        "well-formed, J2's layout under `lock` whenever that layout is), a stop's envelope + " ++
+        "the guard's stop = their layouts written apart (`lockResults`); the `lock` grammar " ++
+        "exact (`cliLockArgs`) + a well-formed line (`--json` included) routed to this plan " ++
+        "with SHA-256 + T's default limits (`cliLock`); a line outside it, `lock --help` " ++
+        "aside = exit 2 + `lock`'s usage alone (`cliLockUsage`; a leading `--project` " ++
+        "likewise, `cliLockUsageLeading`). The guard's scope (held to the run's end, every " ++
+        "output + exception path) + the replaced bytes on disk = the interpreter's."
+    claims :=
+      [(``LockClaims.lockOrder, ``FvdepAudit.Workflow.Lock.Proof.lock_exact),
+        (``LockClaims.lockPrefix, ``FvdepAudit.Workflow.Lock.Proof.lock_prefix),
+        (``LockClaims.lockWriteSet, ``FvdepAudit.Workflow.Lock.Proof.lock_write_set),
+        (``LockClaims.lockNoWriteBeforeDecision,
+          ``FvdepAudit.Workflow.Lock.Proof.lock_no_write_before_decision),
+        (``LockClaims.lockLines, ``FvdepAudit.Workflow.Lock.Proof.lock_lines),
+        (``LockClaims.lockResults, ``FvdepAudit.Workflow.Lock.Proof.lock_results),
+        (``cliLock, ``Cli.plan_lock),
+        (``cliLockArgs, ``FvdepAudit.Workflow.Lock.Proof.lock_args_eq),
+        (``cliLockUsage, ``Cli.run_lock_malformed),
+        (``cliLockUsageLeading, ``Cli.run_lock_malformed_leading)]
+    subject := ``FvdepCore.Workflow.Lock.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Lock.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "cache-fs",
+        "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser", "kernels",
+        "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=
   { component := `FvdepCore.Workflow.Files
@@ -6442,7 +6630,7 @@ def ledger : Ledger :=
         bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
         oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
+        lockPlanRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
         profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
         profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
         parsePlanRow, profileStepRow]

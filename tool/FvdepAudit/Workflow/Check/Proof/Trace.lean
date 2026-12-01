@@ -77,6 +77,20 @@ theorem monV_runs {α : Type} (h : ByteArray → String) (V : Mon → α → Pro
       obtain ⟨rfl, he⟩ := he
       exact ih (m.next h e resp) (hp.2 resp hf) pre x post he
 
+/-- A completed run's value holds `V` in the state the run reached. -/
+theorem monV_value {α : Type} (h : ByteArray → String) (V : Mon → α → Prop) :
+    ∀ (p : Plan α) (m : Mon) (evs : Evs) (a : α),
+      MonV h V m p →
+        Plan.Runs p evs (some a) → V (evs.foldl (fun m y => m.next h y.1 y.2) m) a := by
+  intro p m evs a hp hr
+  generalize hs : some a = r at hr
+  induction hr generalizing m with
+  | done b =>
+    cases hs
+    exact hp
+  | stop => cases hs
+  | step e k resp evs r hf _ ih => exact ih (m.next h e resp) (hp.2 resp hf) hs
+
 theorem monV_bind {α β : Type} (h : ByteArray → String) (V : Mon → α → Prop) (W : Mon → β → Prop)
     (p : Plan α) (f : α → Plan β) (m : Mon) (hp : MonV h V m p)
     (hf : ∀ m' a, V m' a → MonV h W m' (f a)) : MonV h W m (p.bind f) := by
@@ -165,12 +179,13 @@ theorem good_lines (m : Mon) (ms : List String) (err : Bool) :
   cases err <;> refine ⟨by simp [Allowed], ?_, ?_, ?_, ?_, ?_⟩ <;> simp [EntryLater]
   all_goals exact ⟨ms, rfl⟩
 
-/-- A workflow effect other than the capture, a barrier, the phases or a later effect. -/
+/-- A workflow effect other than the capture, a barrier, the guard, the phases or a later
+effect. -/
 theorem good_wf (m : Mon) (w : Workflow.Eff) (hc : ∀ d ms, w ≠ .capture d ms)
-    (hb : ∀ i rb fs, w ≠ .barrier i rb fs) (hl : ∀ i, ¬EntryLater i (.workflow w)) :
-    Good m (.workflow w) := by
+    (hb : ∀ i rb fs, w ≠ .barrier i rb fs) (hg : ∀ d, w ≠ .guard d)
+    (hl : ∀ i, ¬EntryLater i (.workflow w)) : Good m (.workflow w) := by
   refine
-    ⟨.inr (.inr (.inr (.inr (.inl ⟨w, rfl⟩)))), by simp, fun i hi => absurd hi (hl i),
+    ⟨.inr (.inr (.inr (.inr (.inl ⟨w, rfl, hg⟩)))), by simp, fun i hi => absurd hi (hl i),
       fun d ms he => absurd (FvdepCore.Eff.workflow.inj he) (hc d ms), fun i rb fs he =>
       absurd (FvdepCore.Eff.workflow.inj he) (hb i rb fs), fun i q he => ?_⟩
   exact absurd (.inr (.inr (.inl ⟨q, he⟩))) (hl i)
@@ -257,9 +272,10 @@ theorem notLater_wf (w : Workflow.Eff)
 /-- A preflight workflow effect (W1's, T1's, the rows'): good. -/
 theorem good_pre (m : Mon) (w : Workflow.Eff)
     (hw : (∃ d, w = .dest d) ∨ (∃ p, w = .tools p) ∨ ∃ t, w = .rows t) : Good m (.workflow w) := by
-  refine good_wf m w ?_ ?_ (notLater_wf w ?_)
+  refine good_wf m w ?_ ?_ ?_ (notLater_wf w ?_)
   · rcases hw with ⟨d, rfl⟩ | ⟨p, rfl⟩ | ⟨t, rfl⟩ <;> intro _ _ he <;> cases he
   · rcases hw with ⟨d, rfl⟩ | ⟨p, rfl⟩ | ⟨t, rfl⟩ <;> intro _ _ _ he <;> cases he
+  · rcases hw with ⟨d, rfl⟩ | ⟨p, rfl⟩ | ⟨t, rfl⟩ <;> intro _ he <;> cases he
   · intro i
     rcases hw with ⟨d, rfl⟩ | ⟨p, rfl⟩ | ⟨t, rfl⟩ <;>
       exact ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he), (fun _ he => by cases he),
@@ -286,8 +302,9 @@ theorem mon_captureStage (h : ByteArray → String) (c : Ctx) (m : Mon) (hs : m.
   unfold captureStage
   split
   · refine monV_ask h Vpre m _ _ _ (fit_capture _ _) (fun _ => rfl) _ _ ?_ fun fs => ?_
-    · refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩)))), by simp, fun i hi => ?_, fun _ _ _ => hs,
-        (fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+    · refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ he => by cases he⟩)))), by simp,
+        fun i hi => ?_, fun _ _ _ => hs, (fun _ _ _ he => by cases he),
+        (fun _ _ he => by cases he)⟩
       exact absurd hi (notLater_wf _ (fun _ => ⟨(fun _ _ he => by cases he),
         (fun _ _ _ he => by cases he), (fun _ he => by cases he), (fun _ _ he => by cases he)⟩) i)
     · cases fs with
@@ -369,6 +386,42 @@ theorem mon_onDest (h : ByteArray → String) (lim : Limits) (g : Got)
       rw [next_seen _ _ _ _ (by rfl)]
       exact hs
 
+/-- C2 from the project directory on (shared with `lock`): the manifest, the lock, W1, the
+snapshot, the capture stage. -/
+theorem mon_fromDir (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) (m : Mon)
+    (hs1 : m.seen = false) : MonV h Vpre m (fromDir lim a dir) := by
+  unfold fromDir
+  refine monV_top h Vpre _ _ _ (fits_file _ _ _) _ (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩)))
+    fun o => ?_
+  have hs2 := (next_seen h _ (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (.file o)
+    (by rfl)).trans hs1
+  simp only [onManifest]
+  cases manifestText dir o with
+  | error st => exact mon_pstop h _ st
+  | ok text =>
+    refine monV_top h Vpre _ _ _ (fits_parse _) _ (good_top _ _ (.inr (.inr (.inl ⟨_, rfl⟩))))
+      fun pr => ?_
+    have hs3 := (next_seen h _ (.parse text) (.parse pr) (by rfl)).trans hs2
+    simp only [onParse]
+    cases manifestOf dir pr with
+    | error st => exact mon_pstop h _ st
+    | ok mf =>
+      simp only
+      cases requested mf a.ids with
+      | error st => exact mon_pstop h _ st
+      | ok es =>
+        refine monV_top h Vpre _ _ _ (fits_file _ _ _) _
+          (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩))) fun lo => ?_
+        have hs4 :=
+          (next_seen h _ (.file dir "fvdep.lock" lockBytes) (.file lo) (by rfl)).trans hs3
+        simp only [onLock]
+        cases lockOf dir lo with
+        | error st => exact mon_pstop h _ st
+        | ok lock =>
+          refine monV_ask h Vpre _ _ _ _ (fit_dest _) (fun _ => rfl) _ _
+            (good_pre _ _ (.inl ⟨_, rfl⟩)) fun d => mon_onDest h lim _ d _ ?_
+          exact (next_seen h _ _ _ (by rfl)).trans hs4
+
 theorem mon_preflight (h : ByteArray → String) (lim : Limits) (a : Args) (m : Mon)
     (hs : m.seen = false) : MonV h Vpre m (preflight lim a) := by
   unfold preflight
@@ -378,37 +431,7 @@ theorem mon_preflight (h : ByteArray → String) (lim : Limits) (a : Args) (m : 
   simp only [onProject]
   cases projectDir (selectProject seen) with
   | error st => exact mon_pstop h _ st
-  | ok dir =>
-    refine monV_top h Vpre _ _ _ (fits_file _ _ _) _ (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩)))
-      fun o => ?_
-    have hs2 := (next_seen h _ (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (.file o)
-      (by rfl)).trans hs1
-    simp only [onManifest]
-    cases manifestText dir o with
-    | error st => exact mon_pstop h _ st
-    | ok text =>
-      refine monV_top h Vpre _ _ _ (fits_parse _) _ (good_top _ _ (.inr (.inr (.inl ⟨_, rfl⟩))))
-        fun pr => ?_
-      have hs3 := (next_seen h _ (.parse text) (.parse pr) (by rfl)).trans hs2
-      simp only [onParse]
-      cases manifestOf dir pr with
-      | error st => exact mon_pstop h _ st
-      | ok mf =>
-        simp only
-        cases requested mf a.ids with
-        | error st => exact mon_pstop h _ st
-        | ok es =>
-          refine monV_top h Vpre _ _ _ (fits_file _ _ _) _
-            (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩))) fun lo => ?_
-          have hs4 :=
-            (next_seen h _ (.file dir "fvdep.lock" lockBytes) (.file lo) (by rfl)).trans hs3
-          simp only [onLock]
-          cases lockOf dir lo with
-          | error st => exact mon_pstop h _ st
-          | ok lock =>
-            refine monV_ask h Vpre _ _ _ _ (fit_dest _) (fun _ => rfl) _ _
-              (good_pre _ _ (.inl ⟨_, rfl⟩)) fun d => mon_onDest h lim _ d _ ?_
-            exact (next_seen h _ _ _ (by rfl)).trans hs4
+  | ok dir => exact mon_fromDir h lim a dir _ hs1
 
 /-! ## The entries -/
 
@@ -455,9 +478,11 @@ theorem projS_sub (files : List (String × ByteArray)) :
 /-- A later effect of entry `i` other than its phases, once `i`'s barrier accepted: good. -/
 theorem good_later (m : Mon) (i : Nat) (w : Workflow.Eff) (hok : m.ok i)
     (hw : EntryLater i (.workflow w)) (hp : ∀ j q, w ≠ .phases j q) : Good m (.workflow w) := by
-  refine ⟨.inr (.inr (.inr (.inr (.inl ⟨w, rfl⟩)))), by simp, fun j hj => ?_,
+  refine ⟨.inr (.inr (.inr (.inr (.inl ⟨w, rfl, fun d he => ?_⟩)))), by simp, fun j hj => ?_,
     fun d ms he => ?_, fun j rb fs he => ?_,
     fun j q he => absurd (FvdepCore.Eff.workflow.inj he) (hp j q)⟩
+  · rcases hw with ⟨t, rs, he'⟩ | ⟨v, im, rs, he'⟩ | ⟨q, he'⟩ | ⟨e2, d', he'⟩ <;>
+    (subst he; cases he')
   · rcases hw with ⟨t, rs, he⟩ | ⟨v, im, rs, he⟩ | ⟨q, he⟩ | ⟨e2, d, he⟩ <;>
     rcases hj with ⟨t', rs', he'⟩ | ⟨v', im', rs', he'⟩ | ⟨q', he'⟩ | ⟨e2', d', he'⟩ <;>
     (rw [he] at he'; cases he') <;> exact hok
@@ -469,8 +494,9 @@ theorem good_later (m : Mon) (i : Nat) (w : Workflow.Eff) (hok : m.ok i)
 theorem good_phases (m : Mon) (i : Nat) (q : PhaseReq) (hok : m.ok i)
     (cs : List (String × ByteArray)) (hcap : m.cap = some cs) (hi : ∀ y ∈ q.impl, y ∈ cs)
     (hp : ∀ y ∈ q.proof, y ∈ cs) : Good m (.workflow (.phases i q)) := by
-  refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩)))), by simp, fun j hj => ?_,
-    (fun d ms he => by cases he), (fun j rb fs he => by cases he), fun j q' he => ?_⟩
+  refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ he => by cases he⟩)))), by simp,
+    fun j hj => ?_, (fun d ms he => by cases he), (fun j rb fs he => by cases he),
+    fun j q' he => ?_⟩
   · rcases hj with ⟨t', rs', he'⟩ | ⟨v', im', rs', he'⟩ | ⟨q', he'⟩ | ⟨e2', d', he'⟩ <;> cases he'
     exact hok
   · cases he
@@ -573,7 +599,8 @@ theorem mon_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : 
   split
   · split <;> exact trivial
   · refine monV_ask h Vany m _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ ?_ fun cl => ?_
-    · refine good_wf m _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he) ?_
+    · refine good_wf m _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he)
+        (fun _ he => by cases he) ?_
       exact notLater_wf _ fun _ => ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he),
         (fun _ he => by cases he), (fun _ _ he => by cases he)⟩
     cases cl with
@@ -597,8 +624,9 @@ theorem mon_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : 
             rw [next_cap _ _ _ _ (by rfl)]
             exact hcap
           refine monV_ask h Vany _ _ _ _ (fit_barrier _ _ _) (fun _ => rfl) _ _ ?_ fun bv => ?_
-          · refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩)))), by simp, fun j hj => ?_,
-              (fun d ms he => by cases he), fun j rb fs he => ?_, (fun j q he => by cases he)⟩
+          · refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ he => by cases he⟩)))),
+              by simp, fun j hj => ?_, (fun d ms he => by cases he), fun j rb fs he => ?_,
+              (fun j q he => by cases he)⟩
             · rcases hj with ⟨t', rs', he'⟩ | ⟨v', im', rs', he'⟩ | ⟨q', he'⟩ | ⟨e2', d', he'⟩ <;>
                 cases he'
             · cases he
@@ -737,7 +765,8 @@ theorem mon_plan (h : ByteArray → String) (lim : Limits) (a : Args) :
           (finish a.json c · outs)) := by
       refine monV_ask h Vany m' _ _ _ fit_clock (fun _ => rfl) _ _ ?_ fun t =>
         mon_finish h a.json c t outs _
-      refine good_wf m' _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he) ?_
+      refine good_wf m' _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he)
+        (fun _ he => by cases he) ?_
       exact notLater_wf _ fun _ => ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he),
         (fun _ he => by cases he), (fun _ _ he => by cases he)⟩
     cases hp : c.entries.any isProof with

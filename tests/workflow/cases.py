@@ -8,6 +8,7 @@ library paths, one commit = the pin) + one shared FVDEP_CACHE (the library fills
 vflab in the job's own PID namespace (`tests/workflow/suite.sh`).
 """
 
+import calendar
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -246,9 +248,71 @@ def case_json_absent(ctx: Ctx) -> None:
     assert doc["status"]["commit"] is None and doc["trusted"] == [], doc
 
 
+def case_lock_commit(ctx: Ctx) -> None:
+    """K1 + K2 + C8: a one-module project locks (canonical bytes, the receipt `check` derives, the writer lock
+    left empty); `check` then reads the lock as current, and as out of date once a source changes."""
+    proj = one_module(ctx, "lock-commit", "base64.encode")
+    started = int(time.time())
+    res = run([str(BIN), "lock"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    lines = res.stdout.splitlines()
+    assert blocks(res.stdout) == ["PROVEN base64.encode@1.0.0 Launch.Base64.encode", "Wrote fvdep.lock (1 modules)"], res.stdout
+    assert lines[-1] == "Wrote fvdep.lock (1 modules)" and not any(x.startswith("  fvdep.lock:") for x in lines), lines
+    raw = (proj / "fvdep.lock").read_bytes()
+    lock = json.loads(raw)
+    assert json.dumps(lock, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode() == raw, "not canonical"
+    assert lock["schema"] == 1 and lock["library"] == ctx.pin and len(lock["modules"]) == 1, lock
+    # The receipt's check time = the clock read at the decision (UTC, within this run).
+    checked = calendar.timegm(time.strptime(lock["modules"][0]["checked"], "%Y-%m-%dT%H:%M:%SZ"))
+    assert started - 2 <= checked <= int(time.time()) + 2, (lock["modules"][0]["checked"], started)
+    guard = proj / ".fvdep-writer.lock"
+    assert guard.is_file() and not guard.is_symlink() and guard.read_bytes() == b"", "the writer lock is not an empty file"
+    doc = json.loads(ctx.check(proj, "--json").stdout)
+    [m] = doc["result"]["modules"]
+    assert m["lock"] == "current", m
+    fresh, entry = dict(m["receipt"]), dict(lock["modules"][0])
+    fresh.pop("checked")
+    entry.pop("checked")
+    assert fresh == entry, (fresh, entry)
+    assert "  fvdep.lock: current" in ctx.check(proj).stdout.splitlines()
+    impl = proj / "Launch/Base64.lean"
+    impl.write_text(impl.read_text() + "\n-- touched\n")
+    stale = ctx.check(proj)
+    assert stale.returncode == 0, (stale.returncode, stale.stdout, stale.stderr)
+    assert any(x.startswith("  fvdep.lock: out of date (the implementation sources") for x in stale.stdout.splitlines()), stale.stdout
+    assert (proj / "fvdep.lock").read_bytes() == raw, "check changed the lock"
+
+
+def case_lock_guard(ctx: Ctx) -> None:
+    """K1: a node at the writer lock's path that is no regular file is refused by its kind, before any open — a
+    link is never followed (its referent stays absent), a directory is no regular file; exit 2, that line alone,
+    nothing read (the planted fvdep.lock would stop the preflight), nothing written."""
+    for kind in ("link", "dir"):
+        proj = ctx.base / f"lock-guard-{kind}"
+        proj.mkdir()
+        (proj / "fvdep.toml").write_text(f'schema = 1\n\n[library]\ncommit = "{ctx.pin}"\n')
+        (proj / "fvdep.lock").write_bytes(b"not a lock: the preflight would refuse it")
+        guard = proj / ".fvdep-writer.lock"
+        referent = ctx.base / f"referent-{kind}"
+        if kind == "link":
+            guard.symlink_to(referent)
+            want = "/.fvdep-writer.lock is a link (never followed)"
+        else:
+            guard.mkdir()
+            want = "/.fvdep-writer.lock is not a regular file"
+        before = snapshot(proj)
+        res = run([str(BIN), "lock"], proj, ctx.env)
+        lines = res.stderr.splitlines()
+        assert res.returncode == 2 and res.stdout == "" and len(lines) == 1, (res.returncode, res.stdout, res.stderr)
+        assert lines[0].startswith("infra io: ") and lines[0].endswith(want) and proj.name in lines[0], lines
+        assert snapshot(proj) == before and not referent.exists(), "the refusal touched the project or the referent"
+        assert guard.is_symlink() if kind == "link" else guard.is_dir(), "the node at the lock path changed"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
-         "W.json.proven": case_json_proven, "W.json.absent": case_json_absent}
+         "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
+         "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard}
 
 
 def main() -> int:

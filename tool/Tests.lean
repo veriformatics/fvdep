@@ -5221,6 +5221,218 @@ def ioCases : List (String × IO Bool) :=
 
 end CheckT
 
+namespace LockT
+
+open FvdepCore FvdepCore.Workflow.Check
+
+/-- A `lock` run's trace: the guard, each project-file read, each replace + each write, in order;
+its exit (each effect answered by `answer`, fuel-bounded). -/
+def trace (answer : Eff → Response) : Nat → Plan UInt32 → List String × Option UInt32
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let w :=
+      match e with
+      | .out s => ["out:" ++ s]
+      | .err s => ["err:" ++ s]
+      | .outBytes b => ["bytes:" ++ FvdepCore.Index.Command.textOfBytes b]
+      | .workflow (.guard d) => ["guard:" ++ d]
+      | .file _ name _ => ["read:" ++ name]
+      | .replace f b =>
+        ["replace:" ++ FvdepCore.Status.fileName f ++ ":" ++ FvdepCore.Index.Command.textOfBytes b]
+      | _ => []
+    let (ws, r) := trace answer n (k (answer e))
+    (w ++ ws, r)
+
+/-- `fvdep lock` over a project whose manifest is `toml`: the guard's + the replace's answers
+given, Lake's parse real, the pinned snapshot an empty library. -/
+def lockRun (a : FvdepCore.Workflow.Lock.Args) (toml : String) (g : FvdepCore.Workflow.GuardObs)
+    (rep : Except String Unit) (lock : Project.FileObs := .absent) :
+    IO (List String × Option UInt32) := do
+  let tree ← FvdepIO.Toml.parseTree toml
+  match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+  | .error _ =>
+    return ([], none)
+  | .ok idx =>
+    return trace
+        (fun
+          | .project _ => .project (.explicit "/p" .file)
+          | .workflow (.guard _) => .workflow (.guard g)
+          | .file _ "fvdep.toml" _ => .file (.bytes toml.toUTF8)
+          | .parse _ => .parse tree
+          | .file _ "fvdep.lock" _ => .file lock
+          | .file _ _ _ => .file .absent
+          | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
+          | .snapshot _ _ => .snapshot (.ok (CheckT.snapOf idx))
+          | .workflow .clock => .workflow (.clock "2026-12-01T00:00:00Z")
+          | .replace _ _ => .replace rep
+          | _ => .done)
+        60 (FvdepCore.Workflow.Lock.plan (fun _ => "") {} a)
+
+def busy : String :=
+  "Another fvdep command is writing this project. Wait for it to finish, then run the command " ++
+    "again."
+
+/-- The canonical lock of the empty manifest pinned at `p`. -/
+def emptyLock (p : String) : String := "{\"library\":\"" ++ p ++ "\",\"modules\":[],\"schema\":1}"
+
+/-- The reads of C2's chain after the guard, in order. -/
+def reads : List String := ["read:fvdep.toml", "read:fvdep.lock", "read:lake-manifest.json"]
+
+def statusLine : String := s!"Status as of library commit {CheckT.pin} (never fetched)\n"
+
+/-- A 64-digit hex digest of one repeated digit. -/
+def hex (c : Char) : String := String.ofList (List.replicate 64 c)
+
+/-- A PROVEN outcome of module `m` with well-formed digests. -/
+def provenOut (m : FvdepCore.Ids.ModuleId) : FvdepCore.Manifest.Entry × ModOut :=
+  let d : FvdepCore.Evidence.Decl := { Core.decl with module := m }
+  (⟨d, ["Impl"], ["Proof"]⟩,
+    .judged
+      ⟨⟨d, hex 'a', some (hex 'b'), some (hex 'c'), none⟩, Core.commit, Core.profile, "statement"⟩
+      (.verdict .proven []) [] (some (hex 'd', hex 'e')))
+
+/-- The commit step alone (`Lock.commit`, text) over hand-built outcomes, each replace
+acknowledged. -/
+def commitRun (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
+    List String × Option UInt32 :=
+  trace
+    (fun
+      | .replace _ _ => .replace (.ok ())
+      | _ => .done)
+    10 (FvdepCore.Workflow.Lock.commit false c t outs)
+
+/-- Module ids `a.x<c>` for the letters `cs`. -/
+def idsOf (cs : List Char) : List FvdepCore.Ids.ModuleId :=
+  cs.filterMap fun c => FvdepCore.Ids.ModuleId.parse ("a.x" ++ String.singleton c)
+
+/-- J2's envelope bytes under `lock`. -/
+def envText (error exit wrote commit : String) : String :=
+  "{\"command\":\"lock\",\"error\":" ++ error ++ ",\"exit\":" ++ exit ++
+    ",\"result\":{\"library\":null,\"modules\":[],\"wrote\":" ++
+    wrote ++
+    "},\"schema\":1,\"status\":{\"commit\":" ++
+    commit ++
+    ",\"fetch_error\":null,\"fetched\":null},\"trusted\":[]}\n"
+
+def diffToml : String :=
+  CheckT.emptyToml ++
+    "\n[modules.\"base64.decode\"]\nversion = \"1.0.0\"\nevidence = \"differential\"\n" ++
+    "adapter = [\"python3\", \"a.py\"]\n"
+
+def ioCases : List (String × IO Bool) :=
+  [("lock: the guard precedes every project-file read; another writer = §2's line, exit 2, no " ++
+        "replace (U8 K1)",
+      do
+      let r ← lockRun {} CheckT.emptyToml .busy (.ok ())
+      return r == (["guard:/p", "err:" ++ busy ++ "\n"], some 2)),
+    ("lock: a node at the lock file that is no regular file = io naming it, nothing read (U8 K1)",
+      do
+      let fifo ← lockRun {} CheckT.emptyToml (.nonregular .fifo) (.ok ())
+      let link ← lockRun {} CheckT.emptyToml (.nonregular .link) (.ok ())
+      let fault ← lockRun {} CheckT.emptyToml (.fault "EIO") (.ok ())
+      return fifo ==
+            (["guard:/p", "err:infra io: /p/.fvdep-writer.lock is not a regular file\n"], some 2) &&
+          link ==
+            (["guard:/p", "err:infra io: /p/.fvdep-writer.lock is a link (never followed)\n"],
+              some 2) &&
+          fault == (["guard:/p", "err:infra io: /p/.fvdep-writer.lock: EIO\n"], some 2)),
+    ("lock: an empty manifest commits the pinned empty lock before any output, then §3's line " ++
+        "(U8 K1, K2)",
+      do
+      let r ← lockRun {} CheckT.emptyToml .held (.ok ())
+      return r ==
+          (["guard:/p"] ++ reads ++
+              ["replace:fvdep.lock:" ++ emptyLock CheckT.pin,
+                "out:" ++ statusLine ++ "Wrote fvdep.lock (0 modules)\n"],
+            some 0)),
+    ("lock: a lock that disagrees with the manifest is rewritten whole (U8 K2)", do
+      let old := emptyLock ("f" ++ (CheckT.pin.drop 1).toString)
+      let r ← lockRun {} CheckT.emptyToml .held (.ok ()) (.bytes old.toUTF8)
+      return r.1.contains ("replace:fvdep.lock:" ++ emptyLock CheckT.pin) && r.2 == some 0),
+    ("lock: a failed replace = §2's line, exit 2, no Wrote line (U8 K2)", do
+      let r ← lockRun {} CheckT.emptyToml .held (.error "EIO")
+      return r ==
+          (["guard:/p"] ++ reads ++
+              ["replace:fvdep.lock:" ++ emptyLock CheckT.pin, "out:" ++ statusLine,
+                "err:Could not finish writing fvdep.lock: EIO. Run \"fvdep status\" to see " ++
+                  "the state.\n"],
+            some 2)),
+    ("lock: a module short of the policy = its line, the exit, no replace (U8 K2)", do
+      let r ← lockRun {} diffToml .held (.ok ())
+      return r ==
+          (["guard:/p"] ++ reads ++
+              ["out:" ++ statusLine,
+                "err:infra internal: base64.decode@1.0.0: differential checks are not available " ++
+                  "in this fvdep\n"],
+            some 2)),
+    ("lock --json: a commit = the envelope after the replace, wrote fvdep.lock (U8 J1, J2)", do
+      let ok ← lockRun { json := true } CheckT.emptyToml .held (.ok ())
+      return ok ==
+          (["guard:/p"] ++ reads ++
+              ["replace:fvdep.lock:" ++ emptyLock CheckT.pin,
+                "bytes:" ++ envText "null" "0" "[\"fvdep.lock\"]" ("\"" ++ CheckT.pin ++ "\"")],
+            some 0)),
+    ("lock --json: a failed replace = its line, then commit_io with wrote empty (U8 J2, K2)", do
+      let bad ← lockRun { json := true } CheckT.emptyToml .held (.error "EIO")
+      return bad ==
+          (["guard:/p"] ++ reads ++
+              ["replace:fvdep.lock:" ++ emptyLock CheckT.pin,
+                "err:Could not finish writing fvdep.lock: EIO. Run \"fvdep status\" to see " ++
+                  "the state.\n",
+                "bytes:" ++
+                  envText "{\"code\":\"commit_io\",\"detail\":\"fvdep.lock: EIO\"}" "2" "[]"
+                    ("\"" ++ CheckT.pin ++ "\"")],
+            some 2)),
+    ("lock --json: another writer = its line, then the busy stop's envelope (U8 J1, K1)", do
+      let held ← lockRun { json := true } CheckT.emptyToml .busy (.ok ())
+      return held ==
+          (["guard:/p", "err:" ++ busy ++ "\n",
+              "bytes:" ++
+                envText ("{\"code\":\"busy\",\"detail\":\"" ++ busy ++ "\"}") "2" "[]" "null"],
+            some 2)),
+    ("lock: the commit writes each receipt with the clock's time, ids ascending; its blocks " ++
+        "take no lock line (U8 K1)",
+      do
+      match idsOf ['a', 'b'] with
+      | [a, b] =>
+        let t := "2026-12-01T00:00:00Z"
+        let old : FvdepCore.Status.Lock :=
+          ⟨Core.commit,
+            (freshOf (CheckT.ctxOf .required none) "2020-01-01T00:00:00Z" (provenOut a).2).toList⟩
+        match commitRun (CheckT.ctxOf .required (some old)) t [provenOut b, provenOut a] with
+        | ([rep, out], code) =>
+          return code == some 0 && rep.startsWith "replace:fvdep.lock:" &&
+              (((rep.splitOn "\"module\":\"a.xa\"").headD "").splitOn
+                    "\"module\":\"a.xb\"").length ==
+                1 &&
+              (rep.splitOn "\"module\":\"a.xb\"").length == 2 &&
+              (rep.splitOn ("\"checked\":\"" ++ t ++ "\"")).length == 3 &&
+              (out.splitOn "fvdep.lock:").length == 1 &&
+              out.endsWith "Wrote fvdep.lock (2 modules)\n"
+        | _ =>
+          return false
+      | _ =>
+        return false),
+    ("lock: a lock that would pass 1 MiB = the schema stop, nothing replaced; one receipt fewer " ++
+        "commits (U8 K1)",
+      do
+      -- D3 caps a module id at 64 KiB: 18 receipts with 60,000-byte ids pass 1 MiB, 17 stay under.
+      let big := String.ofList (List.replicate 60000 'x')
+      let outs :=
+        ("abcdefghijklmnopqr".toList.filterMap fun c =>
+              FvdepCore.Ids.ModuleId.parse ("a." ++ big ++ String.singleton c)).map
+          provenOut
+      let over := commitRun (CheckT.ctxOf .required none) "2026-12-01T00:00:00Z" outs
+      let under := commitRun (CheckT.ctxOf .required none) "2026-12-01T00:00:00Z" (outs.drop 1)
+      return outs.length == 18 && over.2 == some 2 &&
+          !(over.1.any fun w => w.startsWith "replace:") &&
+          over.1.getLast? == some "err:infra schema: fvdep.lock would pass 1 MiB\n" &&
+          under.2 == some 0 &&
+          (under.1.any fun w => w.startsWith "replace:fvdep.lock:"))]
+
+end LockT
+
 namespace OracleT
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Protocol FvdepCore.Oracle FvdepCore.Index
@@ -6891,6 +7103,7 @@ def main : IO UInt32 := do
             LibraryR.ioCases ++
             OracleT.ioCases ++
             CheckT.ioCases ++
+            LockT.ioCases ++
             ObserveDriverT.ioCases ++
             JudgeX.ioCases ++
             ProfileC.ioCases).mapM

@@ -546,13 +546,15 @@ def CheckRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (c
 /-! ## The trace claims' vocabulary (C2, C3) -/
 
 /-- An effect `fvdep check` may issue: the project's selection, a project file's read, Lake's
-parse, the snapshot, a workflow effect, an output (text lines, `--json`'s envelope bytes). -/
+parse, the snapshot, a workflow effect other than the writer lock's guard (K1: `lock`'s alone), an
+output (text lines, `--json`'s envelope bytes). -/
 def Allowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d n c, e = .file d n c) ∨
     (∃ t, e = .parse t) ∨
     (∃ p l, e = .snapshot p l) ∨
-    (∃ w, e = .workflow w) ∨ (∃ s, e = .out s) ∨ (∃ b, e = .outBytes b) ∨ ∃ s, e = .err s
+    (∃ w, e = .workflow w ∧ ∀ d, w ≠ .guard d) ∨
+    (∃ s, e = .out s) ∨ (∃ b, e = .outBytes b) ∨ ∃ s, e = .err s
 
 /-- A later effect of entry `i` (C3: after its barrier): its view, export, phases or kernels. -/
 def EntryLater (i : Nat) (e : FvdepCore.Eff) : Prop :=

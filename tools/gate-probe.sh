@@ -912,6 +912,8 @@ check_usage = "Usage: fvdep check [<id>...] [--json] [--project <dir>]\n"
 no_project = 'No fvdep.toml found. Run "fvdep init" in your project directory.\n'
 args = sys.argv[1:]
 leading = args[:1] == ["--project"] and args[2:3] == ["check"]
+lock_usage = "Usage: fvdep lock [--json] [--project <dir>]\n"
+leading_lock = args[:1] == ["--project"] and args[2:3] == ["lock"]
 then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -944,6 +946,12 @@ elif args == ["check", "--json"]:
                       sort_keys=True, separators=(",", ":")) + "\n"
 elif args[:1] == ["check"] or leading:
     fd, text, code = 2, check_usage, 2
+elif args in (["lock", "--help"], ["help", "lock"]) or (leading_lock and args[3:] == ["--help"]):
+    fd, text, code = 1, lock_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args == ["lock"]:
+    fd, text, code = 2, no_project, 2
+elif args[:1] == ["lock"] or leading_lock:
+    fd, text, code = 2, lock_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:
