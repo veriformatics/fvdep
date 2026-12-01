@@ -167,7 +167,8 @@ def entrySpec (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name
 
 /-- U8 C5 + U4 V5a: export 1's declarations → the entry record's ABI shape (`none` = none): the
 same read as `entrySpec` (`M.entry` a definition with a value within `budget`, decoded by C2), its
-`abi` a name `P.<shape>` whose module `P` lies in `M`'s closure `mods` → (`P`, the shape). -/
+`abi` a name `P.<shape>` whose namespace prefix `P` (fvdep's reading of the shape's module: contract
+C5) lies in `M`'s closure `mods` → (`P`, the shape). -/
 def entryAbi (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
     (ds : List Export.Decl) : Except Why (Option (Name × Name)) :=
   let M := entryModule m v

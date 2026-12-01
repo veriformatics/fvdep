@@ -356,6 +356,159 @@ theorem entry_budget (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : Li
     dsimp only
     rw [(within_none budget val []).mpr hsz]
 
+/-- U8 C5 + U4 V5a: the ABI stage yields `r` exactly when the record's ABI field reads as `r`. -/
+theorem entry_abi_exact (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
+    (ds : List Export.Decl) (r : Option (Name × Name)) :
+    entryAbi budget m v mods ds = .ok r ↔ AbiOk budget m v mods ds r := by
+  unfold entryAbi AbiOk EntryDecl
+  dsimp only
+  constructor
+  · intro h
+    cases hd : ds.find? (fun x => x.name == .str (entryModule m v) "entry") with
+    | none =>
+      rw [hd] at h
+      cases h
+    | some d =>
+      rw [hd] at h
+      dsimp only at h
+      obtain ⟨n, kind, lps, ty, value⟩ := d
+      cases kind <;> cases value <;> dsimp only at h <;> try cases h
+      rename_i val
+      cases hw : within budget val [] with
+      | none =>
+        rw [hw] at h
+        cases h
+      | some k =>
+        rw [hw] at h
+        dsimp only at h
+        cases hdec : decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] with
+        | error x =>
+          rw [hdec] at h
+          cases h
+        | ok payload =>
+          rw [hdec] at h
+          dsimp only at h
+          refine
+            ⟨⟨n, .defn, lps, ty, some val⟩, val, payload, rfl, rfl, rfl, within_some hw, hdec, ?_⟩
+          generalize (entryOf (.entry (entryModule m v) payload)).abi = ab at h
+          cases ab with
+          | none =>
+            cases h
+            exact .inl ⟨rfl, rfl⟩
+          | some a =>
+            cases a with
+            | anonymous => cases h
+            | num p k => cases h
+            | str P x =>
+              dsimp only at h
+              by_cases hm : mods.contains P = true
+              · simp only [hm, ↓reduceIte, Except.ok.injEq] at h
+                subst h
+                exact .inr ⟨P, x, rfl, List.contains_iff_mem.mp hm, rfl⟩
+              · simp only [hm, Bool.false_eq_true, ↓reduceIte] at h
+                cases h
+  · rintro ⟨d, val, payload, hd, hk, hv, hsz, hdec, hab⟩
+    rw [hd]
+    dsimp only
+    obtain ⟨n, kind, lps, ty, value⟩ := d
+    dsimp only at hk hv
+    subst hk
+    subst hv
+    dsimp only
+    rw [within_isSome hsz]
+    dsimp only
+    rw [show decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload from
+        hdec]
+    dsimp only
+    rcases hab with ⟨hn, rfl⟩ | ⟨P, x, hs, hm, rfl⟩
+    · simp only [hn]
+    · have hm' : mods.contains P = true := by simpa using hm
+      simp only [hs, hm', ↓reduceIte]
+
+/-- U8 C5 + E5: the ABI stage's budget refusal exactly when `<M>.entry`'s value passes the
+budget. -/
+theorem entry_abi_budget (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
+    (ds : List Export.Decl) :
+    entryAbi budget m v mods ds = .error .budget ↔ EntryOver budget m v ds := by
+  unfold entryAbi EntryOver EntryDecl
+  dsimp only
+  constructor
+  · intro h
+    cases hd : ds.find? (fun x => x.name == .str (entryModule m v) "entry") with
+    | none =>
+      rw [hd] at h
+      cases h
+    | some d =>
+      rw [hd] at h
+      dsimp only at h
+      obtain ⟨n, kind, lps, ty, value⟩ := d
+      cases kind <;> cases value <;> dsimp only at h <;> try cases h
+      rename_i val
+      cases hw : within budget val [] with
+      | none => exact ⟨_, val, rfl, rfl, rfl, (within_none _ _ _).mp hw⟩
+      | some k =>
+        rw [hw] at h
+        dsimp only at h
+        cases hdec : decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] with
+        | error x =>
+          rw [hdec] at h
+          cases h
+        | ok payload =>
+          rw [hdec] at h
+          dsimp only at h
+          generalize (entryOf (.entry (entryModule m v) payload)).abi = ab at h
+          cases ab with
+          | none => cases h
+          | some a =>
+            cases a with
+            | anonymous => cases h
+            | num p k => cases h
+            | str P x =>
+              dsimp only at h
+              by_cases hm : mods.contains P = true
+              · simp only [hm, ↓reduceIte] at h
+                cases h
+              · simp only [hm, Bool.false_eq_true, ↓reduceIte] at h
+                cases h
+  · rintro ⟨d, val, hd, hk, hv, hsz⟩
+    rw [hd]
+    obtain ⟨n, kind, lps, ty, value⟩ := d
+    dsimp only at hk hv
+    subst hk
+    subst hv
+    dsimp only
+    rw [(within_none budget val []).mpr hsz]
+
+/-- U8 C5: every other refusal of the ABI stage = `inconsistent` (its text = tested
+presentation). -/
+theorem entry_abi_refuses (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
+    (ds : List Export.Decl) (w : Why) :
+    entryAbi budget m v mods ds = .error w → w = .budget ∨ ∃ s, w = .inconsistent s := by
+  unfold entryAbi
+  intro h
+  dsimp only at h
+  split at h
+  · cases h
+    exact .inr ⟨_, rfl⟩
+  · split at h
+    · split at h
+      · cases h
+        exact .inl rfl
+      · split at h
+        · cases h
+          exact .inr ⟨_, rfl⟩
+        · split at h
+          · cases h
+          · split at h
+            · split at h
+              · cases h
+              · cases h
+                exact .inr ⟨_, rfl⟩
+            · cases h
+              exact .inr ⟨_, rfl⟩
+    · cases h
+      exact .inr ⟨_, rfl⟩
+
 /-- E4: the signature stage yields `sig` exactly when the spec's checks hold. -/
 theorem sig_exact (spec : Name) (ds : List Export.Decl) (sig : Protocol.Sig) :
     specSig spec ds = .ok sig ↔ SigOk spec ds sig := by

@@ -4,8 +4,8 @@ import FvdepAudit.Workflow.Check.Proof.Claims
 monitor over the plan: each effect it may issue, given what the run has seen so far, is allowed (a
 read, discovery, a step, a view, an export, the kernels, the clock or an output of escaped lines;
 no project write), a later effect of entry `i` (its view, export, phases, kernels) only after `i`'s
-barrier answered accepted, the one capture issued once, and every barrier's + phases request's
-files drawn from that capture's answer. -/
+barrier answered accepted, the one capture issued once (each barrier's + phases request's files =
+its entry's exact projection of the capture: `Lineage.lean`, over `CheckRun`). -/
 
 namespace FvdepAudit.Workflow.Check.Proof
 
@@ -774,44 +774,6 @@ theorem check_barrier_first (h : ByteArray → String) (lim : Limits) (a : Args)
   · exact absurd hf id
   · exact hb
 
-/-- U8 C2 `captureLineage`: in every run of `fvdep check` the capture is issued at most once, and
-every barrier's frozen files + every phases request's implementation + proof files are entries of
-the answer that capture gave before it. -/
-theorem capture_lineage (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
-    (r : Option UInt32) :
-    Plan.Runs (Check.plan h lim a) evs r →
-      ∀ pre x post,
-        evs = pre ++ x :: post →
-          (∀ d ms, x.1 = .workflow (.capture d ms) →
-            ∀ y ∈ pre, ∀ d' ms', y.1 ≠ .workflow (.capture d' ms')) ∧
-            (∀ i rb fs,
-              x.1 = .workflow (.barrier i rb fs) →
-                ∃ d ms cs,
-                  (FvdepCore.Eff.workflow (.capture d ms),
-                        FvdepCore.Response.workflow (.capture (.ok cs))) ∈ pre ∧
-                    ∀ y ∈ fs, y ∈ cs) ∧
-              ∀ i q,
-                x.1 = .workflow (.phases i q) →
-                  ∃ d ms cs,
-                    (FvdepCore.Eff.workflow (.capture d ms),
-                          FvdepCore.Response.workflow (.capture (.ok cs))) ∈ pre ∧
-                      (∀ y ∈ q.impl, y ∈ cs) ∧ ∀ y ∈ q.proof, y ∈ cs := by
-  intro hr pre x post he
-  have hg := good_at h lim a evs r hr pre x post he
-  refine ⟨fun d ms hx y hy d' ms' hc => ?_, fun i rb fs hx => ?_, fun i q hx => ?_⟩
-  · have hs := hg.2.2.2.1 d ms hx
-    have := (fold_seen h pre _ hs).2 y hy
-    rw [hc] at this
-    cases this
-  · obtain ⟨cs, hcs, hsub⟩ := hg.2.2.2.2.1 i rb fs hx
-    rcases fold_cap h pre _ cs hcs with h0 | ⟨d, ms, hm⟩
-    · cases h0
-    · exact ⟨d, ms, cs, hm, hsub⟩
-  · obtain ⟨cs, hcs, hi, hp⟩ := hg.2.2.2.2.2 i q hx
-    rcases fold_cap h pre _ cs hcs with h0 | ⟨d, ms, hm⟩
-    · cases h0
-    · exact ⟨d, ms, cs, hm, hi, hp⟩
-
 /-- U8 C8 + C11 `checkResults`: the report's exit = U2's `checkExit` under the saved policy over
 each module's result (a stop = infrastructure, the barrier's refusal = NOT PROVEN, a judged module
 = its U2 result) with P8's retraction from the pinned snapshot's notices; each block's lock line
@@ -825,34 +787,5 @@ theorem check_results (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.En
       ∀ x ∈ outs, freshOf c t x.2 = freshS c t x.2 := by
   refine ⟨rfl, fun x _ => ?_⟩
   cases x.2 <;> rfl
-
-/-- U8 C5 (U4 V5a): an ABI shape `entryAbi` reads names a declaration `P.<shape>` whose module `P`
-lies in the entry's closure `mods`. -/
-theorem entry_abi_sound (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
-    (ds : List FvdepCore.Export.Decl) (P a : Name) :
-    FvdepCore.Oracle.entryAbi budget m v mods ds = .ok (some (P, a)) →
-      P ∈ mods ∧ ∃ x, a = .str P x := by
-  unfold FvdepCore.Oracle.entryAbi
-  intro he
-  dsimp only at he
-  split at he
-  · cases he
-  · split at he
-    · split at he
-      · cases he
-      · split at he
-        · cases he
-        · split at he
-          · cases he
-          · rename_i ab
-            split at he
-            · rename_i P' x _
-              split at he
-              · rename_i hm
-                cases he
-                exact ⟨List.contains_iff_mem.mp hm, _, rfl⟩
-              · cases he
-            · cases he
-    · cases he
 
 end FvdepAudit.Workflow.Check.Proof

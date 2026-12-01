@@ -18,11 +18,12 @@ attribution check, C11's exit). Shared with the shipped code: the claimed functi
 `stages` + `judgeObs` (U7 J), `result` (U2 E5), `statementDigest` (U7 S0), `frame` (U3 H3),
 `closureFiles` + `closure` (U4 C4), `receiptOf`, `lockState`, `entriesFor`, `agreement`,
 `retraction`, `checkExit` (U2 P3–P9), `overlap` (U7 B10)), Q6's reading of Lake's lock
-(`lakeRev`), C4's reason + cause (`refusedReason`, `refusalCause`: U6's refusal classed by its
-rule, the frozen fragment), the data adapters (`factsOf`, `sourceFiles`, `kresults`,
-`kernelLines`, `modulePath`, `cutDetail`, `dotted`, `nameOf`, `leanModule`, `entryModule`), the
-grammar + presentation (`escapeControls`, the U3/U4 refusal renderings, `codeWord`,
-`PublicCode.spelling`, `Trust.residues`, `render`), the effect vocabulary. -/
+(`lakeRev`), C4's reason text + cause (`refusedReason`'s fragment + location, `refusalCause`:
+tested presentation; its code = `refusalCodeS`, written apart), the data adapters (`factsOf`,
+`sourceFiles`, `kresults`, `kernelLines`, `modulePath`, `cutDetail`, `dotted`, `nameOf`,
+`leanModule`, `entryModule`), the grammar + presentation (`escapeControls`, the U3/U4 refusal
+renderings, `codeWord`, `PublicCode.spelling`, `Trust.residues`, `render`), the effect
+vocabulary. -/
 
 namespace FvdepAudit.Workflow.Check.Spec
 
@@ -58,9 +59,18 @@ def projectS : Choice → Except Stop String
   | .refuse (.irregular d f) => .error (infraS .io (irregularS s!"{d}/fvdep.toml" (f == .link)))
   | .refuse (.fault d r) => .error (infraS .io s!"{d}/fvdep.toml could not be examined: {r}")
 
-/-- U3 T's refusal naming the manifest. -/
+/-- Q3's public code, written apart from `ReadError.code`: Lake's tree under another key shape (U3
+T1: `ofLake`'s key refusal) = `internal`; every other refusal (the text stage, Lake's syntax,
+validation) = `schema`. -/
+def manifestCodeS : FvdepCore.Manifest.ReadError → PublicCode
+  | .text _ => .schema
+  | .parse (.key _) => .internal
+  | .parse _ => .schema
+  | .schema _ => .schema
+
+/-- U3 T's refusal naming the manifest (its detail = U3 T's tested presentation, shared). -/
 def manifestS (dir : String) (e : FvdepCore.Manifest.ReadError) : Stop :=
-  infraS e.code s!"{dir}/fvdep.toml: {e.detail}"
+  infraS (manifestCodeS e) s!"{dir}/fvdep.toml: {e.detail}"
 
 /-- Q3 before Lake's parse. -/
 def manifestTextS (dir : String) : FileObs → Except Stop String
@@ -287,12 +297,17 @@ def phaseCausesS (os : List Obs) : List String :=
     | .phase2 _ (.failed r) => some (FvdepCore.Profile.cutDetail r)
     | _ => none
 
-/-- C6: the first phase-2 export built + the phase-1 digest it ran on. -/
+/-- C6: phase 1's `ok d1` (the handoff), then the first phase-2 export built on that `d1`. -/
 def builtS (os : List Obs) : Option (Digest × Digest) :=
-  os.findSome? fun o =>
-    match o with
-    | .phase2 d1 (.ok d2) => some (d1, d2)
-    | _ => none
+  (os.findSome? fun o =>
+        match o with
+        | .phase1 (.ok d1) => some d1
+        | _ => none).bind
+    fun d1 =>
+    os.findSome? fun o =>
+      match o with
+      | .phase2 d (.ok d2) => if d = d1 then some (d1, d2) else none
+      | _ => none
 
 /-- U2 E5 over every observation, attributed to `key`. -/
 def judgedS (key : ChallengeKey) (os : List Obs) (ds : List String)
@@ -526,6 +541,14 @@ def BarrierOk (h : ByteArray → String) (y : FvdepCore.Eff × FvdepCore.Respons
   ∃ rb fs b req r,
     y = (.workflow (.barrier i rb fs), .workflow (.barrier (.ok b))) ∧
       rb = FvdepCore.Json.print req.toJson ∧ FvdepCore.Profile.verdictOf req (h rb) b = .accepted r
+
+/-- C4's reason code (reviewer-29 R5.3), from U6's typed refusal apart: I1's header import rule
+(`header` + `import …`) = `import_not_allowed`, I2's header name rule (`header` + `name …`) =
+`reserved_module`, any other rule = `profile_construct`. -/
+def refusalCodeS (f : FvdepCore.Profile.Refusal) : Code :=
+  if f.rule = "header" ∧ f.detail.head? = some "import" then .importNotAllowed
+  else
+    if f.rule = "header" ∧ f.detail.head? = some "name" then .reservedModule else .profileConstruct
 
 /-! ## C8 + C11 (`checkResults`) -/
 

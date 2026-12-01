@@ -4828,7 +4828,30 @@ def runCheck (a : Args) (answer : Eff → Response) : List String × Option UInt
 def noProjectLine : String := "No fvdep.toml found. Run \"fvdep init\" in your project directory.\n"
 
 def cases : List (String × (Unit → Bool)) :=
-  [("check: no project (search or --project) = interface §1's line, exit 2 (U8 Q1)", fun _ =>
+  [("check: phase 2's pair counts after phase 1's ok handoff alone (U8 C6, " ++ "reviewer-29 R5.2)",
+      fun _ =>
+      let b := FvdepCore.Workflow.Check.built2
+      b [.phase1 (.failed "x"), .phase2 "a" (.ok "b")] == none &&
+        b [.phase1 (.ok "a"), .phase2 "a" (.ok "b")] == some ("a", "b") &&
+        b [.phase1 (.ok "a"), .phase2 "c" (.ok "b")] == none &&
+        b [.phase2 "a" (.ok "b")] == none),
+    ("check: Q6's lakeRev = the first fvdep git entry with a 40-lowercase-hex rev " ++
+        "(tested extraction, reviewer-29 R4)",
+      fun _ =>
+      let a := String.ofList (List.replicate 40 'a')
+      let b := String.ofList (List.replicate 40 'b')
+      let pkg (n t r : String) : FvdepCore.Json.Value :=
+        .obj [("name", .str n), ("rev", .str r), ("type", .str t)]
+      let doc (ps : List FvdepCore.Json.Value) : FvdepCore.Json.Value :=
+        .obj [("packages", .arr ps)]
+      let r := FvdepCore.Workflow.lakeRev
+      r (doc [pkg "fvdep" "git" a, pkg "fvdep" "git" b]) == some a &&
+        r (doc [pkg "other" "git" b, pkg "fvdep" "git" a]) == some a &&
+        r (doc [pkg "fvdep" "path" a]) == none &&
+        r (doc [pkg "fvdep" "git" (String.ofList (List.replicate 40 'A'))]) == none &&
+        r (doc [pkg "fvdep" "git" "abc"]) == none &&
+        r (.obj [("packages", .str "x")]) == none),
+    ("check: no project (search or --project) = interface §1's line, exit 2 (U8 Q1)", fun _ =>
       runCheck {}
             (fun
               | .project _ => .project (.ancestors [("/a/b", .absent), ("/a", .absent)])

@@ -51,7 +51,7 @@ theorem manifestOf_eq (dir : String)
   | ok t =>
     simp only [manifestOf, manifestOfS]
     cases FvdepCore.Manifest.validate t <;> rfl
-  | error e => rfl
+  | error e => cases e <;> rfl
 
 theorem requested_eq (mf : FvdepCore.Manifest.ManifestFile) (ids : List ModuleId) :
     requested mf ids = requestedS mf ids := by

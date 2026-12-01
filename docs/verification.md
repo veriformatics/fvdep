@@ -4648,7 +4648,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Check`
 
 - Contract: U8 C1–C6, C8, C11, Q1–Q6, W1
-- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output = escaped lines (`checkLines`), each entry's later effects after its barrier accepted (`checkBarrierFirst`), one capture feeding every barrier + phases request (`captureLineage`), the exit + the fresh receipts (`checkResults`); the `check` grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
+- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation), each entry's later effects after its barrier accepted (`checkBarrierFirst`), one capture whose projection for each requested entry is exactly what its barrier checks under the request printed from it + its phases request compiles (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), the exit + the fresh receipts (`checkResults`); the `check` grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
 - Subject: `FvdepCore.Workflow.Check.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Check.plan`
 - Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
@@ -4708,39 +4708,85 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Workflow.Check.Spec.EntryLater i x.fst →
               ∃ y, y ∈ pre ∧ FvdepAudit.Workflow.Check.Spec.BarrierOk h y i
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0x558db086), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
+- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0xf24c13d1), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
     (a : FvdepCore.Workflow.Check.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
     (r : Option UInt32),
     (FvdepCore.Workflow.Check.plan h lim a).Runs evs r →
-      ∀ (pre : List (FvdepCore.Eff × FvdepCore.Response)) (x : FvdepCore.Eff × FvdepCore.Response)
-        (post : List (FvdepCore.Eff × FvdepCore.Response)),
-        evs = pre ++ x :: post →
-          (∀ (d : String) (ms : List String),
+      (∀ (pre : List (FvdepCore.Eff × FvdepCore.Response)) (x : FvdepCore.Eff × FvdepCore.Response)
+          (post : List (FvdepCore.Eff × FvdepCore.Response)),
+          evs = pre ++ x :: post →
+            ∀ (d : String) (ms : List String),
               x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d ms) →
                 ∀ (y : FvdepCore.Eff × FvdepCore.Response),
                   y ∈ pre →
                     ∀ (d' : String) (ms' : List String),
                       y.fst ≠ FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d' ms')) ∧
-            (∀ (i : Nat) (rb : ByteArray) (fs : List (String × ByteArray)),
-                x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.barrier i rb fs) →
-                  ∃ d ms cs,
-                    (FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d ms),
-                          FvdepCore.Response.workflow
-                            (FvdepCore.Workflow.Response.capture (Except.ok cs))) ∈
-                        pre ∧
-                      ∀ (y : String × ByteArray), y ∈ fs → y ∈ cs) ∧
-              ∀ (i : Nat) (q : FvdepCore.Workflow.PhaseReq),
-                x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.phases i q) →
-                  ∃ d ms cs,
-                    (FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.capture d ms),
-                          FvdepCore.Response.workflow
-                            (FvdepCore.Workflow.Response.capture (Except.ok cs))) ∈
-                        pre ∧
-                      (∀ (y : String × ByteArray), y ∈ q.impl → y ∈ cs) ∧
-                        ∀ (y : String × ByteArray), y ∈ q.proof → y ∈ cs
+        ((∀ (x : FvdepCore.Eff × FvdepCore.Response),
+            x ∈ evs →
+              (∀ (i : Nat) (rb : ByteArray) (fs : List (String × ByteArray)),
+                  x.fst ≠ FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.barrier i rb fs)) ∧
+                ∀ (i : Nat) (q : FvdepCore.Workflow.PhaseReq),
+                  x.fst ≠ FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.phases i q)) ∨
+          ∃ pre rest c,
+            evs = pre ++ rest ∧
+              FvdepAudit.Workflow.Check.Spec.PreflightRun lim a pre (Except.ok c) ∧
+                ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+                  x ∈ rest →
+                    (∀ (i : Nat) (rb : ByteArray) (fs : List (String × ByteArray)),
+                        x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.barrier i rb fs) →
+                          ∃ e,
+                            c.entries[i]? = some e ∧
+                              FvdepAudit.Workflow.Check.Spec.projS c.files e.implModules = some fs ∧
+                                rb =
+                                  FvdepCore.Json.print
+                                    (FvdepCore.Profile.requestOf FvdepCore.Profile.Role.consumer
+                                        c.rows lim.profile (List.map (fun y => (y.fst, h y.snd)) fs)
+                                        c.fp).toJson) ∧
+                      ∀ (i : Nat) (q : FvdepCore.Workflow.PhaseReq),
+                        x.fst = FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.phases i q) →
+                          ∃ e,
+                            c.entries[i]? = some e ∧
+                              FvdepAudit.Workflow.Check.Spec.projS c.files e.implModules =
+                                  some q.impl ∧
+                                FvdepAudit.Workflow.Check.Spec.projS c.files e.proofModules =
+                                  some q.proof)
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.requestLayout` (hash 0x5b96445b), proved by `FvdepAudit.Workflow.Check.Proof.request_layout`:
+
+  ```lean
+  ∀ (role : FvdepCore.Profile.Role) (library : List FvdepCore.Profile.LibModule)
+    (limits : FvdepCore.Profile.Limits) (mods : List (String × String)) (toolchain : String),
+    (FvdepCore.Profile.requestOf role library limits mods toolchain).library.Perm library ∧
+      List.Pairwise (fun x1 x2 => x1 ≤ x2)
+          (List.map (fun x => x.module)
+            (FvdepCore.Profile.requestOf role library limits mods toolchain).library) ∧
+        (List.map (fun x => (x.module, x.sha256))
+                (FvdepCore.Profile.requestOf role library limits mods toolchain).modules).Perm
+            mods ∧
+          List.Pairwise (fun x1 x2 => x1 ≤ x2)
+              (List.map (fun x => x.module)
+                (FvdepCore.Profile.requestOf role library limits mods toolchain).modules) ∧
+            (∀ (x : FvdepCore.Profile.ReqModule),
+                x ∈ (FvdepCore.Profile.requestOf role library limits mods toolchain).modules →
+                  x.path = FvdepCore.Profile.modulePath x.module) ∧
+              (FvdepCore.Profile.requestOf role library limits mods toolchain).limits = limits ∧
+                (FvdepCore.Profile.requestOf role library limits mods toolchain).profile =
+                    FvdepCore.Profile.profileId ∧
+                  (FvdepCore.Profile.requestOf role library limits mods toolchain).recipe =
+                      role.recipe ∧
+                    (FvdepCore.Profile.requestOf role library limits mods toolchain).role = role ∧
+                      (FvdepCore.Profile.requestOf role library limits mods toolchain).toolchain =
+                        toolchain
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.refusalCode` (hash 0x25907341), proved by `FvdepAudit.Workflow.Check.Proof.refusal_code`:
+
+  ```lean
+  ∀ (impl : List (String × ByteArray)) (f : FvdepCore.Profile.Refusal),
+    (FvdepCore.Workflow.Check.refusedReason impl f).code =
+      FvdepAudit.Workflow.Check.Spec.refusalCodeS f
   ```
 - Statement `FvdepLedger.Rows.CheckClaims.checkResults` (hash 0xaa069f22), proved by `FvdepAudit.Workflow.Check.Proof.check_results`:
 
@@ -4800,7 +4846,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Files`
 
 - Contract: U8 Q1–Q6
-- Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, the snapshot's toolchain + `index.json`, the consumer's Lake pin line — each a typed stop (interface §6's code + the stderr line) = its table written apart.
+- Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, the snapshot's toolchain + `index.json` — each a typed stop (interface §6's code + the stderr line) or its value = its table written apart; the consumer's Lake pin: a stderr warning line or none, never an exit change, given the observed revision (`lakeRev`'s extraction = tested presentation); the stop texts (U3 T's details, D4's render, the toolchain message) = shared tested presentation.
 - Subject: `FvdepCore.Workflow.lakeLine`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CheckClaims.filesProject` (hash 0xbbea2120), proved by `FvdepAudit.Workflow.Check.Proof.projectDir_eq`:
@@ -4846,16 +4892,32 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Oracle.Resolve`
 
 - Contract: U8 C5, U4 V5a
-- Claim: `entryAbi`: E3's read of `M.entry` (as `entrySpec`'s) → the record's ABI shape `P.<shape>` with `P` in the entry's closure, else the snapshot contradicts itself.
+- Claim: `entryAbi`: E3's read of `M.entry` (as `entrySpec`'s) → the record's ABI field exactly: absent = none, `P.<shape>` with its namespace prefix `P` in the entry's closure = (`P`, the shape) (`entryAbiExact`); the budget refusal exactly past the budget (`entryAbiBudget`); every other refusal = `inconsistent` (`entryAbiRefuses`).
 - Subject: `FvdepCore.Oracle.entryAbi`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CheckClaims.entryAbiSound` (hash 0xa847e1b), proved by `FvdepAudit.Workflow.Check.Proof.entry_abi_sound`:
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiExact` (hash 0xba17d17a), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_exact`:
 
   ```lean
   ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
-    (mods : List Lean.Name) (ds : List FvdepCore.Export.Decl) (P a : Lean.Name),
-    FvdepCore.Oracle.entryAbi budget m v mods ds = Except.ok (some (P, a)) →
-      P ∈ mods ∧ ∃ x, a = P.str x
+    (mods : List Lean.Name) (ds : List FvdepCore.Export.Decl) (r : Option (Lean.Name × Lean.Name)),
+    FvdepCore.Oracle.entryAbi budget m v mods ds = Except.ok r ↔
+      FvdepAudit.Oracle.Resolve.Spec.AbiOk budget m v mods ds r
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiBudget` (hash 0x9ef6bfbd), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_budget`:
+
+  ```lean
+  ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
+    (mods : List Lean.Name) (ds : List FvdepCore.Export.Decl),
+    FvdepCore.Oracle.entryAbi budget m v mods ds = Except.error FvdepCore.Oracle.Why.budget ↔
+      FvdepAudit.Oracle.Resolve.Spec.EntryOver budget m v ds
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiRefuses` (hash 0x23d1f7c7), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_refuses`:
+
+  ```lean
+  ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
+    (mods : List Lean.Name) (ds : List FvdepCore.Export.Decl) (w : FvdepCore.Oracle.Why),
+    FvdepCore.Oracle.entryAbi budget m v mods ds = Except.error w →
+      w = FvdepCore.Oracle.Why.budget ∨ ∃ s, w = FvdepCore.Oracle.Why.inconsistent s
   ```
 - Uninterpreted: none
 - Residue: none

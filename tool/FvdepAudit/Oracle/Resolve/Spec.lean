@@ -71,6 +71,24 @@ budget. -/
 def EntryOver (budget : Nat) (m : ModuleId) (v : EntryVersion) (ds : List Export.Decl) : Prop :=
   ∃ d val, EntryDecl m v ds d ∧ d.kind = .defn ∧ d.value = some val ∧ budget < size val []
 
+/-- U8 C5 + U4 V5a: the ABI stage yields `r` exactly when `<M>.entry` is a definition with a value
+whose expanded size is within the budget, C2 reads that value (`moduleForm`, no read-through
+facts) as a record whose `abi` field is absent (`r = none`) or a name `P.<x>` whose namespace
+prefix `P` (fvdep's reading of the shape's module: contract C5) lies in `M`'s closure `mods`
+(`r = some (P, P.<x>)`). -/
+def AbiOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
+    (ds : List Export.Decl) (r : Option (Name × Name)) : Prop :=
+  ∃ d val payload,
+    EntryDecl m v ds d ∧
+      d.kind = .defn ∧
+      d.value = some val ∧
+      size val [] ≤ budget ∧
+      decode ⟨[], [], [], [], []⟩ moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload ∧
+      ((entryOf (.entry (entryModule m v) payload)).abi = none ∧ r = none ∨
+        ∃ P x,
+          (entryOf (.entry (entryModule m v) payload)).abi = some (.str P x) ∧
+            P ∈ mods ∧ r = some (P, .str P x))
+
 /-- A spec constant's last component (`""` for none: E3 hands E4 `S.<fn>` alone). -/
 def lastPart : Name → String
   | .str _ s => s

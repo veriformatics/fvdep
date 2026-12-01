@@ -7,10 +7,10 @@ import FvdepCore.Workflow.Files
 C11): the effects answer raw observations; the pure stages decide in C2's order — the project (Q1),
 the manifest (Q3) + the requested ids (C1), the lock (Q4), W1's cache check, the pinned snapshot +
 its toolchain + `index.json` (Q5), the consumer's Lake pin (Q6), one capture of every requested
-module's files, T1 (+ K4), the library's rows — then each requested entry in manifest order (C3 →
-C4's barrier → C5's resolution + key → C6's phases + judge), the clock once, and the report (C8:
-the blocks on stdout, the infrastructure lines + the disagreement on stderr; C11's exit). Every
-message = one line through interface §1's line rule. -/
+proof module's files + T1 (+ K4) + the library's rows (none for a request without one) — then each
+requested entry in manifest order (C3 → C4's barrier → C5's resolution + key → C6's phases +
+judge), the clock once, and the report (C8: the blocks on stdout, the infrastructure lines + the
+disagreement on stderr; C11's exit). Every message = one line through interface §1's line rule. -/
 
 namespace FvdepCore.Workflow.Check
 
@@ -291,12 +291,19 @@ def onKernels (j : Job) (pre : Pre) (d1 d2 : Digest) (obs : List Obs) :
       (.judged j.key (result j.key (all.map (⟨j.key, ·⟩)))
         (pre.details.map FvdepCore.Profile.cutDetail) (some (d1, d2)))
 
-/-- C6: phase 2's built export + the phase-1 digest it ran on (U5 P6's handoff), if it built. -/
+/-- C6: phase 2's built export on phase 1's own export — phase 1 observed `ok d1` (U5 P6's
+handoff), then a phase-2 export built on that very `d1`; any other phase-1 outcome = none (no
+phase-2 pair counts without its handoff). -/
 def built2 (os : List Obs) : Option (Digest × Digest) :=
-  os.findSome? fun o =>
-    match o with
-    | .phase2 d1 (.ok d2) => some (d1, d2)
-    | _ => none
+  (os.findSome? fun o =>
+        match o with
+        | .phase1 (.ok d1) => some d1
+        | _ => none).bind
+    fun d1 =>
+    os.findSome? fun o =>
+      match o with
+      | .phase2 d (.ok d2) => if d = d1 then some (d1, d2) else none
+      | _ => none
 
 /-- C6: each failed phase's recorded cause (J4's cap). -/
 def phaseCauses (os : List Obs) : List String :=
