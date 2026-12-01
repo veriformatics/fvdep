@@ -739,6 +739,8 @@ theorem mon_finish (h : ByteArray → String) (json : Bool) (c : Ctx) (t : Strin
     (outs : List (FvdepCore.Manifest.Entry × ModOut)) (m : Mon) :
     MonV h Vany m (finish json c t outs) := by
   unfold finish
+  split
+  · exact mon_stopped h m json clockStop
   simp only
   cases json with
   | false =>

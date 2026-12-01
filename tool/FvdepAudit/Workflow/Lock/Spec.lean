@@ -4,9 +4,11 @@ import FvdepCore.Workflow.Lock
 /-! `fvdep lock [--json]` written apart (contract `docs/contracts/U8-workflow.md` K1, K2, W1, J): a
 complete run as a relation over the observation answers — Q1's project, K1's guard (its refusal a
 stop before any project file is read), C2 from the project directory over every manifest module
-(`ManifestRun`, `LoopRun`: `check`'s), the clock once, the commit step (`CommitRun`: P9's decision,
-the receipts, the lock within schema 1 + 1 MiB, one `replace` — before any output), then the
-writes (`Finished`). Shared with the shipped code: `check`'s plan pieces + their claims, U2's
+(`ManifestRun`, `LoopRun`: `check`'s; every manifest module: no id requested), the clock once (an
+answer outside D2's UTC = `clockStopS`), the commit step (`CommitRun`: P9's decision, the receipts,
+the lock within schema 1 + 1 MiB, one `replace` — before every result write; Q6's Lake-pin warning
+precedes it on stderr), then the writes (`Finished`). Shared with the shipped code: `check`'s plan
+pieces + their claims, U2's
 `meets`, `retraction`, `normalize`, `wellFormed`, U3's `encodeLock`, the texts `texts` + the
 envelope `envelope` (their layouts: `lockResults`), `jsonLine`, a failed commit's line
 (`commitLine` over `fileName`: tested presentation). -/
@@ -104,7 +106,8 @@ def LockRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lo
                   evs₁ =
                       (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest3 ∧
                     ManifestRun lim
-                      { json := a.json
+                      { ids := []
+                        json := a.json
                         project := a.project } dir o rest3 r) ∧
                 match r with
                 | .error st => Stopped a.json st evs₂ ∧ code = 2
@@ -113,10 +116,13 @@ def LockRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lo
                     evs₂ = evs₃ ++ evs₄ ∧
                       LoopRun h lim c 0 c.entries evs₃ outs ∧
                       Asked .clock Workflow.Response.clock evs₄ fun t rest4 =>
-                        ∃ evs₅ evs₆ k,
-                          rest4 = evs₅ ++ evs₆ ∧
-                            CommitRun c t outs evs₅ k ∧
-                            Finished a.json (reportS { c with lock := none } t outs) k evs₆ code
+                        ¬FvdepAudit.Doc.Spec.UtcText t ∧
+                            Stopped a.json clockStopS rest4 ∧ code = 2 ∨
+                          FvdepAudit.Doc.Spec.UtcText t ∧
+                            ∃ evs₅ evs₆ k,
+                              rest4 = evs₅ ++ evs₆ ∧
+                                CommitRun c t outs evs₅ k ∧
+                                Finished a.json (reportS { c with lock := none } t outs) k evs₆ code
 
 /-! ## The writes' layouts (claim `lockResults`) -/
 
@@ -174,7 +180,8 @@ def LockAllowed (e : FvdepCore.Eff) : Prop :=
   Allowed e ∨ (∃ d, e = .workflow (.guard d)) ∨ ∃ b, e = .replace .lock b
 
 /-- K1's write, located: the events before it = Q1's project, the guard held, C2's chain from the
-project directory to a context `c`, every entry (`outs`), the clock `t`; every fresh result meets
+project directory to a context `c` (every manifest module), every entry (`outs`), the clock `t` (a
+D2 UTC time); every fresh result meets
 the saved policy (U2 P1); the effect = a `replace` of `fvdep.lock` with the canonical bytes of the
 lock made of the pin + each module's fresh receipt (U2 P3), ids ascending, within schema 1 +
 1 MiB. -/
@@ -189,9 +196,11 @@ def Decided (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lo
       (∃ o rest,
         evs₁ = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest ∧
           ManifestRun lim
-            { json := a.json
+            { ids := []
+              json := a.json
               project := a.project } dir o rest (.ok c)) ∧
       LoopRun h lim c 0 c.entries evs₃ outs ∧
+      FvdepAudit.Doc.Spec.UtcText t ∧
       ((outs.map fun x =>
               (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version)).all
           fun x => meets c.mf.policy x.1 x.2) =
@@ -219,12 +228,13 @@ inductive LockTokens :
     a.project = none →
       LockTokens { a with project := some d } rest b → LockTokens a ("--project" :: d :: rest) b
 
-/-- K1 + A3: a well-formed `lock` line — `lock` + its tokens from the empty request, or a leading
+/-- K1 + A3: a well-formed `lock` line — `lock` + its tokens from the empty request (no `--json`,
+no `--project`), or a leading
 `--project <dir>` + `lock` + tokens holding no command-local `--project`. -/
 def LockLine (args : List String) (a : FvdepCore.Workflow.Lock.Args) : Prop :=
-  (∃ rest, args = "lock" :: rest ∧ LockTokens {} rest a) ∨
+  (∃ rest, args = "lock" :: rest ∧ LockTokens ⟨false, none⟩ rest a) ∨
     ∃ d rest b,
       args = "--project" :: d :: "lock" :: rest ∧
-        LockTokens {} rest b ∧ b.project = none ∧ a = { b with project := some d }
+        LockTokens ⟨false, none⟩ rest b ∧ b.project = none ∧ a = { b with project := some d }
 
 end FvdepAudit.Workflow.Lock.Spec

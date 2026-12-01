@@ -13,8 +13,10 @@ namespace FvdepIO
 open FvdepCore
 
 /-- One effect against the real streams, the working directory's `index.json`, the library
-observations + the oracle's (`FvdepIO.Oracle`). `fvdep.lock` + `fvdep.toml` reads + writes arrive
-with U8: their effects answer an error + write nothing (no command emits them yet). -/
+observations + the oracle's (`FvdepIO.Oracle`), the workflow's (`FvdepIO.Workflow`): a project file
+is read by U8 Q2's `file` effect, U2's generic `read` answers an error for it; a `replace` of
+`fvdep.lock` or `fvdep.toml` = U3 F2 in the guarded project directory (W1), `index.json`'s = U4's
+route in the working directory. -/
 def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Admit.State)
     (ws : IO.Ref Workflow.State) : Eff → IO Response
   | .out s => do
@@ -58,11 +60,14 @@ def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
     (as : IO.Ref Admit.State) (ws : IO.Ref Workflow.State) : Plan α → IO α
   | .pure a => pure a
   | .step (.workflow (.guard dir)) k => do
-    -- K1: the writer lock = a scope over the rest of the plan (every output + exception path).
+    -- K1: the writer lock = a scope over every effect of the plan's rest (its output writes
+    -- included); the output-failure diagnostic (§2) follows the release.
     match ← Workflow.guardNode dir with
-    | some kind =>
+    | .ok (some kind) =>
       runPlan st os as ws (k (.workflow (.guard (.nonregular kind))))
-    | none =>
+    | .error why =>
+      runPlan st os as ws (k (.workflow (.guard (.fault why))))
+    | .ok none =>
       match Sys.Path.ofString? dir with
       | none =>
         runPlan st os as ws (k (.workflow (.guard (.fault "the project directory is no path"))))

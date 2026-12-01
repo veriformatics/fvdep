@@ -435,6 +435,22 @@ theorem run_lock_malformed_leading (d : String) (rest : List String) (help : res
   unfold run
   split <;> simp_all
 
+/-- U8 C1 + A3 + interface §1: `check`'s help (`check --help`, `help check`, a leading
+`--project <dir>` before `check --help`) = exit 0, `check`'s usage on stdout, stderr empty. -/
+theorem run_check_help :
+    run ["check", "--help"] = ⟨Workflow.Check.usage, "", 0⟩ ∧
+      run ["help", "check"] = ⟨Workflow.Check.usage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "check", "--help"] = ⟨Workflow.Check.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
+/-- U8 K1 + A3 + interface §1: `lock`'s help (`lock --help`, `help lock`, a leading
+`--project <dir>` before `lock --help`) = exit 0, `lock`'s usage on stdout, stderr empty. -/
+theorem run_lock_help :
+    run ["lock", "--help"] = ⟨Workflow.Lock.usage, "", 0⟩ ∧
+      run ["help", "lock"] = ⟨Workflow.Lock.usage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "lock", "--help"] = ⟨Workflow.Lock.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split

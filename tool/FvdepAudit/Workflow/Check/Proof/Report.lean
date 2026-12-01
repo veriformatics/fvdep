@@ -1,3 +1,6 @@
+import FvdepAudit.Doc.Proof.Envelope
+import FvdepAudit.Doc.Proof.Receipt
+import FvdepAudit.Json.Proof.Print
 import FvdepAudit.Workflow.Check.Spec
 
 /-! The check report (contract `docs/contracts/U8-workflow.md` C8, C11, J1, J2; reviewer-29 R8): the
@@ -98,14 +101,23 @@ theorem envelopeOf_eq (r : Report) : envelopeOf r = envelopeS r := by
   rw [hm]
   cases errs <;> rfl
 
-theorem checked_wf (e : FvdepCore.Doc.Envelope) : (checked e).wellFormed = true := by
+theorem checked_wf (e : FvdepCore.Doc.Envelope) (b : Bool) : (checked e b).wellFormed = true := by
   unfold checked
   split
-  · assumption
+  · rename_i h
+    simp only [Bool.and_eq_true] at h
+    exact h.1
   · simp [FvdepCore.Doc.Envelope.wellFormed, emptyResult_fits]
 
-theorem checked_id (e : FvdepCore.Doc.Envelope) (h : e.wellFormed = true) : checked e = e := by
-  simp [checked, h]
+theorem checked_id (e : FvdepCore.Doc.Envelope) (b : Bool) (h : e.wellFormed = true)
+    (hb : b = true) : checked e b = e := by simp [checked, h, hb]
+
+/-- J2: the producer's receipt check = every receipt within D2 + D3 (U3 D8 `receipt_check`). -/
+theorem receiptsOk_iff (r : Report) : receiptsOk r = true ↔ ReceiptsWF r := by
+  unfold receiptsOk ReceiptsWF
+  rw [List.all_eq_true]
+  refine forall₂_congr fun m _ => ?_
+  rcases hm : m.receipt with _ | rc <;> simp [FvdepAudit.Doc.Proof.receipt_check]
 
 theorem errS_some (e : FvdepCore.Manifest.Entry) (o : ModOut) :
     (errS e o).isSome = true ↔ ∃ c ns, resultS o = .infra c ns := by
@@ -115,29 +127,33 @@ theorem errS_some (e : FvdepCore.Manifest.Entry) (o : ModOut) :
   | judged k r ds ex => cases r <;> simp [errS, resultS]
 
 /-- U8 J1 + J2: the report's envelope is always well-formed + = J2's layout whenever that layout
-is, else fvdep's `internal` fault (exit 2, the default `result`, no trusted base); a stop's
-envelope = its layout + well-formed; the written-apart report's `error` is present exactly when
-its exit is 2. -/
+is + every receipt it carries is within D2 + D3, else fvdep's `internal` fault (exit 2, the
+default `result`, no trusted base, the status snapshot = the pin, never fetched); a stop's envelope
+= its layout + well-formed; the written-apart report's `error` is present exactly when its exit is
+2. -/
 theorem json_results :
     (∀ r : Report,
         (envelope r).wellFormed = true ∧
-          ((envelopeS r).wellFormed = true → envelope r = envelopeS r) ∧
-          ((envelopeS r).wellFormed = false →
+          ((envelopeS r).wellFormed = true ∧ ReceiptsWF r → envelope r = envelopeS r) ∧
+          (¬((envelopeS r).wellFormed = true ∧ ReceiptsWF r) →
             (envelope r).command = .check ∧
               (envelope r).exit = .failure ∧
               (envelope r).error.map (·.code) = some .internal ∧
-              (envelope r).result = emptyResultS ∧ (envelope r).trusted = [])) ∧
+              (envelope r).result = emptyResultS ∧
+              (envelope r).trusted = [] ∧ (envelope r).status = ⟨some r.pin, none, none⟩)) ∧
       (∀ (pin : Option Commit) (st : Stop),
         stopEnvelope pin st = stopEnvelopeS pin st ∧ (stopEnvelope pin st).wellFormed = true) ∧
       ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
         (envelopeS (reportS c t outs)).error.isSome = ((reportS c t outs).exit == .failure) := by
-  refine ⟨fun r => ⟨checked_wf _, fun hw => ?_, fun hw => ?_⟩, fun pin st => ⟨rfl, ?_⟩, ?_⟩
+  refine ⟨fun r => ⟨checked_wf _ _, fun ⟨hw, hR⟩ => ?_, fun hn => ?_⟩, fun pin st => ⟨rfl, ?_⟩, ?_⟩
   · unfold envelope
     rw [envelopeOf_eq]
-    exact checked_id _ hw
+    exact checked_id _ _ hw ((receiptsOk_iff r).mpr hR)
   · unfold envelope
     rw [envelopeOf_eq]
-    simp only [checked, hw, Bool.false_eq_true, ↓reduceIte]
+    have hf : ((envelopeS r).wellFormed && receiptsOk r) = false := by
+      cases hw : (envelopeS r).wellFormed <;> cases hk : receiptsOk r <;> simp_all [receiptsOk_iff]
+    simp only [checked, hf, Bool.false_eq_true, ↓reduceIte]
     simp [envelopeS, emptyResult, emptyResultS]
   · simp [stopEnvelope, FvdepCore.Doc.Envelope.wellFormed, emptyResult_fits]
   · intro c t outs
@@ -176,5 +192,22 @@ theorem json_results :
       simp only [Option.isSome_some]
       symm
       simpa [beq_iff_eq] using hiff.mpr ⟨x, hx, by simp [hxs]⟩
+
+/-- U8 J1: an envelope's stdout line = the canonical J text (U3 J4) of its D6 layout + LF. -/
+theorem jsonLine_exact :
+    ∀ e : FvdepCore.Doc.Envelope,
+      (jsonLine e).data.toList =
+        FvdepAudit.Json.Spec.canonical (FvdepAudit.Doc.Spec.envelopeLayout e) ++ [10] := by
+  intro e
+  simp [jsonLine, FvdepAudit.Json.Proof.print_exact, FvdepAudit.Doc.Proof.envelope_encode]
+
+/-- U2 P5 + P6 + U8 C8: a module's lock entries = the lock's receipts naming it, in lock order; the
+manifest P5 reads = the pin + the declarations in manifest order. -/
+theorem selections_exact :
+    (∀ (lk : FvdepCore.Status.Lock) (m : FvdepCore.Ids.ModuleId),
+        FvdepCore.Status.entriesFor lk m =
+          lk.entries.filter fun rc => rc.common.request.decl.module = m) ∧
+      ∀ mf : FvdepCore.Manifest.ManifestFile,
+        mf.manifest = ⟨mf.library, mf.modules.map (·.decl)⟩ := ⟨fun _ _ => rfl, fun _ => rfl⟩
 
 end FvdepAudit.Workflow.Check.Proof

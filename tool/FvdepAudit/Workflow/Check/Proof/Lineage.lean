@@ -336,6 +336,8 @@ theorem finished_noBP {json : Bool} {c : Ctx} {t : String}
     (hf : Finished json c t outs evs code) : ∀ x ∈ evs, NoBP x.1 := by
   unfold Finished at hf
   simp only at hf
+  rcases hf with ⟨-, hs, -⟩ | ⟨-, hf⟩
+  · exact stopped_noBP hs
   have herr :
     ∀
       x ∈

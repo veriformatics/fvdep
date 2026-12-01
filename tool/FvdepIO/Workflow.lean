@@ -156,24 +156,29 @@ def clock : IO Response := do
   let secs := (← Std.Time.Timestamp.now).toSecondsSinceUnixEpoch.val.toNat
   return .clock (FvdepCore.Library.utcText secs)
 
-/-- K1: the kind of a node at `<dir>/.fvdep-writer.lock` that is no regular file (`none` = absent or
-regular: `withWriterLock` opens it, creating it). `lstat`: never followed, never opened — U3 F's
-`open` would take a FIFO, so the refusal precedes it (a node swapped in between = the
-stable-directory premise). -/
-def guardNode (dir : String) : IO (Option FvdepCore.Phase.Kind) := do
+/-- K1: the kind of a node at `<dir>/.fvdep-writer.lock` that is no regular file (`.ok none` =
+absent — `lstat`'s ENOENT alone — or regular: `withWriterLock` opens it, creating it); any other
+`lstat` fault = `.error` (the guard's `fault`: an unobserved node is never taken for absent).
+`lstat`: never followed, never opened — U3 F's `open` would take a FIFO, so the refusal precedes it
+(a node swapped in between = the stable-directory premise). -/
+def guardNode (dir : String) : IO (Except String (Option FvdepCore.Phase.Kind)) := do
   try
     let m ← (System.FilePath.mk dir / FvdepIO.Sys.lockName).symlinkMetadata
     match m.type with
     | .file =>
-      return none
+      return .ok none
     | .symlink =>
-      return some .link
+      return .ok (some .link)
     | .dir =>
-      return some .directory
+      return .ok (some .directory)
     | .other =>
-      return some (.other 0)
-  catch _ =>
-    return none
+      return .ok (some (.other 0))
+  catch e =>
+    match e with
+    | .noFileOrDirectory .. =>
+      return .ok none
+    | _ =>
+      return .error (toString e)
 
 /-- W1: `replace` = U3 F2 in the guarded project directory (none guarded = a refusal). -/
 def replaceIn (ws : IO.Ref State) (f : FvdepCore.ProjectFile) (b : ByteArray) :

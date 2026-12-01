@@ -173,6 +173,10 @@ def publicS : Infra → PublicCode
 def internalS (what : String) : Stop :=
   plainS .internal s!"internal: {what} got another effect's response"
 
+/-- O2: the clock's failure, apart — an answer outside D2's UTC = `io`, before any receipt carries
+it. -/
+def clockStopS : Stop := infraS .io "the clock gave no UTC time"
+
 /-! ## The preflight (C2 through the rows) -/
 
 /-- The preflight's end: no further effect, its value. -/
@@ -517,14 +521,17 @@ def Stopped (json : Bool) (st : Stop) (evs : Evs) : Prop :=
 
 /-- C8's writes after the clock, over the report (R8): text — its stdout, then its stderr when it
 holds a line, exit = its exit; `--json` (J1) — its stderr when it holds a line, then its envelope
-(the last write), exit = the envelope's. -/
+(the last write), exit = the envelope's; a clock answer outside D2's UTC (`UtcText`, written apart)
+= the clock's stop (O2: `clockStopS`, exit 2). -/
 def Finished (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut))
     (evs : Evs) (code : UInt32) : Prop :=
   let r := report c t outs
   let errs := if (present r).2.1 = [] then [] else [(.err (Out (present r).2.1), .done)]
-  if json then
-    evs = errs ++ [(.outBytes (jsonLine (envelope r)), .done)] ∧ code = (envelope r).exit.code
-  else evs = (.out (Out (present r).1), .done) :: errs ∧ code = (present r).2.2
+  ¬FvdepAudit.Doc.Spec.UtcText t ∧ Stopped json clockStopS evs ∧ code = 2 ∨
+    FvdepAudit.Doc.Spec.UtcText t ∧
+      if json then
+        evs = errs ++ [(.outBytes (jsonLine (envelope r)), .done)] ∧ code = (envelope r).exit.code
+      else evs = (.out (Out (present r).1), .done) :: errs ∧ code = (present r).2.2
 
 /-- C2 → C11: a complete run of `fvdep check` — the preflight, then its stop (`Stopped`, exit 2) or
 every requested entry, the clock once, the report (`Finished`). -/
@@ -755,6 +762,10 @@ def moduleS (r : ModReport) : FvdepCore.Json.Value :=
 def emptyResultS : List (String × FvdepCore.Json.Value) :=
   [("library", .null), ("modules", .arr []), ("wrote", .arr [])]
 
+/-- J2: every receipt of the report within D2 + D3 (`ReceiptWF`, written apart). -/
+def ReceiptsWF (r : Report) : Prop :=
+  ∀ m ∈ r.modules, ∀ rc, m.receipt = some rc → FvdepAudit.Doc.Spec.ReceiptWF rc
+
 /-- J2: a report's envelope — `check`, the report's exit, the first exit-2 cause (code + detail) as
 `error`, `result` = the module objects in order + nothing written + no pin move, the status
 snapshot = the pin, never fetched, `trusted` = the trusted base's ids with a PROVEN block. -/
@@ -799,12 +810,13 @@ inductive TokensFrom : Args → List String → Args → Prop
       ModuleId.parse s = some m →
       TokensFrom { a with ids := a.ids ++ [m] } rest b → TokensFrom a (s :: rest) b
 
-/-- C1 + A3: a well-formed `check` line — `check` + its tokens from the empty request, or a leading
-`--project <dir>` + `check` + tokens holding no command-local `--project`. -/
+/-- C1 + A3: a well-formed `check` line — `check` + its tokens from the empty request (no id, no
+`--json`, no `--project`), or a leading `--project <dir>` + `check` + tokens holding no
+command-local `--project`. -/
 def CheckLine (args : List String) (a : Args) : Prop :=
-  (∃ rest, args = "check" :: rest ∧ TokensFrom {} rest a) ∨
+  (∃ rest, args = "check" :: rest ∧ TokensFrom ⟨[], false, none⟩ rest a) ∨
     ∃ d rest b,
       args = "--project" :: d :: "check" :: rest ∧
-        TokensFrom {} rest b ∧ b.project = none ∧ a = { b with project := some d }
+        TokensFrom ⟨[], false, none⟩ rest b ∧ b.project = none ∧ a = { b with project := some d }
 
 end FvdepAudit.Workflow.Check.Spec

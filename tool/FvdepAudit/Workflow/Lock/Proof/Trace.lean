@@ -264,7 +264,7 @@ theorem lockRun_shape (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
         obtain ⟨evs₃, evs₄, outs, rfl, hloop, hclock⟩ := hrest
         have hev3 :=
           loop_events h lim c _ hv evs₃ outs ((runs_loop h lim c 0 c.entries evs₃ outs).mpr hloop)
-        obtain ⟨t, rest4, rfl, evs₅, evs₆, k, rfl, hcommit, hfin⟩ := hclock
+        obtain ⟨t, rest4, rfl, hpost⟩ := hclock
         have hck :
           EvOk (FvdepCore.Eff.workflow .clock, FvdepCore.Response.workflow (.clock t)) ∧
             ¬IsReplace (FvdepCore.Eff.workflow .clock) :=
@@ -272,6 +272,23 @@ theorem lockRun_shape (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
               simp⟩,
             by
             rintro ⟨f, b, he⟩; cases he⟩
+        rcases hpost with ⟨-, hst, -⟩ | ⟨hU, evs₅, evs₆, k, rfl, hcommit, hfin⟩
+        · have hs := stopped_events a.json clockStopS rest4 hst
+          refine ⟨fun x hx => ?_, .inl fun x hx => ?_⟩ <;>
+            simp only [List.mem_cons, List.mem_append] at hx <;>
+            rcases hx with rfl | rfl | hx | hx | rfl | hx
+          · exact hp.1
+          · exact hgd.1
+          · exact (hev1 x hx).1
+          · exact (hev3 x hx).1
+          · exact hck.1
+          · exact (hs x hx).1
+          · exact hp.2
+          · exact hgd.2
+          · exact (hev1 x hx).2
+          · exact (hev3 x hx).2
+          · exact hck.2
+          · exact (hs x hx).2
         have hev6 := finished_events a.json _ k evs₆ code hfin
         rcases commit_events c t outs evs₅ k hcommit with rfl |
           ⟨recs, resp, hall, hrecs, hwf, hsz, rfl⟩
@@ -317,7 +334,7 @@ theorem lockRun_shape (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
               ⟨seen, dir, evs₁, c, evs₃, outs, t, recs, rfl, hd,
                 (runs_fromDir lim _ dir evs₁ (.ok c)).mp
                   ((runs_fromDir lim _ dir evs₁ (.ok c)).mpr hman),
-                hloop, hall, hrecs, hwf, hsz, rfl⟩
+                hloop, hU, hall, hrecs, hwf, hsz, rfl⟩
 
 theorem split_unique {α : Type} {P : α → Prop} {pre A post B : List α} {x y : α}
     (he : pre ++ x :: post = A ++ y :: B) (hx : P x) (hA : ∀ z ∈ A, ¬P z) (hB : ∀ z ∈ B, ¬P z) :

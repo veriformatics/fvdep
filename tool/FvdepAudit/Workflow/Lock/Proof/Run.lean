@@ -139,16 +139,31 @@ theorem ends_iff (json : Bool) (R : Report) (k0 : FvdepCore.Workflow.Lock.Commit
     obtain ⟨rfl, rfl⟩ := (hP _ _).mp hp
     exact h
 
-/-- K1 + K2: the commit step + its writes = `CommitRun`, then `Finished`. -/
+/-- K1 + K2: the commit step + its writes = `CommitRun`, then `Finished`; a clock answer outside
+D2's UTC = the clock's stop. -/
 theorem runs_commit (json : Bool) (c : Ctx) (t : String)
     (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Lock.commit json c t outs) evs (some code) ↔
-      ∃ evs₅ evs₆ k,
-        evs = evs₅ ++ evs₆ ∧
-          CommitRun c t outs evs₅ k ∧
-          FvdepAudit.Workflow.Lock.Spec.Finished json (reportS { c with lock := none } t outs) k
-            evs₆ code := by
-  unfold FvdepCore.Workflow.Lock.commit CommitRun
+      ¬FvdepAudit.Doc.Spec.UtcText t ∧
+          FvdepAudit.Workflow.Lock.Spec.Stopped json clockStopS evs ∧ code = 2 ∨
+        FvdepAudit.Doc.Spec.UtcText t ∧
+          ∃ evs₅ evs₆ k,
+            evs = evs₅ ++ evs₆ ∧
+              CommitRun c t outs evs₅ k ∧
+              FvdepAudit.Workflow.Lock.Spec.Finished json (reportS { c with lock := none } t outs) k
+                evs₆ code := by
+  unfold FvdepCore.Workflow.Lock.commit
+  by_cases hu : FvdepCore.Doc.isUtc t = true
+  case neg =>
+    have hf : FvdepCore.Doc.isUtc t = false := by simpa using hu
+    have hU : ¬FvdepAudit.Doc.Spec.UtcText t := fun h =>
+      hu ((FvdepAudit.Doc.Proof.isUtc_iff t).mpr h)
+    simp only [hf, Bool.not_false, ↓reduceIte, hU, not_false_eq_true, true_and, false_and, or_false]
+    exact runs_stopped json clockStop evs code
+  have hU : FvdepAudit.Doc.Spec.UtcText t := (FvdepAudit.Doc.Proof.isUtc_iff t).mp hu
+  simp only [hu, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hU, not_true_eq_false, false_and,
+    true_and, false_or]
+  unfold CommitRun
   simp only [(FvdepAudit.Workflow.Check.Proof.check_results).1,
     FvdepAudit.Workflow.Check.Proof.resultOf_eq, FvdepAudit.Workflow.Check.Proof.statusOf_eq]
   by_cases hall :
@@ -244,7 +259,8 @@ theorem runs_body (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workf
           (∃ o rest3,
             evs₁ = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest3 ∧
               ManifestRun lim
-                { json := a.json
+                { ids := []
+                  json := a.json
                   project := a.project } dir o rest3 r) ∧
           match r with
           | .error st => FvdepAudit.Workflow.Lock.Spec.Stopped a.json st evs₂ ∧ code = 2
@@ -253,11 +269,14 @@ theorem runs_body (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workf
               evs₂ = evs₃ ++ evs₄ ∧
                 LoopRun h lim c 0 c.entries evs₃ outs ∧
                 Asked .clock Workflow.Response.clock evs₄ fun t rest4 =>
-                  ∃ evs₅ evs₆ k,
-                    rest4 = evs₅ ++ evs₆ ∧
-                      CommitRun c t outs evs₅ k ∧
-                      FvdepAudit.Workflow.Lock.Spec.Finished a.json
-                        (reportS { c with lock := none } t outs) k evs₆ code := by
+                  ¬FvdepAudit.Doc.Spec.UtcText t ∧
+                      FvdepAudit.Workflow.Lock.Spec.Stopped a.json clockStopS rest4 ∧ code = 2 ∨
+                    FvdepAudit.Doc.Spec.UtcText t ∧
+                      ∃ evs₅ evs₆ k,
+                        rest4 = evs₅ ++ evs₆ ∧
+                          CommitRun c t outs evs₅ k ∧
+                          FvdepAudit.Workflow.Lock.Spec.Finished a.json
+                            (reportS { c with lock := none } t outs) k evs₆ code := by
   unfold FvdepCore.Workflow.Lock.body
   rw [Plan.runs_bind_some]
   refine exists_congr fun evs₁ => exists_congr fun evs₂ => exists_congr fun r => ?_

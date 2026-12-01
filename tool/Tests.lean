@@ -13,6 +13,7 @@ import FvdepIO.Snapshot
 import FvdepIO.Step
 import FvdepIO.Toml
 import FvdepIO.Toolchain
+import FvdepIO.Workflow
 
 /-! `lake test` driver (contract U1 K3): PASS/FAIL per case, the slowest case, exit = failures.
 Generated cases use a fixed seed (printed; `FVDEP_TEST_SEED` overrides it for exploration), so a
@@ -5058,6 +5059,18 @@ def ctxOf (policy : FvdepCore.Status.Policy) (lock : Option FvdepCore.Status.Loc
     index := ⟨FvdepCore.Index.Command.toolchain, [], notices, []⟩
     entries := [e] }
 
+/-- A digest-shaped value: 64 hex digits of one repeated digit (D2). -/
+def hexOf (c : Char) : String := String.ofList (List.replicate 64 c)
+
+/-- `Core.key` with D2-valid digests: a receipt over it + `hexOf` exports is within D3. -/
+def vkey : FvdepCore.Evidence.ChallengeKey :=
+  { Core.key with
+    request :=
+      { Core.request with
+        specClosure := hexOf 'a'
+        implSources := some (hexOf 'b')
+        proofSources := some (hexOf 'c') } }
+
 def cases : List (String × (Unit → Bool)) :=
   [("check: phase 2's pair counts after phase 1's ok handoff alone (U8 C6, " ++ "reviewer-29 R5.2)",
       fun _ =>
@@ -5162,26 +5175,50 @@ def cases : List (String × (Unit → Bool)) :=
           status := ⟨none, none, none⟩
           trusted := [] }
       let big := { ok with result := [("x", .str (String.ofList (List.replicate 70000 'a')))] }
-      let c0 := FvdepCore.Workflow.Check.checked ok
-      let c := FvdepCore.Workflow.Check.checked big
+      let c0 := FvdepCore.Workflow.Check.checked ok true
+      let c := FvdepCore.Workflow.Check.checked big true
+      let pinned := { ok with status := ⟨some Core.commit, none, some "e"⟩ }
+      let r := FvdepCore.Workflow.Check.checked pinned false
       ok.wellFormed && c0.exit == .ok && c0.error.isNone &&
         c0.result == FvdepCore.Workflow.Check.emptyResult &&
         !big.wellFormed &&
         c.wellFormed &&
         c.exit == .failure &&
         (c.error.map (·.code)) == some .internal &&
-        c.result == FvdepCore.Workflow.Check.emptyResult),
+        c.result == FvdepCore.Workflow.Check.emptyResult &&
+        r.wellFormed &&
+        r.exit == .failure &&
+        (r.error.map (·.code)) == some .internal &&
+        r.status.commit == some Core.commit &&
+        r.status.fetched.isNone &&
+        r.status.fetchError.isNone),
+    ("check: J2's receipt check — a report whose receipt is outside D3 (a check time outside " ++
+        "D2's UTC) = the internal fallback, the pin as its status; a D3 receipt passes " ++
+        "(U8 J2, reviewer-30 M2)",
+      fun _ =>
+      let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
+      let proven : ModOut := .judged vkey (.verdict .proven []) [] (some (hexOf 'd', hexOf 'e'))
+      let bad := envelope (report (ctxOf .required none) "" [(e, proven)])
+      let good := envelope (report (ctxOf .required none) "2026-12-01T00:00:00Z" [(e, proven)])
+      bad.exit == .failure && (bad.error.map (·.code)) == some .internal &&
+        bad.result == FvdepCore.Workflow.Check.emptyResult &&
+        bad.trusted.isEmpty &&
+        bad.status.commit == some Core.commit &&
+        bad.status.fetched.isNone &&
+        bad.status.fetchError.isNone &&
+        good.exit == .ok &&
+        good.error.isNone),
     ("check: the report — a PROVEN module's receipt + lock state + trusted base, §5's clauses, " ++
         "an exit-2 module with negatives (block + cause) + without (cause alone), P5's " ++
         "disagreement (U8 C8, C11, J2)",
       fun _ =>
       let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
       let t := "2026-12-01T00:00:00Z"
-      let proven : ModOut := .judged Core.key (.verdict .proven []) [] (some ("e1", "e2"))
+      let proven : ModOut := .judged vkey (.verdict .proven []) [] (some (hexOf 'd', hexOf 'e'))
       let common (p : FvdepCore.Status.Policy) (ts : String) : FvdepCore.Status.Common :=
-        ⟨Core.request, Core.commit, FvdepCore.Judge.v1.id, p, ts⟩
+        ⟨vkey.request, Core.commit, FvdepCore.Judge.v1.id, p, ts⟩
       let rc (p : FvdepCore.Status.Policy) : FvdepCore.Status.Receipt :=
-        .proof (common p "2020-01-01T00:00:00Z") "e1" "e2"
+        .proof (common p "2020-01-01T00:00:00Z") (hexOf 'd') (hexOf 'e')
       let one (c : Ctx) (o : ModOut) : Report := report c t [(e, o)]
       let first (r : Report) : Option ModReport := r.modules.head?
       let r0 := one (ctxOf .required none) proven
@@ -5191,7 +5228,7 @@ def cases : List (String × (Unit → Bool)) :=
               m.verdict == .proven && m.reasons.isEmpty && m.policy.isEmpty && m.policyMet &&
                 m.retracted.isNone &&
                 m.lock.isNone &&
-                m.receipt == some (.proof (common .required t) "e1" "e2")) &&
+                m.receipt == some (.proof (common .required t) (hexOf 'd') (hexOf 'e'))) &&
           r0.errs.isEmpty &&
           r0.disagreement.isNone &&
           r0.proven &&
@@ -5279,8 +5316,8 @@ def cases : List (String × (Unit → Bool)) :=
       | _ => false)]
 
 /-- `fvdep.toml` text → Lake's parse (IO), then a scripted run over it. -/
-def manifestRun (a : Args) (toml : String) (lock : Project.FileObs) (snap : Oracle.Snap) :
-    IO (List String × Option UInt32) := do
+def manifestRun (a : Args) (toml : String) (lock : Project.FileObs) (snap : Oracle.Snap)
+    (clock : String := "2026-11-30T00:00:00Z") : IO (List String × Option UInt32) := do
   let tree ← FvdepIO.Toml.parseTree toml
   return runCheck a fun
       | .project _ => .project (.explicit "/p" .file)
@@ -5290,7 +5327,7 @@ def manifestRun (a : Args) (toml : String) (lock : Project.FileObs) (snap : Orac
       | .file _ _ _ => .file .absent
       | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
       | .snapshot _ _ => .snapshot (.ok snap)
-      | .workflow .clock => .workflow (.clock "2026-11-30T00:00:00Z")
+      | .workflow .clock => .workflow (.clock clock)
       | _ => .done
 
 def pin : String := "0123456789abcdef0123456789abcdef01234567"
@@ -5308,6 +5345,20 @@ def ioCases : List (String × IO Bool) :=
       | .ok idx =>
         let r ← manifestRun {} emptyToml .absent (snapOf idx)
         return r == ([s!"out:Status as of library commit {pin} (never fetched)\n"], some 0)),
+    ("check: a clock answer outside D2's UTC (the interpreter's empty answer on a failing " ++
+        "clock) = the clock's stop, exit 2, no receipt; --json: then the stop's envelope (U8 O2)",
+      do
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      | .error _ =>
+        return false
+      | .ok idx =>
+        let r ← manifestRun {} emptyToml .absent (snapOf idx) ""
+        let j ← manifestRun { json := true } emptyToml .absent (snapOf idx) "2026-13-01T00:00:00Z"
+        let line := "err:infra io: the clock gave no UTC time\n"
+        return r == ([line], some 2) &&
+            match j with
+            | ([l, b], some 2) => l == line && b.startsWith "bytes:"
+            | _ => false),
     ("check --json: an empty manifest = the envelope alone, the pin as its status, exit 0 " ++
         "(U8 J1, J2)",
       do
@@ -5362,8 +5413,8 @@ def trace (answer : Eff → Response) : Nat → Plan UInt32 → List String × O
 /-- `fvdep lock` over a project whose manifest is `toml`: the guard's + the replace's answers
 given, Lake's parse real, the pinned snapshot an empty library. -/
 def lockRun (a : FvdepCore.Workflow.Lock.Args) (toml : String) (g : FvdepCore.Workflow.GuardObs)
-    (rep : Except String Unit) (lock : Project.FileObs := .absent) :
-    IO (List String × Option UInt32) := do
+    (rep : Except String Unit) (lock : Project.FileObs := .absent)
+    (clock : String := "2026-12-01T00:00:00Z") : IO (List String × Option UInt32) := do
   let tree ← FvdepIO.Toml.parseTree toml
   match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
   | .error _ =>
@@ -5379,7 +5430,7 @@ def lockRun (a : FvdepCore.Workflow.Lock.Args) (toml : String) (g : FvdepCore.Wo
           | .file _ _ _ => .file .absent
           | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
           | .snapshot _ _ => .snapshot (.ok (CheckT.snapOf idx))
-          | .workflow .clock => .workflow (.clock "2026-12-01T00:00:00Z")
+          | .workflow .clock => .workflow (.clock clock)
           | .replace _ _ => .replace rep
           | _ => .done)
         60 (FvdepCore.Workflow.Lock.plan (fun _ => "") {} a)
@@ -5461,6 +5512,39 @@ def ioCases : List (String × IO Bool) :=
               ["replace:fvdep.lock:" ++ emptyLock CheckT.pin,
                 "out:" ++ statusLine ++ "Wrote fvdep.lock (0 modules)\n"],
             some 0)),
+    ("lock: a clock answer outside D2's UTC = the clock's stop before any replace, exit 2 (U8 O2)",
+      do
+      let r ← lockRun {} CheckT.emptyToml .held (.ok ()) .absent ""
+      return r ==
+          (["guard:/p"] ++ reads ++ ["err:infra io: the clock gave no UTC time\n"], some 2)),
+    ("lock: the guard's lstat — absent or a regular file = none, another kind = its kind, any " ++
+        "other fault = a fault, never taken for absent (U8 K1, reviewer-30 L11)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let g (d : System.FilePath) := FvdepIO.Workflow.guardNode d.toString
+        let absent ← g dir
+        IO.FS.writeFile (dir / ".fvdep-writer.lock") ""
+        let regular ← g dir
+        IO.FS.removeFile (dir / ".fvdep-writer.lock")
+        IO.FS.createDirAll (dir / ".fvdep-writer.lock")
+        let asDir ← g dir
+        IO.FS.writeFile (dir / "file") ""
+        let notDir ← g (dir / "file")
+        return (match absent with
+            | .ok none => true
+            | _ => false) &&
+            (match regular with
+            | .ok none => true
+            | _ => false) &&
+            (match asDir with
+            | .ok (some .directory) => true
+            | _ => false) &&
+            match notDir with
+            | .error _ => true
+            | _ => false
+      finally
+        IO.FS.removeDirAll dir),
     ("lock: a lock that disagrees with the manifest is rewritten whole (U8 K2)", do
       let old := emptyLock ("f" ++ (CheckT.pin.drop 1).toString)
       let r ← lockRun {} CheckT.emptyToml .held (.ok ()) (.bytes old.toUTF8)

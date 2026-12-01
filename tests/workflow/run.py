@@ -510,6 +510,8 @@ def lock_guard_node(ctx: Context, kind: str) -> None:
         result = ctx.cli("lock", "--json", env=env, timeout=15).json(2, "io")
         assert GUARD in result["error"]["detail"], result["error"]
         assert "flock " not in read_log(ctx), "nonregular guard reached flock"
+        # MAIN (reviewer-30 L12): K1's kind check precedes the open, not only flock.
+        assert "target-open" not in read_log(ctx), "nonregular guard was opened"
         ctx.no_tools()
     if referent is not None:
         assert referent.read_bytes() == b"test-owned guard referent"
@@ -616,6 +618,8 @@ for cut in ("write", "dir-sync"):
 def busy_lock(res: Result) -> None:
     assert res.json(2, "busy")["result"]["wrote"] == []
     res.line(BUSY, error=True)
+    # MAIN (reviewer-30 L12): K1's busy output = that line alone on stderr.
+    assert res.err.splitlines() == [BUSY], res.err
 
 
 @case("lock.guard.alias-contention")

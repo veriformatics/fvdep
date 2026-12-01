@@ -1,11 +1,13 @@
 import FvdepCore.Workflow.Check
 
 /-! `fvdep lock [--json]` as a plan (contract `docs/contracts/U8-workflow.md` K1 + K2, W1, J): Q1's
-project, then the writer lock (held to the run's end), then `check`'s chain over every manifest
-module (C2 from the project directory on, each entry, the clock once), P9's decision and — every
-fresh result meeting the saved policy — the commit step: one receipt per module, the lock's
-canonical bytes, one `replace` of `fvdep.lock`, before any output. A refusal or a stop inside the
-step replaces nothing. -/
+project, then the writer lock (held through every effect of the plan's rest), then `check`'s chain
+over every manifest module (C2 from the project directory on, each entry, the clock once — an
+answer outside D2's UTC = `clockStop`), P9's decision and — every fresh result meeting the saved
+policy — the commit step: one receipt per module, the lock's canonical bytes, one `replace` of
+`fvdep.lock`, before every result write (stdout, the envelope; Q6's Lake-pin warning precedes it on
+stderr). A refusal or a stop before the replace writes nothing; a failed replace leaves the old or
+the new bytes (U3 F2). -/
 
 namespace FvdepCore.Workflow.Lock
 
@@ -75,7 +77,8 @@ def envelopeOf (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
   | _ => base
 
 /-- J1 + J2 under `lock`: the envelope after J2's layout check. -/
-def envelope (r : Report) (k : Commit) : FvdepCore.Doc.Envelope := checked (envelopeOf r k)
+def envelope (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
+  checked (envelopeOf r k) (receiptsOk r)
 
 /-- J1 under `lock`: a stop's envelope (no status snapshot reached). -/
 def stopEnvelope (st : Stop) : FvdepCore.Doc.Envelope :=
@@ -116,36 +119,41 @@ def lockOf (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModO
 
 /-- K1 + K2 after the clock: P9's decision over the fresh results, then the commit step — the
 receipts, the lock within schema 1 + 1 MiB, one `replace` (U2 X2) — then the writes. No write
-precedes the decision; a refusal or a stop inside the step replaces nothing. -/
+precedes the decision; a refusal or a stop before the replace writes nothing (a failed replace: U3
+F2's old or new bytes). -/
 def commit (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
     Plan UInt32 :=
-  let r := report { c with lock := none } t outs
-  let rs :=
-    outs.map fun x => (resultOf x.2, retraction (statusOf c.index) x.1.decl.module x.1.decl.version)
-  match lockDecision c.mf.policy rs with
-  | .refuse _ => finish json r .refused
-  | .commit =>
-    match lockOf c t outs with
-    | none =>
-      finish json r
-        (.failed (.plain .internal "internal: a module that meets the policy has no receipt"))
-    | some lk =>
-      if !lk.wellFormed then
-        finish json r (.failed (.plain .internal "internal: the lock does not fit schema 1"))
-      else
-        if lockBytes < (FvdepCore.Doc.encodeLock lk).size then
-          finish json r (.failed (.infra .schema "fvdep.lock would pass 1 MiB"))
+  if !FvdepCore.Doc.isUtc t then stopped json clockStop
+  else
+    let r := report { c with lock := none } t outs
+    let rs :=
+      outs.map fun x =>
+        (resultOf x.2, retraction (statusOf c.index) x.1.decl.module x.1.decl.version)
+    match lockDecision c.mf.policy rs with
+    | .refuse _ => finish json r .refused
+    | .commit =>
+      match lockOf c t outs with
+      | none =>
+        finish json r
+          (.failed (.plain .internal "internal: a module that meets the policy has no receipt"))
+      | some lk =>
+        if !lk.wellFormed then
+          finish json r (.failed (.plain .internal "internal: the lock does not fit schema 1"))
         else
-          (commitFiles [(.lock, FvdepCore.Doc.encodeLock lk)]).bind fun
-            | none => finish json r (.wrote lk.entries.length)
-            | some (f, e) =>
-              finish json r (.failed ⟨.commitIo, s!"{fileName f}: {e}", commitLine f e⟩)
+          if lockBytes < (FvdepCore.Doc.encodeLock lk).size then
+            finish json r (.failed (.infra .schema "fvdep.lock would pass 1 MiB"))
+          else
+            (commitFiles [(.lock, FvdepCore.Doc.encodeLock lk)]).bind fun
+              | none => finish json r (.wrote lk.entries.length)
+              | some (f, e) =>
+                finish json r (.failed ⟨.commitIo, s!"{fileName f}: {e}", commitLine f e⟩)
 
 /-- After the guard: C2 from the project directory over every manifest module, each entry, the
 clock once (the receipts' check time), then the commit step. -/
 def body (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) : Plan UInt32 :=
   (fromDir lim
-        { json := a.json
+        { ids := []
+          json := a.json
           project := a.project } dir).bind
     fun
     | .error st => stopped a.json st

@@ -1,3 +1,4 @@
+import FvdepAudit.Doc.Proof.Rules
 import FvdepAudit.Workflow.Check.Proof.Entries
 
 /-! The check plan's claims (contract `docs/contracts/U8-workflow.md` C2, C8, O1): a complete run =
@@ -41,6 +42,16 @@ theorem runs_finish (json : Bool) (c : Ctx) (t : String)
     Plan.Runs (finish json c t outs) evs (some code) ↔ Finished json c t outs evs code := by
   unfold finish Finished
   simp only
+  by_cases hu : FvdepCore.Doc.isUtc t = true
+  case neg =>
+    have hf : FvdepCore.Doc.isUtc t = false := by simpa using hu
+    have hU : ¬FvdepAudit.Doc.Spec.UtcText t := fun h =>
+      hu ((FvdepAudit.Doc.Proof.isUtc_iff t).mpr h)
+    simp only [hf, Bool.not_false, ↓reduceIte, hU, not_false_eq_true, true_and, false_and, or_false]
+    exact runs_stopped json clockStop evs code
+  have hU : FvdepAudit.Doc.Spec.UtcText t := (FvdepAudit.Doc.Proof.isUtc_iff t).mp hu
+  simp only [hu, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hU, not_true_eq_false, false_and,
+    true_and, false_or]
   cases json with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte]

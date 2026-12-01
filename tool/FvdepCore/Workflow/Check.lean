@@ -60,6 +60,10 @@ def publicOf : Infra → PublicCode
 /-- A response of another kind (no fitting run gets one). -/
 def internalStop (what : String) : Stop := .plain .internal (internal what)
 
+/-- O2: the clock's failure — an answer outside D2's UTC (the interpreter answers `""` when the
+host's clock fails) — refused before any receipt carries it. -/
+def clockStop : Stop := .infra .io "the clock gave no UTC time"
+
 /-! ## The preflight (C2 through the rows) -/
 
 /-- What the entries need: the project, its manifest + lock, the pinned snapshot + its index, the
@@ -808,21 +812,26 @@ def stopEnvelope (pin : Option Commit) (st : Stop) : FvdepCore.Doc.Envelope :=
     status := ⟨pin, none, none⟩
     trusted := [] }
 
-/-- J2's layout check at the producer: a document outside schema 1's layout (no plan reaches one
-while D1 + the manifest's + the index's caps bound its strings) = fvdep's own fault — `internal`,
-exit 2, the default result. -/
-def checked (e : FvdepCore.Doc.Envelope) : FvdepCore.Doc.Envelope :=
-  if e.wellFormed then e
+/-- J2's layout check at the producer, over the envelope + `receipts` (each receipt it carries
+within D3): a document outside schema 1's layout = fvdep's own fault — `internal`, exit 2, the
+default result, the status snapshot's commit kept (never fetched, no fetch error). Unreached in
+every tested run: D1 + the manifest's + the index's caps bound its strings, the clock's answer is
+refused outside D2's UTC (`clockStop`), the digests = SHA-256 hex. -/
+def checked (e : FvdepCore.Doc.Envelope) (receipts : Bool) : FvdepCore.Doc.Envelope :=
+  if e.wellFormed && receipts then e
   else
     { e with
       exit := .failure
       error := some ⟨.internal, "the --json document does not fit schema 1"⟩
       result := emptyResult
-      status := { e.status with fetched := none }
+      status := ⟨e.status.commit, none, none⟩
       trusted := [] }
 
+/-- J2: every receipt of the report within D3 (`Receipt.wellFormed`). -/
+def receiptsOk (r : Report) : Bool := r.modules.all fun m => m.receipt.all (·.wellFormed)
+
 /-- J1 + J2: the report's envelope. -/
-def envelope (r : Report) : FvdepCore.Doc.Envelope := checked (envelopeOf r)
+def envelope (r : Report) : FvdepCore.Doc.Envelope := checked (envelopeOf r) (receiptsOk r)
 
 /-- J1: an envelope on stdout = its canonical J text (U3 J4) + LF. -/
 def jsonLine (e : FvdepCore.Doc.Envelope) : ByteArray := (FvdepCore.Json.print e.toJson).push 0x0A
@@ -838,16 +847,19 @@ def stopped (json : Bool) (st : Stop) : Plan UInt32 :=
   else FvdepCore.Index.Command.stop [st.line] 2
 
 /-- C8's writes: text — stdout, then stderr when it holds a line; `--json` (J1) — stderr when it
-holds a line, then the envelope, the last write. -/
+holds a line, then the envelope, the last write; a clock answer outside D2's UTC = `clockStop`'s
+writes (O2: no receipt carries it). -/
 def finish (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
     Plan UInt32 :=
-  let r := report c t outs
-  let e := (present r).2.1
-  if json then
-    let last : Plan UInt32 :=
-      .step (.outBytes (jsonLine (envelope r))) fun _ => .pure (envelope r).exit.code
-    if e.isEmpty then last else .step (.err (lines e)) fun _ => last
-  else .step (.out (lines (present r).1)) fun _ => FvdepCore.Index.Command.stop e (present r).2.2
+  if !FvdepCore.Doc.isUtc t then stopped json clockStop
+  else
+    let r := report c t outs
+    let e := (present r).2.1
+    if json then
+      let last : Plan UInt32 :=
+        .step (.outBytes (jsonLine (envelope r))) fun _ => .pure (envelope r).exit.code
+      if e.isEmpty then last else .step (.err (lines e)) fun _ => last
+    else .step (.out (lines (present r).1)) fun _ => FvdepCore.Index.Command.stop e (present r).2.2
 
 /-- `fvdep check [<id>…] [--json]` (`h` = the digest function; IO: SHA-256 hex): the preflight's
 stop, else each entry, the clock once, the report. -/

@@ -68,16 +68,18 @@ namespace FvdepLedger.Rows
 
 open FvdepCore
 
-/-- U1 K2: every invocation writes one stream alone; a failing one gets its usage (`oracle`'s own
-for an `oracle` line). -/
+/-- U1 K2: the fallback outcome (`Cli.run`: a command line outside `Cli.PlanArgs` performs it,
+`cliPlanComplete`) writes one stream alone; a failing one gets its usage (`oracle`'s own for an
+`oracle` line, each command's own for its line). -/
 def cliStreams : Prop :=
   ∀ args : List String,
     (Cli.run args).exit = 0 ∧ (Cli.run args).stderr = "" ∨
       (Cli.run args).exit = 2 ∧
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
-/-- U2 X5: a completed run of the CLI plan performs exactly the outcome's outputs, then exits with
-its code. -/
+/-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
+`index`, `oracle`, `admit`, `check` + `lock` run as their own plans) performs exactly the
+outcome's outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -85,7 +87,8 @@ def cliPlanComplete : Prop :=
         Plan.Runs (Cli.plan args) evs (some code) ↔
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
-/-- U2 X5: an interrupted run performs a prefix of the outcome's outputs. -/
+/-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` performs a prefix of the
+outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -227,6 +230,22 @@ def cliLockUsageLeading : Prop :=
       (Cli.run ("--project" :: d :: "lock" :: rest)).exit = 2 ∧
         (Cli.run ("--project" :: d :: "lock" :: rest)).stdout = "" ∧
         (Cli.run ("--project" :: d :: "lock" :: rest)).stderr = Workflow.Lock.usage
+
+/-- U8 C1 + A3 + interface §1: `check`'s help (`check --help`, `help check`, a leading
+`--project <dir>` before `check --help`) = exit 0, `check`'s usage on stdout, stderr empty (the
+plan performs that outcome: `cliPlanComplete`). -/
+def cliCheckHelp : Prop :=
+  Cli.run ["check", "--help"] = ⟨Workflow.Check.usage, "", 0⟩ ∧
+    Cli.run ["help", "check"] = ⟨Workflow.Check.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "check", "--help"] = ⟨Workflow.Check.usage, "", 0⟩
+
+/-- U8 K1 + A3 + interface §1: `lock`'s help (`lock --help`, `help lock`, a leading
+`--project <dir>` before `lock --help`) = exit 0, `lock`'s usage on stdout, stderr empty (the
+plan performs that outcome: `cliPlanComplete`). -/
+def cliLockHelp : Prop :=
+  Cli.run ["lock", "--help"] = ⟨Workflow.Lock.usage, "", 0⟩ ∧
+    Cli.run ["help", "lock"] = ⟨Workflow.Lock.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "lock", "--help"] = ⟨Workflow.Lock.usage, "", 0⟩
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -1607,21 +1626,24 @@ def checkResults : Prop :=
 exactly at exit 2, `result` within J1's profile, no fetch time) + = J2's layout written apart
 (`envelopeS`: `check`, the exit, the first exit-2 cause, the module objects (§6), nothing written,
 no pin move, the pin as the status snapshot, never fetched, the trusted base with a PROVEN block)
-whenever that layout is well-formed; else fvdep's own fault — `check`, exit 2, the code
-`internal`, the default `result`, no trusted base (its detail's wording = tested presentation; no
-plan reaches one while D1 + the manifest's + the index's caps bound its strings — tested); a
-stop's envelope = its layout (`stopEnvelopeS`: exit 2, the stop's code + detail, the default
-`result`) + well-formed; the written-apart report's `error` is present exactly when its exit is
-2. -/
+whenever that layout is well-formed + every receipt the report carries is within D2 + D3
+(`ReceiptsWF`, U3's `ReceiptWF`); else fvdep's own fault — `check`, exit 2, the code `internal`,
+the default `result`, no trusted base, the status snapshot = the pin, never fetched, no fetch error
+(its detail's wording = tested presentation; unreached in every tested run: D1 + the manifest's +
+the index's caps bound its strings, the clock's answer is refused outside D2's UTC, the digests =
+SHA-256 hex — no theorem bounds it); a stop's envelope = its layout (`stopEnvelopeS`: exit 2, the
+stop's code + detail, the default `result`) + well-formed; the written-apart report's `error` is
+present exactly when its exit is 2. -/
 def jsonResults : Prop :=
   (∀ r : Report,
       (envelope r).wellFormed = true ∧
-        ((envelopeS r).wellFormed = true → envelope r = envelopeS r) ∧
-        ((envelopeS r).wellFormed = false →
+        ((envelopeS r).wellFormed = true ∧ ReceiptsWF r → envelope r = envelopeS r) ∧
+        (¬((envelopeS r).wellFormed = true ∧ ReceiptsWF r) →
           (envelope r).command = .check ∧
             (envelope r).exit = .failure ∧
             (envelope r).error.map (·.code) = some .internal ∧
-            (envelope r).result = emptyResultS ∧ (envelope r).trusted = [])) ∧
+            (envelope r).result = emptyResultS ∧
+            (envelope r).trusted = [] ∧ (envelope r).status = ⟨some r.pin, none, none⟩)) ∧
     (∀ (pin : Option Commit) (st : Stop),
       stopEnvelope pin st = stopEnvelopeS pin st ∧ (stopEnvelope pin st).wellFormed = true) ∧
     ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
@@ -1678,6 +1700,30 @@ def filesSnapshot : Prop := ∀ (r : FvdepCore.Library.Refusal), snapStop r = sn
 /-- U8 Q6: the Lake pin's line = the table written apart. -/
 def filesLake : Prop :=
   ∀ (pin : String) (o : FvdepCore.Project.FileObs), lakeLine pin o = lakeLineS pin o
+
+/-- U8 J1 (reviewer-30 M3): an envelope's stdout line = the canonical J text (U3 J4) of its D6
+layout + LF — the one wrapper `check` + `lock` write their envelopes through, pinned apart. -/
+def jsonLineExact : Prop :=
+  ∀ e : FvdepCore.Doc.Envelope,
+    (jsonLine e).data.toList =
+      FvdepAudit.Json.Spec.canonical (FvdepAudit.Doc.Spec.envelopeLayout e) ++ [10]
+
+/-- U8 K1 + U3 D4 (reviewer-30 L3): `fvdep.lock`'s bytes = the canonical J text of the lock's D4
+layout; the read + write cap = 1 MiB. -/
+def encodeLockExact : Prop :=
+  (∀ l : FvdepCore.Status.Lock,
+      (FvdepCore.Doc.encodeLock l).data.toList =
+        FvdepAudit.Json.Spec.canonical (FvdepAudit.Doc.Spec.lockLayout l)) ∧
+    FvdepCore.Workflow.lockBytes = 1048576
+
+/-- U2 P5 + P6 + U8 C8 (reviewer-30 M1): the selections the report shares with U2 — a module's lock
+entries = the lock's receipts naming it, in lock order (P9 compares the first); the manifest P5
+reads = the pin + the declarations in manifest order. -/
+def selectionsExact : Prop :=
+  (∀ (lk : FvdepCore.Status.Lock) (m : FvdepCore.Ids.ModuleId),
+      FvdepCore.Status.entriesFor lk m =
+        lk.entries.filter fun rc => rc.common.request.decl.module = m) ∧
+    ∀ mf : FvdepCore.Manifest.ManifestFile, mf.manifest = ⟨mf.library, mf.modules.map (·.decl)⟩
 
 end FvdepLedger.Rows.CheckClaims
 
@@ -1752,25 +1798,29 @@ def lockLines : Prop :=
 apart (`textsS`: P9 refused = `check`'s text over the report; a commit = its blocks + §3's `Wrote
 fvdep.lock (<n> modules)`; a stop inside the step = the blocks, the causes + the stop's line, exit
 2); its envelope is always well-formed + = J2's layout under `lock` (`envelopeLS`: `check`'s module
-objects — each `lock` field null —, `wrote` = `fvdep.lock` after an acknowledged replace alone, a
-stop inside the step = exit 2 + its code + detail) whenever that layout is well-formed, else fvdep's
-own fault (`lock`, exit 2, `internal`, the default `result`, no trusted base); a stop's envelope =
-its layout (`stopEnvelopeLS`) + well-formed; the guard's stop = its table (`guardStopS`: held =
-none, another writer = `busy` + §2's line, a node that is no regular file or a fault = `io` naming
-the lock file). The blocks' + causes' wording (`present`) = tested presentation. -/
+objects; `wrote` = `fvdep.lock` for a commit `.wrote`; a stop inside the step = exit 2 + its code +
+detail) whenever that layout is well-formed + every receipt the report carries is within D2 + D3
+(`ReceiptsWF`), else fvdep's own fault (`lock`, exit 2, `internal`, the default `result`, no trusted
+base, the status snapshot = the pin, never fetched) — over every report + commit outcome; on
+`lock`'s own runs (`LockRun`) the report = `reportS { c with lock := none }` (each module's `lock`
+field null) + a `.wrote` only after an acknowledged replace (`CommitRun`); a stop's envelope = its
+layout (`stopEnvelopeLS`) + well-formed; the guard's stop = its table (`guardStopS`: held = none,
+another writer = `busy` + §2's line, a node that is no regular file or a fault = `io` naming the
+lock file). The blocks' + causes' wording (`present`) = tested presentation. -/
 def lockResults : Prop :=
   (∀ (r : Report) (k : FvdepCore.Workflow.Lock.Commit),
       FvdepCore.Workflow.Lock.texts r k = textsS r k) ∧
     (∀ (r : Report) (k : FvdepCore.Workflow.Lock.Commit),
       (FvdepCore.Workflow.Lock.envelope r k).wellFormed = true ∧
-        ((envelopeLS r k).wellFormed = true →
+        ((envelopeLS r k).wellFormed = true ∧ ReceiptsWF r →
           FvdepCore.Workflow.Lock.envelope r k = envelopeLS r k) ∧
-        ((envelopeLS r k).wellFormed = false →
+        (¬((envelopeLS r k).wellFormed = true ∧ ReceiptsWF r) →
           (FvdepCore.Workflow.Lock.envelope r k).command = .lock ∧
             (FvdepCore.Workflow.Lock.envelope r k).exit = .failure ∧
             (FvdepCore.Workflow.Lock.envelope r k).error.map (·.code) = some .internal ∧
             (FvdepCore.Workflow.Lock.envelope r k).result = emptyResultS ∧
-            (FvdepCore.Workflow.Lock.envelope r k).trusted = [])) ∧
+            (FvdepCore.Workflow.Lock.envelope r k).trusted = [] ∧
+            (FvdepCore.Workflow.Lock.envelope r k).status = ⟨some r.pin, none, none⟩)) ∧
     (∀ st : Stop,
       FvdepCore.Workflow.Lock.stopEnvelope st = stopEnvelopeLS st ∧
         (FvdepCore.Workflow.Lock.stopEnvelope st).wellFormed = true) ∧
@@ -3649,9 +3699,11 @@ def interpreterRow : Row :=
     claim :=
       "`main`'s interpreter performs each effect on the real streams; a failed output write " ++
         "exits 2, with `Could not write the output: <reason>.` on stderr unless the reader " ++
-        "closed the pipe; a `guard` holds the project's writer lock (U3 F) over the rest of the " ++
-        "plan, every output + exception path included; a `replace` lands in the guarded " ++
-        "directory (U3 F2)."
+        "closed the pipe; a `guard` holds the project's writer lock (U3 F) over every " ++
+        "effect of the plan's rest (its output writes included; the output-failure " ++
+        "diagnostic follows the release); a `replace` of `fvdep.lock` or `fvdep.toml` is " ++
+        "attempted in the guarded directory (U3 F2; none guarded = a refusal), `index.json`'s " ++
+        "in the working directory (U4)."
     claims := []
     subject := ``FvdepIO.execute
     path := [``main, ``FvdepIO.execute]
@@ -5175,11 +5227,13 @@ def workflowEffectsRow : Row :=
         "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
         "view), K3's fills + the view, the registry export, the barrier's parse step, U5's " ++
         "phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC " ++
-        "clock, K1's guard (a node at `.fvdep-writer.lock` that is no regular file refused " ++
-        "before any open; else U3 F's writer lock, held by the interpreter over the rest of " ++
-        "the plan), W1's `replace` (U3 F2 in the guarded directory; none guarded = a " ++
-        "failure); each module's effects under its own run namespace; an exception inside an " ++
-        "effect = that effect's own failure (never an output failure)."
+        "clock (its failure = an empty answer, which the plans refuse: O2), K1's guard (`lstat` " ++
+        "of `.fvdep-writer.lock`: a node that is no regular file refused before any open, a " ++
+        "fault other than its absence = the guard's fault; else U3 F's writer lock, held by the " ++
+        "interpreter over every effect of the plan's rest), W1's `replace` (U3 F2 in the " ++
+        "guarded directory; none guarded = a failure); each module's effects under its own run " ++
+        "namespace; an exception inside an effect = that effect's own failure (never an output " ++
+        "failure; the clock's = its empty answer)."
     claims := []
     subject := ``FvdepIO.Workflow.perform
     path := []
@@ -6238,23 +6292,27 @@ def profileRequestRow : Row :=
 /-- U8 C1–C6, C8, C11 + Q + W1: `fvdep check`'s plan + its command line. -/
 def checkPlanRow : Row :=
   { component := `FvdepCore.Workflow.Check
-    contract := "U8 C1–C6, C8, C11, Q1–Q6, W1"
+    contract := "U8 C1–C6, C8, C11, J1, J2, O2, Q1–Q6, W1"
     claim :=
       "`fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run " ++
-        "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output " ++
-        "write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each " ++
-        "message's spelling = §1's `escapeControls`, shared tested presentation), each entry's " ++
-        "later effects after its barrier accepted (`checkBarrierFirst`), at most one capture; " ++
-        "each barrier or phases request that occurs uses its proof entry's projection, the " ++
-        "barrier under the request printed from it (`captureLineage`; the request's fields: " ++
-        "`requestLayout`), the reason code of a refusal (`refusalCode`), the " ++
-        "typed report (`checkResults`: each block's + module object's selection, the exit-2 " ++
-        "causes, P5's disagreement, the exit; R8) + its `--json` envelope (`jsonResults`: " ++
-        "always well-formed, J2's layout whenever that layout is); the `check` grammar exact " ++
-        "(`cliCheckArgs`) + a well-formed line (`--json` included) routed to this plan with " ++
-        "SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = " ++
-        "exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, " ++
-        "`cliCheckUsageLeading`)."
+        "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write " ++
+        "(`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; " ++
+        "each message's spelling = §1's `escapeControls`, shared tested presentation; the " ++
+        "envelope's bytes = the canonical J text of its D6 layout + LF: `jsonLineExact`), each " ++
+        "entry's later effects after its barrier accepted (`checkBarrierFirst`), at most one " ++
+        "capture; each barrier or phases request that occurs uses its proof entry's projection, " ++
+        "the barrier under the request printed from it (`captureLineage`; the request's fields: " ++
+        "`requestLayout`), the reason code of a refusal (`refusalCode`), a clock answer outside " ++
+        "D2's UTC = the clock's stop (O2: `checkOrder`'s `Finished`), the typed report " ++
+        "(`checkResults`: each block's + module object's selection, the exit-2 causes, P5's " ++
+        "disagreement, the exit; R8; the selections it shares with U2 pinned: " ++
+        "`selectionsExact`) + its `--json` envelope (`jsonResults`: always well-formed, J2's " ++
+        "layout whenever that layout is + every receipt is within D2 + D3, else `internal` with " ++
+        "the pin as the status snapshot); the `check` grammar exact (`cliCheckArgs`) + a " ++
+        "well-formed line (`--json` included) routed to this plan with SHA-256 + T's default " ++
+        "limits (`cliCheck`); `check`'s help = exit 0 + its usage on stdout (`cliCheckHelp`); a " ++
+        "line outside the grammar, `check --help` aside = exit 2 + `check`'s usage alone " ++
+        "(`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`)."
     claims :=
       [(``CheckClaims.checkOrder, ``FvdepAudit.Workflow.Check.Proof.check_exact),
         (``CheckClaims.checkPrefix, ``FvdepAudit.Workflow.Check.Proof.check_prefix),
@@ -6269,7 +6327,10 @@ def checkPlanRow : Row :=
         (``cliCheck, ``Cli.plan_check),
         (``cliCheckArgs, ``FvdepAudit.Workflow.Check.Proof.check_args_eq),
         (``cliCheckUsage, ``Cli.run_check_malformed),
-        (``cliCheckUsageLeading, ``Cli.run_check_malformed_leading)]
+        (``cliCheckUsageLeading, ``Cli.run_check_malformed_leading),
+        (``cliCheckHelp, ``Cli.run_check_help),
+        (``CheckClaims.jsonLineExact, ``FvdepAudit.Workflow.Check.Proof.jsonLine_exact),
+        (``CheckClaims.selectionsExact, ``FvdepAudit.Workflow.Check.Proof.selections_exact)]
     subject := ``FvdepCore.Workflow.Check.plan
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Check.plan]
     noCaller := ""
@@ -6282,25 +6343,30 @@ def checkPlanRow : Row :=
 /-- U8 K1 + K2: `fvdep lock` as a pure effect plan. -/
 def lockPlanRow : Row :=
   { component := `FvdepCore.Workflow.Lock
-    contract := "U8 K1, K2, J1, J2, W1"
+    contract := "U8 K1, K2, J1, J2, O2, W1"
     claim :=
       "`fvdep lock` as a pure effect plan: K1's order exact (`lockOrder`: Q1's project, the " ++
         "writer lock's guard — its refusal a stop before any project file is read —, `check`'s " ++
-        "chain over every manifest module, the clock once, P9's decision, the commit step, " ++
-        "then the writes), an interrupted run a prefix of one (`lockPrefix`); every effect = " ++
-        "one `check` may issue, the guard or a `replace` of `fvdep.lock`, at most one per run " ++
-        "(`lockWriteSet`); a `replace` comes after the guard held, the whole chain + every " ++
+        "chain over every manifest module (no id requested), the clock once (an answer outside " ++
+        "D2's UTC = the clock's stop), P9's decision, the commit step, then the writes), an " ++
+        "interrupted run a prefix of one (`lockPrefix`); every effect = one `check` may issue, " ++
+        "the guard or a `replace` of `fvdep.lock`, at most one per run (`lockWriteSet`); a " ++
+        "`replace` comes after the guard held, the whole chain, a UTC clock answer + every " ++
         "fresh result meeting the saved policy, with the canonical bytes of the lock made of " ++
-        "the pin + each fresh receipt (`lockNoWriteBeforeDecision`: a refusal or an earlier " ++
-        "stop replaces nothing); every output write = whole LF-ended lines with no raw Cc " ++
-        "inside (`lockLines`); the text after the commit step, the `--json` envelope (always " ++
-        "well-formed, J2's layout under `lock` whenever that layout is), a stop's envelope + " ++
-        "the guard's stop = their layouts written apart (`lockResults`); the `lock` grammar " ++
-        "exact (`cliLockArgs`) + a well-formed line (`--json` included) routed to this plan " ++
-        "with SHA-256 + T's default limits (`cliLock`); a line outside it, `lock --help` " ++
-        "aside = exit 2 + `lock`'s usage alone (`cliLockUsage`; a leading `--project` " ++
-        "likewise, `cliLockUsageLeading`). The guard's scope (held to the run's end, every " ++
-        "output + exception path) + the replaced bytes on disk = the interpreter's."
+        "the pin + each fresh receipt (`lockNoWriteBeforeDecision`: a refusal or a stop before " ++
+        "the replace writes nothing; the bytes = the canonical J text of the lock's D4 layout, " ++
+        "the cap = 1 MiB: `encodeLockExact`); every text write (`out`/`err`) = whole LF-ended " ++
+        "lines with no raw Cc inside (`lockLines`); the text after the commit step, the " ++
+        "`--json` envelope (always well-formed, J2's layout under `lock` whenever that layout " ++
+        "is + every receipt is within D2 + D3), a stop's envelope + the guard's stop = their " ++
+        "layouts written apart (`lockResults`); the `lock` grammar exact (`cliLockArgs`) + a " ++
+        "well-formed line (`--json` included) routed to this plan with SHA-256 + T's default " ++
+        "limits (`cliLock`); `lock`'s help = exit 0 + its usage on stdout (`cliLockHelp`); a " ++
+        "line outside the grammar, `lock --help` aside = exit 2 + `lock`'s usage alone " ++
+        "(`cliLockUsage`; a leading `--project` likewise, `cliLockUsageLeading`). The guard's " ++
+        "scope (every effect of the plan's rest; the output-failure diagnostic follows the " ++
+        "release) + the replaced bytes on disk (U3 F2: a failed replace leaves the old or the " ++
+        "new bytes) = the interpreter's (tested)."
     claims :=
       [(``LockClaims.lockOrder, ``FvdepAudit.Workflow.Lock.Proof.lock_exact),
         (``LockClaims.lockPrefix, ``FvdepAudit.Workflow.Lock.Proof.lock_prefix),
@@ -6312,7 +6378,9 @@ def lockPlanRow : Row :=
         (``cliLock, ``Cli.plan_lock),
         (``cliLockArgs, ``FvdepAudit.Workflow.Lock.Proof.lock_args_eq),
         (``cliLockUsage, ``Cli.run_lock_malformed),
-        (``cliLockUsageLeading, ``Cli.run_lock_malformed_leading)]
+        (``cliLockUsageLeading, ``Cli.run_lock_malformed_leading),
+        (``cliLockHelp, ``Cli.run_lock_help),
+        (``CheckClaims.encodeLockExact, ``FvdepAudit.Workflow.Lock.Proof.encodeLock_exact)]
     subject := ``FvdepCore.Workflow.Lock.plan
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Lock.plan]
     noCaller := ""
