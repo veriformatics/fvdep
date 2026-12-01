@@ -15,7 +15,9 @@
 # (systemd ≥ 257): the unit = its own PID namespace (flock = PID 1, the job's shell = PID 2), so no
 # process of a run can signal fvapi's or another job's processes, a sandbox step helper's
 # `kill(-1)` included (`.claude/rules/sandbox.md`); the job's shell checks that it is PID 2 before
-# anything runs, else 125 (fail closed). LimitCORE=1: a crash (a planted abort, a Lean panic) never
+# anything runs, else 125 (fail closed). The job's shell = the unit's child subreaper (a python3
+# exec wrapper sets it before bash starts, else 125): an orphan reparents to it + is reaped, so a run
+# accumulates no zombie (each one = a task of the shared slice). LimitCORE=1: a crash (a planted abort, a Lean panic) never
 # reaches vflab's `core_pattern` pipe (apport, as root): the kernel skips the pipe at exactly 1.
 # Output streams live, the remote workspace path mapped back to this worktree; the unit's
 # accounting (result, runtime, CPU time, memory peak) closes stderr as one `vflab-run:` line.
@@ -122,6 +124,27 @@ rm -rf "$ws/.incoming"
 cd "$ws" || fail "workspace missing"
 "$@" </dev/null'
 
+# The job's shell (PID 2) = the unit's child subreaper, set before bash starts (the attribute
+# survives the exec; PR_SET_CHILD_SUBREAPER = 36): an orphan — a sandbox step's bwrap child, a git
+# helper — reparents to it instead of PID 1 (flock, which reaps nothing), and bash's wait loop
+# (`waitpid(-1)`) reaps it. Without it every orphan stays a zombie until the run ends: a full gate
+# held ≈ 3,700 of them, each a task of the shared slice (TasksMax 4096: fork + thread creation then
+# fail slice-wide, fvapi's jobs included).
+# Python ignores SIGPIPE + SIGXFSZ at startup + an ignored signal stays ignored across exec ⇒ the
+# wrapper restores both defaults (IgnoreSIGPIPE=no: local shell semantics; a sandbox step's size
+# cap must still kill by SIGXFSZ).
+reaper='import ctypes, os, signal, sys
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    sys.stderr.write("vflab-run: the job shell cannot become the unit child subreaper\n")
+    sys.exit(125)
+for s in (signal.SIGPIPE, signal.SIGXFSZ):
+    signal.signal(s, signal.SIG_DFL)
+try:
+    os.execv(sys.argv[1], sys.argv[1:])
+except OSError as e:
+    sys.stderr.write("vflab-run: %s: %s\n" % (sys.argv[1], e))
+    sys.exit(125)'
+
 remote="sudo systemd-run --uid=$remote_uid --gid=$remote_gid --slice=$slice \
     --wait --pipe --collect --expand-environment=no --property=Type=oneshot \
     --property=TimeoutStartSec=$timeout --property=TimeoutStopSec=30 \
@@ -129,8 +152,8 @@ remote="sudo systemd-run --uid=$remote_uid --gid=$remote_gid --slice=$slice \
     --property=PrivatePIDs=yes --property=LimitCORE=1 \
     $(quote "--setenv=HOME=$remote_home" \
         "--setenv=PATH=$remote_home/.elan/bin:$ws/.tools/bin:$remote_home/.local/node/bin:/usr/local/bin:/usr/bin:/bin") \
-    -- $(quote /usr/bin/flock "$ws.lock" /bin/bash -c "$inner" vflab-run "$ws" "$root" "$bundle" \
-        "$head" "$@")"
+    -- $(quote /usr/bin/flock "$ws.lock" /usr/bin/python3 -I -c "$reaper" /bin/bash -c "$inner" vflab-run \
+        "$ws" "$root" "$bundle" "$head" "$@")"
 
 # Output through FIFOs so each mapping filter's status is checked: a failed filter never turns a
 # successful command into green, and a failed command keeps its own status. The filters rewrite

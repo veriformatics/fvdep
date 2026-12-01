@@ -27,7 +27,7 @@ check() {
 rc=$?
 check exit-status "rc $rc, want 7" test "$rc" -eq 7
 
-for sig in HUP INT TERM PIPE KILL; do
+for sig in HUP INT TERM PIPE KILL XFSZ; do
     "$run" bash -c "kill -$sig \$\$" >/dev/null 2>&1
     rc=$?
     check "signal-$sig" "rc $rc, want nonzero" test "$rc" -ne 0
@@ -178,6 +178,14 @@ check pid-namespace "rc $rc, want 0" test "$rc" -eq 0
     >/dev/null 2>&1
 rc=$?
 check core-limit "rc $rc, want 0" test "$rc" -eq 0
+# An orphan (a grandchild whose parent exits first) leaves no zombie: the job's shell (PID 2, the
+# unit's child subreaper) reaps it. Without that the unit's PID 1 (flock) keeps every orphan as a
+# zombie until the run ends, each a task of the shared slice.
+# shellcheck disable=SC2016
+"$run" bash -c 'bash -c "(sleep 0.3 &); exit 0"; sleep 1; test "$(ps -eo stat= | grep -c "^Z")" -eq 0' \
+    >/dev/null 2>&1
+rc=$?
+check orphan-reaped "rc $rc, want 0" test "$rc" -eq 0
 mkdir -p "$root/.scratch"
 nopid="$root/.scratch/probe-vflab-run-nopidns"
 grep -v -- '--property=PrivatePIDs=yes' "$run" >"$nopid"
