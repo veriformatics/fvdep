@@ -4539,6 +4539,9 @@ def cases (seed : UInt64) : List (String × (Unit → Bool)) :=
       let isFifo : FileStep → Bool
         | .done (.nonregular .fifo) => true
         | _ => false
+      let isSocket : FileStep → Bool
+        | .done (.nonregular .socket) => true
+        | _ => false
       let isLarge : FileStep → Bool
         | .done .tooLarge => true
         | _ => false
@@ -4550,6 +4553,8 @@ def cases (seed : UInt64) : List (String × (Unit → Bool)) :=
         | _ => false
       isAbsent (fileDecide 10 (.error 2)) && isLink (fileDecide 10 (.error 40)) &&
         isFault (fileDecide 10 (.error 13)) &&
+        isSocket (fileDecide 10 (.error 6)) &&
+        isSocket (fileDecide 10 (.file .socket 0)) &&
         isFifo (fileDecide 10 (.file .fifo 0)) &&
         isLarge (fileDecide 10 (.file .regular 11)) &&
         isRead (fileDecide 10 (.file .regular 10)) &&
@@ -4831,6 +4836,7 @@ def writes (answer : Eff → Response) : Nat → Plan UInt32 → List String × 
       match e with
       | .out s => ["out:" ++ s]
       | .err s => ["err:" ++ s]
+      | .outBytes b => ["bytes:" ++ FvdepCore.Index.Command.textOfBytes b]
       | _ => []
     let (ws, r) := writes answer n (k (answer e))
     (w ++ ws, r)
@@ -4839,6 +4845,42 @@ def runCheck (a : Args) (answer : Eff → Response) : List String × Option UInt
   writes answer 60 (FvdepCore.Workflow.Check.plan (fun _ => "") {} a)
 
 def noProjectLine : String := "No fvdep.toml found. Run \"fvdep init\" in your project directory.\n"
+
+/-- J2's envelope bytes around a `result` + status commit (`null` or a quoted pin). -/
+def envText (error exit result commit trusted : String) : String :=
+  "{\"command\":\"check\",\"error\":" ++ error ++ ",\"exit\":" ++ exit ++ ",\"result\":" ++
+    result ++
+    ",\"schema\":1,\"status\":{\"commit\":" ++
+    commit ++
+    ",\"fetch_error\":null,\"fetched\":null},\"trusted\":" ++
+    trusted ++
+    "}\n"
+
+def emptyResultText : String := "{\"library\":null,\"modules\":[],\"wrote\":[]}"
+
+def retr (v : Option String) : FvdepCore.Status.Retraction :=
+  ⟨"r", v.bind FvdepCore.Ids.EntryVersion.parse⟩
+
+def declOf (kind : FvdepCore.Evidence.Kind) : FvdepCore.Evidence.Decl :=
+  { module := Core.modId
+    version := ⟨1, 0, 0⟩
+    shape := if kind == .proof then some .fn else none
+    kind
+    impl := if kind == .proof then some "Impl.encode" else none
+    proof := if kind == .proof then some "Proof.encode_eq" else none
+    adapter := if kind == .proof then none else some ["python3", "a.py"] }
+
+/-- A check context over one proof entry (`Core.decl`): the saved policy, a lock, the pinned
+snapshot's notices. -/
+def ctxOf (policy : FvdepCore.Status.Policy) (lock : Option FvdepCore.Status.Lock)
+    (notices : List FvdepCore.Index.Notice := []) : Ctx :=
+  let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
+  { dir := "/p"
+    mf := ⟨Core.commit, policy, [e]⟩
+    lock
+    snap := ⟨toString Core.commit, "/t", none, .empty, .empty⟩
+    index := ⟨FvdepCore.Index.Command.toolchain, [], notices, []⟩
+    entries := [e] }
 
 def cases : List (String × (Unit → Bool)) :=
   [("check: phase 2's pair counts after phase 1's ok handoff alone (U8 C6, " ++ "reviewer-29 R5.2)",
@@ -4886,6 +4928,170 @@ def cases : List (String × (Unit → Bool)) :=
               | .project _ => .project (.ancestors [("/a", .fault "EACCES")])
               | _ => .done) ==
           (["err:infra io: /a/fvdep.toml could not be examined: EACCES\n"], some 2)),
+    ("check --json: a stop = its line on stderr, then its envelope, the last write (U8 J1, J2)",
+      fun _ =>
+      runCheck { json := true }
+          (fun
+            | .project _ => .project (.ancestors [("/a", .absent)])
+            | _ => .done) ==
+        (["err:" ++ noProjectLine,
+            "bytes:" ++
+              envText
+                ("{\"code\":\"no_project\",\"detail\":\"No fvdep.toml found. Run \\\"fvdep " ++
+                  "init\\\" in your project directory.\"}")
+                "2" emptyResultText "null" "[]"],
+          some 2)),
+    ("check: §5's policy reasons — required adds retracted (PROVEN, MATCHED) + proof " ++
+        "(MATCHED); development adds none (U8 J2)",
+      fun _ =>
+      let pr := FvdepCore.Workflow.Check.policyReasons
+      let r := retr none
+      pr .required .proven (some r) == [.retracted r] && pr .required .proven none == [] &&
+        pr .development .proven (some r) == [] &&
+        pr .required .matched none == [.proofRequired] &&
+        pr .required .matched (some r) == [.retracted r, .proofRequired] &&
+        pr .development .matched (some r) == [] &&
+        pr .required .notProven (some r) == [] &&
+        pr .required .mismatch (some r) == []),
+    ("check: §6's module object — keys ascending, codes, the policy reasons after the verdict's " ++
+        "(U8 J2)",
+      fun _ =>
+      let m : ModReport :=
+        { decl := declOf .proof
+          verdict := .notProven
+          reasons := [⟨.kernelReject, "kernel lean rejected the proof"⟩]
+          policy := [.retracted (retr (some "1.1.0"))]
+          policyMet := false
+          retracted := some (retr (some "1.1.0"))
+          lock := some (.outOfDate [.policy])
+          receipt := none
+          details := ["ignored"] }
+      FvdepCore.Index.Command.textOfBytes (FvdepCore.Json.print m.toJson) ==
+        "{\"evidence\":\"proof\",\"impl\":\"Impl.encode\",\"lock\":\"out_of_date\"," ++
+          "\"module\":\"" ++
+          toString Core.modId ++
+          "\",\"policy_met\":false,\"reasons\":[{\"code\":\"kernel_reject\",\"detail\":" ++
+          "\"kernel lean rejected the proof\"},{\"code\":\"retracted\",\"detail\":" ++
+          "\"retracted (r); replacement 1.1.0\"}],\"receipt\":null,\"retracted\":" ++
+          "{\"reason\":\"r\",\"replacement\":\"1.1.0\"},\"verdict\":\"not_proven\"," ++
+          "\"version\":\"1.0.0\"}"),
+    ("check: J2's layout check — an envelope outside schema 1 = internal, exit 2, the default " ++
+        "result; a well-formed one passes unchanged (U8 J2)",
+      fun _ =>
+      let ok : FvdepCore.Doc.Envelope :=
+        { command := .check
+          exit := .ok
+          error := none
+          result := FvdepCore.Workflow.Check.emptyResult
+          status := ⟨none, none, none⟩
+          trusted := [] }
+      let big := { ok with result := [("x", .str (String.ofList (List.replicate 70000 'a')))] }
+      let c0 := FvdepCore.Workflow.Check.checked ok
+      let c := FvdepCore.Workflow.Check.checked big
+      ok.wellFormed && c0.exit == .ok && c0.error.isNone &&
+        c0.result == FvdepCore.Workflow.Check.emptyResult &&
+        !big.wellFormed &&
+        c.wellFormed &&
+        c.exit == .failure &&
+        (c.error.map (·.code)) == some .internal &&
+        c.result == FvdepCore.Workflow.Check.emptyResult),
+    ("check: the report — a PROVEN module's receipt + lock state + trusted base, §5's clauses, " ++
+        "an exit-2 module with negatives (block + cause) + without (cause alone), P5's " ++
+        "disagreement (U8 C8, C11, J2)",
+      fun _ =>
+      let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
+      let t := "2026-12-01T00:00:00Z"
+      let proven : ModOut := .judged Core.key (.verdict .proven []) [] (some ("e1", "e2"))
+      let common (p : FvdepCore.Status.Policy) (ts : String) : FvdepCore.Status.Common :=
+        ⟨Core.request, Core.commit, FvdepCore.Judge.v1.id, p, ts⟩
+      let rc (p : FvdepCore.Status.Policy) : FvdepCore.Status.Receipt :=
+        .proof (common p "2020-01-01T00:00:00Z") "e1" "e2"
+      let one (c : Ctx) (o : ModOut) : Report := report c t [(e, o)]
+      let first (r : Report) : Option ModReport := r.modules.head?
+      let r0 := one (ctxOf .required none) proven
+      let ok0 :=
+        (first r0).any
+            (fun m =>
+              m.verdict == .proven && m.reasons.isEmpty && m.policy.isEmpty && m.policyMet &&
+                m.retracted.isNone &&
+                m.lock.isNone &&
+                m.receipt == some (.proof (common .required t) "e1" "e2")) &&
+          r0.errs.isEmpty &&
+          r0.disagreement.isNone &&
+          r0.proven &&
+          r0.exit == .ok &&
+          (envelope r0).trusted == trustedIds &&
+          (envelope r0).error.isNone &&
+          (envelope r0).status.commit == some Core.commit
+      let cur := one (ctxOf .required (some ⟨Core.commit, [rc .required]⟩)) proven
+      let old := one (ctxOf .required (some ⟨Core.commit, [rc .development]⟩)) proven
+      let noEntry := one (ctxOf .required (some ⟨Core.commit, []⟩)) proven
+      let okLock :=
+        (first cur).any (fun m => m.lock == some .current) && cur.disagreement.isNone &&
+          (first old).any (fun m => m.lock == some (.outOfDate [.policy])) &&
+          (first noEntry).any (fun m => m.lock == some .noEntry) &&
+          noEntry.disagreement == some (.missing Core.modId)
+      let n : FvdepCore.Index.Notice := ⟨Core.modId, ⟨1, 0, 0⟩, "bad", none⟩
+      let retReq := one (ctxOf .required none [n]) proven
+      let retDev := one (ctxOf .development none [n]) proven
+      let okRet :=
+        (first retReq).any
+            (fun m =>
+              m.policy == [.retracted ⟨"bad", none⟩] && !m.policyMet &&
+                m.retracted == some ⟨"bad", none⟩) &&
+          retReq.exit == .negative &&
+          retReq.proven &&
+          (first retDev).any (fun m => m.policy.isEmpty && m.policyMet && m.retracted.isSome) &&
+          retDev.exit == .ok
+      let neg : FvdepCore.Evidence.Reason := ⟨.buildFailed, "proof build failed"⟩
+      let infraNeg : ModOut := .judged Core.key (.infra ⟨.io, "disk"⟩ [neg]) ["cause"] none
+      let infraBare : ModOut := .judged Core.key (.infra ⟨.io, "disk"⟩ []) [] none
+      let st : FvdepCore.Workflow.Stop := .infra .schema "s"
+      let subj := s!"{Core.modId}@1.0.0"
+      let cause : FvdepCore.Workflow.Stop := ⟨.io, s!"{subj}: disk", s!"infra io: {subj}: disk"⟩
+      let withNeg := one (ctxOf .required (some ⟨Core.commit, [rc .required]⟩)) infraNeg
+      let bare := one (ctxOf .required none) infraBare
+      let stopped := one (ctxOf .required none) (.stop st)
+      let two := report (ctxOf .required none) t [(e, .stop st), (e, infraBare)]
+      let okInfra :=
+        (first withNeg).any
+            (fun m =>
+              m.verdict == .notProven && m.reasons == [neg] && !m.policyMet && m.lock.isNone &&
+                m.receipt.isNone &&
+                m.details == ["cause"]) &&
+          withNeg.errs == [cause] &&
+          withNeg.exit == .failure &&
+          !withNeg.proven &&
+          (envelope withNeg).error.map (·.code) == some .io &&
+          (envelope withNeg).error.map (·.detail) == some s!"{subj}: disk" &&
+          (envelope withNeg).wellFormed &&
+          (envelope withNeg).trusted.isEmpty &&
+          bare.modules.isEmpty &&
+          bare.errs == [cause] &&
+          bare.exit == .failure &&
+          stopped.modules.isEmpty &&
+          stopped.errs == [st] &&
+          stopped.exit == .failure &&
+          (envelope stopped).error.map (·.code) == some .schema &&
+          two.errs == [st, cause] &&
+          (envelope two).error.map (·.code) == some .schema
+      ok0 && okLock && okRet && okInfra),
+    ("check: C4's reason — an import the header may not name, a reserved module name, another " ++
+        "rule's source fragment; the code by U6's rule (U8 C4)",
+      fun _ =>
+      let impl := [("Impl", "import Lean\nunsafe def f := 1\n".toUTF8)]
+      let imp := refusedReason impl ⟨"Impl", 1, 0, "header", ["import", "Lean"]⟩
+      let name := refusedReason [] ⟨"Fvdep.X", 1, 0, "header", ["name", "Fvdep.X"]⟩
+      let other := refusedReason impl ⟨"Impl", 2, 0, "kind", ["Lean.Parser.Command.unsafe"]⟩
+      imp ==
+          (⟨.importNotAllowed, "implementation uses import Lean (Impl.lean:1)"⟩ :
+            FvdepCore.Evidence.Reason) &&
+        name ==
+          (⟨.reservedModule, "implementation uses a reserved module name (Fvdep/X.lean:1)"⟩ :
+            FvdepCore.Evidence.Reason) &&
+        other ==
+          (⟨.profileConstruct, "implementation uses unsafe (Impl.lean:2)"⟩ :
+            FvdepCore.Evidence.Reason)),
     ("check: a manifest over 64 KiB = schema naming it, before any other read (U8 Q3)", fun _ =>
       match
         runCheck { project := some "/p" }
@@ -4926,6 +5132,15 @@ def ioCases : List (String × IO Bool) :=
       | .ok idx =>
         let r ← manifestRun {} emptyToml .absent (snapOf idx)
         return r == ([s!"out:Status as of library commit {pin} (never fetched)\n"], some 0)),
+    ("check --json: an empty manifest = the envelope alone, the pin as its status, exit 0 " ++
+        "(U8 J1, J2)",
+      do
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      | .error _ =>
+        return false
+      | .ok idx =>
+        let r ← manifestRun { json := true } emptyToml .absent (snapOf idx)
+        return r == (["bytes:" ++ envText "null" "0" emptyResultText s!"\"{pin}\"" "[]"], some 0)),
     ("check: a requested id outside the manifest = usage naming it, exit 2 (U8 C1)", do
       match FvdepCore.Ids.ModuleId.parse "base64.decode" with
       | none =>
@@ -6567,15 +6782,15 @@ def main : IO UInt32 := do
                   (p ["check", "--frobnicate"]).isNone &&
                   (p ["check", "Not-An-Id"]).isNone &&
                   (p ["checks"]).isNone,
-              check "cli: check routes without --json; help + usage (U8 C1; --json = U8-B4)"
+              check
+                "cli: every well-formed check line routes (--json too); help + usage (U8 C1, J1)"
                 fun _ =>
-                (FvdepCore.Cli.checkRoute ["check", "--json"]).isNone &&
-                  (FvdepCore.Cli.checkRoute ["check", "base64.encode"]).isSome &&
+                (FvdepCore.Cli.checkArgs ["check", "--json"]).isSome &&
+                  (FvdepCore.Cli.checkArgs ["check", "base64.encode"]).isSome &&
                   run ["check", "--help"] == ⟨FvdepCore.Workflow.Check.usage, "", 0⟩ &&
                   run ["help", "check"] == ⟨FvdepCore.Workflow.Check.usage, "", 0⟩ &&
                   run ["--project", "p", "check", "--help"] ==
                     ⟨FvdepCore.Workflow.Check.usage, "", 0⟩ &&
-                  run ["check", "--json"] == ⟨"", FvdepCore.Workflow.Check.usage, 2⟩ &&
                   run ["--project", "p", "check", "x", "--help"] ==
                     ⟨"", FvdepCore.Workflow.Check.usage, 2⟩] ++
             (Core.cases ++ Json.cases ++ Doc.cases ++ Index.cases ++ Registry.cases ++

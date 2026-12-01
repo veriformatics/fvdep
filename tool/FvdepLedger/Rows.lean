@@ -48,6 +48,7 @@ import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
+import FvdepAudit.Workflow.Check.Proof.Report
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
@@ -165,29 +166,28 @@ def cliCheckArgs : Prop :=
   ∀ (args : List String) (a : Workflow.Check.Args),
     Cli.checkArgs args = some a ↔ FvdepAudit.Workflow.Check.Spec.CheckLine args a
 
-/-- U8 C1: a well-formed `fvdep check` line without `--json` runs the check plan with SHA-256 hex
-digests + T's default limits. -/
+/-- U8 C1 + J1: a well-formed `fvdep check` line (`--json` included) runs the check plan with
+SHA-256 hex digests + T's default limits. -/
 def cliCheck : Prop :=
   ∀ (args : List String) (a : Workflow.Check.Args),
-    Cli.checkRoute args = some a → Cli.plan args = Workflow.Check.plan Cli.sha {} a
+    Cli.checkArgs args = some a → Cli.plan args = Workflow.Check.plan Cli.sha {} a
 
-/-- U8 C1: a `check` line outside the routed grammar (`cliCheckArgs` without `--json`), `check
---help` aside = exit 2, `check`'s usage on stderr, stdout empty (its plan performs that outcome:
-`cliPlanComplete`). -/
+/-- U8 C1: a `check` line outside the grammar (`cliCheckArgs`), `check --help` aside = exit 2,
+`check`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
 def cliCheckUsage : Prop :=
   ∀ rest : List String,
     rest ≠ ["--help"] →
-      Cli.checkRoute ("check" :: rest) = none →
+      Cli.checkArgs ("check" :: rest) = none →
       (Cli.run ("check" :: rest)).exit = 2 ∧
         (Cli.run ("check" :: rest)).stdout = "" ∧
         (Cli.run ("check" :: rest)).stderr = Workflow.Check.usage
 
-/-- U8 A3: a leading-`--project` `check` line outside the routed grammar, `--help` aside = exit 2,
+/-- U8 A3: a leading-`--project` `check` line outside the grammar, `--help` aside = exit 2,
 `check`'s usage on stderr, stdout empty. -/
 def cliCheckUsageLeading : Prop :=
   ∀ (d : String) (rest : List String),
     rest ≠ ["--help"] →
-      Cli.checkRoute ("--project" :: d :: "check" :: rest) = none →
+      Cli.checkArgs ("--project" :: d :: "check" :: rest) = none →
       (Cli.run ("--project" :: d :: "check" :: rest)).exit = 2 ∧
         (Cli.run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
         (Cli.run ("--project" :: d :: "check" :: rest)).stderr = Workflow.Check.usage
@@ -1425,12 +1425,14 @@ check, the pinned snapshot + its toolchain + `index.json`, the Lake pin's line, 
 T1 + K4 + the library's rows for a request holding a proof entry), then each requested entry in
 manifest order (C3's row + discovery + coherence + digests + projection, C4's barrier, C5's view +
 E3 export + spec + ABI shape + checks + key, C6's phases + the exports re-hashed + S → G → A + K
-once + E5; a differential entry = an explicit stop until U8-E), the clock once, then C8's report
-(stdout, then stderr when it holds a line; C11's exit); each preflight stop = its line + exit 2.
-Shared with the plan as tested presentation (reviewer-29 R5.3): each message's wording, C4's reason
-text (`refusedReason`'s fragment + location) + `refusalCause`, the renderer `render` (the lock
-line, P5's `disagreementText`, the retraction + trust lines); the reason code = `refusalCode`; the
-report's typed selection = U8-B4 (R8). -/
+once + E5; a differential entry = an explicit stop until U8-E), the clock once, then C8's writes
+over the typed report (`Finished`: text = stdout, then stderr when it holds a line; `--json` = that
+stderr, then the envelope, the last write; C11's exit); each preflight stop = `Stopped` (its line,
+exit 2; `--json`: then its envelope). Shared with the plan as tested presentation (reviewer-29
+R5.3): each message's wording, C4's reason text (`refusedReason`'s fragment + location) +
+`refusalCause`, the text renderer `present` over the report (the lock line, P5's
+`disagreementText`, the retraction + trust lines); the reason code = `refusalCode`; the report's
+typed selection = `checkResults` (R8); the envelope = `jsonResults`. -/
 def checkOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (code : UInt32),
     Plan.Runs (Check.plan h lim a) evs (some code) ↔ CheckRun h lim a evs code
@@ -1448,10 +1450,12 @@ def checkNoWrite : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (Check.plan h lim a) evs r → ∀ x ∈ evs, Allowed x.1
 
-/-- Interface §1's line rule for `fvdep check`, its structural half: every output write of every run
-= lines, each ending in LF, with no Unicode `Cc` character inside a line. Which message each line
-carries + its escape spelling (`escapeControls`, one pass) = shared tested presentation (U4 C's
-line rule; reviewer-29 R10). -/
+/-- Interface §1's line rule for `fvdep check`, its structural half: every text write of every run
+(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line. Which
+message each line carries + its escape spelling (`escapeControls`, one pass) = shared tested
+presentation (U4 C's line rule; reviewer-29 R10). `--json`'s envelope = the one `outBytes` write,
+outside this premise: J's canonical text (U3 J4: no raw LF, C0 escaped; U4 C: JSON keeps J4's
+escaping) + LF — `checkOrder` + `jsonResults`. -/
 def checkLines : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (Check.plan h lim a) evs r →
@@ -1477,8 +1481,9 @@ the context `c`) such that entry `i`'s barrier checks exactly `c`'s `i`-th reque
 implementation projection of the capture under the request printed from that projection's names +
 digests, `c`'s library rows, the profile limits + T1's fingerprint (its fields: `requestLayout`),
 and its phases request compiles that same projection + builds the entry's proof projection. The
-key's digests (H3's frames over the same projections) + the receipt: `checkOrder`'s `ProofRun` +
-`checkResults`; U8-B4's typed report claims them (R8). -/
+key's digests (H3's frames over the same projections) + the exports (the phases' attributed
+digests): `checkOrder`'s `ProofRun`; the report's receipt = U2 P3 over that key (`checkResults`,
+R8). -/
 def captureLineage : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (Check.plan h lim a) evs r →
@@ -1543,19 +1548,48 @@ def refusalCode : Prop :=
   ∀ (impl : List (String × ByteArray)) (f : FvdepCore.Profile.Refusal),
     (refusedReason impl f).code = refusalCodeS f
 
-/-- U8 C8 + C11 `checkResults`: the report's exit = U2's `checkExit` under the saved policy over
-each module's result with P8's retraction from the pinned snapshot's notices; each block's lock
-line judges P9's `lockState` of the fresh receipt = U2 P3's `receiptOf` over the module's key, the
-pin, `v1`, the policy + the clock (the lines' wording = tested presentation; which lines the
-report selects — the lock line, the retraction, the reasons, P5's disagreement — = U8-B4's typed
-report, reviewer-29 R8). -/
+/-- U8 C8 + C11 + J2 `checkResults` (reviewer-29 R8): the plan's typed report = the report written
+apart (`reportS`): each module with a block + object in manifest order — none for an exit-2 module
+without negatives —, its verdict + reasons (U2's result; an infrastructure result's negatives),
+§5's failed policy clauses (`retracted`, `policy_proof_required`: `required` alone), U2 P1's
+policy, P8's retraction from the pinned snapshot's notices, P9's lock state (the lock's first
+entry for the module vs the fresh receipt = U2 P3's `receiptOf` over the module's key, the pin,
+`v1`, the policy + the clock), the exit-2 causes in manifest order, P5's first disagreement over a
+present lock, a PROVEN block, the pin + C11's exit (U2's `checkExit` over the fresh results with
+P8); the text path's exit = the report's; §5's clauses explain U2 P1 (J2): a verdict meets the
+saved policy exactly when it is PROVEN or MATCHED with no failed clause. The text over the report
+(`present`: the lines' wording) = tested presentation; `checkOrder`'s `Finished` writes it (+ the
+envelope) from the report alone. -/
 def checkResults : Prop :=
-  ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
-    (render c t outs).2.2 =
-        (checkExit c.mf.policy
-            (outs.map fun x =>
-              (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version))).code ∧
-      ∀ x ∈ outs, freshOf c t x.2 = freshS c t x.2
+  (∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
+      report c t outs = reportS c t outs) ∧
+    (∀ r : Report, (present r).2.2 = r.exit.code) ∧
+    ∀ (p : Policy) (v : Verdict) (rs : List Reason) (ret : Option Retraction),
+      meets p (.verdict v rs) ret = true ↔ (v = .proven ∨ v = .matched) ∧ policyS p v ret = []
+
+/-- U8 J1 + J2 `jsonResults`: a report's envelope is always well-formed (U3 D6: `error` present
+exactly at exit 2, `result` within J1's profile, no fetch time) + = J2's layout written apart
+(`envelopeS`: `check`, the exit, the first exit-2 cause, the module objects (§6), nothing written,
+no pin move, the pin as the status snapshot, never fetched, the trusted base with a PROVEN block)
+whenever that layout is well-formed; else fvdep's own fault — `check`, exit 2, the code
+`internal`, the default `result`, no trusted base (its detail's wording = tested presentation; no
+plan reaches one while D1 + the manifest's + the index's caps bound its strings — tested); a
+stop's envelope = its layout (`stopEnvelopeS`: exit 2, the stop's code + detail, the default
+`result`) + well-formed; the written-apart report's `error` is present exactly when its exit is
+2. -/
+def jsonResults : Prop :=
+  (∀ r : Report,
+      (envelope r).wellFormed = true ∧
+        ((envelopeS r).wellFormed = true → envelope r = envelopeS r) ∧
+        ((envelopeS r).wellFormed = false →
+          (envelope r).command = .check ∧
+            (envelope r).exit = .failure ∧
+            (envelope r).error.map (·.code) = some .internal ∧
+            (envelope r).result = emptyResultS ∧ (envelope r).trusted = [])) ∧
+    (∀ (pin : Option Commit) (st : Stop),
+      stopEnvelope pin st = stopEnvelopeS pin st ∧ (stopEnvelope pin st).wellFormed = true) ∧
+    ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
+      (envelopeS (reportS c t outs)).error.isSome = ((reportS c t outs).exit == .failure)
 
 /-- U8 C5 (U4 V5a; reviewer-29 R9): the ABI stage yields `r` exactly when `<M>.entry` is a
 definition with a value within the budget that C2 reads (no read-through facts) as a record whose
@@ -3422,7 +3456,7 @@ def cliRow : Row :=
       "Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed " ++
         "`fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default " ++
         "limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
-        "profile `v1`) + a well-formed `fvdep check` without `--json` (row " ++
+        "profile `v1`) + a well-formed `fvdep check` (row " ++
         "`FvdepCore.Workflow.Check`), every invocation writes one stream alone: exit 0 with " ++
         "stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an " ++
         "`oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line) + " ++
@@ -3745,7 +3779,7 @@ def docEnvelopeRow : Row :=
         (``DocClaims.envelopeValid, ``FvdepAudit.Doc.Proof.envelope_valid)]
     subject := ``FvdepCore.Doc.Envelope.toJson
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -3760,7 +3794,7 @@ def docClipRow : Row :=
         (``DocClaims.clipBound, ``FvdepAudit.Doc.Proof.clip_bound)]
     subject := ``FvdepCore.Doc.clip
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -6068,8 +6102,10 @@ def checkPlanRow : Row :=
         "each barrier or phases request that occurs uses its proof entry's projection, the " ++
         "barrier under the request printed from it (`captureLineage`; the request's fields: " ++
         "`requestLayout`), the reason code of a refusal (`refusalCode`), the " ++
-        "exit + the fresh receipts (`checkResults`); the `check` grammar exact " ++
-        "(`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with " ++
+        "typed report (`checkResults`: each block's + module object's selection, the exit-2 " ++
+        "causes, P5's disagreement, the exit; R8) + its `--json` envelope (`jsonResults`: " ++
+        "always well-formed, J2's layout whenever that layout is); the `check` grammar exact " ++
+        "(`cliCheckArgs`) + a well-formed line (`--json` included) routed to this plan with " ++
         "SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = " ++
         "exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, " ++
         "`cliCheckUsageLeading`)."
@@ -6083,6 +6119,7 @@ def checkPlanRow : Row :=
         (``CheckClaims.requestLayout, ``FvdepAudit.Workflow.Check.Proof.request_layout),
         (``CheckClaims.refusalCode, ``FvdepAudit.Workflow.Check.Proof.refusal_code),
         (``CheckClaims.checkResults, ``FvdepAudit.Workflow.Check.Proof.check_results),
+        (``CheckClaims.jsonResults, ``FvdepAudit.Workflow.Check.Proof.json_results),
         (``cliCheck, ``Cli.plan_check),
         (``cliCheckArgs, ``FvdepAudit.Workflow.Check.Proof.check_args_eq),
         (``cliCheckUsage, ``Cli.run_check_malformed),

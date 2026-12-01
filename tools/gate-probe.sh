@@ -796,7 +796,15 @@ plant_workflow_case() {
     sed -i 's/is not a module of fvdep.toml\\n/is no module of fvdep.toml\\n/' tests/workflow/cases.py
 }
 probe workflow-suite plant_workflow_case "FAIL W.absent" \
-    env FVDEP_WORKFLOW_MAIN=W.absent bash -c 'source tools/gate.sh; workflow_suite'
+    env FVDEP_WORKFLOW_MAIN=W.absent FVDEP_WORKFLOW_CASE=- bash -c 'source tools/gate.sh; workflow_suite'
+# workflow-suite-blind: tester-11's merged groups run (MAIN's side off): a flipped expected code
+# fails its case, named.
+plant_workflow_blind() {
+    sed -i 's/^    check_early(ctx, "no_project")\.line(MISSING, error=True)$/    check_early(ctx, "io").line(MISSING, error=True)/' \
+        tests/workflow/run.py
+}
+probe workflow-suite-blind plant_workflow_blind "FAIL check.no-project.search" \
+    env FVDEP_WORKFLOW_MAIN=- bash -c 'source tools/gate.sh; workflow_suite'
 
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
@@ -887,23 +895,24 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # smoke.sh runs (contract U4 C9: help, a usage refusal, the presence refusal outside a library;
 # inside one the fake builds nothing → exit 2) + its `admit` + `trust` cases (contract U7 Part B B1
 # + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2) + its
-# `check` cases (contract U8 C1 + A3: help, a line outside the grammar → check's usage, exit 2; no
-# project → §1's line, exit 2).
+# `check` cases (contract U8 C1 + A3 + J1: help, a line outside the grammar → check's usage, exit 2;
+# no project → §1's line, exit 2; with `--json` that line, then the envelope).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
     [[ -e .planted ]] && version=0.0.0-planted
     cat >fake-fvdep <<PY
 #!/usr/bin/env python3
-import os, sys
+import json, os, sys
 usage = "Usage: fvdep <command> [<arguments>]\n"
 no_library = 'No fvdep library found here. Run "fvdep index" in a library working copy.\n'
 admit_usage = "Usage: fvdep admit <dir> [--base <rev>]\n"
 trust_usage = "Usage: fvdep trust\n"
-check_usage = "Usage: fvdep check [<id>...] [--project <dir>]\n"
+check_usage = "Usage: fvdep check [<id>...] [--json] [--project <dir>]\n"
 no_project = 'No fvdep.toml found. Run "fvdep init" in your project directory.\n'
 args = sys.argv[1:]
 leading = args[:1] == ["--project"] and args[2:3] == ["check"]
+then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
 elif args in (["help"], ["--help"], ["help", "help"], ["help", "--help"]):
@@ -927,12 +936,20 @@ elif args in (["check", "--help"], ["help", "check"]) or (leading and args[3:] =
     fd, text, code = 1, check_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args == ["check"]:
     fd, text, code = 2, no_project, 2
+elif args == ["check", "--json"]:
+    fd, text, code = 2, no_project, 2
+    then = json.dumps({"command": "check", "error": {"code": "no_project", "detail": no_project[:-1]},
+                       "exit": 2, "result": {"library": None, "modules": [], "wrote": []}, "schema": 1,
+                       "status": {"commit": None, "fetch_error": None, "fetched": None}, "trusted": []},
+                      sort_keys=True, separators=(",", ":")) + "\n"
 elif args[:1] == ["check"] or leading:
     fd, text, code = 2, check_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:
     os.write(fd, text.encode())
+    if then is not None:
+        os.write(1, then.encode())
 except BrokenPipeError:
     code = 2
 except OSError as e:

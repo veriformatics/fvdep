@@ -1,0 +1,102 @@
+{"id": "adapter.batch-limit", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.batch-over", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.changed", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.containment", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.deadline", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.digest", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.err", "rc": 2, "line": "exit 2, expected 1; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.fewer", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.invalid", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.kept-mismatch", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.line-limit", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.line-over", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.long-reply", "rc": 2, "line": "exit 2, expected 1; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.more", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.named.dir", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.named.fifo", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.named.link", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.named.over-cap", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.named.parent-link", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.named.socket", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.non-json", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.nonzero", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.signal", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.stdin-probe", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.unsupported-all", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "adapter.unsupported-one", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lake.dir", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lake.fault", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lake.fifo", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lake.link", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lake.socket", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.cap", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.dir", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.fault", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.fifo", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.link", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.over-cap", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-lock.socket", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.cap", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.dir", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.fault", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.fifo", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.link", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.over-cap", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.file-manifest.socket", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.lake-pin.equal", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.lake-pin.first-mismatch", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.lake-pin.malformed", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.lake-pin.over-cap", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.lstat-fault", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.no-project.explicit", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.no-project.search", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.output.stderr-closed", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.selected-no-fallback", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.source.fifo", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "check.source.link", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.commit.dir-sync", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.toml: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.commit.write", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.toml: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.created.development", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.existing.dir", "rc": 2, "line": "missing exact stderr line 'fvdep.toml already exists in <fixture>/059/project.'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.existing.fifo", "rc": 2, "line": "missing exact stderr line 'fvdep.toml already exists in <fixture>/060/project.'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.existing.link", "rc": 2, "line": "missing exact stderr line 'fvdep.toml already exists in <fixture>/061/project.'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.existing.regular", "rc": 2, "line": "missing exact stderr line 'fvdep.toml already exists in <fixture>/062/project.'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.existing.socket", "rc": 2, "line": "missing exact stderr line 'fvdep.toml already exists in <fixture>/063/project.'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.fetch.cached-head-refused", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.fetch.first-refusal", "rc": 2, "line": "expected one stderr line matching 'Fetch failed: .+\\\\. Last successful fetch: never\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.guard.busy", "rc": 2, "line": "missing exact stderr line 'Another fvdep command is writing this project. Wait for it to finish, then run the command again.'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "init.wrong-toolchain", "rc": 2, "line": "expected one stderr line matching 'Library commit f4caf000a31706b9d8973b5eeb2afff501942f4b uses Lean .+; this fvdep checks Lean .+\\\\. Install the matching fvdep or change the library pin\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.close", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.create", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.dir-close", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.dir-open", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.dir-sync", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.observe", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.rename", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.rename-land", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.sync", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.absent.write", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.close", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.create", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.dir-close", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.dir-open", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.dir-sync", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.observe", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.rename", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.rename-land", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.sync", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.commit.present.write", "rc": 2, "line": "expected one stderr line matching 'Could not finish writing fvdep\\\\.lock: .+\\\\. Run \"fvdep status\" to see the state\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.guard.alias-contention", "rc": 2, "line": "fvdep holder exited before rename; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.guard.dir", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.guard.fifo", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.guard.flock-fault", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.guard.link", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.guard.socket", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.output.stdout-broken", "rc": 2, "line": "[Errno 2] No such file or directory: '<fixture>/094/project/.fvdep-writer.lock'; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.output.stdout-closed", "rc": 2, "line": "expected one stderr line matching 'Could not write the output: .+\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.output.stdout-full", "rc": 2, "line": "expected one stderr line matching 'Could not write the output: .+\\\\.'; found 0; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.refused-proof", "rc": 2, "line": "exit 2, expected 1; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.refused-schema", "rc": 2, "line": "no JSON envelope; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "lock.usage-no-guard", "rc": 2, "line": "not lock's usage; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "status.nobuild.absent", "rc": 2, "line": "exit 2, expected 1; observed 'Usage: fvdep <command> [<arguments>]'"}
+{"id": "status.nobuild.receipts", "rc": 2, "line": "exit 2, expected 0; observed 'Usage: fvdep <command> [<arguments>]'"}

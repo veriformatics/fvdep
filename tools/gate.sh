@@ -139,7 +139,7 @@ tree-clean  lean suites accept proof oracle probes checks
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='index-suite acceptance admit sandbox-suite oracle-suite judge-suite workflow-suite sys-suite profile-suite coverage'
+GATE_FIRST='acceptance index-suite admit sandbox-suite oracle-suite judge-suite workflow-suite sys-suite profile-suite coverage'
 GATE_WEIGHTS='index-suite=9 acceptance=10 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
@@ -364,13 +364,14 @@ judge_suite() {
         bash tests/judge/run.sh ${FVDEP_JUDGE_CASE:+--case "$FVDEP_JUDGE_CASE"}
 }
 
-# The workflow suite (MAIN's; U8 C1–C8, C11, W1): `fvdep check` end to end through the shipped CLI —
-# the launch examples PROVEN, a subset, an absent id, a barrier refusal launching nothing after the
-# parse step, R's proof regressions. Its steps run fvdep-step ⇒ tests/workflow/suite.sh refuses
-# outside a PID namespace of the job's own.
+# The workflow suite (U8 C1–C8, C11, J, W1): `fvdep check` end to end through the shipped CLI —
+# MAIN's cases (the launch examples PROVEN, a subset, an absent id, a barrier refusal launching
+# nothing after the parse step, R's proof regressions, `--json`'s envelope) + tester-11's merged
+# residue groups (`check.`). Its steps run fvdep-step ⇒ tests/workflow/suite.sh refuses outside a
+# PID namespace of the job's own.
 workflow_suite() {
-    suite workflow-suite "$(stage_key workflow-suite)" "${FVDEP_WORKFLOW_MAIN:-}" \
-        bash tests/workflow/suite.sh
+    suite workflow-suite "$(stage_key workflow-suite)" \
+        "${FVDEP_WORKFLOW_MAIN:-}${FVDEP_WORKFLOW_CASE:-}" bash tests/workflow/suite.sh
 }
 
 # The canaries (U7 C1): the raw controls (`tests/canaries/MANIFEST.tsv`: pinned Lean Kernel Arena

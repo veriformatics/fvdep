@@ -73,7 +73,9 @@ inductive FileObs where
 
 /-- Q2's step after `openat` + `fstat`: done (the observation) or read the regular file, at most
 `cap` + 1 bytes (`fileRead` decides). An `openat` error: `ENOENT` (2) = absent, `ELOOP` (40: a link
-under `O_NOFOLLOW`) = a link; any other = a fault (its reason rendered by the residue). -/
+under `O_NOFOLLOW`) = a link, `ENXIO` (6: under `O_RDONLY` a socket or a device node without a
+driver, open(2) — a special file `open` refuses before `fstat` can name its kind) = a socket; any
+other = a fault (its reason rendered by the residue). -/
 inductive FileStep where
   | done (o : FileObs)
   | fault (errno : Nat)
@@ -82,6 +84,7 @@ inductive FileStep where
 def fileDecide (cap : Nat) : FvdepCore.Phase.Opened → FileStep
   | .error 2 => .done .absent
   | .error 40 => .done (.nonregular .link)
+  | .error 6 => .done (.nonregular .socket)
   | .error n => .fault n
   | .file .regular size => if cap < size then .done .tooLarge else .read
   | .file k _ => .done (.nonregular k)

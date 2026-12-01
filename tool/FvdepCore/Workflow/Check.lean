@@ -9,8 +9,9 @@ the manifest (Q3) + the requested ids (C1), the lock (Q4), W1's cache check, the
 its toolchain + `index.json` (Q5), the consumer's Lake pin (Q6), one capture of every requested
 proof module's files + T1 (+ K4) + the library's rows (none for a request without one) — then each
 requested entry in manifest order (C3 → C4's barrier → C5's resolution + key → C6's phases +
-judge), the clock once, and the report (C8: the blocks on stdout, the infrastructure lines + the
-disagreement on stderr; C11's exit). Every message = one line through interface §1's line rule. -/
+judge), the clock once, and the report (R8: the typed selection; C8: the blocks on stdout, the
+infrastructure lines + the disagreement on stderr; C11's exit; `--json` = J's envelope in place of
+the blocks, the last write). Every text message = one line through interface §1's line rule. -/
 
 namespace FvdepCore.Workflow.Check
 
@@ -250,6 +251,18 @@ def fragment (src : ByteArray) (line col : Nat) : String :=
     if w.isEmpty then "?" else String.ofList (w.take 64)
   | none => "?"
 
+/-- C4's `<cause>`: the import a header may not name = `import <M>` (I1; at most 64 characters of
+`M`), a reserved module name = `a reserved module name` (I2: the file beside it names the module),
+any other rule = the frozen source at the refusal's location (`fragment`). -/
+def refusalObject (impl : List (String × ByteArray)) (f : FvdepCore.Profile.Refusal) : String :=
+  match f.rule, f.detail with
+  | "header", "import" :: m :: _ => s!"import {String.ofList (m.toList.take 64)}"
+  | "header", "name" :: _ => "a reserved module name"
+  | _, _ =>
+    match impl.lookup f.module with
+    | some b => fragment b f.line f.column
+    | none => "?"
+
 /-- C4: U6's refusal as U2's reason (I1's import rule = `import_not_allowed`, I2's module name =
 `reserved_module`, any other rule = `profile_construct`): `implementation uses <cause>
 (<file>:<line>)`. -/
@@ -259,11 +272,9 @@ def refusedReason (impl : List (String × ByteArray)) (f : FvdepCore.Profile.Ref
     | "header", "import" :: _ => Code.importNotAllowed
     | "header", "name" :: _ => .reservedModule
     | _, _ => .profileConstruct
-  let frag :=
-    match impl.lookup f.module with
-    | some b => fragment b f.line f.column
-    | none => "?"
-  ⟨code, s!"implementation uses {frag} ({FvdepCore.Profile.modulePath f.module}:{f.line})"⟩
+  ⟨code,
+    s!"implementation uses {refusalObject impl f} " ++
+      s!"({FvdepCore.Profile.modulePath f.module}:{f.line})"⟩
 
 /-- C4's `  detail:` line: U6's typed cause (rule + detail), J4's cap. -/
 def refusalCause (f : FvdepCore.Profile.Refusal) : String :=
@@ -522,7 +533,7 @@ def loop (h : ByteArray → String) (lim : Limits) (c : Ctx) :
     (entryOut h lim c i e).bind fun o =>
       (loop h lim c (i + 1) es).bind fun rest => .pure ((e, o) :: rest)
 
-/-! ## The report (C8, C11) -/
+/-! ## The report (C8, C11; R8's typed selection; J's envelope) -/
 
 /-- U2 P4's changed field, as `out of date (<what changed>)` names it. -/
 def changeText : Change → String
@@ -562,95 +573,297 @@ def freshOf (c : Ctx) (t : String) : ModOut → Option Receipt
     receiptOf ⟨key.request, c.mf.library, FvdepCore.Judge.v1.id, c.mf.policy, t⟩ r ex
   | _ => none
 
-/-- C8's lock line: a present lock + a fresh receipt → P9's `lockState`. -/
-def lockLine (lk : Lock) (m : ModuleId) (fresh : Receipt) : String :=
-  match lockState (entriesFor lk m).head? fresh with
+/-- J2 + interface §5: a clause the saved policy adds beside the verdict, failed. -/
+inductive PolicyReason where
+  | retracted (r : Retraction)
+  | proofRequired
+  deriving DecidableEq, Repr
+
+/-- §5's clauses beside the verdict: `required` = not retracted (a PROVEN or MATCHED result) + a
+proof (a MATCHED result); `development` adds none (a retraction stays its own field). -/
+def policyReasons : Policy → Verdict → Option Retraction → List PolicyReason
+  | .required, .proven, ret => (ret.map .retracted).toList
+  | .required, .matched, ret => (ret.map .retracted).toList ++ [.proofRequired]
+  | _, _, _ => []
+
+/-- R8: one module's block (§4) = its §6 module object — the declaration, the verdict, its
+reasons + the failed policy clauses, U2 P1's policy, P8's retraction, P9's lock state (a present
+lock + a fresh receipt), the fresh receipt, J4's causes (text only). -/
+structure ModReport where
+  decl : Decl
+  verdict : Verdict
+  reasons : List Reason
+  policy : List PolicyReason
+  policyMet : Bool
+  retracted : Option Retraction
+  lock : Option LockState
+  receipt : Option Receipt
+  details : List String
+
+/-- R8: the command's report — the modules with a block (manifest order), the exit-2 causes
+(manifest order), P5's first disagreement over a present lock, whether a block is PROVEN, the pin,
+C11's exit. -/
+structure Report where
+  modules : List ModReport
+  errs : List Stop
+  disagreement : Option Disagreement
+  proven : Bool
+  pin : Commit
+  exit : Exit
+
+/-- Interface §6's code of a reason code (the spelling = `codeWord`'s). -/
+def publicCode : Code → PublicCode
+  | .profileConstruct => .profileConstruct
+  | .importNotAllowed => .importNotAllowed
+  | .reservedModule => .reservedModule
+  | .buildFailed => .buildFailed
+  | .statementMismatch => .statementMismatch
+  | .graphMismatch => .graphMismatch
+  | .axiom => .axiom
+  | .kernelReject => .kernelReject
+  | .kernelCrash => .kernelCrash
+  | .kernelTimeout => .kernelTimeout
+  | .kernelDecline => .kernelDecline
+  | .sandboxSetup => .sandboxSetup
+  | .toolMissing => .toolMissing
+  | .adapter => .adapter
+  | .fetchFailed => .fetchFailed
+  | .io => .io
+  | .internal => .internal
+  | .mismatch => .mismatch
+
+/-- C8: an exit-2 module's typed cause — its stop, or its infrastructure reason naming the module
+(`infra <code>: <id>@<ver>: <detail>`). -/
+def errOf (e : FvdepCore.Manifest.Entry) : ModOut → Option Stop
+  | .stop s => some s
+  | .judged _ (.infra k _) _ _ =>
+    some
+      ⟨publicCode k.code, s!"{subjectOf e}: {k.detail}",
+        s!"infra {codeWord k.code}: {subjectOf e}: {k.detail}"⟩
+  | _ => none
+
+/-- R8 + J2: a module's report — none for a stop or an infrastructure result without negatives;
+an infrastructure result with negatives = NOT PROVEN (MISMATCH: differential) over them. -/
+def modReport (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut) :
+    Option ModReport :=
+  let ret := retraction (statusOf c.index) e.decl.module e.decl.version
+  let fresh := freshOf c t o
+  let lk := c.lock.bind fun l => fresh.map fun f => lockState (entriesFor l e.decl.module).head? f
+  let mk (v : Verdict) (rs : List Reason) (ds : List String) : ModReport :=
+    ⟨e.decl, v, rs, policyReasons c.mf.policy v ret, meets c.mf.policy (resultOf o) ret, ret, lk,
+      fresh, ds⟩
+  match o with
+  | .stop _ => none
+  | .refused r ds => some (mk .notProven [r] ds)
+  | .judged _ (.verdict v rs) ds _ => some (mk v rs ds)
+  | .judged _ (.infra _ []) _ _ => none
+  | .judged _ (.infra _ ns) ds _ => some (mk (if isProof e then .notProven else .mismatch) ns ds)
+
+/-- R8: the report of a finished check (C8's selection + C11's exit). -/
+def report (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) : Report :=
+  let ms := outs.filterMap fun x => modReport c t x.1 x.2
+  { modules := ms
+    errs := outs.filterMap fun x => errOf x.1 x.2
+    disagreement := c.lock.bind fun lk => (agreement c.mf.manifest lk).head?
+    proven := ms.any fun r => r.verdict == .proven
+    pin := c.mf.library
+    exit :=
+      checkExit c.mf.policy
+        (outs.map fun x =>
+          (resultOf x.2, retraction (statusOf c.index) x.1.decl.module x.1.decl.version)) }
+
+/-! ### Text (tested presentation over the report) -/
+
+/-- C8's lock line. -/
+def lockText : LockState → String
   | .current => "  fvdep.lock: current"
   | .noEntry => "  fvdep.lock: no entry"
   | .outOfDate cs =>
     s!"  fvdep.lock: out of date ({", ".intercalate (cs.map changeText)}); run \"fvdep lock\""
 
-/-- C8: P8's line for a retracted module. -/
-def retractedLine (r : Retraction) : String :=
+/-- P8's retraction as §4's `not delivered` line + J2's `retracted` reason name it. -/
+def retractedText (r : Retraction) : String :=
   match r.replacement with
-  | some v => s!"  not delivered: retracted ({r.reason}); replacement {v}"
-  | none => s!"  not delivered: retracted ({r.reason}); no replacement"
+  | some v => s!"retracted ({r.reason}); replacement {v}"
+  | none => s!"retracted ({r.reason}); no replacement"
 
-/-- C8: a module's stdout block (§4): line 1 by verdict, then its detail lines — a stop = no block;
-an infrastructure result = its NOT PROVEN block when it holds negatives. -/
-def blockLines (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut) : List String :=
-  let s := subjectOf e
-  let ret := retraction (statusOf c.index) e.decl.module e.decl.version
-  let details (ds : List String) := ds.map ("  detail: " ++ ·)
-  let lockL :=
-    match c.lock, freshOf c t o with
-    | some lk, some f => [lockLine lk e.decl.module f]
-    | _, _ => []
-  match o with
-  | .stop _ => []
-  | .refused r ds => s!"NOT PROVEN {s}: {r.detail}" :: details ds
-  | .judged _ (.verdict .proven _) _ _ =>
-    s!"PROVEN {s} {e.decl.impl.getD ""}" :: (ret.map retractedLine).toList ++ lockL
-  | .judged _ (.verdict _ rs) ds _ =>
-    s!"NOT PROVEN {s}: {(rs.head?.map (·.detail)).getD ""}" :: details ds
-  | .judged _ (.infra _ ns) ds _ =>
-    match ns.head? with
-    | some n => s!"NOT PROVEN {s}: {n.detail}" :: details ds
-    | none => []
+/-- §4's proof-policy reason (MATCHED under `required`). -/
+def proofRequiredText : String := "proof required by fvdep.toml"
 
-/-- C8: a module's stderr line (an exit-2 module: its stop or its infrastructure cause). -/
-def errLines (e : FvdepCore.Manifest.Entry) : ModOut → List String
-  | .stop s => [s.line]
-  | .judged _ (.infra k _) _ _ => [s!"infra {codeWord k.code}: {subjectOf e}: {k.detail}"]
-  | _ => []
+/-- C8: a module's block (§4): line 1 by verdict (`<impl>` = the adapter's argv for differential
+evidence), then a positive verdict's retraction + policy + lock lines, a negative one's J4
+causes. -/
+def block (r : ModReport) : List String :=
+  let s := s!"{r.decl.module}@{r.decl.version}"
+  let argv := " ".intercalate (r.decl.adapter.getD [])
+  let first := (r.reasons.head?.map (·.detail)).getD ""
+  let ret := (r.retracted.map fun x => "  not delivered: " ++ retractedText x).toList
+  let req :=
+    if r.policy.contains .proofRequired then ["  not delivered: " ++ proofRequiredText] else []
+  let lk := (r.lock.map lockText).toList
+  let ds := r.details.map ("  detail: " ++ ·)
+  match r.verdict with
+  | .proven => s!"PROVEN {s} {r.decl.impl.getD ""}" :: ret ++ lk
+  | .notProven => s!"NOT PROVEN {s}: {first}" :: ds
+  | .matched => s!"MATCHED {s} {argv} (test evidence, not delivered)" :: ret ++ req ++ lk
+  | .mismatch => s!"MISMATCH {s} {argv}: {first}" :: ds
 
 /-- The trusted base's ids (`fvdep trust` prints each with its reason). -/
 def trustedIds : List String := FvdepCore.Trust.residues.map (·.1)
 
-/-- C8 + C11: stdout = each block in manifest order, then `Trusted base: …` (any PROVEN) + the
-status line; stderr = each exit-2 module's line, then the document-level disagreement (a present
-lock); the exit = U2's `checkExit` over the fresh results alone. -/
+/-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
+block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/
+def present (r : Report) : List String × List String × UInt32 :=
+  (r.modules.flatMap block ++
+      (if r.proven then [s!"Trusted base: {", ".intercalate trustedIds}"] else []) ++
+      [s!"Status as of library commit {r.pin} (never fetched)"],
+    r.errs.map (·.line) ++
+      (r.disagreement.map fun d =>
+          s!"fvdep.lock and fvdep.toml disagree ({disagreementText d})").toList,
+    r.exit.code)
+
+/-- C8 + C11: the text of a finished check = its report presented. -/
 def render (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
-    List String × List String × UInt32 :=
-  let proven := outs.any fun x => x.2 matches .judged _ (.verdict .proven _) _ _
-  let agreeL :=
-    match c.lock with
-    | some lk =>
-      match (agreement c.mf.manifest lk).head? with
-      | some d => [s!"fvdep.lock and fvdep.toml disagree ({disagreementText d})"]
-      | none => []
-    | none => []
-  (outs.flatMap (fun x => blockLines c t x.1 x.2) ++
-      (if proven then [s!"Trusted base: {", ".intercalate trustedIds}"] else []) ++
-      [s!"Status as of library commit {c.mf.library} (never fetched)"],
-    outs.flatMap (fun x => errLines x.1 x.2) ++ agreeL,
-    (checkExit c.mf.policy
-        (outs.map fun x =>
-          (resultOf x.2, retraction (statusOf c.index) x.1.decl.module x.1.decl.version))).code)
+    List String × List String × UInt32 := present (report c t outs)
 
-/-- C8's writes: stdout, then stderr (when it holds a line), then the exit. -/
-def finish (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) : Plan UInt32 :=
-  let (o, e, code) := render c t outs
-  .step (.out (lines o)) fun _ => FvdepCore.Index.Command.stop e code
+/-! ### `--json` (J1 + J2) -/
 
-/-- `fvdep check [<id>…]` (`h` = the digest function; IO: SHA-256 hex): the preflight's stop (its
-line, exit 2), else each entry, the clock once, the report. `--json` = U8-B4. -/
+/-- §6's lock state. -/
+def lockWord : LockState → String
+  | .current => "current"
+  | .noEntry => "no_entry"
+  | .outOfDate _ => "out_of_date"
+
+/-- §6's verdict. -/
+def verdictWord : Verdict → String
+  | .proven => "proven"
+  | .notProven => "not_proven"
+  | .matched => "matched"
+  | .mismatch => "mismatch"
+
+/-- §6's evidence. -/
+def evidenceWord (k : FvdepCore.Evidence.Kind) : String :=
+  match k with
+  | .proof => "proof"
+  | .differential => "differential"
+
+/-- §6's reason object of a verdict reason (D1 clipping on the detail). -/
+def reasonJson (x : Reason) : FvdepCore.Json.Value :=
+  .obj [("code", .str (codeWord x.code)), ("detail", .str (FvdepCore.Doc.clip x.detail))]
+
+/-- §6's reason object of a failed policy clause. -/
+def PolicyReason.toJson : PolicyReason → FvdepCore.Json.Value
+  | .retracted r =>
+    .obj [("code", .str "retracted"), ("detail", .str (FvdepCore.Doc.clip (retractedText r)))]
+  | .proofRequired =>
+    .obj [("code", .str "policy_proof_required"), ("detail", .str proofRequiredText)]
+
+/-- §6's module object (keys ascending). -/
+def ModReport.toJson (r : ModReport) : FvdepCore.Json.Value :=
+  .obj
+    [("evidence", .str (evidenceWord r.decl.kind)), ("impl", FvdepCore.Doc.optStr r.decl.impl),
+      ("lock", FvdepCore.Doc.optStr (r.lock.map lockWord)),
+      ("module", .str (toString r.decl.module)), ("policy_met", .bool r.policyMet),
+      ("reasons", .arr (r.reasons.map reasonJson ++ r.policy.map PolicyReason.toJson)),
+      ("receipt",
+        match r.receipt with
+        | some x => x.toJson
+        | none => .null),
+      ("retracted",
+        match r.retracted with
+        | some x =>
+          .obj
+            [("reason", .str x.reason),
+              ("replacement", FvdepCore.Doc.optStr (x.replacement.map toString))]
+        | none => .null),
+      ("verdict", .str (verdictWord r.verdict)), ("version", .str (toString r.decl.version))]
+
+/-- J2's default `result` (no module reached the report). -/
+def emptyResult : List (String × FvdepCore.Json.Value) :=
+  [("library", .null), ("modules", .arr []), ("wrote", .arr [])]
+
+/-- J2: the report's envelope before its layout check — the first exit-2 cause as `error`, the
+module objects, nothing written, the pin as the status snapshot's commit (never fetched), the
+trusted base with a PROVEN block. -/
+def envelopeOf (r : Report) : FvdepCore.Doc.Envelope :=
+  { command := .check
+    exit := r.exit
+    error := r.errs.head?.map fun s => ⟨s.code, s.detail⟩
+    result :=
+      [("library", .null), ("modules", .arr (r.modules.map ModReport.toJson)), ("wrote", .arr [])]
+    status := ⟨some r.pin, none, none⟩
+    trusted := if r.proven then trustedIds else [] }
+
+/-- J1 + J2: a stop's envelope (no module reached the report; `pin` = the status snapshot's
+commit, none before one is reached). -/
+def stopEnvelope (pin : Option Commit) (st : Stop) : FvdepCore.Doc.Envelope :=
+  { command := .check
+    exit := .failure
+    error := some ⟨st.code, st.detail⟩
+    result := emptyResult
+    status := ⟨pin, none, none⟩
+    trusted := [] }
+
+/-- J2's layout check at the producer: a document outside schema 1's layout (no plan reaches one
+while D1 + the manifest's + the index's caps bound its strings) = fvdep's own fault — `internal`,
+exit 2, the default result. -/
+def checked (e : FvdepCore.Doc.Envelope) : FvdepCore.Doc.Envelope :=
+  if e.wellFormed then e
+  else
+    { e with
+      exit := .failure
+      error := some ⟨.internal, "the --json document does not fit schema 1"⟩
+      result := emptyResult
+      status := { e.status with fetched := none }
+      trusted := [] }
+
+/-- J1 + J2: the report's envelope. -/
+def envelope (r : Report) : FvdepCore.Doc.Envelope := checked (envelopeOf r)
+
+/-- J1: an envelope on stdout = its canonical J text (U3 J4) + LF. -/
+def jsonLine (e : FvdepCore.Doc.Envelope) : ByteArray := (FvdepCore.Json.print e.toJson).push 0x0A
+
+/-! ### The writes -/
+
+/-- C2's stop (its line on stderr, exit 2); `--json` (J1): then its envelope, the last write (a
+failed stderr write leaves no envelope: interface §2). -/
+def stopped (json : Bool) (st : Stop) : Plan UInt32 :=
+  if json then
+    .step (.err (lines [st.line])) fun _ =>
+      .step (.outBytes (jsonLine (stopEnvelope none st))) fun _ => .pure 2
+  else FvdepCore.Index.Command.stop [st.line] 2
+
+/-- C8's writes: text — stdout, then stderr when it holds a line; `--json` (J1) — stderr when it
+holds a line, then the envelope, the last write. -/
+def finish (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
+    Plan UInt32 :=
+  let r := report c t outs
+  let e := (present r).2.1
+  if json then
+    let last : Plan UInt32 :=
+      .step (.outBytes (jsonLine (envelope r))) fun _ => .pure (envelope r).exit.code
+    if e.isEmpty then last else .step (.err (lines e)) fun _ => last
+  else .step (.out (lines (present r).1)) fun _ => FvdepCore.Index.Command.stop e (present r).2.2
+
+/-- `fvdep check [<id>…] [--json]` (`h` = the digest function; IO: SHA-256 hex): the preflight's
+stop, else each entry, the clock once, the report. -/
 def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
   (preflight lim a).bind fun
-    | .error st => FvdepCore.Index.Command.stop [st.line] 2
+    | .error st => stopped a.json st
     | .ok c =>
       (loop h lim c 0 c.entries).bind fun outs =>
-        ask .clock Workflow.Response.clock? (FvdepCore.Index.Command.stop [internal "the clock"] 2)
-          (finish c · outs)
+        ask .clock Workflow.Response.clock? (stopped a.json (internalStop "the clock"))
+          (finish a.json c · outs)
 
-/-- Human-facing usage text of `fvdep check` (`--json` = U8-B4). -/
+/-- Human-facing usage text of `fvdep check`. -/
 def usage : String :=
-  "Usage: fvdep check [<id>...] [--project <dir>]\n\n" ++
+  "Usage: fvdep check [<id>...] [--json] [--project <dir>]\n\n" ++
     "Checks the modules of fvdep.toml against the library commit that it pins.\n" ++
     "Prints one verdict block for each module: PROVEN, or NOT PROVEN with the reason.\n" ++
     "With no <id>, checks every module of fvdep.toml.\n" ++
     "fvdep.toml and fvdep.lock do not change. fvdep's own cache can change.\n\n" ++
     "Options:\n" ++
+    "  --json           Print the result as one JSON document (schema 1).\n" ++
     "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"
 

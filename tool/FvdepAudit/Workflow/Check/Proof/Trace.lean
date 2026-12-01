@@ -2,10 +2,11 @@ import FvdepAudit.Workflow.Check.Proof.Claims
 
 /-! The check plan's trace claims (contract `docs/contracts/U8-workflow.md` C2, C3, O1) through one
 monitor over the plan: each effect it may issue, given what the run has seen so far, is allowed (a
-read, discovery, a step, a view, an export, the kernels, the clock or an output of escaped lines;
-no project write), a later effect of entry `i` (its view, export, phases, kernels) only after `i`'s
-barrier answered accepted, the one capture issued once (each barrier's + phases request's files =
-its entry's exact projection of the capture: `Lineage.lean`, over `CheckRun`). -/
+read, discovery, a step, a view, an export, the kernels, the clock or an output — escaped lines or
+`--json`'s envelope bytes; no project write), a later effect of entry `i` (its view, export,
+phases, kernels) only after `i`'s barrier answered accepted, the one capture issued once (each
+barrier's + phases request's files = its entry's exact projection of the capture: `Lineage.lean`,
+over `CheckRun`). -/
 
 namespace FvdepAudit.Workflow.Check.Proof
 
@@ -224,6 +225,15 @@ theorem monV_outL {α : Type} (h : ByteArray → String) (V : Mon → α → Pro
     (hp : ∀ r, MonV h V (m.next h (.out (FvdepCore.Index.Command.lines ms)) r) p) :
     MonV h V m (.step (.out (FvdepCore.Index.Command.lines ms)) fun _ => p) :=
   ⟨good_lines m ms false, fun r _ => hp r⟩
+
+/-- `--json`'s envelope write: good in every state (J text, outside the line rule's premise). -/
+theorem good_bytes (m : Mon) (b : ByteArray) : Good m (.outBytes b) := by
+  refine ⟨by simp [Allowed], ?_, ?_, ?_, ?_, ?_⟩ <;> simp [EntryLater]
+
+theorem monV_bytes {α : Type} (h : ByteArray → String) (V : Mon → α → Prop) (m : Mon)
+    (b : ByteArray) (p : Plan α) (hp : ∀ r, MonV h V (m.next h (.outBytes b) r) p) :
+    MonV h V m (.step (.outBytes b) fun _ => p) :=
+  ⟨good_bytes m b, fun r _ => hp r⟩
 
 /-! ## The preflight -/
 
@@ -686,11 +696,31 @@ theorem mon_stop (h : ByteArray → String) (m : Mon) (ms : List String) (code :
   · exact trivial
   · exact monV_err h Vany m ms _ fun _ => trivial
 
-theorem mon_finish (h : ByteArray → String) (c : Ctx) (t : String)
+theorem mon_stopped (h : ByteArray → String) (m : Mon) (json : Bool) (st : Stop) :
+    MonV h Vany m (stopped json st) := by
+  unfold stopped
+  cases json with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact mon_stop h m _ _
+  | true =>
+    simp only [↓reduceIte]
+    exact monV_err h Vany m _ _ fun _ => monV_bytes h Vany _ _ _ fun _ => trivial
+
+theorem mon_finish (h : ByteArray → String) (json : Bool) (c : Ctx) (t : String)
     (outs : List (FvdepCore.Manifest.Entry × ModOut)) (m : Mon) :
-    MonV h Vany m (finish c t outs) := by
+    MonV h Vany m (finish json c t outs) := by
   unfold finish
-  exact monV_outL h Vany m _ _ fun r => mon_stop h _ _ _
+  simp only
+  cases json with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact monV_outL h Vany m _ _ fun r => mon_stop h _ _ _
+  | true =>
+    simp only [↓reduceIte]
+    split
+    · exact monV_bytes h Vany m _ _ fun _ => trivial
+    · exact monV_err h Vany m _ _ fun _ => monV_bytes h Vany _ _ _ fun _ => trivial
 
 /-- The whole plan, from the start: no capture seen, none answered, no barrier accepted. -/
 theorem mon_plan (h : ByteArray → String) (lim : Limits) (a : Args) :
@@ -698,15 +728,15 @@ theorem mon_plan (h : ByteArray → String) (lim : Limits) (a : Args) :
   unfold Check.plan
   refine monV_bind h Vpre Vany _ _ _ (mon_preflight h lim a _ rfl) fun m r hr => ?_
   cases r with
-  | error st => exact mon_stop h m _ _
+  | error st => exact mon_stopped h m a.json st
   | ok c =>
     simp only
     have hclock (m' : Mon) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
         MonV h Vany m' (ask .clock Workflow.Response.clock?
-          (FvdepCore.Index.Command.stop [FvdepCore.Index.Command.internal "the clock"] 2)
-          (finish c · outs)) := by
+          (stopped a.json (internalStop "the clock"))
+          (finish a.json c · outs)) := by
       refine monV_ask h Vany m' _ _ _ fit_clock (fun _ => rfl) _ _ ?_ fun t =>
-        mon_finish h c t outs _
+        mon_finish h a.json c t outs _
       refine good_wf m' _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he) ?_
       exact notLater_wf _ fun _ => ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he),
         (fun _ he => by cases he), (fun _ _ he => by cases he)⟩
@@ -741,8 +771,9 @@ theorem check_no_write (h : ByteArray → String) (lim : Limits) (a : Args) (evs
   obtain ⟨pre, post, he⟩ := List.append_of_mem hx
   exact (good_at h lim a evs r hr pre x post he).1
 
-/-- Interface §1's line rule for `fvdep check`: every output write of every run = lines, each
-ending in LF, with no Unicode `Cc` character inside a line. -/
+/-- Interface §1's line rule for `fvdep check`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line; `--json`'s envelope
+(`outBytes`) = J's canonical text + LF, outside this premise (U4 C: JSON keeps J4's escaping). -/
 theorem check_lines (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
     (r : Option UInt32) :
     Plan.Runs (Check.plan h lim a) evs r →
@@ -774,19 +805,5 @@ theorem check_barrier_first (h : ByteArray → String) (lim : Limits) (a : Args)
   rcases fold_ok h pre _ i ((good_at h lim a evs r hr pre x post he).2.2.1 i hl) with hf | hb
   · exact absurd hf id
   · exact hb
-
-/-- U8 C8 + C11 `checkResults`: the report's exit = U2's `checkExit` under the saved policy over
-each module's result (a stop = infrastructure, the barrier's refusal = NOT PROVEN, a judged module
-= its U2 result) with P8's retraction from the pinned snapshot's notices; each block's lock line
-judges P9's `lockState` of the fresh receipt = U2 P3's `receiptOf` over the module's key, the pin,
-`v1`, the policy + the clock (the lines' wording = tested presentation). -/
-theorem check_results (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
-    (render c t outs).2.2 =
-        (checkExit c.mf.policy
-            (outs.map fun x =>
-              (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version))).code ∧
-      ∀ x ∈ outs, freshOf c t x.2 = freshS c t x.2 := by
-  refine ⟨rfl, fun x _ => ?_⟩
-  cases x.2 <;> rfl
 
 end FvdepAudit.Workflow.Check.Proof

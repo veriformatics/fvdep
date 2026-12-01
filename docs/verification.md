@@ -11,7 +11,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Cli`
 
 - Contract: U1 K2; docs/interface.md §1–§2; U2 X5
-- Claim: Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed `fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification profile `v1`) + a well-formed `fvdep check` without `--json` (row `FvdepCore.Workflow.Check`), every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line) + stdout empty. The plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of them; it never reads or replaces a file.
+- Claim: Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed `fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification profile `v1`) + a well-formed `fvdep check` (row `FvdepCore.Workflow.Check`), every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an `oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line) + stdout empty. The plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of them; it never reads or replaces a file.
 - Subject: `FvdepCore.Cli.plan`
 - Path: `main` → `FvdepCore.Cli.plan`
 - Statement `FvdepLedger.Rows.cliStreams` (hash 0x927654a6), proved by `FvdepCore.Cli.run_streams`:
@@ -1055,7 +1055,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U3 D6 + D7 + D8; docs/interface.md §6
 - Claim: The `--json` envelope's JSON is exactly the D6 layout (result members verbatim, diagnostics clipped); a well-formed envelope encodes to a valid value; `Envelope.wellFormed` decides well-formedness.
 - Subject: `FvdepCore.Doc.Envelope.toJson`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.DocClaims.envelopeEncodeExact` (hash 0xddf0636c), proved by `FvdepAudit.Doc.Proof.envelope_encode`:
 
   ```lean
@@ -1081,7 +1081,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U3 D1 + D7
 - Claim: `clip` keeps a text within 65,536 UTF-8 bytes, else its longest scalar-boundary prefix within 65,520 bytes + ` [truncated]`; every clipped text fits 65,536 bytes.
 - Subject: `FvdepCore.Doc.clip`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.DocClaims.clipExact` (hash 0x2d156300), proved by `FvdepAudit.Doc.Proof.clip_exact`:
 
   ```lean
@@ -4662,7 +4662,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Check`
 
 - Contract: U8 C1–C6, C8, C11, Q1–Q6, W1
-- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation), each entry's later effects after its barrier accepted (`checkBarrierFirst`), at most one capture; each barrier or phases request that occurs uses its proof entry's projection, the barrier under the request printed from it (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), the exit + the fresh receipts (`checkResults`); the `check` grammar exact (`cliCheckArgs`) + a well-formed line without `--json` routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
+- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every output write = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation), each entry's later effects after its barrier accepted (`checkBarrierFirst`), at most one capture; each barrier or phases request that occurs uses its proof entry's projection, the barrier under the request printed from it (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), the typed report (`checkResults`: each block's + module object's selection, the exit-2 causes, P5's disagreement, the exit; R8) + its `--json` envelope (`jsonResults`: always well-formed, J2's layout whenever that layout is); the `check` grammar exact (`cliCheckArgs`) + a well-formed line (`--json` included) routed to this plan with SHA-256 + T's default limits (`cliCheck`); a line outside it, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
 - Subject: `FvdepCore.Workflow.Check.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Check.plan`
 - Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
@@ -4802,28 +4802,50 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Check.refusedReason impl f).code =
       FvdepAudit.Workflow.Check.Spec.refusalCodeS f
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.checkResults` (hash 0xaa069f22), proved by `FvdepAudit.Workflow.Check.Proof.check_results`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkResults` (hash 0x3ae820bd), proved by `FvdepAudit.Workflow.Check.Proof.check_results`:
 
   ```lean
-  ∀ (c : FvdepCore.Workflow.Check.Ctx) (t : String)
-    (outs : List (FvdepCore.Manifest.Entry × FvdepCore.Workflow.Check.ModOut)),
-    (FvdepCore.Workflow.Check.render c t outs).snd.snd =
-        (FvdepCore.Status.checkExit c.mf.policy
-            (List.map
-              (fun x =>
-                (FvdepAudit.Workflow.Check.Spec.resultS x.snd,
-                  FvdepCore.Status.retraction (FvdepAudit.Workflow.Check.Spec.statusS c.index)
-                    x.fst.decl.module x.fst.decl.version))
-              outs)).code ∧
-      ∀ (x : FvdepCore.Manifest.Entry × FvdepCore.Workflow.Check.ModOut),
-        x ∈ outs →
-          FvdepCore.Workflow.Check.freshOf c t x.snd = FvdepAudit.Workflow.Check.Spec.freshS c t x.snd
+  (∀ (c : FvdepCore.Workflow.Check.Ctx) (t : String)
+      (outs : List (FvdepCore.Manifest.Entry × FvdepCore.Workflow.Check.ModOut)),
+      FvdepCore.Workflow.Check.report c t outs = FvdepAudit.Workflow.Check.Spec.reportS c t outs) ∧
+    (∀ (r : FvdepCore.Workflow.Check.Report),
+        (FvdepCore.Workflow.Check.present r).snd.snd = r.exit.code) ∧
+      ∀ (p : FvdepCore.Status.Policy) (v : FvdepCore.Evidence.Verdict)
+        (rs : List FvdepCore.Evidence.Reason) (ret : Option FvdepCore.Status.Retraction),
+        FvdepCore.Status.meets p (FvdepCore.Evidence.Result.verdict v rs) ret = true ↔
+          (v = FvdepCore.Evidence.Verdict.proven ∨ v = FvdepCore.Evidence.Verdict.matched) ∧
+            FvdepAudit.Workflow.Check.Spec.policyS p v ret = []
   ```
-- Statement `FvdepLedger.Rows.cliCheck` (hash 0x3562c44c), proved by `FvdepCore.Cli.plan_check`:
+- Statement `FvdepLedger.Rows.CheckClaims.jsonResults` (hash 0x665a34e0), proved by `FvdepAudit.Workflow.Check.Proof.json_results`:
+
+  ```lean
+  (∀ (r : FvdepCore.Workflow.Check.Report),
+      (FvdepCore.Workflow.Check.envelope r).wellFormed = true ∧
+        ((FvdepAudit.Workflow.Check.Spec.envelopeS r).wellFormed = true →
+            FvdepCore.Workflow.Check.envelope r = FvdepAudit.Workflow.Check.Spec.envelopeS r) ∧
+          ((FvdepAudit.Workflow.Check.Spec.envelopeS r).wellFormed = false →
+            (FvdepCore.Workflow.Check.envelope r).command = FvdepCore.Doc.Command.check ∧
+              (FvdepCore.Workflow.Check.envelope r).exit = FvdepCore.Status.Exit.failure ∧
+                Option.map (fun x => x.code) (FvdepCore.Workflow.Check.envelope r).error =
+                    some FvdepCore.Doc.PublicCode.internal ∧
+                  (FvdepCore.Workflow.Check.envelope r).result =
+                      FvdepAudit.Workflow.Check.Spec.emptyResultS ∧
+                    (FvdepCore.Workflow.Check.envelope r).trusted = [])) ∧
+    (∀ (pin : Option FvdepCore.Ids.Commit) (st : FvdepCore.Workflow.Stop),
+        FvdepCore.Workflow.Check.stopEnvelope pin st =
+            FvdepAudit.Workflow.Check.Spec.stopEnvelopeS pin st ∧
+          (FvdepCore.Workflow.Check.stopEnvelope pin st).wellFormed = true) ∧
+      ∀ (c : FvdepCore.Workflow.Check.Ctx) (t : String)
+        (outs : List (FvdepCore.Manifest.Entry × FvdepCore.Workflow.Check.ModOut)),
+        (FvdepAudit.Workflow.Check.Spec.envelopeS
+                (FvdepAudit.Workflow.Check.Spec.reportS c t outs)).error.isSome =
+          ((FvdepAudit.Workflow.Check.Spec.reportS c t outs).exit == FvdepCore.Status.Exit.failure)
+  ```
+- Statement `FvdepLedger.Rows.cliCheck` (hash 0x326593c7), proved by `FvdepCore.Cli.plan_check`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Check.Args),
-    FvdepCore.Cli.checkRoute args = some a →
+    FvdepCore.Cli.checkArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Check.plan FvdepCore.Cli.sha { } a
   ```
 - Statement `FvdepLedger.Rows.cliCheckArgs` (hash 0xbb222c93), proved by `FvdepAudit.Workflow.Check.Proof.check_args_eq`:
@@ -4832,22 +4854,22 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ∀ (args : List String) (a : FvdepCore.Workflow.Check.Args),
     FvdepCore.Cli.checkArgs args = some a ↔ FvdepAudit.Workflow.Check.Spec.CheckLine args a
   ```
-- Statement `FvdepLedger.Rows.cliCheckUsage` (hash 0x1ab6babb), proved by `FvdepCore.Cli.run_check_malformed`:
+- Statement `FvdepLedger.Rows.cliCheckUsage` (hash 0x701849c7), proved by `FvdepCore.Cli.run_check_malformed`:
 
   ```lean
   ∀ (rest : List String),
     rest ≠ ["--help"] →
-      FvdepCore.Cli.checkRoute ("check" :: rest) = none →
+      FvdepCore.Cli.checkArgs ("check" :: rest) = none →
         (FvdepCore.Cli.run ("check" :: rest)).exit = 2 ∧
           (FvdepCore.Cli.run ("check" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("check" :: rest)).stderr = FvdepCore.Workflow.Check.usage
   ```
-- Statement `FvdepLedger.Rows.cliCheckUsageLeading` (hash 0x952d3558), proved by `FvdepCore.Cli.run_check_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliCheckUsageLeading` (hash 0x7fd1ba56), proved by `FvdepCore.Cli.run_check_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
     rest ≠ ["--help"] →
-      FvdepCore.Cli.checkRoute ("--project" :: d :: "check" :: rest) = none →
+      FvdepCore.Cli.checkArgs ("--project" :: d :: "check" :: rest) = none →
         (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).exit = 2 ∧
           (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).stderr =

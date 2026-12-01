@@ -94,9 +94,9 @@ case_ "trust" 0 stdout "Verification profile fvdep/verification/1" trust
 case_ "trust --help" 0 stdout "$trust_line" trust --help
 case_ "help trust" 0 stdout "$trust_line" help trust
 case_ "trust with an argument" 2 stderr "$trust_line" trust extra
-# `fvdep check` (contract U8 C1 + A3): its help, the usage refusals of a line outside the grammar
-# (`--json` = U8-B4: a usage refusal until then), the §1 line outside a project
-check_line='Usage: fvdep check [<id>...] [--project <dir>]'
+# `fvdep check` (contract U8 C1 + A3 + J1): its help, the usage refusals of a line outside the
+# grammar, the §1 line outside a project; with `--json` that line, then the envelope (the last write)
+check_line='Usage: fvdep check [<id>...] [--json] [--project <dir>]'
 case_ "check --help" 0 stdout "$check_line" check --help
 case_ "help check" 0 stdout "$check_line" help check
 case_ "--project <dir> check --help" 0 stdout "$check_line" --project x check --help
@@ -104,9 +104,23 @@ case_ "check unknown option" 2 stderr "$check_line" check --frobnicate
 case_ "check malformed id" 2 stderr "$check_line" check Not-An-Id
 case_ "check --project without a directory" 2 stderr "$check_line" check --project
 case_ "check two --project options" 2 stderr "$check_line" --project a check --project b
-case_ "check --json before U8-B4" 2 stderr "$check_line" check --json
-here="$tmp/empty" case_ "check outside a project" 2 stderr \
-    'No fvdep.toml found. Run "fvdep init" in your project directory.' check
+case_ "check --json --json" 2 stderr "$check_line" check --json --json
+no_project='No fvdep.toml found. Run "fvdep init" in your project directory.'
+here="$tmp/empty" case_ "check outside a project" 2 stderr "$no_project" check
+envelope='{"command":"check","error":{"code":"no_project","detail":"No fvdep.toml found. Run'
+envelope+=' \"fvdep init\" in your project directory."},"exit":2,"result":{"library":null,'
+envelope+='"modules":[],"wrote":[]},"schema":1,"status":{"commit":null,"fetch_error":null,'
+envelope+='"fetched":null},"trusted":[]}'
+(cd -- "$tmp/empty" && exec "$bin" check --json) >"$tmp/out" 2>"$tmp/err"
+rc=$?
+if [[ $rc -eq 2 ]] && cmp -s "$tmp/out" <(printf '%s\n' "$envelope") &&
+    cmp -s "$tmp/err" <(printf '%s\n' "$no_project"); then
+    printf 'PASS check --json outside a project\n'
+else
+    printf 'FAIL check --json outside a project (rc %d, want 2; stdout %s bytes, stderr %s bytes)\n' \
+        "$rc" "$(wc -c <"$tmp/out")" "$(wc -c <"$tmp/err")"
+    fails=$((fails + 1))
+fi
 
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full

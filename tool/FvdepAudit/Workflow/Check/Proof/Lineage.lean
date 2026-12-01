@@ -312,6 +312,59 @@ theorem loop_lin (h : ByteArray → String) (lim : Limits) (c : Ctx) (j : Nat)
       have := hes (k + 1) e' (by simpa using hk)
       rwa [show j + (k + 1) = j + 1 + k by omega] at this
 
+/-- An output write (text or `--json`'s envelope): no barrier, no phases request. -/
+theorem out_noBP {ef : FvdepCore.Eff}
+    (h : (∃ s, ef = .out s) ∨ (∃ s, ef = .err s) ∨ ∃ b, ef = .outBytes b) : NoBP ef := by
+  rcases h with ⟨s, rfl⟩ | ⟨s, rfl⟩ | ⟨b, rfl⟩ <;>
+    exact ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+
+/-- A stop's writes are outputs. -/
+theorem stopped_noBP {json : Bool} {st : Stop} {evs : Evs} (hs : Stopped json st evs) :
+    ∀ x ∈ evs, NoBP x.1 := by
+  unfold Stopped at hs
+  split at hs <;> subst hs <;> intro x hx <;>
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  · rcases hx with rfl | rfl
+    · exact out_noBP (.inr (.inl ⟨_, rfl⟩))
+    · exact out_noBP (.inr (.inr ⟨_, rfl⟩))
+  · subst hx
+    exact out_noBP (.inr (.inl ⟨_, rfl⟩))
+
+/-- C8's writes are outputs. -/
+theorem finished_noBP {json : Bool} {c : Ctx} {t : String}
+    {outs : List (FvdepCore.Manifest.Entry × ModOut)} {evs : Evs} {code : UInt32}
+    (hf : Finished json c t outs evs code) : ∀ x ∈ evs, NoBP x.1 := by
+  unfold Finished at hf
+  simp only at hf
+  have herr :
+    ∀
+      x ∈
+        (if (present (report c t outs)).2.1 = [] then []
+        else
+          [((.err (FvdepAudit.Index.Command.Spec.Out (present (report c t outs)).2.1) :
+                FvdepCore.Eff),
+              FvdepCore.Response.done)]),
+      NoBP x.1 := by
+    intro x hx
+    split at hx
+    · cases hx
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      subst hx
+      exact out_noBP (.inr (.inl ⟨_, rfl⟩))
+  split at hf
+  · obtain ⟨rfl, -⟩ := hf
+    intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · exact herr x hx
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      subst hx
+      exact out_noBP (.inr (.inr ⟨_, rfl⟩))
+  · obtain ⟨rfl, -⟩ := hf
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact out_noBP (.inl ⟨_, rfl⟩)
+    · exact herr x hx
+
 /-- Over a run written apart: the preflight's events, then (its stop) none, or (its context `c`)
 every later event read as `Lin c`. -/
 theorem checkRun_lin {h : ByteArray → String} {lim : Limits} {a : Args} {T : Evs} {code : UInt32}
@@ -326,29 +379,16 @@ theorem checkRun_lin {h : ByteArray → String} {lim : Limits} {a : Args} {T : E
   obtain ⟨evs₁, evs₂, r, rfl, hp, hr⟩ := hr
   refine ⟨evs₁, evs₂, r, rfl, hp, preflight_noBP hp, ?_⟩
   cases r with
-  | error st =>
-    obtain ⟨rfl, -⟩ := hr
-    exact
-      cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩ fun x hx =>
-        by cases hx
+  | error st => exact stopped_noBP hr.1
   | ok c =>
     obtain ⟨evs₃, evs₄, outs, rfl, hl, t, rest, rfl, hf⟩ := hr
     intro x hx
     rcases List.mem_append.mp hx with hx | hx
     · exact loop_lin h lim c 0 c.entries evs₃ outs hl (fun k e hk => by simpa using hk) x hx
-    · refine
+    · exact
         cons_all (Q := Lin h lim c)
-          (lin_of ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩) ?_ x hx
-      obtain ⟨rfl, -⟩ := hf
-      refine
-        cons_all (Q := Lin h lim c)
-          (lin_of ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩) ?_
-      split
-      · exact fun x hx => by cases hx
-      · exact
-          cons_all (Q := Lin h lim c)
-            (lin_of ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩) fun x hx => by
-            cases hx
+          (lin_of ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩)
+          (fun y hy => lin_of (finished_noBP hf y hy)) x hx
 
 /-- U8 C2 + C3 `captureLineage`: in every run of `fvdep check`, completed or interrupted, the
 capture is issued at most once; and either no event is a barrier or a phases request, or the run

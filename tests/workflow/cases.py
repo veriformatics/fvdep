@@ -1,12 +1,14 @@
-"""U8-B3 (contract docs/contracts/U8-workflow.md C1-C8, C11, W1): `fvdep check` end to end.
+"""U8-B3 + B4b (contract docs/contracts/U8-workflow.md C1-C8, C11, J1, J2, W1): `fvdep check` end to end.
 
 MAIN's cases over the shipped CLI: the launch examples PROVEN (fn + abi), a subset, an absent id, a
 barrier refusal that launches nothing after the parse step (+ its accepted control), R's proof
-regressions (`tests/judge/r`) through the CLI. One library repository built from this tree (its
+regressions (`tests/judge/r`) through the CLI, `--json`'s envelope (a PROVEN module: J2's fields,
+never the layout check's internal fallback; a usage stop). One library repository built from this tree (its
 library paths, one commit = the pin) + one shared FVDEP_CACHE (the library fills once). Run on
 vflab in the job's own PID namespace (`tests/workflow/suite.sh`).
 """
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -197,8 +199,56 @@ def case_forged(ctx: Ctx) -> None:
     regression(ctx, "forged", "Forged", "NOT PROVEN base64.encode@1.0.0: kernel lean rejected the proof", None)
 
 
+def envelope(res: subprocess.CompletedProcess[str], code: int) -> dict:
+    """J1: exactly one canonical envelope line on stdout (keys sorted + unique at every level)."""
+    def unique(pairs: list[tuple[str, object]]) -> dict:
+        keys = [k for k, _ in pairs]
+        assert keys == sorted(set(keys)), keys
+        return dict(pairs)
+    assert res.returncode == code, (res.returncode, res.stdout, res.stderr)
+    assert res.stdout.endswith("\n") and res.stdout.count("\n") == 1, res.stdout
+    doc = json.loads(res.stdout, object_pairs_hook=unique)
+    assert json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n" == res.stdout
+    assert doc["schema"] == 1 and doc["command"] == "check" and doc["exit"] == code, doc
+    return doc
+
+
+def case_json_proven(ctx: Ctx) -> None:
+    proj = one_module(ctx, "json-proven", "base64.encode")
+    before = snapshot(proj)
+    res = ctx.check(proj, "--json")
+    doc = envelope(res, 0)
+    assert res.stderr == "", res.stderr
+    assert doc["error"] is None, doc["error"]
+    assert doc["result"]["library"] is None and doc["result"]["wrote"] == [], doc["result"]
+    assert doc["status"] == {"commit": ctx.pin, "fetch_error": None, "fetched": None}, doc["status"]
+    assert "workflow-io" in doc["trusted"], doc["trusted"]
+    [m] = doc["result"]["modules"]
+    want = {"evidence": "proof", "impl": "Launch.Base64.encode", "lock": None, "module": "base64.encode",
+            "policy_met": True, "reasons": [], "retracted": None, "verdict": "proven", "version": "1.0.0"}
+    assert {k: v for k, v in m.items() if k != "receipt"} == want, m
+    r = m["receipt"]
+    assert r["evidence"] == "proof" and r["library"] == ctx.pin and r["policy"] == "required", r
+    assert r["request"] == {"adapter": None, "impl": "Launch.Base64.encode", "module": "base64.encode",
+                            "proof": "Launch.Proof.Base64.encode_eq", "shape": "fn", "version": "1.0.0"}, r
+    digests = r["digests"]
+    assert digests["adapter"] is None and all(len(digests[k]) == 64 for k in digests if k != "adapter"), r
+    assert snapshot(proj) == before, "check changed the project"
+
+
+def case_json_absent(ctx: Ctx) -> None:
+    proj = project(ctx.base, "json-absent", ctx.pin)
+    res = ctx.check(proj, "base64.nosuch", "--json")
+    doc = envelope(res, 2)
+    assert res.stderr == "base64.nosuch is not a module of fvdep.toml\n", res.stderr
+    assert doc["error"] == {"code": "usage", "detail": "base64.nosuch is not a module of fvdep.toml"}, doc
+    assert doc["result"] == {"library": None, "modules": [], "wrote": []}, doc
+    assert doc["status"]["commit"] is None and doc["trusted"] == [], doc
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
-         "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged}
+         "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
+         "W.json.proven": case_json_proven, "W.json.absent": case_json_absent}
 
 
 def main() -> int:

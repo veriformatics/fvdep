@@ -49,23 +49,23 @@ adapter.reject.not-json	U8	interface §§2/8	Adapter mode not-json produces exit
 adapter.reject.unsupported	U8	interface §§2/8	Adapter mode unsupported produces exit 2 without updating either project file	example	unmerged
 adapter.reject.wrong-error	U8	interface §§2/8	Adapter mode wrong-error produces exit 1 without updating either project file	example	unmerged
 adapter.rejection-text-ignored	U8	interface §8	Decode rejection text is never compared with the oracle's rejection text	example	unmerged
-conformance.honest-abi	U8	Decisions C-library delivery; library C ABI shapes	ABI encoder and decoder proofs use the exact lifted statements	example	unmerged
+conformance.honest-abi	U8	Decisions C-library delivery; library C ABI shapes	ABI encoder and decoder proofs use the exact lifted statements	example	merged
 conformance.honest-fn	U8	Decisions Conformance method; library Operations	honest-fn proves the trusted equality over its declared closure	example	unmerged
 conformance.honest-launch	U8	Decisions Launch set; library Operations	All six launch operations accept honest aliases and independent proof modules	example	unmerged
-conformance.no-differential-fallback	U8	interface §5; Decisions Proof policy	Development policy never turns a failed proof into matching test evidence	example	unmerged
-conformance.reject.custom-axiom	U8	Decisions Conformance method; Verification profile; interface §§4/6	custom-axiom cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.forged-kernel	U8	Decisions Conformance method; Verification profile; interface §§4/6	forged-kernel cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.macro-statement	U8	Decisions Conformance method; Verification profile; interface §§4/6	macro-statement cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.native-decide	U8	Decisions Conformance method; Verification profile; interface §§4/6	native-decide cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.sorry	U8	Decisions Conformance method; Verification profile; interface §§4/6	sorry cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.tampered-vendor	U8	Decisions Conformance method; Verification profile; interface §§4/6	tampered-vendor cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.wrong-implementation	U8	Decisions Conformance method; Verification profile; interface §§4/6	wrong-implementation cannot supply proof evidence for the trusted challenge	example	unmerged
-conformance.reject.wrong-statement	U8	Decisions Conformance method; Verification profile; interface §§4/6	wrong-statement cannot supply proof evidence for the trusted challenge	example	unmerged
+conformance.no-differential-fallback	U8	interface §5; Decisions Proof policy	Development policy never turns a failed proof into matching test evidence	example	merged
+conformance.reject.custom-axiom	U8	Decisions Conformance method; Verification profile; interface §§4/6	custom-axiom cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.forged-kernel	U8	Decisions Conformance method; Verification profile; interface §§4/6	forged-kernel cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.macro-statement	U8	Decisions Conformance method; Verification profile; interface §§4/6	macro-statement cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.native-decide	U8	Decisions Conformance method; Verification profile; interface §§4/6	native-decide cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.sorry	U8	Decisions Conformance method; Verification profile; interface §§4/6	sorry cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.tampered-vendor	U8	Decisions Conformance method; Verification profile; interface §§4/6	tampered-vendor cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.wrong-implementation	U8	Decisions Conformance method; Verification profile; interface §§4/6	wrong-implementation cannot supply proof evidence for the trusted challenge	example	merged
+conformance.reject.wrong-statement	U8	Decisions Conformance method; Verification profile; interface §§4/6	wrong-statement cannot supply proof evidence for the trusted challenge	example	merged
 conformance.renamed-multimodule	U8	Decisions Conformance method; library Operations	renamed-multimodule proves the trusted equality over its declared closure	example	unmerged
 conformance.text-block	U8	interface §4; Decisions Readings	A proven text verdict states the trusted base and lifecycle snapshot	example	merged
 environment.cache-precedence	U8	interface §1	FVDEP_CACHE overrides XDG_CACHE_HOME and confines fvdep state to the test cache	example	unmerged
 environment.cache-xdg-default	U8	interface §1	Without FVDEP_CACHE the state directory is XDG_CACHE_HOME/fvdep	example	unmerged
-environment.consumer-lake-pin-warning	U8	interface §1; Decisions Conformance method	A different consumer Lake requirement emits the exact warning but cannot change a verdict	example	unmerged
+environment.consumer-lake-pin-warning	U8	interface §1; Decisions Conformance method	A different consumer Lake requirement emits the exact warning but cannot change a verdict	example	merged
 environment.library-offline-fallback	U8	interface §1 (library-reading commands)	An offline library report uses its previously fetched head	example	unmerged
 environment.library-offline-no-head	U8	interface §1 (library-reading commands)	An unreachable library without a cached head is a fetch failure	example	unmerged
 invocation.command-help.admit	U8	interface §1	admit --help needs no project or library	example	merged
@@ -108,25 +108,25 @@ policy.differential.absent-default	U8	Decisions Guarantee; Proof policy; interfa
 policy.differential.development	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under development is never delivered and obeys saved policy	example	unmerged
 policy.differential.required	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under required is never delivered and obeys saved policy	example	unmerged
 policy.exit-precedence	U8	interface §2; Decisions Public interface	Module mixes return max(2,1,0) independently of manifest order	property	unmerged
-profile.comments-not-constructs	U8	Decisions Conformance method (syntax kinds)	Forbidden words inside comments do not become forbidden syntax constructs	example	unmerged
-profile.reject.extern	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses extern and names its original source location	example	unmerged
-profile.reject.implemented-by	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses implemented_by and names its original source location	example	unmerged
-profile.reject.import-lake	U8	Decisions Conformance method (imports)	Implementation imports cannot include Lake	example	unmerged
-profile.reject.import-lean	U8	Decisions Conformance method (imports)	Implementation imports cannot include Lean	example	unmerged
-profile.reject.initialize	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses initialize and names its original source location	example	unmerged
-profile.reject.metaprogram	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses macro and names its original source location	example	unmerged
-profile.reject.opaque	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses opaque and names its original source location	example	unmerged
-profile.reject.partial	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses partial and names its original source location	example	unmerged
-profile.reject.reserved-module	U8	Decisions Conformance method; library Naming	An implementation cannot shadow the trusted spec module	example	unmerged
-profile.reject.run-cmd	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses run_cmd and names its original source location	example	unmerged
+profile.comments-not-constructs	U8	Decisions Conformance method (syntax kinds)	Forbidden words inside comments do not become forbidden syntax constructs	example	merged
+profile.reject.extern	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses extern and names its original source location	example	merged
+profile.reject.implemented-by	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses implemented_by and names its original source location	example	merged
+profile.reject.import-lake	U8	Decisions Conformance method (imports)	Implementation imports cannot include Lake	example	merged
+profile.reject.import-lean	U8	Decisions Conformance method (imports)	Implementation imports cannot include Lean	example	merged
+profile.reject.initialize	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses initialize and names its original source location	example	merged
+profile.reject.metaprogram	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses macro and names its original source location	example	merged
+profile.reject.opaque	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses opaque and names its original source location	example	merged
+profile.reject.partial	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses partial and names its original source location	example	merged
+profile.reject.reserved-module	U8	Decisions Conformance method; library Naming	An implementation cannot shadow the trusted spec module	example	merged
+profile.reject.run-cmd	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses run_cmd and names its original source location	example	merged
 profile.reject.skip-kernel-option	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses skipKernelTC and names its original source location	example	unmerged
-profile.reject.unsafe	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses unsafe and names its original source location	example	unmerged
-profile.reserved-name-boundary	U8	library Naming (LEAD-DIRECTIVES D4a)	Reserved roots are exact Init/Std/Lean/Lake or any first component starting Fvdep	property	unmerged
-profile.walks-whole-tree	U8	Decisions Conformance method (whole tree)	A forbidden construct in an unused implementation declaration is refused	example	unmerged
-sandbox.consumer-lakefile-ignored	U8	Decisions Conformance method (fvdep-written build config); interface §1	Consumer build hooks never run during a conformance check	example	unmerged
+profile.reject.unsafe	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses unsafe and names its original source location	example	merged
+profile.reserved-name-boundary	U8	library Naming (LEAD-DIRECTIVES D4a)	Reserved roots are exact Init/Std/Lean/Lake or any first component starting Fvdep	property	merged
+profile.walks-whole-tree	U8	Decisions Conformance method (whole tree)	A forbidden construct in an unused implementation declaration is refused	example	merged
+sandbox.consumer-lakefile-ignored	U8	Decisions Conformance method (fvdep-written build config); interface §1	Consumer build hooks never run during a conformance check	example	merged
 sandbox.proof-link-plant	U8	Decisions Conformance method (link plant acceptance)	A symlink planted by proof build code cannot become a trusted supervisor output	example	unmerged
-sandbox.proof-network-confined	U8	Decisions Conformance method (no network)	Proof build code cannot reach a listening host socket	example	unmerged
-sandbox.proof-write-confined	U8	Decisions Conformance method (sandbox + supervisor isolation)	Arbitrary proof build code cannot change an existing file outside the sandbox	example	unmerged
+sandbox.proof-network-confined	U8	Decisions Conformance method (no network)	Proof build code cannot reach a listening host socket	example	merged
+sandbox.proof-write-confined	U8	Decisions Conformance method (sandbox + supervisor isolation)	Arbitrary proof build code cannot change an existing file outside the sandbox	example	merged
 sandbox.snapshot-fifo-refused	U8	Decisions Conformance method (snapshots refuse special files)	A snapshot refuses a FIFO promptly instead of blocking while reading it	example	unmerged
 sandbox.snapshot-link-refused	U8	Decisions Conformance method (snapshots refuse links)	A snapshot refuses a consumer symlink without following or modifying its target	example	unmerged
 schema.evidence.argv-type	U8	interface §7	Evidence entry argv-type cannot cross the proof/differential schema boundary	example	unmerged
@@ -160,10 +160,10 @@ schema.manifest.shape	U8	Decisions Data formats; interface §7	Manifest defect s
 schema.manifest.short-commit	U8	Decisions Data formats; interface §7	Manifest defect short-commit is named, refused with exit 2, and read-only	example	unmerged
 schema.manifest.uppercase-commit	U8	Decisions Data formats; interface §7	Manifest defect uppercase-commit is named, refused with exit 2, and read-only	example	unmerged
 schema.manifest.wrong-module-list-type	U8	Decisions Data formats; interface §7	Manifest defect wrong-module-list-type is named, refused with exit 2, and read-only	example	unmerged
-schema.unrecognized-operation	U8	interface §§2/7	A nonexistent manifest operation is refused instead of checking a same-shaped operation	example	unmerged
+schema.unrecognized-operation	U8	interface §§2/7	A nonexistent manifest operation is refused instead of checking a same-shaped operation	example	merged
 updates.toolchain-refusal	U8	interface §1; Decisions Lifecycle + profile evolution	A library on another Lean toolchain is refused before a project write	example	unmerged
 workflow.check-absent-module	U8	interface §2	Checking a module absent from the manifest is exit 2 and read-only	example	unmerged
-workflow.check-subset	U8	interface §3 check	A subset check reports only requested manifest modules and writes no files	example	unmerged
+workflow.check-subset	U8	interface §3 check	A subset check reports only requested manifest modules and writes no files	example	merged
 workflow.commit-io-old-or-new	U8	interface §2; Decisions Data formats	A denied lock commit exits 2 with commit_io and leaves complete old bytes	example	unmerged
 workflow.development-lock-not-delivered	U8	Decisions Guarantee; interface §5	Development receipts meet policy but status still says NOT DELIVERED	example	unmerged
 workflow.init-development	U8	interface §§3/5	init --development saves test-evidence policy and never calls it delivered	example	unmerged
