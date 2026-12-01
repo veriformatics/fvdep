@@ -85,7 +85,8 @@ def handle (e : Env) (key : String) : IO IO.FS.Handle := do
     e.handles.modify (·.push (key, h))
     return h
 
-/-- The final unpin: every lock of the command released. -/
+/-- The final unpin: every lock of the command released (`LOCK_UN` on a handle no longer locked = a
+no-op). -/
 def unpinAll (e : Env) : IO Unit := do
   for (_, h) in ← e.handles.get do
     h.unlock
@@ -407,22 +408,44 @@ partial def await (e : Env) (key : String) (h : IO.FS.Handle) (deadline : Nat) :
   IO.sleep 50
   await e key h deadline
 
-/-- K3: entry `key` valid + pinned (`LOCK_SH`, held until `unpinAll`), `fillIt` run under `LOCK_EX`
-(within `lockWait`, the key's temps reclaimed, rechecked first) when it is absent or invalid — or
-the entry taken as another command filled it meanwhile (`await`); after a fill the new entry is
-revalidated under `LOCK_SH` + K5's eviction runs. -/
-def resolve (e : Env) (key : String) (fillIt : IO (Except Failure Unit)) :
-    IO (Except Failure (Use × Manifest)) := do
+/-- K3: `LOCK_SH` by `deadline` (monotonic ms; polled like `exclusive`: `flock` has no timeout) —
+false = another command still holds `LOCK_EX` at the deadline (its fill, its eviction, a
+stopped holder). -/
+partial def shared (h : IO.FS.Handle) (deadline : Nat) : IO Bool := do
+  if ← h.tryLock (exclusive := false) then
+    return true
+  if deadline ≤ (← IO.monoMsNow) then
+    return false
+  IO.sleep 50
+  shared h deadline
+
+/-- One K3 resolution: `done` = its outcome; `lost` = this command filled the entry (or found it
+filled under `LOCK_EX`) but the entry did not validate under the `LOCK_SH` taken after — another
+command's eviction between the release of `LOCK_EX` + that `LOCK_SH` (`flock` hands no lock over:
+two calls), or a fill whose entry does not validate — the pin released. -/
+inductive Attempt where
+  | done (r : Except Failure (Use × Manifest))
+  | lost
+
+/-- K3 once: the reader's `LOCK_SH` + validation; a miss → `await`, the fill under `LOCK_EX` (the
+key's temps reclaimed, rechecked first), then `LOCK_SH` + revalidation + K5's eviction after a fill.
+Every wait polls within `lockWait` from its start (`lockWait` > `fillBudget`: a wait behind another
+command's whole fill never expires); at every exit a lock is held only as the pin of a valid
+entry. -/
+def attempt (e : Env) (key : String) (fillIt : IO (Except Failure Unit)) : IO Attempt := do
   let h ← handle e key
-  h.lock (exclusive := false)
+  let held : Attempt :=
+    .done (.error (io s!"the lock of entry {key} stayed held past {e.limits.lockWait} s"))
+  unless ← shared h ((← IO.monoMsNow) + e.limits.lockWait * 1000) do
+    return held
   if let some m← valid e key then
-    return (← stamp e key).map fun () => (.reused, m)
+    return .done ((← stamp e key).map fun () => (.reused, m))
   h.unlock
   match ← await e key h ((← IO.monoMsNow) + e.limits.lockWait * 1000) with
   | none =>
-    return .error (io s!"the lock of entry {key} stayed held past {e.limits.lockWait} s")
+    return held
   | some (some m) =>
-    return (← stamp e key).map fun () => (.reused, m)
+    return .done ((← stamp e key).map fun () => (.reused, m))
   | some none =>
     pure ()
   let use ←
@@ -443,15 +466,35 @@ def resolve (e : Env) (key : String) (fillIt : IO (Except Failure Unit)) :
     | .ok u =>
       pure u
     | .error f =>
-      return .error f
-  h.lock (exclusive := false)
-  let some m ← valid e key | return .error (io s!"entry {key} does not validate after its fill")
-  if let .error f← stamp e key then
-    return .error f
-  if use == .built then
-    if let .error f← evict e e.limits.cacheBytes then
-      return .error f
-  return .ok (use, m)
+      return .done (.error f)
+  unless ← shared h ((← IO.monoMsNow) + e.limits.lockWait * 1000) do
+    return held
+  match ← valid e key with
+  | none =>
+    h.unlock
+    return .lost
+  | some m =>
+    if let .error f← stamp e key then
+      return .done (.error f)
+    if use == .built then
+      if let .error f← evict e e.limits.cacheBytes then
+        return .done (.error f)
+    return .done (.ok (use, m))
+
+/-- K3: entry `key` valid + pinned (`LOCK_SH`, held until `unpinAll`) — reused, or filled by this
+command (`attempt`); a lost handoff resolves the key once more (a reuse or another fill), a second
+loss = `io`. -/
+def resolve (e : Env) (key : String) (fillIt : IO (Except Failure Unit)) :
+    IO (Except Failure (Use × Manifest)) := do
+  match ← attempt e key fillIt with
+  | .done r =>
+    return r
+  | .lost =>
+    match ← attempt e key fillIt with
+    | .done r =>
+      return r
+    | .lost =>
+      return .error (io s!"entry {key} did not validate after its fill, twice")
 
 /-- One library module of a build: its source bytes (read once) + observed header. -/
 structure Source where

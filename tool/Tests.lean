@@ -1727,6 +1727,32 @@ def cases : List (String × (Unit → Bool)) :=
       ["Init", "Init.Data.List", "Std.Data", "Lean", "Lake.Build"].all toolchainModule &&
         !["Fvdep.Base64", "Initial", "LeanX.Y", "Fvdep.Init"].any toolchainModule)]
 
+/-- K3 fixtures: the cache key of a module `mod` (the recipe of `e`) + a fill writing its entry into
+the shared root — valid, or (`bad n` for the n-th call) an artifact whose digest disagrees with its
+manifest: a fill whose entry does not validate; `fills` counts the calls. -/
+def entryFill (e : FvdepIO.Cache.Env) (mod : String) (bad : Nat → Bool) (fills : IO.Ref Nat) :
+    String × IO (Except FvdepIO.Cache.Failure Unit) :=
+  let input : KeyInput :=
+    { recipe := e.recipe
+      module := mod
+      path := mod.replace "." "/" ++ ".lean"
+      source := FvdepIO.Hash.sha256Hex "x".toUTF8
+      imports := [] }
+  let key := keyOf FvdepIO.Hash.sha256Hex input
+  (key, do
+    let n ← fills.modifyGet fun n => (n, n + 1)
+    let entry := e.entries / key
+    IO.FS.createDirAll entry
+    IO.FS.writeFile (entry / "M.olean") (if bad n then "bad" else "olean")
+    IO.FS.writeFile (entry / "used") ""
+    IO.FS.writeBinFile (entry / "manifest.json")
+        (manifestText
+          { schema := 1
+            input
+            artifacts :=
+              [{ path := "M.olean", size := 5, sha256 := FvdepIO.Hash.sha256Hex "olean".toUTF8 }] })
+    return .ok ())
+
 def ioCases : List (String × IO Bool) :=
   [("cache: link + touch refuse an interior NUL (EINVAL)", do
       return (← FvdepIO.Cache.link "a\x00b" "c") matches .error 22 &&
@@ -1854,6 +1880,95 @@ def ioCases : List (String × IO Bool) :=
           | .ok (.reused, _), .ok (.built, _) => true
           | _, _ => false
         return shared && (← fills.get) == 1
+      finally
+        IO.FS.removeDirAll dir),
+    ("cache: K3 a miss takes a valid entry another command pins at its first poll (LOCK_SH " ++
+        "beside the pin, no wait for LOCK_EX)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let root := dir / "cache"
+        let owner ← FvdepIO.Tools.env root (dir / "r1") { lockWait := 2 }
+        let late ← FvdepIO.Tools.env root (dir / "r2") { lockWait := 2 }
+        let fills ← IO.mkRef 0
+        let (key, fill) := entryFill owner "Pin.M" (fun _ => false) fills
+        let first ← FvdepIO.Cache.resolve owner key fill
+        let h ← FvdepIO.Cache.handle late key
+        let t0 ← IO.monoMsNow
+        let r ← FvdepIO.Cache.await late key h (t0 + 2000)
+        let dt := (← IO.monoMsNow) - t0
+        FvdepIO.Cache.unpinAll owner
+        FvdepIO.Cache.unpinAll late
+        let built :=
+          match first with
+          | .ok (.built, _) => true
+          | _ => false
+        return built && (r.bind id).isSome && dt < 1000 && (← fills.get) == 1
+      finally
+        IO.FS.removeDirAll dir),
+    ("cache: K3 an entry that does not validate under the LOCK_SH taken after its fill (a lost " ++
+        "handoff) resolves once more: the second fill pins a valid entry",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let e ← FvdepIO.Tools.env (dir / "cache") (dir / "r1") { lockWait := 2 }
+        let fills ← IO.mkRef 0
+        let (key, fill) := entryFill e "Lost.Once" (· == 0) fills
+        let r ← FvdepIO.Cache.resolve e key fill
+        FvdepIO.Cache.unpinAll e
+        let built :=
+          match r with
+          | .ok (.built, _) => true
+          | _ => false
+        return built && (← fills.get) == 2
+      finally
+        IO.FS.removeDirAll dir),
+    ("cache: K3 two lost handoffs = io naming the entry, its pin released (another command " ++
+        "takes LOCK_EX at once)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let root := dir / "cache"
+        let e ← FvdepIO.Tools.env root (dir / "r1") { lockWait := 2 }
+        let other ← FvdepIO.Tools.env root (dir / "r2") { lockWait := 2 }
+        let fills ← IO.mkRef 0
+        let (key, fill) := entryFill e "Lost.Twice" (fun _ => true) fills
+        let r ← FvdepIO.Cache.resolve e key fill
+        let h ← FvdepIO.Cache.handle other key
+        let free ← h.tryLock (exclusive := true)
+        FvdepIO.Cache.unpinAll other
+        FvdepIO.Cache.unpinAll e
+        let named :=
+          match r with
+          | .error f => f.detail == s!"entry {key} did not validate after its fill, twice"
+          | _ => false
+        return named && free && (← fills.get) == 2
+      finally
+        IO.FS.removeDirAll dir),
+    ("cache: K3 the reader's LOCK_SH waits within lockWait (a stopped LOCK_EX holder = io, " ++
+        "never a stall)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        let root := dir / "cache"
+        let holder ← FvdepIO.Tools.env root (dir / "r1") { lockWait := 1 }
+        let late ← FvdepIO.Tools.env root (dir / "r2") { lockWait := 1 }
+        let fills ← IO.mkRef 0
+        let (key, fill) := entryFill late "Hung.M" (fun _ => false) fills
+        let h0 ← FvdepIO.Cache.handle holder key
+        h0.lock (exclusive := true)
+        let t ← IO.asTask (prio := .dedicated) (FvdepIO.Cache.resolve late key fill)
+        IO.sleep 3000
+        let finished ← IO.hasFinished t
+        h0.unlock
+        let r ← IO.wait t
+        FvdepIO.Cache.unpinAll late
+        FvdepIO.Cache.unpinAll holder
+        let held :=
+          match r with
+          | .ok (.error f) => f.detail == s!"the lock of entry {key} stayed held past 1 s"
+          | _ => false
+        return finished && held && (← fills.get) == 0
       finally
         IO.FS.removeDirAll dir)]
 
