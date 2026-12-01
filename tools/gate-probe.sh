@@ -1026,6 +1026,64 @@ STUB
 }
 with_build=0 probe ci-await plant_marker "did not complete within 4 s" ci_wait
 
+# fetch-tools: a download failing with a status outside curl's own transient set (CI 46561048325's
+# 618) is retried (control: the first request fails, the next serves the pinned bytes); a status
+# that persists past the retries fails, named (plant).
+fetch_retry() {
+    local dir pid rc
+    dir="$(mktemp -d)"
+    mkdir -p "$dir/tools"
+    cp tools/fetch-tools.sh "$dir/tools/"
+    printf '#!/bin/sh\necho probe\n' >"$dir/served"
+    [[ -e .planted ]] && : >"$dir/always"
+    python3 -I - "$dir" <<'PY' &
+import http.server
+import os
+import sys
+
+d = sys.argv[1]
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        hits = os.path.join(d, "hits")
+        n = int(open(hits).read()) if os.path.exists(hits) else 0
+        open(hits, "w").write(str(n + 1))
+        if n == 0 or os.path.exists(os.path.join(d, "always")):
+            self.send_response(618, "Nonstandard")
+            self.end_headers()
+            return
+        body = open(os.path.join(d, "served"), "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(os.path.join(d, "port.tmp"), "w").write(str(s.server_port))
+os.rename(os.path.join(d, "port.tmp"), os.path.join(d, "port"))
+s.serve_forever()
+PY
+    pid=$!
+    for _ in $(seq 200); do
+        [[ -e "$dir/port" ]] && break
+        sleep 0.05
+    done
+    printf 'fakebin 1.0 linux-%s %s http://127.0.0.1:%s/fakebin-1.0\n' "$(uname -m)" \
+        "$(sha256sum "$dir/served" | cut -d' ' -f1)" "$(cat "$dir/port")" >"$dir/tools/tools.lock"
+    bash "$dir/tools/fetch-tools.sh" fakebin 2>&1
+    rc=$?
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    rm -rf "$dir"
+    return "$rc"
+}
+with_build=0 probe fetch-retry plant_marker "returned error: 618" fetch_retry
+
 # fast gate: a failing background stage (deps: a pin without a row) fails the fast gate, named.
 probe fast-gate plant_tool "FAILED: deps" bash tools/fast-gate.sh
 

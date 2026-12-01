@@ -62,7 +62,9 @@ while read -r name version plat digest url; do
     download="$cache/$name-$version-$(basename "$url")"
     if [[ ! -f "$download" || "$(sha256 "$download")" != "$digest" ]]; then
         # Bounded: a server that stalls mid-transfer fails the fetch (tools/install-lean.sh retries).
-        curl -fsSL --retry 3 --connect-timeout 30 --max-time 300 -o "$download.part" "$url"
+        # --retry-all-errors: curl's own transient set skips a nonstandard status (a CDN's 618).
+        curl -fsSL --retry 3 --retry-all-errors --connect-timeout 30 --max-time 300 \
+            -o "$download.part" "$url"
         mv "$download.part" "$download"
     fi
     got="$(sha256 "$download")"
