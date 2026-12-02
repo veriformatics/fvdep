@@ -82,7 +82,7 @@ invocation.command-help.oracle	U8	interface §1	oracle --help needs no project o
 invocation.command-help.outdated	U8	interface §1	outdated --help needs no project or library	example	unmerged
 invocation.command-help.profile	U8	interface §1	profile --help needs no project or library	example	unmerged
 invocation.command-help.scan	U8	interface §1	scan --help needs no project or library	example	unmerged
-invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	unmerged
+invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	merged
 invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	merged
 invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	merged
 invocation.command-help.upgrade	U8	interface §1	upgrade --help needs no project or library	example	unmerged
@@ -99,11 +99,11 @@ library.brief	U8	interface §3; Decisions Conformance method	brief supplies the 
 library.latest-numeric-version	U8	library Naming; interface §3 list	Operation entry versions sort numerically rather than as strings	example	merged
 library.launch-list	U8	Decisions Launch set; Library API v1; interface §§3/6	The launch set has six operation versions and every obligation is proven	example	merged
 library.project-snapshot	U8	interface §1; Decisions Spec modularity	Library reports inside a project use its pinned source snapshot, not the feed head	example	merged
-library.show-operation	U8	interface §3; library Operations	show exposes the operation version, statement, and obligation status	example	unmerged
+library.show-operation	U8	interface §3; library Operations	show exposes the operation version, statement, and obligation status	example	merged
 library.unrecognized.brief	U8	interface §§2–3	brief refuses a target absent from the selected snapshot	example	unmerged
 library.unrecognized.diff	U8	interface §§2–3	diff refuses a target absent from the selected snapshot	example	unmerged
 library.unrecognized.profile	U8	interface §§2–3	profile refuses a target absent from the selected snapshot	example	unmerged
-library.unrecognized.show	U8	interface §§2–3	show refuses a target absent from the selected snapshot	example	unmerged
+library.unrecognized.show	U8	interface §§2–3	show refuses a target absent from the selected snapshot	example	merged
 policy.differential.absent-default	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under absent-default is never delivered and obeys saved policy	example	unmerged
 policy.differential.development	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under development is never delivered and obeys saved policy	example	unmerged
 policy.differential.required	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under required is never delivered and obeys saved policy	example	unmerged

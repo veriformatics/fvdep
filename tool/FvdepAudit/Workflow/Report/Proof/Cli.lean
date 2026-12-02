@@ -81,4 +81,89 @@ theorem list_args_eq (args : List String) (a : ListArgs) :
     · simp [Cli.listArgs, listToks_sound ht]
     · simp [Cli.listArgs, listToks_sound ht, hn]
 
+/-! ### `show`'s grammar -/
+
+theorem tt_target {x : String} (rest : List String) (p : Option String)
+    (hx : x.startsWith "--" = false) :
+    Cli.targetToks (x :: rest) none p = Cli.targetToks rest (some x) p := by
+  have hne : x ≠ "--project" := by
+    rintro rfl
+    simp at hx
+  rw [Cli.targetToks.eq_def]
+  split <;> simp_all
+
+theorem tt_project (t : Option String) (d : String) (rest : List String) :
+    Cli.targetToks ("--project" :: d :: rest) t none = Cli.targetToks rest t (some d) := by
+  simp [Cli.targetToks]
+
+/-- Every derivation is the parser's answer. -/
+theorem targetToks_sound {t p : Option String} {rest : List String} {r : String × Option String}
+    (h : TargetTokens t p rest r) : Cli.targetToks rest t p = some r := by
+  induction h with
+  | done => simp [Cli.targetToks]
+  | target p x rest r hx _ ih => rw [tt_target rest p hx, ih]
+  | project t d rest r _ ih => rw [tt_project, ih]
+
+/-- Every parser answer has its derivation. -/
+theorem targetToks_complete :
+    ∀ (rest : List String) (t p : Option String) (r : String × Option String),
+      Cli.targetToks rest t p = some r → TargetTokens t p rest r
+  | [], none, _, _, h => by simp [Cli.targetToks] at h
+  | [], some t, p, r, h => by
+    simp only [Cli.targetToks, Option.some.injEq] at h
+    subst h
+    exact .done t p
+  | x :: rest, t, p, r, h => by
+    by_cases hpj : x = "--project" ∧ rest ≠ [] ∧ p = none
+    · obtain ⟨rfl, hr, rfl⟩ := hpj
+      match hm : rest, hr, h with
+      | d :: rest', _, h =>
+        rw [tt_project] at h
+        exact .project t d rest' r (targetToks_complete rest' t (some d) r h)
+    · cases t with
+      | none =>
+        by_cases hs : x.startsWith "--" = true
+        · exfalso
+          rw [Cli.targetToks.eq_def] at h
+          split at h <;> simp_all
+        · have hf : x.startsWith "--" = false := by simpa using hs
+          rw [tt_target rest p hf] at h
+          exact .target p x rest r hf (targetToks_complete rest (some x) p r h)
+      | some _ =>
+        exfalso
+        rw [Cli.targetToks.eq_def] at h
+        split at h <;> simp_all
+termination_by rest => rest.length
+decreasing_by all_goals (simp_all; try omega)
+
+theorem targetToks_iff (rest : List String) (t p : Option String) (r : String × Option String) :
+    Cli.targetToks rest t p = some r ↔ TargetTokens t p rest r :=
+  ⟨targetToks_complete rest t p r, targetToks_sound⟩
+
+/-- R3 + A3: `showArgs` = the grammar written apart. -/
+theorem show_args_eq (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) :
+    Cli.showArgs args = some a ↔ ShowLine args a := by
+  unfold ShowLine
+  constructor
+  · intro h
+    unfold Cli.showArgs at h
+    split at h
+    · rename_i rest
+      simp only [Option.map_eq_some_iff] at h
+      obtain ⟨x, hx, rfl⟩ := h
+      exact .inl ⟨rest, rfl, (targetToks_iff rest none none x).mp hx⟩
+    · rename_i d rest
+      simp only [Option.bind_eq_some_iff] at h
+      obtain ⟨x, hx, hr⟩ := h
+      obtain ⟨t, q⟩ := x
+      cases q with
+      | none =>
+        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hr
+        exact .inr ⟨d, rest, t, rfl, (targetToks_iff rest none none (t, none)).mp hx, hr.symm⟩
+      | some _ => simp at hr
+    · cases h
+  · rintro (⟨rest, rfl, ht⟩ | ⟨d, rest, t, rfl, ht, rfl⟩)
+    · simp [Cli.showArgs, targetToks_sound ht]
+    · simp [Cli.showArgs, targetToks_sound ht]
+
 end FvdepAudit.Workflow.Report.Proof

@@ -15,8 +15,8 @@ namespace FvdepAudit.Workflow.Report.Spec
 open FvdepCore FvdepCore.Status FvdepCore.Workflow
 open FvdepCore.Workflow.Check (Limits jsonLine)
 open FvdepCore.Workflow.Report (ListArgs Row)
-open FvdepAudit.Workflow.Check.Spec (Evs projectS manifestTextS manifestOfS libraryOfS snapStopS
-  internalS)
+open FvdepAudit.Workflow.Check.Spec (Evs Asked projectS manifestTextS manifestOfS libraryOfS
+  snapStopS internalS)
 open FvdepAudit.Index.Command.Spec (Out)
 
 /-- A command's stop relation. -/
@@ -187,5 +187,156 @@ def ListLine (args : List String) (a : ListArgs) : Prop :=
     ∃ d rest b,
       args = "--project" :: d :: "list" :: rest ∧
         ListTokens ⟨false, false, none⟩ rest b ∧ b.project = none ∧ a = { b with project := some d }
+
+/-! ## R3: `show` -/
+
+/-- A text-only stop: its line on stderr, exit 2. -/
+def TextStopped (st : Stop) (evs : Evs) (code : UInt32) : Prop :=
+  evs = [(.err (Out [st.line]), .done)] ∧ code = 2
+
+/-- R3's relation after its resolution: the shown operation's events + exit. -/
+abbrev ShownRel := FvdepCore.Workflow.Report.Shown → Evs → UInt32 → Prop
+
+/-- R3 after the spec export: its read, then `K`. -/
+def SpecExportRun (S : StopRel) (K : ShownRel) (ref : String) (o : FvdepCore.Index.Operation)
+    (spec : Lean.Name) (abi : Option (Lean.Name × Lean.Name))
+    (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) : Prop :=
+  match r with
+  | .error e => S (FvdepCore.Workflow.Report.causeStop ref e) evs code
+  | .ok b =>
+    match FvdepCore.Export.read Lean.githash Lean.versionString b with
+    | .error x =>
+      S (.infra .io s!"{ref}: the spec export is unreadable at line {x.line}: {x.reason}") evs code
+    | .ok ds => K ⟨o, spec, abi, ds⟩ evs code
+
+/-- R3 after E3's export of `M.entry`: `entrySpec` + `entryAbi`, then the spec export. -/
+def EntryExportRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) (ref : String)
+    (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (view : String)
+    (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) : Prop :=
+  match r with
+  | .error e => S (FvdepCore.Workflow.Report.causeStop ref e) evs code
+  | .ok b =>
+    match FvdepCore.Export.read Lean.githash Lean.versionString b with
+    | .error x =>
+      S (.infra .io s!"{ref}: the registry export is unreadable at line {x.line}: {x.reason}") evs
+        code
+    | .ok ds =>
+      match FvdepCore.Oracle.entrySpec lim.decodeNodes o.id o.version mods ds,
+        FvdepCore.Oracle.entryAbi lim.decodeNodes o.id o.version mods ds with
+      | .ok spec, .ok abi =>
+        Asked
+          (.leanexport 0 view
+            (FvdepCore.Oracle.Command.dotted (Ids.leanModule o.id o.version) ::
+              (abi.map fun x => FvdepCore.Oracle.Command.dotted x.1).toList)
+            (toString spec :: (abi.map fun x => toString x.2).toList))
+          Workflow.Response.leanexport evs fun x rest =>
+          SpecExportRun S K ref o spec abi x rest code
+      | .error w, _ => S (FvdepCore.Workflow.Report.whyStop ref c w) evs code
+      | _, .error w => S (FvdepCore.Workflow.Report.whyStop ref c w) evs code
+
+/-- R3 after the view: E3's export of `M.entry`. -/
+def ViewRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) (ref : String)
+    (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (MT : String)
+    (r : Except FvdepCore.Oracle.Cause String) (evs : Evs) (code : UInt32) : Prop :=
+  match r with
+  | .error e => S (FvdepCore.Workflow.Report.causeStop ref e) evs code
+  | .ok view =>
+    Asked (.leanexport 0 view [MT] [MT ++ ".entry"]) Workflow.Response.leanexport evs fun x rest =>
+      EntryExportRun lim S K c ref o mods view x rest code
+
+/-- R3 after K2's discovery: E2's coherence, then the view. -/
+def ClosureRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit)
+    (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) (o : FvdepCore.Index.Operation)
+    (ref MT : String) (r : Except String (List FvdepCore.Oracle.Src)) (evs : Evs) (code : UInt32) :
+    Prop :=
+  match r with
+  | .error why => S (.infra .io s!"{ref}: the library: {why}") evs code
+  | .ok srcs =>
+    match
+      FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes s.toolchain) i o
+        (FvdepCore.Index.Rules.entryModule o.id o.version) srcs with
+    | some why => S (.infra .schema s!"{ref} is inconsistent in library commit {c}: {why}") evs code
+    | none =>
+      Asked (.view 0 s.tree [MT]) Workflow.Response.view evs fun x rest =>
+        ViewRun lim S K c ref o
+          (FvdepCore.Index.Rules.closure (FvdepCore.Oracle.factsOf srcs)
+            (FvdepCore.Index.Rules.entryModule o.id o.version))
+          MT x rest code
+
+/-- R3 for an active operation: T1 (no kernel pins), K2's discovery of the entry module, E2's
+coherence, the view, E3's export, the spec export (U5b E's resolution, module index 0). -/
+def ResolveRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit)
+    (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) (o : FvdepCore.Index.Operation)
+    (evs : Evs) (code : UInt32) : Prop :=
+  Asked (.tools false) Workflow.Response.tools evs fun x rest =>
+    match x with
+    | .error e => S (.infra (FvdepCore.Workflow.Check.publicOf e.code) e.detail) rest code
+    | .ok _ =>
+      Asked
+        (.closure 0 s.tree
+          [FvdepCore.Oracle.Command.dotted (FvdepCore.Index.Rules.entryModule o.id o.version)])
+        Workflow.Response.closure rest fun y rest2 =>
+        ClosureRun h lim S K c i s o s!"{o.id}@{o.version}"
+          (FvdepCore.Oracle.Command.dotted (FvdepCore.Index.Rules.entryModule o.id o.version)) y
+          rest2 code
+
+/-- R3 after R1: the target's lookup, then its lines (stdout, exit 0) or its stop. -/
+def ShowServedRun (h : ByteArray → String) (lim : Limits) (t : FvdepCore.Workflow.Report.Target) :
+    ContRel := fun c i s evs code =>
+  match t with
+  | .profile p =>
+    TextStopped (.plain .usage s!"unknown target {p}: the library snapshot {c} does not list it")
+      evs code
+  | .op m v =>
+    match FvdepCore.Workflow.Report.find i m v with
+    | .unknown =>
+      TextStopped (FvdepCore.Workflow.Report.unknownStop (FvdepCore.Workflow.Report.refText m v) c)
+        evs code
+    | .removed r =>
+      evs = [(.out (Out (FvdepCore.Workflow.Report.removedLines i r)), .done)] ∧ code = 0
+    | .active o =>
+      ResolveRun h lim TextStopped
+        (fun x evs2 code2 =>
+          evs2 = [(.out (Out (FvdepCore.Workflow.Report.shownLines i x)), .done)] ∧ code2 = 0)
+        c i s o evs code
+
+/-- R3: a complete run of `fvdep show` — a malformed target = `usage` before any read; else R1,
+then `ShowServedRun`. -/
+def ShowRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Report.TargetArgs)
+    (evs : Evs) (code : UInt32) : Prop :=
+  match FvdepCore.Workflow.Report.Target.parse a.target with
+  | none => TextStopped (.plain .usage s!"{a.target} is no operation id or profile target") evs code
+  | some t => SelectRun TextStopped (ShowServedRun h lim t) lim a.project evs code
+
+/-- An effect `fvdep show` may issue: R1's, T1 (no kernel pins), K2's discovery, the view, an
+export, an output (text alone). -/
+def ShowAllowed (e : FvdepCore.Eff) : Prop :=
+  (∃ x, e = .project x) ∨
+    (∃ d c, e = .file d "fvdep.toml" c) ∨
+    (∃ t, e = .parse t) ∨
+    (∃ p l, e = .snapshot p l) ∨
+    e = .workflow (.tools false) ∨
+    (∃ t rs, e = .workflow (.closure 0 t rs)) ∨
+    (∃ t rs, e = .workflow (.view 0 t rs)) ∨
+    (∃ v im rs, e = .workflow (.leanexport 0 v im rs)) ∨ (∃ s, e = .out s) ∨ ∃ s, e = .err s
+
+/-- R3 + A3: the tokens after the command, read from `(t, p)` to `r` — one target (no leading
+`--`), one command-local `--project <dir>`, in either order; no other token. -/
+inductive TargetTokens : Option String → Option String → List String → String × Option String → Prop
+  | done (t : String) (p : Option String) : TargetTokens (some t) p [] (t, p)
+  |
+  target (p : Option String) (x : String) (rest : List String) (r : String × Option String) :
+    x.startsWith "--" = false → TargetTokens (some x) p rest r → TargetTokens none p (x :: rest) r
+  |
+  project (t : Option String) (d : String) (rest : List String) (r : String × Option String) :
+    TargetTokens t (some d) rest r → TargetTokens t none ("--project" :: d :: rest) r
+
+/-- R3 + A3: a well-formed `show` line — `show` + its tokens, or a leading `--project <dir>` +
+`show` + tokens holding no command-local `--project`. -/
+def ShowLine (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) : Prop :=
+  (∃ rest, args = "show" :: rest ∧ TargetTokens none none rest (a.target, a.project)) ∨
+    ∃ d rest t,
+      args = "--project" :: d :: "show" :: rest ∧
+        TargetTokens none none rest (t, none) ∧ a = ⟨t, some d⟩
 
 end FvdepAudit.Workflow.Report.Spec

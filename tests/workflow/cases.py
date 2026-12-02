@@ -1,4 +1,4 @@
-"""U8-B3 + B4b (contract docs/contracts/U8-workflow.md C1-C8, C11, J1, J2, W1): `fvdep check` end to end.
+"""U8-B3 + B4b + C + D3a (contract docs/contracts/U8-workflow.md C1-C8, C11, K, S, R3, J1, J2, W1): the workflow end to end.
 
 MAIN's cases over the shipped CLI: the launch examples PROVEN (fn + abi), a subset, an absent id, a
 barrier refusal that launches nothing after the parse step (+ its accepted control), R's proof
@@ -371,10 +371,42 @@ def case_status(ctx: Ctx) -> None:
     assert lock_path.read_bytes() == raw, "status changed the lock"
 
 
+SHOW_ENCODE = ["base64.encode@1.0.0",
+               "spec: Fvdep.Base64.Encode.V1_0_0.encode : List UInt8 → List Char",
+               "abi: Fvdep.Abi.V1_0_0.encoder : (List UInt8 → List Char) → ByteArray → ByteArray",
+               "versions: 1.0.0", "obligation bits: proven", "obligation length: proven"]
+SHOW_COMPARE = ["semver.compare@1.0.0",
+                "spec: Fvdep.Semver.Compare.V1_0_0.compare : Fvdep.Semver.Version.V1_0_0.Version → "
+                "Fvdep.Semver.Version.V1_0_0.Version → Ordering",
+                "versions: 1.0.0"] + [f"obligation {o}: proven" for o in ("swap", "trans", "eqIff", "precedence")]
+
+
+def case_show(ctx: Ctx) -> None:
+    """R1 + R3: `show` = the spec + its type (docs/library.md's launch table + ABI shapes), the ABI shape when
+    present, the versions + each obligation's status (index.json; Decisions U4's obligation order); outside a
+    project the source's head, inside one its pin (one commit here); no `@<ver>` = the latest; an absent
+    version = exit 2 + R3's line alone; the project untouched."""
+    outside = ctx.base / "show-outside"
+    outside.mkdir()
+    res = run([str(BIN), "show", "base64.encode@1.0.0"], outside, ctx.env)
+    assert res.returncode == 0 and res.stderr == "", (res.returncode, res.stdout, res.stderr)
+    assert res.stdout.splitlines() == SHOW_ENCODE and res.stdout.endswith("\n"), res.stdout
+    proj = one_module(ctx, "show", "base64.encode")
+    before = snapshot(proj)
+    res = run([str(BIN), "show", "semver.compare"], proj, ctx.env)
+    assert res.returncode == 0 and res.stderr == "", (res.returncode, res.stdout, res.stderr)
+    assert res.stdout.splitlines() == SHOW_COMPARE, res.stdout
+    res = run([str(BIN), "show", "base64.encode@9.9.9"], proj, ctx.env)
+    assert res.returncode == 2 and res.stdout == "", (res.returncode, res.stdout, res.stderr)
+    assert res.stderr == f"base64.encode@9.9.9 is no operation of library commit {ctx.pin}\n", res.stderr
+    assert snapshot(proj) == before, "show changed the project"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
-         "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status}
+         "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status,
+         "W.show": case_show}
 
 
 def main() -> int:

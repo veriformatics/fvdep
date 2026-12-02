@@ -164,6 +164,16 @@ case_ "list unknown option" 2 stderr "$list_line" list --frobnicate
 case_ "list with an argument" 2 stderr "$list_line" list base64.encode
 case_ "list two --project options" 2 stderr "$list_line" --project a list --project b
 case_ "list --json twice" 2 stderr "$list_line" list --json --json
+# `fvdep show` (contract U8 R3 + A3): its help + the usage refusals of a line outside the grammar
+# (a well-formed `show` fetches the library source's head outside a project: no such case here)
+show_line='Usage: fvdep show <id>[@<version>] [--project <dir>]'
+case_ "show --help" 0 stdout "$show_line" show --help
+case_ "help show" 0 stdout "$show_line" help show
+case_ "--project <dir> show --help" 0 stdout "$show_line" --project x show --help
+case_ "show unknown option" 2 stderr "$show_line" show --frobnicate
+case_ "show without a target" 2 stderr "$show_line" show
+case_ "show with two targets" 2 stderr "$show_line" show base64.encode base64.decode
+case_ "show two --project options" 2 stderr "$show_line" --project a show x --project b
 
 # A leading `--project <dir>` before a command that takes none = fvdep's usage refusal (interface §1)
 case_ "--project <dir> before trust" 2 stderr "$usage_line" --project x trust
