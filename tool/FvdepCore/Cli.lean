@@ -6,6 +6,7 @@ import FvdepCore.Trust
 import FvdepCore.Workflow.Check
 import FvdepCore.Workflow.Init
 import FvdepCore.Workflow.Lock
+import FvdepCore.Workflow.Report
 import FvdepCore.Workflow.Status
 import FvdepIO.Sha256
 
@@ -32,6 +33,7 @@ def usage : String :=
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
     "  init              Create fvdep.toml in the project directory.\n" ++
+    "  list              List the library's operations at their latest versions.\n" ++
     "  lock              Check every module of the project, then write fvdep.lock.\n" ++
     "  oracle <id>@<version>\n" ++
     "                    Answer adapter protocol requests with a library spec.\n" ++
@@ -58,55 +60,109 @@ def ok (out : String) : Outcome := ⟨out, "", 0⟩
 /-- A call outside the grammar: usage on stderr, nothing on stdout, exit 2. -/
 def usageError : Outcome := ⟨"", usage, 2⟩
 
-/-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`,
-`oracle --help` (a leading `--project <dir>` too), `help oracle`, `admit --help`, `help admit`,
-`trust`, `trust --help`, `help trust`, `check --help`, `lock --help`, `status --help` + `init
---help` (a leading `--project <dir>` too), `help check`, `help lock`, `help status`, `help init`;
-any other `oracle`, `check`, `lock`, `status` or `init` line (a leading `--project <dir>` too),
-`admit` or `trust` line = its command's usage error; anything else is a usage error (`fvdep index
-[--check]`, a well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`, `fvdep lock`, `fvdep
-status` + `fvdep init` themselves = `plan`). -/
+/-- The commands with a usage of their own (`index` + `help` aside): each one's usage text + whether
+it takes a leading `--project <dir>` (U8 A3). -/
+def commandUsage : String → Option (String × Bool)
+  | "oracle" => some (Oracle.Command.usage, true)
+  | "admit" => some (Admit.Plan.usage, false)
+  | "trust" => some (Trust.usage, false)
+  | "check" => some (Workflow.Check.usage, true)
+  | "lock" => some (Workflow.Lock.usage, true)
+  | "status" => some (Workflow.Status.usage, true)
+  | "init" => some (Workflow.Init.usage, true)
+  | "list" => some (Workflow.Report.listUsage, true)
+  | _ => none
+
+/-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
+def lineCommand : List String → Option (String × Bool × List String)
+  | "--project" :: _ :: c :: rest => some (c, true, rest)
+  | c :: rest => some (c, false, rest)
+  | [] => none
+
+/-- A command's line outside its plan: `--help` alone = its usage on stdout, exit 0; anything else =
+its usage on stderr, exit 2. -/
+def helpOr (u : String) (rest : List String) : Outcome :=
+  if rest = ["--help"] then ok u else ⟨"", u, 2⟩
+
+/-- `help <command>`: the command's usage on stdout, exit 0; an unknown command = fvdep's usage
+refusal. -/
+def helpFor (c : String) : Outcome :=
+  match commandUsage c with
+  | some (u, _) => ok u
+  | none => usageError
+
+/-- A line outside the fixed forms: its command's help or usage refusal (a leading `--project`
+before a command that takes none = fvdep's), else fvdep's usage refusal. -/
+def dispatch (args : List String) : Outcome :=
+  match lineCommand args with
+  | some (c, lead, rest) =>
+    match commandUsage c with
+    | some (u, takes) => if lead && !takes then usageError else helpOr u rest
+    | none => usageError
+  | none => usageError
+
+/-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`, `oracle
+--help` (a leading `--project <dir>` too), `help oracle`, `admit --help`, `help admit`, `trust`,
+`trust --help`, `help trust`, `check --help`, `lock --help`, `status --help`, `init --help` + `list
+--help` (a leading `--project <dir>` too), `help check`, `help lock`, `help status`, `help init`,
+`help list`; any other `oracle`, `check`, `lock`, `status`, `init` or `list` line (a leading
+`--project <dir>` too), `admit` or `trust` line = its command's usage error; anything else is a
+usage error (`fvdep index [--check]`, a well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
+`fvdep lock`, `fvdep status`, `fvdep init` + `fvdep list` themselves = `plan`). -/
 def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
   | ["index", "--help"] | ["help", "index"] => ok indexUsage
-  | ["oracle", "--help"] | ["help", "oracle"] | ["--project", _, "oracle", "--help"] =>
-    ok Oracle.Command.usage
-  | "oracle" :: _ | "--project" :: _ :: "oracle" :: _ => ⟨"", Oracle.Command.usage, 2⟩
-  | ["admit", "--help"] | ["help", "admit"] => ok Admit.Plan.usage
-  | "admit" :: _ => ⟨"", Admit.Plan.usage, 2⟩
   | ["trust"] => ok (Trust.text FvdepCore.Judge.v1)
-  | ["trust", "--help"] | ["help", "trust"] => ok Trust.usage
-  | "trust" :: _ => ⟨"", Trust.usage, 2⟩
-  | ["check", "--help"] | ["help", "check"] | ["--project", _, "check", "--help"] =>
-    ok Workflow.Check.usage
-  | "check" :: _ | "--project" :: _ :: "check" :: _ => ⟨"", Workflow.Check.usage, 2⟩
-  | ["lock", "--help"] | ["help", "lock"] | ["--project", _, "lock", "--help"] =>
-    ok Workflow.Lock.usage
-  | "lock" :: _ | "--project" :: _ :: "lock" :: _ => ⟨"", Workflow.Lock.usage, 2⟩
-  | ["status", "--help"] | ["help", "status"] | ["--project", _, "status", "--help"] =>
-    ok Workflow.Status.usage
-  | "status" :: _ | "--project" :: _ :: "status" :: _ => ⟨"", Workflow.Status.usage, 2⟩
-  | ["init", "--help"] | ["help", "init"] | ["--project", _, "init", "--help"] =>
-    ok Workflow.Init.usage
-  | "init" :: _ | "--project" :: _ :: "init" :: _ => ⟨"", Workflow.Init.usage, 2⟩
-  | _ => usageError
+  | ["help", c] => helpFor c
+  | args => dispatch args
 
-/-- The usage a failing line gets: `oracle`'s, `check`'s, `lock`'s, `status`'s + `init`'s for a line
-of that command (a leading `--project <dir>` too), `admit`'s for an `admit` line, `trust`'s for a
-`trust` line, else fvdep's. -/
-def usageOf : List String → String
-  | "oracle" :: _ | "--project" :: _ :: "oracle" :: _ => Oracle.Command.usage
-  | "admit" :: _ => Admit.Plan.usage
-  | "trust" :: _ => Trust.usage
-  | "check" :: _ | "--project" :: _ :: "check" :: _ => Workflow.Check.usage
-  | "lock" :: _ | "--project" :: _ :: "lock" :: _ => Workflow.Lock.usage
-  | "status" :: _ | "--project" :: _ :: "status" :: _ => Workflow.Status.usage
-  | "init" :: _ | "--project" :: _ :: "init" :: _ => Workflow.Init.usage
-  | _ => usage
+/-- The usage a failing line gets: `oracle`'s, `check`'s, `lock`'s, `status`'s, `init`'s + `list`'s
+for a line of that command (a leading `--project <dir>` too), `admit`'s for an `admit` line,
+`trust`'s for a `trust` line, else fvdep's. -/
+def usageOf (args : List String) : String :=
+  match lineCommand args with
+  | some (c, lead, _) =>
+    match commandUsage c with
+    | some (u, takes) => if lead && !takes then usage else u
+    | none => usage
+  | none => usage
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
+/-- A dispatched line writes one stream alone: `dispatch`'s outcome = exit 0 + stderr empty, or exit
+2 + stdout empty + `usageOf`'s text on stderr. -/
+theorem dispatch_streams (args : List String) :
+    ((dispatch args).exit = 0 ∧ (dispatch args).stderr = "") ∨
+      ((dispatch args).exit = 2 ∧
+        (dispatch args).stdout = "" ∧ (dispatch args).stderr = usageOf args) := by
+  unfold dispatch usageOf
+  cases lineCommand args with
+  | none => simp [usageError]
+  | some t =>
+    obtain ⟨c, lead, rest⟩ := t
+    simp only
+    cases commandUsage c with
+    | none => simp [usageError]
+    | some p =>
+      obtain ⟨u, takes⟩ := p
+      simp only
+      cases lead <;> cases takes <;>
+        simp only [Bool.and_true, Bool.and_false, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+          ↓reduceIte] <;>
+        first
+        | simp [usageError]
+        | ( unfold helpOr
+            split <;> simp [ok])
+
+/-- `help <command>` writes one stream alone, an unknown command's refusal = fvdep's usage. -/
+theorem helpFor_streams (c : String) :
+    ((helpFor c).exit = 0 ∧ (helpFor c).stderr = "") ∨
+      ((helpFor c).exit = 2 ∧
+        (helpFor c).stdout = "" ∧ (helpFor c).stderr = usageOf ["help", c]) := by
+  unfold helpFor
+  cases commandUsage c with
+  | some p => simp [ok]
+  | none => simp [usageError, usageOf, lineCommand, commandUsage]
+
 /-- Every outcome `run` gives (the command lines outside `PlanArgs`: `plan` runs the rest as their
 own plans) writes one stream alone: exit 0 with stderr empty, or exit 2 with its command's usage on
 stderr (`usageOf`) + stdout empty. -/
@@ -114,7 +170,12 @@ theorem run_streams (args : List String) :
     ((run args).exit = 0 ∧ (run args).stderr = "") ∨
       ((run args).exit = 2 ∧ (run args).stdout = "" ∧ (run args).stderr = usageOf args) := by
   unfold run
-  split <;> simp_all [ok, usageError, usageOf]
+  split
+  all_goals
+    first
+    | exact dispatch_streams _
+    | exact helpFor_streams _
+    | simp [ok]
 
 /-- The output effects an outcome's plan performs: stdout, then stderr, each when nonempty. -/
 def outputs (o : Outcome) : List (Eff × Response) :=
@@ -226,13 +287,33 @@ def initArgs : List String → Option Workflow.Init.Args
       if a.project.isSome then none else some { a with project := some d }
   | _ => none
 
+/-- R2's tokens after `list`, read from `a`: `--previews` once, `--json` once, one command-local
+`--project <dir>` (U8 A3); any other token = none. -/
+def listToks : List String → Workflow.Report.ListArgs → Option Workflow.Report.ListArgs
+  | [], a => some a
+  | "--previews" :: rest, a =>
+    if a.previews then none else listToks rest { a with previews := true }
+  | "--json" :: rest, a => if a.json then none else listToks rest { a with json := true }
+  | "--project" :: d :: rest, a =>
+    if a.project.isSome then none else listToks rest { a with project := some d }
+  | _, _ => none
+
+/-- A well-formed `fvdep list` line (contract U8 R2 + A3): `list` + its tokens, or a leading
+`--project <dir>` + `list` + tokens without a second `--project`. -/
+def listArgs : List String → Option Workflow.Report.ListArgs
+  | "list" :: rest => listToks rest {}
+  | "--project" :: d :: "list" :: rest =>
+    (listToks rest {}).bind fun a =>
+      if a.project.isSome then none else some { a with project := some d }
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
 check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock` (contract U8 K1 + J1,
-T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits) + a
-well-formed `fvdep init` (contract U8 I1, T's default limits) = their own plans, every other
-command line = its outcome. -/
+T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits), a
+well-formed `fvdep init` (contract U8 I1, T's default limits) + a well-formed `fvdep list` (contract
+U8 R2 + J1, T's default limits) = their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -255,18 +336,22 @@ def plan (args : List String) : Plan UInt32 :=
             | none =>
               match initArgs args with
               | some a => Workflow.Init.plan {} a
-              | none => emit (run args)
+              | none =>
+                match listArgs args with
+                | some a => Workflow.Report.listPlan {} a
+                | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed
 `fvdep oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep
-lock`, a well-formed `fvdep status`, a well-formed `fvdep init`. -/
+lock`, a well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
     (oracleArgs args).isSome ∨
     (admitArgs args).isSome ∨
     (checkArgs args).isSome ∨
-    (lockArgs args).isSome ∨ (statusArgs args).isSome ∨ (initArgs args).isSome
+    (lockArgs args).isSome ∨
+    (statusArgs args).isSome ∨ (initArgs args).isSome ∨ (listArgs args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -348,10 +433,8 @@ theorem run_oracle_malformed (rest : List String) (help : rest ≠ ["--help"])
       (run ("oracle" :: rest)).stdout = "" ∧
       (run ("oracle" :: rest)).stderr = Oracle.Command.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- U8 A3: a leading-`--project` `oracle` line outside the grammar (`oracleArgs`), `--help` aside:
 exit 2, `oracle`'s usage on stderr, stdout empty (as `run_oracle_malformed`). -/
 theorem run_oracle_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
@@ -360,7 +443,7 @@ theorem run_oracle_malformed_leading (d : String) (rest : List String) (help : r
       (run ("--project" :: d :: "oracle" :: rest)).stdout = "" ∧
       (run ("--project" :: d :: "oracle" :: rest)).stderr = Oracle.Command.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- A well-formed `fvdep admit` runs the admission plan with SHA-256 hex digests, T's default
 limits + the verification profile `v1` (contract U7 Part B B1). -/
@@ -426,7 +509,7 @@ theorem run_admit_malformed (rest : List String) (help : rest ≠ ["--help"])
     (run ("admit" :: rest)).exit = 2 ∧
       (run ("admit" :: rest)).stdout = "" ∧ (run ("admit" :: rest)).stderr = Admit.Plan.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- A well-formed `fvdep check` line (`--json` included) runs the check plan with SHA-256 hex
 digests + T's default limits (contract U8 C1 + J1). -/
@@ -452,10 +535,8 @@ theorem run_check_malformed (rest : List String) (help : rest ≠ ["--help"])
       (run ("check" :: rest)).stdout = "" ∧
       (run ("check" :: rest)).stderr = Workflow.Check.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- U8 A3: a leading-`--project` `check` line outside the routed grammar, `--help` aside: exit 2,
 `check`'s usage on stderr, stdout empty (as `run_check_malformed`). -/
 theorem run_check_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
@@ -464,7 +545,7 @@ theorem run_check_malformed_leading (d : String) (rest : List String) (help : re
       (run ("--project" :: d :: "check" :: rest)).stdout = "" ∧
       (run ("--project" :: d :: "check" :: rest)).stderr = Workflow.Check.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- A well-formed `fvdep lock` line (`--json` included) runs the lock plan with SHA-256 hex digests
 + T's default limits (contract U8 K1 + J1). -/
@@ -492,10 +573,8 @@ theorem run_lock_malformed (rest : List String) (help : rest ≠ ["--help"])
     (run ("lock" :: rest)).exit = 2 ∧
       (run ("lock" :: rest)).stdout = "" ∧ (run ("lock" :: rest)).stderr = Workflow.Lock.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- U8 A3: a leading-`--project` `lock` line outside the grammar, `--help` aside: exit 2, `lock`'s
 usage on stderr, stdout empty (as `run_lock_malformed`). -/
 theorem run_lock_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
@@ -504,7 +583,7 @@ theorem run_lock_malformed_leading (d : String) (rest : List String) (help : res
       (run ("--project" :: d :: "lock" :: rest)).stdout = "" ∧
       (run ("--project" :: d :: "lock" :: rest)).stderr = Workflow.Lock.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- U8 C1 + A3 + interface §1: `check`'s help (`check --help`, `help check`, a leading
 `--project <dir>` before `check --help`) = exit 0, `check`'s usage on stdout, stderr empty. -/
@@ -544,8 +623,6 @@ theorem plan_status (args : List String) (a : Workflow.Status.Args) (h : statusA
   · simp [statusArgs] at h
   · simp [ho, ha, hc, hl, h]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- A `status` line outside the grammar (`statusArgs`), `status --help` aside: exit 2, `status`'s
 usage on stderr, stdout empty (contract U8 S1; its plan performs that outcome: `plan_complete`). -/
 theorem run_status_malformed (rest : List String) (help : rest ≠ ["--help"])
@@ -554,10 +631,8 @@ theorem run_status_malformed (rest : List String) (help : rest ≠ ["--help"])
       (run ("status" :: rest)).stdout = "" ∧
       (run ("status" :: rest)).stderr = Workflow.Status.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- U8 A3: a leading-`--project` `status` line outside the grammar, `--help` aside: exit 2,
 `status`'s usage on stderr, stdout empty (as `run_status_malformed`). -/
 theorem run_status_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
@@ -566,7 +641,7 @@ theorem run_status_malformed_leading (d : String) (rest : List String) (help : r
       (run ("--project" :: d :: "status" :: rest)).stdout = "" ∧
       (run ("--project" :: d :: "status" :: rest)).stderr = Workflow.Status.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- U8 S1 + A3 + interface §1: `status`'s help (`status --help`, `help status`, a leading
 `--project <dir>` before `status --help`) = exit 0, `status`'s usage on stdout, stderr empty. -/
@@ -600,8 +675,6 @@ theorem plan_init (args : List String) (a : Workflow.Init.Args) (h : initArgs ar
   · simp [initArgs] at h
   · simp [ho, ha, hc, hl, hs, h]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- An `init` line outside the grammar (`initArgs`), `init --help` aside: exit 2, `init`'s usage
 on stderr, stdout empty (contract U8 I1; its plan performs that outcome: `plan_complete`). -/
 theorem run_init_malformed (rest : List String) (help : rest ≠ ["--help"])
@@ -609,10 +682,8 @@ theorem run_init_malformed (rest : List String) (help : rest ≠ ["--help"])
     (run ("init" :: rest)).exit = 2 ∧
       (run ("init" :: rest)).stdout = "" ∧ (run ("init" :: rest)).stderr = Workflow.Init.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
--- The dispatch's match arms × `simp_all`'s pattern contradictions: past the default budget.
-set_option maxHeartbeats 1000000 in
 /-- U8 A3: a leading-`--project` `init` line outside the grammar, `--help` aside: exit 2, `init`'s
 usage on stderr, stdout empty (as `run_init_malformed`). -/
 theorem run_init_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
@@ -621,7 +692,7 @@ theorem run_init_malformed_leading (d : String) (rest : List String) (help : res
       (run ("--project" :: d :: "init" :: rest)).stdout = "" ∧
       (run ("--project" :: d :: "init" :: rest)).stderr = Workflow.Init.usage := by
   unfold run
-  split <;> simp_all
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- U8 I1 + A3 + interface §1: `init`'s help (`init --help`, `help init`, a leading `--project
 <dir>` before `init --help`) = exit 0, `init`'s usage on stdout, stderr empty. -/
@@ -629,6 +700,61 @@ theorem run_init_help :
     run ["init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
       run ["help", "init"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
       ∀ d : String, run ["--project", d, "init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
+/-- A well-formed `fvdep list` line runs the list plan with T's default limits (contract U8 R2). -/
+theorem plan_list (args : List String) (a : Workflow.Report.ListArgs) (h : listArgs args = some a) :
+    plan args = Workflow.Report.listPlan {} a := by
+  have ho : oracleArgs args = none := by
+    unfold listArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold listArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold listArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold listArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold listArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold listArgs at h
+    split at h <;> simp_all [initArgs]
+  unfold plan
+  split
+  · simp [listArgs] at h
+  · simp [listArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, h]
+
+/-- A `list` line outside the grammar (`listArgs`), `list --help` aside: exit 2, `list`'s usage
+on stderr, stdout empty. -/
+theorem run_list_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : listArgs ("list" :: rest) = none) :
+    (run ("list" :: rest)).exit = 2 ∧
+      (run ("list" :: rest)).stdout = "" ∧
+      (run ("list" :: rest)).stderr = Workflow.Report.listUsage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U8 A3: a leading-`--project` `list` line outside the grammar, `--help` aside: exit 2, `list`'s
+usage on stderr, stdout empty (as `run_list_malformed`). -/
+theorem run_list_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : listArgs ("--project" :: d :: "list" :: rest) = none) :
+    (run ("--project" :: d :: "list" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "list" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "list" :: rest)).stderr = Workflow.Report.listUsage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U8 R2 + A3 + interface §1: `list`'s help (`list --help`, `help list`, a leading `--project
+<dir>` before `list --help`) = exit 0, `list`'s usage on stdout, stderr empty. -/
+theorem run_list_help :
+    run ["list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
+      run ["help", "list"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
@@ -654,12 +780,19 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
             | none =>
               match hi : initArgs args with
               | some _ =>
-                exact absurd (.inr (.inr (.inr (.inr (.inr (.inr (.inr (by simp [hi])))))))) h
-              | none => simp only
+                exact
+                  absurd (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (by simp [hi]))))))))) h
+              | none =>
+                match hli : listArgs args with
+                | some _ =>
+                  exact
+                    absurd (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inr (by simp [hli]))))))))) h
+                | none => simp only
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
-`fvdep lock`, `fvdep status` + `fvdep init` lines `plan` runs, a completed run of the plan performs
-exactly the outcome's outputs + ends with its exit code; it never reads or replaces a file. -/
+`fvdep lock`, `fvdep status`, `fvdep init` + `fvdep list` lines `plan` runs, a completed run of the
+plan performs exactly the outcome's outputs + ends with its exit code; it never reads or replaces a
+file. -/
 theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response))
     (code : UInt32) :
     Plan.Runs (plan args) evs (some code) ↔ evs = outputs (run args) ∧ code = (run args).exit := by
@@ -688,8 +821,8 @@ theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (E
       exact ⟨_, _, rfl, rfl, rfl, rfl⟩
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
-`fvdep lock`, `fvdep status` + `fvdep init` lines `plan` runs, an interrupted run performs a
-prefix of the outcome's outputs. -/
+`fvdep lock`, `fvdep status`, `fvdep init` + `fvdep list` lines `plan` runs, an interrupted run
+performs a prefix of the outcome's outputs. -/
 theorem plan_interrupted (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response)) :
     Plan.Runs (plan args) evs none → evs <+: outputs (run args) := by
   rw [plan_outcome args hi]

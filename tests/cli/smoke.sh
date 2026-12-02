@@ -154,6 +154,21 @@ case_ "init with an argument" 2 stderr "$init_line" init base64.encode
 case_ "init two --project options" 2 stderr "$init_line" --project a init --project b
 case_ "init --development twice" 2 stderr "$init_line" init --development --development
 
+# `fvdep list` (contract U8 R2 + A3): its help + the usage refusals of a line outside the grammar
+# (a well-formed `list` fetches the library source's head outside a project: no such case here)
+list_line='Usage: fvdep list [--previews] [--json] [--project <dir>]'
+case_ "list --help" 0 stdout "$list_line" list --help
+case_ "help list" 0 stdout "$list_line" help list
+case_ "--project <dir> list --help" 0 stdout "$list_line" --project x list --help
+case_ "list unknown option" 2 stderr "$list_line" list --frobnicate
+case_ "list with an argument" 2 stderr "$list_line" list base64.encode
+case_ "list two --project options" 2 stderr "$list_line" --project a list --project b
+case_ "list --json twice" 2 stderr "$list_line" list --json --json
+
+# A leading `--project <dir>` before a command that takes none = fvdep's usage refusal (interface §1)
+case_ "--project <dir> before trust" 2 stderr "$usage_line" --project x trust
+case_ "--project <dir> before admit --help" 2 stderr "$usage_line" --project x admit --help
+
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full
 # fails every write; `>&-` closes the stream. Each case truncates out + err first.

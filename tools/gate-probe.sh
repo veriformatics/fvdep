@@ -907,8 +907,8 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2) + its
 # `check` cases (contract U8 C1 + A3 + J1: help, a line outside the grammar → check's usage, exit 2;
 # no project → §1's line, exit 2; with `--json` that line, then the envelope) + its `lock`,
-# `status` + `init` cases (contract U8 K1 + S1 + I1: help, a line outside the grammar → the
-# command's usage, exit 2; `lock` + `status` without a project → §1's line, exit 2).
+# `status`, `init` + `list` cases (contract U8 K1 + S1 + I1 + R2: help, a line outside the grammar
+# → the command's usage, exit 2; `lock` + `status` without a project → §1's line, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -930,6 +930,8 @@ status_usage = "Usage: fvdep status [--json] [--project <dir>]\n"
 leading_status = args[:1] == ["--project"] and args[2:3] == ["status"]
 init_usage = "Usage: fvdep init [--development] [--project <dir>]\n"
 leading_init = args[:1] == ["--project"] and args[2:3] == ["init"]
+list_usage = "Usage: fvdep list [--previews] [--json] [--project <dir>]\n"
+leading_list = args[:1] == ["--project"] and args[2:3] == ["list"]
 then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -978,6 +980,10 @@ elif args in (["init", "--help"], ["help", "init"]) or (leading_init and args[3:
     fd, text, code = 1, init_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["init"] or leading_init:
     fd, text, code = 2, init_usage, 2
+elif args in (["list", "--help"], ["help", "list"]) or (leading_list and args[3:] == ["--help"]):
+    fd, text, code = 1, list_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args[:1] == ["list"] or leading_list:
+    fd, text, code = 2, list_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

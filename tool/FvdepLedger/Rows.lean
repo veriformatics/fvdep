@@ -54,6 +54,10 @@ import FvdepAudit.Workflow.Init.Proof.Trace
 import FvdepAudit.Workflow.Lock.Proof.Cli
 import FvdepAudit.Workflow.Lock.Proof.Results
 import FvdepAudit.Workflow.Lock.Proof.Trace
+import FvdepAudit.Workflow.Report.Proof.Cli
+import FvdepAudit.Workflow.Report.Proof.Results
+import FvdepAudit.Workflow.Report.Proof.Rows
+import FvdepAudit.Workflow.Report.Proof.Trace
 import FvdepAudit.Workflow.Status.Proof.Cli
 import FvdepAudit.Workflow.Status.Proof.Results
 import FvdepAudit.Workflow.Status.Proof.Trace
@@ -83,8 +87,8 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`index`, `oracle`, `admit`, `check`, `lock`, `status` + `init` run as their own plans) performs
-exactly the outcome's outputs, then exits with its code. -/
+`index`, `oracle`, `admit`, `check`, `lock`, `status`, `init` + `list` run as their own plans)
+performs exactly the outcome's outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -93,8 +97,8 @@ def cliPlanComplete : Prop :=
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
 /-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (`index`, `oracle`,
-`admit`, `check`, `lock`, `status` + `init` run as their own plans) performs a prefix of the
-outcome's outputs. -/
+`admit`, `check`, `lock`, `status`, `init` + `list` run as their own plans) performs a prefix of
+the outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -332,6 +336,45 @@ def cliInitHelp : Prop :=
   Cli.run ["init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
     Cli.run ["help", "init"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩
+
+/-- U8 R2 + A3: a well-formed `list` line = the grammar written apart (`ListLine`: `list` + its
+tokens — `--previews` once, `--json` once, one command-local `--project <dir>` — or a leading
+`--project <dir>` + `list` + tokens without a second one). -/
+def cliListArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Report.ListArgs),
+    Cli.listArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.ListLine args a
+
+/-- U8 R2: a well-formed `fvdep list` line runs the list plan with T's default limits. -/
+def cliList : Prop :=
+  ∀ (args : List String) (a : Workflow.Report.ListArgs),
+    Cli.listArgs args = some a → Cli.plan args = Workflow.Report.listPlan {} a
+
+/-- U8 R2: a `list` line outside the grammar (`cliListArgs`), `list --help` aside = exit 2,
+`list`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliListUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.listArgs ("list" :: rest) = none →
+      (Cli.run ("list" :: rest)).exit = 2 ∧
+        (Cli.run ("list" :: rest)).stdout = "" ∧
+        (Cli.run ("list" :: rest)).stderr = Workflow.Report.listUsage
+
+/-- U8 A3: a leading-`--project` `list` line outside the grammar, `--help` aside = exit 2,
+`list`'s usage on stderr, stdout empty. -/
+def cliListUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.listArgs ("--project" :: d :: "list" :: rest) = none →
+      (Cli.run ("--project" :: d :: "list" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "list" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "list" :: rest)).stderr = Workflow.Report.listUsage
+
+/-- U8 R2 + A3 + interface §1: `list`'s help (`list --help`, `help list`, a leading `--project
+<dir>` before `list --help`) = exit 0, `list`'s usage on stdout, stderr empty. -/
+def cliListHelp : Prop :=
+  Cli.run ["list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
+    Cli.run ["help", "list"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -2057,6 +2100,77 @@ def initLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.InitPlanClaims
+
+namespace FvdepLedger.Rows.ListPlanClaims
+
+open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.Report.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepCore.Workflow.Report (ListArgs)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U8 R2 `listOrder`: a completed run of `fvdep list` = exactly a run written apart (`ListRun`):
+R1's snapshot (`SelectRun`: no project = the head, a project = Q3's manifest read, Lake's parse +
+validation, then its pin, a refusal = Q1's stop; L's notice first; Q5's `libraryOf`; the commit),
+then R2's writes over the shipped `rows` (text = the rows' lines, exit 0; `--json` = the envelope,
+its exit); each stop = its line, exit 2 (`--json`: then its envelope). -/
+def listOrder : Prop :=
+  ∀ (lim : Limits) (a : ListArgs) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs (some code) ↔ ListRun lim a evs code
+
+/-- U8 R2 `listPrefix`: an interrupted run of `fvdep list` = a prefix of a complete one. -/
+def listPrefix : Prop :=
+  ∀ (lim : Limits) (a : ListArgs) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs none),
+    ∃ rest code, ListRun lim a (evs ++ rest) code
+
+/-- U8 R2 `listAllowed`: every effect of every run of `fvdep list`, completed or interrupted, is one
+`ListAllowed` names — the project observation, the read of `fvdep.toml`, Lake's parse, the
+snapshot, an output: no writer lock, capture, step, build, kernel, clock or replace. -/
+def listAllowed : Prop :=
+  ∀ (lim : Limits) (a : ListArgs) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs r → ∀ x ∈ evs, ListAllowed x.1
+
+/-- Interface §1's line rule for `fvdep list`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def listLines : Prop :=
+  ∀ (lim : Limits) (a : ListArgs) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U8 R2 `listRows`: over the index `decodeIndex` returns, `rows` = R2 written apart (`RowsS`:
+ids strictly ascending, every id present, each row its id's operation that no operation of its id
+exceeds, with that operation's proven + total obligation counts). -/
+def listRows : Prop :=
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile),
+    FvdepCore.Index.decodeIndex b = .ok i →
+      RowsS i.operations (FvdepCore.Workflow.Report.rows i.operations)
+
+/-- U8 J1 + J2 under `list`: the rows' envelope is always well-formed + = J2's layout written apart
+(`listEnvelopeS`) whenever that layout is, else fvdep's `internal` fault (exit 2, the default
+`result`, no trusted base, the served commit kept, never fetched); a stop's envelope = its layout
+(`listStopEnvelopeS`) + well-formed. The texts (`Row.line`) = tested presentation. -/
+def listResults : Prop :=
+  (∀ (c : Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row),
+      (FvdepCore.Workflow.Report.envelope c rs).wellFormed = true ∧
+        ((listEnvelopeS c rs).wellFormed = true →
+          FvdepCore.Workflow.Report.envelope c rs = listEnvelopeS c rs) ∧
+        ((listEnvelopeS c rs).wellFormed = false →
+          (FvdepCore.Workflow.Report.envelope c rs).command = .list ∧
+            (FvdepCore.Workflow.Report.envelope c rs).exit = .failure ∧
+            (FvdepCore.Workflow.Report.envelope c rs).error.map (·.code) = some .internal ∧
+            (FvdepCore.Workflow.Report.envelope c rs).result = listEmptyS ∧
+            (FvdepCore.Workflow.Report.envelope c rs).trusted = [] ∧
+            (FvdepCore.Workflow.Report.envelope c rs).status = ⟨some c, none, none⟩)) ∧
+    ∀ st : Stop,
+      FvdepCore.Workflow.Report.stopEnvelope st = listStopEnvelopeS st ∧
+        (FvdepCore.Workflow.Report.stopEnvelope st).wellFormed = true
+
+end FvdepLedger.Rows.ListPlanClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -6717,6 +6831,44 @@ def initPlanRow : Row :=
         "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U8 R1 + R2: `fvdep list` as a pure effect plan. -/
+def listPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Report
+    contract := "U8 R1, R2, J1, J2, O1"
+    claim :=
+      "`fvdep list` as a pure effect plan: R1's snapshot then R2's writes exact (`listOrder`: " ++
+        "no project = the library source's head, a project = its pin after Q3's manifest read, " ++
+        "a refusal = Q1's stop; L's notice first; Q5's toolchain + index.json; the rows' lines " ++
+        "| the envelope), an interrupted run a prefix of one (`listPrefix`); every effect = the " ++
+        "project, the read of fvdep.toml, Lake's parse, the snapshot or an output " ++
+        "(`listAllowed`: no writer lock, capture, build or replace); every text write = whole " ++
+        "LF-ended lines with no raw Cc (`listLines`); the rows over the decoded index = per id " ++
+        "its latest version + its obligation counts, ids ascending (`listRows`); the --json " ++
+        "envelope + a stop's = their layouts written apart (`listResults`); the `list` grammar " ++
+        "exact (`cliListArgs`) + a well-formed line routed to this plan (`cliList`); `list`'s " ++
+        "help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit " ++
+        "2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`). Profiles: none in " ++
+        "index schema 1 (U10)."
+    claims :=
+      [(``ListPlanClaims.listOrder, ``FvdepAudit.Workflow.Report.Proof.list_exact),
+        (``ListPlanClaims.listPrefix, ``FvdepAudit.Workflow.Report.Proof.list_prefix),
+        (``ListPlanClaims.listAllowed, ``FvdepAudit.Workflow.Report.Proof.list_allowed),
+        (``ListPlanClaims.listLines, ``FvdepAudit.Workflow.Report.Proof.list_lines),
+        (``ListPlanClaims.listRows, ``FvdepAudit.Workflow.Report.Proof.rows_exact),
+        (``ListPlanClaims.listResults, ``FvdepAudit.Workflow.Report.Proof.list_results),
+        (``cliList, ``Cli.plan_list),
+        (``cliListArgs, ``FvdepAudit.Workflow.Report.Proof.list_args_eq),
+        (``cliListUsage, ``Cli.run_list_malformed),
+        (``cliListUsageLeading, ``Cli.run_list_malformed_leading),
+        (``cliListHelp, ``Cli.run_list_help)]
+    subject := ``FvdepCore.Workflow.Report.listPlan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Report.listPlan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=
   { component := `FvdepCore.Workflow.Files
@@ -7025,10 +7177,10 @@ def ledger : Ledger :=
         bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
         oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, initPlanRow, workflowFilesRow, entryAbiRow, fileKindRow,
-        profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow,
-        profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow,
-        profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
+        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, workflowFilesRow, entryAbiRow,
+        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
