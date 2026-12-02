@@ -50,13 +50,17 @@ gh_read() {
 }
 
 # The id of workflow $1's run (.github/workflows/$1.yml) for commit $2 on branch $3, waiting up to
-# 15 min for it to appear. Read from the repository's run list: GitHub's workflow-filtered list
-# (`gh run list -w`) has stayed empty for 5 min while the run existed + ran.
+# $4 tries (default 180) 5 s apart = 15 min for it to appear. Each try reads both run lists — the
+# repository's, filtered by workflow path, then the workflow's own: either has stayed empty for minutes
+# while the run existed + ran (the workflow's list 5 min, the repository's 15 min).
 run_id() {
     local id="" _
-    for _ in $(seq 180); do
+    for _ in $(seq "${4:-180}"); do
         id="$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$2&branch=$3&per_page=100" \
             --jq "[.workflow_runs[] | select(.path == \".github/workflows/$1.yml\")] | max_by(.id) | .id // empty")"
+        [[ -n "$id" ]] && break
+        id="$(gh api "repos/{owner}/{repo}/actions/workflows/$1.yml/runs?head_sha=$2&branch=$3&per_page=100" \
+            --jq '[.workflow_runs[]] | max_by(.id) | .id // empty')"
         [[ -n "$id" ]] && break
         sleep 5
     done
@@ -88,7 +92,7 @@ main() {
     gate_id="$(run_id gate "$sha" "$branch")"
     codeql_id="$(run_id codeql "$sha" "$branch")"
     if [[ -z "$gate_id" || -z "$codeql_id" ]]; then
-        printf 'ci-gate: no gate (%s) or codeql (%s) run for %s on %s within 5 min\n' \
+        printf 'ci-gate: no gate (%s) or codeql (%s) run for %s on %s within 15 min\n' \
             "${gate_id:-none}" "${codeql_id:-none}" "${sha:0:7}" "$branch" >&2
         exit 2
     fi

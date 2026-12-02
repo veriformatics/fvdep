@@ -1097,6 +1097,33 @@ STUB
 }
 with_build=0 probe ci-await plant_marker "did not complete within 4 s" ci_wait
 
+# ci-gate: a run one list omits is still found — `run_id` reads the repository's run list, then the
+# workflow's (control: a stub `gh` whose repository list is empty + whose workflow list holds the
+# run, as on U8-D3a's push); a run neither list holds = no id, named (plant).
+ci_lookup() {
+    local bin id
+    bin="$(mktemp -d)"
+    cat >"$bin/gh" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == api ]] || exit 1
+doc='{"workflow_runs":[]}'
+case "$2" in
+*/actions/workflows/gate.yml/runs*)
+    [[ -e "$GH_STUB/never" ]] || doc='{"workflow_runs":[{"id":7,"path":".github/workflows/gate.yml"}]}'
+    ;;
+esac
+jq -r "$4" <<<"$doc"
+STUB
+    chmod +x "$bin/gh"
+    [[ -e .planted ]] && : >"$bin/never"
+    id="$(GH_STUB="$bin" PATH="$bin:$PATH" bash -c 'source tools/ci-gate.sh; run_id gate abc ci/x 2')"
+    rm -rf "$bin"
+    [[ "$id" == 7 ]] && return 0
+    printf 'no gate run listed (got "%s")\n' "$id"
+    return 1
+}
+with_build=0 probe ci-lookup plant_marker "no gate run listed" ci_lookup
+
 # fetch-tools: a download failing with a status outside curl's own transient set (CI 46561048325's
 # 618) is retried past a burst (control: the first 4 requests fail — 3 retries' whole window —, the
 # next serves the pinned bytes); a status that persists past the retries fails, named (plant).
