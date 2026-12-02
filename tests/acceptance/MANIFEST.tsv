@@ -75,7 +75,7 @@ invocation.command-help.check	U8	interface §1	check --help needs no project or 
 invocation.command-help.diff	U8	interface §1	diff --help needs no project or library	example	unmerged
 invocation.command-help.fetch	U8	interface §1	fetch --help needs no project or library	example	unmerged
 invocation.command-help.index	U8	interface §1	index --help needs no project or library	example	merged
-invocation.command-help.init	U8	interface §1	init --help needs no project or library	example	unmerged
+invocation.command-help.init	U8	interface §1	init --help needs no project or library	example	merged
 invocation.command-help.list	U8	interface §1	list --help needs no project or library	example	unmerged
 invocation.command-help.lock	U8	interface §1	lock --help needs no project or library	example	unmerged
 invocation.command-help.oracle	U8	interface §1	oracle --help needs no project or library	example	merged
@@ -138,7 +138,7 @@ schema.evidence.proof-forbidden-evidence	U8	interface §7	Evidence entry proof-f
 schema.lock.duplicate-key	U8	Decisions Data formats; interface §6	Lock defect duplicate-key is refused with exit 2 without overwriting its bytes	example	unmerged
 schema.lock.schema-version	U8	Decisions Data formats; interface §6	Lock defect schema-version is refused with exit 2 without overwriting its bytes	example	unmerged
 schema.lock.unknown-field	U8	Decisions Data formats; interface §6	Lock defect unknown-field is refused with exit 2 without overwriting its bytes	example	unmerged
-schema.manifest-printer-round-trip	U8	Decisions Data formats; interface §§3/7	Canonical init manifests round-trip through the public TOML reader for both policies	property	unmerged
+schema.manifest-printer-round-trip	U8	Decisions Data formats; interface §§3/7	Canonical init manifests round-trip through the public TOML reader for both policies	property	merged
 schema.manifest.duplicate-key	U8	Decisions Data formats; interface §7	Manifest defect duplicate-key is named, refused with exit 2, and read-only	example	merged
 schema.manifest.empty-impl-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-impl-modules is named, refused with exit 2, and read-only	example	merged
 schema.manifest.empty-proof-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-proof-modules is named, refused with exit 2, and read-only	example	merged
@@ -166,9 +166,9 @@ workflow.check-absent-module	U8	interface §2	Checking a module absent from the 
 workflow.check-subset	U8	interface §3 check	A subset check reports only requested manifest modules and writes no files	example	merged
 workflow.commit-io-old-or-new	U8	interface §2; Decisions Data formats	A denied lock commit exits 2 with commit_io and leaves complete old bytes	example	merged
 workflow.development-lock-not-delivered	U8	Decisions Guarantee; interface §5	Development receipts meet policy but status still says NOT DELIVERED	example	unmerged
-workflow.init-development	U8	interface §§3/5	init --development saves test-evidence policy and never calls it delivered	example	unmerged
-workflow.init-existing	U8	interface §§2–3	init never overwrites an existing manifest	example	unmerged
-workflow.init-required	U8	interface §§3/5/7	init creates a schema-1 empty manifest pinned to the library head with proof required	example	unmerged
+workflow.init-development	U8	interface §§3/5	init --development saves test-evidence policy and never calls it delivered	example	merged
+workflow.init-existing	U8	interface §§2–3	init never overwrites an existing manifest	example	merged
+workflow.init-required	U8	interface §§3/5/7	init creates a schema-1 empty manifest pinned to the library head with proof required	example	merged
 workflow.lock-json-round-trip	U8	Decisions Data formats; interface §6	A schema lock survives a JSON decode/encode cycle and the product rereads the same receipts	property	merged
 workflow.no-lock-status	U8	interface §§3–4	A fresh valid proof is not delivered without a lock receipt	example	merged
 workflow.proof-lock-delivery	U8	Decisions Proof policy; Data formats; interface §§3–4/6	Only a current proof receipt yields DELIVERED and lock stores no delivered bit	example	merged

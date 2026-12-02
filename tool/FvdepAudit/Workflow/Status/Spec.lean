@@ -7,11 +7,12 @@ chain `check` + `lock` share, ending at the context: no capture stage), then the
 P5's disagreement, or the one capture of the modules whose receipt names the current profile, each
 module (an older receipt: no effect; a proof entry: C3's inputs without a build; a differential one:
 the explicit stop until U8-E), the report (U2 P6 + P7 over the read inputs; `statusReportS`), the
-writes (`Finished`: the stderr lines + the exit apart; the stdout lines = `present`, tested
-presentation). Shared with the shipped code: `check`'s preflight pieces + their claims, U2's
-`agreement`, `statusReason`, `statusExit`, `retraction`, K2's discovery read as facts (`factsOf`:
-claim `factsOfExact`), the envelope `envelope` (its layout: `statusResults`), `jsonLine`; the H3
-tags spelled here (U3 H3), never read from the code's `Tag.spelling`. -/
+writes (`Finished`: the stderr lines + the exit apart; the text mode's stdout lines = `present`,
+tested presentation; `--json`'s = the envelope). Shared with the shipped code: `check`'s preflight
+pieces + their claims, U2's `agreement`, `statusReason`, `statusExit`, `retraction`, K2's discovery
+read as facts (`factsOf`: claim `factsOfExact`), the envelope `envelope` (its layout:
+`statusResults`), `jsonLine`; the H3 tags spelled here (U3 H3), never read from the code's
+`Tag.spelling`. -/
 
 namespace FvdepAudit.Workflow.Status.Spec
 

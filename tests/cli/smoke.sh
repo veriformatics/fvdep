@@ -143,6 +143,17 @@ case_ "status with an argument" 2 stderr "$status_line" status base64.encode
 case_ "status two --project options" 2 stderr "$status_line" --project a status --project b
 here="$tmp/empty" case_ "status outside a project" 2 stderr "$no_project" status
 
+# `fvdep init` (contract U8 I1 + A3): its help + the usage refusals of a line outside the grammar
+# (a well-formed `init` fetches the library source's head: no such case here)
+init_line='Usage: fvdep init [--development] [--project <dir>]'
+case_ "init --help" 0 stdout "$init_line" init --help
+case_ "help init" 0 stdout "$init_line" help init
+case_ "--project <dir> init --help" 0 stdout "$init_line" --project x init --help
+case_ "init unknown option" 2 stderr "$init_line" init --frobnicate
+case_ "init with an argument" 2 stderr "$init_line" init base64.encode
+case_ "init two --project options" 2 stderr "$init_line" --project a init --project b
+case_ "init --development twice" 2 stderr "$init_line" init --development --development
+
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full
 # fails every write; `>&-` closes the stream. Each case truncates out + err first.

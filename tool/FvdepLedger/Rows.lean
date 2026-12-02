@@ -49,6 +49,8 @@ import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
+import FvdepAudit.Workflow.Init.Proof.Cli
+import FvdepAudit.Workflow.Init.Proof.Trace
 import FvdepAudit.Workflow.Lock.Proof.Cli
 import FvdepAudit.Workflow.Lock.Proof.Results
 import FvdepAudit.Workflow.Lock.Proof.Trace
@@ -81,8 +83,8 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`index`, `oracle`, `admit`, `check`, `lock` + `status` run as their own plans) performs exactly the
-outcome's outputs, then exits with its code. -/
+`index`, `oracle`, `admit`, `check`, `lock`, `status` + `init` run as their own plans) performs
+exactly the outcome's outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -90,7 +92,8 @@ def cliPlanComplete : Prop :=
         Plan.Runs (Cli.plan args) evs (some code) ↔
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
-/-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` performs a prefix of the
+/-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (`index`, `oracle`,
+`admit`, `check`, `lock`, `status` + `init` run as their own plans) performs a prefix of the
 outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
@@ -290,6 +293,45 @@ def cliStatusHelp : Prop :=
   Cli.run ["status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
     Cli.run ["help", "status"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩
+
+/-- U8 I1 + A3: a well-formed `init` line = the grammar written apart (`InitLine`: `init` + its
+tokens — `--development` once, one command-local `--project <dir>` — or a leading `--project <dir>`
++ `init` + tokens without a second one). -/
+def cliInitArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Init.Args),
+    Cli.initArgs args = some a ↔ FvdepAudit.Workflow.Init.Spec.InitLine args a
+
+/-- U8 I1: a well-formed `fvdep init` line runs the init plan with T's default limits. -/
+def cliInit : Prop :=
+  ∀ (args : List String) (a : Workflow.Init.Args),
+    Cli.initArgs args = some a → Cli.plan args = Workflow.Init.plan {} a
+
+/-- U8 I1: an `init` line outside the grammar (`cliInitArgs`), `init --help` aside = exit 2,
+`init`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliInitUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.initArgs ("init" :: rest) = none →
+      (Cli.run ("init" :: rest)).exit = 2 ∧
+        (Cli.run ("init" :: rest)).stdout = "" ∧
+        (Cli.run ("init" :: rest)).stderr = Workflow.Init.usage
+
+/-- U8 A3: a leading-`--project` `init` line outside the grammar, `--help` aside = exit 2,
+`init`'s usage on stderr, stdout empty. -/
+def cliInitUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.initArgs ("--project" :: d :: "init" :: rest) = none →
+      (Cli.run ("--project" :: d :: "init" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "init" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "init" :: rest)).stderr = Workflow.Init.usage
+
+/-- U8 I1 + A3 + interface §1: `init`'s help (`init --help`, `help init`, a leading `--project
+<dir>` before `init --help`) = exit 0, `init`'s usage on stdout, stderr empty. -/
+def cliInitHelp : Prop :=
+  Cli.run ["init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
+    Cli.run ["help", "init"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -1888,9 +1930,10 @@ else read), or the one capture of the modules whose lock receipt names the curre
 profile (none: no capture), each module (an older receipt: no effect; a proof entry: `InputsRun`; a
 differential one: the explicit stop until U8-E), the report = U2 P6's reason over each module's
 inputs + the pinned snapshot's notices, U2 P7's exit (2 with an exit-2 cause) (`statusReportS`),
-then the writes (`Finished`: stdout = the report's lines, stderr = each exit-2 cause's line, the
-exit = the report's); a stop before the report (Q1–Q6, the capture) = `Stopped`; a module's exit-2
-cause = its stderr line, the module absent from stdout + `modules`. -/
+then the writes (`Finished`: stderr = each exit-2 cause's line; text = the report's lines on stdout
++ the report's exit, `--json` = the envelope + its exit); a stop before the report (Q1–Q6, the
+capture) = `Stopped`; a module's exit-2 cause = its stderr line, the module absent from stdout +
+`modules`. -/
 def statusOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
     (code : UInt32),
@@ -1970,6 +2013,50 @@ def factsOfExact : Prop :=
     FvdepCore.Oracle.factsOf srcs = FvdepAudit.Oracle.Resolve.Spec.factsOfS srcs
 
 end FvdepLedger.Rows.StatusPlanClaims
+
+namespace FvdepLedger.Rows.InitPlanClaims
+
+open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.Init.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U8 I1 `initOrder`: a completed run of `fvdep init` = exactly a run written apart (`InitRun`):
+the directory (`--project <dir>` or the working directory), K1's guard (an absent or unwritable
+directory = its `io` fault), Q2 on `fvdep.toml` (any entry = I1's `usage` refusal, a fault =
+`io`), the head fetched now (L6's fallback = its `Fetch failed` line,
+`fetch_failed`), the toolchain check, then one `replace` of `fvdep.toml` with the canonical bytes
+of (the head, the policy, no module) + `Created fvdep.toml (…)`; each stop = its line, exit 2. -/
+def initOrder : Prop :=
+  ∀ (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs (some code) ↔ InitRun lim a evs code
+
+/-- U8 I1 `initPrefix`: an interrupted run of `fvdep init` = a prefix of a complete one. -/
+def initPrefix : Prop :=
+  ∀ (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs none),
+    ∃ rest code, InitRun lim a (evs ++ rest) code
+
+/-- U8 I1 `initAllowed`: every effect of every run of `fvdep init`, completed or interrupted, is
+one `InitAllowed` names — the project observation, the guard, the read of `fvdep.toml`, the
+snapshot, a `replace` of `fvdep.toml`, an output: no lock read, capture, step, build, kernel or
+clock. -/
+def initAllowed : Prop :=
+  ∀ (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs r → ∀ x ∈ evs, InitAllowed x.1
+
+/-- Interface §1's line rule for `fvdep init`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def initLines : Prop :=
+  ∀ (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+end FvdepLedger.Rows.InitPlanClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -4256,7 +4343,7 @@ def manifestPrintRow : Row :=
         (``ManifestClaims.printDenotes, ``FvdepAudit.Manifest.Proof.print_denotes)]
     subject := ``FvdepCore.Manifest.printManifest
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := ["runtime"]
     unproven := [] }
 
@@ -5376,11 +5463,11 @@ def admitEffectsRow : Row :=
       ["git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
         "observe-driver", "kernels", "toolchain-install", "project-snapshot"] }
 
-/-- U8 C2–C6 + K1 + W1: `fvdep check`'s + `fvdep lock`'s workflow effects (tested residue
-`workflow-io`). -/
+/-- U8 C2–C6 + K1 + S2 + I1 + W1: the workflow effects of `fvdep check`, `lock`, `status` + `init`
+(tested residue `workflow-io`). -/
 def workflowEffectsRow : Row :=
   { component := `FvdepIO.Workflow
-    contract := "U8 C2–C6, K1, W1, O2"
+    contract := "U8 C2–C6, K1, S2, I1, W1, O2"
     claim :=
       "Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's " ++
         "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
@@ -5389,10 +5476,10 @@ def workflowEffectsRow : Row :=
         "clock (its failure = an empty answer, which the plans refuse: O2), K1's guard (`lstat` " ++
         "of `.fvdep-writer.lock`: a node that is no regular file refused before any open, a " ++
         "fault other than its absence = the guard's fault; else U3 F's writer lock, held by the " ++
-        "interpreter over every effect of the plan's rest), W1's `replace` (U3 F2 in the " ++
-        "guarded directory; none guarded = a failure); each module's effects under its own run " ++
-        "namespace; an exception inside an effect = that effect's own failure (never an output " ++
-        "failure; the clock's = its empty answer)."
+        "interpreter over every effect of the plan's rest), the `replace` of `fvdep.lock` (W1) " ++
+        "or `fvdep.toml` (I1) (U3 F2 in the guarded directory; none guarded = a failure); " ++
+        "each module's effects under its own run namespace; an exception inside an effect = " ++
+        "that effect's own failure (never an output failure; the clock's = its empty answer)."
     claims := []
     subject := ``FvdepIO.Workflow.perform
     path := []
@@ -6596,6 +6683,40 @@ def statusPlanRow : Row :=
         "project-snapshot", "lean-parser", "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U8 I1 + I2: `fvdep init` as a pure effect plan. -/
+def initPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Init
+    contract := "U8 I1, I2, O1"
+    claim :=
+      "`fvdep init` as a pure effect plan: I1's order exact (`initOrder`: the directory, " ++
+        "K1's guard, Q2's absence check under it, the head fetched now (a served " ++
+        "fallback = its Fetch failed line), the toolchain check, one replace of fvdep.toml with " ++
+        "the canonical bytes of the head + the policy + no module, then the created line), an " ++
+        "interrupted run a prefix of one (`initPrefix`); every effect = one `InitAllowed` names " ++
+        "(`initAllowed`); every text write = whole LF-ended lines with no raw Cc (`initLines`); " ++
+        "the `init` grammar exact (`cliInitArgs`) + a well-formed line routed to this plan " ++
+        "(`cliInit`); `init`'s help = exit 0 + its usage on stdout (`cliInitHelp`); a line " ++
+        "outside the grammar = exit 2 + `init`'s usage alone (`cliInitUsage`, " ++
+        "`cliInitUsageLeading`). The absence check + the rename run under the writer lock: a " ++
+        "process outside fvdep creating fvdep.toml between them is outside the model (I2)."
+    claims :=
+      [(``InitPlanClaims.initOrder, ``FvdepAudit.Workflow.Init.Proof.init_exact),
+        (``InitPlanClaims.initPrefix, ``FvdepAudit.Workflow.Init.Proof.init_prefix),
+        (``InitPlanClaims.initAllowed, ``FvdepAudit.Workflow.Init.Proof.init_allowed),
+        (``InitPlanClaims.initLines, ``FvdepAudit.Workflow.Init.Proof.init_lines),
+        (``cliInit, ``Cli.plan_init),
+        (``cliInitArgs, ``FvdepAudit.Workflow.Init.Proof.init_args_eq),
+        (``cliInitUsage, ``Cli.run_init_malformed),
+        (``cliInitUsageLeading, ``Cli.run_init_malformed_leading),
+        (``cliInitHelp, ``Cli.run_init_help)]
+    subject := ``FvdepCore.Workflow.Init.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Init.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=
   { component := `FvdepCore.Workflow.Files
@@ -6904,10 +7025,10 @@ def ledger : Ledger :=
         bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
         oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow]
+        lockPlanRow, statusPlanRow, initPlanRow, workflowFilesRow, entryAbiRow, fileKindRow,
+        profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow,
+        profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow,
+        profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

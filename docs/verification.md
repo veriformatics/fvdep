@@ -1233,7 +1233,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U3 T4 + T5
 - Claim: `printManifest` emits exactly T4's canonical bytes for a well-formed manifest, a document of T4's TOML 1.0 subset (keyvals, one- + two-key headers, basic strings, decimal integers, inline string arrays) denoting `toTree m`; Lake's agreement with that subset = residue `toml-parse` (tested by `lake test`: a printed manifest reads back), never claimed.
 - Subject: `FvdepCore.Manifest.printManifest`
-- Path: none yet (wired by U8)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.ManifestClaims.printExact` (hash 0x72df2c56), proved by `FvdepAudit.Manifest.Proof.print_exact`:
 
   ```lean
@@ -3576,8 +3576,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepIO.Workflow`
 
-- Contract: U8 C2–C6, K1, W1, O2
-- Claim: Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its view), K3's fills + the view, the registry export, the barrier's parse step, U5's phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC clock (its failure = an empty answer, which the plans refuse: O2), K1's guard (`lstat` of `.fvdep-writer.lock`: a node that is no regular file refused before any open, a fault other than its absence = the guard's fault; else U3 F's writer lock, held by the interpreter over every effect of the plan's rest), W1's `replace` (U3 F2 in the guarded directory; none guarded = a failure); each module's effects under its own run namespace; an exception inside an effect = that effect's own failure (never an output failure; the clock's = its empty answer).
+- Contract: U8 C2–C6, K1, S2, I1, W1, O2
+- Claim: Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its view), K3's fills + the view, the registry export, the barrier's parse step, U5's phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC clock (its failure = an empty answer, which the plans refuse: O2), K1's guard (`lstat` of `.fvdep-writer.lock`: a node that is no regular file refused before any open, a fault other than its absence = the guard's fault; else U3 F's writer lock, held by the interpreter over every effect of the plan's rest), the `replace` of `fvdep.lock` (W1) or `fvdep.toml` (I1) (U3 F2 in the guarded directory; none guarded = a failure); each module's effects under its own run namespace; an exception inside an effect = that effect's own failure (never an output failure; the clock's = its empty answer).
 - Subject: `FvdepIO.Workflow.perform`
 - Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Sys.Native.write`, `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.unlink`, `FvdepIO.Hash.Sha256.absorb`, `FvdepIO.Sys.Native.writerRelease`, `FvdepIO.Sys.Native.lock`, `FvdepIO.Sys.Native.writerNew`, `FvdepIO.Sys.Native.openFile`, `FvdepIO.Sys.Native.openLock`, `FvdepIO.Cache.touch`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Sys.Native.writerMarkClosed`, `FvdepIO.Sys.Native.sync`, `FvdepIO.Sys.Native.writerAcquire`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Sys.Native.rename`, `FvdepIO.Hash.Sha256.squeeze`, `FvdepIO.Cache.link`, `FvdepIO.Snapshot.openAt`, `FvdepIO.Sys.Native.read`, `FvdepIO.Hash.sha256`, `FvdepIO.Hash.Sha256.initState`, `FvdepIO.Sys.Native.openRead`
@@ -5195,6 +5195,102 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```
 - Uninterpreted: none
 - Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory — under per-module run namespaces), `lock-receipts` (`fvdep status`'s judgment over `fvdep.lock`'s receipts (+ U9's `build-lib`): a receipt it reads — D4 validates its shape + its digests' form — was written by `fvdep lock` after a passing check), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven: none
+
+## `FvdepCore.Workflow.Init`
+
+- Contract: U8 I1, I2, O1
+- Claim: `fvdep init` as a pure effect plan: I1's order exact (`initOrder`: the directory, K1's guard, Q2's absence check under it, the head fetched now (a served fallback = its Fetch failed line), the toolchain check, one replace of fvdep.toml with the canonical bytes of the head + the policy + no module, then the created line), an interrupted run a prefix of one (`initPrefix`); every effect = one `InitAllowed` names (`initAllowed`); every text write = whole LF-ended lines with no raw Cc (`initLines`); the `init` grammar exact (`cliInitArgs`) + a well-formed line routed to this plan (`cliInit`); `init`'s help = exit 0 + its usage on stdout (`cliInitHelp`); a line outside the grammar = exit 2 + `init`'s usage alone (`cliInitUsage`, `cliInitUsageLeading`). The absence check + the rename run under the writer lock: a process outside fvdep creating fvdep.toml between them is outside the model (I2).
+- Subject: `FvdepCore.Workflow.Init.plan`
+- Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Init.plan`
+- Statement `FvdepLedger.Rows.InitPlanClaims.initOrder` (hash 0x717135a3), proved by `FvdepAudit.Workflow.Init.Proof.init_exact`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs) (code : UInt32),
+    (FvdepCore.Workflow.Init.plan lim a).Runs evs (some code) ↔
+      FvdepAudit.Workflow.Init.Spec.InitRun lim a evs code
+  ```
+- Statement `FvdepLedger.Rows.InitPlanClaims.initPrefix` (hash 0xfb5012c0), proved by `FvdepAudit.Workflow.Init.Proof.init_prefix`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs),
+    (FvdepCore.Workflow.Init.plan lim a).Runs evs none →
+      ∃ rest code, FvdepAudit.Workflow.Init.Spec.InitRun lim a (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.InitPlanClaims.initAllowed` (hash 0xfedc7b), proved by `FvdepAudit.Workflow.Init.Proof.init_allowed`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs) (r : Option UInt32),
+    (FvdepCore.Workflow.Init.plan lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs → FvdepAudit.Workflow.Init.Spec.InitAllowed x.fst
+  ```
+- Statement `FvdepLedger.Rows.InitPlanClaims.initLines` (hash 0xa1a61ea8), proved by `FvdepAudit.Workflow.Init.Proof.init_lines`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs) (r : Option UInt32),
+    (FvdepCore.Workflow.Init.plan lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.cliInit` (hash 0xe772a83c), proved by `FvdepCore.Cli.plan_init`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Init.Args),
+    FvdepCore.Cli.initArgs args = some a →
+      FvdepCore.Cli.plan args = FvdepCore.Workflow.Init.plan { } a
+  ```
+- Statement `FvdepLedger.Rows.cliInitArgs` (hash 0x27c44b57), proved by `FvdepAudit.Workflow.Init.Proof.init_args_eq`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Init.Args),
+    FvdepCore.Cli.initArgs args = some a ↔ FvdepAudit.Workflow.Init.Spec.InitLine args a
+  ```
+- Statement `FvdepLedger.Rows.cliInitUsage` (hash 0xa9557657), proved by `FvdepCore.Cli.run_init_malformed`:
+
+  ```lean
+  ∀ (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.initArgs ("init" :: rest) = none →
+        (FvdepCore.Cli.run ("init" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("init" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("init" :: rest)).stderr = FvdepCore.Workflow.Init.usage
+  ```
+- Statement `FvdepLedger.Rows.cliInitUsageLeading` (hash 0xca543b30), proved by `FvdepCore.Cli.run_init_malformed_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.initArgs ("--project" :: d :: "init" :: rest) = none →
+        (FvdepCore.Cli.run ("--project" :: d :: "init" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("--project" :: d :: "init" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("--project" :: d :: "init" :: rest)).stderr =
+              FvdepCore.Workflow.Init.usage
+  ```
+- Statement `FvdepLedger.Rows.cliInitHelp` (hash 0xdd454b30), proved by `FvdepCore.Cli.run_init_help`:
+
+  ```lean
+  FvdepCore.Cli.run ["init", "--help"] =
+      { stdout := FvdepCore.Workflow.Init.usage, stderr := "", exit := 0 } ∧
+    FvdepCore.Cli.run ["help", "init"] =
+        { stdout := FvdepCore.Workflow.Init.usage, stderr := "", exit := 0 } ∧
+      ∀ (d : String),
+        FvdepCore.Cli.run ["--project", d, "init", "--help"] =
+          { stdout := FvdepCore.Workflow.Init.usage, stderr := "", exit := 0 }
+  ```
+- Uninterpreted: none
+- Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory — under per-module run namespaces), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
 - Unproven: none
 
 ## `FvdepCore.Workflow.Files`

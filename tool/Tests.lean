@@ -5757,8 +5757,8 @@ def cases : List (String × (Unit → Bool)) :=
       FvdepCore.Workflow.Status.trustedIds == all &&
         FvdepCore.Workflow.Check.trustedIds == all.take 26),
     ("status: a reason's detail = D1's clip of its composed text — a 65,537-byte retraction " ++
-        "text → clipped inside the report's own envelope (exit 0, no internal fallback); " ++
-        "65,536 bytes kept whole (U8 J2, U3 D1)",
+        "text → its first 65,520 bytes + ` [truncated]` inside the report's own envelope " ++
+        "(exit 0, no internal fallback); a 65,536-byte one kept byte for byte (U8 J2, U3 D1)",
       fun _ =>
       let reason (n : Nat) : FvdepCore.Status.StatusReason :=
         .retracted ⟨String.ofList (List.replicate n 'a'), none⟩
@@ -5773,15 +5773,19 @@ def cases : List (String × (Unit → Bool)) :=
       let json (n : Nat) : String :=
         FvdepCore.Index.Command.textOfBytes (FvdepCore.Workflow.Check.jsonLine (env n))
       let rt := FvdepCore.Workflow.Status.reasonText
+      let as (k : Nat) : String := String.ofList (List.replicate k 'a')
+      let field (s : String) : String := "\"detail\":\"" ++ s ++ "\""
       (rt (reason 65509)).utf8ByteSize == 65537 && (rt (reason 65508)).utf8ByteSize == 65536 &&
         (env 65509).exit == .ok &&
         (env 65509).error.isNone &&
         (env 65508).exit == .ok &&
         (env 65508).error.isNone &&
-        ((json 65509).splitOn " [truncated]").length == 2 &&
-        ((json 65508).splitOn " [truncated]").length == 1),
+        ((json 65509).splitOn (field ("retracted (" ++ as 65509 ++ " [truncated]"))).length == 2 &&
+        ((json 65508).splitOn (field ("retracted (" ++ as 65508 ++ "); no replacement"))).length ==
+          2),
     ("status: the disagreement = D1's clip of its composed text (a 65,497-byte module id inside " ++
-        "`fvdep.lock lists …`) inside the report's own envelope (U8 J2, U3 D1)",
+        "`fvdep.lock lists …`) → its first 65,520 bytes + ` [truncated]` inside the report's " ++
+        "own envelope (U8 J2, U3 D1)",
       fun _ =>
       match FvdepCore.Ids.ModuleId.parse ("a." ++ String.ofList (List.replicate 65495 'x')) with
       | none => false
@@ -5795,10 +5799,12 @@ def cases : List (String × (Unit → Bool)) :=
               pin := Core.commit
               exit := .negative }
         let json := FvdepCore.Index.Command.textOfBytes (FvdepCore.Workflow.Check.jsonLine env)
+        let xs := String.ofList (List.replicate 65495 'x')
+        let field := "\"disagreement\":\"fvdep.lock lists a." ++ xs ++ ", whic [truncated]\""
         (FvdepCore.Workflow.Check.disagreementText (.extra m)).utf8ByteSize > 65536 &&
           env.exit == .negative &&
           env.error.isNone &&
-          (json.splitOn " [truncated]").length == 2),
+          (json.splitOn field).length == 2),
     ("status: §3's reason texts + §6's codes (U8 S2, J2)", fun _ =>
       let rt := FvdepCore.Workflow.Status.reasonText
       let rc := FvdepCore.Workflow.Status.reasonCode
@@ -5905,6 +5911,80 @@ def ioCases : List (String × IO Bool) :=
               some 1))]
 
 end StatusT
+
+namespace InitT
+
+open FvdepCore
+
+/-- `fvdep init` over scripted answers: the working directory `/p`, the guard's answer, Q2's
+observation of `fvdep.toml`, the head snapshot, the replace's result. -/
+def initRun (a : FvdepCore.Workflow.Init.Args) (guard : FvdepCore.Workflow.GuardObs := .held)
+    (toml : Project.FileObs := .absent)
+    (snap : Except FvdepCore.Library.Refusal Oracle.Snap := .ok (CheckT.snapOf .empty))
+    (rep : Except String Unit := .ok ()) : List String × Option UInt32 :=
+  StatusT.trace
+    (fun
+      | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
+      | .workflow (.guard _) => .workflow (.guard guard)
+      | .file _ _ _ => .file toml
+      | .snapshot _ _ => .snapshot snap
+      | .replace _ _ => .replace rep
+      | _ => .done)
+    20 (FvdepCore.Workflow.Init.plan {} a)
+
+def exists' : List String × Option UInt32 :=
+  (["guard:/p", "read:fvdep.toml", "err:fvdep.toml already exists in /p.\n"], some 2)
+
+def cases : List (String × (Unit → Bool)) :=
+  [("init: a fresh head + an absent fvdep.toml = one replace, then the created line (U8 I1)",
+      fun _ =>
+      initRun {} ==
+          (["guard:/p", "read:fvdep.toml", "replace", "out:Created fvdep.toml (proof required)\n"],
+            some 0) &&
+        initRun { development := true } ==
+          (["guard:/p", "read:fvdep.toml", "replace",
+              "out:Created fvdep.toml (development: test evidence accepted, never delivered)\n"],
+            some 0)),
+    ("init: the bytes = U3 T's canonical text of (the head, the policy, no module) (U8 I1)",
+      fun _ =>
+      match Ids.Commit.parse CheckT.pin with
+      | none => false
+      | some c =>
+        FvdepCore.Manifest.printText ⟨c, .development, []⟩ ==
+          "schema = 1\n\n[library]\ncommit = \"" ++ CheckT.pin ++
+            "\"\n\n[policy]\nproof = \"development\"\n"),
+    ("init: any entry at fvdep.toml = I1's refusal under the guard, no fetch, no replace (U8 I1)",
+      fun _ =>
+      initRun {} (toml := .bytes .empty) == exists' && initRun {} (toml := .tooLarge) == exists' &&
+        initRun {} (toml := .nonregular .link) == exists' &&
+        initRun {} (toml := .nonregular .fifo) == exists' &&
+        initRun {} (toml := .fault "EIO") ==
+          (["guard:/p", "read:fvdep.toml", "err:infra io: /p/fvdep.toml could not be read: EIO\n"],
+            some 2)),
+    ("init: K1's refusal before any project file is read (U8 I1, K1)", fun _ =>
+      initRun {} (guard := .busy) ==
+        (["guard:/p", "err:" ++ FvdepCore.Workflow.Lock.busyLine ++ "\n"], some 2)),
+    ("init: the head must be fresh — L6's fallback, a head never fetched, a failed fetch, " ++
+        "another toolchain = their lines, exit 2, no replace (U8 I1)",
+      fun _ =>
+      let n := "Fetch failed: x. Last successful fetch: 2026-12-01T00:00:00Z."
+      initRun {} (snap := .ok { CheckT.snapOf .empty with notice := some n }) ==
+          (["guard:/p", "read:fvdep.toml", "err:" ++ n ++ "\n"], some 2) &&
+        initRun {} (snap := .error (.never "x")) ==
+          (["guard:/p", "read:fvdep.toml", "err:Fetch failed: x. Last successful fetch: never.\n"],
+            some 2) &&
+        initRun {} (snap := .error (.failed "x")) ==
+          (["guard:/p", "read:fvdep.toml", "err:Fetch failed: x.\n"], some 2) &&
+        (initRun {} (snap := .ok { CheckT.snapOf .empty with toolchain := "lean4:v0".toUTF8 })).2 ==
+          some 2),
+    ("init: a failed replace = §2's commit line, exit 2 (U8 I1, W1)", fun _ =>
+      initRun {} (rep := .error "boom") ==
+        (["guard:/p", "read:fvdep.toml", "replace",
+            "err:Could not finish writing fvdep.toml: boom. " ++
+              "Run \"fvdep status\" to see the state.\n"],
+          some 2))]
+
+end InitT
 
 namespace OracleT
 
@@ -7494,8 +7574,8 @@ def main : IO UInt32 := do
               check "cli: usage starts with the usage line + names every command and option"
                 fun _ =>
                 usage.startsWith "Usage: fvdep <command>" &&
-                  ["help [<command>]", "--help", "--version", "  check ", "  lock ",
-                        "  status "].all
+                  ["help [<command>]", "--help", "--version", "  check ", "  lock ", "  status ",
+                        "  init "].all
                     fun s => (usage.splitOn s).length > 1,
               check s!"cli: {generated.length} generated argument lists match the contract table"
                 fun _ => generated.all fun args => run args == expected args,
@@ -7566,6 +7646,7 @@ def main : IO UInt32 := do
                   OracleT.cases ++
                   CheckT.cases ++
                   StatusT.cases ++
+                  InitT.cases ++
                   ProfileR.cases ++
                   ProfileC.cases).map
               fun c => check c.1 c.2).mapM
