@@ -140,8 +140,8 @@ tree-clean  lean suites accept proof oracle probes checks
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='index-suite acceptance-library acceptance admit sandbox-suite oracle-suite workflow-suite judge-suite sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance-library=9 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
+GATE_FIRST='acceptance-library index-suite acceptance admit sandbox-suite oracle-suite workflow-suite judge-suite sys-suite profile-suite coverage'
+GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
