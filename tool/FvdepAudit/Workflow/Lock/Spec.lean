@@ -5,10 +5,10 @@ import FvdepCore.Workflow.Lock
 complete run as a relation over the observation answers — Q1's project, K1's guard (its refusal a
 stop before any project file is read), C2 from the project directory over every manifest module
 (`ManifestRun`, `LoopRun`: `check`'s; every manifest module: no id requested), the clock once (an
-answer outside D2's UTC = `clockStopS`), the commit step (`CommitRun`: P9's decision, the receipts,
-the lock within schema 1 + 1 MiB, one `replace` — before every result write; Q6's Lake-pin warning
-precedes it on stderr), then the writes (`Finished`). Shared with the shipped code: `check`'s plan
-pieces + their claims, U2's
+answer outside D2's UTC = `ClockStopped`: the loop's exit-2 causes, then `clockStopS`), the commit
+step (`CommitRun`: P9's decision, the receipts, the lock within schema 1 + 1 MiB, one `replace` —
+before every result write; Q6's Lake-pin warning precedes it on stderr), then the writes
+(`Finished`). Shared with the shipped code: `check`'s plan pieces + their claims, U2's
 `meets`, `retraction`, `normalize`, `wellFormed`, U3's `encodeLock`, the texts `texts` + the
 envelope `envelope` (their layouts: `lockResults`), `jsonLine`, a failed commit's line
 (`commitLine` over `fileName`: tested presentation). -/
@@ -45,6 +45,17 @@ def Stopped (json : Bool) (st : Stop) (evs : Evs) : Prop :=
       [(.err (Out [st.line]), .done),
         (.outBytes (jsonLine (FvdepCore.Workflow.Lock.stopEnvelope st)), .done)]
   else evs = [(.err (Out [st.line]), .done)]
+
+/-- O2 + J2 under `lock`: the clock's refusal after the loop — the loop's exit-2 causes `errs`
+(manifest order), then the clock's (`clockStopS`): their lines on stderr, exit 2, no replace;
+`--json` (J1): then the stop envelope of the earliest cause, the last write. -/
+def ClockStopped (json : Bool) (errs : List Stop) (evs : Evs) : Prop :=
+  if json then
+    evs =
+      [(.err (Out ((errs ++ [clockStopS]).map (·.line))), .done),
+        (.outBytes (jsonLine (FvdepCore.Workflow.Lock.stopEnvelope (errs.headD clockStopS))),
+          .done)]
+  else evs = [(.err (Out ((errs ++ [clockStopS]).map (·.line))), .done)]
 
 /-- K1 + K2: the commit step written apart — every fresh result meets the saved policy (U2 P1;
 else nothing is written: `refused`) → each module's receipt (U2 P3), the lock = the pin + the
@@ -117,7 +128,8 @@ def LockRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lo
                       LoopRun h lim c 0 c.entries evs₃ outs ∧
                       Asked .clock Workflow.Response.clock evs₄ fun t rest4 =>
                         ¬FvdepAudit.Doc.Spec.UtcText t ∧
-                            Stopped a.json clockStopS rest4 ∧ code = 2 ∨
+                            ClockStopped a.json (outs.filterMap fun x => errS x.1 x.2) rest4 ∧
+                            code = 2 ∨
                           FvdepAudit.Doc.Spec.UtcText t ∧
                             ∃ evs₅ evs₆ k,
                               rest4 = evs₅ ++ evs₆ ∧

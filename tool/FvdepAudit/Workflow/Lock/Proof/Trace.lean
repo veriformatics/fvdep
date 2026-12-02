@@ -108,6 +108,26 @@ theorem stopped_events (json : Bool) (st : Stop) (evs : Evs)
     subst hx
     exact err_ok _ _
 
+theorem clockStopped_events (json : Bool) (errs : List Stop) (evs : Evs)
+    (hs : FvdepAudit.Workflow.Lock.Spec.ClockStopped json errs evs) :
+    ∀ x ∈ evs, EvOk x ∧ ¬IsReplace x.1 := by
+  intro x hx
+  unfold FvdepAudit.Workflow.Lock.Spec.ClockStopped at hs
+  cases json with
+  | true =>
+    simp only [↓reduceIte] at hs
+    subst hs
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact err_ok _ _
+    · exact bytes_ok _ _
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hs
+    subst hs
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    subst hx
+    exact err_ok _ _
+
 theorem finished_events (json : Bool) (r : Report) (k : FvdepCore.Workflow.Lock.Commit) (evs : Evs)
     (code : UInt32) (hf : FvdepAudit.Workflow.Lock.Spec.Finished json r k evs code) :
     ∀ x ∈ evs, EvOk x ∧ ¬IsReplace x.1 := by
@@ -273,7 +293,7 @@ theorem lockRun_shape (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
             by
             rintro ⟨f, b, he⟩; cases he⟩
         rcases hpost with ⟨-, hst, -⟩ | ⟨hU, evs₅, evs₆, k, rfl, hcommit, hfin⟩
-        · have hs := stopped_events a.json clockStopS rest4 hst
+        · have hs := clockStopped_events a.json _ rest4 hst
           refine ⟨fun x hx => ?_, .inl fun x hx => ?_⟩ <;>
             simp only [List.mem_cons, List.mem_append] at hx <;>
             rcases hx with rfl | rfl | hx | hx | rfl | hx

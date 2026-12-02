@@ -735,12 +735,23 @@ theorem mon_stopped (h : ByteArray → String) (m : Mon) (json : Bool) (st : Sto
     simp only [↓reduceIte]
     exact monV_err h Vany m _ _ fun _ => monV_bytes h Vany _ _ _ fun _ => trivial
 
+theorem mon_clockStopped (h : ByteArray → String) (m : Mon) (json : Bool) (errs : List Stop) :
+    MonV h Vany m (clockStopped json errs) := by
+  unfold clockStopped
+  cases json with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact mon_stop h m _ _
+  | true =>
+    simp only [↓reduceIte]
+    exact monV_err h Vany m _ _ fun _ => monV_bytes h Vany _ _ _ fun _ => trivial
+
 theorem mon_finish (h : ByteArray → String) (json : Bool) (c : Ctx) (t : String)
     (outs : List (FvdepCore.Manifest.Entry × ModOut)) (m : Mon) :
     MonV h Vany m (finish json c t outs) := by
   unfold finish
   split
-  · exact mon_stopped h m json clockStop
+  · exact mon_clockStopped h m json _
   simp only
   cases json with
   | false =>

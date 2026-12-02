@@ -330,6 +330,18 @@ theorem stopped_noBP {json : Bool} {st : Stop} {evs : Evs} (hs : Stopped json st
   · subst hx
     exact out_noBP (.inr (.inl ⟨_, rfl⟩))
 
+/-- The clock's refusal writes outputs alone. -/
+theorem clockStopped_noBP {json : Bool} {errs : List Stop} {evs : Evs}
+    (hs : ClockStopped json errs evs) : ∀ x ∈ evs, NoBP x.1 := by
+  unfold ClockStopped at hs
+  split at hs <;> subst hs <;> intro x hx <;>
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  · rcases hx with rfl | rfl
+    · exact out_noBP (.inr (.inl ⟨_, rfl⟩))
+    · exact out_noBP (.inr (.inr ⟨_, rfl⟩))
+  · subst hx
+    exact out_noBP (.inr (.inl ⟨_, rfl⟩))
+
 /-- C8's writes are outputs. -/
 theorem finished_noBP {json : Bool} {c : Ctx} {t : String}
     {outs : List (FvdepCore.Manifest.Entry × ModOut)} {evs : Evs} {code : UInt32}
@@ -337,7 +349,7 @@ theorem finished_noBP {json : Bool} {c : Ctx} {t : String}
   unfold Finished at hf
   simp only at hf
   rcases hf with ⟨-, hs, -⟩ | ⟨-, hf⟩
-  · exact stopped_noBP hs
+  · exact clockStopped_noBP hs
   have herr :
     ∀
       x ∈

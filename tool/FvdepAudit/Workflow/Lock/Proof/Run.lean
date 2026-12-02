@@ -51,6 +51,33 @@ theorem runs_stopped (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) :
       rw [runs_then (Plan.fits_outBytes _)]
       exact ⟨[], rfl, Plan.Runs.done _⟩
 
+/-- O2 + J2 under `lock`: the clock's refusal after the loop — each cause's line, then the
+clock's, exit 2; `--json`: then the earliest cause's stop envelope. -/
+theorem runs_clockStopped (json : Bool) (errs : List Stop) (evs : Evs) (code : UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Lock.clockStopped json errs) evs (some code) ↔
+      FvdepAudit.Workflow.Lock.Spec.ClockStopped json errs evs ∧ code = 2 := by
+  unfold FvdepCore.Workflow.Lock.clockStopped FvdepAudit.Workflow.Lock.Spec.ClockStopped
+  cases json with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [FvdepAudit.Index.Command.Proof.runs_stop _ (by simp)]
+    rfl
+  | true =>
+    simp only [↓reduceIte]
+    rw [runs_then (Plan.fits_err _)]
+    simp only [lines_eq]
+    constructor
+    · rintro ⟨rest, rfl, hr⟩
+      rw [runs_then (Plan.fits_outBytes _)] at hr
+      obtain ⟨rest2, rfl, hr⟩ := hr
+      rw [Plan.runs_pure_iff] at hr
+      obtain ⟨rfl, hr⟩ := hr
+      exact ⟨rfl, Option.some.inj hr⟩
+    · rintro ⟨rfl, rfl⟩
+      refine ⟨_, rfl, ?_⟩
+      rw [runs_then (Plan.fits_outBytes _)]
+      exact ⟨[], rfl, Plan.Runs.done _⟩
+
 /-- K1 + K2's writes after the commit step: text, or `--json`'s stderr + envelope. -/
 theorem runs_finish (json : Bool) (r : Report) (k : FvdepCore.Workflow.Lock.Commit) (evs : Evs)
     (code : UInt32) :
@@ -140,12 +167,14 @@ theorem ends_iff (json : Bool) (R : Report) (k0 : FvdepCore.Workflow.Lock.Commit
     exact h
 
 /-- K1 + K2: the commit step + its writes = `CommitRun`, then `Finished`; a clock answer outside
-D2's UTC = the clock's stop. -/
+D2's UTC = the clock's refusal after the loop's exit-2 causes. -/
 theorem runs_commit (json : Bool) (c : Ctx) (t : String)
     (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Lock.commit json c t outs) evs (some code) ↔
       ¬FvdepAudit.Doc.Spec.UtcText t ∧
-          FvdepAudit.Workflow.Lock.Spec.Stopped json clockStopS evs ∧ code = 2 ∨
+          FvdepAudit.Workflow.Lock.Spec.ClockStopped json (outs.filterMap fun x => errS x.1 x.2)
+            evs ∧
+          code = 2 ∨
         FvdepAudit.Doc.Spec.UtcText t ∧
           ∃ evs₅ evs₆ k,
             evs = evs₅ ++ evs₆ ∧
@@ -159,7 +188,8 @@ theorem runs_commit (json : Bool) (c : Ctx) (t : String)
     have hU : ¬FvdepAudit.Doc.Spec.UtcText t := fun h =>
       hu ((FvdepAudit.Doc.Proof.isUtc_iff t).mpr h)
     simp only [hf, Bool.not_false, ↓reduceIte, hU, not_false_eq_true, true_and, false_and, or_false]
-    exact runs_stopped json clockStop evs code
+    rw [runs_clockStopped]
+    simp only [FvdepAudit.Workflow.Check.Proof.errOf_eq]
   have hU : FvdepAudit.Doc.Spec.UtcText t := (FvdepAudit.Doc.Proof.isUtc_iff t).mp hu
   simp only [hu, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hU, not_true_eq_false, false_and,
     true_and, false_or]
@@ -270,7 +300,9 @@ theorem runs_body (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workf
                 LoopRun h lim c 0 c.entries evs₃ outs ∧
                 Asked .clock Workflow.Response.clock evs₄ fun t rest4 =>
                   ¬FvdepAudit.Doc.Spec.UtcText t ∧
-                      FvdepAudit.Workflow.Lock.Spec.Stopped a.json clockStopS rest4 ∧ code = 2 ∨
+                      FvdepAudit.Workflow.Lock.Spec.ClockStopped a.json
+                        (outs.filterMap fun x => errS x.1 x.2) rest4 ∧
+                      code = 2 ∨
                     FvdepAudit.Doc.Spec.UtcText t ∧
                       ∃ evs₅ evs₆ k,
                         rest4 = evs₅ ++ evs₆ ∧

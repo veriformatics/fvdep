@@ -3,7 +3,8 @@ import FvdepCore.Workflow.Check
 /-! `fvdep lock [--json]` as a plan (contract `docs/contracts/U8-workflow.md` K1 + K2, W1, J): Q1's
 project, then the writer lock (held through every effect of the plan's rest), then `check`'s chain
 over every manifest module (C2 from the project directory on, each entry, the clock once — an
-answer outside D2's UTC = `clockStop`), P9's decision and — every fresh result meeting the saved
+answer outside D2's UTC = `clockStopped`: the loop's exit-2 causes, then `clockStop`), P9's
+decision and — every fresh result meeting the saved
 policy — the commit step: one receipt per module, the lock's canonical bytes, one `replace` of
 `fvdep.lock`, before every result write (stdout, the envelope; Q6's Lake-pin warning precedes it on
 stderr). A refusal or a stop before the replace writes nothing; a failed replace leaves the old or
@@ -91,6 +92,16 @@ def stopped (json : Bool) (st : Stop) : Plan UInt32 :=
       .step (.outBytes (jsonLine (stopEnvelope st))) fun _ => .pure 2
   else FvdepCore.Index.Command.stop [st.line] 2
 
+/-- O2 + J2 under `lock`: the clock's refusal after the loop keeps the loop's exit-2 causes `errs`
+(manifest order): each one's line, then the clock's, on stderr, exit 2, no replace; `--json` (J1):
+then the stop envelope of the earliest cause (J2), the last write. -/
+def clockStopped (json : Bool) (errs : List Stop) : Plan UInt32 :=
+  let ls := (errs ++ [clockStop]).map (·.line)
+  if json then
+    .step (.err (lines ls)) fun _ =>
+      .step (.outBytes (jsonLine (stopEnvelope (errs.headD clockStop)))) fun _ => .pure 2
+  else FvdepCore.Index.Command.stop ls 2
+
 /-- The text a `lock` writes after its commit step: stdout = the blocks (+ §3's `Wrote` line
 after a commit), stderr = the exit-2 causes (+ a failed step's line), the exit (2 after a failed
 step, else the report's). -/
@@ -120,10 +131,11 @@ def lockOf (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModO
 /-- K1 + K2 after the clock: P9's decision over the fresh results, then the commit step — the
 receipts, the lock within schema 1 + 1 MiB, one `replace` (U2 X2) — then the writes. No write
 precedes the decision; a refusal or a stop before the replace writes nothing (a failed replace: U3
-F2's old or new bytes). -/
+F2's old or new bytes); a clock answer outside D2's UTC = `clockStopped` over the loop's exit-2
+causes. -/
 def commit (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
     Plan UInt32 :=
-  if !FvdepCore.Doc.isUtc t then stopped json clockStop
+  if !FvdepCore.Doc.isUtc t then clockStopped json (outs.filterMap fun x => errOf x.1 x.2)
   else
     let r := report { c with lock := none } t outs
     let rs :=

@@ -618,8 +618,8 @@ for cut in ("write", "dir-sync"):
 def busy_lock(res: Result) -> None:
     assert res.json(2, "busy")["result"]["wrote"] == []
     res.line(BUSY, error=True)
-    # MAIN (reviewer-30 L12): K1's busy output = that line alone on stderr.
-    assert res.err.splitlines() == [BUSY], res.err
+    # MAIN (reviewer-30 L12): K1's busy output = that line alone on stderr, LF-ended (§1).
+    assert res.err == BUSY + "\n", res.err
 
 
 @case("lock.guard.alias-contention")

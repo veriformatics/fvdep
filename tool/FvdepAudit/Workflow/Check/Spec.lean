@@ -519,15 +519,58 @@ def Stopped (json : Bool) (st : Stop) (evs : Evs) : Prop :=
     evs = [(.err (Out [st.line]), .done), (.outBytes (jsonLine (stopEnvelope none st)), .done)]
   else evs = [(.err (Out [st.line]), .done)]
 
+/-- Interface §6's code of each U2 reason code, by its name. -/
+def codeS : Code → PublicCode
+  | .profileConstruct => .profileConstruct
+  | .importNotAllowed => .importNotAllowed
+  | .reservedModule => .reservedModule
+  | .buildFailed => .buildFailed
+  | .statementMismatch => .statementMismatch
+  | .graphMismatch => .graphMismatch
+  | .axiom => .axiom
+  | .kernelReject => .kernelReject
+  | .kernelCrash => .kernelCrash
+  | .kernelTimeout => .kernelTimeout
+  | .kernelDecline => .kernelDecline
+  | .sandboxSetup => .sandboxSetup
+  | .toolMissing => .toolMissing
+  | .adapter => .adapter
+  | .fetchFailed => .fetchFailed
+  | .io => .io
+  | .internal => .internal
+  | .mismatch => .mismatch
+
+/-- C8: an exit-2 module's cause — its stop, or its infrastructure reason (its code, the detail
+naming the module; the line `infra <code>: <detail>` = tested presentation). -/
+def errS (e : FvdepCore.Manifest.Entry) : ModOut → Option Stop
+  | .stop s => some s
+  | .judged _ (.infra k _) _ _ =>
+    some
+      ⟨codeS k.code, s!"{subjectS e}: {k.detail}",
+        s!"infra {codeWord k.code}: {subjectS e}: {k.detail}"⟩
+  | _ => none
+
+/-- O2 + J2: the clock's refusal after the loop — the loop's exit-2 causes `errs` (manifest order),
+then the clock's (`clockStopS`): their lines on stderr, exit 2; `--json` (J1): then the stop
+envelope (no status snapshot reached) of the earliest cause, the last write. -/
+def ClockStopped (json : Bool) (errs : List Stop) (evs : Evs) : Prop :=
+  if json then
+    evs =
+      [(.err (Out ((errs ++ [clockStopS]).map (·.line))), .done),
+        (.outBytes (jsonLine (stopEnvelope none (errs.headD clockStopS))), .done)]
+  else evs = [(.err (Out ((errs ++ [clockStopS]).map (·.line))), .done)]
+
 /-- C8's writes after the clock, over the report (R8): text — its stdout, then its stderr when it
 holds a line, exit = its exit; `--json` (J1) — its stderr when it holds a line, then its envelope
 (the last write), exit = the envelope's; a clock answer outside D2's UTC (`UtcText`, written apart)
-= the clock's stop (O2: `clockStopS`, exit 2). -/
+= the clock's refusal after the loop's exit-2 causes (O2 + J2: `ClockStopped` over `errS`, exit
+2). -/
 def Finished (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut))
     (evs : Evs) (code : UInt32) : Prop :=
   let r := report c t outs
   let errs := if (present r).2.1 = [] then [] else [(.err (Out (present r).2.1), .done)]
-  ¬FvdepAudit.Doc.Spec.UtcText t ∧ Stopped json clockStopS evs ∧ code = 2 ∨
+  ¬FvdepAudit.Doc.Spec.UtcText t ∧
+      ClockStopped json (outs.filterMap fun x => errS x.1 x.2) evs ∧ code = 2 ∨
     FvdepAudit.Doc.Spec.UtcText t ∧
       if json then
         evs = errs ++ [(.outBytes (jsonLine (envelope r)), .done)] ∧ code = (envelope r).exit.code
@@ -651,37 +694,6 @@ def modReportS (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut
           lock := lk
           receipt := fresh
           details := detailsS o }
-
-/-- Interface §6's code of each U2 reason code, by its name. -/
-def codeS : Code → PublicCode
-  | .profileConstruct => .profileConstruct
-  | .importNotAllowed => .importNotAllowed
-  | .reservedModule => .reservedModule
-  | .buildFailed => .buildFailed
-  | .statementMismatch => .statementMismatch
-  | .graphMismatch => .graphMismatch
-  | .axiom => .axiom
-  | .kernelReject => .kernelReject
-  | .kernelCrash => .kernelCrash
-  | .kernelTimeout => .kernelTimeout
-  | .kernelDecline => .kernelDecline
-  | .sandboxSetup => .sandboxSetup
-  | .toolMissing => .toolMissing
-  | .adapter => .adapter
-  | .fetchFailed => .fetchFailed
-  | .io => .io
-  | .internal => .internal
-  | .mismatch => .mismatch
-
-/-- C8: an exit-2 module's cause — its stop, or its infrastructure reason (its code, the detail
-naming the module; the line `infra <code>: <detail>` = tested presentation). -/
-def errS (e : FvdepCore.Manifest.Entry) : ModOut → Option Stop
-  | .stop s => some s
-  | .judged _ (.infra k _) _ _ =>
-    some
-      ⟨codeS k.code, s!"{subjectS e}: {k.detail}",
-        s!"infra {codeWord k.code}: {subjectS e}: {k.detail}"⟩
-  | _ => none
 
 /-- R8: the report written apart — C8's blocks + exit-2 causes in manifest order, P5's first
 disagreement over a present lock, whether a block is PROVEN (the trusted base's line + field), the

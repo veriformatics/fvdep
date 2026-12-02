@@ -1,5 +1,6 @@
 import FvdepAudit.Doc.Proof.Rules
 import FvdepAudit.Workflow.Check.Proof.Entries
+import FvdepAudit.Workflow.Check.Proof.Report
 
 /-! The check plan's claims (contract `docs/contracts/U8-workflow.md` C2, C8, O1): a complete run =
 `CheckRun` (`checkOrder`), an interrupted run = a prefix of one (`checkPrefix`). -/
@@ -36,6 +37,32 @@ theorem runs_stopped (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) :
       rw [runs_then (Plan.fits_outBytes _)]
       exact ⟨[], rfl, Plan.Runs.done _⟩
 
+/-- O2 + J2: the clock's refusal after the loop — each cause's line, then the clock's, exit 2;
+`--json`: then the earliest cause's stop envelope. -/
+theorem runs_clockStopped (json : Bool) (errs : List Stop) (evs : Evs) (code : UInt32) :
+    Plan.Runs (clockStopped json errs) evs (some code) ↔ ClockStopped json errs evs ∧ code = 2 := by
+  unfold clockStopped ClockStopped
+  cases json with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [FvdepAudit.Index.Command.Proof.runs_stop _ (by simp)]
+    rfl
+  | true =>
+    simp only [↓reduceIte]
+    rw [runs_then (Plan.fits_err _)]
+    simp only [lines_eq]
+    constructor
+    · rintro ⟨rest, rfl, hr⟩
+      rw [runs_then (Plan.fits_outBytes _)] at hr
+      obtain ⟨rest2, rfl, hr⟩ := hr
+      rw [Plan.runs_pure_iff] at hr
+      obtain ⟨rfl, hr⟩ := hr
+      exact ⟨rfl, Option.some.inj hr⟩
+    · rintro ⟨rfl, rfl⟩
+      refine ⟨_, rfl, ?_⟩
+      rw [runs_then (Plan.fits_outBytes _)]
+      exact ⟨[], rfl, Plan.Runs.done _⟩
+
 /-- C8's writes over the report: text, or `--json`'s stderr + envelope. -/
 theorem runs_finish (json : Bool) (c : Ctx) (t : String)
     (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs) (code : UInt32) :
@@ -48,7 +75,8 @@ theorem runs_finish (json : Bool) (c : Ctx) (t : String)
     have hU : ¬FvdepAudit.Doc.Spec.UtcText t := fun h =>
       hu ((FvdepAudit.Doc.Proof.isUtc_iff t).mpr h)
     simp only [hf, Bool.not_false, ↓reduceIte, hU, not_false_eq_true, true_and, false_and, or_false]
-    exact runs_stopped json clockStop evs code
+    rw [runs_clockStopped]
+    simp only [errOf_eq]
   have hU : FvdepAudit.Doc.Spec.UtcText t := (FvdepAudit.Doc.Proof.isUtc_iff t).mp hu
   simp only [hu, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hU, not_true_eq_false, false_and,
     true_and, false_or]

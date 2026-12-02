@@ -846,12 +846,22 @@ def stopped (json : Bool) (st : Stop) : Plan UInt32 :=
       .step (.outBytes (jsonLine (stopEnvelope none st))) fun _ => .pure 2
   else FvdepCore.Index.Command.stop [st.line] 2
 
+/-- O2 + J2: the clock's refusal after the loop keeps the loop's exit-2 causes `errs` (manifest
+order): each one's line, then the clock's, on stderr, exit 2 (no receipt carries the time); `--json`
+(J1): then the stop envelope of the earliest cause (J2), the last write. -/
+def clockStopped (json : Bool) (errs : List Stop) : Plan UInt32 :=
+  let ls := (errs ++ [clockStop]).map (·.line)
+  if json then
+    .step (.err (lines ls)) fun _ =>
+      .step (.outBytes (jsonLine (stopEnvelope none (errs.headD clockStop)))) fun _ => .pure 2
+  else FvdepCore.Index.Command.stop ls 2
+
 /-- C8's writes: text — stdout, then stderr when it holds a line; `--json` (J1) — stderr when it
-holds a line, then the envelope, the last write; a clock answer outside D2's UTC = `clockStop`'s
-writes (O2: no receipt carries it). -/
+holds a line, then the envelope, the last write; a clock answer outside D2's UTC = `clockStopped`
+over the loop's exit-2 causes (O2: no receipt carries it). -/
 def finish (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) :
     Plan UInt32 :=
-  if !FvdepCore.Doc.isUtc t then stopped json clockStop
+  if !FvdepCore.Doc.isUtc t then clockStopped json (outs.filterMap fun x => errOf x.1 x.2)
   else
     let r := report c t outs
     let e := (present r).2.1

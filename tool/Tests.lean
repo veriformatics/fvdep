@@ -5517,6 +5517,28 @@ def ioCases : List (String × IO Bool) :=
       let r ← lockRun {} CheckT.emptyToml .held (.ok ()) .absent ""
       return r ==
           (["guard:/p"] ++ reads ++ ["err:infra io: the clock gave no UTC time\n"], some 2)),
+    ("check + lock: a clock answer outside D2's UTC after a module's exit-2 cause = that " ++
+        "cause's line, then the clock's, exit 2, no replace; --json: the earliest cause = the " ++
+        "envelope's error (U8 O2, J2; reviewer-30 M2)",
+      do
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      | .error _ =>
+        return false
+      | .ok idx =>
+        let ct ← CheckT.manifestRun {} diffToml .absent (CheckT.snapOf idx) ""
+        let cj ← CheckT.manifestRun { json := true } diffToml .absent (CheckT.snapOf idx) ""
+        let lt ← lockRun {} diffToml .held (.ok ()) .absent ""
+        let lj ← lockRun { json := true } diffToml .held (.ok ()) .absent ""
+        let d := "base64.decode@1.0.0: differential checks are not available in this fvdep"
+        let errs := "err:infra internal: " ++ d ++ "\ninfra io: the clock gave no UTC time\n"
+        let err := "{\"code\":\"internal\",\"detail\":\"" ++ d ++ "\"}"
+        return ct == ([errs], some 2) &&
+            cj ==
+              ([errs, "bytes:" ++ CheckT.envText err "2" CheckT.emptyResultText "null" "[]"],
+                some 2) &&
+            lt == (["guard:/p"] ++ reads ++ [errs], some 2) &&
+            lj ==
+              (["guard:/p"] ++ reads ++ [errs, "bytes:" ++ envText err "2" "[]" "null"], some 2)),
     ("lock: the guard's lstat — absent or a regular file = none, another kind = its kind, any " ++
         "other fault = a fault, never taken for absent (U8 K1, reviewer-30 L11)",
       do
