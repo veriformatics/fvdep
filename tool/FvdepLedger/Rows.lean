@@ -52,6 +52,9 @@ import FvdepAudit.Workflow.Check.Proof.Report
 import FvdepAudit.Workflow.Lock.Proof.Cli
 import FvdepAudit.Workflow.Lock.Proof.Results
 import FvdepAudit.Workflow.Lock.Proof.Trace
+import FvdepAudit.Workflow.Status.Proof.Cli
+import FvdepAudit.Workflow.Status.Proof.Results
+import FvdepAudit.Workflow.Status.Proof.Trace
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
 import FvdepIO.Library
@@ -246,6 +249,47 @@ def cliLockHelp : Prop :=
   Cli.run ["lock", "--help"] = ⟨Workflow.Lock.usage, "", 0⟩ ∧
     Cli.run ["help", "lock"] = ⟨Workflow.Lock.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "lock", "--help"] = ⟨Workflow.Lock.usage, "", 0⟩
+
+/-- U8 S1 + A3: a well-formed `status` line = the grammar written apart (`StatusLine`: `status` +
+its tokens — `--json` once, one command-local `--project <dir>` — or a leading `--project <dir>` +
+`status` + tokens without a second one). -/
+def cliStatusArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Status.Args),
+    Cli.statusArgs args = some a ↔ FvdepAudit.Workflow.Status.Spec.StatusLine args a
+
+/-- U8 S1 + J1: a well-formed `fvdep status` line (`--json` included) runs the status plan with
+SHA-256 hex digests + T's default limits. -/
+def cliStatus : Prop :=
+  ∀ (args : List String) (a : Workflow.Status.Args),
+    Cli.statusArgs args = some a → Cli.plan args = Workflow.Status.plan Cli.sha {} a
+
+/-- U8 S1: a `status` line outside the grammar (`cliStatusArgs`), `status --help` aside = exit 2,
+`status`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliStatusUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.statusArgs ("status" :: rest) = none →
+      (Cli.run ("status" :: rest)).exit = 2 ∧
+        (Cli.run ("status" :: rest)).stdout = "" ∧
+        (Cli.run ("status" :: rest)).stderr = Workflow.Status.usage
+
+/-- U8 A3: a leading-`--project` `status` line outside the grammar, `--help` aside = exit 2,
+`status`'s usage on stderr, stdout empty. -/
+def cliStatusUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.statusArgs ("--project" :: d :: "status" :: rest) = none →
+      (Cli.run ("--project" :: d :: "status" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "status" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "status" :: rest)).stderr = Workflow.Status.usage
+
+/-- U8 S1 + A3 + interface §1: `status`'s help (`status --help`, `help status`, a leading
+`--project <dir>` before `status --help`) = exit 0, `status`'s usage on stdout, stderr empty (the
+plan performs that outcome: `cliPlanComplete`). -/
+def cliStatusHelp : Prop :=
+  Cli.run ["status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
+    Cli.run ["help", "status"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -1827,6 +1871,94 @@ def lockResults : Prop :=
     ∀ (dir : String) (g : GuardObs), FvdepCore.Workflow.Lock.guardStop dir g = guardStopS dir g
 
 end FvdepLedger.Rows.LockClaims
+
+namespace FvdepLedger.Rows.StatusPlanClaims
+
+open Lean FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
+  FvdepAudit.Workflow.Status.Spec
+open FvdepCore.Workflow.Check (Ctx Limits)
+open FvdepCore.Workflow.Status (ModIn Report)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U8 S1 `statusOrder`: a completed run of `fvdep status` = exactly a run written apart
+(`StatusRun`): Q1 through Q6 (`PreflightRunWith`: `check`'s chain, ending at the context — no
+capture stage, no T1, no rows), then an absent lock (every manifest module `no lock entry`, exit 1;
+an empty manifest: 0), U2 P5's disagreement (every module not delivered with it, exit 1, nothing
+else read), or the one capture of the modules whose lock receipt names the current verification
+profile (none: no capture), each module (an older receipt: no effect; a proof entry: `InputsRun`; a
+differential one: the explicit stop until U8-E), the report = U2 P6's reason over each module's
+inputs + the pinned snapshot's notices, U2 P7's exit (2 with an exit-2 cause) (`statusReportS`),
+then the writes (`Finished`); each stop = `Stopped`. -/
+def statusOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Status.plan h lim a) evs (some code) ↔ StatusRun h lim a evs code
+
+/-- U8 S1 `statusPrefix`: an interrupted run of `fvdep status` = a prefix of a complete one. -/
+def statusPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Status.plan h lim a) evs none),
+    ∃ rest code, StatusRun h lim a (evs ++ rest) code
+
+/-- U8 S1 `statusNoBuild`: every effect of every run of `fvdep status`, completed or interrupted,
+is one `StatusAllowed` names — the project's selection, a project file's read, Lake's parse, the
+snapshot, W1's destinations, the one capture, K2's discovery, an output: no step, view, fill,
+compile, kernel, adapter, `replace`, writer lock or clock. -/
+def statusNoBuild : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Status.plan h lim a) evs r → ∀ x ∈ evs, StatusAllowed x.1
+
+/-- Interface §1's line rule for `fvdep status`, its structural half: every text write of every
+run (`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line (each
+message's spelling = `escapeControls`: shared tested presentation); `--json`'s envelope = the one
+`outBytes` write, outside this premise (`statusOrder` + `statusResults`). -/
+def statusLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Status.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U8 J1 + J2 under `status`: the report's envelope is always well-formed + = J2's status layout
+written apart (`statusEnvelopeS`: the first exit-2 cause, P5's first disagreement, each module's
+object — `delivered`, the reason's §6 code: an older profile + changed inputs = `stale_receipt`, a
+retraction = `retracted`, the rest = `not_delivered` —, the pin, never fetched, the trusted base
+with `lock-receipts` when a module is delivered) whenever that layout is well-formed, else fvdep's
+`internal` fault (exit 2, the default `result`, no trusted base, the pin, never fetched); a stop's
+envelope = its layout (`statusStopEnvelopeS`) + well-formed. The texts (`present`, each reason's
+wording) = tested presentation. -/
+def statusResults : Prop :=
+  (∀ r : Report,
+      (FvdepCore.Workflow.Status.envelope r).wellFormed = true ∧
+        ((statusEnvelopeS r).wellFormed = true →
+          FvdepCore.Workflow.Status.envelope r = statusEnvelopeS r) ∧
+        ((statusEnvelopeS r).wellFormed = false →
+          (FvdepCore.Workflow.Status.envelope r).command = .status ∧
+            (FvdepCore.Workflow.Status.envelope r).exit = .failure ∧
+            (FvdepCore.Workflow.Status.envelope r).error.map (·.code) = some .internal ∧
+            (FvdepCore.Workflow.Status.envelope r).result = statusEmptyS ∧
+            (FvdepCore.Workflow.Status.envelope r).trusted = [] ∧
+            (FvdepCore.Workflow.Status.envelope r).status = ⟨some r.pin, none, none⟩)) ∧
+    ∀ st : Stop,
+      FvdepCore.Workflow.Status.stopEnvelope st = statusStopEnvelopeS st ∧
+        (FvdepCore.Workflow.Status.stopEnvelope st).wellFormed = true
+
+/-- U8 S1 `inputsExact`: a module's current inputs without a build (`check`'s C3 before its
+barrier) = `InputsRun`: the active index row, K2's discovery + E2's coherence, the request key =
+the declaration + the H3 digests of the entry closure + the module's captured implementation + proof
+files, the pin, `v1`'s id. -/
+def inputsExact : Prop :=
+  ∀ (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn),
+    Plan.Runs (FvdepCore.Workflow.Status.entryInputs h c files i e) evs (some o) ↔
+      InputsRun h c files i e evs o
+
+end FvdepLedger.Rows.StatusPlanClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -3620,7 +3752,8 @@ def residue : List Residue :=
       boundary := [] },
     { id := "workflow-io"
       what :=
-        "`fvdep check`'s + `fvdep lock`'s workflow effects (`FvdepIO.Workflow`): each effect → " ++
+        "`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects " ++
+          "(`FvdepIO.Workflow`): each effect → " ++
           "its IO — the " ++
           "cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, " ++
           "K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer " ++
@@ -3633,6 +3766,19 @@ def residue : List Residue :=
           "its bytes, the residue cases: the guard's node kinds, another writer, commit " ++
           "faults) + interpreter mutants"
       ruling := "residue `workflow-io`"
+      boundary := [] },
+    { id := "lock-receipts"
+      what :=
+        "`fvdep status`'s judgment over `fvdep.lock`'s receipts (+ U9's `build-lib`): a " ++
+          "receipt it reads — D4 validates its shape + its digests' form — was written by " ++
+          "`fvdep lock` after a passing check"
+      reason :=
+        "a receipt's history is no property of its bytes: an edited lock can carry any " ++
+          "well-formed receipt; `status` re-derives each module's current inputs + compares " ++
+          "them, never re-judges a proof; `check` re-derives every verdict; tested by the " ++
+          "workflow suite (`lock`, then `status` DELIVERED; a changed source = stale; an older " ++
+          "verification profile)"
+      ruling := "residue `lock-receipts`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -3643,11 +3789,12 @@ def cliRow : Row :=
         "`fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default " ++
         "limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
         "profile `v1`), a well-formed `fvdep check` (row " ++
-        "`FvdepCore.Workflow.Check`) + a well-formed `fvdep lock` (row " ++
-        "`FvdepCore.Workflow.Lock`), every invocation writes one stream alone: exit 0 with " ++
+        "`FvdepCore.Workflow.Check`), a well-formed `fvdep lock` (row " ++
+        "`FvdepCore.Workflow.Lock`) + a well-formed `fvdep status` (row " ++
+        "`FvdepCore.Workflow.Status`), every invocation writes one stream alone: exit 0 with " ++
         "stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an " ++
-        "`oracle` line, `admit`'s for an `admit` line, `check`'s for a `check` line, `lock`'s " ++
-        "for a `lock` line) + " ++
+        "`oracle` line, `admit`'s for an `admit` line, `check`'s, `lock`'s + `status`'s for " ++
+        "a line of that command) + " ++
         "stdout empty. The " ++
         "plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run " ++
         "a prefix of them; it never reads or replaces a file."
@@ -6390,6 +6537,51 @@ def lockPlanRow : Row :=
         "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U8 S1–S3: `fvdep status` as a pure effect plan. -/
+def statusPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Status
+    contract := "U8 S1–S3, J1, J2, O1"
+    claim :=
+      "`fvdep status` as a pure effect plan: S1's order exact (`statusOrder`: Q1 through Q6 — " ++
+        "`check`'s chain, no capture stage —, then an absent lock = every manifest module " ++
+        "`no lock entry`, exit 1 (an empty manifest: 0), U2 P5's disagreement = every module " ++
+        "not delivered with it, exit 1, nothing else read, or the one capture of the modules " ++
+        "whose receipt names the current verification profile, each module's current inputs " ++
+        "without a build (`inputsExact`: the index row, K2's discovery + E2's coherence, the " ++
+        "H3 digests; an older receipt: no source read), the report = U2 P6's reason + P7's " ++
+        "exit over those inputs, then the writes), an interrupted run a prefix of one " ++
+        "(`statusPrefix`); every effect = the project, a project file's read, Lake's parse, " ++
+        "the snapshot, W1's destinations, the capture, K2's discovery or an output " ++
+        "(`statusNoBuild`: no step, view, fill, compile, kernel, adapter, replace, writer " ++
+        "lock or clock); every text write = whole LF-ended lines with no raw Cc " ++
+        "(`statusLines`); the `--json` envelope (always well-formed, J2's status layout " ++
+        "whenever that layout is) + a stop's envelope = their layouts written apart " ++
+        "(`statusResults`); the `status` grammar exact (`cliStatusArgs`) + a well-formed line " ++
+        "routed to this plan with SHA-256 + T's default limits (`cliStatus`); `status`'s help " ++
+        "= exit 0 + its usage on stdout (`cliStatusHelp`); a line outside the grammar, " ++
+        "`status --help` aside = exit 2 + `status`'s usage alone (`cliStatusUsage`; a leading " ++
+        "`--project` likewise, `cliStatusUsageLeading`). A delivery claim rests on the lock's " ++
+        "receipts (residue `lock-receipts`: S3)."
+    claims :=
+      [(``StatusPlanClaims.statusOrder, ``FvdepAudit.Workflow.Status.Proof.status_exact),
+        (``StatusPlanClaims.statusPrefix, ``FvdepAudit.Workflow.Status.Proof.status_prefix),
+        (``StatusPlanClaims.statusNoBuild, ``FvdepAudit.Workflow.Status.Proof.status_no_build),
+        (``StatusPlanClaims.statusLines, ``FvdepAudit.Workflow.Status.Proof.status_lines),
+        (``StatusPlanClaims.statusResults, ``FvdepAudit.Workflow.Status.Proof.status_results),
+        (``StatusPlanClaims.inputsExact, ``FvdepAudit.Workflow.Status.Proof.runs_entryInputs),
+        (``cliStatus, ``Cli.plan_status),
+        (``cliStatusArgs, ``FvdepAudit.Workflow.Status.Proof.status_args_eq),
+        (``cliStatusUsage, ``Cli.run_status_malformed),
+        (``cliStatusUsageLeading, ``Cli.run_status_malformed_leading),
+        (``cliStatusHelp, ``Cli.run_status_help)]
+    subject := ``FvdepCore.Workflow.Status.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Status.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "lock-receipts", "sys-shim", "library-store", "git",
+        "project-snapshot", "lean-parser", "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=
   { component := `FvdepCore.Workflow.Files
@@ -6698,10 +6890,10 @@ def ledger : Ledger :=
         bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
         oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow]
+        lockPlanRow, statusPlanRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

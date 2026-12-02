@@ -132,6 +132,17 @@ case_ "lock with an argument" 2 stderr "$lock_line" lock base64.encode
 case_ "lock two --project options" 2 stderr "$lock_line" --project a lock --project b
 here="$tmp/empty" case_ "lock outside a project" 2 stderr "$no_project" lock
 
+# `fvdep status` (contract U8 S1 + A3): its help, the usage refusals of a line outside the grammar,
+# the §1 line outside a project
+status_line='Usage: fvdep status [--json] [--project <dir>]'
+case_ "status --help" 0 stdout "$status_line" status --help
+case_ "help status" 0 stdout "$status_line" help status
+case_ "--project <dir> status --help" 0 stdout "$status_line" --project x status --help
+case_ "status unknown option" 2 stderr "$status_line" status --frobnicate
+case_ "status with an argument" 2 stderr "$status_line" status base64.encode
+case_ "status two --project options" 2 stderr "$status_line" --project a status --project b
+here="$tmp/empty" case_ "status outside a project" 2 stderr "$no_project" status
+
 # A failed write of the command's own output = I/O failure (docs/interface.md §2): exit 2, the
 # reason on stderr while stderr accepts it, nothing written to stdout by the handler. /dev/full
 # fails every write; `>&-` closes the stream. Each case truncates out + err first.

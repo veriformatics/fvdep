@@ -906,7 +906,9 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # inside one the fake builds nothing → exit 2) + its `admit` + `trust` cases (contract U7 Part B B1
 # + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2) + its
 # `check` cases (contract U8 C1 + A3 + J1: help, a line outside the grammar → check's usage, exit 2;
-# no project → §1's line, exit 2; with `--json` that line, then the envelope).
+# no project → §1's line, exit 2; with `--json` that line, then the envelope) + its `lock` +
+# `status` cases (contract U8 K1 + S1: help, a line outside the grammar → the command's usage, exit
+# 2; no project → §1's line, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -924,6 +926,8 @@ args = sys.argv[1:]
 leading = args[:1] == ["--project"] and args[2:3] == ["check"]
 lock_usage = "Usage: fvdep lock [--json] [--project <dir>]\n"
 leading_lock = args[:1] == ["--project"] and args[2:3] == ["lock"]
+status_usage = "Usage: fvdep status [--json] [--project <dir>]\n"
+leading_status = args[:1] == ["--project"] and args[2:3] == ["status"]
 then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -962,6 +966,12 @@ elif args == ["lock"]:
     fd, text, code = 2, no_project, 2
 elif args[:1] == ["lock"] or leading_lock:
     fd, text, code = 2, lock_usage, 2
+elif args in (["status", "--help"], ["help", "status"]) or (leading_status and args[3:] == ["--help"]):
+    fd, text, code = 1, status_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args == ["status"]:
+    fd, text, code = 2, no_project, 2
+elif args[:1] == ["status"] or leading_status:
+    fd, text, code = 2, status_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

@@ -145,21 +145,28 @@ theorem runs_captureStage (c : Ctx) (evs : Evs) (r : Except Stop Ctx) :
 
 theorem lines_eq (ms : List String) : FvdepCore.Index.Command.lines ms = Out ms := rfl
 
+section Tail
+
+variable (tail : Ctx → P) (Tail : Ctx → Evs → Except Stop Ctx → Prop)
+  (htail : ∀ c evs r, Plan.Runs (tail c) evs (some r) ↔ Tail c evs r)
+
+include htail
+
 theorem runs_onLake (c : Ctx) (o : FileObs) (evs : Evs) (r : Except Stop Ctx) :
-    Plan.Runs (onLake c (.file o)) evs (some r) ↔
+    Plan.Runs (onLake tail c (.file o)) evs (some r) ↔
       match lakeLineS (toString c.mf.library) o with
-      | some l => ∃ rest2, evs = (.err (Out [l]), .done) :: rest2 ∧ CaptureRun c rest2 r
-      | none => CaptureRun c evs r := by
+      | some l => ∃ rest2, evs = (.err (Out [l]), .done) :: rest2 ∧ Tail c rest2 r
+      | none => Tail c evs r := by
   simp only [onLake, lakeLine_eq]
   cases lakeLineS (toString c.mf.library) o with
   | some l =>
     simp only
     rw [runs_then (Plan.fits_err _)]
-    simp only [lines_eq, runs_captureStage]
-  | none => exact runs_captureStage c evs r
+    simp only [lines_eq, htail]
+  | none => exact htail c evs r
 
 theorem runs_served (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) :
-    Plan.Runs (served g s) evs (some r) ↔ ServedRun g s evs r := by
+    Plan.Runs (served tail g s) evs (some r) ↔ ServedRun Tail g s evs r := by
   unfold served ServedRun
   rw [libraryOf_eq]
   cases libraryOfS s with
@@ -168,11 +175,11 @@ theorem runs_served (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) :
     simp only
     rw [runs_fit (fits_file _ _ _)]
     refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-    exact runs_onLake _ o rest r
+    exact runs_onLake tail Tail htail _ o rest r
 
 theorem runs_onSnapshot (g : Got) (sr : Except FvdepCore.Library.Refusal Snap) (evs : Evs)
     (r : Except Stop Ctx) :
-    Plan.Runs (onSnapshot g (.snapshot sr)) evs (some r) ↔ SnapRun g sr evs r := by
+    Plan.Runs (onSnapshot tail g (.snapshot sr)) evs (some r) ↔ SnapRun Tail g sr evs r := by
   unfold onSnapshot SnapRun
   cases sr with
   | error
@@ -186,11 +193,12 @@ theorem runs_onSnapshot (g : Got) (sr : Except FvdepCore.Library.Refusal Snap) (
     | some n =>
       simp only
       rw [runs_then (Plan.fits_err _)]
-      simp only [lines_eq, runs_served]
-    | none => exact runs_served g s evs r
+      simp only [lines_eq, runs_served tail Tail htail]
+    | none => exact runs_served tail Tail htail g s evs r
 
 theorem runs_onDest (lim : Limits) (g : Got) (d : Except String FvdepCore.Admit.Dest) (evs : Evs)
-    (r : Except Stop Ctx) : Plan.Runs (onDest lim g d) evs (some r) ↔ DestRun lim g d evs r := by
+    (r : Except Stop Ctx) :
+    Plan.Runs (onDest tail lim g d) evs (some r) ↔ DestRun Tail lim g d evs r := by
   unfold onDest DestRun
   cases d with
   | error why => simp only [runs_pstop, infra_eq]
@@ -202,16 +210,16 @@ theorem runs_onDest (lim : Limits) (g : Got) (d : Except String FvdepCore.Admit.
       simp only
       rw [runs_fit (fits_snapshot _ _)]
       refine exists_congr fun sr => exists_congr fun rest => and_congr_right fun _ => ?_
-      exact runs_onSnapshot g sr rest r
+      exact runs_onSnapshot tail Tail htail g sr rest r
 
 theorem runs_onLock (lim : Limits) (mf : FvdepCore.Manifest.ManifestFile) (dir : String)
     (es : List FvdepCore.Manifest.Entry) (lo : FileObs) (evs : Evs) (r : Except Stop Ctx) :
-    Plan.Runs (onLock lim mf dir es (.file lo)) evs (some r) ↔
+    Plan.Runs (onLock tail lim mf dir es (.file lo)) evs (some r) ↔
       match lockOfS dir lo with
       | .error st => Ends evs r (.error st)
       | .ok lock =>
         Asked (.dest dir) Workflow.Response.dest evs fun d rest3 =>
-          DestRun lim ⟨dir, mf, lock, es⟩ d rest3 r := by
+          DestRun Tail lim ⟨dir, mf, lock, es⟩ d rest3 r := by
   simp only [onLock, lockOf_eq]
   cases lockOfS dir lo with
   | error st => exact runs_pstop st evs r
@@ -219,12 +227,12 @@ theorem runs_onLock (lim : Limits) (mf : FvdepCore.Manifest.ManifestFile) (dir :
     simp only
     exact
       runs_ask _ _ _ (fit_dest _) (fun _ => rfl) _ _ evs r _ fun d rest =>
-        runs_onDest lim _ d rest r
+        runs_onDest tail Tail htail lim _ d rest r
 
 theorem runs_onParse (lim : Limits) (a : Args) (dir : String)
     (pr : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree) (evs : Evs)
     (r : Except Stop Ctx) :
-    Plan.Runs (onParse lim a dir (.parse pr)) evs (some r) ↔
+    Plan.Runs (onParse tail lim a dir (.parse pr)) evs (some r) ↔
       match manifestOfS dir pr with
       | .error st => Ends evs r (.error st)
       | .ok mf =>
@@ -237,7 +245,7 @@ theorem runs_onParse (lim : Limits) (a : Args) (dir : String)
               | .error st => Ends rest2 r (.error st)
               | .ok lock =>
                 Asked (.dest dir) Workflow.Response.dest rest2 fun d rest3 =>
-                  DestRun lim ⟨dir, mf, lock, es⟩ d rest3 r := by
+                  DestRun Tail lim ⟨dir, mf, lock, es⟩ d rest3 r := by
   simp only [onParse, manifestOf_eq]
   cases manifestOfS dir pr with
   | error st => exact runs_pstop st evs r
@@ -249,12 +257,13 @@ theorem runs_onParse (lim : Limits) (a : Args) (dir : String)
       simp only
       rw [runs_fit (fits_file _ _ _)]
       refine exists_congr fun lo => exists_congr fun rest => and_congr_right fun _ => ?_
-      exact runs_onLock lim mf dir es lo rest r
+      exact runs_onLock tail Tail htail lim mf dir es lo rest r
 
 theorem runs_onManifest (lim : Limits) (a : Args) (dir : String) (o : FileObs) (evs : Evs)
     (r : Except Stop Ctx) :
-    Plan.Runs (onManifest lim a dir (.file o)) evs (some r) ↔ ManifestRun lim a dir o evs r := by
-  unfold ManifestRun
+    Plan.Runs (onManifest tail lim a dir (.file o)) evs (some r) ↔
+      ManifestRunWith Tail lim a dir o evs r := by
+  unfold ManifestRunWith
   simp only [onManifest, manifestText_eq]
   cases manifestTextS dir o with
   | error st => exact runs_pstop st evs r
@@ -262,23 +271,24 @@ theorem runs_onManifest (lim : Limits) (a : Args) (dir : String) (o : FileObs) (
     simp only
     rw [runs_fit (fits_parse _)]
     refine exists_congr fun pr => exists_congr fun rest => and_congr_right fun _ => ?_
-    exact runs_onParse lim a dir pr rest r
+    exact runs_onParse tail Tail htail lim a dir pr rest r
 
-/-- C2 from the project directory on (`lock` reaches it after K1's guard): Q3's read, then
-`ManifestRun`. -/
-theorem runs_fromDir (lim : Limits) (a : Args) (dir : String) (evs : Evs) (r : Except Stop Ctx) :
-    Plan.Runs (fromDir lim a dir) evs (some r) ↔
+/-- C2 from the project directory on through Q6, then `tail`: Q3's read, then `ManifestRunWith`. -/
+theorem runs_fromDirWith (lim : Limits) (a : Args) (dir : String) (evs : Evs)
+    (r : Except Stop Ctx) :
+    Plan.Runs (fromDirWith tail lim a dir) evs (some r) ↔
       ∃ o rest,
         evs = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest ∧
-          ManifestRun lim a dir o rest r := by
-  unfold fromDir
+          ManifestRunWith Tail lim a dir o rest r := by
+  unfold fromDirWith
   rw [runs_fit (fits_file _ _ _)]
   refine exists_congr fun o => exists_congr fun rest2 => and_congr_right fun _ => ?_
-  exact runs_onManifest lim a dir o rest2 r
+  exact runs_onManifest tail Tail htail lim a dir o rest2 r
 
-theorem runs_preflight (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) :
-    Plan.Runs (preflight lim a) evs (some r) ↔ PreflightRun lim a evs r := by
-  unfold preflight PreflightRun
+/-- Q1 through Q6, then `tail` = `PreflightRunWith`. -/
+theorem runs_preflightWith (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) :
+    Plan.Runs (preflightWith tail lim a) evs (some r) ↔ PreflightRunWith Tail lim a evs r := by
+  unfold preflightWith PreflightRunWith
   rw [runs_fit (fits_project _)]
   refine exists_congr fun seen => exists_congr fun rest => and_congr_right fun _ => ?_
   simp only [onProject, projectDir_eq]
@@ -286,6 +296,21 @@ theorem runs_preflight (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ct
   | error st => exact runs_pstop st rest r
   | ok dir =>
     simp only
-    exact runs_fromDir lim a dir rest r
+    exact runs_fromDirWith tail Tail htail lim a dir rest r
+
+end Tail
+
+/-- C2 from the project directory on (`lock` reaches it after K1's guard): Q3's read, then
+`ManifestRun`. -/
+theorem runs_fromDir (lim : Limits) (a : Args) (dir : String) (evs : Evs) (r : Except Stop Ctx) :
+    Plan.Runs (fromDir lim a dir) evs (some r) ↔
+      ∃ o rest,
+        evs = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest ∧
+          ManifestRun lim a dir o rest r :=
+  runs_fromDirWith captureStage CaptureRun runs_captureStage lim a dir evs r
+
+theorem runs_preflight (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) :
+    Plan.Runs (preflight lim a) evs (some r) ↔ PreflightRun lim a evs r :=
+  runs_preflightWith captureStage CaptureRun runs_captureStage lim a evs r
 
 end FvdepAudit.Workflow.Check.Proof

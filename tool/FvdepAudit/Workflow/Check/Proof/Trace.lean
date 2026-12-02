@@ -324,7 +324,7 @@ theorem mon_captureStage (h : ByteArray → String) (c : Ctx) (m : Mon) (hs : m.
     exact absurd hp hn
 
 theorem mon_onLake (h : ByteArray → String) (c : Ctx) (o : FileObs) (m : Mon)
-    (hs : m.seen = false) : MonV h Vpre m (onLake c (.file o)) := by
+    (hs : m.seen = false) : MonV h Vpre m (onLake captureStage c (.file o)) := by
   simp only [onLake]
   cases lakeLine (toString c.mf.library) o with
   | some l =>
@@ -334,7 +334,7 @@ theorem mon_onLake (h : ByteArray → String) (c : Ctx) (o : FileObs) (m : Mon)
   | none => exact mon_captureStage h c m hs
 
 theorem mon_served (h : ByteArray → String) (g : Got) (s : Snap) (m : Mon) (hs : m.seen = false) :
-    MonV h Vpre m (served g s) := by
+    MonV h Vpre m (served captureStage g s) := by
   unfold served
   cases libraryOf s with
   | error st => exact mon_pstop h m st
@@ -347,7 +347,8 @@ theorem mon_served (h : ByteArray → String) (g : Got) (s : Snap) (m : Mon) (hs
 /-- The served stage after an output line, in any state the line's write reached. -/
 theorem mon_served_after (h : ByteArray → String) (g : Got) (s : Snap) (m : Mon) (n : String)
     (hs : m.seen = false) (r : FvdepCore.Response) :
-    MonV h Vpre (m.next h (.err (FvdepCore.Index.Command.lines [n])) r) (served g s) := by
+    MonV h Vpre (m.next h (.err (FvdepCore.Index.Command.lines [n])) r)
+      (served captureStage g s) := by
   apply mon_served
   simp only [Mon.next, isCapture, Bool.or_false]
   exact hs
@@ -356,15 +357,16 @@ theorem mon_served_after (h : ByteArray → String) (g : Got) (s : Snap) (m : Mo
 set_option maxHeartbeats 1000000 in
 theorem mon_onSnapshot (h : ByteArray → String) (g : Got)
     (sr : Except FvdepCore.Library.Refusal Snap) (m : Mon) (hs : m.seen = false) :
-    MonV h Vpre m (onSnapshot g (.snapshot sr)) := by
+    MonV h Vpre m (onSnapshot captureStage g (.snapshot sr)) := by
   cases sr with
   | error x => exact mon_pstop h m _
   | ok s =>
     show
       MonV h Vpre m
         (match s.notice with
-        | some n => Plan.step (.err (FvdepCore.Index.Command.lines [n])) fun _ => served g s
-        | none => served g s)
+        | some n =>
+          Plan.step (.err (FvdepCore.Index.Command.lines [n])) fun _ => served captureStage g s
+        | none => served captureStage g s)
     split
     · rename_i n _
       exact monV_err h Vpre m [n] _ (mon_served_after h g s m n hs)
@@ -372,7 +374,7 @@ theorem mon_onSnapshot (h : ByteArray → String) (g : Got)
 
 theorem mon_onDest (h : ByteArray → String) (lim : Limits) (g : Got)
     (d : Except String FvdepCore.Admit.Dest) (m : Mon) (hs : m.seen = false) :
-    MonV h Vpre m (onDest lim g d) := by
+    MonV h Vpre m (onDest captureStage lim g d) := by
   unfold onDest
   cases d with
   | error why => exact mon_pstop h m _
@@ -390,7 +392,7 @@ theorem mon_onDest (h : ByteArray → String) (lim : Limits) (g : Got)
 snapshot, the capture stage. -/
 theorem mon_fromDir (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) (m : Mon)
     (hs1 : m.seen = false) : MonV h Vpre m (fromDir lim a dir) := by
-  unfold fromDir
+  unfold fromDir fromDirWith
   refine monV_top h Vpre _ _ _ (fits_file _ _ _) _ (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩)))
     fun o => ?_
   have hs2 := (next_seen h _ (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (.file o)
@@ -424,7 +426,7 @@ theorem mon_fromDir (h : ByteArray → String) (lim : Limits) (a : Args) (dir : 
 
 theorem mon_preflight (h : ByteArray → String) (lim : Limits) (a : Args) (m : Mon)
     (hs : m.seen = false) : MonV h Vpre m (preflight lim a) := by
-  unfold preflight
+  unfold preflight preflightWith
   refine monV_top h Vpre m _ _ (fits_project _) _ (good_top m _ (.inl ⟨_, rfl⟩)) fun seen => ?_
   have hs1 : (m.next h (.project a.project) (.project seen)).seen = false := by
     rw [next_seen _ _ _ _ (by rfl)]; exact hs

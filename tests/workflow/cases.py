@@ -309,10 +309,72 @@ def case_lock_guard(ctx: Ctx) -> None:
         assert guard.is_symlink() if kind == "link" else guard.is_dir(), "the node at the lock path changed"
 
 
+def case_status(ctx: Ctx) -> None:
+    """S1 + S2 + J2: `status` judges the lock's receipts without a rebuild — no lock: `no lock entry`; after
+    `lock`: DELIVERED + the trusted base with `lock-receipts` (`--json`: delivered, no reason); a changed
+    implementation: stale; an older verification profile: its reason before any source read (the
+    implementation deleted, still that reason); a manifest the lock disagrees with: the disagreement first."""
+    proj = one_module(ctx, "status", "base64.encode")
+    ref = "base64.encode@1.0.0"
+    status_line = f"Status as of library commit {ctx.pin} (never fetched)"
+
+    def st(*args: str) -> subprocess.CompletedProcess[str]:
+        return run([str(BIN), "status", *args], proj, ctx.env)
+
+    none = st()
+    assert none.returncode == 1, (none.returncode, none.stdout, none.stderr)
+    assert none.stdout.splitlines() == [f"NOT DELIVERED {ref}: no lock entry", status_line], none.stdout
+    res = run([str(BIN), "lock"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    ok = st()
+    lines = ok.stdout.splitlines()
+    assert ok.returncode == 0, (ok.returncode, ok.stdout, ok.stderr)
+    assert lines[0] == f"DELIVERED {ref} Launch.Base64.encode" and lines[-1] == status_line, lines
+    trust = [x for x in lines if x.startswith(TRUST_PREFIX)]
+    assert len(trust) == 1 and trust[0].endswith(", lock-receipts"), trust
+    doc = json.loads(st("--json").stdout)
+    assert doc["exit"] == 0 and doc["error"] is None and doc["result"]["disagreement"] is None, doc
+    assert doc["result"]["modules"] == [{"delivered": True, "impl": "Launch.Base64.encode",
+                                          "module": "base64.encode", "reason": None, "version": "1.0.0"}], doc
+    assert doc["trusted"][-1] == "lock-receipts" and doc["status"]["commit"] == ctx.pin, doc
+    impl = proj / "Launch/Base64.lean"
+    original = impl.read_text()
+    impl.write_text(original + "\n-- touched\n")
+    stale = st()
+    assert stale.returncode == 1, (stale.returncode, stale.stdout, stale.stderr)
+    assert stale.stdout.splitlines()[0] == f"NOT DELIVERED {ref}: lock entry is stale (the implementation sources)", stale.stdout
+    sj = json.loads(st("--json").stdout)
+    assert sj["result"]["modules"][0]["reason"]["code"] == "stale_receipt" and sj["trusted"] == [], sj
+    impl.write_text(original)
+    lock_path = proj / "fvdep.lock"
+    raw = lock_path.read_bytes()
+    lock = json.loads(raw)
+    lock["modules"][0]["verification_profile"] = "fvdep/verification/0"
+    lock_path.write_text(json.dumps(lock, sort_keys=True, separators=(",", ":")) + "\n")
+    impl.unlink()  # P6 reads the older profile before any source: a missing source changes nothing
+    older = st()
+    assert older.returncode == 1, (older.returncode, older.stdout, older.stderr)
+    want = f"NOT DELIVERED {ref}: the proof was checked under an older verification profile"
+    assert older.stdout.splitlines()[0] == want, older.stdout
+    impl.write_text(original)
+    lock_path.write_bytes(raw)
+    again = st()
+    assert again.returncode == 0 and again.stdout.splitlines()[0] == f"DELIVERED {ref} Launch.Base64.encode", again.stdout
+    manifest = proj / "fvdep.toml"
+    text = manifest.read_text()
+    assert '"Launch.Base64.encode"' in text, text
+    manifest.write_text(text.replace('"Launch.Base64.encode"', '"Launch.Base64.encode2"'))
+    dis = st()
+    assert dis.returncode == 1, (dis.returncode, dis.stdout, dis.stderr)
+    assert dis.stdout.splitlines()[0] == (f"NOT DELIVERED {ref}: fvdep.lock and fvdep.toml disagree "
+                                          "(the declaration of base64.encode changed)"), dis.stdout
+    assert lock_path.read_bytes() == raw, "status changed the lock"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
-         "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard}
+         "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status}
 
 
 def main() -> int:

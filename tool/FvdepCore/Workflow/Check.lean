@@ -119,12 +119,13 @@ def captureStage (c : Ctx) : P :=
       (pstop (internalStop "the capture")) (onCapture c)
   else .pure (.ok c)
 
-/-- Q6: the consumer's Lake pin (its line on stderr, before the first block), then the capture. -/
-def onLake (c : Ctx) : FvdepCore.Response → P
+/-- Q6: the consumer's Lake pin (its line on stderr, before the first block), then `tail` (`check`
++ `lock`: the capture stage; `status`: none). -/
+def onLake (tail : Ctx → P) (c : Ctx) : FvdepCore.Response → P
   | .file o =>
     match lakeLine (toString c.mf.library) o with
-    | some l => .step (.err (lines [l])) fun _ => captureStage c
-    | none => captureStage c
+    | some l => .step (.err (lines [l])) fun _ => tail c
+    | none => tail c
   | _ => pstop (internalStop "the Lake manifest read")
 
 /-- C2 after Q4: the project, its manifest + lock, the requested entries. -/
@@ -135,12 +136,12 @@ structure Got where
   entries : List FvdepCore.Manifest.Entry
 
 /-- Q5 after the snapshot: the toolchain + `index.json`, then Q6. -/
-def served (g : Got) (s : Snap) : P :=
+def served (tail : Ctx → P) (g : Got) (s : Snap) : P :=
   match libraryOf s with
   | .error st => pstop st
   | .ok i =>
     .step (.file g.dir "lake-manifest.json" lockBytes)
-      (onLake
+      (onLake tail
         { dir := g.dir
           mf := g.mf
           lock := g.lock
@@ -150,32 +151,32 @@ def served (g : Got) (s : Snap) : P :=
 
 /-- Q5: the pinned snapshot (never the head; L's typed refusal = its stop), its notice first on
 stderr. -/
-def onSnapshot (g : Got) : FvdepCore.Response → P
+def onSnapshot (tail : Ctx → P) (g : Got) : FvdepCore.Response → P
   | .snapshot (.ok s) =>
     match s.notice with
-    | some n => .step (.err (lines [n])) fun _ => served g s
-    | none => served g s
+    | some n => .step (.err (lines [n])) fun _ => served tail g s
+    | none => served tail g s
   | .snapshot (.error r) => pstop (snapStop r)
   | _ => pstop (internalStop "the library snapshot")
 
 /-- W1 (U7 B10's check): fvdep's cache inside the project directory or holding it → `io`, before
 the first cache write; then Q5. -/
-def onDest (lim : Limits) (g : Got) : Except String FvdepCore.Admit.Dest → P
+def onDest (tail : Ctx → P) (lim : Limits) (g : Got) : Except String FvdepCore.Admit.Dest → P
   | .ok d =>
     match FvdepCore.Admit.Plan.overlap d with
     | some x => pstop (.infra .io s!"the cache directory {x} overlaps the project {d.library}")
-    | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (onSnapshot g)
+    | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (onSnapshot tail g)
   | .error why => pstop (.infra .io why)
 
 /-- Q4: the lock (absent = none), then W1. -/
-def onLock (lim : Limits) (mf : FvdepCore.Manifest.ManifestFile) (dir : String)
+def onLock (tail : Ctx → P) (lim : Limits) (mf : FvdepCore.Manifest.ManifestFile) (dir : String)
     (es : List FvdepCore.Manifest.Entry) : FvdepCore.Response → P
   | .file o =>
     match lockOf dir o with
     | .error st => pstop st
     | .ok lock =>
       ask (.dest dir) Workflow.Response.dest? (pstop (internalStop "the destinations"))
-        (onDest lim ⟨dir, mf, lock, es⟩)
+        (onDest tail lim ⟨dir, mf, lock, es⟩)
   | _ => pstop (internalStop "the lock read")
 
 /-- C1 after Q3: every requested id a manifest module (the first that is not → `usage`); the
@@ -188,39 +189,47 @@ def requested (mf : FvdepCore.Manifest.ManifestFile) (ids : List ModuleId) :
     .ok (if ids.isEmpty then mf.modules else mf.modules.filter fun e => ids.contains e.decl.module)
 
 /-- Q3 after Lake's parse: `validate`, C1's membership, then Q4. -/
-def onParse (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response → P
+def onParse (tail : Ctx → P) (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response → P
   | .parse r =>
     match manifestOf dir r with
     | .error st => pstop st
     | .ok mf =>
       match requested mf a.ids with
       | .error st => pstop st
-      | .ok es => .step (.file dir "fvdep.lock" lockBytes) (onLock lim mf dir es)
+      | .ok es => .step (.file dir "fvdep.lock" lockBytes) (onLock tail lim mf dir es)
   | _ => pstop (internalStop "the manifest parse")
 
 /-- Q3: the manifest's text (Q2's read), then Lake's parse. -/
-def onManifest (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response → P
+def onManifest (tail : Ctx → P) (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response → P
   | .file o =>
     match manifestText dir o with
     | .error st => pstop st
-    | .ok text => .step (.parse text) (onParse lim a dir)
+    | .ok text => .step (.parse text) (onParse tail lim a dir)
   | _ => pstop (internalStop "the manifest read")
 
-/-- C2 from the project directory on (`lock` takes K1's guard before it): Q3's read, then the
-rest. -/
-def fromDir (lim : Limits) (a : Args) (dir : String) : P :=
-  .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (onManifest lim a dir)
+/-- C2 from the project directory on through Q6 (`lock` takes K1's guard before it): Q3's read,
+then the rest, then `tail`. -/
+def fromDirWith (tail : Ctx → P) (lim : Limits) (a : Args) (dir : String) : P :=
+  .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (onManifest tail lim a dir)
+
+/-- C2 from the project directory on (`lock`'s chain): through Q6, then the capture stage. -/
+def fromDir (lim : Limits) (a : Args) (dir : String) : P := fromDirWith captureStage lim a dir
 
 /-- Q1: the project, then its manifest. -/
-def onProject (lim : Limits) (a : Args) : FvdepCore.Response → P
+def onProject (tail : Ctx → P) (lim : Limits) (a : Args) : FvdepCore.Response → P
   | .project seen =>
     match projectDir (selectProject seen) with
     | .error st => pstop st
-    | .ok dir => fromDir lim a dir
+    | .ok dir => fromDirWith tail lim a dir
   | _ => pstop (internalStop "the project observation")
 
+/-- Q1 through Q6 (the chain `check`, `lock` + `status` share), then `tail`: its first stop, or
+the context `tail` reached. -/
+def preflightWith (tail : Ctx → P) (lim : Limits) (a : Args) : P :=
+  .step (.project a.project) (onProject tail lim a)
+
 /-- C2 through the rows: its first stop, or what the entries need. -/
-def preflight (lim : Limits) (a : Args) : P := .step (.project a.project) (onProject lim a)
+def preflight (lim : Limits) (a : Args) : P := preflightWith captureStage lim a
 
 /-! ## Each entry (C3–C6) -/
 
@@ -716,8 +725,9 @@ def block (r : ModReport) : List String :=
   | .matched => s!"MATCHED {s} {argv} (test evidence, not delivered)" :: ret ++ req ++ lk
   | .mismatch => s!"MISMATCH {s} {argv}: {first}" :: ds
 
-/-- The trusted base's ids (`fvdep trust` prints each with its reason). -/
-def trustedIds : List String := FvdepCore.Trust.residues.map (·.1)
+/-- The trusted base's ids (`fvdep trust` prints each with its reason): every residue but
+`lock-receipts` (`status`'s alone: S3). -/
+def trustedIds : List String := (FvdepCore.Trust.residues.map (·.1)).filter (· != "lock-receipts")
 
 /-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
 block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/

@@ -172,7 +172,8 @@ def envelopeLS (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
             | .wrote _ => [.str "fvdep.lock"]
             | _ => []))]
     status := ⟨some r.pin, none, none⟩
-    trusted := if r.proven then FvdepCore.Trust.residues.map (·.1) else [] }
+    trusted :=
+      if r.proven then (FvdepCore.Trust.residues.map (·.1)).filter (· != "lock-receipts") else [] }
 
 /-- J1 under `lock`: a stop's envelope, apart — exit 2, the stop's code + detail, the default
 `result`, no status snapshot, no trusted base. -/

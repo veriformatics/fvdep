@@ -5654,6 +5654,211 @@ def ioCases : List (String × IO Bool) :=
 
 end LockT
 
+namespace StatusT
+
+open FvdepCore
+
+/-- A run's observable effects: the writes, the project-file reads, the capture + discovery (their
+absence = no source read), any build-side or write effect named. -/
+def trace (answer : Eff → Response) : Nat → Plan UInt32 → List String × Option UInt32
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let w :=
+      match e with
+      | .out s => ["out:" ++ s]
+      | .err s => ["err:" ++ s]
+      | .outBytes b => ["bytes:" ++ FvdepCore.Index.Command.textOfBytes b]
+      | .file _ name _ => ["read:" ++ name]
+      | .workflow (.capture _ ms) => ["capture:" ++ ",".intercalate ms]
+      | .workflow (.closure i _ _) => [s!"closure:{i}"]
+      | .workflow (.tools _) => ["tools"]
+      | .workflow (.rows _) => ["rows"]
+      | .workflow .clock => ["clock"]
+      | .workflow (.guard d) => ["guard:" ++ d]
+      | .replace _ _ => ["replace"]
+      | _ => []
+    let (ws, r) := trace answer n (k (answer e))
+    (w ++ ws, r)
+
+/-- `fvdep status` over a project whose manifest is `toml` + whose lock is `lock`: Lake's parse
+real, the pinned snapshot an empty library, the capture's answer `cap`. -/
+def statusRun (a : FvdepCore.Workflow.Status.Args) (toml : String) (lock : Project.FileObs)
+    (cap : Except String (List (String × ByteArray)) := .ok []) :
+    IO (List String × Option UInt32) := do
+  let tree ← FvdepIO.Toml.parseTree toml
+  match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+  | .error _ =>
+    return ([], none)
+  | .ok idx =>
+    return trace
+        (fun
+          | .project _ => .project (.explicit "/p" .file)
+          | .file _ "fvdep.toml" _ => .file (.bytes toml.toUTF8)
+          | .parse _ => .parse tree
+          | .file _ "fvdep.lock" _ => .file lock
+          | .file _ _ _ => .file .absent
+          | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
+          | .snapshot _ _ => .snapshot (.ok (CheckT.snapOf idx))
+          | .workflow (.capture _ _) => .workflow (.capture cap)
+          | _ => .done)
+        60 (FvdepCore.Workflow.Status.plan (fun _ => "") {} a)
+
+def proofToml : String :=
+  CheckT.emptyToml ++ "\n[modules.\"base64.encode\"]\nversion = \"1.0.0\"\nshape = \"fn\"\n" ++
+    "impl_modules = [\"Impl\"]\nproof_modules = [\"Proof\"]\nimpl = \"Impl.encode\"\n" ++
+    "proof = \"Proof.encode_eq\"\n"
+
+/-- The lock of `toml`'s manifest: its pin + one proof receipt per module under `profile`. -/
+def lockOf (toml : String) (profile : String) : IO (Option ByteArray) := do
+  let tree ← FvdepIO.Toml.parseTree toml
+  match FvdepCore.Workflow.manifestOf "/p" tree with
+  | .error _ =>
+    return none
+  | .ok mf =>
+    let rs : List FvdepCore.Status.Receipt :=
+      mf.modules.map fun e =>
+        .proof
+          ⟨⟨e.decl, LockT.hex 'a', some (LockT.hex 'b'), some (LockT.hex 'c'), none⟩, mf.library,
+            profile, .required, "2026-12-01T00:00:00Z"⟩
+          (LockT.hex 'd') (LockT.hex 'e')
+    return some (FvdepCore.Doc.encodeLock ⟨mf.library, rs⟩)
+
+def ref : String := "base64.encode@1.0.0"
+
+/-- J2's status envelope bytes around a `result` + the status commit (`null` or a quoted pin). -/
+def envText (error exit result commit : String) : String :=
+  "{\"command\":\"status\",\"error\":" ++ error ++ ",\"exit\":" ++ exit ++ ",\"result\":" ++
+    result ++
+    ",\"schema\":1,\"status\":{\"commit\":" ++
+    commit ++
+    ",\"fetch_error\":null,\"fetched\":null},\"trusted\":[]}\n"
+
+def moduleText (code detail : String) : String :=
+  "{\"delivered\":false,\"impl\":\"Impl.encode\",\"module\":\"base64.encode\",\"reason\":" ++
+    "{\"code\":\"" ++
+    code ++
+    "\",\"detail\":\"" ++
+    detail ++
+    "\"},\"version\":\"1.0.0\"}"
+
+def pinQ : String := "\"" ++ CheckT.pin ++ "\""
+
+def cases : List (String × (Unit → Bool)) :=
+  [("status: the trusted base = every residue (lock-receipts included); check's + lock's = all " ++
+        "but lock-receipts (U8 S2, S3, J2)",
+      fun _ =>
+      FvdepCore.Workflow.Status.trustedIds.contains "lock-receipts" &&
+        !FvdepCore.Workflow.Check.trustedIds.contains "lock-receipts" &&
+        FvdepCore.Workflow.Check.trustedIds.length + 1 ==
+          FvdepCore.Workflow.Status.trustedIds.length),
+    ("status: §3's reason texts + §6's codes (U8 S2, J2)", fun _ =>
+      let rt := FvdepCore.Workflow.Status.reasonText
+      let rc := FvdepCore.Workflow.Status.reasonCode
+      rt .noEntry == "no lock entry" &&
+        rt .olderProfile == "the proof was checked under an older verification profile" &&
+        rt (.stale [.implSources, .proofSources]) ==
+          "lock entry is stale (the implementation sources, the proof sources)" &&
+        rt .testEvidenceOnly == "test evidence only" &&
+        rt (.disagree [.library]) ==
+          "fvdep.lock and fvdep.toml disagree (the library commits differ)" &&
+        rc .olderProfile == .staleReceipt &&
+        rc (.stale []) == .staleReceipt &&
+        rc .noEntry == .notDelivered &&
+        rc .testEvidenceOnly == .notDelivered &&
+        rc (.disagree []) == .notDelivered &&
+        rc (.retracted ⟨"r", none⟩) == .retracted)]
+
+def ioCases : List (String × IO Bool) :=
+  [("status: no lock = every module `no lock entry`, exit 1, no source read (U8 S1)", do
+      let r ← statusRun {} proofToml .absent
+      return r ==
+          (LockT.reads ++ ["out:NOT DELIVERED " ++ ref ++ ": no lock entry\n" ++ LockT.statusLine],
+            some 1)),
+    ("status: an empty manifest + no lock = the status line alone, exit 0 (U8 S1)", do
+      let r ← statusRun {} CheckT.emptyToml .absent
+      return r == (LockT.reads ++ ["out:" ++ LockT.statusLine], some 0)),
+    ("status: a disagreement first = every module not delivered with it, exit 1, nothing else " ++
+        "read (U8 S1, U2 P5)",
+      do
+      let other := "1123456789abcdef0123456789abcdef01234567"
+      let r ← statusRun {} proofToml (.bytes (LockT.emptyLock other).toUTF8)
+      let e ← statusRun {} CheckT.emptyToml (.bytes (LockT.emptyLock other).toUTF8)
+      let d := "fvdep.lock and fvdep.toml disagree (the library commits differ)"
+      return r ==
+            (LockT.reads ++ ["out:NOT DELIVERED " ++ ref ++ ": " ++ d ++ "\n" ++ LockT.statusLine],
+              some 1) &&
+          e == (LockT.reads ++ ["out:" ++ d ++ "\n" ++ LockT.statusLine], some 1)),
+    ("status: an older verification profile = its reason before any source read, exit 1 (U8 S1)", do
+      match ← lockOf proofToml "fvdep/verification/0" with
+      | none =>
+        return false
+      | some lk =>
+        let r ← statusRun {} proofToml (.bytes lk)
+        return r ==
+            (LockT.reads ++
+                ["out:NOT DELIVERED " ++ ref ++
+                    ": the proof was checked under an older verification profile\n" ++
+                    LockT.statusLine],
+              some 1)),
+    ("status: a current receipt = one capture of the modules, then C3's inputs (here: a module " ++
+        "the pinned library lacks = exit 2, its line on stderr) (U8 S1)",
+      do
+      match ← lockOf proofToml FvdepCore.Judge.v1.id with
+      | none =>
+        return false
+      | some lk =>
+        let r ← statusRun {} proofToml (.bytes lk)
+        return r ==
+            (LockT.reads ++
+                ["capture:Impl,Proof", "out:" ++ LockT.statusLine,
+                  "err:infra schema: " ++ ref ++ " is no operation of library commit " ++
+                    CheckT.pin ++
+                    "\n"],
+              some 2)),
+    ("status: a failed capture = its stop, exit 2; --json: then the stop's envelope (U8 S1, J1)", do
+      match ← lockOf proofToml FvdepCore.Judge.v1.id with
+      | none =>
+        return false
+      | some lk =>
+        let why := "Impl.lean is a link (never followed)"
+        let r ← statusRun {} proofToml (.bytes lk) (.error why)
+        let j ← statusRun { json := true } proofToml (.bytes lk) (.error why)
+        return r ==
+              (LockT.reads ++ ["capture:Impl,Proof", "err:infra io: " ++ why ++ "\n"], some 2) &&
+            j ==
+              (LockT.reads ++
+                  ["capture:Impl,Proof", "err:infra io: " ++ why ++ "\n",
+                    "bytes:" ++
+                      envText ("{\"code\":\"io\",\"detail\":\"" ++ why ++ "\"}") "2"
+                        "{\"disagreement\":null,\"modules\":[]}" "null"],
+                some 2)),
+    ("status --json: no lock + a disagreement = §6's status objects, the pin (U8 J2)", do
+      let other := "1123456789abcdef0123456789abcdef01234567"
+      let a ← statusRun { json := true } proofToml .absent
+      let d ← statusRun { json := true } proofToml (.bytes (LockT.emptyLock other).toUTF8)
+      let dt := "fvdep.lock and fvdep.toml disagree (the library commits differ)"
+      return a ==
+            (LockT.reads ++
+                ["bytes:" ++
+                    envText "null" "1"
+                      ("{\"disagreement\":null,\"modules\":[" ++
+                        moduleText "not_delivered" "no lock entry" ++
+                        "]}")
+                      pinQ],
+              some 1) &&
+          d ==
+            (LockT.reads ++
+                ["bytes:" ++
+                    envText "null" "1"
+                      ("{\"disagreement\":\"the library commits differ\",\"modules\":[" ++
+                        moduleText "not_delivered" dt ++
+                        "]}")
+                      pinQ],
+              some 1))]
+
+end StatusT
+
 namespace OracleT
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Protocol FvdepCore.Oracle FvdepCore.Index
@@ -7242,8 +7447,9 @@ def main : IO UInt32 := do
               check "cli: usage starts with the usage line + names every command and option"
                 fun _ =>
                 usage.startsWith "Usage: fvdep <command>" &&
-                  ["help [<command>]", "--help", "--version"].all fun s =>
-                    (usage.splitOn s).length > 1,
+                  ["help [<command>]", "--help", "--version", "  check ", "  lock ",
+                        "  status "].all
+                    fun s => (usage.splitOn s).length > 1,
               check s!"cli: {generated.length} generated argument lists match the contract table"
                 fun _ => generated.all fun args => run args == expected args,
               check "cli: generated lists reach every outcome class" fun _ =>
@@ -7312,6 +7518,7 @@ def main : IO UInt32 := do
                   WireT.cases seed ++
                   OracleT.cases ++
                   CheckT.cases ++
+                  StatusT.cases ++
                   ProfileR.cases ++
                   ProfileC.cases).map
               fun c => check c.1 c.2).mapM
@@ -7325,6 +7532,7 @@ def main : IO UInt32 := do
             OracleT.ioCases ++
             CheckT.ioCases ++
             LockT.ioCases ++
+            StatusT.ioCases ++
             ObserveDriverT.ioCases ++
             JudgeX.ioCases ++
             ProfileC.ioCases).mapM

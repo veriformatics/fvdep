@@ -210,8 +210,10 @@ def CaptureRun (c : Ctx) (evs : Evs) (r : Except Stop Ctx) : Prop :=
                       rows })
   else Ends evs r (.ok c)
 
-/-- Q5 after the snapshot: the toolchain + `index.json`, Q6's read + line, then the capture. -/
-def ServedRun (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+/-- Q5 after the snapshot: the toolchain + `index.json`, Q6's read + line, then `Tail` (`check` +
+`lock`: the capture). -/
+def ServedRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (g : Got) (s : Snap) (evs : Evs)
+    (r : Except Stop Ctx) : Prop :=
   match libraryOfS s with
   | .error st => Ends evs r (.error st)
   | .ok i =>
@@ -225,8 +227,8 @@ def ServedRun (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
             index := i
             entries := g.entries }
         match lakeLineS (toString g.mf.library) o with
-        | some l => ∃ rest2, rest = (.err (Out [l]), .done) :: rest2 ∧ CaptureRun c rest2 r
-        | none => CaptureRun c rest r
+        | some l => ∃ rest2, rest = (.err (Out [l]), .done) :: rest2 ∧ Tail c rest2 r
+        | none => Tail c rest r
 
 /-- Q5: L's typed refusal — every `Fetch failed` refusal = `fetch_failed` (its line, L6's text,
 the detail), a store fault = `io` (`infra io: <detail>`). -/
@@ -236,18 +238,18 @@ def snapStopS : FvdepCore.Library.Refusal → Stop
   | .store d => infraS .io d
 
 /-- Q5: the pinned snapshot (L's typed refusal = its stop), its notice first on stderr. -/
-def SnapRun (g : Got) (sr : Except FvdepCore.Library.Refusal Snap) (evs : Evs)
-    (r : Except Stop Ctx) : Prop :=
+def SnapRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (g : Got)
+    (sr : Except FvdepCore.Library.Refusal Snap) (evs : Evs) (r : Except Stop Ctx) : Prop :=
   match sr with
   | .error x => Ends evs r (.error (snapStopS x))
   | .ok s =>
     match s.notice with
-    | some n => ∃ rest, evs = (.err (Out [n]), .done) :: rest ∧ ServedRun g s rest r
-    | none => ServedRun g s evs r
+    | some n => ∃ rest, evs = (.err (Out [n]), .done) :: rest ∧ ServedRun Tail g s rest r
+    | none => ServedRun Tail g s evs r
 
 /-- W1: the cache inside the project or holding it = `io`; then Q5's snapshot of the pin. -/
-def DestRun (lim : Limits) (g : Got) (d : Except String FvdepCore.Admit.Dest) (evs : Evs)
-    (r : Except Stop Ctx) : Prop :=
+def DestRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (lim : Limits) (g : Got)
+    (d : Except String FvdepCore.Admit.Dest) (evs : Evs) (r : Except Stop Ctx) : Prop :=
   match d with
   | .error why => Ends evs r (.error (infraS .io why))
   | .ok dd =>
@@ -257,11 +259,11 @@ def DestRun (lim : Limits) (g : Got) (d : Except String FvdepCore.Admit.Dest) (e
     | none =>
       ∃ sr rest,
         evs = (.snapshot (some (toString g.mf.library)) lim.library, .snapshot sr) :: rest ∧
-          SnapRun g sr rest r
+          SnapRun Tail g sr rest r
 
-/-- Q3 → C1 → Q4 → W1. -/
-def ManifestRun (lim : Limits) (a : Args) (dir : String) (o : FileObs) (evs : Evs)
-    (r : Except Stop Ctx) : Prop :=
+/-- Q3 → C1 → Q4 → W1 → Q5 → Q6, then `Tail`. -/
+def ManifestRunWith (Tail : Ctx → Evs → Except Stop Ctx → Prop) (lim : Limits) (a : Args)
+    (dir : String) (o : FileObs) (evs : Evs) (r : Except Stop Ctx) : Prop :=
   match manifestTextS dir o with
   | .error st => Ends evs r (.error st)
   | .ok text =>
@@ -279,10 +281,15 @@ def ManifestRun (lim : Limits) (a : Args) (dir : String) (o : FileObs) (evs : Ev
                 | .error st => Ends rest2 r (.error st)
                 | .ok lock =>
                   Asked (.dest dir) Workflow.Response.dest rest2 fun d rest3 =>
-                    DestRun lim ⟨dir, mf, lock, es⟩ d rest3 r
+                    DestRun Tail lim ⟨dir, mf, lock, es⟩ d rest3 r
 
-/-- C2 through the rows: Q1 → Q3 → … (its first stop, or what the entries need). -/
-def PreflightRun (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+/-- `check`'s + `lock`'s chain from the manifest read on: through Q6, then the capture. -/
+def ManifestRun (lim : Limits) (a : Args) (dir : String) (o : FileObs) (evs : Evs)
+    (r : Except Stop Ctx) : Prop := ManifestRunWith CaptureRun lim a dir o evs r
+
+/-- Q1 → Q3 → … → Q6 (the chain `check`, `lock` + `status` share), then `Tail`. -/
+def PreflightRunWith (Tail : Ctx → Evs → Except Stop Ctx → Prop) (lim : Limits) (a : Args)
+    (evs : Evs) (r : Except Stop Ctx) : Prop :=
   ∃ seen rest,
     evs = (.project a.project, .project seen) :: rest ∧
       match projectS (selectProject seen) with
@@ -290,7 +297,11 @@ def PreflightRun (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) : P
       | .ok dir =>
         ∃ o rest2,
           rest = (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1), .file o) :: rest2 ∧
-            ManifestRun lim a dir o rest2 r
+            ManifestRunWith Tail lim a dir o rest2 r
+
+/-- C2 through the rows: Q1 → Q3 → … (its first stop, or what the entries need). -/
+def PreflightRun (lim : Limits) (a : Args) (evs : Evs) (r : Except Stop Ctx) : Prop :=
+  PreflightRunWith CaptureRun lim a evs r
 
 /-! ## Each entry (C3–C6) -/
 
@@ -790,7 +801,8 @@ def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
       | [] => none
     result := [("library", .null), ("modules", .arr (r.modules.map moduleS)), ("wrote", .arr [])]
     status := ⟨some r.pin, none, none⟩
-    trusted := if r.proven then FvdepCore.Trust.residues.map (·.1) else [] }
+    trusted :=
+      if r.proven then (FvdepCore.Trust.residues.map (·.1)).filter (· != "lock-receipts") else [] }
 
 /-- J1 + J2: a stop's envelope — exit 2, the stop's code + detail, the default `result`, the status
 snapshot's commit as given (none before one is reached), no trusted base. -/

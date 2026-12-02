@@ -83,7 +83,7 @@ invocation.command-help.outdated	U8	interface §1	outdated --help needs no proje
 invocation.command-help.profile	U8	interface §1	profile --help needs no project or library	example	unmerged
 invocation.command-help.scan	U8	interface §1	scan --help needs no project or library	example	unmerged
 invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	unmerged
-invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	unmerged
+invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	merged
 invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	merged
 invocation.command-help.upgrade	U8	interface §1	upgrade --help needs no project or library	example	unmerged
 invocation.explicit-project	U8	interface §1	--project overrides the working directory	example	unmerged
@@ -92,7 +92,7 @@ invocation.no-project.build-lib	U8	interface §1	build-lib without a project giv
 invocation.no-project.check	U8	interface §1	check without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.lock	U8	interface §1	lock without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.outdated	U8	interface §1	outdated without a project gives the exact recovery diagnostic	example	unmerged
-invocation.no-project.status	U8	interface §1	status without a project gives the exact recovery diagnostic	example	unmerged
+invocation.no-project.status	U8	interface §1	status without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.upgrade	U8	interface §1	upgrade without a project gives the exact recovery diagnostic	example	unmerged
 invocation.trust-offline	U8	interface §1; Decisions Self-verification scope	trust reads no library and names the verification profile and residual trust	example	unmerged
 library.brief	U8	interface §3; Decisions Conformance method	brief supplies the statement, profile rules, proof freedom, manifest entry, and check command	example	unmerged
@@ -169,15 +169,15 @@ workflow.development-lock-not-delivered	U8	Decisions Guarantee; interface §5	De
 workflow.init-development	U8	interface §§3/5	init --development saves test-evidence policy and never calls it delivered	example	unmerged
 workflow.init-existing	U8	interface §§2–3	init never overwrites an existing manifest	example	unmerged
 workflow.init-required	U8	interface §§3/5/7	init creates a schema-1 empty manifest pinned to the library head with proof required	example	unmerged
-workflow.lock-json-round-trip	U8	Decisions Data formats; interface §6	A schema lock survives a JSON decode/encode cycle and the product rereads the same receipts	property	unmerged
-workflow.no-lock-status	U8	interface §§3–4	A fresh valid proof is not delivered without a lock receipt	example	unmerged
-workflow.proof-lock-delivery	U8	Decisions Proof policy; Data formats; interface §§3–4/6	Only a current proof receipt yields DELIVERED and lock stores no delivered bit	example	unmerged
+workflow.lock-json-round-trip	U8	Decisions Data formats; interface §6	A schema lock survives a JSON decode/encode cycle and the product rereads the same receipts	property	merged
+workflow.no-lock-status	U8	interface §§3–4	A fresh valid proof is not delivered without a lock receipt	example	merged
+workflow.proof-lock-delivery	U8	Decisions Proof policy; Data formats; interface §§3–4/6	Only a current proof receipt yields DELIVERED and lock stores no delivered bit	example	merged
 workflow.refusal-byte-identity	U8	Decisions Proof policy; Data formats; interface §2	Every sampled pre-commit refusal preserves manifest and existing-or-absent lock byte for byte	property	unmerged
 workflow.stale.adapter	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed adapter makes a saved receipt stale without rebuilding	example	unmerged
-workflow.stale.implementation	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed implementation makes a saved receipt stale without rebuilding	example	unmerged
-workflow.stale.proof	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed proof makes a saved receipt stale without rebuilding	example	unmerged
-workflow.stale.verification-profile	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed verification-profile makes a saved receipt stale without rebuilding	example	unmerged
-workflow.status-no-rebuild	U8	interface §3 status	status can report current delivery without running Lean or Lake	example	unmerged
+workflow.stale.implementation	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed implementation makes a saved receipt stale without rebuilding	example	merged
+workflow.stale.proof	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed proof makes a saved receipt stale without rebuilding	example	merged
+workflow.stale.verification-profile	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed verification-profile makes a saved receipt stale without rebuilding	example	merged
+workflow.status-no-rebuild	U8	interface §3 status	status can report current delivery without running Lean or Lake	example	merged
 build-lib.artifacts-and-receipt	U9	Decisions C-library delivery; interface §§3/6; library C ABI shapes	build-lib emits hashed artifacts and a record extending the delivered ABI receipt without changing project files	example	unmerged
 build-lib.cache-miss-digest-mismatch	U9	interface §3 build-lib; Decisions C-library delivery	A reconstructed export that disagrees with the receipt is not shipped	example	unmerged
 build-lib.cache-miss-reconstruction	U9	Decisions C-library delivery; interface §3 build-lib	Losing cached phase-1 outputs triggers an isolated rebuild with the same receipt digest	example	unmerged

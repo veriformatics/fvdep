@@ -88,9 +88,12 @@ def residues : List (String × String) :=
       "The generated program that reads facts about a library from Lean's environment in the " ++
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
     ("workflow-io",
-      "The layer that turns each planned step of fvdep check and fvdep lock into real file, " ++
-        "sandbox and process operations, the writer lock included. The proofs cover the plan; " ++
-        "tests check these operations.")]
+      "The layer that turns each planned step of fvdep check, fvdep lock and fvdep status into " ++
+        "real file, sandbox and process operations, the writer lock included. The proofs cover " ++
+        "the plan; tests check these operations."),
+    ("lock-receipts",
+      "The receipts in fvdep.lock. fvdep status trusts that fvdep lock wrote them after a " ++
+        "passing check. fvdep check checks the modules again.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

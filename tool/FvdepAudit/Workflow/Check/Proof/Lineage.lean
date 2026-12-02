@@ -106,7 +106,7 @@ theorem capture_noBP {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : CaptureRun 
   · exact fun x hx => nil_elim hx hr
 
 theorem served_noBP {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except Stop Ctx}
-    (hr : ServedRun g s L r) : ∀ x ∈ L, NoBP x.1 := by
+    (hr : ServedRun CaptureRun g s L r) : ∀ x ∈ L, NoBP x.1 := by
   unfold ServedRun at hr
   split at hr
   · exact fun x hx => nil_elim hx hr
@@ -121,7 +121,7 @@ theorem served_noBP {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except 
     · exact capture_noBP hr
 
 theorem snap_noBP {g : Got} {sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap} {L : Evs}
-    {r : Except Stop Ctx} (hr : SnapRun g sr L r) : ∀ x ∈ L, NoBP x.1 := by
+    {r : Except Stop Ctx} (hr : SnapRun CaptureRun g sr L r) : ∀ x ∈ L, NoBP x.1 := by
   unfold SnapRun at hr
   split at hr
   · exact fun x hx => nil_elim hx hr
@@ -133,7 +133,7 @@ theorem snap_noBP {g : Got} {sr : Except FvdepCore.Library.Refusal FvdepCore.Ora
     · exact served_noBP hr
 
 theorem dest_noBP {lim : Limits} {g : Got} {d : Except String FvdepCore.Admit.Dest} {L : Evs}
-    {r : Except Stop Ctx} (hr : DestRun lim g d L r) : ∀ x ∈ L, NoBP x.1 := by
+    {r : Except Stop Ctx} (hr : DestRun CaptureRun lim g d L r) : ∀ x ∈ L, NoBP x.1 := by
   unfold DestRun at hr
   split at hr
   · exact fun x hx => nil_elim hx hr
@@ -146,7 +146,7 @@ theorem dest_noBP {lim : Limits} {g : Got} {d : Except String FvdepCore.Admit.De
 
 theorem manifest_noBP {lim : Limits} {a : Args} {dir : String} {o : FvdepCore.Project.FileObs}
     {L : Evs} {r : Except Stop Ctx} (hr : ManifestRun lim a dir o L r) : ∀ x ∈ L, NoBP x.1 := by
-  unfold ManifestRun at hr
+  unfold ManifestRun ManifestRunWith at hr
   split at hr
   · exact fun x hx => nil_elim hx hr
   · obtain ⟨pr, rest, rfl, hr⟩ := hr
@@ -165,7 +165,7 @@ theorem manifest_noBP {lim : Limits} {a : Args} {dir : String} {o : FvdepCore.Pr
 
 theorem preflight_noBP {lim : Limits} {a : Args} {L : Evs} {r : Except Stop Ctx}
     (hr : PreflightRun lim a L r) : ∀ x ∈ L, NoBP x.1 := by
-  unfold PreflightRun at hr
+  unfold PreflightRun PreflightRunWith at hr
   obtain ⟨seen, rest, rfl, hr⟩ := hr
   refine cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩ ?_
   split at hr
