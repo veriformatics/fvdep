@@ -6,12 +6,26 @@ coherence, the expanded size C2's decoder may visit, the entry stage (export 1 �
 + the signature stage (export 2 → the protocol signature). Shared with the shipped code: the
 claimed C2 decoder + record extraction (`decode`, `moduleForm`, `entryOf`), C4's entry frame
 (`entryFrame`), `sigOf`, `trimText`, the module naming (`entryModule`, `leanModule`), the discovery
-→ facts reading (`nameOf`, `factsOf`). -/
+→ facts reading (`nameOf`, `factsOf`: claim `factsOfExact` against `factsOfS`). -/
 
 namespace FvdepAudit.Oracle.Resolve.Spec
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules
 open FvdepCore.Index.Assemble FvdepCore.Oracle
+
+/-- K2's discovery read as C4's facts, written apart from `factsOf` (U5b E2, U8 C3): a dotted
+module name = its `.`-separated parts as string components, in order. -/
+def nameS (s : String) : Name := (s.splitOn ".").foldl (fun n c => Name.str n c) .anonymous
+
+/-- K2's discovery read as C4's facts, written apart: one module per discovered source, in
+discovery order — its name, its imports' names, its bytes as the module's file; no declaration,
+entry file, ABI application type or spec comparison. -/
+def factsOfS (srcs : List Src) : Facts :=
+  { decls := []
+    modules := srcs.map fun s => ⟨nameS s.module, s.imports.map nameS, some s.bytes⟩
+    entryFiles := []
+    abiType := []
+    specDefeq := [] }
 
 /-- E1: an operation of `index.json` with the target's id + version. -/
 def Listed (i : IndexFile) (m : ModuleId) (v : EntryVersion) (o : Operation) : Prop :=

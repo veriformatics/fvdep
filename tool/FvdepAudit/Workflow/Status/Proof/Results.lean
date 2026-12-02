@@ -1,3 +1,4 @@
+import FvdepAudit.Doc.Proof.Clip
 import FvdepAudit.Workflow.Status.Spec
 
 /-! J2 under `status` (contract `docs/contracts/U8-workflow.md` J, S2): the envelope = its layout
@@ -15,13 +16,15 @@ theorem reasonCode_eq (r : StatusReason) : reasonCode r = reasonCodeS r := by ca
 theorem moduleJson_eq (m : ModStatus) : ModStatus.toJson m = moduleStatusS m := by
   rcases m with ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, reason⟩
   unfold ModStatus.toJson moduleStatusS
-  cases impl <;> cases reason <;> simp [reasonCode_eq]
+  cases impl <;> cases reason <;> simp [reasonCode_eq, FvdepAudit.Doc.Proof.clip_exact]
 
 theorem envelopeOf_eq (r : Report) : envelopeOf r = statusEnvelopeS r := by
   rcases r with ⟨modules, errs, dis, delivered, pin, exit⟩
   have hm : ModStatus.toJson = moduleStatusS := funext moduleJson_eq
   unfold envelopeOf statusEnvelopeS
-  rw [hm]
+  have hc : FvdepCore.Doc.clip = FvdepAudit.Doc.Spec.clipSpec :=
+    funext FvdepAudit.Doc.Proof.clip_exact
+  rw [hm, hc]
   cases errs <;> rfl
 
 theorem emptyResult_fits : FvdepCore.Doc.fits 31 (.obj emptyResult) = true := by decide

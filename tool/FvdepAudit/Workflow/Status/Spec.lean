@@ -7,9 +7,11 @@ chain `check` + `lock` share, ending at the context: no capture stage), then the
 P5's disagreement, or the one capture of the modules whose receipt names the current profile, each
 module (an older receipt: no effect; a proof entry: C3's inputs without a build; a differential one:
 the explicit stop until U8-E), the report (U2 P6 + P7 over the read inputs; `statusReportS`), the
-writes (`Finished`). Shared with the shipped code: `check`'s preflight pieces + their claims, U2's
-`agreement`, `statusReason`, `statusExit`, `retraction`, the texts `present` + the envelope
-`envelope` (their layouts: `statusResults`), `jsonLine`. -/
+writes (`Finished`: the stderr lines + the exit apart; the stdout lines = `present`, tested
+presentation). Shared with the shipped code: `check`'s preflight pieces + their claims, U2's
+`agreement`, `statusReason`, `statusExit`, `retraction`, K2's discovery read as facts (`factsOf`:
+claim `factsOfExact`), the envelope `envelope` (its layout: `statusResults`), `jsonLine`; the H3
+tags spelled here (U3 H3), never read from the code's `Tag.spelling`. -/
 
 namespace FvdepAudit.Workflow.Status.Spec
 
@@ -71,16 +73,16 @@ def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × Byte
                 .inputs
                   ⟨⟨e.decl,
                       h
-                        (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                        (FvdepCore.Hash.frame "fvdep/spec-closure/1"
                           (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs)
                             M)),
                       some
                         (h
-                          (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling
+                          (FvdepCore.Hash.frame "fvdep/impl-sources/1"
                             (FvdepCore.Phase.sourceFiles impl))),
                       some
                         (h
-                          (FvdepCore.Hash.frame FvdepCore.Hash.Tag.proofSources.spelling
+                          (FvdepCore.Hash.frame "fvdep/proof-sources/1"
                             (FvdepCore.Phase.sourceFiles proof))),
                       none⟩,
                     c.mf.library, FvdepCore.Judge.v1.id⟩
@@ -158,14 +160,16 @@ def Stopped (json : Bool) (st : Stop) (evs : Evs) : Prop :=
         (.outBytes (jsonLine (FvdepCore.Workflow.Status.stopEnvelope st)), .done)]
   else evs = [(.err (Out [st.line]), .done)]
 
-/-- S2's writes: text — stdout, then stderr when it holds a line, the exit; `--json` (J1) — that
-stderr, then the envelope (the last write), exit = the envelope's. -/
+/-- S2's writes: text — stdout = the report's lines (`present`: tested presentation), then stderr =
+each exit-2 cause's line in manifest order when there is one, the exit = the report's (U2 P7; 2
+with a cause); `--json` (J1) — that stderr, then the envelope (the last write), exit = the
+envelope's. -/
 def Finished (json : Bool) (r : Report) (evs : Evs) (code : UInt32) : Prop :=
-  let errs := if (present r).2.1 = [] then [] else [(.err (Out (present r).2.1), .done)]
+  let errs := if r.errs = [] then [] else [(.err (Out (r.errs.map (·.line))), .done)]
   if json then
     evs = errs ++ [(.outBytes (jsonLine (FvdepCore.Workflow.Status.envelope r)), .done)] ∧
       code = (FvdepCore.Workflow.Status.envelope r).exit.code
-  else evs = (.out (Out (present r).1), .done) :: errs ∧ code = (present r).2.2
+  else evs = (.out (Out (present r).1), .done) :: errs ∧ code = r.exit.code
 
 /-- S1 after the capture: every module, then the report's writes. -/
 def BodyRun (h : ByteArray → String) (json : Bool) (lk : Lock) (c : Ctx)
@@ -250,8 +254,8 @@ def reasonCodeS : StatusReason → FvdepCore.Doc.PublicCode
   | .testEvidenceOnly => .notDelivered
   | .retracted _ => .retracted
 
-/-- §6's status module object written apart (the reason's `detail` = S2's text: tested
-presentation). -/
+/-- §6's status module object written apart (the reason's `detail` = S2's text under D1's clip
+(`clipSpec`): its wording = tested presentation). -/
 def moduleStatusS (m : ModStatus) : FvdepCore.Json.Value :=
   .obj
     [("delivered", .bool m.reason.isNone),
@@ -264,7 +268,9 @@ def moduleStatusS (m : ModStatus) : FvdepCore.Json.Value :=
         match m.reason with
         | none => .null
         | some r =>
-          .obj [("code", .str (reasonCodeS r).spelling), ("detail", .str (reasonText r))]),
+          .obj
+            [("code", .str (reasonCodeS r).spelling),
+              ("detail", .str (FvdepAudit.Doc.Spec.clipSpec (reasonText r)))]),
       ("version", .str (toString m.decl.version))]
 
 /-- J2's default status `result` written apart. -/
@@ -285,7 +291,8 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
     result :=
       [("disagreement",
           match r.disagreement with
-          | some d => .str (FvdepCore.Workflow.Check.disagreementText d)
+          | some d =>
+            .str (FvdepAudit.Doc.Spec.clipSpec (FvdepCore.Workflow.Check.disagreementText d))
           | none => .null),
         ("modules", .arr (r.modules.map moduleStatusS))]
     status := ⟨some r.pin, none, none⟩

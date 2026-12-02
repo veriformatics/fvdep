@@ -549,4 +549,8 @@ theorem sig_refused (spec : Name) (ds : List Export.Decl) :
     · have : (d.kind != .defn) = true := by simpa [bne_iff_ne] using hk
       simp [this, hk]
 
+/-- U5b E2 + U8 C3: K2's discovery read as facts = `factsOfS` written apart over the sources'
+fields. -/
+theorem factsOf_exact (srcs : List Src) : factsOf srcs = factsOfS srcs := rfl
+
 end FvdepAudit.Oracle.Resolve.Proof

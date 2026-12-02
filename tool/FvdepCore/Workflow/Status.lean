@@ -4,10 +4,10 @@ import FvdepCore.Workflow.Check
 through Q6 (the chain `check` + `lock` share, no capture stage), then the lock's receipts judged
 without a rebuild — an absent lock (`no lock entry`), U2 P5's agreement (a disagreement: every
 module not delivered, nothing else read), each receipt's verification profile (an older one: no
-source read), then the current inputs of the modules that need them (one capture, K2's discovery +
-C3's digests over the pinned tree), U2 P6's reason + P7's exit over them; the report (S2's lines;
-J2's envelope, the last write). No step, view, fill, compile, kernel, adapter, `replace`, writer
-lock or clock. -/
+source read on its behalf), then the current inputs of the modules that need them (one capture,
+K2's discovery + C3's digests over the pinned tree), U2 P6's reason + P7's exit over them; the
+report (S2's lines; J2's envelope, the last write). No step, view, fill, compile, kernel, adapter,
+`replace`, writer lock or clock. -/
 
 namespace FvdepCore.Workflow.Status
 
@@ -212,7 +212,8 @@ def reasonCode : StatusReason → FvdepCore.Doc.PublicCode
   | .retracted _ => .retracted
   | .disagree _ | .noEntry | .testEvidenceOnly => .notDelivered
 
-/-- §6's status module object. -/
+/-- §6's status module object (the reason's `detail` D1-clipped: a composed text, e.g. a
+retraction's 64 KiB reason inside its sentence, stays a string schema 1 admits). -/
 def ModStatus.toJson (m : ModStatus) : FvdepCore.Json.Value :=
   .obj
     [("delivered", .bool m.reason.isNone),
@@ -224,7 +225,10 @@ def ModStatus.toJson (m : ModStatus) : FvdepCore.Json.Value :=
       ("reason",
         match m.reason with
         | none => .null
-        | some r => .obj [("code", .str (reasonCode r).spelling), ("detail", .str (reasonText r))]),
+        | some r =>
+          .obj
+            [("code", .str (reasonCode r).spelling),
+              ("detail", .str (FvdepCore.Doc.clip (reasonText r)))]),
       ("version", .str (toString m.decl.version))]
 
 /-- J2's default status `result` (no module reached the report). -/
@@ -239,7 +243,7 @@ def envelopeOf (r : Report) : FvdepCore.Doc.Envelope :=
     result :=
       [("disagreement",
           match r.disagreement with
-          | some d => .str (disagreementText d)
+          | some d => .str (FvdepCore.Doc.clip (disagreementText d))
           | none => .null),
         ("modules", .arr (r.modules.map ModStatus.toJson))]
     status := ⟨some r.pin, none, none⟩
@@ -321,8 +325,11 @@ def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
 def usage : String :=
   "Usage: fvdep status [--json] [--project <dir>]\n\n" ++
     "Shows whether each module of fvdep.toml is delivered.\n" ++
-    "Compares fvdep.toml, fvdep.lock and the current sources. Builds and checks nothing.\n" ++
-    "A module is delivered when fvdep.lock holds a current proof receipt for it.\n" ++
+    "Compares fvdep.toml, fvdep.lock and the current sources.\n" ++
+    "Does not rebuild modules or check proofs again.\n" ++
+    "A module is delivered when fvdep.lock and fvdep.toml agree, when its proof\n" ++
+    "receipt matches the current sources and verification profile, and when the\n" ++
+    "library has not retracted it.\n" ++
     "Run \"fvdep lock\" to record new receipts.\n\n" ++
     "Options:\n" ++
     "  --json           Print the result as one JSON document (schema 1).\n" ++

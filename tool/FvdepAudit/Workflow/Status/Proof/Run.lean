@@ -57,7 +57,7 @@ theorem runs_entryInputs (h : ByteArray → String) (c : Ctx) (files : List (Str
         | some impl =>
           cases projS files e.proofModules with
           | none => simp only [runs_pure_in, infra_eq]
-          | some proof => simp only [runs_pure_in, profile]
+          | some proof => simp only [runs_pure_in, profile, FvdepCore.Hash.Tag.spelling]
 
 theorem runs_entryOut (h : ByteArray → String) (lk : Lock) (c : Ctx)
     (files : List (String × ByteArray)) (i : Nat) (e : FvdepCore.Manifest.Entry) (evs : Evs)
@@ -133,11 +133,31 @@ theorem runs_stopped (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) :
       rw [runs_then (Plan.fits_outBytes _)]
       exact ⟨[], rfl, Plan.Runs.done _⟩
 
+/-- `Finished`'s stderr lines + exit, written apart, = `present`'s (its definition). -/
+theorem finished_present (json : Bool) (r : Report) (evs : Evs) (code : UInt32) :
+    FvdepAudit.Workflow.Status.Spec.Finished json r evs code ↔
+      if json then
+        evs =
+            (if (present r).2.1 = [] then [] else [(.err (Out (present r).2.1), .done)]) ++
+              [(.outBytes (jsonLine (FvdepCore.Workflow.Status.envelope r)), .done)] ∧
+          code = (FvdepCore.Workflow.Status.envelope r).exit.code
+      else
+        evs =
+            (.out (Out (present r).1), .done) ::
+              (if (present r).2.1 = [] then [] else [(.err (Out (present r).2.1), .done)]) ∧
+          code = (present r).2.2 := by
+  have hp : (present r).2.1 = r.errs.map (·.line) := rfl
+  have hc : (present r).2.2 = r.exit.code := rfl
+  unfold FvdepAudit.Workflow.Status.Spec.Finished
+  rw [hp, hc]
+  simp only [List.map_eq_nil_iff]
+
 /-- S2's writes: text, or `--json`'s stderr + envelope. -/
 theorem runs_finish (json : Bool) (r : Report) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Status.finish json r) evs (some code) ↔
       FvdepAudit.Workflow.Status.Spec.Finished json r evs code := by
-  unfold FvdepCore.Workflow.Status.finish FvdepAudit.Workflow.Status.Spec.Finished
+  rw [finished_present]
+  unfold FvdepCore.Workflow.Status.finish
   simp only
   cases json with
   | false =>

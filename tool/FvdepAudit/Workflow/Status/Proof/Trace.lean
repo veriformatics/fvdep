@@ -250,8 +250,8 @@ theorem finished_ev {json : Bool} {r : Report} {L : Evs} {code : UInt32}
   have herr :
     ∀
       x ∈
-        (if (present r).2.1 = [] then []
-        else [((.err (Out (present r).2.1) : FvdepCore.Eff), FvdepCore.Response.done)]),
+        (if r.errs = [] then []
+        else [((.err (Out (r.errs.map (·.line))) : FvdepCore.Eff), FvdepCore.Response.done)]),
       SEv x := by
     intro x hx
     split at hx

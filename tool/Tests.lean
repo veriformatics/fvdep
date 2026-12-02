@@ -5745,13 +5745,60 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = every residue (lock-receipts included); check's + lock's = all " ++
-        "but lock-receipts (U8 S2, S3, J2)",
+  [("status: the trusted base = the ledger's 27 residues in order, lock-receipts last; " ++
+        "check's + lock's = the first 26 (U8 S2, S3, J2)",
       fun _ =>
-      FvdepCore.Workflow.Status.trustedIds.contains "lock-receipts" &&
-        !FvdepCore.Workflow.Check.trustedIds.contains "lock-receipts" &&
-        FvdepCore.Workflow.Check.trustedIds.length + 1 ==
-          FvdepCore.Workflow.Status.trustedIds.length),
+      let all :=
+        ["interpreter", "profile-table", "lean-parser", "runtime", "os", "hacl-sha256",
+          "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",
+          "kernels", "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn",
+          "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
+          "oracle-driver", "observe-driver", "workflow-io", "lock-receipts"]
+      FvdepCore.Workflow.Status.trustedIds == all &&
+        FvdepCore.Workflow.Check.trustedIds == all.take 26),
+    ("status: a reason's detail = D1's clip of its composed text — a 65,537-byte retraction " ++
+        "text → clipped inside the report's own envelope (exit 0, no internal fallback); " ++
+        "65,536 bytes kept whole (U8 J2, U3 D1)",
+      fun _ =>
+      let reason (n : Nat) : FvdepCore.Status.StatusReason :=
+        .retracted ⟨String.ofList (List.replicate n 'a'), none⟩
+      let env (n : Nat) : FvdepCore.Doc.Envelope :=
+        FvdepCore.Workflow.Status.envelope
+          { modules := [⟨CheckT.declOf .proof, some (reason n)⟩]
+            errs := []
+            disagreement := none
+            delivered := false
+            pin := Core.commit
+            exit := .ok }
+      let json (n : Nat) : String :=
+        FvdepCore.Index.Command.textOfBytes (FvdepCore.Workflow.Check.jsonLine (env n))
+      let rt := FvdepCore.Workflow.Status.reasonText
+      (rt (reason 65509)).utf8ByteSize == 65537 && (rt (reason 65508)).utf8ByteSize == 65536 &&
+        (env 65509).exit == .ok &&
+        (env 65509).error.isNone &&
+        (env 65508).exit == .ok &&
+        (env 65508).error.isNone &&
+        ((json 65509).splitOn " [truncated]").length == 2 &&
+        ((json 65508).splitOn " [truncated]").length == 1),
+    ("status: the disagreement = D1's clip of its composed text (a 65,497-byte module id inside " ++
+        "`fvdep.lock lists …`) inside the report's own envelope (U8 J2, U3 D1)",
+      fun _ =>
+      match FvdepCore.Ids.ModuleId.parse ("a." ++ String.ofList (List.replicate 65495 'x')) with
+      | none => false
+      | some m =>
+        let env :=
+          FvdepCore.Workflow.Status.envelope
+            { modules := []
+              errs := []
+              disagreement := some (.extra m)
+              delivered := false
+              pin := Core.commit
+              exit := .negative }
+        let json := FvdepCore.Index.Command.textOfBytes (FvdepCore.Workflow.Check.jsonLine env)
+        (FvdepCore.Workflow.Check.disagreementText (.extra m)).utf8ByteSize > 65536 &&
+          env.exit == .negative &&
+          env.error.isNone &&
+          (json.splitOn " [truncated]").length == 2),
     ("status: §3's reason texts + §6's codes (U8 S2, J2)", fun _ =>
       let rt := FvdepCore.Workflow.Status.reasonText
       let rc := FvdepCore.Workflow.Status.reasonCode

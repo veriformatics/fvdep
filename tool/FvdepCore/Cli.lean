@@ -58,11 +58,11 @@ def usageError : Outcome := ⟨"", usage, 2⟩
 
 /-- `--version`, `--help`, `help`, `help help`, `help --help`, `index --help`, `help index`,
 `oracle --help` (a leading `--project <dir>` too), `help oracle`, `admit --help`, `help admit`,
-`trust`, `trust --help`, `help trust`, `check --help` + `lock --help` (a leading `--project
-<dir>` too), `help check`, `help lock`; any other `oracle`, `check` or `lock` line (a leading
-`--project <dir>` too), `admit` or `trust` line = its command's usage error; anything else is a
-usage error (`fvdep index [--check]`, a well-formed `fvdep oracle`, `fvdep admit`, `fvdep check` +
-`fvdep lock` themselves = `plan`). -/
+`trust`, `trust --help`, `help trust`, `check --help`, `lock --help` + `status --help` (a leading
+`--project <dir>` too), `help check`, `help lock`, `help status`; any other `oracle`, `check`,
+`lock` or `status` line (a leading `--project <dir>` too), `admit` or `trust` line = its command's
+usage error; anything else is a usage error (`fvdep index [--check]`, a well-formed `fvdep
+oracle`, `fvdep admit`, `fvdep check`, `fvdep lock` + `fvdep status` themselves = `plan`). -/
 def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
@@ -86,9 +86,9 @@ def run : List String → Outcome
   | "status" :: _ | "--project" :: _ :: "status" :: _ => ⟨"", Workflow.Status.usage, 2⟩
   | _ => usageError
 
-/-- The usage a failing line gets: `oracle`'s, `check`'s + `lock`'s for a line of that command (a
-leading `--project <dir>` too), `admit`'s for an `admit` line, `trust`'s for a `trust` line, else
-fvdep's. -/
+/-- The usage a failing line gets: `oracle`'s, `check`'s, `lock`'s + `status`'s for a line of that
+command (a leading `--project <dir>` too), `admit`'s for an `admit` line, `trust`'s for a `trust`
+line, else fvdep's. -/
 def usageOf : List String → String
   | "oracle" :: _ | "--project" :: _ :: "oracle" :: _ => Oracle.Command.usage
   | "admit" :: _ => Admit.Plan.usage
@@ -203,8 +203,9 @@ def statusArgs : List String → Option Workflow.Status.Args
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
-check` (contract U8 C1 + J1, T's default limits) + a well-formed `fvdep lock` (contract U8 K1 + J1,
-T's default limits) = their own plans, every other command line = its outcome. -/
+check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock` (contract U8 K1 + J1,
+T's default limits) + a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits) =
+their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -228,7 +229,7 @@ def plan (args : List String) : Plan UInt32 :=
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed
 `fvdep oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep
-lock`. -/
+lock`, a well-formed `fvdep status`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
@@ -565,9 +566,9 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
             | some _ => exact absurd (.inr (.inr (.inr (.inr (.inr (.inr (by simp [hs]))))))) h
             | none => simp only
 
-/-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`
-+ `fvdep lock` lines `plan` runs, a completed run of the plan performs exactly the outcome's
-outputs + ends with its exit code; it never reads or replaces a file. -/
+/-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
+`fvdep lock` + `fvdep status` lines `plan` runs, a completed run of the plan performs exactly the
+outcome's outputs + ends with its exit code; it never reads or replaces a file. -/
 theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response))
     (code : UInt32) :
     Plan.Runs (plan args) evs (some code) ↔ evs = outputs (run args) ∧ code = (run args).exit := by
@@ -595,9 +596,9 @@ theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (E
     · rintro ⟨rfl, rfl⟩
       exact ⟨_, _, rfl, rfl, rfl, rfl⟩
 
-/-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`
-+ `fvdep lock` lines `plan` runs, an interrupted run performs a prefix of the outcome's
-outputs. -/
+/-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
+`fvdep lock` + `fvdep status` lines `plan` runs, an interrupted run performs a prefix of the
+outcome's outputs. -/
 theorem plan_interrupted (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response)) :
     Plan.Runs (plan args) evs none → evs <+: outputs (run args) := by
   rw [plan_outcome args hi]

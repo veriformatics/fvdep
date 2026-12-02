@@ -93,7 +93,8 @@ def residues : List (String × String) :=
         "the plan; tests check these operations."),
     ("lock-receipts",
       "The receipts in fvdep.lock. fvdep status trusts that fvdep lock wrote them after a " ++
-        "passing check. fvdep check checks the modules again.")]
+        "passing check. The file format does not show where a receipt came from. fvdep check " ++
+        "checks the modules again.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

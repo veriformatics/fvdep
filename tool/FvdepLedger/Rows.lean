@@ -81,7 +81,7 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`index`, `oracle`, `admit`, `check` + `lock` run as their own plans) performs exactly the
+`index`, `oracle`, `admit`, `check`, `lock` + `status` run as their own plans) performs exactly the
 outcome's outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
@@ -1888,7 +1888,9 @@ else read), or the one capture of the modules whose lock receipt names the curre
 profile (none: no capture), each module (an older receipt: no effect; a proof entry: `InputsRun`; a
 differential one: the explicit stop until U8-E), the report = U2 P6's reason over each module's
 inputs + the pinned snapshot's notices, U2 P7's exit (2 with an exit-2 cause) (`statusReportS`),
-then the writes (`Finished`); each stop = `Stopped`. -/
+then the writes (`Finished`: stdout = the report's lines, stderr = each exit-2 cause's line, the
+exit = the report's); a stop before the report (Q1–Q6, the capture) = `Stopped`; a module's exit-2
+cause = its stderr line, the module absent from stdout + `modules`. -/
 def statusOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
     (code : UInt32),
@@ -1928,10 +1930,11 @@ def statusLines : Prop :=
 written apart (`statusEnvelopeS`: the first exit-2 cause, P5's first disagreement, each module's
 object — `delivered`, the reason's §6 code: an older profile + changed inputs = `stale_receipt`, a
 retraction = `retracted`, the rest = `not_delivered` —, the pin, never fetched, the trusted base
-with `lock-receipts` when a module is delivered) whenever that layout is well-formed, else fvdep's
-`internal` fault (exit 2, the default `result`, no trusted base, the pin, never fetched); a stop's
-envelope = its layout (`statusStopEnvelopeS`) + well-formed. The texts (`present`, each reason's
-wording) = tested presentation. -/
+with `lock-receipts` when a module is delivered; each reason's `detail` + the disagreement = D1's
+clip of its composed text) whenever that layout is well-formed, else fvdep's `internal` fault (exit
+2, the default `result`, no trusted base, the pin, never fetched); a stop's envelope = its layout
+(`statusStopEnvelopeS`) + well-formed. The texts (`present`, each reason's wording) = tested
+presentation. -/
 def statusResults : Prop :=
   (∀ r : Report,
       (FvdepCore.Workflow.Status.envelope r).wellFormed = true ∧
@@ -1957,6 +1960,14 @@ def inputsExact : Prop :=
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn),
     Plan.Runs (FvdepCore.Workflow.Status.entryInputs h c files i e) evs (some o) ↔
       InputsRun h c files i e evs o
+
+/-- U5b E2 + U8 C3: K2's discovery read as facts — `factsOf`, shared by `check`'s C3, `status`'s
+inputs + the oracle's coherence — = `factsOfS` written apart over the discovered sources' fields
+(each source's name + imports by `.`-separated components, its bytes as the module's file, nothing
+else). -/
+def factsOfExact : Prop :=
+  ∀ srcs : List FvdepCore.Oracle.Src,
+    FvdepCore.Oracle.factsOf srcs = FvdepAudit.Oracle.Resolve.Spec.factsOfS srcs
 
 end FvdepLedger.Rows.StatusPlanClaims
 
@@ -3774,8 +3785,9 @@ def residue : List Residue :=
           "`fvdep lock` after a passing check"
       reason :=
         "a receipt's history is no property of its bytes: an edited lock can carry any " ++
-          "well-formed receipt; `status` re-derives each module's current inputs + compares " ++
-          "them, never re-judges a proof; `check` re-derives every verdict; tested by the " ++
+          "well-formed receipt; when the files agree + a receipt names the current verification " ++
+          "profile, `status` compares a proof module's current inputs with the receipt's, never " ++
+          "re-judges its proof; `check` re-derives every verdict; tested by the " ++
           "workflow suite (`lock`, then `status` DELIVERED; a changed source = stale; an older " ++
           "verification profile)"
       ruling := "residue `lock-receipts`"
@@ -6546,9 +6558,10 @@ def statusPlanRow : Row :=
         "`check`'s chain, no capture stage —, then an absent lock = every manifest module " ++
         "`no lock entry`, exit 1 (an empty manifest: 0), U2 P5's disagreement = every module " ++
         "not delivered with it, exit 1, nothing else read, or the one capture of the modules " ++
-        "whose receipt names the current verification profile, each module's current inputs " ++
+        "whose receipt names the current verification profile, each such proof module's inputs " ++
         "without a build (`inputsExact`: the index row, K2's discovery + E2's coherence, the " ++
-        "H3 digests; an older receipt: no source read), the report = U2 P6's reason + P7's " ++
+        "H3 digests spelled apart; `factsOfExact`: the discovery read as facts; no source read " ++
+        "on an older receipt's behalf), the report = U2 P6's reason + P7's " ++
         "exit over those inputs, then the writes), an interrupted run a prefix of one " ++
         "(`statusPrefix`); every effect = the project, a project file's read, Lake's parse, " ++
         "the snapshot, W1's destinations, the capture, K2's discovery or an output " ++
@@ -6569,6 +6582,7 @@ def statusPlanRow : Row :=
         (``StatusPlanClaims.statusLines, ``FvdepAudit.Workflow.Status.Proof.status_lines),
         (``StatusPlanClaims.statusResults, ``FvdepAudit.Workflow.Status.Proof.status_results),
         (``StatusPlanClaims.inputsExact, ``FvdepAudit.Workflow.Status.Proof.runs_entryInputs),
+        (``StatusPlanClaims.factsOfExact, ``FvdepAudit.Oracle.Resolve.Proof.factsOf_exact),
         (``cliStatus, ``Cli.plan_status),
         (``cliStatusArgs, ``FvdepAudit.Workflow.Status.Proof.status_args_eq),
         (``cliStatusUsage, ``Cli.run_status_malformed),
