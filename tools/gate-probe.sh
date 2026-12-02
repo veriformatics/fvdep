@@ -1062,8 +1062,8 @@ STUB
 with_build=0 probe ci-await plant_marker "did not complete within 4 s" ci_wait
 
 # fetch-tools: a download failing with a status outside curl's own transient set (CI 46561048325's
-# 618) is retried (control: the first request fails, the next serves the pinned bytes); a status
-# that persists past the retries fails, named (plant).
+# 618) is retried past a burst (control: the first 4 requests fail — 3 retries' whole window —, the
+# next serves the pinned bytes); a status that persists past the retries fails, named (plant).
 fetch_retry() {
     local dir pid rc
     dir="$(mktemp -d)"
@@ -1084,7 +1084,7 @@ class H(http.server.BaseHTTPRequestHandler):
         hits = os.path.join(d, "hits")
         n = int(open(hits).read()) if os.path.exists(hits) else 0
         open(hits, "w").write(str(n + 1))
-        if n == 0 or os.path.exists(os.path.join(d, "always")):
+        if n < 4 or os.path.exists(os.path.join(d, "always")):
             self.send_response(618, "Nonstandard")
             self.end_headers()
             return
