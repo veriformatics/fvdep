@@ -29,6 +29,7 @@ def usage : String :=
     "Checks Lean implementations against fvdep's formal specifications.\n\n" ++
     "Commands:\n" ++
     "  admit <dir>       Check a library working copy for admission.\n" ++
+    "  brief <id>        Print how to implement one library operation and check it.\n" ++
     "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
@@ -73,6 +74,7 @@ def commandUsage : String → Option (String × Bool)
   | "init" => some (Workflow.Init.usage, true)
   | "list" => some (Workflow.Report.listUsage, true)
   | "show" => some (Workflow.Report.showUsage, true)
+  | "brief" => some (Workflow.Report.briefUsage, true)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -323,14 +325,23 @@ def showArgs : List String → Option Workflow.Report.TargetArgs
     (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d⟩
   | _ => none
 
+/-- A well-formed `fvdep brief` line (contract U8 R4 + A3): `brief` + its tokens (`show`'s), or a
+leading `--project <dir>` + `brief` + tokens without a second `--project`. -/
+def briefArgs : List String → Option Workflow.Report.TargetArgs
+  | "brief" :: rest => (targetToks rest none none).map fun x => ⟨x.1, x.2⟩
+  | "--project" :: d :: "brief" :: rest =>
+    (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d⟩
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
 check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock` (contract U8 K1 + J1,
 T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits), a
 well-formed `fvdep init` (contract U8 I1, T's default limits), a well-formed `fvdep list` (contract
-U8 R2 + J1, T's default limits) + a well-formed `fvdep show` (contract U8 R3, T's default limits) =
-their own plans, every other command line = its outcome. -/
+U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's default limits) +
+a well-formed `fvdep brief` (contract U8 R4, T's default limits) = their own plans, every other
+command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -359,12 +370,15 @@ def plan (args : List String) : Plan UInt32 :=
                 | none =>
                   match showArgs args with
                   | some a => Workflow.Report.showPlan sha {} a
-                  | none => emit (run args)
+                  | none =>
+                    match briefArgs args with
+                    | some a => Workflow.Report.briefPlan sha {} a
+                    | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
-`fvdep show`. -/
+`fvdep show`, a well-formed `fvdep brief`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
@@ -373,7 +387,8 @@ def PlanArgs (args : List String) : Prop :=
     (checkArgs args).isSome ∨
     (lockArgs args).isSome ∨
     (statusArgs args).isSome ∨
-    (initArgs args).isSome ∨ (listArgs args).isSome ∨ (showArgs args).isSome
+    (initArgs args).isSome ∨
+    (listArgs args).isSome ∨ (showArgs args).isSome ∨ (briefArgs args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -838,6 +853,68 @@ theorem run_show_help :
       ∀ d : String, run ["--project", d, "show", "--help"] = ⟨Workflow.Report.showUsage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
+/-- A well-formed `fvdep brief` line runs the brief plan with SHA-256 hex digests + T's default
+limits (contract U8 R4). -/
+theorem plan_brief (args : List String) (a : Workflow.Report.TargetArgs)
+    (h : briefArgs args = some a) : plan args = Workflow.Report.briefPlan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold briefArgs at h
+    split at h <;> simp_all [showArgs]
+  unfold plan
+  split
+  · simp [briefArgs] at h
+  · simp [briefArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, h]
+
+/-- A `brief` line outside the grammar (`briefArgs`), `brief --help` aside: exit 2, `brief`'s usage
+on stderr, stdout empty. -/
+theorem run_brief_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : briefArgs ("brief" :: rest) = none) :
+    (run ("brief" :: rest)).exit = 2 ∧
+      (run ("brief" :: rest)).stdout = "" ∧
+      (run ("brief" :: rest)).stderr = Workflow.Report.briefUsage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U8 A3: a leading-`--project` `brief` line outside the grammar, `--help` aside: exit 2, `brief`'s
+usage on stderr, stdout empty. -/
+theorem run_brief_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : briefArgs ("--project" :: d :: "brief" :: rest) = none) :
+    (run ("--project" :: d :: "brief" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "brief" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "brief" :: rest)).stderr = Workflow.Report.briefUsage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U8 R4 + A3 + interface §1: `brief`'s help (`brief --help`, `help brief`, a leading `--project
+<dir>` before `brief --help`) = exit 0, `brief`'s usage on stdout, stderr empty. -/
+theorem run_brief_help :
+    run ["brief", "--help"] = ⟨Workflow.Report.briefUsage, "", 0⟩ ∧
+      run ["help", "brief"] = ⟨Workflow.Report.briefUsage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "brief", "--help"] = ⟨Workflow.Report.briefUsage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -869,10 +946,14 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                 | none =>
                   match hsh : showArgs args with
                   | some _ => exact absurd (by simp [PlanArgs, hsh]) h
-                  | none => simp only
+                  | none =>
+                    match hb : briefArgs args with
+                    | some _ => exact absurd (by simp [PlanArgs, hb]) h
+                    | none => simp only
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
-`fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list` + `fvdep show` lines `plan` runs, a
+`fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines
+`plan` runs, a
 completed run of the plan performs exactly the outcome's outputs + ends with its exit code; it never
 reads or replaces a file. -/
 theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response))
@@ -903,7 +984,8 @@ theorem plan_complete (args : List String) (hi : ¬PlanArgs args) (evs : List (E
       exact ⟨_, _, rfl, rfl, rfl, rfl⟩
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
-`fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list` + `fvdep show` lines `plan` runs, an
+`fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines
+`plan` runs, an
 interrupted run performs a prefix of the outcome's outputs. -/
 theorem plan_interrupted (args : List String) (hi : ¬PlanArgs args) (evs : List (Eff × Response)) :
     Plan.Runs (plan args) evs none → evs <+: outputs (run args) := by

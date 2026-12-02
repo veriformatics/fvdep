@@ -1,4 +1,4 @@
-"""U8-B3 + B4b + C + D3a (contract docs/contracts/U8-workflow.md C1-C8, C11, K, S, R3, J1, J2, W1): the workflow end to end.
+"""U8-B3 + B4b + C + D3 (contract docs/contracts/U8-workflow.md C1-C8, C11, K, S, R3, R4, J1, J2, W1): the workflow end to end.
 
 MAIN's cases over the shipped CLI: the launch examples PROVEN (fn + abi), a subset, an absent id, a
 barrier refusal that launches nothing after the parse step (+ its accepted control), R's proof
@@ -12,6 +12,7 @@ import calendar
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -402,11 +403,84 @@ def case_show(ctx: Ctx) -> None:
     assert snapshot(proj) == before, "show changed the project"
 
 
+EXAMPLES = ROOT / "examples/launch/Launch"
+LABEL = re.compile(r"^Shape (fn|abi) \(.*\): (Proof\.lean|fvdep\.toml)$")
+
+
+def brief_blocks(out: str) -> dict[tuple[str, str], list[str]]:
+    """brief's labelled blocks: (shape, file) → its lines up to the next label (trailing blanks dropped)."""
+    found: dict[tuple[str, str], list[str]] = {}
+    cur = None
+    for line in out.splitlines():
+        m = LABEL.match(line)
+        if m:
+            cur = (m.group(1), m.group(2))
+            found[cur] = []
+        elif cur is not None:
+            found[cur].append(line)
+    for lines in found.values():
+        while lines and lines[-1] == "":
+            lines.pop()
+    return found
+
+
+def proof_file(template: list[str], example: str, proof: str) -> str:
+    """brief's Proof.lean template, its sorry replaced by `proof`, after the example's proof module (its
+    imports merged with the template's; the template's theorem last)."""
+    imports = [x for x in template if x.startswith("import ")]
+    body = example.splitlines()
+    for x in body:
+        if x.startswith("import ") and x not in imports:
+            imports.append(x)
+    rest = [x for x in body if not x.startswith("import ")]
+    theorem = template[template.index(next(x for x in template if x.startswith("theorem "))):]
+    assert theorem[-1] == "  sorry", theorem
+    return "\n".join(imports + rest + [""] + theorem[:-1] + [f"  {proof}"]) + "\n"
+
+
+def brief_trip(ctx: Ctx, name: str, op: str, shape: str, impl: str, example: str, proof: str) -> None:
+    """R4's round trip: fvdep init, then brief's template + entry for `shape` + an implementation →
+    fvdep check PROVEN (the template's statement = the judge's)."""
+    proj = ctx.base / f"brief-{name}"
+    proj.mkdir()
+    res = run([str(BIN), "init"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    res = run([str(BIN), "brief", f"{op}@1.0.0"], proj, ctx.env)
+    assert res.returncode == 0 and res.stderr == "", (res.returncode, res.stdout, res.stderr)
+    found = brief_blocks(res.stdout)
+    assert ("fn", "Proof.lean") in found and ("fn", "fvdep.toml") in found, sorted(found)
+    assert (("abi", "Proof.lean") in found) == (op.startswith("base64.")), sorted(found)
+    (proj / "Impl.lean").write_text(impl)
+    (proj / "Proof.lean").write_text(proof_file(found[(shape, "Proof.lean")], example, proof))
+    with (proj / "fvdep.toml").open("a") as f:
+        f.write("\n" + "\n".join(found[(shape, "fvdep.toml")]) + "\n")
+    res = ctx.check(proj, op)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    name_ = found[(shape, "fvdep.toml")][-2].split('"')[1]
+    assert blocks(res.stdout) == [f"PROVEN {op}@1.0.0 {name_}"], res.stdout
+
+
+def case_brief(ctx: Ctx) -> None:
+    """R4 end to end: semver.compare (no ABI shape: fn alone) + base64.encode in shape abi, each from
+    brief's own template + entry, proved with examples/launch's proofs over a renamed implementation."""
+    sem = (EXAMPLES / "Semver.lean").read_text().replace("Launch.Semver", "Impl")
+    sem_proof = (EXAMPLES / "Proof/Semver.lean").read_text().replace("Launch.Semver", "Impl")
+    brief_trip(ctx, "semver", "semver.compare", "fn", sem, sem_proof, "exact Launch.Proof.Semver.compare_eq")
+    b64 = (EXAMPLES / "Base64.lean").read_text()
+    b64 = b64.replace("namespace Launch.Base64", "namespace Impl.Core").replace("end Launch.Base64", "end Impl.Core")
+    b64 = ("import Fvdep.Abi.V1_0_0\n" + b64.replace("Launch.Base64.", "Impl.Core.") +
+           "\ndef Impl.encode : ByteArray → ByteArray := Fvdep.Abi.V1_0_0.encoder Impl.Core.encode\n")
+    b64_proof = (EXAMPLES / "Proof/Base64.lean").read_text().replace("import Launch.Base64\n", "import Impl\n")
+    b64_proof = b64_proof.replace("Launch.Base64.", "Impl.Core.")
+    brief_trip(ctx, "abi", "base64.encode", "abi", b64, b64_proof,
+               "simp only [Impl.encode, Launch.Proof.Base64.encode_eq]")
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
          "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status,
-         "W.show": case_show}
+         "W.show": case_show, "W.brief": case_brief}
 
 
 def main() -> int:

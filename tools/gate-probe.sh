@@ -842,8 +842,9 @@ plant_profile_case() {
 probe profile-suite plant_profile_case "FAIL usage.empty" \
     env FVDEP_PROFILE_CASE=usage.empty bash -c 'source tools/gate.sh; profile_suite'
 
-# profile-witness: a fixture removed leaves the targets it alone covers uncovered, named (U6 Q).
-plant_witness_fixture() { rm tests/profile/witness/Termination.lean; }
+# profile-witness: the fixtures holding `decreasing_by` removed leave the targets they alone cover
+# uncovered, named (U6 Q).
+plant_witness_fixture() { rm tests/profile/witness/Termination.lean tests/profile/witness/Brief.lean; }
 probe profile-witness plant_witness_fixture $'uncovered\trule\tLean.Parser.Termination.decreasingBy' \
     bash -c 'source tools/gate.sh; profile_witness'
 
@@ -907,7 +908,7 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # + B·T: help, `trust`'s first line, a line outside the grammar → the command's usage, exit 2) + its
 # `check` cases (contract U8 C1 + A3 + J1: help, a line outside the grammar → check's usage, exit 2;
 # no project → §1's line, exit 2; with `--json` that line, then the envelope) + its `lock`,
-# `status`, `init`, `list` + `show` cases (contract U8 K1 + S1 + I1 + R2 + R3: help, a line
+# `status`, `init`, `list`, `show` + `brief` cases (contract U8 K1 + S1 + I1 + R2–R4: help, a line
 # outside the grammar → the command's usage, exit 2; `lock` + `status` without a project → §1's
 # line, exit 2).
 fake_binary() {
@@ -935,6 +936,8 @@ list_usage = "Usage: fvdep list [--previews] [--json] [--project <dir>]\n"
 leading_list = args[:1] == ["--project"] and args[2:3] == ["list"]
 show_usage = "Usage: fvdep show <id>[@<version>] [--project <dir>]\n"
 leading_show = args[:1] == ["--project"] and args[2:3] == ["show"]
+brief_usage = "Usage: fvdep brief <id>[@<version>] [--project <dir>]\n"
+leading_brief = args[:1] == ["--project"] and args[2:3] == ["brief"]
 then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -991,6 +994,10 @@ elif args in (["show", "--help"], ["help", "show"]) or (leading_show and args[3:
     fd, text, code = 1, show_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["show"] or leading_show:
     fd, text, code = 2, show_usage, 2
+elif args in (["brief", "--help"], ["help", "brief"]) or (leading_brief and args[3:] == ["--help"]):
+    fd, text, code = 1, brief_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args[:1] == ["brief"] or leading_brief:
+    fd, text, code = 2, brief_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

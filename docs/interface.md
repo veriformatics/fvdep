@@ -83,7 +83,7 @@ Binding source = `.agent/spec.md` `Decisions` (Public interface, Data formats, L
   - `outdated`: `{"modules":[{"module":<id>,"pinned":<str>,"latest":<str>,"compat":"same_behaviour"|"not_stated"|"major"|"up_to_date","retracted":null|{"reason":<str>,"replacement":<str|null>}}…]}`.
   - `scan`: `{"dependencies":[{"ecosystem":<str>,"package":<str>,"resolved":<str|null>,"range":<str|null>,"scope":"direct"|"indirect","coverage":"covered"|"conditional"|"preview"|"not_covered"|"unresolved","operations":null|{"proven":<k>,"total":<n>},"suggestions":[<profile>…],"assumes":[<str>…],"lockfile":<path>}…]}`.
 - Codes: `profile_construct`, `import_not_allowed`, `reserved_module`, `build_failed`, `statement_mismatch`, `graph_mismatch`, `axiom`, `kernel_reject`, `kernel_crash`, `kernel_timeout`, `kernel_decline`, `sandbox_setup`, `tool_missing`, `stale_receipt`, `retracted`, `policy_proof_required`, `mismatch`, `not_delivered`, `usage`, `no_project`, `schema`, `toolchain`, `adapter`, `fetch_failed`, `io`, `commit_io`, `busy`, `internal` (fvdep's own evidence pipeline or TOML reader broke its protocol: exit 2).
-- Text only in v1: `show`, `profile`, `trust`, `admit`, `fvdep-grow` (`.agent/deferred.md`).
+- Text only in v1: `show`, `brief`, `profile`, `trust`, `admit`, `fvdep-grow` (`.agent/deferred.md`).
 
 ## 7 `fvdep.toml` schema 1
 

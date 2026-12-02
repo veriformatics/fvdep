@@ -166,4 +166,29 @@ theorem show_args_eq (args : List String) (a : FvdepCore.Workflow.Report.TargetA
     · simp [Cli.showArgs, targetToks_sound ht]
     · simp [Cli.showArgs, targetToks_sound ht]
 
+theorem brief_args_eq (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) :
+    Cli.briefArgs args = some a ↔ BriefLine args a := by
+  unfold BriefLine
+  constructor
+  · intro h
+    unfold Cli.briefArgs at h
+    split at h
+    · rename_i rest
+      simp only [Option.map_eq_some_iff] at h
+      obtain ⟨x, hx, rfl⟩ := h
+      exact .inl ⟨rest, rfl, (targetToks_iff rest none none x).mp hx⟩
+    · rename_i d rest
+      simp only [Option.bind_eq_some_iff] at h
+      obtain ⟨x, hx, hr⟩ := h
+      obtain ⟨t, q⟩ := x
+      cases q with
+      | none =>
+        simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hr
+        exact .inr ⟨d, rest, t, rfl, (targetToks_iff rest none none (t, none)).mp hx, hr.symm⟩
+      | some _ => simp at hr
+    · cases h
+  · rintro (⟨rest, rfl, ht⟩ | ⟨d, rest, t, rfl, ht, rfl⟩)
+    · simp [Cli.briefArgs, targetToks_sound ht]
+    · simp [Cli.briefArgs, targetToks_sound ht]
+
 end FvdepAudit.Workflow.Report.Proof

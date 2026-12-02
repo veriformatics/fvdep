@@ -69,7 +69,7 @@ environment.consumer-lake-pin-warning	U8	interface §1; Decisions Conformance me
 environment.library-offline-fallback	U8	interface §1 (library-reading commands)	An offline library report uses its previously fetched head	example	merged
 environment.library-offline-no-head	U8	interface §1 (library-reading commands)	An unreachable library without a cached head is a fetch failure	example	merged
 invocation.command-help.admit	U8	interface §1	admit --help needs no project or library	example	merged
-invocation.command-help.brief	U8	interface §1	brief --help needs no project or library	example	unmerged
+invocation.command-help.brief	U8	interface §1	brief --help needs no project or library	example	merged
 invocation.command-help.build-lib	U8	interface §1	build-lib --help needs no project or library	example	unmerged
 invocation.command-help.check	U8	interface §1	check --help needs no project or library	example	merged
 invocation.command-help.diff	U8	interface §1	diff --help needs no project or library	example	unmerged
@@ -95,12 +95,12 @@ invocation.no-project.outdated	U8	interface §1	outdated without a project gives
 invocation.no-project.status	U8	interface §1	status without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.upgrade	U8	interface §1	upgrade without a project gives the exact recovery diagnostic	example	unmerged
 invocation.trust-offline	U8	interface §1; Decisions Self-verification scope	trust reads no library and names the verification profile and residual trust	example	unmerged
-library.brief	U8	interface §3; Decisions Conformance method	brief supplies the statement, profile rules, proof freedom, manifest entry, and check command	example	unmerged
+library.brief	U8	interface §3; Decisions Conformance method	brief supplies the statement, profile rules, proof freedom, manifest entry, and check command	example	merged
 library.latest-numeric-version	U8	library Naming; interface §3 list	Operation entry versions sort numerically rather than as strings	example	merged
 library.launch-list	U8	Decisions Launch set; Library API v1; interface §§3/6	The launch set has six operation versions and every obligation is proven	example	merged
 library.project-snapshot	U8	interface §1; Decisions Spec modularity	Library reports inside a project use its pinned source snapshot, not the feed head	example	merged
 library.show-operation	U8	interface §3; library Operations	show exposes the operation version, statement, and obligation status	example	merged
-library.unrecognized.brief	U8	interface §§2–3	brief refuses a target absent from the selected snapshot	example	unmerged
+library.unrecognized.brief	U8	interface §§2–3	brief refuses a target absent from the selected snapshot	example	merged
 library.unrecognized.diff	U8	interface §§2–3	diff refuses a target absent from the selected snapshot	example	unmerged
 library.unrecognized.profile	U8	interface §§2–3	profile refuses a target absent from the selected snapshot	example	unmerged
 library.unrecognized.show	U8	interface §§2–3	show refuses a target absent from the selected snapshot	example	merged

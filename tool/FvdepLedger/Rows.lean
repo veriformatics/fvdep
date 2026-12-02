@@ -87,8 +87,8 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list` + `show` run as their own
-plans) performs exactly the outcome's outputs, then exits with its code. -/
+`index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show` + `brief` run as
+their own plans) performs exactly the outcome's outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -97,8 +97,8 @@ def cliPlanComplete : Prop :=
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
 /-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (`index`, `oracle`,
-`admit`, `check`, `lock`, `status`, `init`, `list` + `show` run as their own plans) performs a
-prefix of the outcome's outputs. -/
+`admit`, `check`, `lock`, `status`, `init`, `list`, `show` + `brief` run as their own plans)
+performs a prefix of the outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -414,6 +414,46 @@ def cliShowHelp : Prop :=
   Cli.run ["show", "--help"] = ⟨Workflow.Report.showUsage, "", 0⟩ ∧
     Cli.run ["help", "show"] = ⟨Workflow.Report.showUsage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "show", "--help"] = ⟨Workflow.Report.showUsage, "", 0⟩
+
+/-- U8 R4 + A3: a well-formed `brief` line = the grammar written apart (`BriefLine`: `brief` + one
+target + at most one command-local `--project <dir>`, either order — or a leading `--project <dir>`
++ `brief` + its target, without a second one). -/
+def cliBriefArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Report.TargetArgs),
+    Cli.briefArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.BriefLine args a
+
+/-- U8 R4: a well-formed `fvdep brief` line runs the brief plan with SHA-256 + T's default limits.
+-/
+def cliBrief : Prop :=
+  ∀ (args : List String) (a : Workflow.Report.TargetArgs),
+    Cli.briefArgs args = some a → Cli.plan args = Workflow.Report.briefPlan Cli.sha {} a
+
+/-- U8 R4: a `brief` line outside the grammar (`cliBriefArgs`), `brief --help` aside = exit 2,
+`brief`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliBriefUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.briefArgs ("brief" :: rest) = none →
+      (Cli.run ("brief" :: rest)).exit = 2 ∧
+        (Cli.run ("brief" :: rest)).stdout = "" ∧
+        (Cli.run ("brief" :: rest)).stderr = Workflow.Report.briefUsage
+
+/-- U8 A3: a leading-`--project` `brief` line outside the grammar, `--help` aside = exit 2,
+`brief`'s usage on stderr, stdout empty. -/
+def cliBriefUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.briefArgs ("--project" :: d :: "brief" :: rest) = none →
+      (Cli.run ("--project" :: d :: "brief" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "brief" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "brief" :: rest)).stderr = Workflow.Report.briefUsage
+
+/-- U8 R4 + A3 + interface §1: `brief`'s help (`brief --help`, `help brief`, a leading `--project
+<dir>` before `brief --help`) = exit 0, `brief`'s usage on stdout, stderr empty. -/
+def cliBriefHelp : Prop :=
+  Cli.run ["brief", "--help"] = ⟨Workflow.Report.briefUsage, "", 0⟩ ∧
+    Cli.run ["help", "brief"] = ⟨Workflow.Report.briefUsage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "brief", "--help"] = ⟨Workflow.Report.briefUsage, "", 0⟩
 
 /-- U2 X1: a finished plan performs nothing + yields its value. -/
 def planPure : Prop :=
@@ -2254,6 +2294,49 @@ def showLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.ShowPlanClaims
+
+namespace FvdepLedger.Rows.BriefPlanClaims
+
+open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.Report.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepCore.Workflow.Report (TargetArgs)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U8 R4 `briefOrder`: a completed run of `fvdep brief` = exactly a run written apart (`BriefRun`):
+a target outside U2's `ModuleRef` = `usage` before any read; R1's snapshot (`SelectRun`); then the
+lookup (an active operation = R3's resolution, then its lines; a removed record or an unknown target
+= its `usage` stop), each stop = its line, exit 2. -/
+def briefOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs (some code) ↔
+      BriefRun h lim a evs code
+
+/-- U8 R4 `briefPrefix`: an interrupted run of `fvdep brief` = a prefix of a complete one. -/
+def briefPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs none),
+    ∃ rest code, BriefRun h lim a (evs ++ rest) code
+
+/-- U8 R4 `briefAllowed`: every effect of every run of `fvdep brief`, completed or interrupted, is
+one `BriefAllowed` names (= `show`'s: R1's, T1 without kernel pins, K2's discovery, the view, an
+export, an output: no writer lock, capture, barrier, phase, kernel, clock or replace). -/
+def briefAllowed : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs r → ∀ x ∈ evs, BriefAllowed x.1
+
+/-- Interface §1's line rule for `fvdep brief`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def briefLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+end FvdepLedger.Rows.BriefPlanClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -6989,6 +7072,43 @@ def showPlanRow : Row :=
         "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U8 R1 + R4: `fvdep brief` as a pure effect plan. -/
+def briefPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Report
+    contract := "U8 R1, R4, O1"
+    claim :=
+      "`fvdep brief` as a pure effect plan: R1's snapshot then R4 exact (`briefOrder`: a target " ++
+        "outside U2's ModuleRef = usage before any read; the lookup — an active operation = " ++
+        "R3's resolution (T1, K2's discovery + E2's coherence, the view, E3's export of the " ++
+        "registry entry, the spec export), then its lines; a removed record or an unknown " ++
+        "target = its usage stop), an interrupted run a prefix of one (`briefPrefix`); every " ++
+        "effect = show's (`briefAllowed`: no writer lock, capture, barrier, phase, kernel, " ++
+        "clock or replace); every text write = whole LF-ended lines with no raw Cc " ++
+        "(`briefLines`); the `brief` grammar exact (`cliBriefArgs`) + a well-formed line routed " ++
+        "to this plan (`cliBrief`); `brief`'s help = exit 0 + its usage on stdout " ++
+        "(`cliBriefHelp`); a line outside the grammar = exit 2 + `brief`'s usage alone " ++
+        "(`cliBriefUsage`, `cliBriefUsageLeading`). The lookup (`find`) + the lines (the steps, " ++
+        "the profile's rules, the `type_of%` templates, the fvdep.toml entries) = tested " ++
+        "presentation (the templates: W.brief's round trip through fvdep check)."
+    claims :=
+      [(``BriefPlanClaims.briefOrder, ``FvdepAudit.Workflow.Report.Proof.brief_exact),
+        (``BriefPlanClaims.briefPrefix, ``FvdepAudit.Workflow.Report.Proof.brief_prefix),
+        (``BriefPlanClaims.briefAllowed, ``FvdepAudit.Workflow.Report.Proof.brief_allowed),
+        (``BriefPlanClaims.briefLines, ``FvdepAudit.Workflow.Report.Proof.brief_lines),
+        (``cliBrief, ``Cli.plan_brief),
+        (``cliBriefArgs, ``FvdepAudit.Workflow.Report.Proof.brief_args_eq),
+        (``cliBriefUsage, ``Cli.run_brief_malformed),
+        (``cliBriefUsageLeading, ``Cli.run_brief_malformed_leading),
+        (``cliBriefHelp, ``Cli.run_brief_help)]
+    subject := ``FvdepCore.Workflow.Report.briefPlan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Report.briefPlan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=
   { component := `FvdepCore.Workflow.Files
@@ -7297,11 +7417,11 @@ def ledger : Ledger :=
         bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
         oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, workflowFilesRow,
-        entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow,
-        profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow,
-        profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow,
-        profileStepRow]
+        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, briefPlanRow,
+        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
+        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
+        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
+        parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

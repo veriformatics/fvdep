@@ -528,4 +528,125 @@ def showUsage : String :=
     "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"
 
+/-! ### R4: `brief` -/
+
+/-- R4's names for the reader's files: the implementation `Impl.<n>` + the proof `Proof.<n>_eq`, `n`
+= the spec constant's last component. -/
+def briefNames (spec : Lean.Name) : String × String :=
+  let n :=
+    match spec with
+    | .str _ s => s
+    | _ => "impl"
+  (s!"Impl.{n}", s!"Proof.{n}_eq")
+
+/-- R4's `fvdep.toml` entry for `o` in `shape` (U3 T's printer: `basic`, `entryMembers`,
+`tomlValue`). -/
+def briefEntry (o : FvdepCore.Index.Operation) (shape : Evidence.Shape) (impl proof : String) :
+    List String :=
+  let e : Manifest.Entry :=
+    ⟨⟨o.id, o.version, some shape, .proof, some impl, some proof, none⟩, ["Impl"], ["Proof"]⟩
+  ("[modules." ++ Manifest.basic (toString o.id) ++ "]") ::
+    (Manifest.entryMembers e).map fun m => m.1 ++ " = " ++ Manifest.tomlValue m.2
+
+/-- R4's `Proof.lean` template: U7 S's statement with its type named by `type_of%` (no printer) — fn
+= `@Eq (type_of% @spec) @impl @spec`, abi = `@Eq (type_of% (@shape @spec)) @impl (@shape @spec)`. -/
+def briefTemplate (S : String) (spec : Lean.Name) (shape : Option (Lean.Name × Lean.Name))
+    (impl proof : String) : List String :=
+  let rhs :=
+    match shape with
+    | none => s!"@{spec}"
+    | some (_, c) => s!"(@{c} @{spec})"
+  ["import Impl"] ++ (shape.map fun a => s!"import {FvdepCore.Oracle.Command.dotted a.1}").toList ++
+    [s!"import {S}", "", s!"theorem {proof} :", s!"    @Eq (type_of% {rhs}) @{impl}",
+      s!"      {rhs} := by", "  sorry"]
+
+/-- R4's steps (human-facing). -/
+def briefSteps (ref id impl proof : String) : List String :=
+  [s!"To have an implementation of {ref} checked:",
+    "1. If the project has no fvdep.toml, run fvdep init.",
+    s!"2. Write the implementation in Impl.lean as {impl}.",
+    s!"3. Write the proof in Proof.lean as {proof}. Use the template of one shape below.",
+    "4. Add the fvdep.toml entry of that shape to fvdep.toml.",
+    s!"5. Run fvdep check {id}. When it prints PROVEN, run fvdep lock to record the result.",
+    "You can rename Impl, Proof and the two constants. The files, the constants and the",
+    "fvdep.toml entry must then agree."]
+
+/-- The implementation profile's rules (U6 v1; human-facing: the witness fixture
+`tests/profile/witness/Brief.lean` holds each construct it names as allowed). -/
+def briefRules : List String :=
+  [s!"Rules for the implementation (implementation profile {FvdepCore.Profile.profileId}):",
+    "- Use only def, abbrev, structure, class, inductive, instance and mutual declarations,",
+    "  with namespace, section, open, variable, universe, private and protected.",
+    "- Do not use attributes or theorem.",
+    "- Use by only in decreasing_by, with the tactics omega, decide, all_goals, · and",
+    "  parentheses.", "- Import only Init, Std, the fvdep library and your implementation modules.",
+    "- Do not give a module a name whose first component is Init, Std, Lean or Lake or starts",
+    "  with Fvdep. Do not use a name component that starts with _, a name that Lean generates,",
+    "  or a root declaration named main.",
+    "- Derive only DecidableEq, Repr, BEq, Hashable, Ord and Inhabited. On a nested or mutual",
+    "  inductive, the derived Repr, BEq, Hashable and Ord helpers are partial; on a recursive",
+    "  inductive, the derived Ord helper is partial. fvdep check refuses a partial helper that",
+    "  the implementation reaches.",
+    "- fvdep check refuses any other construct and names its file, line and kind.", "",
+    "Rules for the proof: use any Lean code over the toolchain, the fvdep library, your",
+    "implementation modules and your other proof modules. Do not use another package. Replace",
+    "sorry with the proof: a proof that uses sorry is NOT PROVEN."]
+
+/-- R4's text for an active operation: show's statement lines + the version's notices, the steps,
+the rules, then per shape (fn; abi where the entry has an ABI shape) its `Proof.lean` template + its
+`fvdep.toml` entry, each under its label. -/
+def briefLines (i : FvdepCore.Index.IndexFile) (x : Shown) : List String :=
+  let o := x.op
+  let names := briefNames x.spec
+  let S := FvdepCore.Oracle.Command.dotted (Ids.leanModule o.id o.version)
+  let block (label : String) (shape : Evidence.Shape) (abi : Option (Lean.Name × Lean.Name)) :=
+    ["", s!"Shape {label}: Proof.lean"] ++ briefTemplate S x.spec abi names.1 names.2 ++
+      ["", s!"Shape {label}: fvdep.toml"] ++
+      briefEntry o shape names.1 names.2
+  [s!"{o.id}@{o.version}", constLine "spec" x.decls x.spec] ++
+    (x.abi.map fun a => constLine "abi" x.decls a.2).toList ++
+    (i.notices.filter fun n => n.id == o.id && n.version == o.version).map noticeText ++
+    [""] ++
+    briefSteps s!"{o.id}@{o.version}" (toString o.id) names.1 names.2 ++
+    [""] ++
+    briefRules ++
+    block "fn (a Lean function)" .fn none ++
+    (x.abi.map fun a => block "abi (a C library)" .abi (some a)).getD []
+
+/-- R4: a removed version names its record + the fix. -/
+def removedBriefStop (r : FvdepCore.Index.Removed) : Stop :=
+  .plain .usage
+    (s!"{r.id}@{r.version} was removed from the library (last commit {r.lastCommit}). " ++
+      s!"Run fvdep show {r.id} to see its versions.")
+
+/-- R4 after R1: the lookup (an unknown target = R3's line, a removed one = its stop), then the
+resolution + the lines (stdout, exit 0). -/
+def briefServed (h : ByteArray → String) (lim : Limits) (m : Ids.ModuleId)
+    (v : Option Ids.EntryVersion) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile)
+    (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
+  match find i m v with
+  | .unknown => textStop (unknownStop (refText m v) c)
+  | .removed r => textStop (removedBriefStop r)
+  | .active o =>
+    resolve h lim textStop (fun x => .step (.out (lines (briefLines i x))) fun _ => .pure 0) c i s o
+
+/-- `fvdep brief <id>[@<ver>]`: the operation reference (U2's `ModuleRef`; anything else = `brief`'s
+usage, before any read), R1, then R4. -/
+def briefPlan (h : ByteArray → String) (lim : Limits) (a : TargetArgs) : Plan UInt32 :=
+  match Ids.ModuleRef.parse a.target with
+  | none => textStop (.plain .usage s!"{a.target} is no operation id")
+  | some r => select textStop (briefServed h lim r.id r.version) lim a.project
+
+/-- Human-facing usage text of `fvdep brief`. -/
+def briefUsage : String :=
+  "Usage: fvdep brief <id>[@<version>] [--project <dir>]\n\n" ++
+    "Prints what you need to implement one library operation and have it checked:\n" ++
+    "its spec, the rules for the implementation and the proof, a proof template and\n" ++
+    "the fvdep.toml entry for each shape, and the check command. Without a version, it\n" ++
+    "uses the latest. Inside a project, it reads the library commit that fvdep.toml\n" ++
+    "pins; outside one, the current head of the library source (FVDEP_LIBRARY_URL).\n\n" ++
+    "Options:\n" ++
+    "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
+    "  --help           Show this help.\n"
+
 end FvdepCore.Workflow.Report

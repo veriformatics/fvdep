@@ -1,5 +1,5 @@
 import FvdepAudit.Index.Command.Proof.Basic
-import FvdepAudit.Workflow.Report.Proof.Show
+import FvdepAudit.Workflow.Report.Proof.Brief
 
 /-! The trace claims over R's plans (contract `docs/contracts/U8-workflow.md` R, O1): every effect
 of every run is one the command's allowed-predicate names, every text write = escaped lines. R1's
@@ -338,5 +338,54 @@ theorem show_lines (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (e
   intro hr x hx s hs
   obtain ⟨rest, code, hl⟩ := show_covered h lim a evs r hr
   exact lines_of_ev (showRun_ev h lim a _ code hl x (List.mem_append_left _ hx)) s hs
+
+/-! ### `brief` -/
+
+theorem briefServed_ev (h : ByteArray → String) (lim : Limits) (m : Ids.ModuleId)
+    (v : Option Ids.EntryVersion) : ContFit ShowAllowed (BriefServedRun h lim m v) := by
+  intro c i s evs code hr
+  unfold BriefServedRun at hr
+  split at hr
+  · exact textStopped_ev _ _ _ hr
+  · exact textStopped_ev _ _ _ hr
+  · exact resolveRun_ev (fun x evs2 code2 h2 => out0_ev _ evs2 code2 h2) h lim c i s _ evs code hr
+
+theorem brief_covered (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)
+    (r : Option UInt32) (hr : Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs r) :
+    ∃ rest code, BriefRun h lim a (evs ++ rest) code := by
+  cases r with
+  | none => exact brief_prefix h lim a evs hr
+  | some code => exact ⟨[], code, by simpa using (brief_exact h lim a evs code).mp hr⟩
+
+theorem briefRun_ev (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (L : Evs)
+    (code : UInt32) (hr : BriefRun h lim a L code) : ∀ x ∈ L, LEv ShowAllowed x := by
+  unfold BriefRun at hr
+  split at hr
+  · exact textStopped_ev _ _ _ hr
+  · exact selectRun_ev showR1 textStopped_ev (briefServed_ev h lim _ _) hr
+
+/-- U8 R4 `briefAllowed`: every effect of every run of `fvdep brief`, completed or interrupted, is
+one `BriefAllowed` names. -/
+theorem brief_allowed (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)
+    (r : Option UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs r →
+      ∀ x ∈ evs, BriefAllowed x.1 := by
+  intro hr x hx
+  obtain ⟨rest, code, hl⟩ := brief_covered h lim a evs r hr
+  exact (briefRun_ev h lim a _ code hl x (List.mem_append_left _ hx)).1
+
+/-- Interface §1's line rule for `fvdep brief`. -/
+theorem brief_lines (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)
+    (r : Option UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Report.briefPlan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
+  intro hr x hx s hs
+  obtain ⟨rest, code, hl⟩ := brief_covered h lim a evs r hr
+  exact lines_of_ev (briefRun_ev h lim a _ code hl x (List.mem_append_left _ hx)) s hs
 
 end FvdepAudit.Workflow.Report.Proof

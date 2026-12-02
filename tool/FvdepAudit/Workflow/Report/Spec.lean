@@ -339,4 +339,40 @@ def ShowLine (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) : P
       args = "--project" :: d :: "show" :: rest ∧
         TargetTokens none none rest (t, none) ∧ a = ⟨t, some d⟩
 
+/-! ## R4: `brief` -/
+
+/-- R4 after R1: the lookup (an unknown target = R3's line, a removed one = its stop), then its
+lines (stdout, exit 0) over R3's resolution. -/
+def BriefServedRun (h : ByteArray → String) (lim : Limits) (m : Ids.ModuleId)
+    (v : Option Ids.EntryVersion) : ContRel := fun c i s evs code =>
+  match FvdepCore.Workflow.Report.find i m v with
+  | .unknown =>
+    TextStopped (FvdepCore.Workflow.Report.unknownStop (FvdepCore.Workflow.Report.refText m v) c)
+      evs code
+  | .removed r => TextStopped (FvdepCore.Workflow.Report.removedBriefStop r) evs code
+  | .active o =>
+    ResolveRun h lim TextStopped
+      (fun x evs2 code2 =>
+        evs2 = [(.out (Out (FvdepCore.Workflow.Report.briefLines i x)), .done)] ∧ code2 = 0)
+      c i s o evs code
+
+/-- R4: a complete run of `fvdep brief` — a target outside U2's `ModuleRef` = `usage` before any
+read; else R1, then `BriefServedRun`. -/
+def BriefRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Report.TargetArgs)
+    (evs : Evs) (code : UInt32) : Prop :=
+  match Ids.ModuleRef.parse a.target with
+  | none => TextStopped (.plain .usage s!"{a.target} is no operation id") evs code
+  | some r => SelectRun TextStopped (BriefServedRun h lim r.id r.version) lim a.project evs code
+
+/-- An effect `fvdep brief` may issue = one `show` may (R4 resolves as R3). -/
+abbrev BriefAllowed (e : FvdepCore.Eff) : Prop := ShowAllowed e
+
+/-- R4 + A3: a well-formed `brief` line — `brief` + its tokens, or a leading `--project <dir>` +
+`brief` + tokens holding no command-local `--project`. -/
+def BriefLine (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) : Prop :=
+  (∃ rest, args = "brief" :: rest ∧ TargetTokens none none rest (a.target, a.project)) ∨
+    ∃ d rest t,
+      args = "--project" :: d :: "brief" :: rest ∧
+        TargetTokens none none rest (t, none) ∧ a = ⟨t, some d⟩
+
 end FvdepAudit.Workflow.Report.Spec

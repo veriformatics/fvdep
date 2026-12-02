@@ -174,6 +174,15 @@ case_ "show unknown option" 2 stderr "$show_line" show --frobnicate
 case_ "show without a target" 2 stderr "$show_line" show
 case_ "show with two targets" 2 stderr "$show_line" show base64.encode base64.decode
 case_ "show two --project options" 2 stderr "$show_line" --project a show x --project b
+# `fvdep brief` (contract U8 R4 + A3): its help + the usage refusals of a line outside the grammar
+brief_line='Usage: fvdep brief <id>[@<version>] [--project <dir>]'
+case_ "brief --help" 0 stdout "$brief_line" brief --help
+case_ "help brief" 0 stdout "$brief_line" help brief
+case_ "--project <dir> brief --help" 0 stdout "$brief_line" --project x brief --help
+case_ "brief unknown option" 2 stderr "$brief_line" brief --frobnicate
+case_ "brief without a target" 2 stderr "$brief_line" brief
+case_ "brief with two targets" 2 stderr "$brief_line" brief base64.encode base64.decode
+case_ "brief two --project options" 2 stderr "$brief_line" --project a brief x --project b
 
 # A leading `--project <dir>` before a command that takes none = fvdep's usage refusal (interface §1)
 case_ "--project <dir> before trust" 2 stderr "$usage_line" --project x trust
