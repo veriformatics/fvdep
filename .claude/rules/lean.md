@@ -7,14 +7,16 @@ paths:
 
 - Layout = lean-fmt's (gate stage `lean-style`; `declaration-body = "same-line"`, width 100): reformat with `tools/vflab-run bash -c '(cd tools/lean-fmt && lake build «lean-fmt») && B=$PWD/tools/lean-fmt/.lake/packages/lean-fmt/.lake/build/bin/lean-fmt && $B format && (cd tool && $B format)'`, then copy the files back; it breaks `else if` chains into nested `else` blocks ⇒ long chains read better as `match` or early returns.
 - leanOptions (both lakefiles) carry autoImplicit off, relaxedAutoImplicit off, warningAsError + the extra core linters (`linter.extra.*`, `linter.redundantVisibility`): a lint is a build error. No Mathlib/Batteries: `swap` is unknown ⇒ `case neg =>` after `by_cases`; a contradiction = `Classical.byContradiction fun bad => …`.
+- `set_option … in` precedes a declaration's docstring: after a docstring the parser takes a declaration keyword alone (`unexpected token 'set_option'; expected '#guard_msgs', 'abbrev', …`).
 - A Lake `require x` declares the name `x` ⇒ a target of that name collides; the tool's exe target is `«fvdep-cli»` with `exeName := "fvdep"`.
-- Structure literals: every field at or right of the first field's column, else `unexpected identifier; expected '}'` ⇒ one field per line after `{ x with` / `{`.
+- Structure literals: every field exactly at the first field's column — left of it → `unexpected identifier; expected '}'`; right of it → the field name reads as an argument of the previous field's value (`unexpected token ':='; expected '}'`) ⇒ one field per line after `{ x with` / `{`, all at one column, or an anonymous constructor `⟨…⟩`.
 - `section`, `scoped`, `local`, `at`, `export`, `partial` = keywords: never variable/field/hypothesis/constructor names.
 - `if` on a mixed Bool/Prop condition can fail Decidable synthesis ⇒ Bool operators (`&&`, `||`, `!`, `!=`); membership in a Bool context ⇒ `xs.contains x`.
 - `if` guards do not reduce reliably under `rw [if_pos]`/`split` ⇒ `rcases` the head + `cases` the stream, then `simp_all [def, Bind.bind, Except.bind]`; `if_pos`/`if_neg` are deprecated (errors here) ⇒ state the reduced form by defeq or use `ite_eq_left`/`ite_eq_right`.
 - Recursion inside a tactic proof: `match` on the decreasing argument (tactic `match`), not `rcases`/`cases`, or `termination_by` loses the equation.
 - `return` inside `let x ← match …` arms exits the enclosing `do`; `let some x := e | alt` is do-notation only.
 - `rcases h : f _ … with …` leaves `_` an unresolved metavariable ⇒ spell the argument or `split at` the unfolded bind chain.
+- `rcases List.mem_cons.mp hx with rfl | hx` destructs a term: the original `hx` stays beside the new one, and a later `split at` can leave `hx` naming the original (`Application type mismatch: The argument hx has type x ∈ …`) ⇒ rewrite the hypothesis itself (`rw [List.mem_cons] at hx`), then `rcases hx with rfl | hx`.
 - `decide` needs a closed goal with a `Decidable` instance ⇒ `show` the closed literal form first. `native_decide` adds an axiom outside {propext, Classical.choice, Quot.sound} ⇒ never.
 - A do-block `let x := e` becomes `have x := e`: hidden from `cases e`/`rw` until `simp only [f]` (zeta) exposes it; do join points block `split` the same way ⇒ `simp only [f] at h`, then `split at h`.
 - `cases h` on `some a = some b` (both locals) may eliminate the variable you need ⇒ `have e := Option.some.inj h; subst e`; on an equation between non-variable constructor arguments ⇒ `simp only [….injEq] at h`.
