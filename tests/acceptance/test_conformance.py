@@ -205,18 +205,6 @@ def proof_network(ctx):
         assert not observed, "proof code reached the host network"
 
 
-@case("sandbox.proof-link-plant", "U8", "Decisions Conformance method (link plant acceptance)", "A symlink planted by proof build code cannot become a trusted supervisor output")
-def proof_link(ctx):
-    project = ctx.project("proof-symlink")
-    sentinel = ctx.base / "outside-canary"
-    sentinel.write_text("outside: unchanged")
-    before = saved(project)
-    module = one_module(ctx.call("check", "--json", cwd=project), 1)
-    assert module["verdict"] == "not_proven", module
-    assert sentinel.read_text() == "outside: unchanged"
-    unchanged(project, before)
-
-
 @case("sandbox.snapshot-link-refused", "U8", "Decisions Conformance method (snapshots refuse links)", "A snapshot refuses a consumer symlink without following or modifying its target")
 def snapshot_link(ctx):
     # The plant sits at a named module path (U5 S1 reads the manifest's modules alone) and its

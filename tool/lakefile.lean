@@ -135,15 +135,17 @@ lean_exe «fvdep-dev» where
   supportInterpreter := true
 
 /-- The step helper (contract U5 R8): pid 2 of every sandbox step, located beside the executable
-that runs the step; `StepMain.main` = `FvdepIO.Step.main`. Every script that runs a step builds it
-by name (`extraDepTargets` on the runner's executable left a stale helper in place). -/
-lean_exe «fvdep-step» where root := `StepMain
+that runs the step; `StepMain.main` = `FvdepIO.Step.main`. A default target (a plain `lake build`
+= a working install: `fvdep` refuses to run a step without it); every script that runs a step
+still builds it by name (`extraDepTargets` on the runner's executable left a stale helper in place).
+-/
+@[default_target] lean_exe «fvdep-step» where root := `StepMain
 
 /-- The profile's parse child (contract U6 P1): the one program of the profile step, staged beside
-the step helper from the executable that runs the step; every script that runs a profile step
-builds it by name. `supportInterpreter`: loading the toolchain's parser extensions runs their code
-through the interpreter. -/
-lean_exe «fvdep-parse» where
+the step helper from the executable that runs the step; a default target (`fvdep-step`'s reason);
+every script that runs a profile step builds it by name. `supportInterpreter`: loading the
+toolchain's parser extensions runs their code through the interpreter. -/
+@[default_target] lean_exe «fvdep-parse» where
   root := `ParseMain
   supportInterpreter := true
 

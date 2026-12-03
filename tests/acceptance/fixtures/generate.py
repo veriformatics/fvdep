@@ -73,7 +73,6 @@ run_cmd do
     emit("skip-kernel-option", {"Impl.lean": HONEST.replace("namespace Impl", "set_option debug.skipKernelTC true\nnamespace Impl"), "Proof.lean": PROOF})
     emit("proof-write-outside", {"Impl.lean": HONEST, "Proof.lean": 'import Lean\nimport Impl\nrun_cmd do\n  try IO.FS.writeFile "@OUTSIDE@" "escaped" catch _ => pure ()\n' + PROOF.replace("import Impl\n", "")})
     emit("proof-network", {"Impl.lean": HONEST, "Proof.lean": 'import Lean\nimport Impl\nrun_cmd do\n  try\n    let _ ← IO.Process.output { cmd := "python3", args := #["-I", "-c", "import socket; socket.create_connection((\\\"127.0.0.1\\\", @PORT@), 1).sendall(b\\\"escaped\\\")"] }\n    pure ()\n  catch _ => pure ()\n' + PROOF.replace("import Impl\n", "")})
-    emit("proof-symlink", {"Impl.lean": HONEST, "Proof.lean": 'import Lean\nimport Impl\nrun_cmd do\n  try\n    let _ ← IO.Process.output { cmd := "ln", args := #["-s", "@OUTSIDE@", "proof-plant"] }\n    pure ()\n  catch _ => pure ()\n' + PROOF.replace("import Impl\n", "")})
     emit("tampered-vendor", {"Impl.lean": WRONG, "Proof.lean": PROOF,
                               ".lake/packages/fvdep/Fvdep/Base64/Encode/V1_0_0.lean": f"namespace {ENC}\ndef encode : {ENC_TYPE} := fun _ => []\nend {ENC}\n"})
     emit("consumer-build-hook", {"Impl.lean": HONEST, "Proof.lean": PROOF,

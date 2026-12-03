@@ -505,12 +505,164 @@ def case_adapter_setup(ctx: Ctx) -> None:
     assert snapshot(proj) == before, "check changed the project"
 
 
+def modules(ctx: Ctx, name: str, ids: list[str], policy: str | None = None) -> Path:
+    """A project holding examples/launch's entries of `ids` alone (in its order), with `policy`."""
+    proj = project(ctx.base, name, ctx.pin)
+    head, *entries = (proj / "fvdep.toml").read_text().split("\n[modules.")
+    keep = [e for e in entries if any(e.startswith(f'"{m}"]') for m in ids)]
+    if policy is not None:
+        head = head.rstrip("\n") + f'\n\n[policy]\nproof = "{policy}"\n'
+    (proj / "fvdep.toml").write_text(head + "".join("\n[modules." + e for e in keep))
+    return proj
+
+
+def repair(ctx: Ctx, name: str, first: str, damage) -> None:
+    """The repair fixtures (contract U8, controls beside the blind suite): a failing input refused
+    read-only (exit 1, NOT PROVEN, the project byte-identical, no fvdep.lock), then the repaired
+    input → a fresh PROVEN. `damage` breaks the project + returns its repair."""
+    proj = one_module(ctx, f"repair-{name}", "base64.encode")
+    pristine = snapshot(proj)
+    undo = damage(proj)
+    broken = snapshot(proj)
+    res = ctx.check(proj)
+    assert res.returncode == 1, (res.returncode, res.stdout, res.stderr)
+    assert res.stdout.splitlines()[0].startswith(first), res.stdout
+    assert snapshot(proj) == broken and not (proj / "fvdep.lock").exists(), "a refused check wrote the project"
+    undo()
+    assert snapshot(proj) == pristine, "the repair did not restore the project"
+    ok = ctx.check(proj)
+    assert ok.returncode == 0, (ok.returncode, ok.stdout, ok.stderr)
+    assert ok.stdout.splitlines()[0] == "PROVEN base64.encode@1.0.0 Launch.Base64.encode", ok.stdout
+
+
+def appended(path: Path, text: str):
+    original = path.read_text()
+    path.write_text(original + text)
+    return lambda: path.write_text(original)
+
+
+def case_repair_parse(ctx: Ctx) -> None:
+    repair(ctx, "parse", "NOT PROVEN base64.encode@1.0.0: implementation uses",
+           lambda p: appended(p / "Launch/Base64.lean", "\ndef broken : Nat := (\n"))
+
+
+def case_repair_elaboration(ctx: Ctx) -> None:
+    repair(ctx, "elaboration", "NOT PROVEN base64.encode@1.0.0: proof build failed",
+           lambda p: appended(p / "Launch/Proof/Base64.lean", "\ntheorem broken : (1 : Nat) = 2 := rfl\n"))
+
+
+def case_repair_profile(ctx: Ctx) -> None:
+    repair(ctx, "profile", "NOT PROVEN base64.encode@1.0.0: implementation uses",
+           lambda p: appended(p / "Launch/Base64.lean", "\nunsafe def leak : Nat := 0\n"))
+
+
+def case_repair_kernel(ctx: Ctx) -> None:
+    def forge(proj: Path):
+        manifest = proj / "fvdep.toml"
+        original = manifest.read_text()
+        (proj / "R").mkdir()
+        shutil.copy2(ROOT / "tests/judge/r/Forged.lean", proj / "R/Forged.lean")
+        manifest.write_text(original.replace('proof_modules = ["Launch.Proof.Base64"]', 'proof_modules = ["R.Forged"]')
+                            .replace('proof = "Launch.Proof.Base64.encode_eq"', 'proof = "R.Forged.encode_eq"'))
+
+        def undo() -> None:
+            manifest.write_text(original)
+            shutil.rmtree(proj / "R")
+        return undo
+    repair(ctx, "kernel", "NOT PROVEN base64.encode@1.0.0: kernel lean rejected the proof", forge)
+
+
+def case_matrix(ctx: Ctx) -> None:
+    """The lock state matrix beside the blind suite (contract U8; `W.status` holds absent, current,
+    stale, an older profile + a changed declaration): a subset lock, an extra lock entry, an empty
+    lock, an empty manifest + an empty lock, a misattributed receipt (another module's digests) —
+    each judged by `status` without a rebuild; `status` never writes the lock."""
+    proj = modules(ctx, "matrix", ["base64.encode", "base64.decode"])
+    res = run([str(BIN), "lock"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    refs = ["base64.decode@1.0.0", "base64.encode@1.0.0"]  # the manifest's order: by module id
+    tail = f"Status as of library commit {ctx.pin} (never fetched)"
+    lock_path, manifest = proj / "fvdep.lock", proj / "fvdep.toml"
+    raw, text = lock_path.read_bytes(), manifest.read_text()
+    full = json.loads(raw)
+
+    def st(code: int) -> list[str]:
+        r = run([str(BIN), "status"], proj, ctx.env)
+        assert r.returncode == code, (r.returncode, r.stdout, r.stderr)
+        assert r.stdout.splitlines()[-1] == tail, r.stdout
+        return r.stdout.splitlines()[:-1]
+
+    def put(doc: dict) -> bytes:
+        b = (json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        lock_path.write_bytes(b)
+        return b
+
+    def disagree(what: str) -> list[str]:
+        return [f"NOT DELIVERED {r}: fvdep.lock and fvdep.toml disagree ({what})" for r in refs]
+
+    current = st(0)
+    assert current[:2] == ["DELIVERED base64.decode@1.0.0 Launch.Base64.decode",
+                           "DELIVERED base64.encode@1.0.0 Launch.Base64.encode"], current
+    by_id = {m["request"]["module"]: m for m in full["modules"]}
+    subset = put(dict(full, modules=[by_id["base64.encode"]]))
+    assert st(1) == disagree("base64.decode has no lock entry")
+    assert lock_path.read_bytes() == subset, "status wrote the lock"
+    empty = put(dict(full, modules=[]))
+    lines = st(1)
+    assert lines in (disagree("base64.decode has no lock entry"), disagree("base64.encode has no lock entry")), lines
+    assert lock_path.read_bytes() == empty, "status wrote the lock"
+    lock_path.write_bytes(raw)
+    manifest.write_text(text.split("\n[modules.")[0] + "".join(
+        "\n[modules." + e for e in text.split("\n[modules.")[1:] if e.startswith('"base64.encode"]')))
+    refs = ["base64.encode@1.0.0"]
+    assert st(1) == disagree("fvdep.lock lists base64.decode, which fvdep.toml does not")
+    manifest.write_text(text.split("\n[modules.")[0])
+    put(dict(full, modules=[]))
+    assert st(0) == [], "an empty manifest + an empty lock agree"
+    manifest.write_text(text)
+    swapped = json.loads(raw)
+    enc, dec = (m for m in sorted(swapped["modules"], key=lambda m: m["request"]["module"] != "base64.encode"))
+    enc["digests"], dec["digests"] = dec["digests"], enc["digests"]
+    put(swapped)
+    lines = st(1)
+    for line, ref in zip(lines, ["base64.decode@1.0.0", "base64.encode@1.0.0"], strict=True):
+        assert line.startswith(f"NOT DELIVERED {ref}: lock entry is stale (") and "the spec closure" in line, lines
+    lock_path.write_bytes(raw)
+    assert st(0)[:2] == current[:2]
+
+
+def case_mixed(ctx: Ctx) -> None:
+    """Cross-slice (contract U8 C7, K, S): one project holding a proof module + a differential one —
+    under `development`, `lock` records both (exit 0) + `status` delivers the proof module alone
+    (`test evidence only` for the other, exit 0); under `required`, `lock` refuses (exit 1, no
+    fvdep.lock) + `status` reads no lock entry."""
+    entry = ('\n[modules."base64.encode"]\nversion = "1.0.0"\nevidence = "differential"\n'
+             'adapter = ["/usr/bin/python3", "-I", "adapter.py", "digest"]\n')
+    for policy, lock_code, lines in (
+            ("development", 0, ["DELIVERED base64.decode@1.0.0 Launch.Base64.decode",
+                                "NOT DELIVERED base64.encode@1.0.0: test evidence only"]),
+            ("required", 1, ["NOT DELIVERED base64.decode@1.0.0: no lock entry",
+                             "NOT DELIVERED base64.encode@1.0.0: no lock entry"])):
+        proj = modules(ctx, f"mixed-{policy}", ["base64.decode"], policy)
+        shutil.copy2(ROOT / "tests/workflow/adapter.py", proj / "adapter.py")
+        with (proj / "fvdep.toml").open("a") as f:
+            f.write(entry)
+        res = run([str(BIN), "lock"], proj, ctx.env)
+        assert res.returncode == lock_code, (policy, res.returncode, res.stdout, res.stderr)
+        assert (proj / "fvdep.lock").exists() == (lock_code == 0), policy
+        st = run([str(BIN), "status"], proj, ctx.env)
+        assert st.returncode == (0 if policy == "development" else 1), (policy, st.returncode, st.stdout, st.stderr)
+        assert st.stdout.splitlines()[:2] == lines, (policy, st.stdout)
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
          "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status,
          "W.show": case_show, "W.brief": case_brief,
-         "W.adapter.setup": case_adapter_setup}
+         "W.adapter.setup": case_adapter_setup, "W.repair.parse": case_repair_parse,
+         "W.repair.elaboration": case_repair_elaboration, "W.repair.profile": case_repair_profile,
+         "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed}
 
 
 def main() -> int:

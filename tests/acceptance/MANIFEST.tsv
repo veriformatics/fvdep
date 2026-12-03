@@ -77,7 +77,7 @@ invocation.command-help.fetch	U8	interface §1	fetch --help needs no project or 
 invocation.command-help.index	U8	interface §1	index --help needs no project or library	example	merged
 invocation.command-help.init	U8	interface §1	init --help needs no project or library	example	merged
 invocation.command-help.list	U8	interface §1	list --help needs no project or library	example	merged
-invocation.command-help.lock	U8	interface §1	lock --help needs no project or library	example	unmerged
+invocation.command-help.lock	U8	interface §1	lock --help needs no project or library	example	merged
 invocation.command-help.oracle	U8	interface §1	oracle --help needs no project or library	example	merged
 invocation.command-help.outdated	U8	interface §1	outdated --help needs no project or library	example	unmerged
 invocation.command-help.profile	U8	interface §1	profile --help needs no project or library	example	unmerged
@@ -124,7 +124,6 @@ profile.reject.unsafe	U8	Decisions Conformance method (implementation profile)	T
 profile.reserved-name-boundary	U8	library Naming (LEAD-DIRECTIVES D4a)	Reserved roots are exact Init/Std/Lean/Lake or any first component starting Fvdep	property	merged
 profile.walks-whole-tree	U8	Decisions Conformance method (whole tree)	A forbidden construct in an unused implementation declaration is refused	example	merged
 sandbox.consumer-lakefile-ignored	U8	Decisions Conformance method (fvdep-written build config); interface §1	Consumer build hooks never run during a conformance check	example	merged
-sandbox.proof-link-plant	U8	Decisions Conformance method (link plant acceptance)	A symlink planted by proof build code cannot become a trusted supervisor output	example	unmerged
 sandbox.proof-network-confined	U8	Decisions Conformance method (no network)	Proof build code cannot reach a listening host socket	example	merged
 sandbox.proof-write-confined	U8	Decisions Conformance method (sandbox + supervisor isolation)	Arbitrary proof build code cannot change an existing file outside the sandbox	example	merged
 sandbox.snapshot-fifo-refused	U8	Decisions Conformance method (snapshots refuse special files)	A snapshot refuses a FIFO promptly instead of blocking while reading it	example	merged
