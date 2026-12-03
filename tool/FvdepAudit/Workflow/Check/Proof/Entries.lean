@@ -1,4 +1,5 @@
 import FvdepAudit.Workflow.Check.Proof.Preflight
+import FvdepAudit.Workflow.Differential.Proof
 
 /-! Each entry's runs = `EntryRun` (C3–C6) + the loop = `LoopRun`: one lemma per stage,
 bottom-up. -/
@@ -18,6 +19,10 @@ theorem runs_pure_out (v : ModOut) (evs : Evs) (o : ModOut) :
 theorem built2_eq (os : List Obs) : built2 os = builtS os := rfl
 
 theorem phaseCauses_eq (os : List Obs) : phaseCauses os = phaseCausesS os := rfl
+
+theorem stepOut_eq (s : String) (k : Cause) :
+    stepOut s k = .stop (infraS (stepS k.code) s!"{s}: {k.detail}") := by
+  cases hk : k.code <;> simp [stepOut, stepCode, stepS, infra_eq, hk]
 
 theorem causeOut_eq (s : String) (k : Cause) :
     causeOut s k = .stop (infraS (publicS k.code) s!"{s}: {k.detail}") := by
@@ -248,8 +253,13 @@ theorem runs_onAdapter (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s spe
     runs_ask _ Workflow.Response.adapter? Workflow.Response.adapter (fit_adapter _ _ _ _)
       (fun _ => rfl) _ _ evs o _ fun ad rest => ?_
   cases ad with
-  | error k => simp only [onAdapter, runs_pure_out, causeOut_eq]
-  | ok ob => exact runs_pure_out _ rest o
+  | error k => simp only [onAdapter, runs_pure_out, stepOut_eq]
+  | ok ob =>
+    refine (runs_pure_out _ rest o).trans (and_congr_right fun _ => ⟨fun h => ?_, ?_⟩)
+    · exact ⟨_, (FvdepAudit.Workflow.Differential.Proof.paired_exact sig reqs ws ob _).mp rfl, h⟩
+    · rintro ⟨ps, hp, rfl⟩
+      rw [← (FvdepAudit.Workflow.Differential.Proof.paired_exact sig reqs ws ob ps).mpr hp]
+      rfl
 
 theorem runs_onSpecExport (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
     (s specClosure : String) (argv : List String) (spec : Name) (view : String) (evs : Evs)
@@ -293,7 +303,7 @@ theorem runs_onSpecExport (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Mani
             runs_ask _ Workflow.Response.evaluate? Workflow.Response.evaluate
               (fit_evaluate _ _ _ _ _) (fun _ => rfl) _ _ rest o _ fun ev rest2 => ?_
           cases ev with
-          | error k => simp only [onEvaluate, runs_pure_out, causeOut_eq]
+          | error k => simp only [onEvaluate, runs_pure_out, stepOut_eq]
           | ok out =>
             simp only [onEvaluate]
             cases FvdepCore.Oracle.merge sig.result st.reqs.reverse out with

@@ -194,6 +194,16 @@ def ListLine (args : List String) (a : ListArgs) : Prop :=
 def TextStopped (st : Stop) (evs : Evs) (code : UInt32) : Prop :=
   evs = [(.err (Out [st.line]), .done)] ∧ code = 2
 
+/-- R3: a stage's failure, naming the target (`<ref>: <detail>` under interface §6's code). -/
+def stageStopS (ref : String) (k : FvdepCore.Oracle.Cause) : Stop :=
+  .infra (FvdepAudit.Workflow.Check.Spec.publicS k.code) s!"{ref}: {k.detail}"
+
+/-- R3: E3's refusal of the registry entry (U5b E3's texts), naming the target. -/
+def entryWhyS (ref : String) (c : Ids.Commit) : FvdepCore.Oracle.Why → Stop
+  | .inconsistent r => .infra .schema s!"{ref} is inconsistent in library commit {c}: {r}"
+  | .budget => .infra .io s!"{ref}: the registry entry passes its decode budget"
+  | .cannotCarry => .infra .schema s!"{ref}: the spec has a type fvdep cannot carry"
+
 /-- R3's relation after its resolution: the shown operation's events + exit. -/
 abbrev ShownRel := FvdepCore.Workflow.Report.Shown → Evs → UInt32 → Prop
 
@@ -202,7 +212,7 @@ def SpecExportRun (S : StopRel) (K : ShownRel) (ref : String) (o : FvdepCore.Ind
     (spec : Lean.Name) (abi : Option (Lean.Name × Lean.Name))
     (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) : Prop :=
   match r with
-  | .error e => S (FvdepCore.Workflow.Report.causeStop ref e) evs code
+  | .error e => S (stageStopS ref e) evs code
   | .ok b =>
     match FvdepCore.Export.read Lean.githash Lean.versionString b with
     | .error x =>
@@ -214,7 +224,7 @@ def EntryExportRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) 
     (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (view : String)
     (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) : Prop :=
   match r with
-  | .error e => S (FvdepCore.Workflow.Report.causeStop ref e) evs code
+  | .error e => S (stageStopS ref e) evs code
   | .ok b =>
     match FvdepCore.Export.read Lean.githash Lean.versionString b with
     | .error x =>
@@ -231,15 +241,15 @@ def EntryExportRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) 
             (toString spec :: (abi.map fun x => toString x.2).toList))
           Workflow.Response.leanexport evs fun x rest =>
           SpecExportRun S K ref o spec abi x rest code
-      | .error w, _ => S (FvdepCore.Workflow.Report.whyStop ref c w) evs code
-      | _, .error w => S (FvdepCore.Workflow.Report.whyStop ref c w) evs code
+      | .error w, _ => S (entryWhyS ref c w) evs code
+      | _, .error w => S (entryWhyS ref c w) evs code
 
 /-- R3 after the view: E3's export of `M.entry`. -/
 def ViewRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) (ref : String)
     (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (MT : String)
     (r : Except FvdepCore.Oracle.Cause String) (evs : Evs) (code : UInt32) : Prop :=
   match r with
-  | .error e => S (FvdepCore.Workflow.Report.causeStop ref e) evs code
+  | .error e => S (stageStopS ref e) evs code
   | .ok view =>
     Asked (.leanexport 0 view [MT] [MT ++ ".entry"]) Workflow.Response.leanexport evs fun x rest =>
       EntryExportRun lim S K c ref o mods view x rest code
@@ -270,7 +280,7 @@ def ResolveRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : Show
     (evs : Evs) (code : UInt32) : Prop :=
   Asked (.tools false) Workflow.Response.tools evs fun x rest =>
     match x with
-    | .error e => S (.infra (FvdepCore.Workflow.Check.publicOf e.code) e.detail) rest code
+    | .error e => S (stageStopS s!"{o.id}@{o.version}" e) rest code
     | .ok _ =>
       Asked
         (.closure 0 s.tree

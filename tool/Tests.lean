@@ -5936,11 +5936,14 @@ observation of `fvdep.toml`, the head snapshot, the replace's result. -/
 def initRun (a : FvdepCore.Workflow.Init.Args) (guard : FvdepCore.Workflow.GuardObs := .held)
     (toml : Project.FileObs := .absent)
     (snap : Except FvdepCore.Library.Refusal Oracle.Snap := .ok (CheckT.snapOf .empty))
-    (rep : Except String Unit := .ok ()) : List String × Option UInt32 :=
+    (rep : Except String Unit := .ok ())
+    (cache : Except String FvdepCore.Admit.Dest := .ok ⟨"/p", ["/c"]⟩) :
+    List String × Option UInt32 :=
   StatusT.trace
     (fun
       | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
       | .workflow (.guard _) => .workflow (.guard guard)
+      | .workflow (.dest _) => .workflow (.dest cache)
       | .file _ _ _ => .file toml
       | .snapshot _ _ => .snapshot snap
       | .replace _ _ => .replace rep
@@ -5976,6 +5979,21 @@ def cases : List (String × (Unit → Bool)) :=
         initRun {} (toml := .fault "EIO") ==
           (["guard:/p", "read:fvdep.toml", "err:infra io: /p/fvdep.toml could not be read: EIO\n"],
             some 2)),
+    ("init: a cache at or below fvdep.toml's path = io before the fetch, no replace; a cache " ++
+        "elsewhere in the directory = the created run (U8 I1, W1)",
+      fun _ =>
+      let at' (c : String) : List String × Option UInt32 :=
+        (["guard:/p", "read:fvdep.toml",
+            "err:infra io: the cache directory " ++ c ++ " lies at the path of /p/fvdep.toml\n"],
+          some 2)
+      initRun {} (cache := .ok ⟨"/p", ["/p/fvdep.toml"]⟩) == at' "/p/fvdep.toml" &&
+        initRun {} (cache := .ok ⟨"/p", ["/c", "/p/fvdep.toml/library/v1"]⟩) ==
+          at' "/p/fvdep.toml/library/v1" &&
+        initRun {} (cache := .ok ⟨"/p", ["/p/cache", "/p/fvdep.tomlx"]⟩) ==
+          (["guard:/p", "read:fvdep.toml", "replace", "out:Created fvdep.toml (proof required)\n"],
+            some 0) &&
+        initRun {} (cache := .error "no cache") ==
+          (["guard:/p", "read:fvdep.toml", "err:infra io: no cache\n"], some 2)),
     ("init: K1's refusal before any project file is read (U8 I1, K1)", fun _ =>
       initRun {} (guard := .busy) ==
         (["guard:/p", "err:" ++ FvdepCore.Workflow.Lock.busyLine ++ "\n"], some 2)),
@@ -6194,6 +6212,21 @@ def resolveRun (target : String) : List String × Option UInt32 :=
         | _ => .done)
       20 (Workflow.Report.showPlan (fun _ => "") {} ⟨target, none⟩)
 
+/-- `show` or `brief` of `base64.encode` over ListT's operations, T1 refused. -/
+def t1Run (cmd : String) : List String × Option UInt32 :=
+  match ListT.snapWith ListT.ops with
+  | none => ([], none)
+  | some s =>
+    StatusT.trace
+      (fun
+        | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
+        | .snapshot none _ => .snapshot (.ok s)
+        | .workflow (.tools _) => .workflow (.tools (.error ⟨.toolMissing, "bwrap is missing"⟩))
+        | _ => .done)
+      20
+      (if cmd == "show" then Workflow.Report.showPlan (fun _ => "") {} ⟨"base64.encode", none⟩
+      else Workflow.Report.briefPlan (fun _ => "") {} ⟨"base64.encode", none⟩)
+
 def cases : List (String × (Unit → Bool)) :=
   [("show: the printer — arrows, applications, a parenthesized domain + argument (U8 R3)", fun _ =>
       let ds := decls
@@ -6272,7 +6305,11 @@ def cases : List (String × (Unit → Bool)) :=
             some 2) &&
         resolveRun "base64.encode@1.0.2" ==
           (["tools", "closure:0", "err:infra io: base64.encode@1.0.2: the library: gone\n"],
-            some 2))]
+            some 2)),
+    ("show + brief: T1's failure is a stage's failure, naming the target (U8 R3, R4)", fun _ =>
+      let want : List String × Option UInt32 :=
+        (["tools", "err:infra tool_missing: base64.encode@1.0.10: bwrap is missing\n"], some 2)
+      t1Run "show" == want && t1Run "brief" == want)]
 
 end ShowT
 
@@ -6577,6 +6614,33 @@ def cases : List (String × (Unit → Bool)) :=
         match run (obs good (.signaled 9)) with
         | [_, _, _, d] => fault d "was ended by signal 9 after replying to every input"
         | _ => false),
+    ("differential: a failed process with every input answered + one more complete reply = its " ++
+        "end after replying to every input (U8 C10)",
+      fun _ =>
+      match run (obs (good ++ "{\"ok\":\"\"}\n") (.exited 3)) with
+      | [_, _, _, d] => fault d "exited with code 3 after replying to every input"
+      | _ => false),
+    ("differential: a fault of fvdep's own step (the oracle's evaluation, the adapter step) = " ++
+        "sandbox_setup for a refused start, io for every other cause, never the effect's own " ++
+        "code (U8 C7, C10)",
+      fun _ =>
+      let c := CheckT.ctxOf .development none
+      let e : FvdepCore.Manifest.Entry := ⟨CheckT.declOf .differential, [], []⟩
+      let stopOf : Check.E → Option FvdepCore.Workflow.Stop
+        | .pure (.stop st) => some st
+        | _ => none
+      let ad (k : Infra) :=
+        stopOf (Check.onAdapter c e "m@1" "x" ["ad.py"] encodeSig [] [] (.error ⟨k, "d"⟩))
+      let ev (k : Infra) :=
+        stopOf
+          (Check.onEvaluate c 0 e "m@1" "x" ["ad.py"] encodeSig [] [] ByteArray.empty
+            (.error ⟨k, "d"⟩))
+      let io := FvdepCore.Workflow.Stop.infra .io "m@1: d"
+      let setup := FvdepCore.Workflow.Stop.infra .sandboxSetup "m@1: d"
+      [Infra.toolMissing, .adapter, .fetchFailed, .io].all
+          (fun k => ad k == some io && ev k == some io) &&
+        ad .sandboxSetup == some setup &&
+        ev .sandboxSetup == some setup),
     ("differential: changed named files, replies past 8 MiB, a non-JSON line = their faults " ++
         "(U8 C10)",
       fun _ =>

@@ -377,9 +377,10 @@ def cliListHelp : Prop :=
     Cli.run ["help", "list"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩
 
-/-- U8 R3 + A3: a well-formed `show` line = the grammar written apart (`ShowLine`: `show` + one
-target + at most one command-local `--project <dir>`, either order — or a leading `--project <dir>`
-+ `show` + its target, without a second one). -/
+/-- U8 R3 + A3: a `show` line of the option/operand grammar = the grammar written apart (`ShowLine`:
+`show` + one target operand + at most one command-local `--project <dir>`, either order — or a
+leading `--project <dir>` + `show` + its operand, without a second one); whether the operand names
+an operation = R3's first stage (`Target.parse`). -/
 def cliShowArgs : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.showArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.ShowLine args a
@@ -416,9 +417,10 @@ def cliShowHelp : Prop :=
     Cli.run ["help", "show"] = ⟨Workflow.Report.showUsage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "show", "--help"] = ⟨Workflow.Report.showUsage, "", 0⟩
 
-/-- U8 R4 + A3: a well-formed `brief` line = the grammar written apart (`BriefLine`: `brief` + one
-target + at most one command-local `--project <dir>`, either order — or a leading `--project <dir>`
-+ `brief` + its target, without a second one). -/
+/-- U8 R4 + A3: a `brief` line of the option/operand grammar = the grammar written apart
+(`BriefLine`: `brief` + one target operand + at most one command-local `--project <dir>`, either
+order — or a leading `--project <dir>` + `brief` + its operand, without a second one); whether the
+operand is a `ModuleRef` = R4's first stage. -/
 def cliBriefArgs : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.briefArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.BriefLine args a
@@ -2366,6 +2368,49 @@ def requestsExact : Prop :=
         decodeRequest sig (FvdepCore.Workflow.Adapter.requestBytes sig xs) = .ok xs) ∧
       (FvdepCore.Workflow.Adapter.of sig).Nodup
 
+/-- U8 C10 + E7 (consultant-19 Q2): the adapter's run → its typed observations = exactly
+`PairRun` (written apart: the named files changed, replies past 8 MiB, then `Pairs` over the reply
+lines — one constructor per sentence of C10 — + the no-supported-reply rule). -/
+def pairExact : Prop :=
+  ∀ (sig : Sig) (reqs : List (List Val)) (oracle : List Reply) (o : FvdepCore.Workflow.AdapterObs)
+    (ps : List FvdepCore.Workflow.Differential.Paired),
+    FvdepCore.Workflow.Differential.paired sig reqs oracle o = ps ↔
+      FvdepAudit.Workflow.Differential.Spec.PairRun sig reqs oracle o ps
+
+/-- U8 E7: a comparison's verdict — matched ↔ equal `ok` values, or the adapter's rejection beside
+the oracle's refusal; unsupported ↔ the adapter's `unsupported` (or an `invalid` reply, which
+`Pairs` never compares). -/
+def compareVerdict : Prop :=
+  ∀ (a : AdapterReply) (w : Reply),
+    (FvdepCore.Workflow.Differential.compareOne a w = .matched ↔
+        (∃ v, a = .ok v ∧ w = .ok v) ∨ (a = .err ∧ ∀ v, w ≠ .ok v)) ∧
+      (FvdepCore.Workflow.Differential.compareOne a w = .unsupported ↔
+        a = .unsupported ∨ ∃ s, a = .invalid s)
+
+/-- U8 C10 + E7: `pair`'s observations = `paired`'s, each as `render` prints it (E7 reads these). -/
+def pairRendered : Prop :=
+  ∀ (sig : Sig) (argv : List String) (reqs : List (List Val)) (oracle : List Reply)
+    (o : FvdepCore.Workflow.AdapterObs),
+    FvdepCore.Workflow.Differential.pair sig argv reqs oracle o =
+      (FvdepCore.Workflow.Differential.paired sig reqs oracle o).map
+        (FvdepCore.Workflow.Differential.render sig argv o)
+
+/-- U8 C10 + E7: `render`'s typed choices (its texts aside) — a comparison = E7's `compare` under
+the frame's digest + the op, its verdict = `compareOne`'s; an adapter's fault = infra `adapter`;
+the oracle's shortfall = infra `io`. -/
+def renderKind : Prop :=
+  ∀ (sig : Sig) (argv : List String) (o : FvdepCore.Workflow.AdapterObs)
+    (p : FvdepCore.Workflow.Differential.Paired),
+    (∀ r a w,
+        p = .cmp r a w →
+          ∃ x,
+            FvdepCore.Workflow.Differential.render sig argv o p =
+              .compare o.frame sig.op x (FvdepCore.Workflow.Differential.compareOne a w)) ∧
+      (∀ f,
+        p = .fault f →
+          ∃ d, FvdepCore.Workflow.Differential.render sig argv o p = .infra .adapter d) ∧
+      (p = .oracleShort → ∃ d, FvdepCore.Workflow.Differential.render sig argv o p = .infra .io d)
+
 end FvdepLedger.Rows.AdapterClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
@@ -2625,6 +2670,15 @@ open FvdepCore.Sandbox FvdepAudit.Sandbox.Spec
 then the helper + the step's argv verbatim. -/
 def argsRead : Prop := ∀ (s : Spec), bwrapRead (bwrapArgs s) = some (ops s, helper :: s.argv)
 
+/-- R1: a step's operations open with the isolation — every namespace unshared (no network), no
+user namespace inside, death with the parent, a new session, every capability dropped. -/
+def isolationFirst : Prop :=
+  ∀ (s : Spec),
+    ∃ rest : List Op,
+      ops s =
+        [.unshareAll, .unshareUser, .disableUserns, .dieWithParent, .newSession, .capDropAll] ++
+          rest
+
 /-- R1 (f): the storage the sandbox keeps writable = the two sized tmpfs, at `/fvdep/work` + `/tmp`.
 -/
 def writableExact : Prop :=
@@ -2675,6 +2729,16 @@ def adapterIsolation : Prop :=
       adapterOps s =
         [.unshareAll, .unshareUser, .disableUserns, .dieWithParent, .newSession, .capDropAll] ++
           rest
+
+/-- U8 C10: the adapter step's host binds, in order, all read-only: `/usr`, each `PATH` directory at
+its own path, the project at its own path, the staged requests at `/fvdep/in/requests`, the step
+helper's directory at `/fvdep/step`. -/
+def adapterBinds : Prop :=
+  ∀ (s : AdapterSpec),
+    (adapterOps s).filter isRoBind =
+      [.roBind "/usr" "/usr"] ++ s.pathDirs.map (fun d => .roBind d d) ++
+        [.roBind s.project s.project, .roBind s.requests "/fvdep/in/requests",
+          .roBind s.step "/fvdep/step"]
 
 /-- U8 C10: the adapter step's writable storage = the two sized tmpfs, at `/fvdep/work` + `/tmp`.
 -/
@@ -4245,17 +4309,16 @@ def residue : List Residue :=
           "request lines staged, one runner step (bwrap per `adapterArgs`: the project + the " ++
           "usable `PATH` directories read-only, tmpfs `/tmp` + `/fvdep/work`, no network; the " ++
           "helper's `--stdin` + `--stdout-file` bindings, `RLIMIT_FSIZE` = 8 MiB + 1), the " ++
-          "replies + the process's end read back from the helper's frame, + `pair`: the run " ++
-          "read as E7's observations (the replies paired by position with the requests + the " ++
-          "oracle's answers, the first fault)"
+          "replies + the process's end read back from the helper's frame"
       reason :=
         "an IO primitive has no Lean semantics to prove against, + the frame attributes the " ++
           "named files' captured bytes, not what the adapter read (premise: the project stays " ++
-          "unchanged during the check); `pair` is tested, not claimed (differential evidence " ++
-          "is never delivered); each reply line is read by the claimed `decodeReply`; tested " ++
-          "by tester-11's `adapter.` group (containment, the frame's digest, named-file " ++
-          "refusals, a change during the run, every failure class) + `lake test`'s DiffT + " ++
-          "tester-1's differential cases"
+          "unchanged during the check); the step's bwrap arguments are claimed (`adapterArgs`' " ++
+          "rows) + the pairing of its replies too (`pairExact`, `compareVerdict`), each reply " ++
+          "line read by the claimed `decodeReply`; tested by tester-11's `adapter.` group " ++
+          "(containment, the frame's digest, named-file refusals, a change during the run, a " ++
+          "nonzero exit, a signal, the deadline) + MAIN's `W.adapter.setup` (a refused start) " ++
+          "+ tester-1's differential cases"
       ruling := "residue `adapter-step`"
       boundary := [] }]
 
@@ -4263,16 +4326,11 @@ def cliRow : Row :=
   { component := `FvdepCore.Cli
     contract := "U1 K2; docs/interface.md §1–§2; U2 X5"
     claim :=
-      "Outside `fvdep index [--check]` (row `FvdepCore.Index.Command`), a well-formed " ++
-        "`fvdep oracle` (row `FvdepCore.Oracle.Command`, run with SHA-256 + T's default " ++
-        "limits), a well-formed `fvdep admit` (row `FvdepCore.Admit.Plan`, + the verification " ++
-        "profile `v1`), a well-formed `fvdep check` (row " ++
-        "`FvdepCore.Workflow.Check`), a well-formed `fvdep lock` (row " ++
-        "`FvdepCore.Workflow.Lock`) + a well-formed `fvdep status` (row " ++
-        "`FvdepCore.Workflow.Status`), every invocation writes one stream alone: exit 0 with " ++
-        "stderr empty, or exit 2 with its usage on stderr (`usageOf`: `oracle`'s own for an " ++
-        "`oracle` line, `admit`'s for an `admit` line, `check`'s, `lock`'s + `status`'s for " ++
-        "a line of that command) + " ++
+      "Outside the routed plans (`Cli.PlanArgs`: `fvdep index [--check]` + a line of the " ++
+        "grammar of `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show` or " ++
+        "`brief` — each its own row), every invocation writes one stream alone: exit 0 with " ++
+        "stderr empty, or exit 2 with its usage on stderr (`usageOf`: a command's own usage " ++
+        "for a line of that command, `commandUsage`, else fvdep's) + " ++
         "stdout empty. The " ++
         "plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run " ++
         "a prefix of them; it never reads or replaces a file."
@@ -5191,12 +5249,14 @@ def sandboxArgsRow : Row :=
     contract := "U5 R1"
     claim :=
       "`bwrapArgs s`: bwrap reads exactly `ops s`, then the helper + the step's argv verbatim; " ++
+        "the operations open with the isolation (every namespace unshared: no network); " ++
         "the writable storage = two sized tmpfs (`/fvdep/work`, `/tmp`); the environment = " ++
         "cleared + exactly the spec's variables; `/` + `/dev` remounted read-only after every " ++
         "mount; every destination in the layout. Every host path is bound read-only: `Op` has " ++
         "no writable bind, network or namespace-sharing constructor."
     claims :=
       [(``SandboxClaims.argsRead, ``FvdepAudit.Sandbox.Proof.bwrapArgs_read),
+        (``SandboxClaims.isolationFirst, ``FvdepAudit.Sandbox.Proof.ops_isolation),
         (``SandboxClaims.writableExact, ``FvdepAudit.Sandbox.Proof.ops_writable),
         (``SandboxClaims.envExact, ``FvdepAudit.Sandbox.Proof.ops_env),
         (``SandboxClaims.remountLast, ``FvdepAudit.Sandbox.Proof.ops_finish),
@@ -5214,7 +5274,10 @@ def adapterArgsRow : Row :=
     claim :=
       "`adapterArgs s`: bwrap reads exactly `adapterOps s`, then the helper + its arguments " ++
         "verbatim; the operations open with R1's isolation (every namespace unshared: no " ++
-        "network); the writable storage = two sized tmpfs (`/fvdep/work`, `/tmp`), both before " ++
+        "network); the host binds in order, all read-only (`/usr`, each `PATH` directory + the " ++
+        "project at their own paths, the requests at `/fvdep/in/requests`, the helper's " ++
+        "directory at `/fvdep/step`); the writable storage = two sized tmpfs (`/fvdep/work`, " ++
+        "`/tmp`), both before " ++
         "every host-path bind but `/usr`'s; the environment = cleared + `PATH` (the bound " ++
         "directories) + `HOME` = `/tmp`; `/` + `/dev` remounted read-only after every mount, " ++
         "the cwd = the project. Every host path is bound read-only: `Op` has no writable bind, " ++
@@ -5222,6 +5285,7 @@ def adapterArgsRow : Row :=
     claims :=
       [(``SandboxClaims.adapterArgsRead, ``FvdepAudit.Sandbox.Proof.adapterArgs_read),
         (``SandboxClaims.adapterIsolation, ``FvdepAudit.Sandbox.Proof.adapterOps_isolation),
+        (``SandboxClaims.adapterBinds, ``FvdepAudit.Sandbox.Proof.adapterOps_binds),
         (``SandboxClaims.adapterWritable, ``FvdepAudit.Sandbox.Proof.adapterOps_writable),
         (``SandboxClaims.adapterEnvExact, ``FvdepAudit.Sandbox.Proof.adapterOps_env),
         (``SandboxClaims.adapterFinish, ``FvdepAudit.Sandbox.Proof.adapterOps_finish),
@@ -7142,7 +7206,8 @@ def listPlanRow : Row :=
         "(`listAllowed`: no writer lock, capture, build or replace); every text write = whole " ++
         "LF-ended lines with no raw Cc (`listLines`); the rows over the decoded index = per id " ++
         "its latest version + its obligation counts, ids ascending (`listRows`); the --json " ++
-        "envelope + a stop's = their layouts written apart (`listResults`); the `list` grammar " ++
+        "envelope (always well-formed, J2's list layout whenever that layout is) + a stop's = " ++
+        "their layouts written apart (`listResults`); the `list` grammar " ++
         "exact (`cliListArgs`) + a well-formed line routed to this plan (`cliList`); `list`'s " ++
         "help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit " ++
         "2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`). Profiles: none in " ++
@@ -7180,7 +7245,8 @@ def showPlanRow : Row :=
         "T1 without kernel pins, the discovery, the view, an export or an output " ++
         "(`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); " ++
         "every text write = whole LF-ended lines with no raw Cc (`showLines`); the `show` " ++
-        "grammar exact (`cliShowArgs`) + a well-formed line routed to this plan (`cliShow`); " ++
+        "option/operand grammar exact (`cliShowArgs`) + a line of it routed to this plan " ++
+        "(`cliShow`); " ++
         "`show`'s help = exit 0 + its usage on stdout (`cliShowHelp`); a line outside the " ++
         "grammar = exit 2 + `show`'s usage alone (`cliShowUsage`, `cliShowUsageLeading`). The " ++
         "target's grammar (`Target.parse`), the lookup (`find`: the latest, a removed record, " ++
@@ -7216,8 +7282,8 @@ def briefPlanRow : Row :=
         "target = its usage stop), an interrupted run a prefix of one (`briefPrefix`); every " ++
         "effect = show's (`briefAllowed`: no writer lock, capture, barrier, phase, kernel, " ++
         "clock or replace); every text write = whole LF-ended lines with no raw Cc " ++
-        "(`briefLines`); the `brief` grammar exact (`cliBriefArgs`) + a well-formed line routed " ++
-        "to this plan (`cliBrief`); `brief`'s help = exit 0 + its usage on stdout " ++
+        "(`briefLines`); the `brief` option/operand grammar exact (`cliBriefArgs`) + a line of " ++
+        "it routed to this plan (`cliBrief`); `brief`'s help = exit 0 + its usage on stdout " ++
         "(`cliBriefHelp`); a line outside the grammar = exit 2 + `brief`'s usage alone " ++
         "(`cliBriefUsage`, `cliBriefUsageLeading`). The lookup (`find`) + the lines (the steps, " ++
         "the profile's rules, the `type_of%` templates, the fvdep.toml entries) = tested " ++
@@ -7275,24 +7341,37 @@ def adapterInputsRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U8 C10: the adapter's run read as E7's observations (tested, residue `adapter-step`). -/
+/-- U8 C10 + E7: the adapter's run read as E7's observations (`paired` + `compareOne`'s verdict
+claimed; the texts = tested presentation). -/
 def differentialRow : Row :=
   { component := `FvdepCore.Workflow.Differential
     contract := "U8 C7, C10"
     claim :=
-      "`pair`: the adapter's run as E7's observations under its frame's digest — changed named " ++
-        "files, replies past 8 MiB, the first reply line breaking the protocol or an `invalid` " ++
-        "reply, fewer or more replies than requests, a failed process, no supported comparison " ++
-        "= one infra `adapter` fault naming argv[0] (+ the first affected input), the " ++
-        "comparisons paired by position before it kept; the step's helper arguments, limits + " ++
-        "`PATH` rule. Tested (tester-11's `adapter.` group, `lake test` DiffT), no claim: " ++
-        "differential evidence is development evidence, never a delivery (Decisions: Guarantee)."
-    claims := []
+      "`pair` = `paired`'s observations, each as `render` prints it (`pairRendered`); " ++
+        "`paired`: the adapter's run as typed observations = exactly `PairRun`, written apart " ++
+        "(`pairExact`) — changed named files, else replies past 8 MiB, each the one fault; " ++
+        "else the reply lines (each LF-ended one + a clean run's final fragment) paired by " ++
+        "position with the requests + the oracle's answers (`Pairs`: a comparison per line read " ++
+        "as a reply other than `invalid`; the first line breaking the protocol or an " ++
+        "`invalid` reply = the fault naming its input, nothing later; lines past the requests, " ++
+        "a request without a line or a failed process = the run's end fault; a line + request " ++
+        "the oracle left unanswered = fvdep's own fault), then no supported comparison = its " ++
+        "fault; `compareOne`'s verdict (`compareVerdict`); `render`'s typed choices " ++
+        "(`renderKind`: a comparison under the frame's digest + the op with `compareOne`'s " ++
+        "verdict, an adapter fault = infra `adapter`, the oracle's shortfall = infra `io`). The " ++
+        "texts (`faultText`, `render`'s strings: argv[0], an input's J text, a failed run's " ++
+        "stderr line, the comparisons' J texts) + the step's helper arguments, limits + `PATH` " ++
+        "rule = tested presentation (tester-11's `adapter.` group, `lake test` DiffT)."
+    claims :=
+      [(``AdapterClaims.pairRendered, ``FvdepAudit.Workflow.Differential.Proof.pair_rendered),
+        (``AdapterClaims.pairExact, ``FvdepAudit.Workflow.Differential.Proof.paired_exact),
+        (``AdapterClaims.compareVerdict, ``FvdepAudit.Workflow.Differential.Proof.compare_verdict),
+        (``AdapterClaims.renderKind, ``FvdepAudit.Workflow.Differential.Proof.render_kind)]
     subject := ``FvdepCore.Workflow.Differential.pair
     path := []
     noCaller := "support"
     residue := ["runtime"]
-    unproven := ["adapter-step"] }
+    unproven := [] }
 
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=

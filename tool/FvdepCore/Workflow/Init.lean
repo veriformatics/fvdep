@@ -46,6 +46,13 @@ def existingStop (dir : String) : FvdepCore.Project.FileObs → Option Stop
   | .fault r => some (.infra .io s!"{dir}/fvdep.toml could not be read: {r}")
   | _ => some (.plain .usage (existsLine dir))
 
+/-- I1 + W1 narrowed (Decisions U8-D1): a cache directory at or below `<dir>/fvdep.toml` — L's store
+would occupy the manifest's path before the replace — = `io` before the fetch; a cache anywhere else
+leaves `init`'s result unchanged. -/
+def cacheStop (d : FvdepCore.Admit.Dest) : Option Stop :=
+  (d.cache.find? fun c => FvdepCore.Admit.Plan.inside c (d.library ++ "/fvdep.toml")).map fun c =>
+    .infra .io s!"the cache directory {c} lies at the path of {d.library}/fvdep.toml"
+
 /-- I1's fresh head: a served snapshot without a notice; L6's fallback (the last fetched head,
 served after a transport failure: its notice = `Fetch failed: <r>. Last successful fetch: <t>.`) =
 that line as `fetch_failed`; L's refusal = its stop (Q5). -/
@@ -80,19 +87,27 @@ def write (p : Policy) (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
         | none => .step (.out (lines [createdLine p])) fun _ => .pure 0
         | some (f, e) => stopped ⟨.commitIo, s!"{fileName f}: {e}", Lock.commitLine f e⟩
 
-/-- I1 under the guard: Q2's absence, the fresh head, then `write`. -/
+/-- I1 under the guard: Q2's absence, the cache's place (`cacheStop`), the fresh head, then `write`.
+-/
 def guarded (lim : Limits) (a : Args) (dir : String) : Plan UInt32 :=
   .step (.file dir "fvdep.toml" 0) fun
     | .file o =>
       match existingStop dir o with
       | some st => stopped st
       | none =>
-        .step (.snapshot none lim.library) fun
-          | .snapshot r =>
-            match headOf r with
-            | .error st => stopped st
-            | .ok s => write (policyOf a) s
-          | _ => stopped (internalStop "the library snapshot")
+        ask (.dest dir) Workflow.Response.dest? (stopped (internalStop "the cache destinations"))
+          fun
+          | .error why => stopped (.infra .io why)
+          | .ok d =>
+            match cacheStop d with
+            | some st => stopped st
+            | none =>
+              .step (.snapshot none lim.library) fun
+                | .snapshot r =>
+                  match headOf r with
+                  | .error st => stopped st
+                  | .ok s => write (policyOf a) s
+                | _ => stopped (internalStop "the library snapshot")
     | _ => stopped (internalStop "the manifest observation")
 
 /-- `fvdep init [--development]`: the directory, K1's guard (its refusal — an absent or unwritable

@@ -262,6 +262,17 @@ def subjectOf (e : FvdepCore.Manifest.Entry) : String := s!"{e.decl.module}@{e.d
 def causeOut (s : String) (k : Cause) : ModOut :=
   .stop (.infra (publicOf k.code) s!"{s}: {k.detail}")
 
+/-- C7 + C10: a fault of fvdep's own step — the oracle's evaluation, the adapter step's setup — in
+U5's classes, as every step's: a refused start = `sandbox_setup`, anything else = `io`; never
+`adapter` (that code names the adapter's own protocol faults: `pair`). -/
+def stepCode : Infra → PublicCode
+  | .sandboxSetup => .sandboxSetup
+  | _ => .io
+
+/-- `stepCode`'s stop, naming the module. -/
+def stepOut (s : String) (k : Cause) : ModOut :=
+  .stop (.infra (stepCode k.code) s!"{s}: {k.detail}")
+
 /-- A response of another kind, naming the module. -/
 def internalOut (what : String) : ModOut := .stop (internalStop what)
 
@@ -561,7 +572,7 @@ def onAdapter (c : Ctx) (e : FvdepCore.Manifest.Entry) (s specClosure : String) 
         statement := "" }
     .pure
       (.judged key (result key ((Differential.pair sig argv reqs oracle o).map (⟨key, ·⟩))) [] none)
-  | .error k => .pure (causeOut s k)
+  | .error k => .pure (stepOut s k)
 
 /-- C7 after the oracle's step: its answers (U5b V4's merge; a malformed one = fvdep's
 infrastructure), then the adapter step on the same request lines. -/
@@ -574,7 +585,7 @@ def onEvaluate (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure
       ask (.adapter i c.dir argv b) Workflow.Response.adapter?
         (.pure (internalOut "the adapter step")) (onAdapter c e s specClosure argv sig reqs ws)
     | .error k => .pure (.stop (.infra .io s!"{s}: the spec oracle's reply {k} is malformed"))
-  | .error k => .pure (causeOut s k)
+  | .error k => .pure (stepOut s k)
 
 /-- C7 after the spec's export: its signature (U5b E's `specSig`), C9's requests, the oracle's
 staging of the same request lines (U5b V2), then its evaluation step over the view. -/
@@ -835,6 +846,10 @@ def retractedText (r : Retraction) : String :=
 /-- §4's proof-policy reason (MATCHED under `required`). -/
 def proofRequiredText : String := "proof required by fvdep.toml"
 
+/-- §4's MISMATCH line names no operation (a module has one): E7's `<op>: ` dropped from its reason;
+`--json`'s `detail` keeps it. -/
+def mismatchText (detail : String) : String := ": ".intercalate ((detail.splitOn ": ").drop 1)
+
 /-- C8: a module's block (§4): line 1 by verdict (`<impl>` = the adapter's argv for differential
 evidence), then a positive verdict's retraction + policy + lock lines, a negative one's J4
 causes. -/
@@ -851,7 +866,7 @@ def block (r : ModReport) : List String :=
   | .proven => s!"PROVEN {s} {r.decl.impl.getD ""}" :: ret ++ lk
   | .notProven => s!"NOT PROVEN {s}: {first}" :: ds
   | .matched => s!"MATCHED {s} {argv} (test evidence, not delivered)" :: ret ++ req ++ lk
-  | .mismatch => s!"MISMATCH {s} {argv}: {first}" :: ds
+  | .mismatch => s!"MISMATCH {s} {argv}: {mismatchText first}" :: ds
 
 /-- The trusted base beside a PROVEN block (`fvdep trust` prints each id with its reason): every
 residue but `lock-receipts` (`status`'s alone: S3) + the differential arm's `oracle-driver` +

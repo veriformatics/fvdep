@@ -56,6 +56,15 @@ theorem ops_finish (s : Spec) :
   subst hod
   simp [isolation, envOps, mounts] at ho
 
+/-- R1: a step's operations open with the isolation — every namespace unshared (no network), no
+user namespace inside, death with the parent, a new session, every capability dropped. -/
+theorem ops_isolation (s : Spec) :
+    ∃ rest : List Op,
+      ops s =
+        [.unshareAll, .unshareUser, .disableUserns, .dieWithParent, .newSession, .capDropAll] ++
+          rest := by
+  exact ⟨envOps s ++ mounts s ++ finish, by simp [ops, isolation]⟩
+
 theorem mount_path_layout (m : Mount) : m.path ∈ layout := by cases m <;> simp [Mount.path, layout]
 
 /-- Every destination `o` names lies in the layout. -/
@@ -116,6 +125,17 @@ theorem adapterOps_isolation (s : AdapterSpec) :
     ⟨adapterEnv s ++ adapterMounts s ++
         [.remountRo "/", .remountRo "/dev", .chdir s.project, .jsonStatusFd 3],
       by simp [adapterOps, isolation]⟩
+
+/-- U8 C10: the adapter step's host binds, in order, all read-only: `/usr`, each `PATH` directory at
+its own path, the project at its own path, the staged requests at `/fvdep/in/requests`, the step
+helper's directory at `/fvdep/step`. -/
+theorem adapterOps_binds (s : AdapterSpec) :
+    (adapterOps s).filter isRoBind =
+      [.roBind "/usr" "/usr"] ++ s.pathDirs.map (fun d => .roBind d d) ++
+        [.roBind s.project s.project, .roBind s.requests "/fvdep/in/requests",
+          .roBind s.step "/fvdep/step"] := by
+  simp [adapterOps, isolation, adapterEnv, adapterMounts, isRoBind, Mount.path, List.filter_map,
+    Function.comp_def, List.filter_cons, filter_const_true]
 
 /-- U8 C10: the storage the adapter step keeps writable = the two sized tmpfs, at `/fvdep/work` +
 `/tmp`. -/

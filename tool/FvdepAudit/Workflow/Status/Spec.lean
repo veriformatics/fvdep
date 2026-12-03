@@ -127,8 +127,7 @@ def DiffInputsRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.
             rest2 = [] ∧
               o =
                 match fr with
-                | .error k =>
-                  .stop (infraS (FvdepAudit.Workflow.Check.Spec.publicS k.code) s!"{s}: {k.detail}")
+                | .error k => .stop (infraS .io s!"{s}: {k.detail}")
                 | .ok d =>
                   .inputs
                     ⟨⟨e.decl,

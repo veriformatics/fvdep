@@ -97,10 +97,9 @@ def residues : List (String × String) :=
         "passing check. The file format does not show where a receipt came from. fvdep check " ++
         "checks the modules again."),
     ("adapter-step",
-      "The sandbox that runs your adapter program for differential evidence, and how fvdep " ++
-        "pairs its replies with the requests. fvdep trusts that the project files do not change " ++
-        "while it runs; tests check both. Differential evidence is test evidence, never a " ++
-        "delivery.")]
+      "The sandbox that runs your adapter program for differential evidence. fvdep trusts that " ++
+        "the project files do not change while it runs. Tests check the sandbox. Differential " ++
+        "evidence is test evidence, never a delivery.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

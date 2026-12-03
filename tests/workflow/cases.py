@@ -655,6 +655,36 @@ def case_mixed(ctx: Ctx) -> None:
         assert st.stdout.splitlines()[:2] == lines, (policy, st.stdout)
 
 
+def case_mismatch_line(ctx: Ctx) -> None:
+    """C8 + interface §4: a MISMATCH block's first line = `MISMATCH <id>@<ver> <impl>: input <x>:
+    implementation <got>, spec <want>` (`<impl>` = the adapter's argv joined by spaces)."""
+    proj = modules(ctx, "mismatch-line", [], "development")
+    (proj / "wrong.py").write_text("import sys\nfor _ in sys.stdin:\n    print('{\"ok\":\"x\"}')\n")
+    with (proj / "fvdep.toml").open("a") as f:
+        f.write('\n[modules."base64.encode"]\nversion = "1.0.0"\nevidence = "differential"\n'
+                'adapter = ["/usr/bin/python3", "-I", "wrong.py"]\n')
+    res = ctx.check(proj)
+    assert res.returncode == 1, (res.returncode, res.stdout, res.stderr)
+    want = 'MISMATCH base64.encode@1.0.0 /usr/bin/python3 -I wrong.py: input [""]: implementation "x", spec ""'
+    assert res.stdout.splitlines()[0] == want, res.stdout
+
+
+def case_init_cache(ctx: Ctx) -> None:
+    """I1 + W1 narrowed (Decisions U8-D1): a cache rooted at the manifest's path = `io` before the
+    fetch, nothing left at that path; a cache elsewhere in the directory = the created manifest."""
+    proj = ctx.base / "init-cache"
+    proj.mkdir()
+    real = proj.resolve()
+    res = run([str(BIN), "init"], proj, ctx.env | {"FVDEP_CACHE": str(proj / "fvdep.toml")})
+    assert res.returncode == 2, (res.returncode, res.stdout, res.stderr)
+    want = f"infra io: the cache directory {real}/fvdep.toml lies at the path of {real}/fvdep.toml\n"
+    assert res.stdout == "" and res.stderr == want, (res.stdout, res.stderr)
+    assert not (proj / "fvdep.toml").exists(), "init left an entry at the manifest's path"
+    ok = run([str(BIN), "init"], proj, ctx.env | {"FVDEP_CACHE": str(proj / "cache")})
+    assert ok.returncode == 0 and ok.stdout == "Created fvdep.toml (proof required)\n", (ok.returncode, ok.stdout, ok.stderr)
+    assert (proj / "fvdep.toml").is_file(), "no manifest after the second init"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
@@ -662,7 +692,8 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.show": case_show, "W.brief": case_brief,
          "W.adapter.setup": case_adapter_setup, "W.repair.parse": case_repair_parse,
          "W.repair.elaboration": case_repair_elaboration, "W.repair.profile": case_repair_profile,
-         "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed}
+         "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed,
+         "W.mismatch.line": case_mismatch_line, "W.init.cache": case_init_cache}
 
 
 def main() -> int:

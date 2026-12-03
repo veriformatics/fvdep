@@ -1,4 +1,5 @@
 import FvdepAudit.Index.Command.Spec
+import FvdepAudit.Workflow.Differential.Spec
 import FvdepCore.Workflow.Check
 
 /-! `fvdep check [<id>…]` written apart (contract `docs/contracts/U8-workflow.md` C1–C11 +
@@ -172,6 +173,15 @@ def publicS : Infra → PublicCode
   | .toolMissing => .toolMissing
   | .adapter => .adapter
   | .fetchFailed => .fetchFailed
+  | .io => .io
+
+/-- C7 + C10: a fault of fvdep's own step — the oracle's evaluation, the adapter step's setup —
+in U5's classes: a refused start = `sandbox_setup`, anything else = `io`; never `adapter`. -/
+def stepS : Infra → PublicCode
+  | .sandboxSetup => .sandboxSetup
+  | .toolMissing => .io
+  | .adapter => .io
+  | .fetchFailed => .io
   | .io => .io
 
 /-- A response of another kind (no fitting run gets one). -/
@@ -515,20 +525,24 @@ def ProofRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
                             | _, .error w => rest4 = [] ∧ o = .stop (whyS c s w)
           | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
 
-/-- C7 after the oracle's answers: the adapter step on the same request lines, then E7 over
-`pair`'s observations (C10: shared + tested) under the key — the declaration, `spec_closure`, the
-adapter frame's digest, the pin, `v1`, statement `""` (E7 judges comparisons). -/
+/-- C7 after the oracle's answers: the adapter step on the same request lines, then E7 over the
+run's typed observations (C10 written apart: `PairRun`), each as `Differential.render` prints it
+(tested presentation), under the key — the declaration, `spec_closure`, the adapter frame's
+digest, the pin, `v1`, statement `""` (E7 judges comparisons). -/
 def AdapterRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure : String)
     (argv : List String) (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
     (ws : List FvdepCore.Protocol.Reply) (lines : ByteArray) (evs : Evs) (o : ModOut) : Prop :=
   Asked (.adapter i c.dir argv lines) Workflow.Response.adapter evs fun ad rest =>
     rest = [] ∧
-      o =
-        match ad with
-        | .error k => .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
-        | .ok ob =>
-          judgedS ⟨⟨e.decl, specClosure, none, none, some ob.frame⟩, c.mf.library, v1.evidence, ""⟩
-            (Differential.pair sig argv reqs ws ob) [] none
+      match ad with
+      | .error k => o = .stop (infraS (stepS k.code) s!"{s}: {k.detail}")
+      | .ok ob =>
+        ∃ ps,
+          FvdepAudit.Workflow.Differential.Spec.PairRun sig reqs ws ob ps ∧
+            o =
+              judgedS
+                ⟨⟨e.decl, specClosure, none, none, some ob.frame⟩, c.mf.library, v1.evidence, ""⟩
+                (ps.map (Differential.render sig argv ob)) [] none
 
 /-- C7 after the entry's spec: the spec's export (U5b E4) + its signature, C9's requests (each
 line + LF), the oracle's staging of those lines (U5b V2; past its budget = `io`), its evaluation
@@ -568,7 +582,7 @@ def OracleRun (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
                 lim.oracle.oracleSeconds)
               Workflow.Response.evaluate rest fun ev rest2 =>
               match ev with
-              | .error k => rest2 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+              | .error k => rest2 = [] ∧ o = .stop (infraS (stepS k.code) s!"{s}: {k.detail}")
               | .ok out =>
                 match FvdepCore.Oracle.merge sig.result st.reqs.reverse out with
                 | .error k =>
@@ -597,8 +611,8 @@ def DiffRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
   | some argv, some row =>
     let M := FvdepCore.Index.Rules.entryModule m v
     let Md := FvdepCore.Oracle.Command.dotted M
-    Asked (.closure i c.snap.tree [Md, FvdepCore.Oracle.Command.versionModule])
-      Workflow.Response.closure evs fun cl rest =>
+    Asked (.closure i c.snap.tree [Md, "Fvdep.Semver.Version.V1_0_0"]) Workflow.Response.closure evs
+      fun cl rest =>
       match cl with
       | .error why => rest = [] ∧ o = .stop (infraS .io s!"{s}: the library: {why}")
       | .ok srcs =>
@@ -613,10 +627,10 @@ def DiffRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
           let F := FvdepCore.Oracle.factsOf srcs
           let specClosure :=
             h
-              (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+              (FvdepCore.Hash.frame "fvdep/spec-closure/1"
                 (FvdepCore.Index.Statuses.closureFiles F M))
-          Asked (.diffView i c.snap.tree [Md, FvdepCore.Oracle.Command.versionModule])
-            Workflow.Response.view rest fun vw rest2 =>
+          Asked (.diffView i c.snap.tree [Md, "Fvdep.Semver.Version.V1_0_0"]) Workflow.Response.view
+            rest fun vw rest2 =>
             match vw with
             | .error k => rest2 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
             | .ok view =>

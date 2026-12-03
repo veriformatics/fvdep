@@ -5,7 +5,8 @@ import FvdepCore.Workflow.Init
 complete run as a relation over the observation answers — Q1's directory (`--project <dir>` or the
 working directory), K1's guard (its refusal — an absent or unwritable directory = its `io` fault — a
 stop before any project file is read), Q2 on `fvdep.toml` under the guard (any entry = I1's `usage`
-refusal, a fault = `io`), the library source's head fetched now (L6's fallback to the last fetched
+refusal, a fault = `io`), the cache's place (at or below `fvdep.toml`'s path = `io`), the library
+source's head fetched now (L6's fallback to the last fetched
 head = its `Fetch failed` line as `fetch_failed`; L's refusal = Q5's stop), the toolchain check,
 then one `replace` of `fvdep.toml` with U3 T's canonical bytes of (the head, the policy, no module),
 then `Created fvdep.toml (…)`. Shared with the shipped code: U5b L's `toolchainRefusal`, U3 T's
@@ -50,6 +51,20 @@ def headS :
     | none => .ok s
     | some n => .error (plainS .fetchFailed n)
   | .error r => .error (snapStopS r)
+
+/-- A path's components (no empty one). -/
+def componentsS (p : String) : List String := (p.splitOn "/").filter (· != "")
+
+/-- I1 + W1 narrowed (Decisions U8-D1): a cache directory at or below `<dir>/fvdep.toml` (its path's
+components extend the manifest path's) = `io` naming it, before the fetch; any other cache place =
+go on. -/
+def cacheS (d : FvdepCore.Admit.Dest) : Option Stop :=
+  match
+    d.cache.filter
+      (fun c => (componentsS (d.library ++ "/fvdep.toml")).isPrefixOf (componentsS c)) with
+  | c :: _ =>
+    some (infraS .io s!"the cache directory {c} lies at the path of {d.library}/fvdep.toml")
+  | [] => none
 
 /-- A stop: its line on stderr, exit 2. -/
 def Stopped (st : Stop) (evs : Evs) (code : UInt32) : Prop :=
@@ -99,17 +114,25 @@ def InitRun (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs) (code 
                 match existingS dir o with
                 | some st => Stopped st rest4 code
                 | none =>
-                  ∃ r rest5,
-                    rest4 = (.snapshot none lim.library, .snapshot r) :: rest5 ∧
-                      match headS r with
-                      | .error st => Stopped st rest5 code
-                      | .ok s => WriteRun (policyS a) s rest5 code
+                  Asked (.dest dir) Workflow.Response.dest rest4 fun x rest5 =>
+                    match x with
+                    | .error why => Stopped (infraS .io why) rest5 code
+                    | .ok d =>
+                      match cacheS d with
+                      | some st => Stopped st rest5 code
+                      | none =>
+                        ∃ r rest6,
+                          rest5 = (.snapshot none lim.library, .snapshot r) :: rest6 ∧
+                            match headS r with
+                            | .error st => Stopped st rest6 code
+                            | .ok s => WriteRun (policyS a) s rest6 code
 
 /-- An effect `fvdep init` may issue: the project observation, the guard, the read of
-`fvdep.toml`, the snapshot, a `replace` of `fvdep.toml`, an output. -/
+`fvdep.toml`, the cache's destinations, the snapshot, a `replace` of `fvdep.toml`, an output. -/
 def InitAllowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d, e = .workflow (.guard d)) ∨
+    (∃ d, e = .workflow (.dest d)) ∨
     (∃ d c, e = .file d "fvdep.toml" c) ∨
     (∃ p l, e = .snapshot p l) ∨
     (∃ b, e = .replace .manifest b) ∨ (∃ s, e = .out s) ∨ ∃ s, e = .err s

@@ -22,6 +22,14 @@ theorem runs_textStop (st : Stop) (evs : Evs) (code : UInt32) :
   rw [runs_stop _ (List.cons_ne_nil _ _)]
   rfl
 
+theorem causeStop_eq (ref : String) (k : FvdepCore.Oracle.Cause) :
+    FvdepCore.Workflow.Report.causeStop ref k = stageStopS ref k := by
+  simp [FvdepCore.Workflow.Report.causeStop, stageStopS,
+    FvdepAudit.Workflow.Check.Proof.publicOf_eq]
+
+theorem whyStop_eq (ref : String) (c : Ids.Commit) (w : FvdepCore.Oracle.Why) :
+    FvdepCore.Workflow.Report.whyStop ref c w = entryWhyS ref c w := by cases w <;> rfl
+
 /-- A continuation over the shown operation whose runs are `K`. -/
 abbrev ShownOk (k : Shown → Plan UInt32) (K : ShownRel) : Prop :=
   ∀ x evs code, Plan.Runs (k x) evs (some code) ↔ K x evs code
@@ -34,7 +42,9 @@ theorem runs_specExport {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32
       SpecExportRun S K ref o spec abi r evs code := by
   unfold FvdepCore.Workflow.Report.onSpecExport SpecExportRun
   cases r with
-  | error e => exact hS _ evs code
+  | error e =>
+    simp only [causeStop_eq]
+    exact hS _ evs code
   | ok b =>
     simp only
     cases FvdepCore.Export.read Lean.githash Lean.versionString b with
@@ -50,7 +60,9 @@ theorem runs_entryExport {stop : Stop → Plan UInt32} {k : Shown → Plan UInt3
       EntryExportRun lim S K c ref o mods view r evs code := by
   unfold FvdepCore.Workflow.Report.onEntryExport EntryExportRun
   cases r with
-  | error e => exact hS _ evs code
+  | error e =>
+    simp only [causeStop_eq]
+    exact hS _ evs code
   | ok b =>
     simp only
     cases FvdepCore.Export.read Lean.githash Lean.versionString b with
@@ -58,10 +70,14 @@ theorem runs_entryExport {stop : Stop → Plan UInt32} {k : Shown → Plan UInt3
     | ok ds =>
       simp only
       cases FvdepCore.Oracle.entrySpec lim.decodeNodes o.id o.version mods ds with
-      | error w => exact hS _ evs code
+      | error w =>
+        simp only [whyStop_eq]
+        exact hS _ evs code
       | ok spec =>
         cases FvdepCore.Oracle.entryAbi lim.decodeNodes o.id o.version mods ds with
-        | error w => exact hS _ evs code
+        | error w =>
+          simp only [whyStop_eq]
+          exact hS _ evs code
         | ok abi =>
           exact
             runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport
@@ -76,7 +92,9 @@ theorem runs_onView {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {S
       ViewRun lim S K c ref o mods MT r evs code := by
   unfold FvdepCore.Workflow.Report.onView ViewRun
   cases r with
-  | error e => exact hS _ evs code
+  | error e =>
+    simp only [causeStop_eq]
+    exact hS _ evs code
   | ok view =>
     exact
       runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport (fit_leanexport _ _ _ _)
@@ -115,7 +133,9 @@ theorem runs_resolve {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {
     runs_ask _ Workflow.Response.tools? Workflow.Response.tools (fit_tools _) (fun _ => rfl) _ _ evs
       code _ fun x rest => ?_
   cases x with
-  | error e => exact hS _ rest code
+  | error e =>
+    simp only [causeStop_eq]
+    exact hS _ rest code
   | ok _ =>
     exact
       runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)

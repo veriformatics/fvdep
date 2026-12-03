@@ -49,6 +49,11 @@ def writableStorage : Op → Bool
   | .sizedTmpfs _ _ => true
   | _ => false
 
+/-- The read-only bind operations, in order. -/
+def isRoBind : Op → Bool
+  | .roBind _ _ => true
+  | _ => false
+
 /-- The environment operations, in order. -/
 def isEnv : Op → Bool
   | .clearenv | .setenv _ _ => true

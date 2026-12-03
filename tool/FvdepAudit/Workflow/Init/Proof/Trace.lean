@@ -3,8 +3,8 @@ import FvdepAudit.Workflow.Init.Proof.Run
 
 /-! The trace claims over `fvdep init`'s plan (contract `docs/contracts/U8-workflow.md` I1, O1):
 every effect of every run is one `InitAllowed` names (the project observation, the guard, the read
-of `fvdep.toml`, the snapshot, a `replace` of `fvdep.toml`, an output), every text write = escaped
-lines. Each from the run written apart (`init_exact`, `init_prefix`). -/
+of `fvdep.toml`, the cache's destinations, the snapshot, a `replace` of `fvdep.toml`, an output),
+every text write = escaped lines. Each from the run written apart (`init_exact`, `init_prefix`). -/
 
 namespace FvdepAudit.Workflow.Init.Proof
 
@@ -90,13 +90,22 @@ theorem initRun_ev (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (L : Evs) (
       · exact iev_quiet _ (by simp [InitAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
       split at h
       · exact stoppedI_ev h x hx
-      · obtain ⟨r, rest5, rfl, h⟩ := h
+      · obtain ⟨y, rest5, rfl, h⟩ := h
         rw [List.mem_cons] at hx
         rcases hx with rfl | hx
         · exact iev_quiet _ (by simp [InitAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
         split at h
         · exact stoppedI_ev h x hx
-        · exact write_ev h x hx
+        · split at h
+          · exact stoppedI_ev h x hx
+          · obtain ⟨r, rest6, rfl, h⟩ := h
+            rw [List.mem_cons] at hx
+            rcases hx with rfl | hx
+            · exact
+                iev_quiet _ (by simp [InitAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
+            split at h
+            · exact stoppedI_ev h x hx
+            · exact write_ev h x hx
 
 theorem init_covered (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs)
     (r : Option UInt32) (hr : Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs r) :

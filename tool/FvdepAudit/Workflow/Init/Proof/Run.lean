@@ -32,6 +32,11 @@ theorem head_eq (r : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap) :
   | error r =>
     simp [FvdepCore.Workflow.Init.headOf, headS, FvdepAudit.Workflow.Check.Proof.snapStop_eq]
 
+theorem cache_eq (d : FvdepCore.Admit.Dest) : FvdepCore.Workflow.Init.cacheStop d = cacheS d := by
+  unfold FvdepCore.Workflow.Init.cacheStop cacheS FvdepCore.Admit.Plan.inside componentsS
+  rw [← List.head?_filter]
+  cases d.cache.filter _ <;> rfl
+
 theorem dir_eq (seen : FvdepCore.Project.Seen) :
     FvdepCore.Workflow.Init.dirOf seen = dirS seen := by
   rcases seen with ⟨d, f⟩ | ⟨_ | ⟨_, _⟩⟩ <;> rfl
@@ -103,13 +108,29 @@ theorem init_exact (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs)
       | some st => exact runs_stopped st rest4 code
       | none =>
         simp only
-        rw [runs_fit (FvdepAudit.Workflow.Check.Proof.fits_snapshot _ _)]
-        refine exists_congr fun r => exists_congr fun rest5 => and_congr_right fun _ => ?_
-        simp only
-        rw [head_eq]
-        cases headS r with
-        | error st => exact runs_stopped st rest5 code
-        | ok s => exact runs_write _ s rest5 code
+        refine
+          runs_ask _ Workflow.Response.dest? Workflow.Response.dest
+            (FvdepAudit.Workflow.Check.Proof.fit_dest dir) (fun _ => rfl) _ _ rest4 code _
+            fun x rest5 => ?_
+        cases x with
+        | error why =>
+          simp only
+          rw [FvdepAudit.Workflow.Check.Proof.infra_eq]
+          exact runs_stopped _ rest5 code
+        | ok d =>
+          simp only
+          rw [cache_eq]
+          cases cacheS d with
+          | some st => exact runs_stopped st rest5 code
+          | none =>
+            simp only
+            rw [runs_fit (FvdepAudit.Workflow.Check.Proof.fits_snapshot _ _)]
+            refine exists_congr fun r => exists_congr fun rest6 => and_congr_right fun _ => ?_
+            simp only
+            rw [head_eq]
+            cases headS r with
+            | error st => exact runs_stopped st rest6 code
+            | ok s => exact runs_write _ s rest6 code
 
 /-- U8 I1: an interrupted run of `fvdep init` = a prefix of a complete one. -/
 theorem init_prefix (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs)

@@ -91,7 +91,7 @@ theorem runs_diffInputs (h : ByteArray → String) (c : Ctx) (i : Nat) (e : Fvde
             runs_ask _ Workflow.Response.frame? Workflow.Response.frame (fit_frame _ _)
               (fun _ => rfl) _ _ rest o _ fun fr rest2 => ?_
           cases fr with
-          | error k => simp only [runs_pure_in, infra_eq, publicOf_eq]
+          | error k => simp only [runs_pure_in, infra_eq]
           | ok d => simp only [runs_pure_in, profile, FvdepCore.Hash.Tag.spelling]
 
 theorem runs_entryOut (h : ByteArray → String) (lk : Lock) (c : Ctx)

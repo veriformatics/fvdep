@@ -120,7 +120,7 @@ def diffInputs (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Man
                             M)),
                       none, none, some d⟩,
                     c.mf.library, profile⟩)
-            | .error k => .pure (.stop (.infra (publicOf k.code) s!"{s}: {k.detail}"))
+            | .error k => .pure (.stop (.infra .io s!"{s}: {k.detail}"))
 
 /-- S1 per module: an older receipt = no source read; a proof entry = its current inputs; a
 differential entry = its current inputs with the adapter frame (`diffInputs`). -/

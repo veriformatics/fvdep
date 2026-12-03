@@ -77,7 +77,7 @@ def answerText : Reply → String
 
 /-- E7: the adapter's reply to one input against the oracle's answer (an oracle refusal = a
 rejection; an `ok` value outside the result type's encoding = its own J text, a mismatch; an
-`invalid` reply never reaches it: `pairFrom` stops on one). -/
+`invalid` reply never reaches it: `pairedFrom` stops on one). -/
 def compareOne : AdapterReply → Reply → Comparison
   | .ok v, .ok w => if v == w then .matched else .mismatch (valText v) (valText w)
   | .ok v, w => .mismatch (valText v) (answerText w)
@@ -110,49 +110,87 @@ decreasing_by omega
 /-- C10: the reply lines of the adapter's stdout. -/
 def replyLines (b : ByteArray) (whole : Bool) : List ByteArray := replyLinesFrom b whole 0
 
-/-- C10 + E7: the reply lines paired by position with the requests + the oracle's answers —
-each line read by `decodeReply` (a line breaking the protocol or an `invalid` reply = the fault
-naming its input, nothing later), then the run's end: replies left without a request (a clean run:
-`reply <n+1> answers no request`), a request left without a reply (a clean run: no reply; a failed
-one: its end, naming the first unanswered input), a failed process with every input answered (its
-end). `fault` = infra `adapter` naming argv[0]; `k` = the lines paired so far. -/
-def pairFrom (sig : Sig) (fault : String → Obs) (adapter : Digest) (ended : Workflow.AdapterEnd)
-    (clean : Bool) : List ByteArray → List (List Val) → List Reply → Nat → List Obs
+/-- C10's faults of the adapter's run, typed (its observation's text = `faultText`: tested
+presentation). -/
+inductive Fault where
+  | changed
+  | over
+  | line (input : List Val) (why : ReplyFault)
+  | invalid (input : List Val) (reason : String)
+  | extra (n : Nat)
+  | endedAll
+  | missing (input : List Val)
+  | endedBefore (input : List Val)
+  | noneSupported
+
+/-- E7's observations of the adapter's run, typed: a paired position (the request, the adapter's
+reply, the oracle's answer), a fault of the adapter, or the oracle answering fewer inputs than a
+paired line needs (fvdep's own fault). -/
+inductive Paired where
+  | cmp (input : List Val) (reply : AdapterReply) (answer : Reply)
+  | fault (f : Fault)
+  | oracleShort
+
+/-- C10 + E7: the reply lines paired by position with the requests + the oracle's answers — each
+line read by `decodeReply` (a line breaking the protocol or an `invalid` reply = the fault naming
+its input, nothing later), then the run's end: lines left without a request (a clean run: reply
+`k + 1` answers no request; a failed one: its end after replying to every input), a request left
+without a line (a clean run: no reply to it; a failed one: its end before it), a failed process
+with every input answered (its end after replying to every input). `k` = the lines paired so far.
+-/
+def pairedFrom (sig : Sig) (clean : Bool) :
+    List ByteArray → List (List Val) → List Reply → Nat → List Paired
   | l :: ls, r :: rs, w :: ws, k =>
     match decodeReply sig l with
-    | .error .overCap => [fault s!"its reply to input {inputText r} passed {replyLineBytes} bytes"]
-    | .error .notJson => [fault s!"its reply to input {inputText r} is not JSON"]
-    | .error .notReply =>
-      [fault s!"its reply to input {inputText r} is no reply of the adapter protocol"]
-    | .ok (.invalid s) => [fault s!"it answered input {inputText r} invalid ({cut s})"]
-    | .ok a =>
-      .compare adapter sig.op (inputText r) (compareOne a w) ::
-        pairFrom sig fault adapter ended clean ls rs ws (k + 1)
-  | _ :: _, [], _, k =>
-    [if clean then fault s!"reply {k + 1} answers no request" else fault (endText ended)]
-  | [], r :: _, _, _ =>
-    [if clean then fault s!"it gave no reply to input {inputText r}"
-      else fault s!"{endText ended} before replying to input {inputText r}"]
-  | _ :: _, _ :: _, [], _ => [.infra .io "the spec oracle answered fewer inputs than it was asked"]
-  | [], [], _, _ => if clean then [] else [fault s!"{endText ended} after replying to every input"]
+    | .error e => [.fault (.line r e)]
+    | .ok (.invalid s) => [.fault (.invalid r s)]
+    | .ok a => .cmp r a w :: pairedFrom sig clean ls rs ws (k + 1)
+  | _ :: _, [], _, k => [.fault (if clean then .extra (k + 1) else .endedAll)]
+  | [], r :: _, _, _ => [.fault (if clean then .missing r else .endedBefore r)]
+  | _ :: _, _ :: _, [], _ => [.oracleShort]
+  | [], [], _, _ => if clean then [] else [.fault .endedAll]
 
-/-- C10 + E7: the adapter's run as E7's observations under its frame's digest — the named files
-changed during the run → that fault; replies past `replyBytes` → that fault; else `pairFrom`'s
-comparisons + fault, and a clean run without a supported comparison → that fault. Every fault =
-infra `adapter` naming argv[0] (+ its stderr's first line, when the process failed); the
-comparisons before a fault are kept (E7: negatives). -/
-def pair (sig : Sig) (argv : List String) (reqs : List (List Val)) (oracle : List Reply)
-    (o : Workflow.AdapterObs) : List Obs :=
+/-- C10 + E7: the adapter's run as typed observations — the named files changed → that fault;
+replies past `replyBytes` → that fault; else `pairedFrom` over the reply lines, and a run whose
+observations are all unsupported comparisons (none included) gets the fault that none is
+supported (a failed run always ends on a fault: only a clean run gets it). -/
+def paired (sig : Sig) (reqs : List (List Val)) (oracle : List Reply) (o : Workflow.AdapterObs) :
+    List Paired :=
   let clean := o.ended == .exited 0
-  let tail := if clean || o.diag.isEmpty then "" else s!" (stderr: {cut o.diag})"
-  let fault (m : String) : Obs := .infra .adapter s!"adapter {cut (argv.headD "")}: {m}{tail}"
-  if o.after != some o.frame then [fault "the adapter's files changed during the check"]
+  if o.after != some o.frame then [.fault .changed]
   else
-    if replyBytes < o.replies.size then [fault s!"its replies passed {replyBytes} bytes"]
+    if replyBytes < o.replies.size then [.fault .over]
     else
-      let os := pairFrom sig fault o.frame o.ended clean (replyLines o.replies clean) reqs oracle 0
-      if os.all (fun x => x matches .compare _ _ _ .unsupported) then
-        os ++ [fault "it answered no input with a supported reply"]
-      else os
+      let ps := pairedFrom sig clean (replyLines o.replies clean) reqs oracle 0
+      if ps.all (· matches .cmp _ .unsupported _) then ps ++ [.fault .noneSupported] else ps
+
+/-- C10's fault texts (`ended` = how the process ended). -/
+def faultText (ended : Workflow.AdapterEnd) : Fault → String
+  | .changed => "the adapter's files changed during the check"
+  | .over => s!"its replies passed {replyBytes} bytes"
+  | .line r .overCap => s!"its reply to input {inputText r} passed {replyLineBytes} bytes"
+  | .line r .notJson => s!"its reply to input {inputText r} is not JSON"
+  | .line r .notReply => s!"its reply to input {inputText r} is no reply of the adapter protocol"
+  | .invalid r s => s!"it answered input {inputText r} invalid ({cut s})"
+  | .extra n => s!"reply {n} answers no request"
+  | .endedAll => s!"{endText ended} after replying to every input"
+  | .missing r => s!"it gave no reply to input {inputText r}"
+  | .endedBefore r => s!"{endText ended} before replying to input {inputText r}"
+  | .noneSupported => "it answered no input with a supported reply"
+
+/-- C10 + E7: a typed observation as E7's `Obs` under the frame's digest (tested presentation) — a
+comparison = `compareOne` naming its input; a fault = infra `adapter` naming argv[0] (+ its
+stderr's first line, when the process failed); the oracle's shortfall = infra `io`. -/
+def render (sig : Sig) (argv : List String) (o : Workflow.AdapterObs) : Paired → Obs
+  | .cmp r a w => .compare o.frame sig.op (inputText r) (compareOne a w)
+  | .fault f =>
+    let tail := if o.ended == .exited 0 || o.diag.isEmpty then "" else s!" (stderr: {cut o.diag})"
+    .infra .adapter s!"adapter {cut (argv.headD "")}: {faultText o.ended f}{tail}"
+  | .oracleShort => .infra .io "the spec oracle answered fewer inputs than it was asked"
+
+/-- C10 + E7: the adapter's run as E7's observations: `paired`'s, each rendered; the comparisons
+before a fault are kept (E7: negatives). -/
+def pair (sig : Sig) (argv : List String) (reqs : List (List Val)) (oracle : List Reply)
+    (o : Workflow.AdapterObs) : List Obs := (paired sig reqs oracle o).map (render sig argv o)
 
 end FvdepCore.Workflow.Differential

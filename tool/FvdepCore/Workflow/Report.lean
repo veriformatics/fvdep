@@ -440,7 +440,7 @@ def resolve (h : ByteArray → String) (lim : Limits) (stop : Stop → Plan UInt
   let ref := s!"{o.id}@{o.version}"
   let MT := FvdepCore.Oracle.Command.dotted (FvdepCore.Index.Rules.entryModule o.id o.version)
   ask (.tools false) Workflow.Response.tools? (stop (internalStop "the tools")) fun
-    | .error e => stop (.infra (publicOf e.code) e.detail)
+    | .error e => stop (causeStop ref e)
     | .ok _ =>
       ask (.closure 0 s.tree [MT]) Workflow.Response.closure?
         (stop (internalStop "the library discovery")) (onClosure h lim stop k c i s o ref MT)
@@ -581,8 +581,8 @@ def briefRules : List String :=
     "- Use by only in decreasing_by, with the tactics omega, decide, all_goals, · and",
     "  parentheses.", "- Import only Init, Std, the fvdep library and your implementation modules.",
     "- Do not give a module a name whose first component is Init, Std, Lean or Lake or starts",
-    "  with Fvdep. Do not use a name component that starts with _, a name that Lean generates,",
-    "  or a root declaration named main.",
+    "  with Fvdep. Do not use a name component that starts with _. Do not declare a name that",
+    "  Lean generates (you may use one, such as Nat.rec) or a root declaration named main.",
     "- Derive only DecidableEq, Repr, BEq, Hashable, Ord and Inhabited. On a nested or mutual",
     "  inductive, the derived Repr, BEq, Hashable and Ord helpers are partial; on a recursive",
     "  inductive, the derived Ord helper is partial. fvdep check refuses a partial helper that",
