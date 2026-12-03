@@ -201,6 +201,13 @@ def snapRead (l : SourceLimits) (used cap n : Nat) : Except Refusal Nat :=
     if l.fileBytes ≤ l.totalBytes - used then .error (.grewFile l.fileBytes)
     else .error (.grewTotal l.totalBytes)
 
+/-- U8 C10: a refusal at an argv path's component that means the path names no project file —
+absent (or a name too long to exist), a file on the way, a directory as the leaf; any other
+refusal (a link, a special file, over a cap, a fault) = exit 2 `io` naming it. -/
+def unnamed : Refusal → Bool
+  | .unopened 2 | .unopened 20 | .unopened 36 | .kind .directory | .kind .regular => true
+  | _ => false
+
 /-- S1: the first listed module (implementation, then proof) outside U3 T3's component grammar
 (`[A-Za-z_][A-Za-z0-9_']*`, dot-separated) or listed twice — decided before any path is opened. -/
 def snapNames (modules : List String) : Option (String × Refusal) := go [] modules

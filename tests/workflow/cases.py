@@ -1,9 +1,10 @@
-"""U8-B3 + B4b + C + D3 (contract docs/contracts/U8-workflow.md C1-C8, C11, K, S, R3, R4, J1, J2, W1): the workflow end to end.
+"""U8-B3 + B4b + C + D3 + E (contract docs/contracts/U8-workflow.md C1-C11, K, S, R3, R4, J1, J2, W1): the workflow end to end.
 
 MAIN's cases over the shipped CLI: the launch examples PROVEN (fn + abi), a subset, an absent id, a
 barrier refusal that launches nothing after the parse step (+ its accepted control), R's proof
 regressions (`tests/judge/r`) through the CLI, `--json`'s envelope (a PROVEN module: J2's fields,
-never the layout check's internal fallback; a usage stop). One library repository built from this tree (its
+never the layout check's internal fallback; a usage stop), the adapter step's own fault (C10: `sandbox_setup`). One
+library repository built from this tree (its
 library paths, one commit = the pin) + one shared FVDEP_CACHE (the library fills once). Run on
 vflab in the job's own PID namespace (`tests/workflow/suite.sh`).
 """
@@ -476,11 +477,40 @@ def case_brief(ctx: Ctx) -> None:
                "simp only [Impl.encode, Launch.Proof.Base64.encode_eq]")
 
 
+def case_adapter_setup(ctx: Ctx) -> None:
+    """C10: the adapter step's sandbox refused at its start = `sandbox_setup` (U5's class, as every
+    step's; fvdep's, never `adapter`): a `bwrap` refusing the adapter step's launch alone (the
+    helper's `--stdin` binding) + running every other step."""
+    proj = one_module(ctx, "adapter-setup", "base64.encode")
+    text = (proj / "fvdep.toml").read_text()
+    head = text.split("\n[modules.", 1)[0]
+    (proj / "fvdep.toml").write_text(
+        head + '\n[modules."base64.encode"]\nversion = "1.0.0"\nevidence = "differential"\n'
+        'adapter = ["python3", "-I", "adapter.py"]\n')
+    real = shutil.which("bwrap")
+    assert real, "bwrap is not on PATH"
+    shim = ctx.base / "shim-adapter-setup"
+    shim.mkdir()
+    (shim / "bwrap").write_text(
+        '#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = --stdin ]; then\n'
+        '    echo "bwrap: planted refusal" >&2\n    exit 1\n  fi\ndone\n'
+        f'exec "{real}" "$@"\n')
+    (shim / "bwrap").chmod(0o755)
+    before = snapshot(proj)
+    res = ctx.check(proj, "--json", env={"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"})
+    doc = envelope(res, 2)
+    want = "base64.encode@1.0.0: the adapter step could not start: bwrap: planted refusal"
+    assert doc["error"] == {"code": "sandbox_setup", "detail": want}, doc["error"]
+    assert res.stderr == f"infra sandbox_setup: {want}\n", res.stderr
+    assert snapshot(proj) == before, "check changed the project"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
          "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status,
-         "W.show": case_show, "W.brief": case_brief}
+         "W.show": case_show, "W.brief": case_brief,
+         "W.adapter.setup": case_adapter_setup}
 
 
 def main() -> int:

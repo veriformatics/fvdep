@@ -103,7 +103,14 @@ theorem capture_noBP {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : CaptureRun 
         split at hp
         · exact fun x hx => nil_elim hx hp
         · exact fun x hx => nil_elim hx hp
-  · exact fun x hx => nil_elim hx hr
+  · split at hr
+    · exact fun x hx => nil_elim hx hr
+    · refine
+        asked_all (Q := NoBP) hr ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+          fun t rest hp => ?_
+      split at hp
+      · exact fun x hx => nil_elim hx hp
+      · exact fun x hx => nil_elim hx hp
 
 theorem served_noBP {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except Stop Ctx}
     (hr : ServedRun CaptureRun g s L r) : ∀ x ∈ L, NoBP x.1 := by
@@ -280,6 +287,74 @@ theorem proof_lin {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
                         · exact fun x hx => nil_elim hx hp
                         · exact fun x hx => nil_elim hx hp
 
+/-! ## A differential entry (C7): no barrier, no phases request -/
+
+theorem adapter_noBP {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry} {s specClosure : String}
+    {argv : List String} {sig : FvdepCore.Protocol.Sig} {reqs : List (List FvdepCore.Protocol.Val)}
+    {ws : List FvdepCore.Protocol.Reply} {lines : ByteArray} {L : Evs} {o : ModOut}
+    (hr : AdapterRun c i e s specClosure argv sig reqs ws lines L o) : ∀ x ∈ L, NoBP x.1 := by
+  unfold AdapterRun at hr
+  exact
+    asked_all (Q := NoBP) hr ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+      fun _ rest hp => fun x hx => nil_elim hx hp
+
+theorem oracle_noBP {lim : Limits} {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry}
+    {s specClosure : String} {argv : List String} {spec : Name} {view : String} {L : Evs}
+    {o : ModOut} (hr : OracleRun lim c i e s specClosure argv spec view L o) :
+    ∀ x ∈ L, NoBP x.1 := by
+  unfold OracleRun at hr
+  refine
+    asked_all (Q := NoBP) hr ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+      fun sx rest hp => ?_
+  split at hp
+  · exact fun x hx => nil_elim hx hp
+  · split at hp
+    · exact fun x hx => nil_elim hx hp
+    · split at hp
+      · exact fun x hx => nil_elim hx hp
+      · simp only at hp
+        split at hp
+        · exact fun x hx => nil_elim hx hp
+        · refine
+            asked_all (Q := NoBP) hp ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+              fun ev rest2 hp => ?_
+          split at hp
+          · exact fun x hx => nil_elim hx hp
+          · split at hp
+            · exact fun x hx => nil_elim hx hp
+            · exact adapter_noBP hp
+
+theorem diff_noBP {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
+    {e : FvdepCore.Manifest.Entry} {L : Evs} {o : ModOut} (hr : DiffRun h lim c i e L o) :
+    ∀ x ∈ L, NoBP x.1 := by
+  unfold DiffRun at hr
+  simp only at hr
+  split at hr
+  · exact fun x hx => nil_elim hx hr
+  · exact fun x hx => nil_elim hx hr
+  · refine
+      asked_all (Q := NoBP) hr ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+        fun cl rest hp => ?_
+    split at hp
+    · exact fun x hx => nil_elim hx hp
+    · split at hp
+      · exact fun x hx => nil_elim hx hp
+      · refine
+          asked_all (Q := NoBP) hp ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+            fun vw rest2 hp => ?_
+        split at hp
+        · exact fun x hx => nil_elim hx hp
+        · refine
+            asked_all (Q := NoBP) hp ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+              fun ex rest3 hp => ?_
+          split at hp
+          · exact fun x hx => nil_elim hx hp
+          · split at hp
+            · exact fun x hx => nil_elim hx hp
+            · split at hp
+              · exact fun x hx => nil_elim hx hp
+              · exact oracle_noBP hp
+
 theorem entry_lin {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
     {e : FvdepCore.Manifest.Entry} {L : Evs} {o : ModOut} (he : c.entries[i]? = some e)
     (hr : EntryRun h lim c i e L o) : ∀ x ∈ L, Lin h lim c x.1 := by
@@ -292,7 +367,7 @@ theorem entry_lin {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
       exact ⟨e, he, h2, h3⟩
     · obtain ⟨rfl, h2, h3⟩ := hp i' q hx'
       exact ⟨e, he, h2, h3⟩
-  · exact fun x hx => nil_elim hx hr
+  · exact fun x hx => lin_of (diff_noBP hr x hx)
 
 theorem loop_lin (h : ByteArray → String) (lim : Limits) (c : Ctx) (j : Nat)
     (es : List FvdepCore.Manifest.Entry) (L : Evs) (outs : List (FvdepCore.Manifest.Entry × ModOut))

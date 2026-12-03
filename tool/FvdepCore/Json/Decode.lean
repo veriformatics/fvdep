@@ -321,4 +321,18 @@ def decode (b : ByteArray) : Except DecodeError Value :=
           else .ok (canon v)
     | none => .error .malformed
 
+/-- J's grammar without J1's string cap (contract U8 C10's reply profile: a reply line ≤ 1 MiB
+bounds its strings; `FvdepAudit.Workflow.Adapter.Spec.LooseOutcome`): too deep → `tooLarge` before
+any parse; not a JSON text → `malformed`; a repeated key → `duplicateKey` naming its site; else the
+value with members sorted. -/
+def decodeLoose (b : ByteArray) : Except DecodeError Value :=
+  if maxDepth < scanDepth b then .error .tooLarge
+  else
+    match parseValue b (2 * b.size + 2) (skipWs b 0) with
+    | some (v, j) =>
+      if skipWs b j != b.size then .error .malformed
+      else
+        if hasDupKey v then .error (.duplicateKey ((dupSite [] v).getD ([], ""))) else .ok (canon v)
+    | none => .error .malformed
+
 end FvdepCore.Json

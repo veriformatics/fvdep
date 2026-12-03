@@ -210,6 +210,147 @@ theorem runs_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i :
                       (fit_leanexport _ _ _ _) (fun _ => rfl) _ _ rest3 o _ fun ex rest4 =>
                       runs_onEntryExport h lim c i e _ _ _ _ impl proof _ ex rest4 o
 
+/-! ### A differential entry (C7) -/
+
+theorem fit_diffView (i : Nat) (t : String) (rs : List String) (r : Workflow.Response) :
+    Workflow.Fits (.diffView i t rs) r ↔ ∃ x, r = .view x := by cases r <;> simp [Workflow.Fits]
+
+theorem fit_diffExport (i : Nat) (v : String) (im rs : List String) (r : Workflow.Response) :
+    Workflow.Fits (.diffExport i v im rs) r ↔ ∃ x, r = .leanexport x := by
+  cases r <;> simp [Workflow.Fits]
+
+theorem fit_evaluate (i : Nat) (v d : String) (b : ByteArray) (n : Nat) (r : Workflow.Response) :
+    Workflow.Fits (.evaluate i v d b n) r ↔ ∃ x, r = .evaluate x := by
+  cases r <;> simp [Workflow.Fits]
+
+theorem fit_adapter (i : Nat) (d : String) (a : List String) (b : ByteArray)
+    (r : Workflow.Response) : Workflow.Fits (.adapter i d a b) r ↔ ∃ x, r = .adapter x := by
+  cases r <;> simp [Workflow.Fits]
+
+theorem fit_frame (d : String) (a : List String) (r : Workflow.Response) :
+    Workflow.Fits (.frame d a) r ↔ ∃ x, r = .frame x := by cases r <;> simp [Workflow.Fits]
+
+theorem batch_eq (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val)) :
+    Differential.batch sig reqs =
+      reqs.foldl (fun acc xs => (acc ++ FvdepCore.Workflow.Adapter.requestBytes sig xs).push 0x0A)
+        .empty := rfl
+
+theorem runs_onAdapter (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure : String)
+    (argv : List String) (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
+    (ws : List FvdepCore.Protocol.Reply) (lines : ByteArray) (evs : Evs) (o : ModOut) :
+    Plan.Runs
+        (ask (.adapter i c.dir argv lines) Workflow.Response.adapter?
+          (.pure (internalOut "the adapter step")) (onAdapter c e s specClosure argv sig reqs ws))
+        evs (some o) ↔
+      AdapterRun c i e s specClosure argv sig reqs ws lines evs o := by
+  unfold AdapterRun
+  refine
+    runs_ask _ Workflow.Response.adapter? Workflow.Response.adapter (fit_adapter _ _ _ _)
+      (fun _ => rfl) _ _ evs o _ fun ad rest => ?_
+  cases ad with
+  | error k => simp only [onAdapter, runs_pure_out, causeOut_eq]
+  | ok ob => exact runs_pure_out _ rest o
+
+theorem runs_onSpecExport (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s specClosure : String) (argv : List String) (spec : Name) (view : String) (evs : Evs)
+    (o : ModOut) :
+    Plan.Runs
+        (ask
+          (.diffExport i view
+            [FvdepCore.Oracle.Command.dotted (leanModule e.decl.module e.decl.version)]
+            [toString spec])
+          Workflow.Response.leanexport? (.pure (internalOut "the spec export"))
+          (onSpecExport lim c i e s specClosure argv
+            (FvdepCore.Index.Rules.entryModule e.decl.module e.decl.version) spec view))
+        evs (some o) ↔
+      OracleRun lim c i e s specClosure argv spec view evs o := by
+  unfold OracleRun
+  refine
+    runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport (fit_diffExport _ _ _ _)
+      (fun _ => rfl) _ _ evs o _ fun sx rest => ?_
+  cases sx with
+  | error k => simp only [onSpecExport, runs_pure_out, causeOut_eq]
+  | ok b =>
+    simp only [onSpecExport]
+    cases Export.read Lean.githash Lean.versionString b with
+    | error r => simp only [runs_pure_out, infra_eq]
+    | ok ds =>
+      simp only
+      cases FvdepCore.Oracle.specSig spec ds with
+      | error w => simp only [runs_pure_out, whyStop_eq]
+      | ok sig =>
+        simp only [batch_eq]
+        cases
+          FvdepCore.Oracle.Command.stageFrom lim.oracle sig
+            ((FvdepCore.Workflow.Adapter.of sig).foldl
+              (fun acc xs => (acc ++ FvdepCore.Workflow.Adapter.requestBytes sig xs).push 0x0A)
+              .empty)
+            0 {} with
+        | error x => simp only [runs_pure_out, infra_eq]
+        | ok
+          st =>
+          refine
+            runs_ask _ Workflow.Response.evaluate? Workflow.Response.evaluate
+              (fit_evaluate _ _ _ _ _) (fun _ => rfl) _ _ rest o _ fun ev rest2 => ?_
+          cases ev with
+          | error k => simp only [onEvaluate, runs_pure_out, causeOut_eq]
+          | ok out =>
+            simp only [onEvaluate]
+            cases FvdepCore.Oracle.merge sig.result st.reqs.reverse out with
+            | error k => simp only [runs_pure_out, infra_eq]
+            | ok ws => exact runs_onAdapter c i e s specClosure argv sig _ ws _ rest2 o
+
+theorem runs_entryDiff (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) :
+    Plan.Runs (entryDiff h lim c i e) evs (some o) ↔ DiffRun h lim c i e evs o := by
+  unfold entryDiff DiffRun
+  simp only [subjectOf_eq]
+  cases e.decl.adapter with
+  | none => simp only [runs_pure_out, internalOut, internalStop_eq]
+  | some argv =>
+    cases FvdepCore.Oracle.rowOf c.index e.decl.module e.decl.version with
+    | none =>
+      simp only
+      split <;> simp only [runs_pure_out, infra_eq]
+    | some row =>
+      simp only
+      refine
+        runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
+          (fun _ => rfl) _ _ evs o _ fun cl rest => ?_
+      cases cl with
+      | error why => simp only [runs_pure_out, infra_eq]
+      | ok srcs =>
+        simp only
+        cases
+          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+            c.index row (FvdepCore.Index.Rules.entryModule e.decl.module e.decl.version) srcs with
+        | some why => simp only [runs_pure_out, infra_eq]
+        | none =>
+          simp only
+          refine
+            runs_ask _ Workflow.Response.view? Workflow.Response.view (fit_diffView _ _ _)
+              (fun _ => rfl) _ _ rest o _ fun vw rest2 => ?_
+          cases vw with
+          | error k => simp only [runs_pure_out, causeOut_eq]
+          | ok
+            view =>
+            refine
+              runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport
+                (fit_diffExport _ _ _ _) (fun _ => rfl) _ _ rest2 o _ fun ex rest3 => ?_
+            cases ex with
+            | error k => simp only [onDiffEntry, runs_pure_out, causeOut_eq]
+            | ok b3 =>
+              simp only [onDiffEntry]
+              cases Export.read Lean.githash Lean.versionString b3 with
+              | error r => simp only [runs_pure_out, infra_eq]
+              | ok ds =>
+                simp only
+                cases
+                  FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version
+                    (FvdepCore.Index.Rules.closure _ _) ds with
+                | error w => simp only [runs_pure_out, whyStop_eq]
+                | ok spec => exact runs_onSpecExport lim c i e _ _ argv spec view rest3 o
+
 theorem runs_entryOut (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) :
     Plan.Runs (entryOut h lim c i e) evs (some o) ↔ EntryRun h lim c i e evs o := by
@@ -218,7 +359,8 @@ theorem runs_entryOut (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : N
   · simp only [hp, ↓reduceIte]
     exact runs_entryProof h lim c i e evs o
   · have hb : (e.decl.kind == .proof) = false := by simpa using hp
-    simp only [hb, hp, Bool.false_eq_true, ↓reduceIte, runs_pure_out, infra_eq, subjectOf_eq]
+    simp only [hb, hp, Bool.false_eq_true, ↓reduceIte]
+    exact runs_entryDiff h lim c i e evs o
 
 theorem runs_loop (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (es : List FvdepCore.Manifest.Entry) (evs : Evs)

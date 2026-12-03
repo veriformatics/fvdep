@@ -1,17 +1,20 @@
 import FvdepCore.Admit.Plan
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
+import FvdepCore.Workflow.Differential
 import FvdepCore.Workflow.Files
 
-/-! `fvdep check [<id>…] [--json]` as a plan (contract `docs/contracts/U8-workflow.md` C1–C6, C8,
-C11): the effects answer raw observations; the pure stages decide in C2's order — the project (Q1),
-the manifest (Q3) + the requested ids (C1), the lock (Q4), W1's cache check, the pinned snapshot +
-its toolchain + `index.json` (Q5), the consumer's Lake pin (Q6), one capture of every requested
-proof module's files + T1 (+ K4) + the library's rows (none for a request without one) — then each
-requested entry in manifest order (C3 → C4's barrier → C5's resolution + key → C6's phases +
-judge), the clock once, and the report (R8: the typed selection; C8: the blocks on stdout, the
-infrastructure lines + the disagreement on stderr; C11's exit; `--json` = J's envelope in place of
-the blocks, the last write). Every text message = one line through interface §1's line rule. -/
+/-! `fvdep check [<id>…] [--json]` as a plan (contract `docs/contracts/U8-workflow.md` C1–C11): the
+effects answer raw observations; the pure stages decide in C2's order — the project (Q1), the
+manifest (Q3) + the requested ids (C1), the lock (Q4), W1's cache check, the pinned snapshot + its
+toolchain + `index.json` (Q5), the consumer's Lake pin (Q6), one capture of every requested proof
+module's files + T1 (+ K4) + the library's rows (T1 alone for a request without a proof entry,
+nothing for an empty one) — then each requested entry in manifest order (a proof entry: C3 → C4's
+barrier → C5's resolution + key → C6's phases + judge; a differential one: C7's row, view + exports,
+the oracle's answers, the adapter step, E7), the clock once, and the report (R8: the typed
+selection; C8: the blocks on stdout, the infrastructure lines + the disagreement on stderr; C11's
+exit; `--json` = J's envelope in place of the blocks, the last write). Every text message = one line
+through interface §1's line rule. -/
 
 namespace FvdepCore.Workflow.Check
 
@@ -36,6 +39,7 @@ structure Limits where
   library : FvdepCore.Library.Limits := {}
   decodeNodes : Nat := 1000000
   profile : FvdepCore.Profile.Limits := {}
+  oracle : FvdepCore.Oracle.Command.Limits := {}
   deriving DecidableEq, Repr
 
 /-- One workflow effect + its response's payload (`proj`); a response of another kind (no fitting
@@ -112,12 +116,18 @@ def onCapture (c : Ctx) : Except String (List (String × ByteArray)) → P
       (onTools { c with files := fs })
   | .error d => pstop (.infra .io d)
 
-/-- C2: the one capture + T1 + the rows — none for a request without a proof entry. -/
+/-- C2: the one capture + T1 + the rows (a request holding a proof entry); T1 alone without kernel
+pins (differential entries alone: C7's views + steps); none for an empty request. -/
 def captureStage (c : Ctx) : P :=
   if c.entries.any isProof then
     ask (.capture c.dir (captureMods c.entries)) Workflow.Response.capture?
       (pstop (internalStop "the capture")) (onCapture c)
-  else .pure (.ok c)
+  else
+    if c.entries.isEmpty then .pure (.ok c)
+    else
+      ask (.tools false) Workflow.Response.tools? (pstop (internalStop "the tools")) fun
+        | .ok fp => .pure (.ok { c with fp })
+        | .error k => pstop (.infra (publicOf k.code) k.detail)
 
 /-- Q6: the consumer's Lake pin (its line on stderr, before the first block), then `tail` (`check`
 + `lock`: the capture stage; `status`: none). -/
@@ -531,15 +541,133 @@ def entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
                 (FvdepCore.Index.Rules.closure F M) req (h rb))
           | _, _ => .pure (.stop (.infra .io s!"{s}: a module the capture lacks"))
 
-/-- C2's per-entry dispatch by kind: proof = C3–C6; differential = U8-E's (until then an explicit
-infrastructure stop: never skipped, never MATCHED). -/
+/-! ### A differential entry (C7, C9, C10; E7) -/
+
+/-- C7 after the adapter step: E7 over `pair`'s observations under the module's key — the adapter
+frame's digest + `spec_closure`, statement `""` (E7 judges comparisons). -/
+def onAdapter (c : Ctx) (e : FvdepCore.Manifest.Entry) (s specClosure : String) (argv : List String)
+    (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
+    (oracle : List FvdepCore.Protocol.Reply) : Except Cause Workflow.AdapterObs → E
+  | .ok o =>
+    let key : ChallengeKey :=
+      { request :=
+          { decl := e.decl
+            specClosure
+            implSources := none
+            proofSources := none
+            adapter := some o.frame }
+        library := c.mf.library
+        profile := FvdepCore.Judge.v1.evidence
+        statement := "" }
+    .pure
+      (.judged key (result key ((Differential.pair sig argv reqs oracle o).map (⟨key, ·⟩))) [] none)
+  | .error k => .pure (causeOut s k)
+
+/-- C7 after the oracle's step: its answers (U5b V4's merge; a malformed one = fvdep's
+infrastructure), then the adapter step on the same request lines. -/
+def onEvaluate (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure : String)
+    (argv : List String) (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
+    (staged : List FvdepCore.Oracle.Req) (b : ByteArray) : Except Cause ByteArray → E
+  | .ok out =>
+    match FvdepCore.Oracle.merge sig.result staged out with
+    | .ok ws =>
+      ask (.adapter i c.dir argv b) Workflow.Response.adapter?
+        (.pure (internalOut "the adapter step")) (onAdapter c e s specClosure argv sig reqs ws)
+    | .error k => .pure (.stop (.infra .io s!"{s}: the spec oracle's reply {k} is malformed"))
+  | .error k => .pure (causeOut s k)
+
+/-- C7 after the spec's export: its signature (U5b E's `specSig`), C9's requests, the oracle's
+staging of the same request lines (U5b V2), then its evaluation step over the view. -/
+def onSpecExport (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s specClosure : String) (argv : List String) (M spec : Name) (view : String) :
+    Except Cause ByteArray → E
+  | .ok b =>
+    match Export.read Lean.githash Lean.versionString b with
+    | .error r =>
+      .pure (.stop (.infra .io s!"{s}: the spec export is unreadable at line {r.line}: {r.reason}"))
+    | .ok ds =>
+      match FvdepCore.Oracle.specSig spec ds with
+      | .error w => .pure (.stop (whyStop c s w))
+      | .ok sig =>
+        let reqs := Workflow.Adapter.of sig
+        let lines := Differential.batch sig reqs
+        match FvdepCore.Oracle.Command.stageFrom lim.oracle sig lines 0 {} with
+        | .error _ =>
+          .pure (.stop (.infra .io s!"{s}: the requests pass the spec oracle's staging budget"))
+        | .ok st =>
+          ask
+            (.evaluate i view (FvdepCore.Oracle.Driver.driverText M spec) st.staged.toUTF8
+              lim.oracle.oracleSeconds)
+            Workflow.Response.evaluate? (.pure (internalOut "the evaluation"))
+            (onEvaluate c i e s specClosure argv sig reqs st.reqs.reverse lines)
+  | .error k => .pure (causeOut s k)
+
+/-- C7 after E3's export of `M.entry`: the spec (`entrySpec`), then an export of it (U5b E4). -/
+def onDiffEntry (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s specClosure : String) (argv : List String) (mods : List Name) (view : String) :
+    Except Cause ByteArray → E
+  | .ok b =>
+    match Export.read Lean.githash Lean.versionString b with
+    | .error r =>
+      .pure
+        (.stop
+          (.infra .io
+            (s!"{s}: the registry export is unreadable at line " ++ s!"{r.line}: {r.reason}")))
+    | .ok ds =>
+      match FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version mods ds with
+      | .ok spec =>
+        let S :=
+          FvdepCore.Oracle.Command.dotted (FvdepCore.Ids.leanModule e.decl.module e.decl.version)
+        ask (.diffExport i view [S] [toString spec]) Workflow.Response.leanexport?
+          (.pure (internalOut "the spec export"))
+          (onSpecExport lim c i e s specClosure argv (entryModule e.decl.module e.decl.version) spec
+            view)
+      | .error w => .pure (.stop (whyStop c s w))
+  | .error k => .pure (causeOut s k)
+
+/-- C7: a differential entry (development evidence; no barrier: no consumer Lean runs) — C3's
+active index row, K's discovery of the entry closure + E2's coherence, `spec_closure` over the same
+files, the view, E3's export of `M.entry`, then the chain above. -/
+def entryDiff (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) : E :=
+  let s := subjectOf e
+  let m := e.decl.module
+  let v := e.decl.version
+  match e.decl.adapter, FvdepCore.Oracle.rowOf c.index m v with
+  | none, _ => .pure (internalOut "the manifest entry")
+  | some _, none =>
+    if c.index.removed.any fun r => r.id == m && r.version == v then
+      .pure (.stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}"))
+    else .pure (.stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}"))
+  | some argv, some o =>
+    let M := entryModule m v
+    let MT := FvdepCore.Oracle.Command.dotted M
+    ask (.closure i c.snap.tree [MT, FvdepCore.Oracle.Command.versionModule])
+      Workflow.Response.closure? (.pure (internalOut "the library discovery")) fun
+      | .error why => .pure (.stop (.infra .io s!"{s}: the library: {why}"))
+      | .ok srcs =>
+        match FvdepCore.Oracle.coherence h (textOfBytes c.snap.toolchain) c.index o M srcs with
+        | some why =>
+          .pure
+            (.stop (.infra .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}"))
+        | none =>
+          let F := FvdepCore.Oracle.factsOf srcs
+          let specClosure :=
+            h
+              (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                (FvdepCore.Index.Statuses.closureFiles F M))
+          ask (.diffView i c.snap.tree [MT, FvdepCore.Oracle.Command.versionModule])
+            Workflow.Response.view? (.pure (internalOut "the library view")) fun
+            | .ok view =>
+              ask (.diffExport i view [MT] [MT ++ ".entry"]) Workflow.Response.leanexport?
+                (.pure (internalOut "the registry export"))
+                (onDiffEntry lim c i e s specClosure argv (FvdepCore.Index.Rules.closure F M) view)
+            | .error k => .pure (causeOut s k)
+
+/-- C2's per-entry dispatch by kind: proof = C3–C6; differential = C7. -/
 def entryOut (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) : E :=
-  if isProof e then entryProof h lim c i e
-  else
-    .pure
-      (.stop
-        (.infra .internal s!"{subjectOf e}: differential checks are not available in this fvdep"))
+  if isProof e then entryProof h lim c i e else entryDiff h lim c i e
 
 /-- Each requested entry in manifest order (`i` = its run namespace); an infrastructure outcome
 ends no loop (C6: the other modules continue). -/
@@ -725,9 +853,12 @@ def block (r : ModReport) : List String :=
   | .matched => s!"MATCHED {s} {argv} (test evidence, not delivered)" :: ret ++ req ++ lk
   | .mismatch => s!"MISMATCH {s} {argv}: {first}" :: ds
 
-/-- The trusted base's ids (`fvdep trust` prints each with its reason): every residue but
-`lock-receipts` (`status`'s alone: S3). -/
-def trustedIds : List String := (FvdepCore.Trust.residues.map (·.1)).filter (· != "lock-receipts")
+/-- The trusted base beside a PROVEN block (`fvdep trust` prints each id with its reason): every
+residue but `lock-receipts` (`status`'s alone: S3) + the differential arm's `oracle-driver` +
+`adapter-step` (development evidence, never a delivery: C8). -/
+def trustedIds : List String :=
+  (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
+    x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step"
 
 /-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
 block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/

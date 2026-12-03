@@ -1,6 +1,7 @@
 import FvdepCore
 import FvdepCore.Oracle
 import FvdepCore.Profile.Record
+import FvdepCore.Workflow.Adapter
 import FvdepIO.Admit
 import FvdepIO.Admit.Driver
 import FvdepIO.Judge
@@ -1608,9 +1609,10 @@ def ioCases : List (String × IO Bool) :=
     ("spawn: a string with an interior NUL is refused (EINVAL) before any spawn", do
       return (← FvdepIO.Spawn.bwrap "/nonexistent" #["bwrap", "a\x00b"]) matches .error 22 &&
           (← FvdepIO.Spawn.bwrap "/nonexistent\x00x" #["bwrap"]) matches .error 22 &&
-          (← FvdepIO.Spawn.spawn #["/nonexistent\x00x"] "") matches .error 22 &&
-          (← FvdepIO.Spawn.spawn #["true"] "out\x00x") matches .error 22 &&
-          (← FvdepIO.Spawn.spawn #["/nonexistent"] "") matches .error 2)]
+          (← FvdepIO.Spawn.spawn #["/nonexistent\x00x"] "" "") matches .error 22 &&
+          (← FvdepIO.Spawn.spawn #["true"] "" "out\x00x") matches .error 22 &&
+          (← FvdepIO.Spawn.spawn #["true"] "in\x00x" "") matches .error 22 &&
+          (← FvdepIO.Spawn.spawn #["/nonexistent"] "" "") matches .error 2)]
 
 end Spawn
 
@@ -5327,6 +5329,7 @@ def manifestRun (a : Args) (toml : String) (lock : Project.FileObs) (snap : Orac
       | .file _ _ _ => .file .absent
       | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
       | .snapshot _ _ => .snapshot (.ok snap)
+      | .workflow (.tools false) => .workflow (.tools (.ok "fp"))
       | .workflow .clock => .workflow (.clock clock)
       | _ => .done
 
@@ -5430,6 +5433,7 @@ def lockRun (a : FvdepCore.Workflow.Lock.Args) (toml : String) (g : FvdepCore.Wo
           | .file _ _ _ => .file .absent
           | .workflow (.dest _) => .workflow (.dest (.ok ⟨"/p", ["/c"]⟩))
           | .snapshot _ _ => .snapshot (.ok (CheckT.snapOf idx))
+          | .workflow (.tools false) => .workflow (.tools (.ok "fp"))
           | .workflow .clock => .workflow (.clock clock)
           | .replace _ _ => .replace rep
           | _ => .done)
@@ -5529,9 +5533,9 @@ def ioCases : List (String × IO Bool) :=
         let cj ← CheckT.manifestRun { json := true } diffToml .absent (CheckT.snapOf idx) ""
         let lt ← lockRun {} diffToml .held (.ok ()) .absent ""
         let lj ← lockRun { json := true } diffToml .held (.ok ()) .absent ""
-        let d := "base64.decode@1.0.0: differential checks are not available in this fvdep"
-        let errs := "err:infra internal: " ++ d ++ "\ninfra io: the clock gave no UTC time\n"
-        let err := "{\"code\":\"internal\",\"detail\":\"" ++ d ++ "\"}"
+        let d := "base64.decode@1.0.0 is no operation of library commit " ++ CheckT.pin
+        let errs := "err:infra schema: " ++ d ++ "\ninfra io: the clock gave no UTC time\n"
+        let err := "{\"code\":\"schema\",\"detail\":\"" ++ d ++ "\"}"
         return ct == ([errs], some 2) &&
             cj ==
               ([errs, "bytes:" ++ CheckT.envText err "2" CheckT.emptyResultText "null" "[]"],
@@ -5579,13 +5583,16 @@ def ioCases : List (String × IO Bool) :=
                 "err:Could not finish writing fvdep.lock: EIO. Run \"fvdep status\" to see " ++
                   "the state.\n"],
             some 2)),
-    ("lock: a module short of the policy = its line, the exit, no replace (U8 K2)", do
+    ("lock: a module with an exit-2 cause (a differential entry outside the pinned index: C7's " ++
+        "row) = its line, the exit, no replace (U8 K2)",
+      do
       let r ← lockRun {} diffToml .held (.ok ())
       return r ==
           (["guard:/p"] ++ reads ++
               ["out:" ++ statusLine,
-                "err:infra internal: base64.decode@1.0.0: differential checks are not available " ++
-                  "in this fvdep\n"],
+                "err:infra schema: base64.decode@1.0.0 is no operation of library commit " ++
+                  CheckT.pin ++
+                  "\n"],
             some 2)),
     ("lock --json: a commit = the envelope after the replace, wrote fvdep.lock (U8 J1, J2)", do
       let ok ← lockRun { json := true } CheckT.emptyToml .held (.ok ())
@@ -5745,17 +5752,25 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = the ledger's 27 residues in order, lock-receipts last; " ++
-        "check's + lock's = the first 26 (U8 S2, S3, J2)",
+  [("status: the trusted base = the ledger's 28 residues in order but the differential arm's " ++
+        "(oracle-driver, adapter-step), lock-receipts last; check's + lock's = its first 25 " ++
+        "(U8 S2, S3, C8, J2)",
       fun _ =>
       let all :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "hacl-sha256",
           "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",
           "kernels", "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn",
           "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
-          "oracle-driver", "observe-driver", "workflow-io", "lock-receipts"]
-      FvdepCore.Workflow.Status.trustedIds == all &&
-        FvdepCore.Workflow.Check.trustedIds == all.take 26),
+          "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step"]
+      let delivery :=
+        ["interpreter", "profile-table", "lean-parser", "runtime", "os", "hacl-sha256",
+          "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",
+          "kernels", "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn",
+          "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
+          "observe-driver", "workflow-io", "lock-receipts"]
+      FvdepCore.Trust.residues.map (·.1) == all &&
+        FvdepCore.Workflow.Status.trustedIds == delivery &&
+        FvdepCore.Workflow.Check.trustedIds == delivery.take 25),
     ("status: a reason's detail = D1's clip of its composed text — a 65,537-byte retraction " ++
         "text → its first 65,520 bytes + ` [truncated]` inside the report's own envelope " ++
         "(exit 0, no internal fallback); a 65,536-byte one kept byte for byte (U8 J2, U3 D1)",
@@ -6411,6 +6426,371 @@ def cases : List (String × (Unit → Bool)) :=
           some 2))]
 
 end BriefT
+
+/-! ## U8 C7 + C10: the differential arm's pure parts + the adapter's named files -/
+
+namespace DiffT
+
+open FvdepCore FvdepCore.Protocol FvdepCore.Evidence FvdepCore.Workflow
+open FvdepCore.Workflow.Differential
+
+def encodeSig : Sig := ⟨"encode", [.bytes], .plain .text⟩
+
+/-- `s` occurs in `d`. -/
+def has (d s : String) : Bool := (d.splitOn s).length > 1
+
+/-- The adapter step's observation: frame `f`, the named files unchanged unless `after` says so. -/
+def obs (out : String) (ended : AdapterEnd := .exited 0) (after : Option String := some "f")
+    (diag : String := "") : AdapterObs := ⟨"f", after, ended, out.toUTF8, diag⟩
+
+def reqs : List (List Val) := [[.bytes []], [.bytes [0]], [.bytes [1]]]
+
+def oracle : List Reply := [.ok (.text []), .ok (.text "AA==".toList), .ok (.text "AQ==".toList)]
+
+def good : String := "{\"ok\":\"\"}\n{\"ok\":\"AA==\"}\n{\"ok\":\"AQ==\"}\n"
+
+def cmp (o : Obs) (c : Comparison) : Bool :=
+  match o with
+  | .compare "f" "encode" _ c' => c' == c
+  | _ => false
+
+def fault (o : Obs) (s : String) : Bool :=
+  match o with
+  | .infra .adapter d => has d "ad.py: " && has d s
+  | _ => false
+
+def run (o : AdapterObs) : List Obs := pair encodeSig ["ad.py", "x"] reqs oracle o
+
+def lines (s : String) (whole : Bool) : List (List UInt8) :=
+  (replyLines s.toUTF8 whole).map (·.toList)
+
+def spec : FvdepCore.Sandbox.AdapterSpec :=
+  { project := "/tmp/p"
+    pathDirs := ["/tmp/bin", "/usr/bin"]
+    requests := "/c/run/m0/adapter/requests"
+    step := "/c/step"
+    workBytes := limits.workBytes
+    tmpBytes := limits.tmpBytes
+    argv := helperArgs ["py", "a.py"] }
+
+/-- The index of the first operation `p` holds of. -/
+def at? (p : FvdepCore.Sandbox.Op → Bool) : Option Nat :=
+  (FvdepCore.Sandbox.adapterOps spec).findIdx? p
+
+def cases : List (String × (Unit → Bool)) :=
+  [("differential: the helper reads its arguments — out/ made, stdin = the staged request " ++
+        "lines, stdout = out/replies, the per-file cap one past 8 MiB, the adapter's argv (U8 C10)",
+      fun _ =>
+      (match FvdepIO.Step.plan (helperArgs ["py", "a.py"]) with
+        | .ok r =>
+          r.mkdirs == ["out"] && r.stdinPath == some "/fvdep/in/requests" &&
+            r.stdoutPath == some "out/replies" &&
+            r.fileBytes == some 8388609 &&
+            r.argv == ["py", "a.py"]
+        | .error _ => false) &&
+        (match FvdepIO.Step.plan ["--stdin", "/etc/passwd", "--", "x"] with
+        | .error _ => true
+        | .ok _ => false) &&
+        match
+          FvdepIO.Step.plan ["--stdin", "/fvdep/in/requests", "--stdin", "/fvdep/in/requests"] with
+        | .error _ => true
+        | .ok _ => false),
+    ("differential: the adapter step's limits pass T3's check (U8 C10)", fun _ =>
+      limits.check == none && limits.fileCap == replyBytes + 1),
+    ("differential: adapterArgs — both tmpfs before every host bind, the project + PATH " ++
+        "directories read-only at their own paths, the requests at /fvdep/in/requests, cwd = " ++
+        "the project, the environment = PATH + HOME (U8 C10)",
+      fun _ =>
+      let ops := FvdepCore.Sandbox.adapterOps spec
+      let tmp := at? (· == .sizedTmpfs limits.tmpBytes "/tmp")
+      let work := at? (· == .sizedTmpfs limits.workBytes "/fvdep/work")
+      let proj := at? (· == .roBind "/tmp/p" "/tmp/p")
+      let bin := at? (· == .roBind "/tmp/bin" "/tmp/bin")
+      let args := FvdepCore.Sandbox.adapterArgs spec
+      (match tmp, work, proj, bin with
+        | some t, some w, some p, some b => t < p && t < b && w < p && w < b
+        | _, _, _, _ => false) &&
+        ops.contains (.roBind "/c/run/m0/adapter/requests" "/fvdep/in/requests") &&
+        ops.contains (.roBind "/usr/bin" "/usr/bin") &&
+        ops.contains (.chdir "/tmp/p") &&
+        ops.contains (.setenv "PATH" "/tmp/bin:/usr/bin") &&
+        ops.contains (.setenv "HOME" "/tmp") &&
+        (ops.filter fun o => o matches .sizedTmpfs ..).length == 2 &&
+        args.drop (args.length - (spec.argv.length + 2)) ==
+          "--" :: FvdepCore.Sandbox.helper :: spec.argv),
+    ("differential: PATH entries — absolute, plain components, outside /bin, /lib, /lib64, " ++
+        "/tmp itself, /fvdep, /proc, /dev, /sys, not / (U8 C10)",
+      fun _ =>
+      ["/usr/bin", "/opt/tools/bin", "/bin2", "/usr/lib/x", "/tmp/a b"].all pathCandidate &&
+        !(["", "/", "bin", "./x", "/bin", "/lib", "/lib64", "/usr/bin/", "/usr/./bin",
+                "/usr/../bin", "//usr", "/fvdep", "/fvdep/step", "/tmp", "/proc", "/proc/self",
+                "/dev", "/dev/shm", "/sys", "/sys/x"].any
+            pathCandidate)),
+    ("differential: an argv path names no file when absent, too long to exist, past a file, or " ++
+        "a directory; a link, a special file, a cap, a fault = a refusal (U8 C10)",
+      fun _ =>
+      [FvdepCore.Phase.Refusal.unopened 2, .unopened 20, .unopened 36, .kind .directory,
+              .kind .regular].all
+          FvdepCore.Phase.unnamed &&
+        !([FvdepCore.Phase.Refusal.unopened 40, .unopened 6, .unopened 13, .kind .fifo, .kind .link,
+                .fileOver 2 1, .totalOver 2 1, .unread 5].any
+            FvdepCore.Phase.unnamed)),
+    ("differential: reply lines — LF-separated, a final LF ends the last line, a final fragment " ++
+        "kept for a clean run alone (U8 C10)",
+      fun _ =>
+      lines "a\nb\n" true == ["a".toUTF8.toList, "b".toUTF8.toList] &&
+        lines "a\nb" true == ["a".toUTF8.toList, "b".toUTF8.toList] &&
+        lines "a\nb" false == ["a".toUTF8.toList] &&
+        lines "" true == [] &&
+        lines "\n" false == [[]]),
+    ("differential: a clean run, every reply equal = one matched comparison per input, no fault " ++
+        "(U8 C10, E7)",
+      fun _ =>
+      match run (obs good) with
+      | [a, b, c] => cmp a .matched && cmp b .matched && cmp c .matched
+      | _ => false),
+    ("differential: a mismatch kept before a later invalid reply; the fault names that reply's " ++
+        "input (U8 C10)",
+      fun _ =>
+      match run (obs "{\"ok\":\"x\"}\n{\"invalid\":\"no\"}\n") with
+      | [a, b] => cmp a (.mismatch "\"x\"" "\"\"") && fault b "answered input [\"00\"] invalid (no)"
+      | _ => false),
+    ("differential: a clean run short of replies = the first unanswered input; one past = " ++
+        "reply n+1 answers no request (U8 C10)",
+      fun _ =>
+      (match run (obs "{\"ok\":\"\"}\n") with
+        | [a, b] => cmp a .matched && fault b "no reply to input [\"00\"]"
+        | _ => false) &&
+        match run (obs (good ++ "{\"ok\":\"\"}\n")) with
+        | [_, _, _, d] => fault d "reply 4 answers no request"
+        | _ => false),
+    ("differential: a failed process = its end naming the first unanswered input (a cut last " ++
+        "line dropped), + its stderr; after every input = its end alone (U8 C10)",
+      fun _ =>
+      (match run (obs "" (.exited 7) (diag := "boom")) with
+        | [a] => fault a "exited with code 7 before replying to input [\"\"] (stderr: boom)"
+        | _ => false) &&
+        (match run (obs "{\"ok\":\"\"}\n{\"ok\":" .deadline) with
+        | [a, b] =>
+          cmp a .matched && fault b "passed its deadline of 60 seconds before replying to input"
+        | _ => false) &&
+        match run (obs good (.signaled 9)) with
+        | [_, _, _, d] => fault d "was ended by signal 9 after replying to every input"
+        | _ => false),
+    ("differential: changed named files, replies past 8 MiB, a non-JSON line = their faults " ++
+        "(U8 C10)",
+      fun _ =>
+      (match run (obs good (after := some "g")) with
+        | [a] => fault a "the adapter's files changed during the check"
+        | _ => false) &&
+        (match run (obs good (after := none)) with
+        | [a] => fault a "the adapter's files changed during the check"
+        | _ => false) &&
+        (match
+          run
+            ⟨"f", some "f", .exited 0, ByteArray.mk (Array.replicate (replyBytes + 1) 10), ""⟩ with
+        | [a] => fault a "its replies passed 8388608 bytes"
+        | _ => false) &&
+        (match run (obs "not JSON\n") with
+        | [a] => fault a "its reply to input [\"\"] is not JSON"
+        | _ => false) &&
+        match run (obs "not JSON\n" (diag := "noise")) with
+        | [.infra .adapter d] => !has d "stderr"
+        | _ => false),
+    ("differential: every reply unsupported = the comparisons + the adapter's fault; an err " ++
+        "against a value = a mismatch with a rejection; an ok value outside its encoding = a " ++
+        "mismatch with its own J text (U8 C10, E7)",
+      fun _ =>
+      (match run (obs (String.join (List.replicate 3 "{\"unsupported\":true}\n"))) with
+        | [a, b, c, d] =>
+          cmp a .unsupported && cmp b .unsupported && cmp c .unsupported &&
+            fault d "answered no input with a supported reply"
+        | _ => false) &&
+        (match run (obs "{\"err\":\"e\"}\n{\"ok\":\"AA==\"}\n{\"ok\":\"AQ==\"}\n") with
+        | [a, b, c] => cmp a (.mismatch "a rejection" "\"\"") && cmp b .matched && cmp c .matched
+        | _ => false) &&
+        match run (obs "{\"ok\":5}\n{\"ok\":\"AA==\"}\n{\"ok\":\"AQ==\"}\n") with
+        | [a, b, c] => cmp a (.mismatch "5" "\"\"") && cmp b .matched && cmp c .matched
+        | _ => false)]
+
+/-- `ln -s target path`. -/
+def link (target : String) (path : System.FilePath) : IO Unit := do
+  discard <| IO.Process.output { cmd := "ln", args := #["-s", target, path.toString] }
+
+def ioCases : List (String × IO Bool) :=
+  [("differential: the named files — normalized, the first capture of each path, absent + " ++
+        "directories + escapes named none; a link at any component = a refusal naming it; the " ++
+        "frame = H3's over argv + them (U8 C10)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        IO.FS.createDirAll (dir / "inputs" / "walk")
+        IO.FS.writeFile (dir / "a.py") "A"
+        IO.FS.writeFile (dir / "inputs" / "x") "X"
+        link "inputs" (dir / "lnk")
+        link "a.py" (dir / "flink")
+        let p := dir.toString
+        let argv :=
+          ["py", "a.py", "inputs/x", "inputs/./x", "inputs/walk/../x", "", "/abs", "../esc",
+            "inputs", "a.py/x"]
+        let ok ← FvdepIO.Snapshot.namedFiles p argv
+        let viaLink ← FvdepIO.Snapshot.namedFiles p ["lnk/x"]
+        let leafLink ← FvdepIO.Snapshot.namedFiles p ["flink"]
+        let frame ← FvdepIO.Workflow.frameOf p argv
+        let named : List (String × ByteArray) := [("a.py", "A".toUTF8), ("inputs/x", "X".toUTF8)]
+        return (match ok with
+            | .ok fs => fs.map (fun f => (f.1, f.2.toList)) == named.map fun f => (f.1, f.2.toList)
+            | .error _ => false) &&
+            (match viaLink with
+            | .error d => has d "lnk" && has d "symbolic link"
+            | .ok _ => false) &&
+            (match leafLink with
+            | .error d => has d "flink"
+            | .ok _ => false) &&
+            match frame with
+            | .ok d => d == FvdepIO.Hash.digest .adapter (FvdepCore.Hash.adapterEntries argv named)
+            | .error _ => false
+      finally
+        IO.FS.removeDirAll dir),
+    ("differential: the usable PATH directories — each a directory reached through no link, the " ++
+        "order kept, the rest left out (U8 C10)",
+      do
+      let dir ← IO.FS.createTempDir
+      try
+        IO.FS.createDirAll (dir / "bin")
+        IO.FS.createDirAll (dir / "real")
+        link "real" (dir / "lbin")
+        IO.FS.writeFile (dir / "file") ""
+        let d := dir.toString
+        let got ←
+          FvdepIO.Workflow.pathDirs
+              (":".intercalate
+                [d ++ "/bin", d ++ "/lbin", d ++ "/absent", d ++ "/file", d ++ "/lbin/x",
+                  "/usr/bin", d ++ "/bin"])
+        return got == [d ++ "/bin", "/usr/bin"]
+      finally
+        IO.FS.removeDirAll dir),
+    ("differential: a named file over 1 MiB = a refusal naming it; at 1 MiB = captured (U8 C10)", do
+      let dir ← IO.FS.createTempDir
+      try
+        IO.FS.writeBinFile (dir / "cap") (ByteArray.mk (Array.replicate 1048576 120))
+        IO.FS.writeBinFile (dir / "over") (ByteArray.mk (Array.replicate 1048577 120))
+        let cap ← FvdepIO.Snapshot.namedFiles dir.toString ["cap"]
+        let over ← FvdepIO.Snapshot.namedFiles dir.toString ["over"]
+        return (match cap with
+            | .ok [(n, b)] => n == "cap" && b.size == 1048576
+            | _ => false) &&
+            match over with
+            | .error d => has d "over" && has d "1048577"
+            | .ok _ => false
+      finally
+        IO.FS.removeDirAll dir)]
+
+end DiffT
+
+namespace AdapterT
+
+open FvdepCore FvdepCore.Protocol FvdepCore.Workflow.Adapter
+
+def encodeSig : Sig := ⟨"encode", [.bytes], .plain .text⟩
+
+def decodeSig : Sig := ⟨"decode", [.text], .option .bytes⟩
+
+def compareSig : Sig := ⟨"compare", [.version, .version], .plain .ordering⟩
+
+def parseSig : Sig := ⟨"parse", [.text], .option .version⟩
+
+def line (s : String) : ByteArray := s.toUTF8
+
+def isOk (r : Except ReplyFault AdapterReply) (v : Val) : Bool :=
+  match r with
+  | .ok (.ok w) => w == v
+  | _ => false
+
+def isFault (r : Except ReplyFault AdapterReply) (f : ReplyFault) : Bool :=
+  match r with
+  | .error g => g == f
+  | _ => false
+
+def isReply (r : Except ReplyFault AdapterReply) (a : AdapterReply) : Bool :=
+  match r with
+  | .ok b => b == a
+  | _ => false
+
+/-- Every launch signature. -/
+def launchSigs : List Sig :=
+  [encodeSig, decodeSig, ⟨"encodeUrl", [.bytes], .plain .text⟩,
+    ⟨"decodeUrl", [.text], .option .bytes⟩, parseSig, compareSig]
+
+def cases : List (String × (Unit → Bool)) :=
+  [("adapter: the four forms — ok at the result type, err, unsupported, invalid (U8 C10)", fun _ =>
+      isOk (decodeReply encodeSig (line "{\"ok\":\"Zm9v\"}")) (.text "Zm9v".toList) &&
+        isOk (decodeReply decodeSig (line "{\"ok\":\"666f6f\"}")) (.bytes [0x66, 0x6f, 0x6f]) &&
+        isOk (decodeReply compareSig (line " {\"ok\" : \"lt\"} ")) (.ordering .lt) &&
+        isReply (decodeReply decodeSig (line "{\"err\":\"bad padding\"}")) .err &&
+        isReply (decodeReply encodeSig (line "{\"err\":\"\"}")) .err &&
+        isReply (decodeReply encodeSig (line "{\"unsupported\":true}")) .unsupported &&
+        isReply (decodeReply encodeSig (line "{\"invalid\":\"unknown op\"}"))
+          (.invalid "unknown op")),
+    ("adapter: an ok value outside its encoding = foreign (compared); outside §8's forms = " ++
+        "notReply (another key, two keys, unsupported false) (U8 C10)",
+      fun _ =>
+      isReply (decodeReply decodeSig (line "{\"ok\":\"6g\"}")) (.foreign (.str "6g")) &&
+        isReply (decodeReply encodeSig (line "{\"ok\":5}")) (.foreign (.int 5)) &&
+        isFault (decodeReply encodeSig (line "{\"result\":\"Zm9v\"}")) .notReply &&
+        isFault (decodeReply encodeSig (line "{\"err\":\"x\",\"ok\":\"y\"}")) .notReply &&
+        isFault (decodeReply encodeSig (line "{\"unsupported\":false}")) .notReply &&
+        isFault (decodeReply encodeSig (line "[\"ok\"]")) .notReply),
+    ("adapter: not JSON = notJson (a bare word, a repeated key, an empty line, 33 levels) (U8 C10)",
+      fun _ =>
+      isFault (decodeReply encodeSig (line "not JSON")) .notJson &&
+        isFault (decodeReply encodeSig (line "{\"ok\":\"a\",\"ok\":\"b\"}")) .notJson &&
+        isFault (decodeReply encodeSig (line "")) .notJson &&
+        isFault
+          (decodeReply encodeSig
+            (line (String.join (List.replicate 33 "[") ++ String.join (List.replicate 33 "]"))))
+          .notJson),
+    ("adapter: the reply profile — a 98,304-character string read whole; a line at 1 MiB read, " ++
+        "one byte more = overCap (U8 C10)",
+      fun _ =>
+      let long := String.ofList (List.replicate 98304 'X')
+      let reply := "{\"ok\":\"Zm9v\"}"
+      let pad (n : Nat) := reply ++ String.ofList (List.replicate (n - reply.utf8ByteSize) ' ')
+      isOk (decodeReply encodeSig (line ("{\"ok\":\"" ++ long ++ "\"}"))) (.text long.toList) &&
+        isOk (decodeReply encodeSig (line (pad 1048576))) (.text "Zm9v".toList) &&
+        isFault (decodeReply encodeSig (line (pad 1048577))) .overCap),
+    ("adapter: base64.encode's requests — every single byte, lengths 0–4 + 255, distinct, each " ++
+        "decoding back (U8 C9)",
+      fun _ =>
+      let rs := of encodeSig
+      let lens :=
+        rs.filterMap fun
+          | [.bytes b] => some b.length
+          | _ => none
+      (List.range 256).all (fun b => rs.contains [.bytes [b.toUInt8]]) &&
+        [0, 1, 2, 3, 4, 255].all lens.contains &&
+        rs.all (fun xs => decodesBack encodeSig xs) &&
+        rs.length == rs.eraseDups.length),
+    ("adapter: every launch signature — requests decode back, ≥ 1 nonempty value per argument, " ++
+        "the same list twice (U8 C9)",
+      fun _ =>
+      launchSigs.all fun sig =>
+        let rs := of sig
+        rs.all (fun xs => decodesBack sig xs) && rs == of sig &&
+          (List.range sig.args.length).all fun i =>
+            rs.any fun xs =>
+              match xs.getD i (.nat 0) with
+              | .bytes [] | .text [] | .utf16 [] => false
+              | _ => true),
+    ("adapter: a two-argument signature = per-coordinate edges against a partner + seeded " ++
+        "tuples (U8 C9)",
+      fun _ =>
+      let rs := of compareSig
+      let ex := exampleVersions.map Val.version
+      ex.all (fun v => rs.contains [v, partner .version] && rs.contains [partner .version, v]) &&
+        rs.length > 2 * ex.length)]
+
+end AdapterT
 
 namespace OracleT
 
@@ -8076,6 +8456,8 @@ def main : IO UInt32 := do
                   ListT.cases ++
                   ShowT.cases ++
                   BriefT.cases ++
+                  AdapterT.cases ++
+                  DiffT.cases ++
                   ProfileR.cases ++
                   ProfileC.cases).map
               fun c => check c.1 c.2).mapM
@@ -8091,6 +8473,7 @@ def main : IO UInt32 := do
             LockT.ioCases ++
             StatusT.ioCases ++
             ListT.ioCases ++
+            DiffT.ioCases ++
             ObserveDriverT.ioCases ++
             JudgeX.ioCases ++
             ProfileC.ioCases).mapM

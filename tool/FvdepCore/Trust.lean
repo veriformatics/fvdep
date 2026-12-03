@@ -82,8 +82,9 @@ def residues : List (String × String) :=
       "The filesystem operations of fvdep's local library store: fetched snapshots, locks and " ++
         "the recorded head. Tests check them."),
     ("oracle-driver",
-      "The generated program that evaluates a spec in the sandbox for fvdep oracle. Lean " ++
-        "compiles and runs it; its answers are development evidence, not proof."),
+      "The generated program that evaluates a spec in the sandbox for fvdep oracle and for the " ++
+        "differential checks of fvdep check. Lean compiles and runs it; its answers are " ++
+        "development evidence, not proof."),
     ("observe-driver",
       "The generated program that reads facts about a library from Lean's environment in the " ++
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
@@ -94,7 +95,12 @@ def residues : List (String × String) :=
     ("lock-receipts",
       "The receipts in fvdep.lock. fvdep status trusts that fvdep lock wrote them after a " ++
         "passing check. The file format does not show where a receipt came from. fvdep check " ++
-        "checks the modules again.")]
+        "checks the modules again."),
+    ("adapter-step",
+      "The sandbox that runs your adapter program for differential evidence, and how fvdep " ++
+        "pairs its replies with the requests. fvdep trusts that the project files do not change " ++
+        "while it runs; tests check both. Differential evidence is test evidence, never a " ++
+        "delivery.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

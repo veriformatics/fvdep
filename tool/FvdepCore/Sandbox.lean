@@ -107,6 +107,46 @@ def ops (s : Spec) : List Op := isolation ++ envOps s ++ mounts s ++ finish
 /-- R1: the argument list fvdep passes to bwrap. -/
 def bwrapArgs (s : Spec) : List String := (ops s).flatMap Op.render ++ "--" :: helper :: s.argv
 
+/-! ## The adapter step (contract U8 C10) -/
+
+/-- C10's step: the project + the caller's usable `PATH` directories bound read-only at their own
+paths, the staged request file at `/fvdep/in/requests`, the helper's directory, the two tmpfs sizes,
+the helper's arguments (its own options, then `--` + the adapter's argv). -/
+structure AdapterSpec where
+  project : String
+  pathDirs : List String
+  requests : String
+  step : String
+  workBytes : Nat
+  tmpBytes : Nat
+  argv : List String
+  deriving DecidableEq, Repr
+
+/-- C10's environment: cleared, then `PATH` = the bound directories + `HOME` = `/tmp`. -/
+def adapterEnv (s : AdapterSpec) : List Op :=
+  [.clearenv, .setenv "PATH" (String.intercalate ":" s.pathDirs), .setenv "HOME" "/tmp"]
+
+/-- C10's mounts: `/usr` + its three links, the two sized tmpfs before every host-path bind (a
+project or `PATH` directory below `/tmp` stays visible above the tmpfs), the `PATH` directories +
+the project read-only at their own paths, the request file, the helper, `/proc`, `/dev`. -/
+def adapterMounts (s : AdapterSpec) : List Op :=
+  [.roBind "/usr" "/usr", .symlink "usr/lib" "/lib", .symlink "usr/lib64" "/lib64",
+      .symlink "usr/bin" "/bin", .sizedTmpfs s.workBytes "/fvdep/work",
+      .sizedTmpfs s.tmpBytes "/tmp"] ++
+    s.pathDirs.map (fun d => .roBind d d) ++
+    [.roBind s.project s.project, .roBind s.requests "/fvdep/in/requests",
+      .roBind s.step Mount.step.path, .proc "/proc", .dev "/dev"]
+
+/-- C10's operations: R1's isolation (no network), the environment, the mounts, `/` + `/dev`
+read-only, the cwd = the project, the status descriptor. -/
+def adapterOps (s : AdapterSpec) : List Op :=
+  isolation ++ adapterEnv s ++ adapterMounts s ++
+    [.remountRo "/", .remountRo "/dev", .chdir s.project, .jsonStatusFd 3]
+
+/-- C10: the argument list fvdep passes to bwrap for the adapter step. -/
+def adapterArgs (s : AdapterSpec) : List String :=
+  (adapterOps s).flatMap Op.render ++ "--" :: helper :: s.argv
+
 /-! ## Outcome (R5, R6) -/
 
 /-- One line bwrap writes on the status descriptor, as R5 reads it. -/

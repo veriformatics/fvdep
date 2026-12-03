@@ -46,6 +46,7 @@ import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
+import FvdepAudit.Workflow.Adapter.Proof
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
@@ -1685,10 +1686,13 @@ open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.
 /-- U8 C2–C11 `checkOrder`: a completed run of `fvdep check` = exactly a run written apart
 (`CheckRun`): C2's order (the project, the manifest + the requested ids, the lock, W1's cache
 check, the pinned snapshot + its toolchain + `index.json`, the Lake pin's line, the one capture +
-T1 + K4 + the library's rows for a request holding a proof entry), then each requested entry in
-manifest order (C3's row + discovery + coherence + digests + projection, C4's barrier, C5's view +
-E3 export + spec + ABI shape + checks + key, C6's phases + the exports re-hashed + S → G → A + K
-once + E5; a differential entry = an explicit stop until U8-E), the clock once, then C8's writes
+T1 + K4 + the library's rows for a request holding a proof entry, T1 alone for one holding
+differential entries alone), then each requested entry in manifest order (a proof entry: C3's row +
+discovery + coherence + digests + projection, C4's barrier, C5's view + E3 export + spec + ABI
+shape + checks + key, C6's phases + the exports re-hashed + S → G → A + K once + E5; a differential
+entry, C7: the row + discovery + coherence + `spec_closure`, its view + E3's + E4's exports, C9's
+requests, the oracle's V2 staging + V3 step + V4 merge, the adapter step, E7 over `pair`'s
+observations under the key — the frame's digest, statement `""`), the clock once, then C8's writes
 over the typed report (`Finished`: text = stdout, then stderr when it holds a line; `--json` = that
 stderr, then the envelope, the last write; C11's exit); each preflight stop = `Stopped` (its line,
 exit 2; `--json`: then its envelope). Shared with the plan as tested presentation (reviewer-29
@@ -1731,7 +1735,9 @@ def checkLines : Prop :=
 
 /-- U8 C3 `checkBarrierFirst`: in every run of `fvdep check`, a later effect of entry `i` (its
 view, export, phases or kernels) comes after `i`'s barrier answered accepted (U6 B1's order on
-the plan; the phases' internal order = U5's claims + residue). -/
+the plan; the phases' internal order = U5's claims + residue). A differential entry's view +
+exports = effects of their own kind (`diffView`, `diffExport`: C7, no barrier, no consumer Lean),
+outside `EntryLater`. -/
 def checkBarrierFirst : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (Check.plan h lim a) evs r →
@@ -2050,7 +2056,8 @@ capture stage, no T1, no rows), then an absent lock (every manifest module `no l
 an empty manifest: 0), U2 P5's disagreement (every module not delivered with it, exit 1, nothing
 else read), or the one capture of the modules whose lock receipt names the current verification
 profile (none: no capture), each module (an older receipt: no effect; a proof entry: `InputsRun`; a
-differential one: the explicit stop until U8-E), the report = U2 P6's reason over each module's
+differential one: `DiffInputsRun` — C7's row + discovery + coherence + `spec_closure` + the
+adapter frame, no run), the report = U2 P6's reason over each module's
 inputs + the pinned snapshot's notices, U2 P7's exit (2 with an exit-2 cause) (`statusReportS`),
 then the writes (`Finished`: stderr = each exit-2 cause's line; text = the report's lines on stdout
 + the report's exit, `--json` = the envelope + its exit); a stop before the report (Q1–Q6, the
@@ -2337,6 +2344,29 @@ def briefLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.BriefPlanClaims
+
+namespace FvdepLedger.Rows.AdapterClaims
+
+open FvdepCore FvdepCore.Protocol
+open FvdepCore.Workflow.Adapter (AdapterReply ReplyFault)
+
+/-- U8 C10: a reply line's reading = exactly `ReplyOf` (over 1 MiB = `overCap`; outside C10's reply
+profile = `notJson`; a value in no §8 form = `notReply`; else its form, an `ok` value read at the
+result type). -/
+def decodeReplyExact : Prop :=
+  ∀ (sig : Sig) (line : ByteArray) (r : Except ReplyFault AdapterReply),
+    FvdepCore.Workflow.Adapter.decodeReply sig line = r ↔
+      FvdepAudit.Workflow.Adapter.Spec.ReplyOf sig line.data.toList r
+
+/-- U8 C9: every request of a differential check decodes back to its tuple; the requests are
+distinct. -/
+def requestsExact : Prop :=
+  ∀ sig : Sig,
+    (∀ xs ∈ FvdepCore.Workflow.Adapter.of sig,
+        decodeRequest sig (FvdepCore.Workflow.Adapter.requestBytes sig xs) = .ok xs) ∧
+      (FvdepCore.Workflow.Adapter.of sig).Nodup
+
+end FvdepLedger.Rows.AdapterClaims
 
 namespace FvdepLedger.Rows.AdmitClaims
 
@@ -2630,6 +2660,52 @@ def outcomeExact : Prop :=
 
 /-- U5 T3 + U7 part B L1: the limits check passes exactly on usable effective bounds. -/
 def limitsCheck : Prop := ∀ (l : Limits), l.check = none ↔ LimitsValid l
+
+/-- U8 C10: bwrap (as `bwrapRead` models it) reads `adapterArgs s` as exactly `adapterOps s`, then
+the helper + its arguments verbatim. -/
+def adapterArgsRead : Prop :=
+  ∀ (s : AdapterSpec), bwrapRead (adapterArgs s) = some (adapterOps s, helper :: s.argv)
+
+/-- U8 C10: the adapter step's operations open with R1's isolation — every namespace unshared (no
+network), no user namespace inside, death with the parent, a new session, every capability dropped.
+-/
+def adapterIsolation : Prop :=
+  ∀ (s : AdapterSpec),
+    ∃ rest : List Op,
+      adapterOps s =
+        [.unshareAll, .unshareUser, .disableUserns, .dieWithParent, .newSession, .capDropAll] ++
+          rest
+
+/-- U8 C10: the adapter step's writable storage = the two sized tmpfs, at `/fvdep/work` + `/tmp`.
+-/
+def adapterWritable : Prop :=
+  ∀ (s : AdapterSpec),
+    (adapterOps s).filter writableStorage =
+      [.sizedTmpfs s.workBytes "/fvdep/work", .sizedTmpfs s.tmpBytes "/tmp"]
+
+/-- U8 C10: the adapter step's environment = cleared, then `PATH` = the bound directories + `HOME`
+= `/tmp`. -/
+def adapterEnvExact : Prop :=
+  ∀ (s : AdapterSpec),
+    (adapterOps s).filter isEnv =
+      [.clearenv, .setenv "PATH" (String.intercalate ":" s.pathDirs), .setenv "HOME" "/tmp"]
+
+/-- U8 C10: the adapter step's operations end with `/` + `/dev` read-only, the cwd = the project,
+the status descriptor; no remount before them. -/
+def adapterFinish : Prop :=
+  ∀ (s : AdapterSpec),
+    ∃ pre,
+      adapterOps s = pre ++ [.remountRo "/", .remountRo "/dev", .chdir s.project, .jsonStatusFd 3] ∧
+        ∀ o ∈ pre, ∀ d, o ≠ .remountRo d
+
+/-- U8 C10: both tmpfs mounts precede every host-path bind but `/usr`'s. -/
+def adapterTmpfsFirst : Prop :=
+  ∀ (s : AdapterSpec),
+    ∃ pre post,
+      adapterOps s = pre ++ post ∧
+        .sizedTmpfs s.workBytes "/fvdep/work" ∈ pre ∧
+        .sizedTmpfs s.tmpBytes "/tmp" ∈ pre ∧
+        ∀ o ∈ pre, ∀ a b, o = .roBind a b → a = "/usr" ∧ b = "/usr"
 
 end FvdepLedger.Rows.SandboxClaims
 
@@ -4098,7 +4174,8 @@ def residue : List Residue :=
       boundary := [] },
     { id := "oracle-driver"
       what :=
-        "the evaluation step's driver (U5b W5, V3): `Driver.lean`'s file IO (`requests.txt` " ++
+        "the evaluation step's driver (U5b W5, V3; `fvdep oracle` + U8 C7's differential arm): " ++
+          "`Driver.lean`'s file IO (`requests.txt` " ++
           "read, `/fvdep/work/out/replies.txt` written), the one generated line naming `@S.fn`, " ++
           "type-class resolution choosing W's `Native`/`Answer`/`Serve` instances for the " ++
           "spec's argument + result types (the bodies of `answer` + those instances, the " ++
@@ -4135,7 +4212,9 @@ def residue : List Residue :=
           "its IO — the " ++
           "cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, " ++
           "K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer " ++
-          "lock's guard, the replace in the guarded directory — under per-module run namespaces"
+          "lock's guard, the replace in the guarded directory, a differential module's view, " ++
+          "exports + the oracle's evaluation step (C7) — under per-module run namespaces; the " ++
+          "adapter step + its frame = residue `adapter-step`"
       reason :=
         "an IO primitive has no Lean semantics to prove against; the plan's decisions over " ++
           "the answers are the claims (`checkOrder` … `checkResults`, `lockOrder` … " ++
@@ -4158,6 +4237,26 @@ def residue : List Residue :=
           "workflow suite (`lock`, then `status` DELIVERED; a changed source = stale; an older " ++
           "verification profile)"
       ruling := "residue `lock-receipts`"
+      boundary := [] },
+    { id := "adapter-step"
+      what :=
+        "the adapter step (U8 C10): the named files' capture (each argv path walked component " ++
+          "by component without following a link, S1's caps) + its re-read after the run, the " ++
+          "request lines staged, one runner step (bwrap per `adapterArgs`: the project + the " ++
+          "usable `PATH` directories read-only, tmpfs `/tmp` + `/fvdep/work`, no network; the " ++
+          "helper's `--stdin` + `--stdout-file` bindings, `RLIMIT_FSIZE` = 8 MiB + 1), the " ++
+          "replies + the process's end read back from the helper's frame, + `pair`: the run " ++
+          "read as E7's observations (the replies paired by position with the requests + the " ++
+          "oracle's answers, the first fault)"
+      reason :=
+        "an IO primitive has no Lean semantics to prove against, + the frame attributes the " ++
+          "named files' captured bytes, not what the adapter read (premise: the project stays " ++
+          "unchanged during the check); `pair` is tested, not claimed (differential evidence " ++
+          "is never delivered); each reply line is read by the claimed `decodeReply`; tested " ++
+          "by tester-11's `adapter.` group (containment, the frame's digest, named-file " ++
+          "refusals, a change during the run, every failure class) + `lake test`'s DiffT + " ++
+          "tester-1's differential cases"
+      ruling := "residue `adapter-step`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -5108,6 +5207,31 @@ def sandboxArgsRow : Row :=
     residue := ["bwrap"]
     unproven := [] }
 
+/-- U8 C10: the bwrap arguments of the adapter step. -/
+def adapterArgsRow : Row :=
+  { component := `FvdepCore.Sandbox
+    contract := "U8 C10"
+    claim :=
+      "`adapterArgs s`: bwrap reads exactly `adapterOps s`, then the helper + its arguments " ++
+        "verbatim; the operations open with R1's isolation (every namespace unshared: no " ++
+        "network); the writable storage = two sized tmpfs (`/fvdep/work`, `/tmp`), both before " ++
+        "every host-path bind but `/usr`'s; the environment = cleared + `PATH` (the bound " ++
+        "directories) + `HOME` = `/tmp`; `/` + `/dev` remounted read-only after every mount, " ++
+        "the cwd = the project. Every host path is bound read-only: `Op` has no writable bind, " ++
+        "network or namespace-sharing constructor."
+    claims :=
+      [(``SandboxClaims.adapterArgsRead, ``FvdepAudit.Sandbox.Proof.adapterArgs_read),
+        (``SandboxClaims.adapterIsolation, ``FvdepAudit.Sandbox.Proof.adapterOps_isolation),
+        (``SandboxClaims.adapterWritable, ``FvdepAudit.Sandbox.Proof.adapterOps_writable),
+        (``SandboxClaims.adapterEnvExact, ``FvdepAudit.Sandbox.Proof.adapterOps_env),
+        (``SandboxClaims.adapterFinish, ``FvdepAudit.Sandbox.Proof.adapterOps_finish),
+        (``SandboxClaims.adapterTmpfsFirst, ``FvdepAudit.Sandbox.Proof.adapterOps_tmpfs_first)]
+    subject := ``FvdepCore.Sandbox.adapterArgs
+    path := []
+    noCaller := "support"
+    residue := ["bwrap"]
+    unproven := [] }
+
 /-- U5 R6: a step's outcome from bwrap's status lines. -/
 def sandboxOutcomeRow : Row :=
   { component := `FvdepCore.Sandbox
@@ -5747,12 +5871,14 @@ def admitEffectsRow : Row :=
 (tested residue `workflow-io`). -/
 def workflowEffectsRow : Row :=
   { component := `FvdepIO.Workflow
-    contract := "U8 C2–C6, K1, S2, I1, W1, O2"
+    contract := "U8 C2–C7, C10, K1, S2, I1, W1, O2"
     claim :=
       "Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's " ++
         "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
         "view), K3's fills + the view, the registry export, the barrier's parse step, U5's " ++
-        "phases + the frozen exports' bytes, the kernel phase over the staged e2, the UTC " ++
+        "phases + the frozen exports' bytes, the kernel phase over the staged e2, a " ++
+        "differential module's view + exports + the oracle's evaluation step (C7), the adapter " ++
+        "step + its frame (C10: residue `adapter-step`), the UTC " ++
         "clock (its failure = an empty answer, which the plans refuse: O2), K1's guard (`lstat` " ++
         "of `.fvdep-writer.lock`: a node that is no regular file refused before any open, a " ++
         "fault other than its absence = the guard's fault; else U3 F's writer lock, held by the " ++
@@ -5767,7 +5893,8 @@ def workflowEffectsRow : Row :=
     residue := ["hacl-sha256", "sys-shim", "os", "runtime"]
     unproven :=
       ["workflow-io", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
-        "lean-parser", "kernels", "toolchain-install", "project-snapshot"] }
+        "lean-parser", "kernels", "toolchain-install", "project-snapshot", "oracle-driver",
+        "adapter-step"] }
 
 /-- U7 Part B B2 + B4 + B5: admission's phase-1 decisions. -/
 def admitDiscoverRow : Row :=
@@ -6396,7 +6523,9 @@ def stepPlanRow : Row :=
   { component := `FvdepIO.Step
     contract := "U5 R8"
     claim :=
-      "`fvdep-step` reads `[--mkdir <dir>]… [--stdout <path>] [--file-bytes <n>] -- <argv>`, " ++
+      "`fvdep-step` reads `[--mkdir <dir>]… [--stdout <path> | --stdout-file <path>] " ++
+        "[--stdin /fvdep/in/requests] [--file-bytes <n>] -- <argv>` (U8 C10: the adapter's " ++
+        "stdin = the staged request file alone), " ++
         "every path safe, `n` ≥ 1; anything else = a usage error (exit 125)."
     claims := []
     subject := ``FvdepIO.Step.plan
@@ -6815,17 +6944,18 @@ def profileRequestRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U8 C1–C6, C8, C11 + Q + W1: `fvdep check`'s plan + its command line. -/
+/-- U8 C1–C11 + Q + W1: `fvdep check`'s plan + its command line. -/
 def checkPlanRow : Row :=
   { component := `FvdepCore.Workflow.Check
-    contract := "U8 C1–C6, C8, C11, J1, J2, O2, Q1–Q6, W1"
+    contract := "U8 C1–C11, J1, J2, O2, Q1–Q6, W1"
     claim :=
       "`fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run " ++
         "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write " ++
         "(`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; " ++
         "each message's spelling = §1's `escapeControls`, shared tested presentation; the " ++
         "envelope's bytes = the canonical J text of its D6 layout + LF: `jsonLineExact`), each " ++
-        "entry's later effects after its barrier accepted (`checkBarrierFirst`), at most one " ++
+        "proof entry's later effects after its barrier accepted (`checkBarrierFirst`; a " ++
+        "differential entry's view + exports = effects of their own kind, C7), at most one " ++
         "capture; each barrier or phases request that occurs uses its proof entry's projection, " ++
         "the barrier under the request printed from it (`captureLineage`; the request's fields: " ++
         "`requestLayout`), the reason code of a refusal (`refusalCode`), a clock answer outside " ++
@@ -6932,7 +7062,9 @@ def statusPlanRow : Row :=
         "exit over those inputs, then the writes), an interrupted run a prefix of one " ++
         "(`statusPrefix`); every effect = the project, a project file's read, Lake's parse, " ++
         "the snapshot, W1's destinations, the capture, K2's discovery or an output " ++
-        "(`statusNoBuild`: no step, view, fill, compile, kernel, adapter, replace, writer " ++
+        "(`statusNoBuild`: a differential module's adapter frame = a read of its named " ++
+        "files; no " ++
+        "step, view, fill, compile, kernel, adapter run, replace, writer " ++
         "lock or clock); every text write = whole LF-ended lines with no raw Cc " ++
         "(`statusLines`); the `--json` envelope (always well-formed, J2's status layout " ++
         "whenever that layout is) + a stop's envelope = their layouts written apart " ++
@@ -7108,6 +7240,59 @@ def briefPlanRow : Row :=
         "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
         "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
+
+/-- U8 C10: an adapter's reply lines read. -/
+def adapterReplyRow : Row :=
+  { component := `FvdepCore.Workflow.Adapter
+    contract := "U8 C10"
+    claim :=
+      "A reply line read exactly (`decodeReplyExact`): over 1 MiB = overCap; outside C10's " ++
+        "reply profile (J's grammar, depth + repeated keys, no string cap: `decodeLoose`) = " ++
+        "notJson; a value in none of §8's four forms = notReply; else its form, an `ok` value " ++
+        "read at the result type (an optional result's `some` value; a value outside that " ++
+        "type's encoding = `foreign`, compared as a mismatch)."
+    claims :=
+      [(``AdapterClaims.decodeReplyExact, ``FvdepAudit.Workflow.Adapter.Proof.decodeReply_exact)]
+    subject := ``FvdepCore.Workflow.Adapter.decodeReply
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U8 C9: a differential check's requests. -/
+def adapterInputsRow : Row :=
+  { component := `FvdepCore.Workflow.Adapter
+    contract := "U8 C9"
+    claim :=
+      "The requests of a differential check (`requestsExact`): each line decodes back to its " ++
+        "tuple under the signature, the requests distinct (per argument type C9's edge set + 64 " ++
+        "seeded tuples, kept when they decode back, the first of each). The edge sets + the " ++
+        "seeded values = tested data."
+    claims := [(``AdapterClaims.requestsExact, ``FvdepAudit.Workflow.Adapter.Proof.requests_exact)]
+    subject := ``FvdepCore.Workflow.Adapter.of
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U8 C10: the adapter's run read as E7's observations (tested, residue `adapter-step`). -/
+def differentialRow : Row :=
+  { component := `FvdepCore.Workflow.Differential
+    contract := "U8 C7, C10"
+    claim :=
+      "`pair`: the adapter's run as E7's observations under its frame's digest — changed named " ++
+        "files, replies past 8 MiB, the first reply line breaking the protocol or an `invalid` " ++
+        "reply, fewer or more replies than requests, a failed process, no supported comparison " ++
+        "= one infra `adapter` fault naming argv[0] (+ the first affected input), the " ++
+        "comparisons paired by position before it kept; the step's helper arguments, limits + " ++
+        "`PATH` rule. Tested (tester-11's `adapter.` group, `lake test` DiffT), no claim: " ++
+        "differential evidence is development evidence, never a delivery (Decisions: Guarantee)."
+    claims := []
+    subject := ``FvdepCore.Workflow.Differential.pair
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := ["adapter-step"] }
 
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=
@@ -7398,26 +7583,27 @@ def ledger : Ledger :=
         protocolSigRow, indexDecodeRow, indexEncodeRow, registryReadRow, registryProofsRow,
         registryLiteralRow, registryCertificateRow, validateRow, closureRow, statusesRow,
         closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow, sandboxArgsRow,
-        sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow, buildValidateRow,
-        phaseVerdictRow, phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow,
-        phaseStepsRow, phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow,
-        judgeViewRow, judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow,
-        judgeKernelRow, judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow,
-        observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
-        observeJoinRow, observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow,
-        admitEntryRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow,
-        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
-        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
-        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
-        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
-        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
-        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
-        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
-        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
-        bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow, oracleIndexRow,
-        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
-        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, briefPlanRow,
+        adapterArgsRow, sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow,
+        buildValidateRow, phaseVerdictRow, phaseDriveRow, phaseStemRow, phaseSnapRow,
+        phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow,
+        exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
+        judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
+        judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
+        observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow, observeDriverRow,
+        observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow, admitEffectsRow,
+        workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow,
+        libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow, libraryStartRow,
+        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
+        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
+        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
+        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
+        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
+        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
+        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow,
+        oracleIndexRow, oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow,
+        oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow,
+        versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow, initPlanRow, listPlanRow,
+        showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow, differentialRow,
         workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
         profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
         profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,

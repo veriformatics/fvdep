@@ -13,8 +13,8 @@ open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Status.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS
   captureModsS statusS)
-open FvdepAudit.Workflow.Check.Proof (runs_ask fit_closure fit_capture runs_preflightWith lines_eq
-  infra_eq internalStop_eq subjectOf_eq projection_eq captureMods_eq runs_ok)
+open FvdepAudit.Workflow.Check.Proof (runs_ask fit_closure fit_capture fit_frame runs_preflightWith
+  lines_eq infra_eq internalStop_eq subjectOf_eq projection_eq captureMods_eq runs_ok publicOf_eq)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -59,6 +59,41 @@ theorem runs_entryInputs (h : ByteArray → String) (c : Ctx) (files : List (Str
           | none => simp only [runs_pure_in, infra_eq]
           | some proof => simp only [runs_pure_in, profile, FvdepCore.Hash.Tag.spelling]
 
+theorem runs_diffInputs (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (evs : Evs) (o : ModIn) :
+    Plan.Runs (FvdepCore.Workflow.Status.diffInputs h c i e) evs (some o) ↔
+      DiffInputsRun h c i e evs o := by
+  unfold FvdepCore.Workflow.Status.diffInputs DiffInputsRun
+  simp only [subjectOf_eq]
+  cases e.decl.adapter with
+  | none => simp only [runs_pure_in, internalStop_eq]
+  | some argv =>
+    cases FvdepCore.Oracle.rowOf c.index e.decl.module e.decl.version with
+    | none =>
+      simp only
+      split <;> simp only [runs_pure_in, infra_eq]
+    | some row =>
+      simp only
+      refine
+        runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
+          (fun _ => rfl) _ _ evs o _ fun cl rest => ?_
+      cases cl with
+      | error why => simp only [runs_pure_in, infra_eq]
+      | ok srcs =>
+        simp only
+        cases
+          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+            c.index row (FvdepCore.Index.Rules.entryModule e.decl.module e.decl.version) srcs with
+        | some why => simp only [runs_pure_in, infra_eq]
+        | none =>
+          simp only
+          refine
+            runs_ask _ Workflow.Response.frame? Workflow.Response.frame (fit_frame _ _)
+              (fun _ => rfl) _ _ rest o _ fun fr rest2 => ?_
+          cases fr with
+          | error k => simp only [runs_pure_in, infra_eq, publicOf_eq]
+          | ok d => simp only [runs_pure_in, profile, FvdepCore.Hash.Tag.spelling]
+
 theorem runs_entryOut (h : ByteArray → String) (lk : Lock) (c : Ctx)
     (files : List (String × ByteArray)) (i : Nat) (e : FvdepCore.Manifest.Entry) (evs : Evs)
     (o : ModIn) :
@@ -72,7 +107,8 @@ theorem runs_entryOut (h : ByteArray → String) (lk : Lock) (c : Ctx)
     · simp only [hp, ↓reduceIte]
       exact runs_entryInputs h c files i e evs o
     · have hb2 : (e.decl.kind == .proof) = false := by simpa using hp
-      simp only [hb2, hp, Bool.false_eq_true, ↓reduceIte, runs_pure_in, infra_eq, subjectOf_eq]
+      simp only [hb2, hp, Bool.false_eq_true, ↓reduceIte]
+      exact runs_diffInputs h c i e evs o
   · have hb : needs lk e = false := by
       cases hn : needs lk e
       · rfl

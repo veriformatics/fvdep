@@ -141,7 +141,18 @@ theorem runs_captureStage (c : Ctx) (evs : Evs) (r : Except Stop Ctx) :
       simp only [onCapture]
       refine runs_ask _ _ _ (fit_tools _) (fun _ => rfl) _ _ rest r _ fun t rest2 => ?_
       exact runs_onTools _ t rest2 r
-  · exact runs_ok c evs r
+  · by_cases he : c.entries = []
+    · simp only [he, List.isEmpty_nil, ↓reduceIte]
+      exact runs_ok _ evs r
+    · have hne : c.entries.isEmpty = false := by
+        cases h : c.entries with
+        | nil => exact absurd h he
+        | cons _ _ => rfl
+      simp only [hne, he, Bool.false_eq_true, ↓reduceIte]
+      refine runs_ask _ _ _ (fit_tools _) (fun _ => rfl) _ _ evs r _ fun t rest => ?_
+      cases t with
+      | error k => simp only [runs_pstop, infra_eq, publicOf_eq]
+      | ok fp => exact runs_ok _ rest r
 
 theorem lines_eq (ms : List String) : FvdepCore.Index.Command.lines ms = Out ms := rfl
 

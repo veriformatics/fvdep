@@ -403,12 +403,17 @@ LEAN_EXPORT lean_obj_res fvdep_step_file_limit(uint64_t bytes) {
     return fvdep_unit(setrlimit(RLIMIT_FSIZE, &r));
 }
 
-LEAN_EXPORT lean_obj_res fvdep_step_spawn(b_lean_obj_arg argv, b_lean_obj_arg stdout_path) {
+LEAN_EXPORT lean_obj_res fvdep_step_spawn(b_lean_obj_arg argv, b_lean_obj_arg stdin_path,
+                                          b_lean_obj_arg stdout_path) {
     if (lean_array_size(argv) == 0) {
         return fvdep_error(EINVAL);
     }
+    const char *in;
     const char *out;
-    int e = fvdep_cstr(stdout_path, &out);
+    int e = fvdep_cstr(stdin_path, &in);
+    if (e == 0) {
+        e = fvdep_cstr(stdout_path, &out);
+    }
     if (e != 0) {
         return fvdep_error(e);
     }
@@ -421,9 +426,13 @@ LEAN_EXPORT lean_obj_res fvdep_step_spawn(b_lean_obj_arg argv, b_lean_obj_arg st
         free(cargv);
         return fvdep_error(e);
     }
-    if (out[0] != '\0' &&
-        (e = posix_spawn_file_actions_addopen(&fa, 1, out,
-                                              O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644)) != 0) {
+    /* U8 C10: the adapter's staged request lines on stdin (read-only, never a link); "" = the
+     * helper's own stdin (bwrap's /dev/null). */
+    if ((in[0] != '\0' &&
+         (e = posix_spawn_file_actions_addopen(&fa, 0, in, O_RDONLY | O_NOFOLLOW, 0)) != 0) ||
+        (out[0] != '\0' &&
+         (e = posix_spawn_file_actions_addopen(&fa, 1, out,
+                                               O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644)) != 0)) {
         posix_spawn_file_actions_destroy(&fa);
         free(cargv);
         return fvdep_error(e);

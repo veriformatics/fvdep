@@ -6,13 +6,13 @@ complete run as a relation over the observation answers — Q1 through Q6 (`Pref
 chain `check` + `lock` share, ending at the context: no capture stage), then the absent lock, U2
 P5's disagreement, or the one capture of the modules whose receipt names the current profile, each
 module (an older receipt: no effect; a proof entry: C3's inputs without a build; a differential one:
-the explicit stop until U8-E), the report (U2 P6 + P7 over the read inputs; `statusReportS`), the
-writes (`Finished`: the stderr lines + the exit apart; the text mode's stdout lines = `present`,
-tested presentation; `--json`'s = the envelope). Shared with the shipped code: `check`'s preflight
-pieces + their claims, U2's `agreement`, `statusReason`, `statusExit`, `retraction`, K2's discovery
-read as facts (`factsOf`: claim `factsOfExact`), the envelope `envelope` (its layout:
-`statusResults`), `jsonLine`; the H3 tags spelled here (U3 H3), never read from the code's
-`Tag.spelling`. -/
+C7's inputs + the adapter frame, no run), the report (U2 P6 + P7 over the read inputs;
+`statusReportS`), the writes (`Finished`: the stderr lines + the exit apart; the text mode's stdout
+lines = `present`, tested presentation; `--json`'s = the envelope). Shared with the shipped code:
+`check`'s preflight pieces + their claims, U2's `agreement`, `statusReason`, `statusExit`,
+`retraction`, K2's discovery read as facts (`factsOf`: claim `factsOfExact`), the envelope
+`envelope` (its layout: `statusResults`), `jsonLine`; the H3 tags spelled here (U3 H3), never read
+from the code's `Tag.spelling`. -/
 
 namespace FvdepAudit.Workflow.Status.Spec
 
@@ -89,17 +89,62 @@ def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × Byte
                     c.mf.library, FvdepCore.Judge.v1.id⟩
           | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
 
+/-- C7's inputs without a run for a differential entry: the active index row (absent or removed =
+`schema`), K2's discovery of the entry closure (its failure = `io`), E2's coherence (`schema`),
+the adapter frame (C10: argv + the named files' current bytes; a refusal = its cause); the request
+key = the declaration + the spec closure's H3 digest + the frame's digest, the pin, `v1`'s id. -/
+def DiffInputsRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (evs : Evs) (o : ModIn) : Prop :=
+  let s := subjectS e
+  let m := e.decl.module
+  let v := e.decl.version
+  match e.decl.adapter, FvdepCore.Oracle.rowOf c.index m v with
+  | none, _ => evs = [] ∧ o = .stop (FvdepAudit.Workflow.Check.Spec.internalS "the manifest entry")
+  | some _, none =>
+    evs = [] ∧
+      o =
+        .stop
+          (infraS .schema
+            (if c.index.removed.any fun r => r.id == m && r.version == v then
+              s!"{s} was removed from library commit {c.mf.library}"
+            else s!"{s} is no operation of library commit {c.mf.library}"))
+  | some argv, some row =>
+    let M := FvdepCore.Index.Rules.entryModule m v
+    Asked (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure evs
+      fun cl rest =>
+      match cl with
+      | .error why => rest = [] ∧ o = .stop (infraS .io s!"{s}: the library: {why}")
+      | .ok srcs =>
+        match
+          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+            c.index row M srcs with
+        | some why =>
+          rest = [] ∧
+            o =
+              .stop (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
+        | none =>
+          Asked (.frame c.dir argv) Workflow.Response.frame rest fun fr rest2 =>
+            rest2 = [] ∧
+              o =
+                match fr with
+                | .error k =>
+                  .stop (infraS (FvdepAudit.Workflow.Check.Spec.publicS k.code) s!"{s}: {k.detail}")
+                | .ok d =>
+                  .inputs
+                    ⟨⟨e.decl,
+                        h
+                          (FvdepCore.Hash.frame "fvdep/spec-closure/1"
+                            (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs)
+                              M)),
+                        none, none, some d⟩,
+                      c.mf.library, FvdepCore.Judge.v1.id⟩
+
 /-- S1 per module: an older receipt = no effect; a proof entry = `InputsRun`; a differential entry
-= the explicit stop until U8-E. -/
+= `DiffInputsRun`. -/
 def EntryRun (h : ByteArray → String) (lk : Lock) (c : Ctx) (files : List (String × ByteArray))
     (i : Nat) (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn) : Prop :=
   if needsS lk e then
-    if e.decl.kind = .proof then InputsRun h c files i e evs o
-    else
-      evs = [] ∧
-        o =
-          .stop
-            (infraS .internal s!"{subjectS e}: differential checks are not available in this fvdep")
+    if e.decl.kind = .proof then InputsRun h c files i e evs o else DiffInputsRun h c i e evs o
   else evs = [] ∧ o = .older
 
 /-- Each manifest module in order, `i` its run namespace; every module runs. -/
@@ -209,7 +254,8 @@ def StatusRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.
 
 /-- S1 (`statusNoBuild`): an effect `fvdep status` may issue — the project's selection, a project
 file's read, Lake's parse, the snapshot, W1's destinations, the one capture, K2's discovery, an
-output; no step, view, fill, compile, kernel, adapter, `replace`, writer lock or clock. -/
+output; the adapter frame (C10's named-file reads, effect `frame`); no step, view, fill, compile,
+kernel, adapter run, `replace`, writer lock or clock. -/
 def StatusAllowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d n c, e = .file d n c) ∨
@@ -218,6 +264,7 @@ def StatusAllowed (e : FvdepCore.Eff) : Prop :=
     (∃ d, e = .workflow (.dest d)) ∨
     (∃ d ms, e = .workflow (.capture d ms)) ∨
     (∃ i t rs, e = .workflow (.closure i t rs)) ∨
+    (∃ d a, e = .workflow (.frame d a)) ∨
     (∃ s, e = .out s) ∨ (∃ s, e = .err s) ∨ ∃ b, e = .outBytes b
 
 /-- S1 + A3: `status`'s tokens read from `a` to `b` — `--json` sets the flag once, one
@@ -280,8 +327,8 @@ def statusEmptyS : List (String × FvdepCore.Json.Value) :=
 
 /-- J2's status envelope written apart: the first exit-2 cause as `error`, P5's first
 disagreement (its text: tested presentation) + the module objects, the pin as the status
-snapshot's commit (never fetched), the trusted base (every residue, `lock-receipts` included)
-with a delivered module. -/
+snapshot's commit (never fetched), the trusted base (every residue but the differential arm's,
+`lock-receipts` included) with a delivered module. -/
 def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
   { command := .status
     exit := r.exit
@@ -297,7 +344,11 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
           | none => .null),
         ("modules", .arr (r.modules.map moduleStatusS))]
     status := ⟨some r.pin, none, none⟩
-    trusted := if r.delivered then FvdepCore.Trust.residues.map (·.1) else [] }
+    trusted :=
+      if r.delivered then
+        (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
+          x != "oracle-driver" && x != "adapter-step"
+      else [] }
 
 /-- J1 + J2: a stop's status envelope written apart (no status snapshot reached). -/
 def statusStopEnvelopeS (st : Stop) : FvdepCore.Doc.Envelope :=

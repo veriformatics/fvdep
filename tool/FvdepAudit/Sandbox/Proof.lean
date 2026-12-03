@@ -96,4 +96,75 @@ theorem limits_check (l : Limits) : l.check = none ↔ LimitsValid l := by
   all_goals simp_all
   all_goals omega
 
+/-! ## U8 C10: the adapter step's arguments -/
+
+/-- U8 C10: bwrap reads `adapterArgs s` as exactly `adapterOps s`, then the helper + its arguments
+verbatim. -/
+theorem adapterArgs_read (s : AdapterSpec) :
+    bwrapRead (adapterArgs s) = some (adapterOps s, helper :: s.argv) := by
+  simp [bwrapRead, adapterArgs, readOps_flatMap, readOps]
+
+/-- U8 C10: the adapter step's operations open with R1's isolation — every namespace unshared (no
+network), no user namespace inside, death with the parent, a new session, every capability dropped.
+-/
+theorem adapterOps_isolation (s : AdapterSpec) :
+    ∃ rest : List Op,
+      adapterOps s =
+        [.unshareAll, .unshareUser, .disableUserns, .dieWithParent, .newSession, .capDropAll] ++
+          rest := by
+  exact
+    ⟨adapterEnv s ++ adapterMounts s ++
+        [.remountRo "/", .remountRo "/dev", .chdir s.project, .jsonStatusFd 3],
+      by simp [adapterOps, isolation]⟩
+
+/-- U8 C10: the storage the adapter step keeps writable = the two sized tmpfs, at `/fvdep/work` +
+`/tmp`. -/
+theorem adapterOps_writable (s : AdapterSpec) :
+    (adapterOps s).filter writableStorage =
+      [.sizedTmpfs s.workBytes "/fvdep/work", .sizedTmpfs s.tmpBytes "/tmp"] := by
+  simp [adapterOps, isolation, adapterEnv, adapterMounts, writableStorage, List.filter_map,
+    Function.comp_def, List.filter_cons, filter_const_false]
+
+/-- U8 C10: the adapter step's environment operations = clear, then `PATH` = the bound directories
++ `HOME` = `/tmp`. -/
+theorem adapterOps_env (s : AdapterSpec) :
+    (adapterOps s).filter isEnv =
+      [.clearenv, .setenv "PATH" (String.intercalate ":" s.pathDirs), .setenv "HOME" "/tmp"] := by
+  simp [adapterOps, isolation, adapterEnv, adapterMounts, isEnv, List.filter_map, Function.comp_def,
+    List.filter_cons, filter_const_false]
+
+/-- U8 C10: the operations end with `/` + `/dev` remounted read-only, the cwd = the project + the
+status descriptor; no remount before them. -/
+theorem adapterOps_finish (s : AdapterSpec) :
+    ∃ pre,
+      adapterOps s = pre ++ [.remountRo "/", .remountRo "/dev", .chdir s.project, .jsonStatusFd 3] ∧
+        ∀ o ∈ pre, ∀ d, o ≠ .remountRo d := by
+  refine ⟨isolation ++ adapterEnv s ++ adapterMounts s, by simp [adapterOps], ?_⟩
+  intro o ho d hod
+  subst hod
+  simp [isolation, adapterEnv, adapterMounts] at ho
+
+/-- U8 C10: both tmpfs mounts precede every host-path bind but `/usr`'s (a project or `PATH`
+directory below `/tmp` stays visible above the private tmpfs). -/
+theorem adapterOps_tmpfs_first (s : AdapterSpec) :
+    ∃ pre post,
+      adapterOps s = pre ++ post ∧
+        .sizedTmpfs s.workBytes "/fvdep/work" ∈ pre ∧
+        .sizedTmpfs s.tmpBytes "/tmp" ∈ pre ∧
+        ∀ o ∈ pre, ∀ a b, o = .roBind a b → a = "/usr" ∧ b = "/usr" := by
+  refine
+    ⟨isolation ++ adapterEnv s ++
+        [.roBind "/usr" "/usr", .symlink "usr/lib" "/lib", .symlink "usr/lib64" "/lib64",
+          .symlink "usr/bin" "/bin", .sizedTmpfs s.workBytes "/fvdep/work",
+          .sizedTmpfs s.tmpBytes "/tmp"],
+      s.pathDirs.map (fun d => .roBind d d) ++
+        [.roBind s.project s.project, .roBind s.requests "/fvdep/in/requests",
+          .roBind s.step Mount.step.path, .proc "/proc", .dev "/dev"] ++
+        [.remountRo "/", .remountRo "/dev", .chdir s.project, .jsonStatusFd 3],
+      by simp [adapterOps, adapterMounts], by simp, by simp, ?_⟩
+  intro o ho a b hab
+  subst hab
+  simp [isolation, adapterEnv] at ho
+  exact ⟨ho.1, ho.2⟩
+
 end FvdepAudit.Sandbox.Proof

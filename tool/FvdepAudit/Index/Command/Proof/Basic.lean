@@ -356,6 +356,11 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | kernels => exact ⟨.workflow (.kernels (.error (.io, ""))), trivial⟩
     | clock => exact ⟨.workflow (.clock ""), trivial⟩
     | guard => exact ⟨.workflow (.guard .busy), trivial⟩
+    | diffView => exact ⟨.workflow (.view (.error ⟨.io, ""⟩)), trivial⟩
+    | diffExport => exact ⟨.workflow (.leanexport (.error ⟨.io, ""⟩)), trivial⟩
+    | evaluate => exact ⟨.workflow (.evaluate (.error ⟨.io, ""⟩)), trivial⟩
+    | adapter => exact ⟨.workflow (.adapter (.error ⟨.io, ""⟩)), trivial⟩
+    | frame => exact ⟨.workflow (.frame (.error ⟨.io, ""⟩)), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

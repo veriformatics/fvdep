@@ -1,7 +1,7 @@
 import FvdepAudit.Index.Command.Spec
 import FvdepCore.Workflow.Check
 
-/-! `fvdep check [<id>…]` written apart (contract `docs/contracts/U8-workflow.md` C1–C6, C8, C11 +
+/-! `fvdep check [<id>…]` written apart (contract `docs/contracts/U8-workflow.md` C1–C11 +
 Q1–Q6, W1): a complete run as a relation over the observation answers, in C2's order — the project
 (Q1), the manifest (Q3: Q2's read, the text stage, Lake's parse, `validate`), C1's requested ids,
 the lock (Q4), W1's cache check, the pinned snapshot (Q5: its notice, the toolchain, `index.json`),
@@ -9,7 +9,9 @@ the consumer's Lake pin (Q6: its line), the one capture + T1 (+ K4) + the librar
 request without a proof entry) — then each requested entry in manifest order (C3: the index row,
 K's discovery + E2's coherence, the digests, the projection; C4: the barrier; C5: the view, E3's
 export + the entry's spec + ABI shape, the shape + trusted-root checks, the key; C6: the phases,
-the exports re-hashed, J's S → G → A, K once, E5), the clock once, then the report (R8's typed
+the exports re-hashed, J's S → G → A, K once, E5; a differential entry, C7: the row + discovery,
+the view, E3's + E4's exports, C9's requests, the oracle's evaluation, the adapter step, E7 over
+`pair`'s observations), the clock once, then the report (R8's typed
 selection `reportS`: C8 + C11; `--json`: J's envelope `envelopeS`, the last write).
 This unit's decisions are restated here from the contract (Q's maps + their messages, C1's
 membership, the capture's module list, C3–C5's stops, the key, the phases' request, the
@@ -17,6 +19,9 @@ attribution check, C11's exit). Shared with the shipped code: the claimed functi
 (`selectProject`, `textStage`, `validate`, `decodeLock`, `toolchainRefusal`, `decodeIndex`,
 `rowOf`, `coherence`, `entrySpec`, `entryAbi`, `requestOf` + `verdictOf` (U6), `Export.read`,
 `stages` + `judgeObs` (U7 J), `result` (U2 E5), `statementDigest` (U7 S0), `frame` (U3 H3),
+`specSig` (U5b E4), `stageFrom` (U5b V2), `merge` (U5b V4), `Adapter.of` + `requestBytes` (C9:
+`requestsExact`), `driverText` (U5b W5), `Differential.pair` (C10's pairing: tested presentation +
+decision — tester-11's `adapter.` group, `lake test`; differential evidence is never delivered),
 `closureFiles` + `closure` (U4 C4), `receiptOf`, `lockState`, `entriesFor`, `agreement`,
 `retraction`, `checkExit` (U2 P3–P9), `overlap` (U7 B10)), Q6's reading of Lake's lock
 (`lakeRev`), C4's reason text + cause (`refusedReason`'s object + location, `refusalCause`:
@@ -187,7 +192,8 @@ def Asked {β : Type} (e : Workflow.Eff) (inj : β → Workflow.Response) (evs :
     (P : β → Evs → Prop) : Prop :=
   ∃ x rest, evs = (.workflow e, .workflow (inj x)) :: rest ∧ P x rest
 
-/-- C2: the one capture, T1 (+ K4), the rows — none for a request without a proof entry. -/
+/-- C2: the one capture, T1 (+ K4), the rows (a request holding a proof entry); T1 alone, without
+kernel pins (differential entries alone: C7's views + steps); none for an empty request. -/
 def CaptureRun (c : Ctx) (evs : Evs) (r : Except Stop Ctx) : Prop :=
   if c.entries.any (fun e => e.decl.kind = .proof) then
     Asked (.capture c.dir (captureModsS c.entries)) Workflow.Response.capture evs fun fs rest =>
@@ -208,7 +214,13 @@ def CaptureRun (c : Ctx) (evs : Evs) (r : Except Stop Ctx) : Prop :=
                       files
                       fp
                       rows })
-  else Ends evs r (.ok c)
+  else
+    if c.entries = [] then Ends evs r (.ok c)
+    else
+      Asked (.tools false) Workflow.Response.tools evs fun t rest =>
+        match t with
+        | .error k => Ends rest r (.error (infraS (publicS k.code) k.detail))
+        | .ok fp => Ends rest r (.ok { c with fp })
 
 /-- Q5 after the snapshot: the toolchain + `index.json`, Q6's read + line, then `Tail` (`check` +
 `lock`: the capture). -/
@@ -503,16 +515,135 @@ def ProofRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
                             | _, .error w => rest4 = [] ∧ o = .stop (whyS c s w)
           | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
 
-/-- C2's per-entry dispatch: proof = C3–C6; differential = an explicit infrastructure stop until
-U8-E (never skipped, never MATCHED). -/
-def EntryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+/-- C7 after the oracle's answers: the adapter step on the same request lines, then E7 over
+`pair`'s observations (C10: shared + tested) under the key — the declaration, `spec_closure`, the
+adapter frame's digest, the pin, `v1`, statement `""` (E7 judges comparisons). -/
+def AdapterRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure : String)
+    (argv : List String) (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
+    (ws : List FvdepCore.Protocol.Reply) (lines : ByteArray) (evs : Evs) (o : ModOut) : Prop :=
+  Asked (.adapter i c.dir argv lines) Workflow.Response.adapter evs fun ad rest =>
+    rest = [] ∧
+      o =
+        match ad with
+        | .error k => .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+        | .ok ob =>
+          judgedS ⟨⟨e.decl, specClosure, none, none, some ob.frame⟩, c.mf.library, v1.evidence, ""⟩
+            (Differential.pair sig argv reqs ws ob) [] none
+
+/-- C7 after the entry's spec: the spec's export (U5b E4) + its signature, C9's requests (each
+line + LF), the oracle's staging of those lines (U5b V2; past its budget = `io`), its evaluation
+over the view (a failure = the step's cause; an answer U5b V4's merge refuses = `io`: fvdep's own
+step, never the adapter's), then `AdapterRun`. -/
+def OracleRun (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s specClosure : String) (argv : List String) (spec : Name) (view : String) (evs : Evs)
+    (o : ModOut) : Prop :=
+  let M := FvdepCore.Index.Rules.entryModule e.decl.module e.decl.version
+  Asked
+    (.diffExport i view [FvdepCore.Oracle.Command.dotted (leanModule e.decl.module e.decl.version)]
+      [toString spec])
+    Workflow.Response.leanexport evs fun sx rest =>
+    match sx with
+    | .error k => rest = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+    | .ok b =>
+      match Export.read Lean.githash Lean.versionString b with
+      | .error r =>
+        rest = [] ∧
+          o = .stop (infraS .io s!"{s}: the spec export is unreadable at line {r.line}: {r.reason}")
+      | .ok ds =>
+        match FvdepCore.Oracle.specSig spec ds with
+        | .error w => rest = [] ∧ o = .stop (whyS c s w)
+        | .ok sig =>
+          let reqs := FvdepCore.Workflow.Adapter.of sig
+          let lines :=
+            reqs.foldl
+              (fun acc xs => (acc ++ FvdepCore.Workflow.Adapter.requestBytes sig xs).push 0x0A)
+              .empty
+          match FvdepCore.Oracle.Command.stageFrom lim.oracle sig lines 0 {} with
+          | .error _ =>
+            rest = [] ∧
+              o = .stop (infraS .io s!"{s}: the requests pass the spec oracle's staging budget")
+          | .ok st =>
+            Asked
+              (.evaluate i view (FvdepCore.Oracle.Driver.driverText M spec) st.staged.toUTF8
+                lim.oracle.oracleSeconds)
+              Workflow.Response.evaluate rest fun ev rest2 =>
+              match ev with
+              | .error k => rest2 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+              | .ok out =>
+                match FvdepCore.Oracle.merge sig.result st.reqs.reverse out with
+                | .error k =>
+                  rest2 = [] ∧
+                    o = .stop (infraS .io s!"{s}: the spec oracle's reply {k} is malformed")
+                | .ok ws => AdapterRun c i e s specClosure argv sig reqs ws lines rest2 o
+
+/-- C7 for a differential entry (development evidence; no barrier: no consumer Lean runs): C3's
+active index row (absent, removed), K's discovery of the entry closure + E2's coherence,
+`spec_closure` over the same files, the view, E3's export + the entry's spec, then `OracleRun`. -/
+def DiffRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) : Prop :=
-  if e.decl.kind = .proof then ProofRun h lim c i e evs o
-  else
+  let s := subjectS e
+  let m := e.decl.module
+  let v := e.decl.version
+  match e.decl.adapter, FvdepCore.Oracle.rowOf c.index m v with
+  | none, _ => evs = [] ∧ o = .stop (internalS "the manifest entry")
+  | some _, none =>
     evs = [] ∧
       o =
         .stop
-          (infraS .internal s!"{subjectS e}: differential checks are not available in this fvdep")
+          (infraS .schema
+            (if c.index.removed.any fun r => r.id == m && r.version == v then
+              s!"{s} was removed from library commit {c.mf.library}"
+            else s!"{s} is no operation of library commit {c.mf.library}"))
+  | some argv, some row =>
+    let M := FvdepCore.Index.Rules.entryModule m v
+    let Md := FvdepCore.Oracle.Command.dotted M
+    Asked (.closure i c.snap.tree [Md, FvdepCore.Oracle.Command.versionModule])
+      Workflow.Response.closure evs fun cl rest =>
+      match cl with
+      | .error why => rest = [] ∧ o = .stop (infraS .io s!"{s}: the library: {why}")
+      | .ok srcs =>
+        match
+          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+            c.index row M srcs with
+        | some why =>
+          rest = [] ∧
+            o =
+              .stop (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
+        | none =>
+          let F := FvdepCore.Oracle.factsOf srcs
+          let specClosure :=
+            h
+              (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                (FvdepCore.Index.Statuses.closureFiles F M))
+          Asked (.diffView i c.snap.tree [Md, FvdepCore.Oracle.Command.versionModule])
+            Workflow.Response.view rest fun vw rest2 =>
+            match vw with
+            | .error k => rest2 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+            | .ok view =>
+              Asked (.diffExport i view [Md] [Md ++ ".entry"]) Workflow.Response.leanexport rest2
+                fun ex rest3 =>
+                match ex with
+                | .error k => rest3 = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
+                | .ok b3 =>
+                  match Export.read Lean.githash Lean.versionString b3 with
+                  | .error r =>
+                    rest3 = [] ∧
+                      o =
+                        .stop
+                          (infraS .io
+                            (s!"{s}: the registry export is unreadable at line " ++
+                              s!"{r.line}: {r.reason}"))
+                  | .ok ds =>
+                    match
+                      FvdepCore.Oracle.entrySpec lim.decodeNodes m v
+                        (FvdepCore.Index.Rules.closure F M) ds with
+                    | .error w => rest3 = [] ∧ o = .stop (whyS c s w)
+                    | .ok spec => OracleRun lim c i e s specClosure argv spec view rest3 o
+
+/-- C2's per-entry dispatch: proof = C3–C6; differential = C7. -/
+def EntryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) : Prop :=
+  if e.decl.kind = .proof then ProofRun h lim c i e evs o else DiffRun h lim c i e evs o
 
 /-- Each requested entry in manifest order, `i` its run namespace; every entry runs (C6). -/
 def LoopRun (h : ByteArray → String) (lim : Limits) (c : Ctx) :
@@ -802,7 +933,10 @@ def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
     result := [("library", .null), ("modules", .arr (r.modules.map moduleS)), ("wrote", .arr [])]
     status := ⟨some r.pin, none, none⟩
     trusted :=
-      if r.proven then (FvdepCore.Trust.residues.map (·.1)).filter (· != "lock-receipts") else [] }
+      if r.proven then
+        (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
+          x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step"
+      else [] }
 
 /-- J1 + J2: a stop's envelope — exit 2, the stop's code + detail, the default `result`, the status
 snapshot's commit as given (none before one is reached), no trusted base. -/

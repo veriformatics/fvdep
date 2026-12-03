@@ -1,6 +1,8 @@
 import FvdepCore.Workflow.Check
+import FvdepCore.Workflow.Differential
 import FvdepIO.Admit
 import FvdepIO.Oracle
+import FvdepIO.Sha256
 import FvdepIO.Sys
 import Std.Time.DateTime.Timestamp
 
@@ -189,6 +191,120 @@ def replaceIn (ws : IO.Ref State) (f : FvdepCore.ProjectFile) (b : ByteArray) :
   | _, _ =>
     return .replace (.error "no project directory is guarded")
 
+/-- C10: the adapter frame's digest — argv + the named files' captured bytes (U3 H3
+`fvdep/adapter/1`) — or the named-file refusal. -/
+def frameOf (dir : String) (argv : List String) : IO (Except String String) := do
+  match ← FvdepIO.Snapshot.namedFiles dir argv with
+  | .error d =>
+    return .error s!"the adapter's file {d}"
+  | .ok named =>
+    return .ok (FvdepIO.Hash.digest .adapter (FvdepCore.Hash.adapterEntries argv named))
+
+/-- C10: the caller's `PATH` directories the adapter step binds — each `pathCandidate` entry whose
+every component is a directory reached through no link (`lstat` per prefix), first occurrence. -/
+def pathDirs (path : String) : IO (List String) := do
+  let mut out : Array String := #[]
+  for d in path.splitOn ":" do
+    if Differential.pathCandidate d && !out.contains d then
+      let mut ok := true
+      let mut pre := ""
+      for c in (d.splitOn "/").drop 1 do
+        pre := pre ++ "/" ++ c
+        match ← (System.FilePath.mk pre).symlinkMetadata.toBaseIO with
+        | .ok m =>
+          match m.type with
+          | .dir =>
+            pure ()
+          | _ =>
+            ok := false
+        | .error _ =>
+          ok := false
+      if ok then
+        out := out.push d
+  return out.toList
+
+/-- C10: how the adapter step ended, from the runner's observation — the deadline, the helper's
+frame (its child's status; output past the frame's cap = the adapter's), or a fault of the step
+itself = fvdep's infrastructure in U5's classes, as every step's (`stepVerdict`): bwrap refused to
+start or reported twice = `sandboxSetup`, an invalid helper frame = `io`. -/
+def endOf (obs : FvdepIO.Sandbox.Observation) : Except FvdepCore.Oracle.Cause AdapterEnd :=
+  match obs.outcome, obs.frame with
+  | .timedOut, _ => .ok .deadline
+  | .setupFailed d, _ => .error ⟨.sandboxSetup, s!"the adapter step could not start: {d}"⟩
+  | .protocol, _ => .error ⟨.sandboxSetup, "bwrap reported the adapter step's status twice"⟩
+  | .exited _, .ok out =>
+    match out.status.child with
+    | .exited c => .ok (.exited c)
+    | .signaled s => .ok (.signaled s)
+    | .notStarted r => .ok (.notStarted r)
+  | .exited _, .overflow => .ok .overflow
+  | .exited _, .invalid => .error ⟨.io, "the step helper's frame of the adapter step is invalid"⟩
+
+/-- C10: the adapter step for module `i` (residue `adapter-step`) — the frame captured (`frameOf`),
+the request lines staged at `<run>/m<i>/adapter/requests`, one runner step (`adapterArgs`: the
+project read-only at its real path + the working directory there, `/usr` + the usable `PATH`
+directories read-only, `/tmp` + `/fvdep/work` tmpfs, no network; the helper runs `argv` on the
+staged lines, its stdout framed), the named files re-read after it. A fault of the step itself =
+fvdep's infrastructure (`endOf`; a refused spawn = `sandboxSetup`, as every step's); how the
+adapter ended = the plan's (`Differential.pair`). -/
+def adapter (as : IO.Ref Admit.State) (i : Nat) (dir : String) (argv : List String)
+    (requests : ByteArray) : IO Response := do
+  let some env := (← as.get).env | return .adapter (.error ⟨.io, unprepared⟩)
+  let some mdir ← modDir as i | return .adapter (.error ⟨.io, unprepared⟩)
+  match ← frameOf dir argv with
+  | .error d =>
+    return .adapter (.error ⟨.io, d⟩)
+  | .ok before =>
+    let project ← IO.FS.realPath dir
+    if project.toString == "/" then
+      return .adapter (.error ⟨.io, "the project directory is /: the adapter step cannot bind it"⟩)
+    let stage := mdir / "adapter"
+    IO.FS.createDirAll stage
+    IO.FS.writeBinFile (stage / "requests") requests
+    let staged ← IO.FS.realPath (stage / "requests")
+    let spec : FvdepCore.Sandbox.AdapterSpec :=
+      { project := project.toString
+        pathDirs := ← pathDirs ((← IO.getEnv "PATH").getD "")
+        requests := staged.toString
+        step := env.helper.toString
+        workBytes := Differential.limits.workBytes
+        tmpBytes := Differential.limits.tmpBytes
+        argv := Differential.helperArgs argv }
+    match
+      ←
+        FvdepIO.Sandbox.runArgs env.bwrap (FvdepCore.Sandbox.adapterArgs spec)
+            Differential.limits with
+    | .error d =>
+      return .adapter (.error ⟨.sandboxSetup, d⟩)
+    | .ok obs =>
+      match endOf obs with
+      | .error k =>
+        return .adapter (.error k)
+      | .ok ended =>
+        let replies :=
+          match obs.frame with
+          | .ok out => ((out.files.find? (·.1 == "replies")).map (·.2)).getD .empty
+          | _ => .empty
+        return .adapter
+            (.ok
+              ⟨before, (← frameOf dir argv).toOption, ended, replies,
+                FvdepIO.Sandbox.firstLine obs.stderr.head⟩)
+
+/-- C7: the pinned oracle's answers for module `i` — U5b V3's evaluation step over its view
+(`Driver.lean` + `requests.txt` under `<run>/m<i>/evaluate`, deadline `seconds`). -/
+def evaluate (as : IO.Ref Admit.State) (i : Nat) (view driver : String) (requests : ByteArray)
+    (seconds : Nat) : IO Response := do
+  let some env := (← as.get).env | return .evaluate (.error ⟨.io, unprepared⟩)
+  let some dir ← modDir as i | return .evaluate (.error ⟨.io, unprepared⟩)
+  let src := dir / "evaluate"
+  IO.FS.createDirAll src
+  IO.FS.writeFile (src / "Driver.lean") driver
+  IO.FS.writeBinFile (src / "requests.txt") requests
+  return .evaluate
+      (←
+        FvdepIO.Oracle.step env dir src view { deadline := seconds } ["--mkdir", "out"]
+            ["lean", "--run", "Driver.lean"] [] ["replies.txt"] "replies.txt" "the evaluation")
+
 /-- An effect's failure in its own kind, `why` its reason (O2). -/
 def failure : Eff → String → Response
   | .dest _, why => .dest (.error why)
@@ -203,6 +319,11 @@ def failure : Eff → String → Response
   | .kernels _ _ _, why => .kernels (.error (.io, why))
   | .clock, _ => .clock ""
   | .guard _, why => .guard (.fault why)
+  | .diffView _ _ _, why => .view (.error ⟨.io, why⟩)
+  | .diffExport _ _ _ _, why => .leanexport (.error ⟨.io, why⟩)
+  | .evaluate _ _ _ _ _, why => .evaluate (.error ⟨.io, why⟩)
+  | .adapter _ _ _ _, why => .adapter (.error ⟨.io, why⟩)
+  | .frame _ _, why => .frame (.error ⟨.io, why⟩)
 
 /-- One workflow effect → its IO; an exception = `failure`. -/
 def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Response :=
@@ -223,5 +344,11 @@ where go : Eff → IO Response
     | .kernels i e2 d => kernels as i e2 d
     | .clock => clock
     | .guard _ => pure (.guard (.fault "the writer lock is the interpreter's scope"))
+    | .diffView i tree roots => view ws as i tree roots
+    | .diffExport i v imports roots => leanexport as i v imports roots
+    | .evaluate i v d r s => evaluate as i v d r s
+    | .adapter i dir argv r => adapter as i dir argv r
+    | .frame dir argv => do
+      return .frame ((← frameOf dir argv).mapError fun d => ⟨.io, d⟩)
 
 end FvdepIO.Workflow

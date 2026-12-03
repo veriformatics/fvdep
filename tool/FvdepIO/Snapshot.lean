@@ -71,10 +71,10 @@ def detail (file here : String) (r : Refusal) : String :=
 /-- S1: the file the components `names` lead to from directory `dir` (`seen` = the components
 above it): each opened + decided (`snapDecide`), a directory on the way descended into, the leaf
 read under its cap (`snapRead`), every descriptor opened here closed on every path → its bytes + the
-snapshot's new total. -/
-def walk (l : SourceLimits) (used : Nat) (file : String) :
-    UInt32 → List String → List String → IO (Except String (ByteArray × Nat))
-  | _, _, [] => return .error s!"{file}: no path component"
+snapshot's new total, or the refusal + the component path it names (U8 C10 classes it). -/
+def walkR (l : SourceLimits) (used : Nat) (file : String) :
+    UInt32 → List String → List String → IO (Except (String × Refusal) (ByteArray × Nat))
+  | _, _, [] => return .error (file, .unopened 2)
   | dir, seen, name :: rest => do
     let here := "/".intercalate (seen ++ [name])
     let (opened, fd) ←
@@ -94,22 +94,31 @@ def walk (l : SourceLimits) (used : Nat) (file : String) :
         (do
           match snapDecide l used rest.isEmpty opened, fd with
           | .refuse r, _ =>
-            return .error (detail file here r)
+            return .error (here, r)
           | .descend, some fd =>
-            walk l used file fd (seen ++ [name]) rest
+            walkR l used file fd (seen ++ [name]) rest
           | .read cap, some fd =>
             match ← readCapped fd cap with
             | .error n =>
-              return .error (detail file here (.unread n))
+              return .error (here, .unread n)
             | .ok bytes =>
               match snapRead l used cap bytes.size with
               | .error r =>
-                return .error (detail file here r)
+                return .error (here, r)
               | .ok total =>
                 return .ok (bytes, total)
           | _, none =>
-            return .error (detail file here (.unopened 5)))
+            return .error (here, .unopened 5))
         close
+
+/-- S1's `walkR` with the refusal as its detail text. -/
+def walk (l : SourceLimits) (used : Nat) (file : String) (dir : UInt32) (seen names : List String) :
+    IO (Except String (ByteArray × Nat)) := do
+  match ← walkR l used file dir seen names with
+  | .ok r =>
+    return .ok r
+  | .error (here, r) =>
+    return .error (detail file here r)
 
 /-- S1: the snapshot of `impl` + `proof` under the project directory `root` (a link at the root
 itself is the user's chosen directory, followed): the names checked first (`snapNames`), then each
@@ -137,6 +146,92 @@ def read (root : System.FilePath) (impl proof : List String) (l : SourceLimits :
               used := total
               got := got.push (m, bytes)
           return .ok ⟨got.toList.take impl.length, got.toList.drop impl.length⟩)
+        (discard <| FvdepIO.Sys.Native.close rootFd.toUInt32)
+
+/-! ## U8 C10: the adapter's named files -/
+
+/-- C10: an argv path's named file under the open project directory — each component in order
+(`.` + empty ones dropped) opened without following a link + `fstat`ed + decided by S1's
+`snapDecide` (a directory on the way descends; the last component = the leaf, read under S1's
+caps), each `..` back to the directory above (above the project = no named file) → the leaf's path
++ bytes + the new total, `none` (no named file: the path ends in a directory, escapes, or meets an
+`unnamed` refusal), or the refusal naming the component. `stack` = the open directories, innermost
+first, each with its path (the project's = `""`). -/
+def namedWalk (l : SourceLimits) (used : Nat) (stack : List (UInt32 × String)) :
+    List String → IO (Except (String × Refusal) (Option (String × ByteArray × Nat)))
+  | [] => return .ok none
+  | c :: rest =>
+    if c == "" || c == "." then namedWalk l used stack rest
+    else
+      if c == ".." then
+        match stack with
+        | _ :: below@(_ :: _) => namedWalk l used below rest
+        | _ => return .ok none
+      else do
+        let (dir, above) := stack.headD (0, "")
+        let here := if above.isEmpty then c else above ++ "/" ++ c
+        let leaf := rest.all fun x => x == "" || x == "."
+        let (opened, fd) ←
+          do
+            match ← openAt dir c with
+            | .error n =>
+              pure (Opened.error n, none)
+            | .ok #[fd, mode, size] =>
+              pure (Opened.file (Kind.ofMode mode) size, some fd.toUInt32)
+            | .ok _ =>
+              pure (Opened.error 5, none)
+        let close : IO Unit :=
+          match fd with
+          | some fd => discard <| FvdepIO.Sys.Native.close fd
+          | none => pure ()
+        tryFinally
+            (do
+              match snapDecide l used leaf opened, fd with
+              | .refuse r, _ =>
+                return if unnamed r then .ok none else .error (here, r)
+              | .descend, some fd =>
+                namedWalk l used ((fd, here) :: stack) rest
+              | .read cap, some fd =>
+                match ← readCapped fd cap with
+                | .error n =>
+                  return .error (here, .unread n)
+                | .ok bytes =>
+                  match snapRead l used cap bytes.size with
+                  | .error r =>
+                    return .error (here, r)
+                  | .ok total =>
+                    return .ok (some (here, bytes, total))
+              | _, none =>
+                return .error (here, .unopened 5))
+            close
+
+/-- C10: the named files of `argv` under the project directory `root` (an absolute element names
+none; `namedWalk` per element; the first capture of each path kept; S1's caps over them all) →
+(path, bytes) in argv order, or the first refusal's detail naming the element + its component. -/
+def namedFiles (root : String) (argv : List String) (l : SourceLimits := {}) :
+    IO (Except String (List (String × ByteArray))) := do
+  let some p := FvdepIO.Sys.Path.ofString? root
+    | return .error s!"the project directory {root.quote} holds a NUL character"
+  match ← FvdepIO.Sys.Native.openDir p.toString with
+  | .error n =>
+    return .error s!"the project directory {root} could not be opened ({FvdepIO.Spawn.errnoText n})"
+  | .ok rootFd =>
+    tryFinally
+        (do
+          let mut used := 0
+          let mut got : Array (String × ByteArray) := #[]
+          for a in argv do
+            unless a.startsWith "/" do
+              match ← namedWalk l used [(rootFd.toUInt32, "")] (a.splitOn "/") with
+              | .error (here, r) =>
+                return .error (detail a here r)
+              | .ok none =>
+                pure ()
+              | .ok (some (path, bytes, total)) =>
+                unless got.any (·.1 == path) do
+                  used := total
+                  got := got.push (path, bytes)
+          return .ok got.toList)
         (discard <| FvdepIO.Sys.Native.close rootFd.toUInt32)
 
 /-! ## U7 B2: the library capture (`fvdep admit`) -/

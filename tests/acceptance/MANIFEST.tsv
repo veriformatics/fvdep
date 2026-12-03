@@ -39,16 +39,16 @@ oracle.unknown-target	U4	interface §§2–3	An absent oracle target exits 2 rat
 library.admit-mutated-published	U7	Decisions Retraction; Library layout + identity; library Registry	Admission refuses a byte edit to a published source closure	example	merged
 library.admit-read-only	U7	Decisions Automation; library Registry; interface §3 admit	Admission of an already valid library reports results without changing its working tree	example	merged
 library.admit-wrong-compat	U7	Decisions Module updates; library Registry (proof registry)	A tagged theorem of True cannot certify the new=old compatibility statement	example	merged
-adapter.partial-unsupported	U8	interface §8	Unsupported requests are skipped when other requests match	example	unmerged
-adapter.reject.crash	U8	interface §§2/8	Adapter mode crash produces exit 2 without updating either project file	example	unmerged
-adapter.reject.extra	U8	interface §§2/8	Adapter mode extra produces exit 2 without updating either project file	example	unmerged
-adapter.reject.invalid	U8	interface §§2/8	Adapter mode invalid produces exit 2 without updating either project file	example	unmerged
-adapter.reject.mismatch	U8	interface §§2/8	Adapter mode mismatch produces exit 1 without updating either project file	example	unmerged
-adapter.reject.missing	U8	interface §§2/8	Adapter mode missing produces exit 2 without updating either project file	example	unmerged
-adapter.reject.not-json	U8	interface §§2/8	Adapter mode not-json produces exit 2 without updating either project file	example	unmerged
-adapter.reject.unsupported	U8	interface §§2/8	Adapter mode unsupported produces exit 2 without updating either project file	example	unmerged
-adapter.reject.wrong-error	U8	interface §§2/8	Adapter mode wrong-error produces exit 1 without updating either project file	example	unmerged
-adapter.rejection-text-ignored	U8	interface §8	Decode rejection text is never compared with the oracle's rejection text	example	unmerged
+adapter.partial-unsupported	U8	interface §8	Unsupported requests are skipped when other requests match	example	merged
+adapter.reject.crash	U8	interface §§2/8	Adapter mode crash produces exit 2 without updating either project file	example	merged
+adapter.reject.extra	U8	interface §§2/8	Adapter mode extra produces exit 2 without updating either project file	example	merged
+adapter.reject.invalid	U8	interface §§2/8	Adapter mode invalid produces exit 2 without updating either project file	example	merged
+adapter.reject.mismatch	U8	interface §§2/8	Adapter mode mismatch produces exit 1 without updating either project file	example	merged
+adapter.reject.missing	U8	interface §§2/8	Adapter mode missing produces exit 2 without updating either project file	example	merged
+adapter.reject.not-json	U8	interface §§2/8	Adapter mode not-json produces exit 2 without updating either project file	example	merged
+adapter.reject.unsupported	U8	interface §§2/8	Adapter mode unsupported produces exit 2 without updating either project file	example	merged
+adapter.reject.wrong-error	U8	interface §§2/8	Adapter mode wrong-error produces exit 1 without updating either project file	example	merged
+adapter.rejection-text-ignored	U8	interface §8	Decode rejection text is never compared with the oracle's rejection text	example	merged
 conformance.honest-abi	U8	Decisions C-library delivery; library C ABI shapes	ABI encoder and decoder proofs use the exact lifted statements	example	merged
 conformance.honest-fn	U8	Decisions Conformance method; library Operations	honest-fn proves the trusted equality over its declared closure	example	merged
 conformance.honest-launch	U8	Decisions Launch set; library Operations	All six launch operations accept honest aliases and independent proof modules	example	merged
@@ -86,8 +86,8 @@ invocation.command-help.show	U8	interface §1	show --help needs no project or li
 invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	merged
 invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	merged
 invocation.command-help.upgrade	U8	interface §1	upgrade --help needs no project or library	example	unmerged
-invocation.explicit-project	U8	interface §1	--project overrides the working directory	example	unmerged
-invocation.nearest-project	U8	interface §1	Commands find the nearest ancestor manifest	example	unmerged
+invocation.explicit-project	U8	interface §1	--project overrides the working directory	example	merged
+invocation.nearest-project	U8	interface §1	Commands find the nearest ancestor manifest	example	merged
 invocation.no-project.build-lib	U8	interface §1	build-lib without a project gives the exact recovery diagnostic	example	unmerged
 invocation.no-project.check	U8	interface §1	check without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.lock	U8	interface §1	lock without a project gives the exact recovery diagnostic	example	merged
@@ -104,10 +104,10 @@ library.unrecognized.brief	U8	interface §§2–3	brief refuses a target absent 
 library.unrecognized.diff	U8	interface §§2–3	diff refuses a target absent from the selected snapshot	example	unmerged
 library.unrecognized.profile	U8	interface §§2–3	profile refuses a target absent from the selected snapshot	example	unmerged
 library.unrecognized.show	U8	interface §§2–3	show refuses a target absent from the selected snapshot	example	merged
-policy.differential.absent-default	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under absent-default is never delivered and obeys saved policy	example	unmerged
-policy.differential.development	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under development is never delivered and obeys saved policy	example	unmerged
-policy.differential.required	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under required is never delivered and obeys saved policy	example	unmerged
-policy.exit-precedence	U8	interface §2; Decisions Public interface	Module mixes return max(2,1,0) independently of manifest order	property	unmerged
+policy.differential.absent-default	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under absent-default is never delivered and obeys saved policy	example	merged
+policy.differential.development	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under development is never delivered and obeys saved policy	example	merged
+policy.differential.required	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under required is never delivered and obeys saved policy	example	merged
+policy.exit-precedence	U8	interface §2; Decisions Public interface	Module mixes return max(2,1,0) independently of manifest order	property	merged
 profile.comments-not-constructs	U8	Decisions Conformance method (syntax kinds)	Forbidden words inside comments do not become forbidden syntax constructs	example	merged
 profile.reject.extern	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses extern and names its original source location	example	merged
 profile.reject.implemented-by	U8	Decisions Conformance method (implementation profile)	The positive allowlist refuses implemented_by and names its original source location	example	merged
@@ -135,9 +135,9 @@ schema.evidence.forbidden-proof-field	U8	interface §7	Evidence entry forbidden-
 schema.evidence.forbidden-shape	U8	interface §7	Evidence entry forbidden-shape cannot cross the proof/differential schema boundary	example	merged
 schema.evidence.missing-argv	U8	interface §7	Evidence entry missing-argv cannot cross the proof/differential schema boundary	example	merged
 schema.evidence.proof-forbidden-evidence	U8	interface §7	Evidence entry proof-forbidden-evidence cannot cross the proof/differential schema boundary	example	merged
-schema.lock.duplicate-key	U8	Decisions Data formats; interface §6	Lock defect duplicate-key is refused with exit 2 without overwriting its bytes	example	unmerged
-schema.lock.schema-version	U8	Decisions Data formats; interface §6	Lock defect schema-version is refused with exit 2 without overwriting its bytes	example	unmerged
-schema.lock.unknown-field	U8	Decisions Data formats; interface §6	Lock defect unknown-field is refused with exit 2 without overwriting its bytes	example	unmerged
+schema.lock.duplicate-key	U8	Decisions Data formats; interface §6	Lock defect duplicate-key is refused with exit 2 without overwriting its bytes	example	merged
+schema.lock.schema-version	U8	Decisions Data formats; interface §6	Lock defect schema-version is refused with exit 2 without overwriting its bytes	example	merged
+schema.lock.unknown-field	U8	Decisions Data formats; interface §6	Lock defect unknown-field is refused with exit 2 without overwriting its bytes	example	merged
 schema.manifest-printer-round-trip	U8	Decisions Data formats; interface §§3/7	Canonical init manifests round-trip through the public TOML reader for both policies	property	merged
 schema.manifest.duplicate-key	U8	Decisions Data formats; interface §7	Manifest defect duplicate-key is named, refused with exit 2, and read-only	example	merged
 schema.manifest.empty-impl-modules	U8	Decisions Data formats; interface §7	Manifest defect empty-impl-modules is named, refused with exit 2, and read-only	example	merged
@@ -161,19 +161,19 @@ schema.manifest.short-commit	U8	Decisions Data formats; interface §7	Manifest d
 schema.manifest.uppercase-commit	U8	Decisions Data formats; interface §7	Manifest defect uppercase-commit is named, refused with exit 2, and read-only	example	merged
 schema.manifest.wrong-module-list-type	U8	Decisions Data formats; interface §7	Manifest defect wrong-module-list-type is named, refused with exit 2, and read-only	example	merged
 schema.unrecognized-operation	U8	interface §§2/7	A nonexistent manifest operation is refused instead of checking a same-shaped operation	example	merged
-updates.toolchain-refusal	U8	interface §1; Decisions Lifecycle + profile evolution	A library on another Lean toolchain is refused before a project write	example	unmerged
-workflow.check-absent-module	U8	interface §2	Checking a module absent from the manifest is exit 2 and read-only	example	unmerged
+updates.toolchain-refusal	U8	interface §1; Decisions Lifecycle + profile evolution	A library on another Lean toolchain is refused before a project write	example	merged
+workflow.check-absent-module	U8	interface §2	Checking a module absent from the manifest is exit 2 and read-only	example	merged
 workflow.check-subset	U8	interface §3 check	A subset check reports only requested manifest modules and writes no files	example	merged
 workflow.commit-io-old-or-new	U8	interface §2; Decisions Data formats	A denied lock commit exits 2 with commit_io and leaves complete old bytes	example	merged
-workflow.development-lock-not-delivered	U8	Decisions Guarantee; interface §5	Development receipts meet policy but status still says NOT DELIVERED	example	unmerged
+workflow.development-lock-not-delivered	U8	Decisions Guarantee; interface §5	Development receipts meet policy but status still says NOT DELIVERED	example	merged
 workflow.init-development	U8	interface §§3/5	init --development saves test-evidence policy and never calls it delivered	example	merged
 workflow.init-existing	U8	interface §§2–3	init never overwrites an existing manifest	example	merged
 workflow.init-required	U8	interface §§3/5/7	init creates a schema-1 empty manifest pinned to the library head with proof required	example	merged
 workflow.lock-json-round-trip	U8	Decisions Data formats; interface §6	A schema lock survives a JSON decode/encode cycle and the product rereads the same receipts	property	merged
 workflow.no-lock-status	U8	interface §§3–4	A fresh valid proof is not delivered without a lock receipt	example	merged
 workflow.proof-lock-delivery	U8	Decisions Proof policy; Data formats; interface §§3–4/6	Only a current proof receipt yields DELIVERED and lock stores no delivered bit	example	merged
-workflow.refusal-byte-identity	U8	Decisions Proof policy; Data formats; interface §2	Every sampled pre-commit refusal preserves manifest and existing-or-absent lock byte for byte	property	unmerged
-workflow.stale.adapter	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed adapter makes a saved receipt stale without rebuilding	example	unmerged
+workflow.refusal-byte-identity	U8	Decisions Proof policy; Data formats; interface §2	Every sampled pre-commit refusal preserves manifest and existing-or-absent lock byte for byte	property	merged
+workflow.stale.adapter	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed adapter makes a saved receipt stale without rebuilding	example	merged
 workflow.stale.implementation	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed implementation makes a saved receipt stale without rebuilding	example	merged
 workflow.stale.proof	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed proof makes a saved receipt stale without rebuilding	example	merged
 workflow.stale.verification-profile	U8	Decisions Proof policy; Lifecycle + profile evolution; interface §3	A changed verification-profile makes a saved receipt stale without rebuilding	example	merged

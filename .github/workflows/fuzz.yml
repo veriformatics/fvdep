@@ -38,6 +38,7 @@ jobs:
           - oracle-result
           - profile-record
           - observe-decode
+          - protocol-reply
           - sha256
           - sys-actions
     runs-on: ubuntu-26.04

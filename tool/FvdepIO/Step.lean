@@ -11,15 +11,18 @@ namespace FvdepIO.Step
 
 open FvdepCore.Step FvdepCore.Phase
 
-/-- R8's request: output directories + the child's stdout file (paths under `/fvdep/work`), then
-the child's argv. -/
+/-- R8's request: output directories + the child's stdout file (paths under `/fvdep/work`), its
+stdin file (U8 C10: the adapter's staged requests, `/fvdep/in/requests` alone), then the child's
+argv. -/
 structure Request where
   mkdirs : List String := []
   stdoutPath : Option String := none
+  stdinPath : Option String := none
   fileBytes : Option Nat := none
   argv : List String := []
 
-/-- `[--mkdir <dir>]… [--stdout <path>] [--file-bytes <n>] -- <argv>`, every path safe (`safePath`),
+/-- `[--mkdir <dir>]… [--stdout <path> | --stdout-file <path>] [--stdin /fvdep/in/requests]
+[--file-bytes <n>] -- <argv>`, every path safe (`safePath`),
 1 ≤ `n` ≤ 2^64 − 2: `RLIMIT_FSIZE` = `n` exactly (a `u64`, 2^64 − 1 = `RLIM_INFINITY` = no limit;
 past it `toUInt64` wraps). -/
 def plan (args : List String) : Except String Request := go {} args
@@ -30,6 +33,12 @@ where go (r : Request) : List String → Except String Request
     | "--stdout" :: p :: rest =>
       if r.stdoutPath.isNone && safePath p then go { r with stdoutPath := some p } rest
       else .error s!"bad --stdout {p}"
+    | "--stdout-file" :: p :: rest =>
+      if r.stdoutPath.isNone && safePath p then go { r with stdoutPath := some p } rest
+      else .error s!"bad --stdout-file {p}"
+    | "--stdin" :: p :: rest =>
+      if r.stdinPath.isNone && p == "/fvdep/in/requests" then go { r with stdinPath := some p } rest
+      else .error s!"bad --stdin {p}"
     | "--file-bytes" :: n :: rest =>
       match n.toNat? with
       | some b =>
@@ -38,7 +47,9 @@ where go (r : Request) : List String → Except String Request
       | none => .error s!"bad --file-bytes {n}"
     | "--" :: a :: rest => .ok { r with argv := a :: rest }
     | _ =>
-      .error "usage: fvdep-step [--mkdir <dir>]… [--stdout <path>] [--file-bytes <n>] -- <argv>"
+      .error
+        ("usage: fvdep-step [--mkdir <dir>]… [--stdout <path> | --stdout-file <path>] " ++
+          "[--stdin /fvdep/in/requests] [--file-bytes <n>] -- <argv>")
 
 def work : System.FilePath := "/fvdep/work"
 
@@ -61,13 +72,14 @@ partial def waitFor (pid : UInt32) : IO Child := do
   | .error e =>
     return .notStarted s!"waitpid: {Spawn.errnoText e}"
 
-/-- R8: the child, stdout inherited or written to its file; a refused spawn = not started. -/
+/-- R8: the child, stdout inherited or written to its file, stdin inherited or the staged request
+file (U8 C10); a refused spawn = not started. -/
 def runChild (r : Request) : IO Child := do
   let out :=
     match r.stdoutPath with
     | some p => (work / p).toString
     | none => ""
-  match ← Spawn.spawn r.argv.toArray out with
+  match ← Spawn.spawn r.argv.toArray (r.stdinPath.getD "") out with
   | .ok #[pid] =>
     waitFor pid.toUInt32
   | .ok _ =>

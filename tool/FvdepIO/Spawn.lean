@@ -34,9 +34,11 @@ opaque coreLimit (limit : UInt32) : IO (Except Nat Unit)
 @[extern "fvdep_step_file_limit"]
 opaque fileLimit (bytes : UInt64) : IO (Except Nat Unit)
 
-/-- The helper's child: `argv` through `PATH`, stdout to `stdoutPath` unless empty → `#[pid]`. -/
+/-- The helper's child: `argv` through `PATH`, stdin from `stdinPath` + stdout to `stdoutPath`
+unless empty → `#[pid]`. -/
 @[extern "fvdep_step_spawn"]
-opaque spawn (argv : @& Array String) (stdoutPath : @& String) : IO (Except Nat (Array Nat))
+opaque spawn (argv : @& Array String) (stdinPath stdoutPath : @& String) :
+    IO (Except Nat (Array Nat))
 
 /-- `kill(-1, SIGKILL)`, refused (`EPERM`) unless the caller is PID 2 (a fresh PID namespace). -/
 @[extern "fvdep_step_killall"]

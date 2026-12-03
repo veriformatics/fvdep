@@ -4,10 +4,11 @@ import FvdepCore.Workflow.Check
 through Q6 (the chain `check` + `lock` share, no capture stage), then the lock's receipts judged
 without a rebuild — an absent lock (`no lock entry`), U2 P5's agreement (a disagreement: every
 module not delivered, nothing else read), each receipt's verification profile (an older one: no
-source read on its behalf), then the current inputs of the modules that need them (one capture,
-K2's discovery + C3's digests over the pinned tree), U2 P6's reason + P7's exit over them; the
-report (S2's lines; J2's envelope, the last write). No step, view, fill, compile, kernel, adapter,
-`replace`, writer lock or clock. -/
+source read on its behalf), then the current inputs of the modules that need them (one capture, K2's
+discovery + C3's digests over the pinned tree), U2 P6's reason + P7's exit over them; the report
+(S2's lines; J2's envelope, the last write). A differential module's adapter frame = a read of its
+named files (C10), never a run. No step, view, fill, compile, kernel, adapter run, `replace`, writer
+lock or clock. -/
 
 namespace FvdepCore.Workflow.Status
 
@@ -81,17 +82,52 @@ def entryInputs (h : ByteArray → String) (c : Ctx) (files : List (String × By
                   c.mf.library, profile⟩)
           | _, _ => .pure (.stop (.infra .io s!"{s}: a module the capture lacks"))
 
+/-- C7's inputs for a differential entry, without a run: the active index row, K2's discovery of
+the entry closure + E2's coherence, `spec_closure` over the same files, the adapter frame (C10:
+argv + the named files' current bytes, no step); the request key + the pin + the current profile =
+the inputs. -/
+def diffInputs (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) :
+    Plan ModIn :=
+  let s := subjectOf e
+  let m := e.decl.module
+  let v := e.decl.version
+  match e.decl.adapter, FvdepCore.Oracle.rowOf c.index m v with
+  | none, _ => .pure (.stop (internalStop "the manifest entry"))
+  | some _, none =>
+    if c.index.removed.any fun r => r.id == m && r.version == v then
+      .pure (.stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}"))
+    else .pure (.stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}"))
+  | some argv, some o =>
+    let M := FvdepCore.Index.Rules.entryModule m v
+    ask (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure?
+      (.pure (.stop (internalStop "the library discovery"))) fun
+      | .error why => .pure (.stop (.infra .io s!"{s}: the library: {why}"))
+      | .ok srcs =>
+        match FvdepCore.Oracle.coherence h (textOfBytes c.snap.toolchain) c.index o M srcs with
+        | some why =>
+          .pure
+            (.stop (.infra .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}"))
+        | none =>
+          ask (.frame c.dir argv) Workflow.Response.frame?
+            (.pure (.stop (internalStop "the adapter frame"))) fun
+            | .ok d =>
+              .pure
+                (.inputs
+                  ⟨⟨e.decl,
+                      h
+                        (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                          (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs)
+                            M)),
+                      none, none, some d⟩,
+                    c.mf.library, profile⟩)
+            | .error k => .pure (.stop (.infra (publicOf k.code) s!"{s}: {k.detail}"))
+
 /-- S1 per module: an older receipt = no source read; a proof entry = its current inputs; a
-differential entry = U8-E's adapter frame (until then an explicit stop, as `check`'s). -/
+differential entry = its current inputs with the adapter frame (`diffInputs`). -/
 def entryOut (h : ByteArray → String) (lk : Lock) (c : Ctx) (files : List (String × ByteArray))
     (i : Nat) (e : FvdepCore.Manifest.Entry) : Plan ModIn :=
   if !needs lk e then .pure .older
-  else
-    if isProof e then entryInputs h c files i e
-    else
-      .pure
-        (.stop
-          (.infra .internal s!"{subjectOf e}: differential checks are not available in this fvdep"))
+  else if isProof e then entryInputs h c files i e else diffInputs h c i e
 
 /-- Each manifest module in order (`i` = its run namespace); an exit-2 cause ends no loop. -/
 def loop (h : ByteArray → String) (lk : Lock) (c : Ctx) (files : List (String × ByteArray)) :
@@ -188,9 +224,10 @@ def line (m : ModStatus) : String :=
   | none => s!"DELIVERED {s} {m.decl.impl.getD ""}"
   | some r => s!"NOT DELIVERED {s}: {reasonText r}"
 
-/-- S2 + S3: `status`'s trusted base = `check`'s + `lock-receipts` (every residue, the
-ledger's order). -/
-def trustedIds : List String := FvdepCore.Trust.residues.map (·.1)
+/-- S2 + S3: `status`'s trusted base = `check`'s + `lock-receipts` (every residue but the
+differential arm's `oracle-driver` + `adapter-step`, the ledger's order). -/
+def trustedIds : List String :=
+  (FvdepCore.Trust.residues.map (·.1)).filter fun x => x != "oracle-driver" && x != "adapter-step"
 
 /-- S2 as text: stdout = each module's line (an empty manifest's disagreement: its one line), then
 `Trusted base: …` (a delivered module) + the status line; stderr = each exit-2 cause's line; the

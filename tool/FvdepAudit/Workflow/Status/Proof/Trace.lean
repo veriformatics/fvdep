@@ -2,8 +2,9 @@ import FvdepAudit.Index.Command.Proof.Basic
 import FvdepAudit.Workflow.Status.Proof.Run
 
 /-! The trace claims over `fvdep status`'s plan (contract `docs/contracts/U8-workflow.md` S1,
-O1): every effect of every run is one `StatusAllowed` names (no step, view, fill, compile,
-kernel, adapter, `replace`, writer lock or clock), every text write = escaped lines. Each from
+O1): every effect of every run is one `StatusAllowed` names (the adapter frame's reads, no step,
+view, fill, compile, kernel, adapter run, `replace`, writer lock or clock), every text write =
+escaped lines. Each from
 the run written apart (`status_exact`, `status_prefix`): the events of each relation, bottom-up. -/
 
 namespace FvdepAudit.Workflow.Status.Proof
@@ -48,6 +49,10 @@ theorem ev_capture (d : String) (ms : List String) (r : FvdepCore.Response) :
 
 theorem ev_closure (i : Nat) (t : String) (rs : List String) (r : FvdepCore.Response) :
     SEv (.workflow (.closure i t rs), r) :=
+  ⟨by simp [StatusAllowed], noText (fun _ h => by cases h) (fun _ h => by cases h)⟩
+
+theorem ev_frame (d : String) (a : List String) (r : FvdepCore.Response) :
+    SEv (.workflow (.frame d a), r) :=
   ⟨by simp [StatusAllowed], noText (fun _ h => by cases h) (fun _ h => by cases h)⟩
 
 theorem ev_err (ms : List String) (r : FvdepCore.Response) : SEv (.err (Out ms), r) := by
@@ -198,6 +203,35 @@ theorem inputs_ev {h : ByteArray → String} {c : Ctx} {files : List (String × 
     subst hx
     exact ev_closure _ _ _ _
 
+theorem diffInputs_ev {h : ByteArray → String} {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry}
+    {L : Evs} {o : ModIn} (hr : DiffInputsRun h c i e L o) : ∀ x ∈ L, SEv x := by
+  unfold DiffInputsRun at hr
+  simp only at hr
+  split at hr
+  · obtain ⟨rfl, -⟩ := hr
+    intro x hx
+    cases hx
+  · obtain ⟨rfl, -⟩ := hr
+    intro x hx
+    cases hx
+  · obtain ⟨cl, rest, rfl, hr⟩ := hr
+    intro x hx
+    rw [List.mem_cons] at hx
+    rcases hx with rfl | hx
+    · exact ev_closure _ _ _ _
+    · split at hr
+      · rw [hr.1] at hx
+        cases hx
+      · split at hr
+        · rw [hr.1] at hx
+          cases hx
+        · obtain ⟨fr, rest2, rfl, hr⟩ := hr
+          rw [List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact ev_frame _ _ _
+          · rw [hr.1] at hx
+            cases hx
+
 theorem entry_ev {h : ByteArray → String} {lk : Lock} {c : Ctx} {files : List (String × ByteArray)}
     {i : Nat} {e : FvdepCore.Manifest.Entry} {L : Evs} {o : ModIn}
     (hr : EntryRun h lk c files i e L o) : ∀ x ∈ L, SEv x := by
@@ -205,9 +239,7 @@ theorem entry_ev {h : ByteArray → String} {lk : Lock} {c : Ctx} {files : List 
   split at hr
   · split at hr
     · exact inputs_ev hr
-    · obtain ⟨rfl, -⟩ := hr
-      intro x hx
-      cases hx
+    · exact diffInputs_ev hr
   · obtain ⟨rfl, -⟩ := hr
     intro x hx
     cases hx

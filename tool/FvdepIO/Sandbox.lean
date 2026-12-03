@@ -246,14 +246,14 @@ def firstLine (b : ByteArray) : String :=
   | l :: _ => l
   | [] => ""
 
-/-- One step: `bwrap` (an absolute path, T1's) runs `bwrapArgs spec`; the deadline = `untilMs` (a
-phase's absolute monotonic deadline, P1) else `lim.deadline` seconds from the spawn. -/
-def run (bwrap : String) (spec : Spec) (lim : Limits) (untilMs : Option Nat := none) :
+/-- One step: `bwrap` (an absolute path, T1's) runs `args`; the deadline = `untilMs` (a phase's
+absolute monotonic deadline, P1) else `lim.deadline` seconds from the spawn. -/
+def runArgs (bwrap : String) (args : List String) (lim : Limits) (untilMs : Option Nat := none) :
     IO (Except String Observation) := do
   -- T3 + U7 part B L1: every production step's effective limits checked before any spawn.
   if let some why := lim.check then
     return .error s!"the step limits are invalid: {why}"
-  match ← FvdepIO.Spawn.bwrap bwrap ("bwrap" :: bwrapArgs spec).toArray with
+  match ← FvdepIO.Spawn.bwrap bwrap ("bwrap" :: args).toArray with
   | .error e =>
     return .error s!"bwrap could not start: {FvdepIO.Spawn.errnoText e}"
   | .ok #[pid, o, e, s, f] =>
@@ -278,5 +278,9 @@ def run (bwrap : String) (spec : Spec) (lim : Limits) (untilMs : Option Nat := n
           firstErr := p.errScan.finish FvdepCore.Bundle.ofText textMarker textSkip }
   | .ok _ =>
     return .error "bwrap answered no process"
+
+/-- One step: `bwrap` runs `bwrapArgs spec` (R1). -/
+def run (bwrap : String) (spec : Spec) (lim : Limits) (untilMs : Option Nat := none) :
+    IO (Except String Observation) := runArgs bwrap (bwrapArgs spec) lim untilMs
 
 end FvdepIO.Sandbox

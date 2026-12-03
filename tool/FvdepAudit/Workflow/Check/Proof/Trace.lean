@@ -319,9 +319,18 @@ theorem mon_captureStage (h : ByteArray → String) (c : Ctx) (m : Mon) (hs : m.
         · rw [next_seen _ _ _ _ (by rfl)]
           simp [Mon.next, isCapture]
   · rename_i hn
-    intro c' he hp
-    cases he
-    exact absurd hp hn
+    split
+    · intro c' he hp
+      cases he
+      exact absurd hp hn
+    · refine monV_ask h Vpre m _ _ _ (fit_tools _) (fun _ => rfl) _ _
+        (good_pre m _ (.inr (.inl ⟨_, rfl⟩))) fun t => ?_
+      cases t with
+      | error k => exact mon_pstop h _ _
+      | ok fp =>
+        intro c' he hp
+        cases he
+        exact absurd hp hn
 
 theorem mon_onLake (h : ByteArray → String) (c : Ctx) (o : FileObs) (m : Mon)
     (hs : m.seen = false) : MonV h Vpre m (onLake captureStage c (.file o)) := by
@@ -647,6 +656,100 @@ theorem mon_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : 
               · exact trivial
         · exact trivial
 
+/-- A workflow effect that is no capture, barrier, guard or later effect of an entry: good. -/
+macro "good_plain" : tactic =>
+  `(tactic|
+    exact
+      good_wf _ _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he)
+        (fun _ he => by cases he)
+        (notLater_wf _ fun _ =>
+          ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he), (fun _ he => by cases he),
+            (fun _ _ he => by cases he)⟩))
+
+/-- C7: a differential entry's effects (the discovery, the view, two exports, the oracle's step,
+the adapter step) are good in every state: none is a capture, a barrier or a later effect. -/
+theorem mon_entryDiff (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
+    (e : FvdepCore.Manifest.Entry) (m : Mon) : MonV h Vany m (entryDiff h lim c i e) := by
+  unfold entryDiff
+  simp only
+  cases e.decl.adapter with
+  | none => exact trivial
+  | some argv =>
+    cases FvdepCore.Oracle.rowOf c.index e.decl.module e.decl.version with
+    | none =>
+      simp only
+      split <;> exact trivial
+    | some row =>
+      simp only
+      refine monV_ask h Vany m _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ (by good_plain)
+        fun cl => ?_
+      cases cl with
+      | error why => exact trivial
+      | ok srcs =>
+        simp only
+        cases
+          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+            c.index row (FvdepCore.Index.Rules.entryModule e.decl.module e.decl.version) srcs with
+        | some why => exact trivial
+        | none =>
+          simp only
+          refine monV_ask h Vany _ _ _ _ (fit_diffView _ _ _) (fun _ => rfl) _ _ (by good_plain)
+            fun vw => ?_
+          cases vw with
+          | error k => exact trivial
+          | ok view =>
+            refine
+              monV_ask h Vany _ _ _ _ (fit_diffExport _ _ _ _) (fun _ => rfl) _ _ (by good_plain)
+                fun ex => ?_
+            cases ex with
+            | error k => exact trivial
+            | ok b3 =>
+              simp only [onDiffEntry]
+              cases Export.read Lean.githash Lean.versionString b3 with
+              | error r => exact trivial
+              | ok ds =>
+                simp only
+                cases
+                  FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version
+                    (FvdepCore.Index.Rules.closure _ _) ds with
+                | error w => exact trivial
+                | ok spec =>
+                  simp only
+                  refine
+                    monV_ask h Vany _ _ _ _ (fit_diffExport _ _ _ _) (fun _ => rfl) _ _
+                      (by good_plain) fun sx => ?_
+                  cases sx with
+                  | error k => exact trivial
+                  | ok b =>
+                    simp only [onSpecExport]
+                    cases Export.read Lean.githash Lean.versionString b with
+                    | error r => exact trivial
+                    | ok ds2 =>
+                      simp only
+                      cases FvdepCore.Oracle.specSig spec ds2 with
+                      | error w => exact trivial
+                      | ok sig =>
+                        simp only
+                        cases
+                          FvdepCore.Oracle.Command.stageFrom lim.oracle sig
+                            (Differential.batch sig (FvdepCore.Workflow.Adapter.of sig)) 0 {} with
+                        | error x => exact trivial
+                        | ok st =>
+                          refine
+                            monV_ask h Vany _ _ _ _ (fit_evaluate _ _ _ _ _) (fun _ => rfl) _ _
+                              (by good_plain) fun ev => ?_
+                          cases ev with
+                          | error k => exact trivial
+                          | ok out =>
+                            simp only [onEvaluate]
+                            cases FvdepCore.Oracle.merge sig.result st.reqs.reverse out with
+                            | error k => exact trivial
+                            | ok ws =>
+                              refine
+                                monV_ask h Vany _ _ _ _ (fit_adapter _ _ _ _) (fun _ => rfl) _ _
+                                  (by good_plain) fun ad => ?_
+                              cases ad <;> exact trivial
+
 theorem mon_entryOut (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (m : Mon) (hcap : isProof e = true → m.cap = some c.files) :
     MonV h Vany m (entryOut h lim c i e) := by
@@ -654,7 +757,7 @@ theorem mon_entryOut (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Na
   split
   · rename_i hp
     exact mon_entryProof h lim c i e m (hcap hp)
-  · exact trivial
+  · exact mon_entryDiff h lim c i e m
 
 /-- A property every good step keeps, added to the value. -/
 theorem monV_keep {α : Type} (h : ByteArray → String) (V : Mon → α → Prop) (P : Mon → Prop)
@@ -704,7 +807,7 @@ theorem mon_loopP (h : ByteArray → String) (lim : Limits) (c : Ctx) :
         (mon_entryOut h lim c i e m fun _ => hm.1)) fun m' o ho => ?_
     exact monV_bind h _ _ _ _ m' (ih (i + 1) m' ho.2) fun m'' rest hr => hr
 
-/-- U8 C6 (no proof entry requested): each entry an explicit stop, no effect. -/
+/-- U8 C6 (no proof entry requested): each entry C7's (`mon_entryDiff`). -/
 theorem mon_loop0 (h : ByteArray → String) (lim : Limits) (c : Ctx) :
     ∀ (i : Nat) (es : List FvdepCore.Manifest.Entry) (m : Mon),
       (∀ e ∈ es, isProof e = false) → MonV h Vany m (loop h lim c i es) := by
@@ -715,7 +818,7 @@ theorem mon_loop0 (h : ByteArray → String) (lim : Limits) (c : Ctx) :
     intro m hm
     have he := hm e (List.mem_cons_self ..)
     simp only [loop, entryOut, he, Bool.false_eq_true, ↓reduceIte]
-    exact monV_bind h Vany Vany _ _ m trivial fun m' _ _ =>
+    exact monV_bind h Vany Vany _ _ m (mon_entryDiff h lim c i e m) fun m' _ _ =>
       monV_bind h Vany Vany _ _ m' (ih (i + 1) m' fun x hx => hm x (List.mem_cons_of_mem _ hx))
         fun _ _ _ => trivial
 

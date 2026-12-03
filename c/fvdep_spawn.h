@@ -38,9 +38,11 @@ LEAN_EXPORT lean_obj_res fvdep_step_channel(uint32_t fd);
 LEAN_EXPORT lean_obj_res fvdep_step_core_limit(uint32_t limit);
 /* setrlimit(RLIMIT_FSIZE, {bytes, bytes}) */
 LEAN_EXPORT lean_obj_res fvdep_step_file_limit(uint64_t bytes);
-/* posix_spawnp(argv[0], argv, environ) with stdout = open(stdout_path, O_WRONLY | O_CREAT | O_EXCL |
- * O_NOFOLLOW, 0644) unless the path is empty, signal mask empty + defaults → .ok #[pid] */
-LEAN_EXPORT lean_obj_res fvdep_step_spawn(b_lean_obj_arg argv, b_lean_obj_arg stdout_path);
+/* posix_spawnp(argv[0], argv, environ) with stdin = open(stdin_path, O_RDONLY | O_NOFOLLOW) +
+ * stdout = open(stdout_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644), each unless its path is
+ * empty, signal mask empty + defaults → .ok #[pid] */
+LEAN_EXPORT lean_obj_res fvdep_step_spawn(b_lean_obj_arg argv, b_lean_obj_arg stdin_path,
+                                          b_lean_obj_arg stdout_path);
 /* kill(-1, SIGKILL): every process the caller may signal but itself + the namespace's init; refused
  * (EPERM) unless the caller is PID 2, i.e. the helper inside a fresh PID namespace */
 LEAN_EXPORT lean_obj_res fvdep_step_killall(lean_obj_arg unit);

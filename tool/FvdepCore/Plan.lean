@@ -254,6 +254,27 @@ inductive GuardObs where
   | nonregular (kind : FvdepCore.Phase.Kind)
   | fault (reason : String)
 
+/-- C10: how the adapter's process ended — the step helper's frame (its exit code, its signal, a
+spawn it refused), the runner's deadline, or output under `/fvdep/work` past the frame's cap (the
+adapter alone writes there beside its stdout file). -/
+inductive AdapterEnd where
+  | exited (code : Nat)
+  | signaled (signal : Nat)
+  | notStarted (reason : String)
+  | deadline
+  | overflow
+  deriving DecidableEq, Repr
+
+/-- C10: the adapter step as observed — the frame's digest (argv + the named files, captured before
+the run), the named files' digest after it (`none` = a re-read refused), how the process ended, its
+stdout (at most `replyBytes` + 1 bytes: `RLIMIT_FSIZE`), its stderr's first line. -/
+structure AdapterObs where
+  frame : String
+  after : Option String
+  ended : AdapterEnd
+  replies : ByteArray
+  diag : String
+
 /-- The project workflow's effects (contract `docs/contracts/U8-workflow.md`; each module's
 effects carry its index `i`: its own run namespace, C6). -/
 inductive Eff where
@@ -283,6 +304,18 @@ inductive Eff where
   /-- K1: the writer lock `<dir>/.fvdep-writer.lock` (U3 F), held from its answer to the run's end:
   the interpreter runs the rest of the plan inside the lock's scope. -/
   | guard (dir : String)
+  /-- C7: a differential module's library view (the fills of `roots`' closure + one view; no
+  barrier: no consumer Lean runs). -/
+  | diffView (i : Nat) (tree : String) (roots : List String)
+  /-- C7: an export step over a differential module's view (E3's registry entry, E4's spec). -/
+  | diffExport (i : Nat) (view : String) (imports roots : List String)
+  /-- C7: the pinned oracle's answers — U5b V3's evaluation step over the view (`driver` +
+  `requests`, deadline `seconds`). -/
+  | evaluate (i : Nat) (view driver : String) (requests : ByteArray) (seconds : Nat)
+  /-- C10: the adapter step — `argv` run contained in the project `dir` on the request lines. -/
+  | adapter (i : Nat) (dir : String) (argv : List String) (requests : ByteArray)
+  /-- C10 (S1): the adapter frame's digest — `argv` + the named files under the project `dir`. -/
+  | frame (dir : String) (argv : List String)
 
 /-- What a workflow effect answered. -/
 inductive Response where
@@ -304,6 +337,9 @@ inductive Response where
             Except (FvdepCore.Evidence.Infra × String) FvdepCore.Evidence.KernelStatus × String)))
   | clock (t : String)
   | guard (r : GuardObs)
+  | evaluate (r : Except Cause ByteArray)
+  | adapter (r : Except Cause AdapterObs)
+  | frame (r : Except Cause String)
 
 /-- The responses a workflow effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -319,6 +355,11 @@ def Fits : Eff → Response → Prop
   | .kernels _ _ _, .kernels _ => True
   | .clock, .clock _ => True
   | .guard _, .guard _ => True
+  | .diffView _ _ _, .view _ => True
+  | .diffExport _ _ _ _, .leanexport _ => True
+  | .evaluate _ _ _ _ _, .evaluate _ => True
+  | .adapter _ _ _ _, .adapter _ => True
+  | .frame _ _, .frame _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -375,6 +416,18 @@ def Response.clock? : Response → Option String
 
 def Response.guard? : Response → Option GuardObs
   | .guard r => some r
+  | _ => none
+
+def Response.evaluate? : Response → Option (Except Cause ByteArray)
+  | .evaluate r => some r
+  | _ => none
+
+def Response.adapter? : Response → Option (Except Cause AdapterObs)
+  | .adapter r => some r
+  | _ => none
+
+def Response.frame? : Response → Option (Except Cause String)
+  | .frame r => some r
   | _ => none
 
 end FvdepCore.Workflow
