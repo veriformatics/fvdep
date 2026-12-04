@@ -4,7 +4,8 @@ import Fvdep.Base64.DecodeUrl.V1_0_0
 import Fvdep.Base64.Encode.V1_0_0
 import Fvdep.Base64.EncodeUrl.V1_0_0
 
-/-! Launch proofs (contract U7 E): the base64 accumulator implementations = the library's specs. -/
+/-! Launch proofs (contract U7 E): the base64 accumulator implementations = the library's specs
+(each accumulator reversed). -/
 
 namespace Launch.Proof.Base64
 
@@ -12,7 +13,7 @@ open Fvdep.Base64.Rfc4648.V1_0_0
 
 theorem encodeAcc_eq (alphabet : List Char) :
     ∀ (bs : List UInt8) (acc : List Char),
-      Launch.Base64.encodeAcc alphabet bs acc = acc ++ encodeWith alphabet bs
+      Launch.Base64.encodeAcc alphabet bs acc = acc.reverse ++ encodeWith alphabet bs
   | a :: b :: c :: rest, acc => by
     rw [Launch.Base64.encodeAcc, encodeWith, encodeAcc_eq alphabet rest]
     simp [Launch.Base64.group]
@@ -22,7 +23,7 @@ theorem encodeAcc_eq (alphabet : List Char) :
 
 theorem decodeAcc_eq (alphabet : List Char) :
     ∀ (s : List Char) (acc : List UInt8),
-      Launch.Base64.decodeAcc alphabet s acc = (decodeWith alphabet s).map (acc ++ ·)
+      Launch.Base64.decodeAcc alphabet s acc = (decodeWith alphabet s).map (acc.reverse ++ ·)
   | [], acc => by simp [Launch.Base64.decodeAcc, decodeWith]
   | [c0, c1, c2, c3], acc => by simp [Launch.Base64.decodeAcc, decodeWith]
   | c0 :: c1 :: c2 :: c3 :: c4 :: rest, acc => by

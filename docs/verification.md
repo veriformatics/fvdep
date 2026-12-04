@@ -4620,7 +4620,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Manifest.Tree`
 
 - Contract: U3 T1
-- Claim: `Tree` (Lake's table, keys as strings) + `ParseError` (Lake's first error or `ofLake`'s key): data shapes + their derived instances, the toolchain's deriving handlers' output (unproved: on the nested `Tree` the `BEq` + `Repr` helpers are `partial` = compiled code with no kernel body, the `runtime` residue; `lake test` + the manifest suite exercise them; the shipped manifest reader + U8's `parse` effect carry `Tree`).
+- Claim: `Tree` (Lake's table, keys as strings) + `ParseError` (Lake's first error or `ofLake`'s key): data shapes + their derived instances, the toolchain's deriving handlers' output (unproved: on the nested `Tree` the `BEq` + `Repr` helpers are `partial`: opaque constants whose compiled recursion the kernel cannot unfold, the `runtime` residue; `lake test` + the manifest suite exercise the data shapes; the shipped manifest reader + U8's `parse` effect carry `Tree`).
 - Subject: `FvdepCore.Manifest.Tree`
 - Path: none (a supporting component)
 - Uninterpreted: none
