@@ -83,8 +83,8 @@ def residues : List (String × String) :=
         "the recorded head. Tests check them."),
     ("oracle-driver",
       "The generated program that evaluates a spec in the sandbox for fvdep oracle and for the " ++
-        "differential checks of fvdep check. Lean compiles and runs it; its answers are " ++
-        "development evidence, not proof."),
+        "differential checks of fvdep check and fvdep lock. Lean compiles and runs it; its " ++
+        "answers are development evidence, not proof."),
     ("observe-driver",
       "The generated program that reads facts about a library from Lean's environment in the " ++
         "sandbox during admission. fvdep trusts the facts that Lean reports."),

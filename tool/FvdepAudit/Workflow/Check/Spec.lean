@@ -21,8 +21,9 @@ attribution check, C11's exit). Shared with the shipped code: the claimed functi
 `rowOf`, `coherence`, `entrySpec`, `entryAbi`, `requestOf` + `verdictOf` (U6), `Export.read`,
 `stages` + `judgeObs` (U7 J), `result` (U2 E5), `statementDigest` (U7 S0), `frame` (U3 H3),
 `specSig` (U5b E4), `stageFrom` (U5b V2), `merge` (U5b V4), `Adapter.of` + `requestBytes` (C9:
-`requestsExact`), `driverText` (U5b W5), `Differential.pair` (C10's pairing: tested presentation +
-decision — tester-11's `adapter.` group, `lake test`; differential evidence is never delivered),
+`requestsExact`), `driverText` (U5b W5), `Differential.render` (C10: `AdapterRun` reads `PairRun`
+for the typed pairing + `render` for each observation, `renderKind`; its fault texts = tested
+presentation),
 `closureFiles` + `closure` (U4 C4), `receiptOf`, `lockState`, `entriesFor`, `agreement`,
 `retraction`, `checkExit` (U2 P3–P9), `overlap` (U7 B10)), Q6's reading of Lake's lock
 (`lakeRev`), C4's reason text + cause (`refusedReason`'s object + location, `refusalCause`:

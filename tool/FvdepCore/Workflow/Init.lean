@@ -3,12 +3,14 @@ import FvdepCore.Workflow.Lock
 /-! `fvdep init [--development]` as a plan (contract `docs/contracts/U8-workflow.md` I1 + I2): the
 directory (`--project <dir>` or the working directory: Q1's observation), K1's writer lock (held
 through every effect of the plan's rest; an absent or unwritable directory = its `io` stop), Q2 on
-`fvdep.toml` (any entry = the existing refusal), the library source's head fetched now (L6's
-fallback to the last fetched head = a refusal: `init` pins a fresh head alone), the toolchain check,
-U3 T's printer over the empty manifest, one `replace` of `fvdep.toml` (U3 F2), then `Created
-fvdep.toml (…)`. A stop before the replace writes nothing; a failed replace leaves the old (absent)
-or the new bytes. No W1: `init` captures no project source + builds nothing, so the cache's place
-cannot change its result (`check` + `lock` judge it). -/
+`fvdep.toml` (any entry = the existing refusal), the cache's place (W1 narrowed: a cache
+directory at or below `<dir>/fvdep.toml` or `<dir>/fvdep.lock` = `io`), the library source's head
+fetched now (L6's fallback to the last fetched head = a refusal: `init` pins a fresh head alone),
+the toolchain check, U3 T's printer over the empty manifest, one `replace` of `fvdep.toml` (U3
+F2), then `Created fvdep.toml (…)`. A stop before the replace writes nothing; a failed replace
+leaves the old (absent) or the new bytes. W1's full rule stays `check`'s, `lock`'s + `status`'s:
+`init` captures no project source + builds nothing, so a cache elsewhere leaves its result
+unchanged. -/
 
 namespace FvdepCore.Workflow.Init
 
@@ -46,12 +48,18 @@ def existingStop (dir : String) : FvdepCore.Project.FileObs → Option Stop
   | .fault r => some (.infra .io s!"{dir}/fvdep.toml could not be read: {r}")
   | _ => some (.plain .usage (existsLine dir))
 
-/-- I1 + W1 narrowed (Decisions U8-D1): a cache directory at or below `<dir>/fvdep.toml` — L's store
-would occupy the manifest's path before the replace — = `io` before the fetch; a cache anywhere else
-leaves `init`'s result unchanged. -/
+/-- I1: the project file whose path cache directory `c` lies at or below — `<dir>/fvdep.toml`,
+then `<dir>/fvdep.lock` — if any. -/
+def occupied (dir c : String) : Option String :=
+  [dir ++ "/fvdep.toml", dir ++ "/fvdep.lock"].find? (FvdepCore.Admit.Plan.inside c)
+
+/-- I1 + W1 narrowed (Decisions U8-D1): the first cache directory at or below `<dir>/fvdep.toml` or
+`<dir>/fvdep.lock` — L's store would occupy that file's path — = `io` naming both, before the
+fetch; a cache anywhere else leaves `init`'s result unchanged. -/
 def cacheStop (d : FvdepCore.Admit.Dest) : Option Stop :=
-  (d.cache.find? fun c => FvdepCore.Admit.Plan.inside c (d.library ++ "/fvdep.toml")).map fun c =>
-    .infra .io s!"the cache directory {c} lies at the path of {d.library}/fvdep.toml"
+  d.cache.findSome? fun c =>
+    (occupied d.library c).map fun p =>
+      .infra .io s!"the cache directory {c} lies at the path of {p}"
 
 /-- I1's fresh head: a served snapshot without a notice; L6's fallback (the last fetched head,
 served after a transport failure: its notice = `Fetch failed: <r>. Last successful fetch: <t>.`) =

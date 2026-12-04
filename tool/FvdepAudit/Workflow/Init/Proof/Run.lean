@@ -32,10 +32,23 @@ theorem head_eq (r : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap) :
   | error r =>
     simp [FvdepCore.Workflow.Init.headOf, headS, FvdepAudit.Workflow.Check.Proof.snapStop_eq]
 
-theorem cache_eq (d : FvdepCore.Admit.Dest) : FvdepCore.Workflow.Init.cacheStop d = cacheS d := by
-  unfold FvdepCore.Workflow.Init.cacheStop cacheS FvdepCore.Admit.Plan.inside componentsS
+theorem occupied_eq (dir c : String) :
+    FvdepCore.Workflow.Init.occupied dir c = reservedS dir c := by
+  unfold FvdepCore.Workflow.Init.occupied reservedS FvdepCore.Admit.Plan.inside componentsS
   rw [← List.head?_filter]
-  cases d.cache.filter _ <;> rfl
+  cases List.filter _ _ <;> rfl
+
+theorem cache_eq (d : FvdepCore.Admit.Dest) : FvdepCore.Workflow.Init.cacheStop d = cacheS d := by
+  unfold FvdepCore.Workflow.Init.cacheStop cacheS
+  simp only [occupied_eq]
+  generalize d.cache = cs
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [List.findSome?_cons, List.filterMap_cons]
+    cases reservedS d.library c with
+    | none => exact ih
+    | some p => rfl
 
 theorem dir_eq (seen : FvdepCore.Project.Seen) :
     FvdepCore.Workflow.Init.dirOf seen = dirS seen := by

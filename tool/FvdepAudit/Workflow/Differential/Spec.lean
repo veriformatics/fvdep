@@ -3,8 +3,8 @@ import FvdepCore.Workflow.Differential
 
 /-! C10 + E7's pairing of the adapter's run, written apart (contract `docs/contracts/U8-workflow.md`
 C10): the reply lines (`replyLinesS`), one relation constructor per sentence of C10 (`Pairs`), the
-run's checks around them (`PairRun`); a typed observation's text = `Differential.render` (tested
-presentation). -/
+run's checks around them (`PairRun`), an input's display text (`inputTextS`: E7's comparison key);
+the rest of a typed observation's text = `Differential.render` (tested presentation). -/
 
 namespace FvdepAudit.Workflow.Differential.Spec
 
@@ -77,5 +77,14 @@ def PairRun (sig : Sig) (reqs : List (List Val)) (oracle : List Reply)
           ps =
             if qs.all fun p => p matches .cmp _ .unsupported _ then qs ++ [.fault .noneSupported]
             else qs
+
+/-- C10 + E7: an input's display text — its request's `args` as canonical J text (the array of the
+values' encodings), §1-escaped, cut at J4's cap. E7 keys a comparison by (op, this text, the
+comparison) ⇒ two requests share a key only when these texts agree (a cut at the cap can make two
+agree). -/
+def inputTextS (xs : List Val) : String :=
+  FvdepCore.Profile.cutDetail
+    (FvdepCore.Doc.escapeControls
+      (FvdepCore.Index.Command.textOfBytes (Json.print (.arr (xs.map encodeVal)))))
 
 end FvdepAudit.Workflow.Differential.Spec

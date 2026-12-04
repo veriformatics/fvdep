@@ -2,8 +2,8 @@ import FvdepAudit.Export.Proof
 import FvdepAudit.Workflow.Differential.Spec
 
 /-! Proofs of the pairing claims (contract `docs/contracts/U8-workflow.md` C10 + E7; statements =
-`FvdepLedger.Rows.DiffClaims`): the reply lines = `replyLinesS`; `pairedFrom` = `Pairs`'s one
-derivation; `paired` ↔ `PairRun`; `compareOne`'s verdict. -/
+`FvdepLedger.Rows.AdapterClaims`): the reply lines = `replyLinesS`; `pairedFrom` = `Pairs`'s one
+derivation; `paired` ↔ `PairRun`; `compareOne`'s verdict; `render`'s typed choices. -/
 
 namespace FvdepAudit.Workflow.Differential.Proof
 
@@ -232,9 +232,13 @@ theorem pair_rendered (sig : Sig) (argv : List String) (reqs : List (List Val))
 theorem render_kind (sig : Sig) (argv : List String) (o : FvdepCore.Workflow.AdapterObs)
     (p : Paired) :
     (∀ r a w,
-        p = .cmp r a w → ∃ x, render sig argv o p = .compare o.frame sig.op x (compareOne a w)) ∧
+        p = .cmp r a w →
+          render sig argv o p = .compare o.frame sig.op (inputTextS r) (compareOne a w)) ∧
       (∀ f, p = .fault f → ∃ d, render sig argv o p = .infra .adapter d) ∧
       (p = .oracleShort → ∃ d, render sig argv o p = .infra .io d) := by
-  refine ⟨fun r a w h => ?_, fun f h => ?_, fun h => ?_⟩ <;> subst h <;> exact ⟨_, rfl⟩
+  refine ⟨fun r a w h => ?_, fun f h => ?_, fun h => ?_⟩ <;> subst h
+  · rfl
+  · exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
 
 end FvdepAudit.Workflow.Differential.Proof

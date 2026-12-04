@@ -379,13 +379,15 @@ def cliListHelp : Prop :=
 
 /-- U8 R3 + A3: a `show` line of the option/operand grammar = the grammar written apart (`ShowLine`:
 `show` + one target operand + at most one command-local `--project <dir>`, either order — or a
-leading `--project <dir>` + `show` + its operand, without a second one); whether the operand names
-an operation = R3's first stage (`Target.parse`). -/
+leading `--project <dir>` + `show` + its operand, without a second one); whether the operand has
+an operation reference's or a profile target's syntax = R3's first stage (`Target.parse`, before
+any read); whether the snapshot holds it = R3's lookup (`find`). -/
 def cliShowArgs : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.showArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.ShowLine args a
 
-/-- U8 R3: a well-formed `fvdep show` line runs the show plan with SHA-256 + T's default limits. -/
+/-- U8 R3: a `fvdep show` line of the option/operand grammar (`cliShowArgs`: an accepted shape,
+its operand's syntax still unread) runs the show plan with SHA-256 + T's default limits. -/
 def cliShow : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.showArgs args = some a → Cli.plan args = Workflow.Report.showPlan Cli.sha {} a
@@ -420,13 +422,14 @@ def cliShowHelp : Prop :=
 /-- U8 R4 + A3: a `brief` line of the option/operand grammar = the grammar written apart
 (`BriefLine`: `brief` + one target operand + at most one command-local `--project <dir>`, either
 order — or a leading `--project <dir>` + `brief` + its operand, without a second one); whether the
-operand is a `ModuleRef` = R4's first stage. -/
+operand has a `ModuleRef`'s syntax = R4's first stage (before any read); whether the snapshot holds
+it = R4's lookup (`find`). -/
 def cliBriefArgs : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.briefArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.BriefLine args a
 
-/-- U8 R4: a well-formed `fvdep brief` line runs the brief plan with SHA-256 + T's default limits.
--/
+/-- U8 R4: a `fvdep brief` line of the option/operand grammar (`cliBriefArgs`: an accepted shape,
+its operand's syntax still unread) runs the brief plan with SHA-256 + T's default limits. -/
 def cliBrief : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.briefArgs args = some a → Cli.plan args = Workflow.Report.briefPlan Cli.sha {} a
@@ -2154,9 +2157,11 @@ open FvdepAudit.Workflow.Check.Spec (Evs)
 /-- U8 I1 `initOrder`: a completed run of `fvdep init` = exactly a run written apart (`InitRun`):
 the directory (`--project <dir>` or the working directory), K1's guard (an absent or unwritable
 directory = its `io` fault), Q2 on `fvdep.toml` (any entry = I1's `usage` refusal, a fault =
-`io`), the head fetched now (L6's fallback = its `Fetch failed` line,
-`fetch_failed`), the toolchain check, then one `replace` of `fvdep.toml` with the canonical bytes
-of (the head, the policy, no module) + `Created fvdep.toml (…)`; each stop = its line, exit 2. -/
+`io`), the cache's place (fvdep's cache destinations: a cache directory at or below
+`<dir>/fvdep.toml` or `<dir>/fvdep.lock` = `io`), the head fetched now (L6's fallback = its
+`Fetch failed` line, `fetch_failed`), the toolchain check, then one `replace` of `fvdep.toml`
+with the canonical bytes of (the head, the policy, no module) + `Created fvdep.toml (…)`; each
+stop = its line, exit 2. -/
 def initOrder : Prop :=
   ∀ (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs) (code : UInt32),
     Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs (some code) ↔ InitRun lim a evs code
@@ -2169,8 +2174,8 @@ def initPrefix : Prop :=
 
 /-- U8 I1 `initAllowed`: every effect of every run of `fvdep init`, completed or interrupted, is
 one `InitAllowed` names — the project observation, the guard, the read of `fvdep.toml`, the
-snapshot, a `replace` of `fvdep.toml`, an output: no lock read, capture, step, build, kernel or
-clock. -/
+cache's destinations, the snapshot, a `replace` of `fvdep.toml`, an output: no lock read,
+capture, step, build, kernel or clock. -/
 def initAllowed : Prop :=
   ∀ (lim : Limits) (a : FvdepCore.Workflow.Init.Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.Init.plan lim a) evs r → ∀ x ∈ evs, InitAllowed x.1
@@ -2395,17 +2400,19 @@ def pairRendered : Prop :=
       (FvdepCore.Workflow.Differential.paired sig reqs oracle o).map
         (FvdepCore.Workflow.Differential.render sig argv o)
 
-/-- U8 C10 + E7: `render`'s typed choices (its texts aside) — a comparison = E7's `compare` under
-the frame's digest + the op, its verdict = `compareOne`'s; an adapter's fault = infra `adapter`;
-the oracle's shortfall = infra `io`. -/
+/-- U8 C10 + E7: `render`'s typed choices (its fault texts aside) — a comparison = E7's `compare`
+under the frame's digest + the op, its input's display text = `inputTextS` (the request's `args` as
+canonical J text, §1-escaped, J4's cap: E7's comparison key, so two requests share a key only when
+these texts agree), its verdict = `compareOne`'s; an adapter's fault = infra `adapter`; the
+oracle's shortfall = infra `io`. -/
 def renderKind : Prop :=
   ∀ (sig : Sig) (argv : List String) (o : FvdepCore.Workflow.AdapterObs)
     (p : FvdepCore.Workflow.Differential.Paired),
     (∀ r a w,
         p = .cmp r a w →
-          ∃ x,
-            FvdepCore.Workflow.Differential.render sig argv o p =
-              .compare o.frame sig.op x (FvdepCore.Workflow.Differential.compareOne a w)) ∧
+          FvdepCore.Workflow.Differential.render sig argv o p =
+            .compare o.frame sig.op (FvdepAudit.Workflow.Differential.Spec.inputTextS r)
+              (FvdepCore.Workflow.Differential.compareOne a w)) ∧
       (∀ f,
         p = .fault f →
           ∃ d, FvdepCore.Workflow.Differential.render sig argv o p = .infra .adapter d) ∧
@@ -4307,9 +4314,10 @@ def residue : List Residue :=
         "the adapter step (U8 C10): the named files' capture (each argv path walked component " ++
           "by component without following a link, S1's caps) + its re-read after the run, the " ++
           "request lines staged, one runner step (bwrap per `adapterArgs`: the project + the " ++
-          "usable `PATH` directories read-only, tmpfs `/tmp` + `/fvdep/work`, no network; the " ++
-          "helper's `--stdin` + `--stdout-file` bindings, `RLIMIT_FSIZE` = 8 MiB + 1), the " ++
-          "replies + the process's end read back from the helper's frame"
+          "usable `PATH` directories read-only — `pathCandidate`'s rule —, tmpfs `/tmp` + " ++
+          "`/fvdep/work`, no network; the helper's arguments — `helperArgs`: the `--stdin` + " ++
+          "`--stdout-file` bindings, `RLIMIT_FSIZE` = 8 MiB + 1 — + the step's `limits`: the " ++
+          "deadline + caps), the replies + the process's end read back from the helper's frame"
       reason :=
         "an IO primitive has no Lean semantics to prove against, + the frame attributes the " ++
           "named files' captured bytes, not what the adapter read (premise: the project stays " ++
@@ -7165,7 +7173,8 @@ def initPlanRow : Row :=
     contract := "U8 I1, I2, O1"
     claim :=
       "`fvdep init` as a pure effect plan: I1's order exact (`initOrder`: the directory, " ++
-        "K1's guard, Q2's absence check under it, the head fetched now (a served " ++
+        "K1's guard, Q2's absence check under it, the cache's place (a cache directory at or " ++
+        "below fvdep.toml's or fvdep.lock's path = io), the head fetched now (a served " ++
         "fallback = its Fetch failed line), the toolchain check, one replace of fvdep.toml with " ++
         "the canonical bytes of the head + the policy + no module, then the created line), an " ++
         "interrupted run a prefix of one (`initPrefix`); every effect = one `InitAllowed` names " ++
@@ -7355,13 +7364,16 @@ def differentialRow : Row :=
         "as a reply other than `invalid`; the first line breaking the protocol or an " ++
         "`invalid` reply = the fault naming its input, nothing later; lines past the requests, " ++
         "a request without a line or a failed process = the run's end fault; a line + request " ++
-        "the oracle left unanswered = fvdep's own fault), then no supported comparison = its " ++
+        "the oracle left unanswered = fvdep's own fault), then, when every observation is an " ++
+        "unsupported comparison (none included) with no fault before, the no-supported-reply " ++
         "fault; `compareOne`'s verdict (`compareVerdict`); `render`'s typed choices " ++
-        "(`renderKind`: a comparison under the frame's digest + the op with `compareOne`'s " ++
-        "verdict, an adapter fault = infra `adapter`, the oracle's shortfall = infra `io`). The " ++
-        "texts (`faultText`, `render`'s strings: argv[0], an input's J text, a failed run's " ++
-        "stderr line, the comparisons' J texts) + the step's helper arguments, limits + `PATH` " ++
-        "rule = tested presentation (tester-11's `adapter.` group, `lake test` DiffT)."
+        "(`renderKind`: a comparison under the frame's digest + the op, its input's display " ++
+        "text = `inputTextS` (E7's key: two requests share one only when these texts agree), " ++
+        "its verdict = `compareOne`'s; an adapter fault = infra `adapter`, the oracle's " ++
+        "shortfall = infra `io`). Tested: the step's execution controls (`helperArgs`, " ++
+        "`limits`, `pathCandidate`) under residue `adapter-step`; the texts (`faultText`, " ++
+        "`render`'s fault strings: argv[0], a failed run's stderr line; the mismatches' J " ++
+        "texts) = tested presentation (tester-11's `adapter.` group, `lake test` DiffT)."
     claims :=
       [(``AdapterClaims.pairRendered, ``FvdepAudit.Workflow.Differential.Proof.pair_rendered),
         (``AdapterClaims.pairExact, ``FvdepAudit.Workflow.Differential.Proof.paired_exact),
@@ -7371,7 +7383,7 @@ def differentialRow : Row :=
     path := []
     noCaller := "support"
     residue := ["runtime"]
-    unproven := [] }
+    unproven := ["adapter-step"] }
 
 /-- U8 Q1–Q6: the project + its files as typed stops. -/
 def workflowFilesRow : Row :=

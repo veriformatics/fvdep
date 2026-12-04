@@ -21,8 +21,9 @@ structure Residue where
 it. `path` = a root's `main` → … → `subject` (the executed function), or `[]` while `noCaller`
 names the open unit that wires the subject in, is `support` (a helper inside the closure of a row
 with a path) or `step` (inside a `StepSource`'s reach: run only in a sandbox step, from shipped
-source). `residue` + `unproven` cite `Residue` ids: what the claims still assume, and what of the
-component has no theorem. -/
+source). `residue` + `unproven` cite `Residue` ids: what the claims still assume, and the residue
+standing in for a part of the component with no theorem. A part tested as presentation (text a
+person reads, which no verdict, exit code or write reads back) is named in `claim`, never here. -/
 structure Row where
   component : Lean.Name
   contract : String

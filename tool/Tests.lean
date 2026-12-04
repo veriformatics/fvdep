@@ -5979,17 +5979,20 @@ def cases : List (String × (Unit → Bool)) :=
         initRun {} (toml := .fault "EIO") ==
           (["guard:/p", "read:fvdep.toml", "err:infra io: /p/fvdep.toml could not be read: EIO\n"],
             some 2)),
-    ("init: a cache at or below fvdep.toml's path = io before the fetch, no replace; a cache " ++
-        "elsewhere in the directory = the created run (U8 I1, W1)",
+    ("init: a cache at or below fvdep.toml's or fvdep.lock's path = io before the fetch, no " ++
+        "replace; a cache elsewhere in the directory = the created run (U8 I1, W1)",
       fun _ =>
-      let at' (c : String) : List String × Option UInt32 :=
+      let at' (c f : String) : List String × Option UInt32 :=
         (["guard:/p", "read:fvdep.toml",
-            "err:infra io: the cache directory " ++ c ++ " lies at the path of /p/fvdep.toml\n"],
+            "err:infra io: the cache directory " ++ c ++ " lies at the path of /p/" ++ f ++ "\n"],
           some 2)
-      initRun {} (cache := .ok ⟨"/p", ["/p/fvdep.toml"]⟩) == at' "/p/fvdep.toml" &&
+      initRun {} (cache := .ok ⟨"/p", ["/p/fvdep.toml"]⟩) == at' "/p/fvdep.toml" "fvdep.toml" &&
         initRun {} (cache := .ok ⟨"/p", ["/c", "/p/fvdep.toml/library/v1"]⟩) ==
-          at' "/p/fvdep.toml/library/v1" &&
-        initRun {} (cache := .ok ⟨"/p", ["/p/cache", "/p/fvdep.tomlx"]⟩) ==
+          at' "/p/fvdep.toml/library/v1" "fvdep.toml" &&
+        initRun {} (cache := .ok ⟨"/p", ["/p/fvdep.lock"]⟩) == at' "/p/fvdep.lock" "fvdep.lock" &&
+        initRun {} (cache := .ok ⟨"/p", ["/c", "/p/fvdep.lock/library"]⟩) ==
+          at' "/p/fvdep.lock/library" "fvdep.lock" &&
+        initRun {} (cache := .ok ⟨"/p", ["/p/cache", "/p/fvdep.tomlx", "/p/fvdep.lockx"]⟩) ==
           (["guard:/p", "read:fvdep.toml", "replace", "out:Created fvdep.toml (proof required)\n"],
             some 0) &&
         initRun {} (cache := .error "no cache") ==

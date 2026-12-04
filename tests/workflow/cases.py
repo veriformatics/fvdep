@@ -670,8 +670,9 @@ def case_mismatch_line(ctx: Ctx) -> None:
 
 
 def case_init_cache(ctx: Ctx) -> None:
-    """I1 + W1 narrowed (Decisions U8-D1): a cache rooted at the manifest's path = `io` before the
-    fetch, nothing left at that path; a cache elsewhere in the directory = the created manifest."""
+    """I1 + W1 narrowed (Decisions U8-D1): a cache rooted at the manifest's or the lock's path =
+    `io` before the fetch, nothing left at that path; a cache elsewhere in the directory = the
+    created manifest."""
     proj = ctx.base / "init-cache"
     proj.mkdir()
     real = proj.resolve()
@@ -680,6 +681,12 @@ def case_init_cache(ctx: Ctx) -> None:
     want = f"infra io: the cache directory {real}/fvdep.toml lies at the path of {real}/fvdep.toml\n"
     assert res.stdout == "" and res.stderr == want, (res.stdout, res.stderr)
     assert not (proj / "fvdep.toml").exists(), "init left an entry at the manifest's path"
+    lock = run([str(BIN), "init"], proj, ctx.env | {"FVDEP_CACHE": str(proj / "fvdep.lock")})
+    assert lock.returncode == 2, (lock.returncode, lock.stdout, lock.stderr)
+    want = f"infra io: the cache directory {real}/fvdep.lock lies at the path of {real}/fvdep.lock\n"
+    assert lock.stdout == "" and lock.stderr == want, (lock.stdout, lock.stderr)
+    assert not (proj / "fvdep.lock").exists(), "init left an entry at the lock's path"
+    assert not (proj / "fvdep.toml").exists(), "init wrote a manifest beside a cache at the lock"
     ok = run([str(BIN), "init"], proj, ctx.env | {"FVDEP_CACHE": str(proj / "cache")})
     assert ok.returncode == 0 and ok.stdout == "Created fvdep.toml (proof required)\n", (ok.returncode, ok.stdout, ok.stderr)
     assert (proj / "fvdep.toml").is_file(), "no manifest after the second init"

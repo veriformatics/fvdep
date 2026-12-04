@@ -55,15 +55,21 @@ def headS :
 /-- A path's components (no empty one). -/
 def componentsS (p : String) : List String := (p.splitOn "/").filter (· != "")
 
-/-- I1 + W1 narrowed (Decisions U8-D1): a cache directory at or below `<dir>/fvdep.toml` (its path's
-components extend the manifest path's) = `io` naming it, before the fetch; any other cache place =
-go on. -/
-def cacheS (d : FvdepCore.Admit.Dest) : Option Stop :=
+/-- I1: the first of `<dir>/fvdep.toml`, `<dir>/fvdep.lock` whose path the cache directory `c` lies
+at or below (`c`'s components extend the file path's). -/
+def reservedS (dir c : String) : Option String :=
   match
-    d.cache.filter
-      (fun c => (componentsS (d.library ++ "/fvdep.toml")).isPrefixOf (componentsS c)) with
-  | c :: _ =>
-    some (infraS .io s!"the cache directory {c} lies at the path of {d.library}/fvdep.toml")
+    [dir ++ "/fvdep.toml", dir ++ "/fvdep.lock"].filter
+      (fun p => (componentsS p).isPrefixOf (componentsS c)) with
+  | p :: _ => some p
+  | [] => none
+
+/-- I1 + W1 narrowed (Decisions U8-D1): the first cache directory (destination order) at or below
+`<dir>/fvdep.toml` or `<dir>/fvdep.lock` = `io` naming it + that file, before the fetch; any other
+cache place = go on. -/
+def cacheS (d : FvdepCore.Admit.Dest) : Option Stop :=
+  match d.cache.filterMap (fun c => (reservedS d.library c).map fun p => (c, p)) with
+  | (c, p) :: _ => some (infraS .io s!"the cache directory {c} lies at the path of {p}")
   | [] => none
 
 /-- A stop: its line on stderr, exit 2. -/
