@@ -5,8 +5,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -198,12 +200,106 @@ fail:
     return fvdep_error(e);
 }
 
+/* Interrupt forwarding (U5b L3; residue `git`): every live git process group is recorded from its
+ * spawn to its reap; SIGHUP, SIGINT, SIGQUIT + SIGTERM, each whose disposition is the default at the
+ * first git spawn (an ignored one stays ignored: a background job's SIGINT), kill every recorded group
+ * (SIGKILL), then take their default action. A slot = 0 (free), -1 (reserved by a spawn in progress)
+ * or a group id (its leader's pid). A table change (a spawn up to its record, a forget up to its reap)
+ * runs with the four blocked in its thread + counted in fvdep_busy; the handler sets fvdep_dying, then
+ * waits the count out; a change that sees fvdep_dying parks until the process ends (seq_cst: one of
+ * the two sees the other) ⇒ no git starts unrecorded, no forwarded kill names a reaped group id, and
+ * no thread returns to Lean after a forwarded signal. */
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "the handler reads the table: lock-free ints alone");
+#define FVDEP_GROUPS 16
+static _Atomic int fvdep_groups[FVDEP_GROUPS];
+static _Atomic int fvdep_busy;
+static _Atomic int fvdep_dying;
+static pthread_once_t fvdep_forwarding = PTHREAD_ONCE_INIT;
+static const int fvdep_forwarded[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM};
+#define FVDEP_FORWARDED (sizeof fvdep_forwarded / sizeof fvdep_forwarded[0])
+
+static void fvdep_forwarded_set(sigset_t *set) {
+    sigemptyset(set);
+    for (size_t i = 0; i < FVDEP_FORWARDED; i++) {
+        sigaddset(set, fvdep_forwarded[i]);
+    }
+}
+
+/* Async-signal-safe calls alone (lock-free atomics, poll, getpgrp, kill, memset, sigemptyset,
+ * sigaction, raise): the raised signal stays pending until the handler returns, then its default
+ * action ends the process as the original signal would have. */
+static void fvdep_forward(int sig) {
+    int saved = errno;
+    atomic_store(&fvdep_dying, 1);
+    while (atomic_load(&fvdep_busy) != 0) {
+        poll(NULL, 0, 1);
+    }
+    pid_t own = getpgrp();
+    for (int i = 0; i < FVDEP_GROUPS; i++) {
+        int g = atomic_load(&fvdep_groups[i]);
+        if (g > 1 && g != own) {
+            kill(-g, SIGKILL);
+        }
+    }
+    struct sigaction dfl;
+    memset(&dfl, 0, sizeof dfl);
+    dfl.sa_handler = SIG_DFL;
+    sigemptyset(&dfl.sa_mask);
+    sigaction(sig, &dfl, NULL);
+    raise(sig);
+    errno = saved;
+}
+
+static void fvdep_forward_install(void) {
+    struct sigaction act;
+    memset(&act, 0, sizeof act);
+    act.sa_handler = fvdep_forward;
+    fvdep_forwarded_set(&act.sa_mask);
+    act.sa_flags = SA_RESTART;
+    for (size_t i = 0; i < FVDEP_FORWARDED; i++) {
+        struct sigaction old;
+        if (sigaction(fvdep_forwarded[i], NULL, &old) == 0 && (old.sa_flags & SA_SIGINFO) == 0 &&
+            old.sa_handler == SIG_DFL) {
+            sigaction(fvdep_forwarded[i], &act, NULL);
+        }
+    }
+}
+
+/* Enters a table change (the four blocked in this thread); after a forwarded signal it parks: the
+ * handler, on another thread, ends the process. */
+static void fvdep_enter(void) {
+    atomic_fetch_add(&fvdep_busy, 1);
+    if (atomic_load(&fvdep_dying) != 0) {
+        atomic_fetch_sub(&fvdep_busy, 1);
+        for (;;) {
+            pause();
+        }
+    }
+}
+
+static void fvdep_leave(void) {
+    atomic_fetch_sub(&fvdep_busy, 1);
+}
+
+/* A waitpid status → .ok #[0, exit code] | .ok #[1, signal]. */
+static lean_obj_res fvdep_status(int status) {
+    size_t vs[2];
+    if (WIFSIGNALED(status)) {
+        vs[0] = 1;
+        vs[1] = (size_t)WTERMSIG(status);
+    } else {
+        vs[0] = 0;
+        vs[1] = (size_t)WEXITSTATUS(status);
+    }
+    return fvdep_values(2, vs);
+}
 /* Git (docs/contracts/U5b-oracle.md L3–L4; residue `git`): stdout + stderr pipes, every end ≥ 3 (a
  * free 0–2 would be clobbered by the child's dup2), then posix_spawnp(file, argv, envp) — `file`
  * searched in the caller's PATH, the one the Lean side passes in envp — with stdin = the file at
  * `stdin_path` ("" = /dev/null), every descriptor ≥ 3 closed, the fvdep_attr signal state + its own
- * process group (pgid = its pid: a deadline kill reaches its helpers) → .ok #[pid, stdout, stderr]
- * (the read ends, close-on-exec). */
+ * process group (pgid = its pid: a deadline kill reaches its helpers), recorded until its reap
+ * (interrupt forwarding above; every slot live → EAGAIN) → .ok #[pid, stdout, stderr] (the read
+ * ends, close-on-exec). */
 LEAN_EXPORT lean_obj_res fvdep_spawn_proc(b_lean_obj_arg file, b_lean_obj_arg argv,
                                           b_lean_obj_arg envp, b_lean_obj_arg stdin_path) {
     const char *cfile;
@@ -287,8 +383,25 @@ LEAN_EXPORT lean_obj_res fvdep_spawn_proc(b_lean_obj_arg file, b_lean_obj_arg ar
         free(cenv);
         goto fail;
     }
-    pid_t pid;
-    e = posix_spawnp(&pid, cfile, &fa, &attr, cargv, cenv);
+    pthread_once(&fvdep_forwarding, fvdep_forward_install);
+    sigset_t fwd, mask;
+    fvdep_forwarded_set(&fwd);
+    pthread_sigmask(SIG_BLOCK, &fwd, &mask);
+    fvdep_enter();
+    int slot = -1;
+    for (int i = 0; i < FVDEP_GROUPS && slot < 0; i++) {
+        int expect = 0;
+        if (atomic_compare_exchange_strong(&fvdep_groups[i], &expect, -1)) {
+            slot = i;
+        }
+    }
+    pid_t pid = 0;
+    e = slot < 0 ? EAGAIN : posix_spawnp(&pid, cfile, &fa, &attr, cargv, cenv);
+    if (slot >= 0) {
+        atomic_store(&fvdep_groups[slot], e == 0 ? (int)pid : 0);
+    }
+    fvdep_leave();
+    pthread_sigmask(SIG_SETMASK, &mask, NULL);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     free(cargv);
@@ -362,15 +475,35 @@ LEAN_EXPORT lean_obj_res fvdep_spawn_wait(uint32_t pid) {
     if (waitpid((pid_t)pid, &status, 0) < 0) {
         return fvdep_error(errno);
     }
-    size_t vs[2];
-    if (WIFSIGNALED(status)) {
-        vs[0] = 1;
-        vs[1] = (size_t)WTERMSIG(status);
-    } else {
-        vs[0] = 0;
-        vs[1] = (size_t)WEXITSTATUS(status);
+    return fvdep_status(status);
+}
+
+/* A git child's end (U5b L3): waitid(WNOWAIT) with the forwarded signals open (one arriving kills its
+ * group meanwhile), then, as a table change, its group forgotten while the leader is still a zombie
+ * (its group id cannot be reused yet), then waitpid. */
+LEAN_EXPORT lean_obj_res fvdep_spawn_git_wait(uint32_t pid) {
+    siginfo_t info;
+    memset(&info, 0, sizeof info);
+    if (waitid(P_PID, (id_t)pid, &info, WEXITED | WNOWAIT) != 0) {
+        return fvdep_error(errno);
     }
-    return fvdep_values(2, vs);
+    sigset_t fwd, mask;
+    fvdep_forwarded_set(&fwd);
+    pthread_sigmask(SIG_BLOCK, &fwd, &mask);
+    fvdep_enter();
+    for (int i = 0; i < FVDEP_GROUPS; i++) {
+        int expect = (int)pid;
+        atomic_compare_exchange_strong(&fvdep_groups[i], &expect, 0);
+    }
+    int status;
+    pid_t r = waitpid((pid_t)pid, &status, 0);
+    int e = errno;
+    fvdep_leave();
+    pthread_sigmask(SIG_SETMASK, &mask, NULL);
+    if (r < 0) {
+        return fvdep_error(e);
+    }
+    return fvdep_status(status);
 }
 
 LEAN_EXPORT lean_obj_res fvdep_step_nodump(lean_obj_arg unit) {

@@ -4174,8 +4174,9 @@ def residue : List Residue :=
         [``FvdepIO.Snapshot.openAt, ``FvdepIO.Snapshot.namesAt, ``FvdepIO.Snapshot.nlinkAt] },
     { id := "failure-bundle"
       what :=
-        "B1's reason text (`FvdepCore.Bundle.reason`: a failed step's first error diagnostic, " ++
-          "its project path + line, else the tool's exit code); B2's bundles = the dev driver's " ++
+        "B1's reason text (`FvdepCore.Bundle.reason`: a failed step's first error diagnostic — " ++
+          "its project path + line when it has a position, its message alone when not —, else " ++
+          "the tool's exit code); B2's bundles = the dev driver's " ++
           "(`FvdepDev.Bundle.write`: `fvdep-dev phase check` writes, `phase rerun` " ++
           "re-executes), never a shipped command's"
       reason :=
@@ -4190,11 +4191,15 @@ def residue : List Residue :=
         "git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` " ++
           "(`posix_spawnp` through the caller's `PATH`, its own process group, an exact " ++
           "environment, stdin from a file or `/dev/null`, stdout + stderr pipes above " ++
-          "descriptor 2, every descriptor ≥ 3 closed) + `fvdep_spawn_killpg` (0, 1, a negative " ++
-          "value + the caller's own group refused) + `FvdepIO.Git.run` (the pumps, stdout's " ++
-          "cap, stderr's head, the group killed at the deadline or past the cap before the " ++
-          "reap, a 5 s drain bound) + what git does with L3's configuration over a remote " ++
-          "(fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)"
+          "descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) " ++
+          "+ `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) " ++
+          "+ `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its " ++
+          "leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, " ++
+          "SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then " ++
+          "the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, " ++
+          "stderr's head, the group killed at the deadline or past the cap before the reap, " ++
+          "a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + " ++
+          "fsck, `cat-file`, `rev-parse`, `ls-tree`)"
       reason :=
         "an external program over a remote, with no Lean semantics: its two machine outputs " ++
           "are read by proved readers (`parseTree`, `parseBatch`) + the selection decided by " ++
@@ -4202,10 +4207,12 @@ def residue : List Residue :=
           "fixture repositories: head, pin, warm pin, offline head, never fetched, received " ++
           "failures; " ++
           "the transport classifier over git 2.53.0's measured lines; a fake git: the exact " ++
-          "environment + argv, the deadline's group kill, diagnostics scrubbed + escaped) + " ++
-          "tester-7's L cases (U5b-O)"
+          "environment + argv, the deadline's group kill, diagnostics scrubbed + escaped; the " ++
+          "interrupt cases: each forwarded signal mid-fetch ends fvdep by that signal + leaves " ++
+          "no process of git's group, an ignored SIGINT stays ignored, 20 runs in one process " ++
+          "each start; their hand mutants all killed) + tester-7's L cases (U5b-O)"
       ruling := "`git` (an external program over a remote)"
-      boundary := [``FvdepIO.Git.spawn, ``FvdepIO.Git.killGroup] },
+      boundary := [``FvdepIO.Git.spawn, ``FvdepIO.Git.killGroup, ``FvdepIO.Git.wait] },
     { id := "library-store"
       what :=
         "the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock " ++
@@ -4473,7 +4480,8 @@ def statusRow : Row :=
         "retraction = the first matching notice (monotone, never delivered); `status` exit " ++
         "per policy (the files agree first); the lock decision (a refusal exits as `check` " ++
         "does); the commit step's `commitFiles`: the replaces in order, stopping at the first " ++
-        "failure + returning it (`lock` + `init` call it after the decision: U8's plan claims)."
+        "failure + returning it (`lock` calls it after P9's decision, `init` after I1's " ++
+        "checks: U8's plan claims)."
     claims :=
       [(``StatusClaims.meetsRequired, ``FvdepCore.Status.meets_required),
         (``StatusClaims.meetsDevelopment, ``FvdepCore.Status.meets_development),
@@ -4572,10 +4580,10 @@ def docReceiptRow : Row :=
   { component := `FvdepCore.Doc
     contract := "U3 D2 + D3 + D5 + D7 + D8; Decisions Data formats"
     claim :=
-      "`Receipt.toJson` emits exactly the D3 layout; a value passes `receiptTy`'s walk exactly " ++
-        "when it is a well-formed receipt's layout (`Lock.ofJson` reads each lock entry through " ++
-        "it); a well-formed receipt encodes to a valid value; `Receipt.wellFormed` decides " ++
-        "well-formedness; each field's general type in the schema data = interface §6's."
+      "`Receipt.toJson` emits exactly the D3 layout; a J1-valid value passes `receiptTy`'s walk " ++
+        "exactly when it is a well-formed receipt's layout (`Lock.ofJson` reads each lock entry " ++
+        "through it); a well-formed receipt encodes to a valid value; `Receipt.wellFormed` " ++
+        "decides well-formedness; each field's general type in the schema data = interface §6's."
     claims :=
       [(``DocClaims.receiptEncodeExact, ``FvdepAudit.Doc.Proof.receipt_encode),
         (``DocClaims.receiptSchemaExact, ``FvdepAudit.Doc.Proof.receipt_schema_exact),
@@ -6463,7 +6471,8 @@ def gitRunRow : Row :=
     contract := "U5b L3–L4"
     claim :=
       "One git run: spawned through `PATH` in its own process group with exactly the given " ++
-        "environment + stdin file, stdout kept to its cap, stderr's head kept, the group killed " ++
+        "environment + stdin file, its group recorded until the reap (L3's interrupt " ++
+        "forwarding kills it), stdout kept to its cap, stderr's head kept, the group killed " ++
         "at the deadline or past the cap before the reap, then reaped."
     claims := []
     subject := ``FvdepIO.Git.run
@@ -6897,9 +6906,10 @@ def manifestTreeRow : Row :=
     contract := "U3 T1"
     claim :=
       "`Tree` (Lake's table, keys as strings) + `ParseError` (Lake's first error or `ofLake`'s " ++
-        "key): data shapes + their derived instances (the toolchain's deriving handlers; each " ++
-        "compiled body = its kernel definition; `lake test` + the manifest suite compare with " ++
-        "them; the shipped manifest reader + U8's `parse` effect carry `Tree`)."
+        "key): data shapes + their derived instances, the toolchain's deriving handlers' output " ++
+        "(unproved: on the nested `Tree` the `BEq` + `Repr` helpers are `partial` = compiled " ++
+        "code with no kernel body, the `runtime` residue; `lake test` + the manifest suite " ++
+        "exercise them; the shipped manifest reader + U8's `parse` effect carry `Tree`)."
     claims := []
     subject := ``FvdepCore.Manifest.Tree
     path := []

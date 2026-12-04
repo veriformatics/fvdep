@@ -7293,6 +7293,105 @@ def libraryFiles : List String :=
   ["lakefile.lean", "lean-toolchain", "index.json", "Fvdep.lean", "Fvdep/Registry.lean",
     "Fvdep/Second.lean"]
 
+/-- One read of `/proc/<pid>/stat`: gone or a zombie = stopped (an existence check before it races
+the reaping). -/
+def procStopped (pid : Nat) : IO Bool := do
+  try
+    let text ← IO.FS.readFile s!"/proc/{pid}/stat"
+    return ((text.splitOn ") ").getLastD "").startsWith "Z"
+  catch _ =>
+    return true
+
+/-- `p` polled every 100 ms, at most `n` times + once more. -/
+def within (n : Nat) (p : IO Bool) : IO Bool := do
+  for _ in [0:n] do
+    if ← p then
+      return true
+    IO.sleep 100
+  p
+
+/-- U5b L3's interrupt forwarding: `fvdep-dev library fetch` (a head fetch of a fixture library)
+started through `FvdepIO.Git.spawn` (every signal at its default whatever this process ignores: a
+gate's background stage ignores SIGINT + SIGQUIT; its own group), its shell running `pre` first;
+git = a stub first on `PATH` whose fetch starts a helper (`sleep`), records `<own pid> <helper pid>`
++ waits. Once recorded: each signal of `quiet` (ignored by `pre`) → after 500 ms the subject + the
+stub still run; then `sig` → the subject ends by `sig` + the stub's leader + helper stop. A failed
+check prints its name. -/
+def interrupt (sig : UInt32) (pre : String := "") (quiet : List UInt32 := []) : IO Bool :=
+  withTmp fun d => do
+    let src := d / "src"
+    let _ ← library src
+    let log := d / "pids"
+    let real :=
+      FvdepCore.Index.Assemble.trimText
+        (← IO.Process.output { cmd := "sh", args := #["-c", "command -v git"] }).stdout
+    IO.FS.createDirAll (d / "bin")
+    script (d / "bin" / "git")
+        ("for a in \"$@\"; do if [ \"$a\" = fetch ]; then sleep 300 & echo \"$$ $!\" > '" ++
+          log.toString ++
+          "'; wait; exit 1; fi; done\nexec '" ++
+          real ++
+          "' \"$@\"\n")
+    let dev := (← IO.currentDir) / ".lake" / "build" / "bin" / "fvdep-dev"
+    let path := (d / "bin").toString ++ ":" ++ ((← IO.getEnv "PATH").getD "/usr/bin:/bin")
+    let body :=
+      pre ++ "exec >\"$1/out\" 2>\"$1/err\" && cd \"$1\" && " ++
+        "exec prlimit --core=1:1 \"$2\" library fetch"
+    let env := #[s!"FVDEP_CACHE={d / "cache"}", s!"FVDEP_LIBRARY_URL={src}", s!"PATH={path}"]
+    let argv := #["sh", "-c", body, "sh", d.toString, dev.toString]
+    let .ok #[pid, o, e] ← FvdepIO.Git.spawn "sh" argv env "" |
+      do
+        IO.eprintln s!"  interrupt {sig}: the subject did not start"
+        return false
+    discard <| FvdepIO.Sys.Native.close o.toUInt32
+    discard <| FvdepIO.Sys.Native.close e.toUInt32
+    let readPids : IO (List Nat) := do
+      try
+        let text ← IO.FS.readFile log
+        return ((FvdepCore.Index.Assemble.trimText text).splitOn " ").filterMap String.toNat?
+      catch _ =>
+        return []
+    let started ←
+      within 600
+          (do
+            return (← readPids).length == 2)
+    let pids ← readPids
+    let leader := pids.getD 0 0
+    let helper := pids.getD 1 0
+    let mut quietOk := true
+    if started && !quiet.isEmpty then
+      for q in quiet do
+        discard <| FvdepIO.Spawn.kill pid.toUInt32 q
+      IO.sleep 500
+      quietOk := !(← procStopped pid) && !(← procStopped leader)
+    if started then
+      discard <| FvdepIO.Spawn.kill pid.toUInt32 sig
+    let ended ← within 300 (procStopped pid)
+    unless ended do
+      discard <| FvdepIO.Spawn.kill pid.toUInt32 9
+    let r ← FvdepIO.Git.reap pid.toUInt32
+    let bySig :=
+      match r with
+      | .ok #[1, s] => s == sig.toNat
+      | _ => false
+    let leaderStopped ← within 100 (procStopped leader)
+    let helperStopped ← within 100 (procStopped helper)
+    -- A stub that outlived the subject is still unreaped: its pids name it alone.
+    if started && !(leaderStopped && helperStopped) then
+      discard <| FvdepIO.Git.killGroup leader.toUInt32 9
+    let checks :=
+      [("started", started), ("quiet", quietOk), ("ended", ended), ("signal", bySig),
+        ("leader", started && leaderStopped), ("helper", started && helperStopped)]
+    let err ←
+      try
+        IO.FS.readFile (d / "err")
+      catch _ =>
+        pure ""
+    for (n, ok) in checks do
+      unless ok do
+        IO.eprintln s!"  interrupt {sig}: {n} failed (reaped {r}; stderr {repr err})"
+    return checks.all (·.2)
+
 def ioCases : List (String × IO Bool) :=
   [("spawn: killGroup refuses 0, 1, a value read as negative + the caller's own group (EINVAL; " ++
         "a group leader by setsid: a job's PID namespace shows the caller's group as 0)",
@@ -7493,19 +7592,7 @@ def ioCases : List (String × IO Bool) :=
         let pids :=
           ((FvdepCore.Index.Assemble.trimText (← IO.FS.readFile log)).splitOn " ").filterMap
             String.toNat?
-        -- One read: an existence check before it races the helper's reaping (gone = stopped).
-        let stopped (pid : Nat) : IO Bool := do
-          try
-            let text ← IO.FS.readFile s!"/proc/{pid}/stat"
-            return ((text.splitOn ") ").getLastD "").startsWith "Z"
-          catch _ =>
-            return true
-        let mut helper := false
-        for _ in [0:100] do
-          if ← stopped (pids.getD 1 0) then
-            helper := true
-            break
-          IO.sleep 100
+        let helper ← within 100 (procStopped (pids.getD 1 0))
         let leaderGone := !(← System.FilePath.pathExists s!"/proc/{pids.getD 0 0}")
         let checks :=
           [("message", errIs r "Fetch failed: git fetch passed its deadline of 3 seconds."),
@@ -7515,6 +7602,28 @@ def ioCases : List (String × IO Bool) :=
           unless ok do
             IO.eprintln s!"  fetch-deadline case: {n} failed (t1 - t0 = {t1 - t0} ms)"
         return checks.all (·.2)),
+    ("library: SIGTERM to fvdep mid-fetch kills git's process group (a helper too), then ends " ++
+        "fvdep by SIGTERM (U5b L3)",
+      interrupt 15),
+    ("library: SIGHUP to fvdep mid-fetch kills git's process group, then ends fvdep by SIGHUP",
+      interrupt 1),
+    ("library: SIGINT to fvdep mid-fetch kills git's process group, then ends fvdep by SIGINT",
+      interrupt 2),
+    ("library: SIGQUIT to fvdep mid-fetch kills git's process group, then ends fvdep by SIGQUIT",
+      interrupt 3),
+    ("library: an ignored SIGINT stays ignored (fvdep + git run on); SIGTERM then forwards",
+      interrupt 15 "trap '' INT; " [2]),
+    ("library: 20 git runs in one process each start: a group leaves the record at its reap", do
+      let mut ok := true
+      for _ in [0:20] do
+        match
+          ← FvdepIO.Git.run "sh" [] ["-c", "exit 0"] "" ((← IO.monoMsNow) + 30000) 1024 1024 with
+        | .ok r =>
+          ok := ok && r.exit == some 0
+        | .error m =>
+          IO.eprintln s!"  git record: {m}"
+          ok := false
+      return ok),
     ("library: git runs with exactly L3's environment + argv (init, fetch) in a private repository",
       withTmp fun d => do
         let src := d / "src"
@@ -8433,6 +8542,9 @@ def main : IO UInt32 := do
       | none =>
         pure 0x5EEDF0DE00000001
   IO.println s!"seed {seed}"
+  -- `FVDEP_TEST_ONLY=<text>` = the cases whose name holds it (the cli checks above always run).
+  let only := (← IO.getEnv "FVDEP_TEST_ONLY").getD ""
+  let keep (name : String) : Bool := only.isEmpty || (name.splitOn only).length > 1
   let generated := argLists seed 2000
   let results ←
     ([check "cli: --version prints exactly \"fvdep <version>\" + LF on stdout, rc 0" fun _ =>
@@ -8529,24 +8641,25 @@ def main : IO UInt32 := do
                   AdapterT.cases ++
                   DiffT.cases ++
                   ProfileR.cases ++
-                  ProfileC.cases).map
-              fun c => check c.1 c.2).mapM
+                  ProfileC.cases).filterMap
+              fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←
     (Manifest.ioCases ++ Sys.ioCases ++ Spawn.ioCases ++ Cache.ioCases ++ Snapshot.ioCases ++
-            PhaseIO.ioCases ++
-            AdmitIO.ioCases ++
-            LibraryT.ioCases ++
-            LibraryR.ioCases ++
-            OracleT.ioCases ++
-            CheckT.ioCases ++
-            LockT.ioCases ++
-            StatusT.ioCases ++
-            ListT.ioCases ++
-            DiffT.ioCases ++
-            ObserveDriverT.ioCases ++
-            JudgeX.ioCases ++
-            ProfileC.ioCases).mapM
+              PhaseIO.ioCases ++
+              AdmitIO.ioCases ++
+              LibraryT.ioCases ++
+              LibraryR.ioCases ++
+              OracleT.ioCases ++
+              CheckT.ioCases ++
+              LockT.ioCases ++
+              StatusT.ioCases ++
+              ListT.ioCases ++
+              DiffT.ioCases ++
+              ObserveDriverT.ioCases ++
+              JudgeX.ioCases ++
+              ProfileC.ioCases).filter
+          (fun c => keep c.1) |>.mapM
         fun c => checkIO c.1 c.2
   let results := results ++ ioResults
   let slowest := results.foldl (fun a r => if r.ms > a.ms then r else a) ⟨"none", true, 0⟩

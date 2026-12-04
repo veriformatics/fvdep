@@ -5,13 +5,16 @@ import FvdepIO.Sys
 = `git` spawned in its own process group with an exact environment + stdin from a file, stdout +
 stderr pumped together (stdout kept to its cap, stderr's head), the group killed at the deadline
 or past the stdout cap — only before the reap (an unreaped leader keeps its group id from reuse) —
-then reaped. Decisions over the results = `FvdepCore.Library`. -/
+then reaped. Each live group is recorded from its spawn to its reap: SIGHUP, SIGINT, SIGQUIT +
+SIGTERM at their default disposition kill every recorded group, then take their default action
+(contract L3). Decisions over the results = `FvdepCore.Library`. -/
 
 namespace FvdepIO.Git
 
 /-- `file` (through the caller's `PATH` when it holds no `/`) spawned in its own process group,
-`envp` its whole environment, stdin = the file at `stdinPath` (`""` = `/dev/null`) →
-`#[pid, stdout, stderr]` (read ends). -/
+`envp` its whole environment, stdin = the file at `stdinPath` (`""` = `/dev/null`), its group
+recorded until `wait` reaps it (every slot live → `EAGAIN`) → `#[pid, stdout, stderr]` (read
+ends). -/
 @[extern "fvdep_spawn_proc"]
 opaque spawn (file : @& String) (argv envp : @& Array String) (stdinPath : @& String) :
     IO (Except Nat (Array Nat))
@@ -20,6 +23,12 @@ opaque spawn (file : @& String) (argv envp : @& Array String) (stdinPath : @& St
 caller's own group → `EINVAL`. -/
 @[extern "fvdep_spawn_killpg"]
 opaque killGroup (pgid sig : UInt32) : IO (Except Nat Unit)
+
+/-- A git child's end: `waitid` with `WNOWAIT` (a forwarded signal kills its group meanwhile), its
+group forgotten while the leader is still a zombie (no forwarded kill names a reused group id), then
+`waitpid` → `#[0, exit code]` | `#[1, signal]`. -/
+@[extern "fvdep_spawn_git_wait"]
+opaque wait (pid : UInt32) : IO (Except Nat (Array Nat))
 
 /-- One git process as observed: its exit code (`none` = a signal ended it), whether the deadline
 killed it, stdout (at most `outCap` bytes) + whether it passed that cap, stderr's first bytes. -/
@@ -97,9 +106,9 @@ partial def pump (pid : UInt32) (chans : Array (Nat × Nat)) (deadline outCap er
           discard <| FvdepIO.Sys.Native.close fd.toUInt32
     pump pid left deadline outCap errCap s
 
-/-- `waitpid` with `EINTR` retried. -/
+/-- `wait` with `EINTR` retried. -/
 partial def reap (pid : UInt32) : IO (Except Nat (Array Nat)) := do
-  match ← FvdepIO.Spawn.wait pid with
+  match ← wait pid with
   | .error 4 =>
     reap pid
   | r =>

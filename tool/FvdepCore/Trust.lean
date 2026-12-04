@@ -73,11 +73,12 @@ def residues : List (String × String) :=
       "The code that reads a project's or a library's files once, without following links, " ++
         "before any build. Tests check it."),
     ("failure-bundle",
-      "The code that picks the first error of a failed build step, with its file and line, for " ++
-        "the report. No verdict depends on it. Tests check it."),
+      "The code that picks the first error of a failed build step, with its file and line when " ++
+        "it has them, for the report. No verdict depends on it. Tests check it."),
     ("git",
       "git, which fetches library snapshots and reads earlier revisions, and fvdep's code that " ++
-        "runs it under a time limit. fvdep trusts git's answers about a repository."),
+        "runs it under a time limit and stops it when fvdep is interrupted. fvdep trusts git's " ++
+        "answers about a repository."),
     ("library-store",
       "The filesystem operations of fvdep's local library store: fetched snapshots, locks and " ++
         "the recorded head. Tests check them."),

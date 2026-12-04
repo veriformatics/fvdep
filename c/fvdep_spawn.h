@@ -15,8 +15,10 @@
  * read ends, close-on-exec). */
 LEAN_EXPORT lean_obj_res fvdep_spawn_bwrap(b_lean_obj_arg path, b_lean_obj_arg argv);
 /* Git (U5b L3–L4, residue `git`): posix_spawnp(file, argv, envp) in its own process group, stdin =
- * the file at stdin_path ("" = /dev/null), stdout + stderr = pipes, every descriptor ≥ 3 closed →
- * .ok #[pid, stdout, stderr] (the read ends, close-on-exec). */
+ * the file at stdin_path ("" = /dev/null), stdout + stderr = pipes, every descriptor ≥ 3 closed; the
+ * group recorded until its reap (fvdep_spawn_git_wait): SIGHUP, SIGINT, SIGQUIT + SIGTERM at their
+ * default disposition kill every recorded group, then take their default action; every slot live →
+ * .error EAGAIN → .ok #[pid, stdout, stderr] (the read ends, close-on-exec). */
 LEAN_EXPORT lean_obj_res fvdep_spawn_proc(b_lean_obj_arg file, b_lean_obj_arg argv,
                                           b_lean_obj_arg envp, b_lean_obj_arg stdin_path);
 /* killpg(pgid, sig); pgid ≤ 1 or the caller's own group → .error EINVAL */
@@ -27,6 +29,9 @@ LEAN_EXPORT lean_obj_res fvdep_spawn_poll(b_lean_obj_arg fds, uint32_t timeout);
 LEAN_EXPORT lean_obj_res fvdep_spawn_kill(uint32_t pid, uint32_t sig);
 /* waitpid(pid, 0) → .ok #[0, exit code] | .ok #[1, signal] */
 LEAN_EXPORT lean_obj_res fvdep_spawn_wait(uint32_t pid);
+/* A git child: waitid(pid, WEXITED | WNOWAIT), its group forgotten, then waitpid(pid, 0) → .ok #[0,
+ * exit code] | .ok #[1, signal] */
+LEAN_EXPORT lean_obj_res fvdep_spawn_git_wait(uint32_t pid);
 
 /* Helper (R8), inside the sandbox. */
 /* prctl(PR_SET_DUMPABLE, 0) */
