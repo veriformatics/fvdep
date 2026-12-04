@@ -228,7 +228,7 @@ theorem pair_rendered (sig : Sig) (argv : List String) (reqs : List (List Val))
     (oracle : List Reply) (o : FvdepCore.Workflow.AdapterObs) :
     pair sig argv reqs oracle o = (paired sig reqs oracle o).map (render sig argv o) := rfl
 
-/-- U8 C10 + E7: `render`'s typed choices (its texts aside). -/
+/-- U8 C10 + E7: `render`'s typed choices (a comparison's fields exact; the fault texts aside). -/
 theorem render_kind (sig : Sig) (argv : List String) (o : FvdepCore.Workflow.AdapterObs)
     (p : Paired) :
     (∀ r a w,

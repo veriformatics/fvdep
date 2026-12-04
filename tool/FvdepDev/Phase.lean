@@ -1,7 +1,7 @@
+import FvdepDev.Bundle
 import FvdepDev.Cache
 import FvdepDev.Judge
 import FvdepDev.ProfileCheck
-import FvdepIO.Bundle
 import FvdepIO.Snapshot
 import FvdepIO.Toml
 
@@ -363,7 +363,7 @@ def check (o : Options) : IO UInt32 := do
     let mut bundleLines := #[]
     for x in rep.runs do
       if let some c := x.capture then
-        match ← FvdepIO.Bundle.write r setup.recipe setup.limits c with
+        match ← FvdepDev.Bundle.write r setup.recipe setup.limits c with
         | .ok (d, complete) =>
           bundleLines :=
             bundleLines.push s!"bundle {d} {if complete then "complete" else "incomplete"}"

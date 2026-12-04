@@ -1,14 +1,14 @@
 import FvdepCore.Bundle
 import FvdepIO.Phase
 
-/-! B2's failure bundle (contract `docs/contracts/U5-sandbox.md` B2; residue `failure-bundle`): a
-failing step's record (`bundle.json`) + copies of its required inputs + its kept streams under
-`FVDEP_CACHE/bundles/v1/<recipe digest>-<phase>-<module|step>-<attempt>/`, staged under
-`bundles/tmp/` + renamed in under `bundles/lock`; one bound over everything (inputs omitted largest
-first: `omitOrder`), the newest 16 kept (`retainPick`). The caller turns a failure here into a
-warning: a bundle never changes the observation. -/
+/-! B2's failure bundle (contract `docs/contracts/U5-sandbox.md` B2; the dev driver's, never
+shipped): a failing step's record (`bundle.json`) + copies of its required inputs + its kept
+streams under `FVDEP_CACHE/bundles/v1/<recipe digest>-<phase>-<module|step>-<attempt>/`, staged
+under `bundles/tmp/` + renamed in under `bundles/lock`; one bound over everything (inputs omitted
+largest first: `omitOrder`), the newest 16 kept (`retainPick`). The caller turns a failure here
+into a warning: a bundle never changes the observation. -/
 
-namespace FvdepIO.Bundle
+namespace FvdepDev.Bundle
 
 open FvdepCore.Bundle FvdepCore.Build FvdepCore.Json
 
@@ -109,4 +109,4 @@ def write (root : System.FilePath) (recipe : Recipe) (lim : FvdepCore.Sandbox.Li
   finally
     lk.unlock
 
-end FvdepIO.Bundle
+end FvdepDev.Bundle

@@ -702,26 +702,7 @@ theorem lockState_outOfDate (rc fresh : Receipt) (cs : List Change) :
     · rintro ⟨_, rfl⟩
       rfl
 
-/-! ## The commit step (X2–X4) -/
-
-/-- X2: what a commit step replaces: the lock, the manifest, either or both. -/
-structure WriteSet where
-  lock : Option ByteArray
-  manifest : Option ByteArray
-
-def WriteSet.bytes (ws : WriteSet) : ProjectFile → Option ByteArray
-  | .lock => ws.lock
-  | .manifest => ws.manifest
-  | .index => none
-
-/-- The replaces of a write set in the canonical order: lock, then manifest. -/
-def WriteSet.files (ws : WriteSet) : List (ProjectFile × ByteArray) :=
-  (match ws.lock with
-    | some b => [(.lock, b)]
-    | none => []) ++
-    match ws.manifest with
-    | some b => [(.manifest, b)]
-    | none => []
+/-! ## The commit step (X2 + X4's `Holds`) -/
 
 /-- Replace each file in order; stop at the first failure + return it. -/
 def commitFiles : List (ProjectFile × ByteArray) → Plan (Option (ProjectFile × String))
@@ -736,21 +717,6 @@ def fileName : ProjectFile → String
   | .lock => "fvdep.lock"
   | .manifest => "fvdep.toml"
   | .index => "index.json"
-
-/-- X3: decide first; refuse → its exit, nothing written; commit → the write set, a failure → exit 2
-naming the file. -/
-def authorize (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet) : Plan Exit :=
-  match lockDecision p rs with
-  | .refuse e => .pure e
-  | .commit =>
-    (commitFiles ws.files).bind fun
-      | none => .pure .ok
-      | some (f, e) =>
-        .step
-          (.err
-            (s!"Could not finish writing {fileName f}: {e}. " ++
-              "Run \"fvdep status\" to see the state.\n"))
-          fun _ => .pure .failure
 
 /-- Every effect of a run of `commitFiles fs` is one of its replaces, in order. -/
 theorem commitFiles_prefix (fs : List (ProjectFile × ByteArray)) (evs : List (Eff × Response))
@@ -870,127 +836,6 @@ theorem commitFiles_failed (fs : List (ProjectFile × ByteArray)) (evs : List (E
           obtain ⟨rfl, rfl, rfl⟩ := hr
           exact ⟨[], b, rfl, by simp⟩
 
-/-- X3: a refusal performs no effect at all (so writes nothing). -/
-theorem authorize_refuse (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (e : Exit) (hd : lockDecision p rs = .refuse e) (evs : List (Eff × Response)) (r : Option Exit)
-    (h : Plan.Runs (authorize p rs ws) evs r) : evs = [] ∧ (r = some e) := by
-  simp only [authorize, hd, Plan.runs_pure_iff] at h
-  exact h
-
-/-- X3: a complete run after a commit decision: every replace succeeded + exit 0 (the write set's
-files in canonical order), or the first failed replace, its diagnostic on stderr + exit 2. -/
-theorem authorize_commit (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (evs : List (Eff × Response)) (x : Exit) (hd : lockDecision p rs = .commit)
-    (h : Plan.Runs (authorize p rs ws) evs (some x)) :
-    x = .ok ∧ evs = ws.files.map (fun f => (Eff.replace f.1 f.2, Response.replace (.ok ()))) ∨
-      x = .failure ∧
-        ∃ pre f b e resp,
-          evs =
-              pre ++
-                [(Eff.replace f b, Response.replace (.error e)),
-                  (Eff.err
-                      (s!"Could not finish writing {fileName f}: {e}. " ++
-                        "Run \"fvdep status\" to see the state.\n"),
-                    resp)] ∧
-            ∀ y ∈ pre, y.2 = Response.replace (.ok ()) := by
-  simp only [authorize, hd] at h
-  obtain ⟨e₁, e₂, a, rfl, h₁, h₂⟩ := (Plan.runs_bind_some _ _ _ _).mp h
-  cases a with
-  | none =>
-    simp only [Plan.runs_pure_iff, Option.some.injEq] at h₂
-    obtain ⟨rfl, rfl⟩ := h₂
-    exact .inl ⟨rfl, by simpa using commitFiles_ok _ _ h₁⟩
-  | some fe =>
-    obtain ⟨f, e⟩ := fe
-    obtain ⟨pre, b, rfl, hpre⟩ := commitFiles_failed _ _ _ _ h₁
-    simp only [Plan.runs_step_iff] at h₂
-    rcases h₂ with ⟨_, h₂⟩ | ⟨resp, tail, rfl, _, h₃⟩
-    · cases h₂
-    · simp only [Plan.runs_pure_iff, Option.some.injEq] at h₃
-      obtain ⟨rfl, rfl⟩ := h₃
-      exact .inr ⟨rfl, pre, f, b, e, resp, by simp, hpre⟩
-
-/-- X3: with every replace succeeding, a commit decision writes the write set's files in canonical
-order, then exits 0. -/
-theorem authorize_commit_ok (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (hd : lockDecision p rs = .commit) :
-    Plan.Runs (authorize p rs ws)
-      (ws.files.map fun f => (Eff.replace f.1 f.2, Response.replace (.ok ()))) (some .ok) := by
-  simp only [authorize, hd]
-  have hc :
-    ∀ fs : List (ProjectFile × ByteArray),
-      Plan.Runs (commitFiles fs) (fs.map fun f => (Eff.replace f.1 f.2, Response.replace (.ok ())))
-        (some none) := by
-    intro fs
-    induction fs with
-    | nil => exact .done _
-    | cons fb rest ih =>
-      obtain ⟨f, b⟩ := fb
-      exact .step _ _ _ _ _ (by simp [Fits]) ih
-  exact (Plan.runs_bind_some _ _ _ _).mpr ⟨_, [], none, by simp, hc ws.files, Plan.Runs.done _⟩
-
-/-- X3 + X4: every replace a run performs comes after a commit decision and writes the bytes the
-write set assigns to that file. -/
-theorem authorize_replaces (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (evs : List (Eff × Response)) (r : Option Exit) (h : Plan.Runs (authorize p rs ws) evs r)
-    (f : ProjectFile) (b : ByteArray) (resp : Response) (hm : (Eff.replace f b, resp) ∈ evs) :
-    lockDecision p rs = .commit ∧ ws.bytes f = some b := by
-  unfold authorize at h
-  cases hd : lockDecision p rs with
-  | refuse e =>
-    simp only [hd, Plan.runs_pure_iff] at h
-    simp [h.1] at hm
-  | commit =>
-    refine ⟨rfl, ?_⟩
-    simp only [hd] at h
-    -- the replace events of the run = those of `commitFiles ws.files`
-    have hpre :
-      ∀ evs₁ r₁,
-        Plan.Runs (commitFiles ws.files) evs₁ r₁ →
-          (Eff.replace f b, resp) ∈ evs₁ → ws.bytes f = some b := by
-      intro evs₁ r₁ h₁ hm₁
-      have hp := commitFiles_prefix _ _ _ h₁
-      obtain ⟨t, ht⟩ := hp
-      have : Eff.replace f b ∈ ws.files.map fun x => Eff.replace x.1 x.2 := by
-        rw [← ht]
-        exact List.mem_append_left _ (List.mem_map.mpr ⟨_, hm₁, rfl⟩)
-      simp only [List.mem_map, Prod.exists] at this
-      obtain ⟨g, c, hgc, he⟩ := this
-      simp only [Eff.replace.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      cases g <;> cases hl : ws.lock <;> cases hn : ws.manifest <;>
-        simp_all [WriteSet.files, WriteSet.bytes]
-    cases r with
-    | none =>
-      rcases (Plan.runs_bind_none _ _ _).mp h with h₁ | ⟨e₁, e₂, a, rfl, h₁, h₂⟩
-      · exact hpre _ _ h₁ hm
-      · rcases List.mem_append.mp hm with hm | hm
-        · exact hpre _ _ h₁ hm
-        · cases a with
-          | none => simp [Plan.runs_pure_iff] at h₂
-          | some fe =>
-            obtain ⟨g, err⟩ := fe
-            simp only [Plan.runs_step_iff] at h₂
-            rcases h₂ with ⟨rfl, _⟩ | ⟨resp', tail, rfl, _, h₃⟩
-            · simp at hm
-            · simp only [Plan.runs_pure_iff] at h₃
-              simp [h₃.1] at hm
-    | some x =>
-      obtain ⟨e₁, e₂, a, rfl, h₁, h₂⟩ := (Plan.runs_bind_some _ _ _ _).mp h
-      rcases List.mem_append.mp hm with hm | hm
-      · exact hpre _ _ h₁ hm
-      · cases a with
-        | none =>
-          simp only [Plan.runs_pure_iff] at h₂
-          simp [h₂.1] at hm
-        | some fe =>
-          obtain ⟨g, err⟩ := fe
-          simp only [Plan.runs_step_iff] at h₂
-          rcases h₂ with ⟨_, h₂⟩ | ⟨resp', tail, rfl, _, h₃⟩
-          · cases h₂
-          · simp only [Plan.runs_pure_iff] at h₃
-            simp [h₃.1] at hm
-
 /-- X4: what a file may hold after a run's events under the atomic-replace relation U3 implements:
 a successful replace leaves the new bytes; a failed one (also one cut short by an interruption,
 recorded with an error response) leaves the old or the new bytes; other effects leave it. -/
@@ -1026,28 +871,5 @@ theorem holds_old_or_new (f : ProjectFile) (new : ByteArray) (evs : List (Eff ×
     · exact .inr (h ▸ hb)
     · exact .inr h
   | other b x rest c _ _ ih => exact ih fun y r hy => hw y r (List.mem_cons_of_mem _ hy)
-
-/-- X4: after any run of the commit step, each file holds its old bytes or the bytes the write set
-assigns to it. -/
-theorem authorize_old_or_new (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (evs : List (Eff × Response)) (r : Option Exit) (h : Plan.Runs (authorize p rs ws) evs r)
-    (f : ProjectFile) (old c : ByteArray) (hh : Holds f old evs c) :
-    c = old ∨ ∃ b, ws.bytes f = some b ∧ c = b := by
-  cases hb : ws.bytes f with
-  | none =>
-    have : ∀ b r, (Eff.replace f b, r) ∈ evs → b = old := by
-      intro b r hm
-      have := (authorize_replaces p rs ws evs _ h f b r hm).2
-      simp [hb] at this
-    rcases holds_old_or_new f old evs this old c hh with h | h <;> exact .inl h
-  | some
-    new =>
-    have : ∀ b r, (Eff.replace f b, r) ∈ evs → b = new := by
-      intro b r hm
-      have := (authorize_replaces p rs ws evs _ h f b r hm).2
-      simp_all
-    rcases holds_old_or_new f new evs this old c hh with h | h
-    · exact .inl h
-    · exact .inr ⟨new, rfl, h⟩
 
 end FvdepCore.Status

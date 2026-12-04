@@ -302,6 +302,19 @@ def lock (v : Value) : Except String Lock := do
 def lockValue (l : Lock) : Value :=
   .arr [.str (toString l.library), .arr (l.entries.map receiptValue)]
 
+/-- A receipt read the way fvdep reads one (`Receipt.ofJson` retired at U8's close: a receipt is
+read inside `fvdep.lock` alone): the only module of a lock whose other members are valid, a
+refusal's path taken back inside the receipt. -/
+def receiptOf (v : Value) : Except String (Except DocError Receipt) :=
+  let lib := "0123456789abcdef0123456789abcdef01234567"
+  match Lock.ofJson (.obj [("library", .str lib), ("modules", .arr [v]), ("schema", .int 1)]) with
+  | .ok ⟨_, [r]⟩ => .ok (.ok r)
+  | .ok _ => .error "document transport: lock-wrapped receipt"
+  | .error e =>
+    match e.path with
+    | .key "modules" :: .index 0 :: rest => .ok (.error { e with path := rest })
+    | _ => .error "document transport: lock-wrapped receipt refused outside it"
+
 def commands : List Command := [.check, .list, .lock, .outdated, .scan, .status, .upgrade]
 
 def codes : List PublicCode :=
@@ -438,7 +451,7 @@ def execute (op : String) (v : Value) : Except String String := do
     let some x := codes[← nat v]? | throw "document transport: code"
     return valueOut (.str x.spelling)
   | "D.receipt.decode" =>
-    return match Receipt.ofJson v with
+    return match ← receiptOf v with
       | .ok r => valueOut (receiptValue r)
       | .error e => errorOut e
   | "D.lock.decodeValue" =>
@@ -460,7 +473,7 @@ def execute (op : String) (v : Value) : Except String String := do
     | "D.decl.shaped" =>
       return valueOut (.bool (shaped r.common.request))
     | _ =>
-      return match Receipt.ofJson r.toJson with
+      return match ← receiptOf r.toJson with
         | .ok x => valueOut (receiptValue x)
         | .error e => errorOut e
   | "D.lock.transport" | "D.lock.encode" | "D.lock.value" | "D.lock.wf" | "D.lock.roundtrip" |

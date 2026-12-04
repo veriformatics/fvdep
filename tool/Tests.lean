@@ -323,8 +323,11 @@ def cases : List (String × (Unit → Bool)) :=
     ("doc: unknown members before missing ones; RFC 6901 escaping", fun _ =>
       rendered "{\"schema\":1,\"zz\":0,\"a/b~c\":1}" == "/a~1b~0c unknown_field 1"),
     ("doc: a nullness violation fails at the field itself (proof receipt, adapter [1])", fun _ =>
-      match Receipt.ofJson (withAdapter (.arr [.int 1]) (proofReceipt "base64.encode").toJson) with
-      | .error e => e.render == "/request/adapter bad_value [1]"
+      let bad := withAdapter (.arr [.int 1]) (proofReceipt "base64.encode").toJson
+      match
+        Lock.ofJson
+          (.obj [("library", .str (toString cm)), ("modules", .arr [bad]), ("schema", .int 1)]) with
+      | .error e => e.render == "/modules/0/request/adapter bad_value [1]"
       | .ok _ => false),
     ("doc: clip keeps 65,536 bytes whole, cuts longer text to 65,532 bytes", fun _ =>
       let whole := String.ofList (List.replicate 65536 'x')

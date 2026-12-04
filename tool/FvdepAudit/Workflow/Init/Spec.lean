@@ -5,9 +5,9 @@ import FvdepCore.Workflow.Init
 complete run as a relation over the observation answers — Q1's directory (`--project <dir>` or the
 working directory), K1's guard (its refusal — an absent or unwritable directory = its `io` fault — a
 stop before any project file is read), Q2 on `fvdep.toml` under the guard (any entry = I1's `usage`
-refusal, a fault = `io`), the cache's place (at or below `fvdep.toml`'s path = `io`), the library
-source's head fetched now (L6's fallback to the last fetched
-head = its `Fetch failed` line as `fetch_failed`; L's refusal = Q5's stop), the toolchain check,
+refusal, a fault = `io`), the cache's place (at or below `fvdep.toml`'s or `fvdep.lock`'s path =
+`io`), the library source's head fetched now (L6's fallback to the last fetched head = its
+`Fetch failed` line as `fetch_failed`; L's refusal = Q5's stop), the toolchain check,
 then one `replace` of `fvdep.toml` with U3 T's canonical bytes of (the head, the policy, no module),
 then `Created fvdep.toml (…)`. Shared with the shipped code: U5b L's `toolchainRefusal`, U3 T's
 `printManifest`, U2's `Commit.parse`, the texts `createdLine` + `commitLine` + `internalStop`

@@ -528,8 +528,9 @@ def ProofRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
 
 /-- C7 after the oracle's answers: the adapter step on the same request lines, then E7 over the
 run's typed observations (C10 written apart: `PairRun`), each as `Differential.render` prints it
-(tested presentation), under the key — the declaration, `spec_closure`, the adapter frame's
-digest, the pin, `v1`, statement `""` (E7 judges comparisons). -/
+(a comparison's fields claimed: `renderKind`; the fault texts tested), under the key — the
+declaration, `spec_closure`, the adapter frame's digest, the pin, `v1`, statement `""` (E7 judges
+comparisons). -/
 def AdapterRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure : String)
     (argv : List String) (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
     (ws : List FvdepCore.Protocol.Reply) (lines : ByteArray) (evs : Evs) (o : ModOut) : Prop :=

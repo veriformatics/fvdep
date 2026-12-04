@@ -2,7 +2,8 @@ import FvdepAudit.Profile.Barrier.Spec
 import FvdepAudit.Profile.Stage.Proof
 
 /-! U6 P5c + P5b + B3 + C1: the supervisor's verdict = the spec's (`judge_exact`, `judge_record`),
-the batch's conclusion = the spec's over the header stage's findings (`conclude_first`). -/
+its shipped halves = the spec's (`disposition_exact`, `verdictOf_exact`), the batch's conclusion =
+the spec's over the header stage's findings (`conclude_first`). -/
 
 namespace FvdepAudit.Profile.Barrier.Proof
 
@@ -57,6 +58,23 @@ theorem judge_exact (req : Request) (digest : String) (seconds frameBytes : Nat)
   rcases h1 : (failures seconds frameBytes run).head? with _ | e <;>
     rcases h2 : recordBytes run with _ | b <;>
     rfl
+
+/-- P5c (`dispositionExact`): P5c's first failure as the error, else the record's bytes. -/
+theorem disposition_exact (seconds frameBytes : Nat) (run : Run) :
+    (∀ e,
+        (FvdepAudit.Profile.Barrier.Spec.failures seconds frameBytes run).head? = some e →
+          disposition seconds frameBytes run = .error e) ∧
+      ∀ b,
+        FvdepAudit.Profile.Barrier.Spec.failures seconds frameBytes run = [] →
+          FvdepAudit.Profile.Barrier.Spec.recordBytes run = some b →
+          disposition seconds frameBytes run = .ok b := by
+  refine ⟨fun e he => ?_, fun b hf hb => ?_⟩
+  · simp only [disposition_spec, he]
+  · simp only [disposition_spec, hf, hb, List.head?_nil]
+
+/-- P5b + B3 (`verdictOfExact`). -/
+theorem verdictOf_exact (req : Request) (digest : String) (b : ByteArray) :
+    verdictOf req digest b = FvdepAudit.Profile.Barrier.Spec.outcomeVerdict req digest b := by rfl
 
 /-- P5c (`judgeRecord`). -/
 theorem judge_record (seconds frameBytes : Nat) (run : Run)

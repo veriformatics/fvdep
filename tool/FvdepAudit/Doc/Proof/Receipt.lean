@@ -429,34 +429,6 @@ theorem receipt_schema_exact (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) :
   · rintro ⟨r, hr, rfl⟩
     exact receipt_layout_ok r hr
 
-theorem receipt_error (v : Value) (e : DocError) :
-    Receipt.ofJson v = .error e ↔ firstViolation receiptTy v = some e := by
-  unfold Receipt.ofJson firstViolation
-  rw [walk_eq]
-  cases (violations "" receiptTy [] v).head? <;> simp
-
-theorem receipt_ok (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (r : Receipt) :
-    Receipt.ofJson v = .ok r ↔ ReceiptWF r ∧ v = receiptLayout r := by
-  constructor
-  · intro h
-    unfold Receipt.ofJson at h
-    rw [walk_eq] at h
-    cases hvio : violations "" receiptTy [] v with
-    | nil =>
-      rw [hvio] at h
-      simp only [List.head?_nil, Except.ok.injEq] at h
-      obtain ⟨r', hr', rfl⟩ := receipt_of_ok hv.2.2.2 hvio
-      rw [extract_layout r' (kindAgrees_of_wf hr')] at h
-      subst h
-      exact ⟨hr', rfl⟩
-    | cons e es =>
-      rw [hvio] at h
-      simp at h
-  · rintro ⟨hr, rfl⟩
-    unfold Receipt.ofJson
-    rw [walk_eq, receipt_layout_ok r hr]
-    simp [extract_layout r (kindAgrees_of_wf hr)]
-
 /-- D8 `ReceiptCheck`. -/
 theorem receipt_check (r : Receipt) : r.wellFormed = true ↔ ReceiptWF r := by
   constructor

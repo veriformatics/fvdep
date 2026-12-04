@@ -620,12 +620,6 @@ def Receipt.toJson (r : Receipt) : Value :=
             ("version", .str (toString d.version))]),
       ("verification_profile", .str c.profile)]
 
-/-- D3 + D5: the receipt a value denotes, else the first violation. -/
-def Receipt.ofJson (v : Value) : Except DocError Receipt :=
-  match walk "" receiptTy [] v with
-  | some e => .error e
-  | none => .ok (receiptOfValue v)
-
 /-- D2 + D3: `WellFormed` as a check. -/
 def Receipt.wellFormed (r : Receipt) : Bool :=
   kindAgrees r && (walk "" receiptTy [] r.toJson).isNone

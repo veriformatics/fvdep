@@ -864,52 +864,6 @@ def commitOrder : Prop :=
     (r : Option (Option (ProjectFile × String))) (_h : Plan.Runs (commitFiles fs) evs r),
     evs.map Prod.fst <+: fs.map fun x => Eff.replace x.1 x.2
 
-/-- X3: a refusal performs no effect. -/
-def refuseNoEffect : Prop :=
-  ∀ (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet) (e : Exit)
-    (_hd : lockDecision p rs = .refuse e) (evs : List (Eff × Response)) (r : Option Exit)
-    (_h : Plan.Runs (authorize p rs ws) evs r), evs = [] ∧ (r = some e)
-
-/-- X3: every replace follows a commit decision + writes the write set's bytes. -/
-def replaceAfterDecision : Prop :=
-  ∀ (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (evs : List (Eff × Response)) (r : Option Exit) (_h : Plan.Runs (authorize p rs ws) evs r)
-    (f : ProjectFile) (b : ByteArray) (resp : Response) (_hm : (Eff.replace f b, resp) ∈ evs),
-    lockDecision p rs = .commit ∧ ws.bytes f = some b
-
-/-- X3: a complete run after a commit decision: every replace succeeded + exit 0, or the first
-failed replace, its diagnostic on stderr + exit 2. -/
-def commitComplete : Prop :=
-  ∀ (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (evs : List (Eff × Response)) (x : Exit) (_hd : lockDecision p rs = .commit)
-    (_h : Plan.Runs (authorize p rs ws) evs (some x)),
-    x = .ok ∧ evs = ws.files.map (fun f => (Eff.replace f.1 f.2, Response.replace (.ok ()))) ∨
-      x = .failure ∧
-        ∃ pre f b e resp,
-          evs =
-              pre ++
-                [(Eff.replace f b, Response.replace (.error e)),
-                  (Eff.err
-                      (s!"Could not finish writing {fileName f}: {e}. " ++
-                        "Run \"fvdep status\" to see the state.\n"),
-                    resp)] ∧
-            ∀ y ∈ pre, y.2 = Response.replace (.ok ())
-
-/-- X3: with every replace succeeding, a commit decision writes the write set's files in canonical
-order, then exits 0. -/
-def commitWrites : Prop :=
-  ∀ (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (_hd : lockDecision p rs = .commit),
-    Plan.Runs (authorize p rs ws)
-      (ws.files.map fun f => (Eff.replace f.1 f.2, Response.replace (.ok ()))) (some .ok)
-
-/-- X4: after any run each file holds its old or its new bytes. -/
-def oldOrNew : Prop :=
-  ∀ (p : Policy) (rs : List (Result × Option Retraction)) (ws : WriteSet)
-    (evs : List (Eff × Response)) (r : Option Exit) (_h : Plan.Runs (authorize p rs ws) evs r)
-    (f : ProjectFile) (old c : ByteArray) (_hh : Holds f old evs c),
-    c = old ∨ ∃ b, ws.bytes f = some b ∧ c = b
-
 end FvdepLedger.Rows.StatusClaims
 
 namespace FvdepLedger.Rows.JsonClaims
@@ -992,17 +946,6 @@ well-formed receipt. -/
 def receiptSchemaExact : Prop :=
   ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
     firstViolation receiptTy v = none ↔ ∃ r, ReceiptWF r ∧ v = receiptLayout r
-
-/-- D7: on a J1-valid value, `Receipt.ofJson` accepts exactly the layouts of well-formed receipts,
-returning that receipt. -/
-def receiptDecodeOk : Prop :=
-  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (r : Receipt),
-    Receipt.ofJson v = .ok r ↔ ReceiptWF r ∧ v = receiptLayout r
-
-/-- D7: `Receipt.ofJson` refuses with exactly the walk's first violation (D5 order), on every value.
--/
-def receiptDecodeError : Prop :=
-  ∀ (v : Value) (e : DocError), Receipt.ofJson v = .error e ↔ firstViolation receiptTy v = some e
 
 /-- D7: a well-formed receipt's JSON is a J1-valid value. -/
 def receiptValid : Prop := ∀ (r : Receipt) (_h : ReceiptWF r), FvdepAudit.Json.Spec.Valid r.toJson
@@ -2402,9 +2345,11 @@ def pairRendered : Prop :=
 
 /-- U8 C10 + E7: `render`'s typed choices (its fault texts aside) — a comparison = E7's `compare`
 under the frame's digest + the op, its input's display text = `inputTextS` (the request's `args` as
-canonical J text, §1-escaped, J4's cap: E7's comparison key, so two requests share a key only when
-these texts agree), its verdict = `compareOne`'s; an adapter's fault = infra `adapter`; the
-oracle's shortfall = infra `io`. -/
+canonical J text — `valLayout` + `printExact` claimed —, §1-escaped + cut at J4's cap by the shared
+helpers `escapeControls` + `cutDetail`, whose exact bytes are tested, the cut's bound claimed:
+`detailBytes`; E7's comparison key, so two requests share a key only when these texts agree), its
+verdict = `compareOne`'s; an adapter's fault = infra `adapter`; the oracle's shortfall = infra
+`io`. -/
 def renderKind : Prop :=
   ∀ (sig : Sig) (argv : List String) (o : FvdepCore.Workflow.AdapterObs)
     (p : FvdepCore.Workflow.Differential.Paired),
@@ -3910,6 +3855,38 @@ def concludeFirst : Prop :=
 
 end FvdepLedger.Rows.ProfileClaims
 
+/-! The profile's shipped barrier halves (U8's close): `ProfileClaims` = v1's frozen statements (U6
+Q2: `fvdep/profile/1`'s digest hashes them), so a claim added after that record lives here, outside
+the digest, + joins `ProfileClaims` at v2. -/
+
+namespace FvdepLedger.Rows.BarrierClaims
+
+open FvdepCore.Profile
+
+/-- P5c: the parse step's run → its disposition (the IO's step answer, `FvdepIO.Admit.barrierIn`:
+`check`'s + `admit`'s barrier) = the spec's: P5c's first failure, in P5c's order, as the error;
+no failure + the run's record bytes `b` ⇒ `ok b` (`judgeRecord`: no failure ⇒ the run carries
+the record ⇒ every run's disposition is fixed). -/
+def dispositionExact : Prop :=
+  ∀ (seconds frameBytes : Nat) (run : Run),
+    (∀ e,
+        (FvdepAudit.Profile.Barrier.Spec.failures seconds frameBytes run).head? = some e →
+          disposition seconds frameBytes run = .error e) ∧
+      ∀ b,
+        FvdepAudit.Profile.Barrier.Spec.failures seconds frameBytes run = [] →
+          FvdepAudit.Profile.Barrier.Spec.recordBytes run = some b →
+          disposition seconds frameBytes run = .ok b
+
+/-- P5b + B3: the record's bytes → the verdict (`check`'s + `admit`'s plans) = the spec's: P5b's
+intake under this profile, then B3's outcome mapping (accepted → the compile may start, refused →
+NOT PROVEN at the record's cause, an unreadable or mis-bound record or the batch cap →
+infrastructure). -/
+def verdictOfExact : Prop :=
+  ∀ (req : Request) (digest : String) (b : ByteArray),
+    verdictOf req digest b = FvdepAudit.Profile.Barrier.Spec.outcomeVerdict req digest b
+
+end FvdepLedger.Rows.BarrierClaims
+
 namespace FvdepLedger.Rows
 
 open FvdepCore
@@ -4197,15 +4174,16 @@ def residue : List Residue :=
         [``FvdepIO.Snapshot.openAt, ``FvdepIO.Snapshot.namesAt, ``FvdepIO.Snapshot.nlinkAt] },
     { id := "failure-bundle"
       what :=
-        "B2's failure bundles (`FvdepIO.Bundle.write`: the inputs listed + copied, the record, " ++
-          "staging + rename under `bundles/lock`, retention's removals) + B1's reason text + " ++
-          "B2's picks (`omitOrder`, `retainPick`)"
+        "B1's reason text (`FvdepCore.Bundle.reason`: a failed step's first error diagnostic, " ++
+          "its project path + line, else the tool's exit code); B2's bundles = the dev driver's " ++
+          "(`FvdepDev.Bundle.write`: `fvdep-dev phase check` writes, `phase rerun` " ++
+          "re-executes), never a shipped command's"
       reason :=
-        "presentation + a debugging aid: no verdict reads a bundle or a reason's text (P5 " ++
-          "classifies; a `failed` reason's text = B1's presentation, like U3's render ruling); " ++
-          "tested by `lake test` (reason, picks) + tester-6's bundle cases (B.retention; " ++
-          "B.complete + B.incomplete with D4)"
-      ruling := "the failure bundle's writes"
+        "presentation: no verdict reads a reason's text (P5 classifies; a `failed` reason's " ++
+          "text = B1's presentation, like U3's render ruling); tested by `lake test` (reason, " ++
+          "picks) + tester-6's bundle cases through the dev driver (B.retention; B.complete + " ++
+          "B.incomplete with D4)"
+      ruling := "B1's failure reason text"
       boundary := [] },
     { id := "git"
       what :=
@@ -4485,7 +4463,8 @@ def evidenceRow : Row :=
 def statusRow : Row :=
   { component := `FvdepCore.Status
     contract :=
-      "U2 P1–P9 + X2–X4; Decisions Proof policy + Lifecycle + Data formats; docs/interface.md §2–§6"
+      "U2 P1–P9 + X2 + X4; Decisions Proof policy + Lifecycle + Data formats; " ++
+        "docs/interface.md §2–§6"
     claim :=
       "Policy acceptance; exit codes per module + command (`check` from its fresh results " ++
         "alone); receipts only for well-shaped requests, the verdict = the evidence kind; " ++
@@ -4493,9 +4472,8 @@ def statusRow : Row :=
         "file disagreements; the first status reason with its payload (delivered ⇔ none); " ++
         "retraction = the first matching notice (monotone, never delivered); `status` exit " ++
         "per policy (the files agree first); the lock decision (a refusal exits as `check` " ++
-        "does); the commit step: a refusal performs no effect, a commit writes the write set " ++
-        "in canonical order + exits 0 or stops at the first failure with its diagnostic + " ++
-        "exit 2, and each file ends old or new."
+        "does); the commit step's `commitFiles`: the replaces in order, stopping at the first " ++
+        "failure + returning it (`lock` + `init` call it after the decision: U8's plan claims)."
     claims :=
       [(``StatusClaims.meetsRequired, ``FvdepCore.Status.meets_required),
         (``StatusClaims.meetsDevelopment, ``FvdepCore.Status.meets_development),
@@ -4528,15 +4506,10 @@ def statusRow : Row :=
         (``StatusClaims.lockChangesExact, ``FvdepCore.Status.lockChanges_exact),
         (``StatusClaims.commitAll, ``FvdepCore.Status.commitFiles_ok),
         (``StatusClaims.commitStops, ``FvdepCore.Status.commitFiles_failed),
-        (``StatusClaims.commitOrder, ``FvdepCore.Status.commitFiles_prefix),
-        (``StatusClaims.refuseNoEffect, ``FvdepCore.Status.authorize_refuse),
-        (``StatusClaims.replaceAfterDecision, ``FvdepCore.Status.authorize_replaces),
-        (``StatusClaims.commitComplete, ``FvdepCore.Status.authorize_commit),
-        (``StatusClaims.commitWrites, ``FvdepCore.Status.authorize_commit_ok),
-        (``StatusClaims.oldOrNew, ``FvdepCore.Status.authorize_old_or_new)]
-    subject := ``FvdepCore.Status.authorize
+        (``StatusClaims.commitOrder, ``FvdepCore.Status.commitFiles_prefix)]
+    subject := ``FvdepCore.Status.lockDecision
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -4599,23 +4572,19 @@ def docReceiptRow : Row :=
   { component := `FvdepCore.Doc
     contract := "U3 D2 + D3 + D5 + D7 + D8; Decisions Data formats"
     claim :=
-      "`Receipt.toJson` emits exactly the D3 layout; on a J1-valid value `Receipt.ofJson` " ++
-        "accepts exactly the layouts of well-formed receipts (returning that receipt) and " ++
-        "refuses with the D5 walk's first violation; a well-formed receipt encodes to a valid " ++
-        "value; " ++
-        "`Receipt.wellFormed` decides well-formedness; each field's general type in the schema " ++
-        "data = interface §6's."
+      "`Receipt.toJson` emits exactly the D3 layout; a value passes `receiptTy`'s walk exactly " ++
+        "when it is a well-formed receipt's layout (`Lock.ofJson` reads each lock entry through " ++
+        "it); a well-formed receipt encodes to a valid value; `Receipt.wellFormed` decides " ++
+        "well-formedness; each field's general type in the schema data = interface §6's."
     claims :=
       [(``DocClaims.receiptEncodeExact, ``FvdepAudit.Doc.Proof.receipt_encode),
         (``DocClaims.receiptSchemaExact, ``FvdepAudit.Doc.Proof.receipt_schema_exact),
-        (``DocClaims.receiptDecodeOk, ``FvdepAudit.Doc.Proof.receipt_ok),
-        (``DocClaims.receiptDecodeError, ``FvdepAudit.Doc.Proof.receipt_error),
         (``DocClaims.receiptValid, ``FvdepAudit.Doc.Proof.receipt_valid),
         (``DocClaims.receiptCheck, ``FvdepAudit.Doc.Proof.receipt_check),
         (``DocClaims.receiptKindsExact, ``FvdepAudit.Doc.Proof.receipt_kinds)]
-    subject := ``FvdepCore.Status.Receipt.ofJson
+    subject := ``FvdepCore.Status.Receipt.toJson
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -6073,25 +6042,27 @@ def judgePlanRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U7 K1 + K4: the kernel phase's IO. -/
+/-- U7 K1 + K4 + K5: the kernel phase's IO (admission's + `check`'s: `FvdepIO.Admit.kernelsAt`). -/
 def judgeKernelStepRow : Row :=
   { component := `FvdepIO.Judge
-    contract := "U7 J1, K1, K4"
+    contract := "U7 J1, K1, K4, K5"
     claim :=
-      "`judge`: each frozen export read once for S, G + A + checked against its phase's " ++
-        "digest, J's `stages` (each cause cut to J4's 1,024 bytes), then — reached — `run`: " ++
-        "K4's pins before any step, in K4's order while " ++
-        "acquired (T1's fingerprint, then each kernel binary hashed + compared in turn: " ++
-        "`pinCheck`, the profile row's `pinCheckExact`); e2 + NanoDa's config staged into a " ++
-        "fresh source directory (a second read of e2: the copy's SHA-256 = the frozen " ++
-        "export's, X8); each kernel alone " ++
-        "through U5's runner in U2's order, every one run whatever another reported (an " ++
-        "exception = that kernel's infrastructure), each observation judged by K2's " ++
-        "`kernelStatus` (`kframeOf` + `kernelRunOf`: tested) + its own line kept for J4."
+      "`runMemo` (`fvdep admit`'s + `fvdep check`'s kernel phase, through " ++
+        "`FvdepIO.Admit.kernelsAt`): K4's pins before any step, in K4's order while acquired " ++
+        "(T1's fingerprint, then each kernel binary hashed + compared in turn: `pinCheck`, the " ++
+        "profile row's `pinCheckExact`); e2 + NanoDa's config staged into a fresh source " ++
+        "directory on every call (a second read of e2: the copy's SHA-256 = the frozen " ++
+        "export's, X8; a memo hit skips neither); then each kernel in U2's order: an answer " ++
+        "the command's memo holds for its K5 key (`reuseKey`) answers it with no process, a " ++
+        "miss runs alone through U5's runner (an exception = that kernel's infrastructure) + " ++
+        "is recorded (`Memo.record`: a completed status alone); each observation judged by " ++
+        "K2's `kernelStatus` (`kframeOf` + `kernelRunOf`: tested) + its own line kept for " ++
+        "J4. `judge` (the frozen exports read + J's `stages`, then `run`) = the dev seam's " ++
+        "(`fvdep-dev judge`, `phase check --judge`)."
     claims := []
-    subject := ``FvdepIO.Judge.judge
+    subject := ``FvdepIO.Judge.runMemo
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue :=
       ["kernels", "export-parse", "toolchain-install", "sandbox-spawn", "step-helper",
         "hacl-sha256", "bwrap", "os", "runtime"]
@@ -6724,8 +6695,9 @@ def bundleCoreRow : Row :=
     contract := "U5 B1, B2"
     claim :=
       "B1: a failing step's reason = its first error diagnostic (the project path + line, the " ++
-        "message's first line, the line rule last), else the tool's exit code; B2: inputs " ++
-        "omitted largest first until the bound holds, the newest 16 bundles kept."
+        "message's first line, the line rule last), else the tool's exit code; B2's picks for " ++
+        "the dev driver's bundles (`FvdepDev.Bundle.write`): inputs omitted largest first " ++
+        "until the bound holds, the newest 16 bundles kept."
     claims := []
     subject := ``FvdepCore.Bundle.reason
     path := []
@@ -6751,21 +6723,6 @@ def phaseRunRow : Row :=
     noCaller := "support"
     residue := ["bwrap", "lean-toolchain", "hacl-sha256", "sys-shim", "os", "runtime"]
     unproven := ["sandbox-spawn", "step-helper", "cache-fs"] }
-
-/-- U5 B2: the failure bundle's writes. -/
-def bundleWriteRow : Row :=
-  { component := `FvdepIO.Bundle
-    contract := "U5 B2"
-    claim :=
-      "A failing step's record + copies of its required inputs + its streams under " ++
-        "`bundles/v1/<recipe digest>-<phase>-<module|step>-<attempt>/`, within 32 MiB (the " ++
-        "largest inputs omitted first, the record marking each), the newest 16 kept."
-    claims := []
-    subject := ``FvdepIO.Bundle.write
-    path := []
-    noCaller := "U8"
-    residue := ["hacl-sha256", "os", "runtime"]
-    unproven := ["failure-bundle"] }
 
 /-- U5b E1: the target grammar's operations. -/
 def oracleTargetRow : Row :=
@@ -6942,11 +6899,11 @@ def manifestTreeRow : Row :=
       "`Tree` (Lake's table, keys as strings) + `ParseError` (Lake's first error or `ofLake`'s " ++
         "key): data shapes + their derived instances (the toolchain's deriving handlers; each " ++
         "compiled body = its kernel definition; `lake test` + the manifest suite compare with " ++
-        "them, U8's workflow reads manifests)."
+        "them; the shipped manifest reader + U8's `parse` effect carry `Tree`)."
     claims := []
-    subject := ``FvdepCore.Manifest.instBEqParseError
+    subject := ``FvdepCore.Manifest.Tree
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := ["runtime"] }
 
@@ -7368,12 +7325,15 @@ def differentialRow : Row :=
         "unsupported comparison (none included) with no fault before, the no-supported-reply " ++
         "fault; `compareOne`'s verdict (`compareVerdict`); `render`'s typed choices " ++
         "(`renderKind`: a comparison under the frame's digest + the op, its input's display " ++
-        "text = `inputTextS` (E7's key: two requests share one only when these texts agree), " ++
-        "its verdict = `compareOne`'s; an adapter fault = infra `adapter`, the oracle's " ++
-        "shortfall = infra `io`). Tested: the step's execution controls (`helperArgs`, " ++
-        "`limits`, `pathCandidate`) under residue `adapter-step`; the texts (`faultText`, " ++
-        "`render`'s fault strings: argv[0], a failed run's stderr line; the mismatches' J " ++
-        "texts) = tested presentation (tester-11's `adapter.` group, `lake test` DiffT)."
+        "text = `inputTextS` (E7's key: two requests share one only when these texts agree; " ++
+        "its escape + cut = the shared helpers `escapeControls` + `cutDetail`, their exact " ++
+        "bytes tested), its verdict = `compareOne`'s; an adapter fault = infra `adapter`, the " ++
+        "oracle's shortfall = infra `io`). Tested: the step's execution controls " ++
+        "(`helperArgs`, `limits`, `pathCandidate`) under residue `adapter-step`; the fault " ++
+        "texts (`faultText`, `render`'s fault strings: argv[0], a failed run's stderr line) = " ++
+        "tested presentation; the mismatches' J texts = tested key payload (E7 merges equal " ++
+        "keys: their spelling can change the count of reasons, never a verdict) (tester-11's " ++
+        "`adapter.` group, `lake test` DiffT)."
     claims :=
       [(``AdapterClaims.pairRendered, ``FvdepAudit.Workflow.Differential.Proof.pair_rendered),
         (``AdapterClaims.pairExact, ``FvdepAudit.Workflow.Differential.Proof.paired_exact),
@@ -7590,23 +7550,29 @@ def profileConcludeRow : Row :=
     unproven := [] }
 
 /-- U6 P5a, P5c, P5b, B3: the supervisor's verdict on the parse step (U7's admission + U8's `check`
-call it before any compile, fill or view). -/
+reach it before any compile, fill or view): the IO's `disposition`, then the plans' `verdictOf`. -/
 def profileJudgeRow : Row :=
   { component := `FvdepCore.Profile.Barrier
     contract := "U6 P5a, P5c, P5b, B3"
     claim :=
-      "`judge`: P5c's disposition of the parse step, then P5b's intake + B3's outcome; " ++
-        "`accepted r` exactly when the disposition yields the record's bytes + the intake binds " ++
-        "them to the request as `r` + `r` is accepted (`judgeAccepts`); every verdict = the " ++
-        "spec's: P5c's first failure in order, else P5b's intake + B3's outcome mapping " ++
-        "(`judgeExact`; no failure ⇒ the run carries the record: `judgeRecord`)."
+      "`disposition` (the barrier step's answer, `FvdepIO.Admit.barrierIn`) = P5c's first " ++
+        "failure of the parse step's run in P5c's order, else the record's bytes " ++
+        "(`dispositionExact`; no failure ⇒ the run carries the record: `judgeRecord`); " ++
+        "`verdictOf` (`check`'s + `admit`'s plans, over those bytes) = P5b's intake + B3's " ++
+        "outcome mapping (`verdictOfExact`). `judge` = their composition, the dev seam's " ++
+        "(`fvdep-dev profile check`): `accepted r` exactly when the disposition yields the " ++
+        "record's bytes + the intake binds them to the request as `r` + `r` is accepted " ++
+        "(`judgeAccepts`), every verdict = the spec's (`judgeExact`) — v1's frozen claims " ++
+        "(U6 Q2); the halves' claims = `BarrierClaims`, outside the freeze's digest."
     claims :=
-      [(``ProfileClaims.judgeAccepts, ``FvdepAudit.Profile.Batch.judge_accepts),
-        (``ProfileClaims.judgeExact, ``FvdepAudit.Profile.Barrier.Proof.judge_exact),
-        (``ProfileClaims.judgeRecord, ``FvdepAudit.Profile.Barrier.Proof.judge_record)]
-    subject := ``FvdepCore.Profile.judge
+      [(``BarrierClaims.dispositionExact, ``FvdepAudit.Profile.Barrier.Proof.disposition_exact),
+        (``BarrierClaims.verdictOfExact, ``FvdepAudit.Profile.Barrier.Proof.verdictOf_exact),
+        (``ProfileClaims.judgeRecord, ``FvdepAudit.Profile.Barrier.Proof.judge_record),
+        (``ProfileClaims.judgeAccepts, ``FvdepAudit.Profile.Batch.judge_accepts),
+        (``ProfileClaims.judgeExact, ``FvdepAudit.Profile.Barrier.Proof.judge_exact)]
+    subject := ``FvdepCore.Profile.verdictOf
     path := []
-    noCaller := "U8"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -7690,15 +7656,14 @@ def ledger : Ledger :=
         wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
         oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
         stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
-        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, bundleWriteRow, oracleTargetRow,
-        oracleIndexRow, oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow,
-        oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow,
-        versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow, initPlanRow, listPlanRow,
-        showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow, differentialRow,
-        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow]
+        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
+        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
+        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
+        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, briefPlanRow,
+        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
+        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

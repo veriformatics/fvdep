@@ -178,8 +178,9 @@ def faultText (ended : Workflow.AdapterEnd) : Fault → String
   | .endedBefore r => s!"{endText ended} before replying to input {inputText r}"
   | .noneSupported => "it answered no input with a supported reply"
 
-/-- C10 + E7: a typed observation as E7's `Obs` under the frame's digest (tested presentation) — a
-comparison = `compareOne` naming its input; a fault = infra `adapter` naming argv[0] (+ its
+/-- C10 + E7: a typed observation as E7's `Obs` under the frame's digest (a comparison's fields
+claimed: `renderKind`; the fault texts = tested presentation) — a comparison = `compareOne` naming
+its input; a fault = infra `adapter` naming argv[0] (+ its
 stderr's first line, when the process failed); the oracle's shortfall = infra `io`. -/
 def render (sig : Sig) (argv : List String) (o : Workflow.AdapterObs) : Paired → Obs
   | .cmp r a w => .compare o.frame sig.op (inputText r) (compareOne a w)
