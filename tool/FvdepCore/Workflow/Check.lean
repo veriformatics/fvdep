@@ -873,7 +873,8 @@ residue but `lock-receipts` (`status`'s alone: S3) + the differential arm's `ora
 `adapter-step` (development evidence, never a delivery: C8). -/
 def trustedIds : List String :=
   (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
-    x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step"
+    x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step" && x != "c-shim" &&
+      x != "c-build"
 
 /-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
 block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/

@@ -12,19 +12,21 @@ namespace FvdepIO.Step
 open FvdepCore.Step FvdepCore.Phase
 
 /-- R8's request: output directories + the child's stdout file (paths under `/fvdep/work`), its
-stdin file (U8 C10: the adapter's staged requests, `/fvdep/in/requests` alone), then the child's
-argv. -/
+stdin file (U8 C10: the adapter's staged requests, `/fvdep/in/requests` alone), the commands run
+before it (U9 C1), then the child's argv. -/
 structure Request where
   mkdirs : List String := []
   stdoutPath : Option String := none
   stdinPath : Option String := none
   fileBytes : Option Nat := none
+  runs : List (List String) := []
   argv : List String := []
 
 /-- `[--mkdir <dir>]… [--stdout <path> | --stdout-file <path>] [--stdin /fvdep/in/requests]
-[--file-bytes <n>] -- <argv>`, every path safe (`safePath`),
+[--file-bytes <n>] [--run <k> <k arguments>]… -- <argv>`, every path safe (`safePath`),
 1 ≤ `n` ≤ 2^64 − 2: `RLIMIT_FSIZE` = `n` exactly (a `u64`, 2^64 − 1 = `RLIM_INFINITY` = no limit;
-past it `toUInt64` wraps). -/
+past it `toUInt64` wraps); 1 ≤ `k` ≤ the arguments left. Everything after `--` = the final argv,
+whatever it spells (an adapter's argv is the consumer's). -/
 def plan (args : List String) : Except String Request := go {} args
 where go (r : Request) : List String → Except String Request
     | "--mkdir" :: d :: rest =>
@@ -45,11 +47,18 @@ where go (r : Request) : List String → Except String Request
         if r.fileBytes.isNone && 0 < b && b < 2 ^ 64 - 1 then go { r with fileBytes := some b } rest
         else .error s!"bad --file-bytes {n}"
       | none => .error s!"bad --file-bytes {n}"
+    | "--run" :: k :: rest =>
+      match k.toNat? with
+      | some n =>
+        if 0 < n && n ≤ rest.length then go { r with runs := r.runs ++ [rest.take n] } (rest.drop n)
+        else .error s!"bad --run {k}"
+      | none => .error s!"bad --run {k}"
     | "--" :: a :: rest => .ok { r with argv := a :: rest }
     | _ =>
       .error
         ("usage: fvdep-step [--mkdir <dir>]… [--stdout <path> | --stdout-file <path>] " ++
-          "[--stdin /fvdep/in/requests] [--file-bytes <n>] -- <argv>")
+          "[--stdin /fvdep/in/requests] [--file-bytes <n>] [--run <k> <k arguments>]… -- <argv>")
+  termination_by l => l.length
 
 def work : System.FilePath := "/fvdep/work"
 
@@ -166,6 +175,28 @@ partial def writeAll (fd : UInt32) (b : ByteArray) (off : Nat) : IO Bool := do
   | .error _ =>
     return false
 
+/-- Every other process of the step killed (`kill(-1)` answers `ESRCH` = 3 when none is left: the
+usual end of a step). -/
+def killRest : IO Unit := do
+  match ← Spawn.killAll () with
+  | .error 3 | .ok _ =>
+    pure ()
+  | .error e =>
+    warn s!"kill-all refused: {Spawn.errnoText e}"
+
+/-- R8 + U9 C1: each `--run` command in order (stdout inherited, no stdin), then the final argv;
+the first child that does not exit 0 ends the sequence + is the step's child; every other process
+of the step killed after each. -/
+def runAll (r : Request) : IO Child := do
+  for cmd in r.runs do
+    let c ← runChild { argv := cmd }
+    killRest
+    unless c == .exited 0 do
+      return c
+  let c ← runChild r
+  killRest
+  return c
+
 /-- R8 in order: non-dumpable; descriptor 4 = the inherited pipe, made close-on-exec (else no frame:
 never another file at that number); `RLIMIT_CORE` = 1 (the kernel then skips a `core_pattern` pipe)
 + `RLIMIT_FSIZE` = `--file-bytes` (a file past it ends its writer by `SIGXFSZ`), both inherited; the
@@ -198,13 +229,7 @@ def execute : Except String Request → IO UInt32
         IO.FS.createDirAll (work / d)
       catch e =>
         warn s!"mkdir {d}: {e}"
-    let child ← runChild r
-    -- `kill(-1)` answers `ESRCH` (3) when no other process is left: the usual end of a step.
-    match ← Spawn.killAll () with
-    | .error 3 | .ok _ =>
-      pure ()
-    | .error e =>
-      warn s!"kill-all refused: {Spawn.errnoText e}"
+    let child ← runAll r
     let status : Status := ⟨child, ← full "/fvdep/work", ← full "/tmp"⟩
     let files ← collect ""
     match channel with

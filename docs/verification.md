@@ -6093,7 +6093,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.CLib`
 
 - Contract: U9 S7
-- Claim: `stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no segment holds `_`): two modules never share a library, header or role name (`stemExact`).
+- Claim: `stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no segment holds `_`) (`stemExact`).
 - Subject: `FvdepCore.CLib.stem`
 - Path: none yet (wired by U9)
 - Statement `FvdepLedger.Rows.CLibClaims.stemExact` (hash 0xececb638), proved by `FvdepAudit.CLib.Proof.stem_claim`:
@@ -6109,7 +6109,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.CLib`
 
 - Contract: U9 Q1–Q5
-- Claim: `qualify`: over the implementation modules' phase-1 C, the bound symbol = the spec's — the one file defining the direct name (the toolchain's `l_` mangling) exactly once, its initializer (the toolchain's name) exactly once in the initializer form, then the boxed wrapper (the toolchain's name) when defined (exactly once, the object form), else the direct function (the object form); every other input refused (Q5); Q4's result class = the table (`qualifyExact`).
+- Claim: `qualify`: over the implementation modules' phase-1 C, which form is bound = the spec's (Q2's byte convention for the pinned emitter's lines: a line starting `LEAN_EXPORT `, ending `{`, holding ` <name>(`) — the one file defining the direct name (the toolchain's `l_` mangling) exactly once, its initializer (the toolchain's name) exactly once in the initializer form, then the boxed wrapper (the toolchain's name) when defined (exactly once, the object form), else the direct function (the object form); every other input refused (Q5); Q4's result class = the table (`qualifyExact`).
 - Subject: `FvdepCore.CLib.qualify`
 - Path: none yet (wired by U9)
 - Statement `FvdepLedger.Rows.CLibClaims.qualifyExact` (hash 0x83d113bb), proved by `FvdepAudit.CLib.Proof.qualify_claim`:
@@ -6126,10 +6126,10 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.CLib`
 
 - Contract: U9 H2
-- Claim: `encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; its fields decode back (`buildRecordExact`).
+- Claim: `encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; with every field within J's string cap, those bytes decode back to the object (`buildRecordExact`).
 - Subject: `FvdepCore.CLib.encodeRecord`
 - Path: none yet (wired by U9)
-- Statement `FvdepLedger.Rows.CLibClaims.buildRecordExact` (hash 0xd799f208), proved by `FvdepAudit.CLib.Proof.record_claim`:
+- Statement `FvdepLedger.Rows.CLibClaims.buildRecordExact` (hash 0x443b18e2), proved by `FvdepAudit.CLib.Proof.record_claim`:
 
   ```lean
   (∀ (r : FvdepCore.CLib.Record),
@@ -6137,7 +6137,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepAudit.Json.Spec.canonical (FvdepAudit.CLib.Spec.recordLayout r) ++ [10]) ∧
     ∀ (r : FvdepCore.CLib.Record),
       FvdepAudit.CLib.Spec.RecordFitsS r →
-        FvdepCore.Json.decode (FvdepCore.Json.print r.toJson) =
+        FvdepCore.Json.decode (FvdepCore.CLib.encodeRecord r) =
           Except.ok (FvdepAudit.CLib.Spec.recordLayout r)
   ```
 - Uninterpreted: none
@@ -6147,17 +6147,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.CLib`
 
 - Contract: U9 P1, P2
-- Claim: `fingerprintStop` refuses exactly a fingerprint other than the verification profile's; `nativeStop` passes exactly when each pinned toolchain file's observation = its pin, else names the first differing pin (`clibPinExact`).
+- Claim: `fingerprintStop` refuses exactly a fingerprint other than the verification profile's; `nativeStop` passes exactly when the observations are as many as the pinned toolchain files + each = its pin's SHA-256; with no more observations than pins, a refusal names the first differing pin (`clibPinExact`).
 - Subject: `FvdepCore.CLib.nativeStop`
 - Path: none yet (wired by U9)
-- Statement `FvdepLedger.Rows.CLibClaims.clibPinExact` (hash 0xb899f546), proved by `FvdepAudit.CLib.Proof.pin_claim`:
+- Statement `FvdepLedger.Rows.CLibClaims.clibPinExact` (hash 0x175e1847), proved by `FvdepAudit.CLib.Proof.pin_claim`:
 
   ```lean
   (∀ (p : FvdepCore.Judge.VProfile) (fp : String),
       FvdepCore.CLib.fingerprintStop p fp = none ↔ fp = p.fingerprint) ∧
-    (∀ (pins : List FvdepCore.CLib.NativeFile) (seen : List (Option (String × Nat))),
+    (∀ (pins : List FvdepCore.CLib.NativeFile) (seen : List (Option String)),
         FvdepCore.CLib.nativeStop pins seen = none ↔ FvdepAudit.CLib.Spec.NativeOkS pins seen) ∧
-      ∀ (pins : List FvdepCore.CLib.NativeFile) (seen : List (Option (String × Nat))),
+      ∀ (pins : List FvdepCore.CLib.NativeFile) (seen : List (Option String)),
         seen.length ≤ pins.length →
           ∀ (p : String),
             FvdepCore.CLib.nativeStop pins seen = some p →
@@ -6166,6 +6166,46 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
+
+## `FvdepCore.CLib.Recipe`
+
+- Contract: U9 C1–C3
+- Claim: `commands`, `helperArgs` + `verdict`: the C step's commands (the closure by module name, the stub, the helper, the two links), the step helper's `--run` sequence + the step's verdict (tested: `lake test`'s `clib: C2` + `clib: C3` cases).
+- Subject: `FvdepCore.CLib.Recipe.commands`
+- Path: none yet (wired by U9)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict))
+
+## `FvdepCore.CLib.Native`
+
+- Contract: U9 P2
+- Claim: `manifest`: the toolchain files the C step may use, each with its SHA-256 + the staged copy's permission bits (qualified by `tools/clib-native.sh`'s per-process trace).
+- Subject: `FvdepCore.CLib.Native.manifest`
+- Path: none yet (wired by U9)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict))
+
+## `FvdepCore.CLib.Shim`
+
+- Contract: U9 S
+- Claim: `sources`: the shim's C sources, embedded byte for byte (`lake test`: each text = its `c/clib/` file).
+- Subject: `FvdepCore.CLib.Shim.sources`
+- Path: none yet (wired by U9)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `c-shim` (the C shim (U9 S): the shared helper `libfvdep_shim.so.1` + the per-module stub (sources `c/clib/`, embedded as `FvdepCore.CLib.Shim.sources`): one dispatcher thread per process running every initializer + call, the owner pid's compare-and-swap, the status order, the shim-id handshake, poisoning)
+
+## `FvdepIO.CLib`
+
+- Contract: U9 P2, C1–C4
+- Claim: `observe`, `resolve` + `build`: the pins observed afresh, the closed view staged + validated (exactly the pins, regular files), the C step run over it (tested: `lake test`'s `clib: P2 the closed view` case + C4's repeatability).
+- Subject: `FvdepIO.CLib.build`
+- Path: none yet (wired by U9)
+- Uninterpreted: none
+- Residue: `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict))
 
 ## Trusted residue
 
@@ -6197,3 +6237,5 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - `workflow-io` — `fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`: an IO primitive has no Lean semantics to prove against; the plan's decisions over the answers are the claims (`checkOrder` … `checkResults`, `lockOrder` … `lockResults`); tested by the workflow suite (`fvdep check` + `fvdep lock` end to end: the launch project PROVEN, a barrier refusal with no later step, a commit + its bytes, the residue cases: the guard's node kinds, another writer, commit faults) + interpreter mutants (ruling: "residue `workflow-io`")
 - `lock-receipts` — `fvdep status`'s judgment over `fvdep.lock`'s receipts (+ U9's `build-lib`): a receipt it reads — D4 validates its shape + its digests' form — was written by `fvdep lock` after a passing check: a receipt's history is no property of its bytes: an edited lock can carry any well-formed receipt; when the files agree + a receipt names the current verification profile, `status` compares a proof module's current inputs with the receipt's, never re-judges its proof; `check` re-derives every verdict; tested by the workflow suite (`lock`, then `status` DELIVERED; a changed source = stale; an older verification profile) (ruling: "residue `lock-receipts`")
 - `adapter-step` — the adapter step (U8 C10): the named files' capture (each argv path walked component by component without following a link, S1's caps) + its re-read after the run, the request lines staged, one runner step (bwrap per `adapterArgs`: the project + the usable `PATH` directories read-only — `pathCandidate`'s rule —, tmpfs `/tmp` + `/fvdep/work`, no network; the helper's arguments — `helperArgs`: the `--stdin` + `--stdout-file` bindings, `RLIMIT_FSIZE` = 8 MiB + 1 — + the step's `limits`: the deadline + caps), the replies + the process's end read back from the helper's frame: an IO primitive has no Lean semantics to prove against, + the frame attributes the named files' captured bytes, not what the adapter read (premise: the project stays unchanged during the check); the step's bwrap arguments are claimed (`adapterArgs`' rows) + the pairing of its replies too (`pairExact`, `compareVerdict`), each reply line read by the claimed `decodeReply`; tested by tester-11's `adapter.` group (containment, the frame's digest, named-file refusals, a change during the run, a nonzero exit, a signal, the deadline) + MAIN's `W.adapter.setup` (a refused start) + tester-1's differential cases (ruling: "residue `adapter-step`")
+- `c-shim` — the C shim (U9 S): the shared helper `libfvdep_shim.so.1` + the per-module stub (sources `c/clib/`, embedded as `FvdepCore.CLib.Shim.sources`): one dispatcher thread per process running every initializer + call, the owner pid's compare-and-swap, the status order, the shim-id handshake, poisoning: C a library's caller runs, outside any Lean semantics; tested: `lake test` (the embedded text = `c/clib/`), tester-12's blind `tests/clib/` suite (U9-D2), G4's sanitizer lane + fuzz `c-shim`, G3's differential (U9-E); stays out of every `check`, `lock` + `status` trusted base (contract U9 L) (ruling: "residue `c-shim`")
+- `c-build` — recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict): the Lean compiler's assumption extended to its C toolchain: no proof covers compiled code; its files are pinned by SHA-256 (P2's manifest, qualified by tracing the step per process: `tools/clib-native.sh`); the dynamic loader's host directories stay visible (residue `os`); tested by `lake test` (the recipe, the verdict, the view's inventory) + C4's repeatability; stays out of every `check`, `lock` + `status` trusted base (contract U9 L) (ruling: "residue `c-build`")

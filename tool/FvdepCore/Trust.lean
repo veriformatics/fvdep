@@ -101,7 +101,15 @@ def residues : List (String × String) :=
     ("adapter-step",
       "The sandbox that runs your adapter program for differential evidence. fvdep trusts that " ++
         "the project files do not change while it runs. Tests check the sandbox. Differential " ++
-        "evidence is test evidence, never a delivery.")]
+        "evidence is test evidence, never a delivery."),
+    ("c-shim",
+      "The small C layer that fvdep build-lib puts in each C library. It runs every call into " ++
+        "Lean on one thread, copies the bytes in and out and turns errors into status codes. " ++
+        "Tests check it; no proof covers it."),
+    ("c-build",
+      "The C compiler and linker of the Lean toolchain (leanc, clang and ld.lld) that fvdep " ++
+        "build-lib runs on the proven code. fvdep checks their files against pinned digests " ++
+        "and trusts that the library they build behaves as the C code says.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

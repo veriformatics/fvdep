@@ -50,10 +50,10 @@ MUTANTS = [
        '        warn s!"setrlimit RLIMIT_FSIZE: {Spawn.errnoText e}"\n      | .ok _ =>\n'
        "        pure ()\n",
        "    let channel : Except Nat Unit := .ok ()\n"),
-      (STEP, "    -- `kill(-1)` answers `ESRCH` (3) when no other process is left: the usual "
-       "end of a step.\n    match ← Spawn.killAll () with\n    | .error 3 | .ok _ =>\n"
-       "      pure ()\n"
-       '    | .error e =>\n      warn s!"kill-all refused: {Spawn.errnoText e}"\n', ""),
+      (STEP, "def killRest : IO Unit := do\n  match ← Spawn.killAll () with\n"
+       "  | .error 3 | .ok _ =>\n    pure ()\n"
+       '  | .error e =>\n    warn s!"kill-all refused: {Spawn.errnoText e}"\n',
+       "def killRest : IO Unit := pure ()\n"),
       (RUNNER, "/-- One step: `bwrap` (an absolute path, T1's) runs `bwrapArgs spec`. -/\ndef run",
        STUB_ARGS + "/-- One step: `bwrap` (an absolute path, T1's) runs `bwrapArgs spec`. -/\n"
        "def run"),

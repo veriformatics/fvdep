@@ -4,6 +4,7 @@ import FvdepCore.Profile.Record
 import FvdepCore.Workflow.Adapter
 import FvdepIO.Admit
 import FvdepIO.Admit.Driver
+import FvdepIO.CLib
 import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Phase
@@ -1630,7 +1631,42 @@ def cases : List (String × (Unit → Bool)) :=
             (·.fileBytes) ==
           some (some 18446744073709551614) &&
         ["0", "18446744073709551615", "18446744073709551616", "36893488147419103233"].all fun n =>
-          FvdepIO.Step.plan ["--file-bytes", n, "--", "true"] matches .error _)]
+          FvdepIO.Step.plan ["--file-bytes", n, "--", "true"] matches .error _),
+    ("step: --run <k> takes the next k arguments as a command before the final argv; k = 0, a " ++
+        "k past the arguments or no number → refused; after -- every token is the argv (U9 C1)",
+      fun _ =>
+      (match FvdepIO.Step.plan ["--run", "2", "a", "b", "--run", "1", "c", "--", "d", "--run"] with
+        | .ok r => r.runs == [["a", "b"], ["c"]] && r.argv == ["d", "--run"]
+        | .error _ => false) &&
+        [["--run", "0", "--", "b"], ["--run", "3", "a", "b", "--", "c"], ["--run", "x", "--", "c"],
+              ["--run", "1"]].all
+          fun a => FvdepIO.Step.plan a matches .error _)]
+
+/-- U9 C1: the built `fvdep-step` outside a sandbox (no descriptor 4: no frame; its kill-all
+refused off PID 2) — the exit code alone. -/
+def stepExit (args : List String) : IO UInt32 := do
+  let out ← IO.Process.output { cmd := ".lake/build/bin/fvdep-step", args := args.toArray }
+  return out.exitCode
+
+def ioCases : List (String × IO Bool) :=
+  [("step: --run runs its commands in order before the final argv; the first nonzero exit ends " ++
+        "the step with its code, no later command runs (U9 C1)",
+      do
+      let mark : System.FilePath := s!"/tmp/fvdep-step-run.{← IO.Process.getPID}"
+      if ← mark.pathExists then
+        IO.FS.removeFile mark
+      let a ←
+        stepExit
+            ["--run", "3", "sh", "-c", "exit 3", "--run", "2", "touch", mark.toString, "--", "true"]
+      let ranAfter ← mark.pathExists
+      let b ←
+        stepExit
+            ["--run", "1", "true", "--run", "2", "touch", mark.toString, "--", "sh", "-c", "exit 5"]
+      let ranBefore ← mark.pathExists
+      if ranBefore then
+        IO.FS.removeFile mark
+      let c ← stepExit ["--run", "1", "true", "--", "true"]
+      return a == 3 && !ranAfter && b == 5 && ranBefore && c == 0)]
 
 end Step
 
@@ -5755,8 +5791,9 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = the ledger's 28 residues in order but the differential arm's " ++
-        "(oracle-driver, adapter-step), lock-receipts last; check's + lock's = its first 25 " ++
+  [("status: the trusted base = the ledger's 30 residues in order but the differential arm's " ++
+        "(oracle-driver, adapter-step) + the C arm's (c-shim, c-build), lock-receipts last; " ++
+        "check's + lock's = its first 25 " ++
         "(U8 S2, S3, C8, J2)",
       fun _ =>
       let all :=
@@ -5764,7 +5801,8 @@ def cases : List (String × (Unit → Bool)) :=
           "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",
           "kernels", "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn",
           "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
-          "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step"]
+          "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step",
+          "c-shim", "c-build"]
       let delivery :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "hacl-sha256",
           "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",
@@ -8716,12 +8754,126 @@ def cases : List (String × (Unit → Bool)) :=
     ("clib: P1 the fingerprint refusal exactly on another fingerprint", fun _ =>
       fingerprintStop FvdepCore.Judge.v1 FvdepCore.Judge.v1.fingerprint == none &&
         (fingerprintStop FvdepCore.Judge.v1 "00").isSome),
-    ("clib: P2 the first differing pin (absent, another digest, another mode)", fun _ =>
-      nativeStop pins [some ("11", 493), some ("22", 493)] == none &&
-        nativeStop pins [none, some ("22", 493)] == some "bin/leanc" &&
-        nativeStop pins [some ("11", 493), some ("23", 493)] == some "bin/clang" &&
-        nativeStop pins [some ("11", 420), none] == some "bin/leanc" &&
-        nativeStop pins [some ("11", 493)] == some "bin/clang")]
+    ("clib: P2 the first differing pin (absent, another digest, a missing or surplus " ++
+        "observation)",
+      fun _ =>
+      nativeStop pins [some "11", some "22"] == none &&
+        nativeStop pins [none, some "22"] == some "bin/leanc" &&
+        nativeStop pins [some "11", some "23"] == some "bin/clang" &&
+        nativeStop pins [some "11"] == some "bin/clang" &&
+        nativeStop pins [some "11", some "22", some "33"] ==
+          some "an observation beyond the native manifest"),
+    ("clib: P2 the native manifest — distinct paths ascending, 64-hex digests, executables " ++
+        "under bin/ read-only (0555), the rest 0444",
+      fun _ =>
+      let m := FvdepCore.CLib.Native.manifest
+      let ps := m.map (·.path)
+      m.length == 56 && FvdepCore.CLib.Recipe.order ps == ps && ps.eraseDups.length == ps.length &&
+        m.all fun w =>
+          w.sha256.length == 64 && w.sha256.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) &&
+            w.mode == (if w.path.startsWith "bin/" then 365 else 292)),
+    ("clib: C2 the recipe — closure modules by name, then the stub, the helper + the two links; " ++
+        "the helper's arguments run every command but the last via --run (U5 R8)",
+      fun _ =>
+      match FvdepCore.Ids.ModuleId.parse "base64.decode" with
+      | none => false
+      | some mid =>
+        let b : Binding :=
+          ⟨modN, "l_Launch_Base64Abi_decode", .direct, "initialize_Launch_Base64Abi"⟩
+        let cmds :=
+          FvdepCore.CLib.Recipe.commands ["Launch.Base64", "Fvdep.Abi.V1_0_0"] mid b .optBytes
+            shimId
+        let sources := cmds.filterMap fun c => c.find? (·.startsWith "/fvdep/src/")
+        sources ==
+            ["/fvdep/src/c/Fvdep/Abi/V1_0_0.c", "/fvdep/src/c/Launch/Base64.c",
+              "/fvdep/src/shim/fvdep_stub.c", "/fvdep/src/shim/fvdep_shim.c"] &&
+          (cmds[2]?.map fun c =>
+              ["-DFVDEP_M=base64_decode", "-DFVDEP_FN=l_Launch_Base64Abi_decode",
+                    "-DFVDEP_INIT=initialize_Launch_Base64Abi", "-DFVDEP_OPTION=1",
+                    "-DFVDEP_SHIM_ID=\"fvdep/c-shim/1\"", "-Werror"].all
+                c.contains) ==
+            some true &&
+          cmds.getLast? ==
+            some
+              ["/fvdep/sysroot/bin/leanc", "-shared", "-o",
+                "/fvdep/work/out/libfvdep_base64_decode.so", "/fvdep/work/obj/0.o",
+                "/fvdep/work/obj/1.o", "/fvdep/work/obj/stub.o", "-L/fvdep/work/out",
+                "-l:libfvdep_shim.so.1", "-lleanshared", "-Wl,-soname,libfvdep_base64_decode.so",
+                "-Wl,-z,defs", "-Wl,-z,nodelete", "-Wl,-rpath,$ORIGIN"] &&
+          (match FvdepIO.Step.plan (FvdepCore.CLib.Recipe.helperArgs 4096 cmds) with
+          | .ok r =>
+            r.runs == cmds.dropLast && some r.argv == cmds.getLast? && r.mkdirs == ["obj", "out"] &&
+              r.fileBytes == some 4096
+          | .error _ => false) &&
+          !(FvdepCore.CLib.Recipe.helperCommands shimId false).flatten.contains
+              "-DFVDEP_SHIM_TEST" &&
+          (FvdepCore.CLib.Recipe.helperCommands "x" true).flatten.contains "-DFVDEP_SHIM_TEST"),
+    ("clib: C3 the step's verdict — exactly the wanted files = built; a nonzero exit or another " ++
+        "frame = internal; a refused start, the deadline = U5's class",
+      fun _ =>
+      let res (o : FvdepCore.Sandbox.Outcome) (c : FvdepCore.Phase.Child) :
+        FvdepCore.Phase.StepResult :=
+        { outcome := o, frame := .ok c true, exhausted := false, diagnostic := "x.c:1:1: error: e" }
+      let want := ["libfvdep_shim.so.1", "libfvdep_a_b.so"]
+      let v := FvdepCore.CLib.Recipe.verdict
+      v want want.reverse (res (.exited 0) (.exited 0)) == none &&
+        v want want (res (.exited 1) (.exited 1)) == some (.internal "x.c:1:1: error: e") &&
+        (v want (want ++ ["x"]) (res (.exited 0) (.exited 0)) matches some (.internal _)) &&
+        (v want want (res (.setupFailed "s") (.exited 0)) matches some (.infra .sandboxSetup _)) &&
+        (v want want (res .timedOut (.exited 0)) matches some (.infra .io _)))]
+
+/-- A fresh directory under `/tmp` for `f`, removed after it. -/
+def withTemp (f : System.FilePath → IO Bool) : IO Bool := do
+  let dir : System.FilePath := s!"/tmp/fvdep-clib-test.{← IO.Process.getPID}.{← IO.monoNanosNow}"
+  IO.FS.createDirAll dir
+  try
+    f dir
+  finally
+    IO.FS.removeDirAll dir
+
+def ioCases : List (String × IO Bool) :=
+  [("clib: S the embedded shim sources = c/clib/ byte for byte", do
+      FvdepCore.CLib.Shim.sources.allM fun s => do
+          return s.2 == (← IO.FS.readFile (System.FilePath.mk ".." / "c" / "clib" / s.1))),
+    ("clib: P2 the closed view — regular copies (a link's target), exactly the pins; an extra " ++
+        "file or a link in it = invalid, restaged; a changed original = toolchain, named",
+      withTemp fun dir => do
+        let sys := dir / "sys"
+        IO.FS.createDirAll (sys / "bin")
+        IO.FS.createDirAll (sys / "lib")
+        IO.FS.writeFile (sys / "bin" / "x") "a"
+        IO.FS.writeFile (sys / "lib" / "y") "b"
+        let _ ← IO.Process.run { cmd := "ln", args := #["-s", "y", (sys / "lib" / "z").toString] }
+        let h (s : String) := FvdepIO.Hash.sha256Hex s.toUTF8
+        let pins : List NativeFile :=
+          [⟨"bin/x", h "a", 365⟩, ⟨"lib/y", h "b", 292⟩, ⟨"lib/z", h "b", 292⟩]
+        let seen ← FvdepIO.CLib.observe sys pins
+        let e ← FvdepIO.Tools.env (dir / "cache") (dir / "run") {}
+        let regular (v : System.FilePath) : IO Bool :=
+          (["bin/x", "lib/y", "lib/z"] : List String).allM fun (p : String) => do
+            return (← (v / p).symlinkMetadata).type == .file
+        let .ok v ← FvdepIO.CLib.resolve e sys pins | return false
+        let first := (← regular v) && (← FvdepIO.CLib.valid v pins)
+        IO.FS.writeFile (v / "extra") "x"
+        let extra := !(← FvdepIO.CLib.valid v pins)
+        let .ok v2 ← FvdepIO.CLib.resolve e sys pins | return false
+        let restaged := v2 == v && (← FvdepIO.CLib.valid v2 pins) && !(← (v2 / "extra").pathExists)
+        IO.FS.removeFile (v2 / "lib" / "y")
+        let _ ← IO.Process.run { cmd := "ln", args := #["-s", "z", (v2 / "lib" / "y").toString] }
+        let link := !(← FvdepIO.CLib.valid v2 pins)
+        IO.FS.writeFile (sys / "lib" / "y") "c"
+        let changed := nativeStop pins (← FvdepIO.CLib.observe sys pins) == some "lib/y"
+        let refused ←
+          match ← FvdepIO.CLib.resolve e sys pins with
+          | .error (.toolchain d) =>
+            pure (d == "lib/y differs from the pinned toolchain file")
+          | _ =>
+            pure false
+        FvdepIO.Cache.unpinAll e
+        return seen == [some (h "a"), some (h "b"), some (h "b")] && first && extra && restaged &&
+            link &&
+            changed &&
+            refused)]
 
 end CLibT
 
@@ -8838,7 +8990,8 @@ def main : IO UInt32 := do
               fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←
-    (Manifest.ioCases ++ Sys.ioCases ++ Spawn.ioCases ++ Cache.ioCases ++ Snapshot.ioCases ++
+    (Manifest.ioCases ++ Sys.ioCases ++ Spawn.ioCases ++ Step.ioCases ++ Cache.ioCases ++
+              Snapshot.ioCases ++
               PhaseIO.ioCases ++
               AdmitIO.ioCases ++
               LibraryT.ioCases ++
@@ -8851,7 +9004,8 @@ def main : IO UInt32 := do
               DiffT.ioCases ++
               ObserveDriverT.ioCases ++
               JudgeX.ioCases ++
-              ProfileC.ioCases).filter
+              ProfileC.ioCases ++
+              CLibT.ioCases).filter
           (fun c => keep c.1) |>.mapM
         fun c => checkIO c.1 c.2
   let results := results ++ ioResults

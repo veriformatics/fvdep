@@ -56,15 +56,16 @@ def occurs (p : List UInt8) : List UInt8 → Bool
   | [] => p.isEmpty
   | x :: t => p.isPrefixOf (x :: t) || occurs p t
 
-/-- Q2: `l` is a definition line naming `s` — it starts `LEAN_EXPORT `, ends `{` + holds
-` s(`. -/
+/-- Q2's byte convention for the pinned emitter's output: `l` counts as a definition line of `s`
+when it starts `LEAN_EXPORT `, ends `{` + holds ` s(` (no C declarator parse: a spurious match
+only refuses — the bound line must be an exact form). -/
 def names (s l : List UInt8) : Bool :=
   (bytesOf "LEAN_EXPORT ").isPrefixOf l && [123].isSuffixOf l && occurs (32 :: s ++ [40]) l
 
 /-- Q2: the lines of `ls` defining `s`. -/
 def defs (s : List UInt8) (ls : List (List UInt8)) : List (List UInt8) := ls.filter (names s)
 
-/-- A C identifier's first byte: a letter or `_`. -/
+/-- A C identifier's first byte as Q2 spells it: an ASCII letter or `_`. -/
 def identStart (b : UInt8) : Bool := (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122) || b == 95
 
 /-- A C identifier's later byte: a letter, a digit or `_`. -/
@@ -177,22 +178,24 @@ def headerText (m : ModuleId) (version shape : String) : String :=
           " *   Copies in_len bytes from in (NULL with 0 is allowed), runs the proven",
           " *   implementation, returns the result in a new buffer: *out + *out_len.",
           s!" *   Release that buffer with {freeName m}. Any status but FVDEP_OK leaves",
-          " *   *out NULL and *out_len 0. FVDEP_REJECTED = the input has no result.",
+          " *   *out NULL and *out_len 0 (where given). FVDEP_REJECTED = no result.",
           s!" * int {initName m}(void)",
           " *   Initializes the module alone (a call does it on first use).",
           s!" * void {freeName m}(uint8_t *p)",
           " *   Releases a buffer this module's call returned (NULL: no effect).", " *",
           " * Rules: call from any thread; the calls of a process run one at a time on",
           " * one fvdep thread. Keep in + in_len valid and unchanged until the call",
-          " * returns; out and out_len must point to distinct writable places. Callbacks",
-          " * and reentrant calls are not supported; no function is async-signal-safe.",
-          " * A fork child gets FVDEP_ERR_FORKED. The library is never unloaded. The",
-          " * process must load the exact Lean runtime fvdep built against and must use",
-          " * Lean nowhere else.", " */", s!"#ifndef {g}", s!"#define {g}", "",
-          "#include <stddef.h>", "#include <stdint.h>", "", "#define FVDEP_OK 0",
-          "#define FVDEP_REJECTED 1", "#define FVDEP_ERR_INIT 2", "#define FVDEP_ERR_ARG 3",
-          "#define FVDEP_ERR_NOMEM 4", "#define FVDEP_ERR_FORKED 5", "", "#ifdef __cplusplus",
-          "extern \"C\" {", "#endif", "",
+          " * returns; out and out_len must point to distinct writable places, apart",
+          " * from in's buffer. Callbacks and reentrant calls are not supported; no",
+          " * function is async-signal-safe. After a process's first call or init, its",
+          " * fork child gets FVDEP_ERR_FORKED from a call with valid arguments or an",
+          " * init, and free does nothing there: the child may only exec. The library",
+          " * is never unloaded. The process must load the exact Lean runtime fvdep",
+          " * built against and must use Lean nowhere else.", " */", s!"#ifndef {g}",
+          s!"#define {g}", "", "#include <stddef.h>", "#include <stdint.h>", "",
+          "#define FVDEP_OK 0", "#define FVDEP_REJECTED 1", "#define FVDEP_ERR_INIT 2",
+          "#define FVDEP_ERR_ARG 3", "#define FVDEP_ERR_NOMEM 4", "#define FVDEP_ERR_FORKED 5", "",
+          "#ifdef __cplusplus", "extern \"C\" {", "#endif", "",
           s!"int {callName m}(const uint8_t *in, size_t in_len, uint8_t **out, size_t *out_len);",
           s!"int {initName m}(void);", s!"void {freeName m}(uint8_t *p);", "", "#ifdef __cplusplus",
           "}", "#endif", "", "#endif"].map
@@ -233,19 +236,20 @@ def fingerprintStop (p : FvdepCore.Judge.VProfile) (fp : String) : Option String
   else none
 
 /-- P2: one pinned toolchain file the C step may use — its path below the toolchain, SHA-256 (hex)
-+ mode. -/
++ the staged copy's permission bits (fvdep's at staging, never observed: a link is staged as a
+regular copy of its target). -/
 structure NativeFile where
   path : String
   sha256 : String
   mode : Nat
   deriving DecidableEq, Repr
 
-/-- P2: each pinned file's observation in pin order (`none` = absent; else its SHA-256 + mode) =
-the pin; else the first differing file's path (`toolchain`; a list of another length = the
-pins' length, the observations' — an interpreter fault). -/
-def nativeStop : List NativeFile → List (Option (String × Nat)) → Option String
+/-- P2: each pinned file's observation in pin order (`none` = absent or no regular file; else the
+SHA-256 of the bytes read through its path) = its pin's digest; else the first differing pin's
+path (`toolchain`); an observation beyond the pins = an interpreter fault, named as such. -/
+def nativeStop : List NativeFile → List (Option String) → Option String
   | [], [] => none
-  | w :: ws, o :: os => if o == some (w.sha256, w.mode) then nativeStop ws os else some w.path
+  | w :: ws, o :: os => if o == some w.sha256 then nativeStop ws os else some w.path
   | w :: _, [] => some w.path
   | [], _ :: _ => some "an observation beyond the native manifest"
 

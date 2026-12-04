@@ -227,7 +227,8 @@ def line (m : ModStatus) : String :=
 /-- S2 + S3: `status`'s trusted base = `check`'s + `lock-receipts` (every residue but the
 differential arm's `oracle-driver` + `adapter-step`, the ledger's order). -/
 def trustedIds : List String :=
-  (FvdepCore.Trust.residues.map (·.1)).filter fun x => x != "oracle-driver" && x != "adapter-step"
+  (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
+    x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build"
 
 /-- S2 as text: stdout = each module's line (an empty manifest's disagreement: its one line), then
 `Trusted base: …` (a delivered module) + the status line; stderr = each exit-2 cause's line; the

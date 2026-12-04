@@ -64,6 +64,7 @@ import FvdepAudit.Workflow.Status.Proof.Cli
 import FvdepAudit.Workflow.Status.Proof.Results
 import FvdepAudit.Workflow.Status.Proof.Trace
 import FvdepIO.Admit.Driver
+import FvdepIO.CLib
 import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Profile
@@ -3904,22 +3905,23 @@ def qualifyExact : Prop :=
       qualify impl files = .ok b ↔ QualifyS impl files b) ∧
     ∀ n : Name, ResultClassS n (resultClass n)
 
-/-- U9 H2: `fvdep-build.json`'s bytes = the canonical J text of interface §6's object + LF; the
-fields decode back (each within J's string cap). -/
+/-- U9 H2: `fvdep-build.json`'s bytes = the canonical J text of interface §6's object + LF; those
+bytes decode back to the object when every field is within J's string cap. -/
 def buildRecordExact : Prop :=
   (∀ r : FvdepCore.CLib.Record,
       (encodeRecord r).data.toList = FvdepAudit.Json.Spec.canonical (recordLayout r) ++ [10]) ∧
     ∀ r : FvdepCore.CLib.Record,
-      RecordFitsS r → FvdepCore.Json.decode (FvdepCore.Json.print r.toJson) = .ok (recordLayout r)
+      RecordFitsS r → FvdepCore.Json.decode (encodeRecord r) = .ok (recordLayout r)
 
 /-- U9 P1 + P2: the fingerprint refusal exactly when it differs; the native pins pass exactly when
-each observation = its pin; a refusal names the first differing pin. -/
+the observations are as many as the pins + each = its pin's digest; with no more observations than
+pins, a refusal names the first differing pin. -/
 def clibPinExact : Prop :=
   (∀ (p : FvdepCore.Judge.VProfile) (fp : String),
       fingerprintStop p fp = none ↔ fp = p.fingerprint) ∧
-    (∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+    (∀ (pins : List NativeFile) (seen : List (Option String)),
       nativeStop pins seen = none ↔ NativeOkS pins seen) ∧
-    ∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+    ∀ (pins : List NativeFile) (seen : List (Option String)),
       seen.length ≤ pins.length → ∀ p, nativeStop pins seen = some p → NativeFirstS pins seen p
 
 end FvdepLedger.Rows.CLibClaims
@@ -4350,6 +4352,35 @@ def residue : List Residue :=
           "nonzero exit, a signal, the deadline) + MAIN's `W.adapter.setup` (a refused start) " ++
           "+ tester-1's differential cases"
       ruling := "residue `adapter-step`"
+      boundary := [] },
+    { id := "c-shim"
+      what :=
+        "the C shim (U9 S): the shared helper `libfvdep_shim.so.1` + the per-module stub " ++
+          "(sources `c/clib/`, embedded as `FvdepCore.CLib.Shim.sources`): one dispatcher " ++
+          "thread per process running every initializer + call, the owner pid's " ++
+          "compare-and-swap, the status order, the shim-id handshake, poisoning"
+      reason :=
+        "C a library's caller runs, outside any Lean semantics; tested: `lake test` (the " ++
+          "embedded text = `c/clib/`), tester-12's blind `tests/clib/` suite (U9-D2), G4's " ++
+          "sanitizer lane + fuzz `c-shim`, G3's differential (U9-E); stays out of every " ++
+          "`check`, `lock` + `status` trusted base (contract U9 L)"
+      ruling := "residue `c-shim`"
+      boundary := [] },
+    { id := "c-build"
+      what :=
+        "recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld " ++
+          "compiling + linking the closure's phase-1 C with the shim in one sandbox step over " ++
+          "P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the " ++
+          "pins observed afresh, the view staged as regular copies + validated at each use, " ++
+          "the step + its verdict)"
+      reason :=
+        "the Lean compiler's assumption extended to its C toolchain: no proof covers compiled " ++
+          "code; its files are pinned by SHA-256 (P2's manifest, qualified by tracing the step " ++
+          "per process: `tools/clib-native.sh`); the dynamic loader's host directories stay " ++
+          "visible (residue `os`); tested by `lake test` (the recipe, the verdict, the " ++
+          "view's inventory) + C4's repeatability; stays out of every `check`, `lock` + " ++
+          "`status` trusted base (contract U9 L)"
+      ruling := "residue `c-build`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -7680,7 +7711,7 @@ def clibNamesRow : Row :=
     contract := "U9 S7"
     claim :=
       "`stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no " ++
-        "segment holds `_`): two modules never share a library, header or role name (`stemExact`)."
+        "segment holds `_`) (`stemExact`)."
     claims := [(``CLibClaims.stemExact, ``FvdepAudit.CLib.Proof.stem_claim)]
     subject := ``FvdepCore.CLib.stem
     path := []
@@ -7693,8 +7724,10 @@ def qualifyRow : Row :=
   { component := `FvdepCore.CLib
     contract := "U9 Q1–Q5"
     claim :=
-      "`qualify`: over the implementation modules' phase-1 C, the bound symbol = the " ++
-        "spec's — the one file defining the direct name (the toolchain's `l_` mangling) " ++
+      "`qualify`: over the implementation modules' phase-1 C, which form is bound = the " ++
+        "spec's (Q2's byte convention for the pinned emitter's lines: a line starting " ++
+        "`LEAN_EXPORT `, ending `{`, holding ` <name>(`) — the one file defining the direct " ++
+        "name (the toolchain's `l_` mangling) " ++
         "exactly once, its initializer (the toolchain's name) exactly once in the initializer " ++
         "form, then the boxed " ++
         "wrapper (the toolchain's name) when defined (exactly once, the object form), else the " ++
@@ -7713,7 +7746,8 @@ def buildRecordRow : Row :=
     contract := "U9 H2"
     claim :=
       "`encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; " ++
-        "its fields decode back (`buildRecordExact`)."
+        "with every field within J's string cap, those bytes decode back to the object " ++
+        "(`buildRecordExact`)."
     claims := [(``CLibClaims.buildRecordExact, ``FvdepAudit.CLib.Proof.record_claim)]
     subject := ``FvdepCore.CLib.encodeRecord
     path := []
@@ -7727,14 +7761,73 @@ def clibPinRow : Row :=
     contract := "U9 P1, P2"
     claim :=
       "`fingerprintStop` refuses exactly a fingerprint other than the verification profile's; " ++
-        "`nativeStop` passes exactly when each pinned toolchain file's observation = its " ++
-        "pin, else names the first differing pin (`clibPinExact`)."
+        "`nativeStop` passes exactly when the observations are as many as the pinned toolchain " ++
+        "files + each = its pin's SHA-256; with no more observations than pins, a refusal " ++
+        "names the first differing pin (`clibPinExact`)."
     claims := [(``CLibClaims.clibPinExact, ``FvdepAudit.CLib.Proof.pin_claim)]
     subject := ``FvdepCore.CLib.nativeStop
     path := []
     noCaller := "U9"
     residue := []
     unproven := [] }
+
+/-- U9 C1–C3: recipe `fvdep/c-build/1`. -/
+def clibRecipeRow : Row :=
+  { component := `FvdepCore.CLib.Recipe
+    contract := "U9 C1–C3"
+    claim :=
+      "`commands`, `helperArgs` + `verdict`: the C step's commands (the closure by module " ++
+        "name, the stub, the helper, the two links), the step helper's `--run` sequence + " ++
+        "the step's verdict (tested: `lake test`'s `clib: C2` + `clib: C3` cases)."
+    claims := []
+    subject := ``FvdepCore.CLib.Recipe.commands
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := ["c-build"] }
+
+/-- U9 P2: the native manifest. -/
+def clibNativeRow : Row :=
+  { component := `FvdepCore.CLib.Native
+    contract := "U9 P2"
+    claim :=
+      "`manifest`: the toolchain files the C step may use, each with its SHA-256 + the staged " ++
+        "copy's permission bits (qualified by `tools/clib-native.sh`'s per-process trace)."
+    claims := []
+    subject := ``FvdepCore.CLib.Native.manifest
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := ["c-build"] }
+
+/-- U9 S: the shim's embedded sources. -/
+def clibShimRow : Row :=
+  { component := `FvdepCore.CLib.Shim
+    contract := "U9 S"
+    claim :=
+      "`sources`: the shim's C sources, embedded byte for byte (`lake test`: each text = " ++
+        "its `c/clib/` file)."
+    claims := []
+    subject := ``FvdepCore.CLib.Shim.sources
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := ["c-shim"] }
+
+/-- U9 P2 + C: the C build's IO. -/
+def clibBuildRow : Row :=
+  { component := `FvdepIO.CLib
+    contract := "U9 P2, C1–C4"
+    claim :=
+      "`observe`, `resolve` + `build`: the pins observed afresh, the closed view staged + " ++
+        "validated (exactly the pins, regular files), the C step run over it (tested: " ++
+        "`lake test`'s `clib: P2 the closed view` case + C4's repeatability)."
+    claims := []
+    subject := ``FvdepIO.CLib.build
+    path := []
+    noCaller := "U9"
+    residue := ["os", "runtime"]
+    unproven := ["c-build"] }
 
 def ledger : Ledger :=
   { main := ``main
@@ -7774,7 +7867,8 @@ def ledger : Ledger :=
         fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
         profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
         profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
-        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow]
+        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
+        clibShimRow, clibBuildRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

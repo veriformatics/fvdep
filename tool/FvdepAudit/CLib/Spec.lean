@@ -21,7 +21,8 @@ def stemS (m : ModuleId) : String :=
 /-- A text's UTF-8 bytes. -/
 def utf8S (s : String) : List UInt8 := s.toUTF8.data.toList
 
-/-- Q2: `l` defines `s` — it begins `LEAN_EXPORT `, ends `{`, and holds ` s(`. -/
+/-- Q2's byte convention: `l` counts as a definition line of `s` — it begins `LEAN_EXPORT `,
+ends `{`, and holds ` s(` (over the pinned emitter's output; no C declarator parse). -/
 def NamesS (s l : List UInt8) : Prop :=
   utf8S "LEAN_EXPORT " <+: l ∧ [123] <:+ l ∧ (32 :: s ++ [40]) <:+: l
 
@@ -33,7 +34,7 @@ def OnlyS (P : List UInt8 → Prop) (ls : List (List UInt8)) (l : List UInt8) : 
 def StartS (b : UInt8) : Prop :=
   (65 ≤ b.toNat ∧ b.toNat ≤ 90) ∨ (97 ≤ b.toNat ∧ b.toNat ≤ 122) ∨ b.toNat = 95
 
-/-- A C identifier: a start byte, then start bytes or ASCII digits. -/
+/-- Q2's parameter name: ASCII `[A-Za-z_][A-Za-z0-9_]*` (keywords not excluded). -/
 def CIdentS (v : List UInt8) : Prop :=
   ∃ c cs, v = c :: cs ∧ StartS c ∧ ∀ x ∈ cs, StartS x ∨ (48 ≤ x.toNat ∧ x.toNat ≤ 57)
 
@@ -105,17 +106,15 @@ def RecordFitsS (r : Record) : Prop :=
 
 /-! ## P -/
 
-/-- P2: every pinned file observed at its pin, in pin order (same length). -/
-def NativeOkS (pins : List NativeFile) (seen : List (Option (String × Nat))) : Prop :=
-  pins.length = seen.length ∧ ∀ x ∈ pins.zip seen, x.2 = some (x.1.sha256, x.1.mode)
+/-- P2: every pinned file observed with its pin's digest, in pin order (same length). -/
+def NativeOkS (pins : List NativeFile) (seen : List (Option String)) : Prop :=
+  pins.length = seen.length ∧ ∀ x ∈ pins.zip seen, x.2 = some x.1.sha256
 
 /-- P2: the first pin whose observation differs (or is missing) is `p`. -/
-def NativeFirstS (pins : List NativeFile) (seen : List (Option (String × Nat))) (p : String) :
-    Prop :=
+def NativeFirstS (pins : List NativeFile) (seen : List (Option String)) (p : String) : Prop :=
   ∃ (k : Nat) (w : NativeFile),
     pins[k]? = some w ∧
-      seen[k]? ≠ some (some (w.sha256, w.mode)) ∧
-      p = w.path ∧
-      ∀ j < k, ∀ u : NativeFile, pins[j]? = some u → seen[j]? = some (some (u.sha256, u.mode))
+      seen[k]? ≠ some (some w.sha256) ∧
+      p = w.path ∧ ∀ j < k, ∀ u : NativeFile, pins[j]? = some u → seen[j]? = some (some u.sha256)
 
 end FvdepAudit.CLib.Spec

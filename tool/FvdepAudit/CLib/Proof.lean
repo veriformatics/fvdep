@@ -392,9 +392,8 @@ theorem record_valid (r : Record) (h : RecordFitsS r) :
   · simp [recordLayout, FvdepAudit.Json.Spec.keysAscend, FvdepAudit.Json.Spec.keysAscendMembers, k]
 
 theorem record_decodes (r : Record) (h : RecordFitsS r) :
-    decode (print r.toJson) = .ok (recordLayout r) := by
-  rw [record_layout]
-  exact FvdepAudit.Json.Proof.print_decode _ (record_valid r h)
+    decode (encodeRecord r) = .ok (recordLayout r) :=
+  FvdepAudit.Json.Proof.print_lf_decode _ (record_valid r h)
 
 /-! ## P -/
 
@@ -407,25 +406,25 @@ theorem fingerprintStop_none (p : FvdepCore.Judge.VProfile) (fp : String) :
     simp [this, h]
 
 theorem nativeStop_none :
-    ∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+    ∀ (pins : List NativeFile) (seen : List (Option String)),
       nativeStop pins seen = none ↔ NativeOkS pins seen
   | [], [] => by simp [nativeStop, NativeOkS]
   | [], _ :: _ => by simp [nativeStop, NativeOkS]
   | _ :: _, [] => by simp [nativeStop, NativeOkS]
   | w :: ws, o :: os => by
     have ih := nativeStop_none ws os
-    by_cases ho : o = some (w.sha256, w.mode)
+    by_cases ho : o = some w.sha256
     · subst ho
       simp only [nativeStop, beq_self_eq_true, ↓reduceIte, ih, NativeOkS, List.length_cons,
         List.zip_cons_cons, List.mem_cons, forall_eq_or_imp, true_and, Nat.add_right_cancel_iff]
-    · have : (o == some (w.sha256, w.mode)) = false := by simpa using ho
+    · have : (o == some w.sha256) = false := by simpa using ho
       simp only [nativeStop, this, Bool.false_eq_true, ↓reduceIte, reduceCtorEq, false_iff,
         NativeOkS, List.zip_cons_cons, List.mem_cons, forall_eq_or_imp, not_and]
       intro _ h
       exact absurd h ho
 
 theorem nativeStop_first :
-    ∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+    ∀ (pins : List NativeFile) (seen : List (Option String)),
       seen.length ≤ pins.length → ∀ p, nativeStop pins seen = some p → NativeFirstS pins seen p
   | [], [], _, p, h => by simp [nativeStop] at h
   | [], _ :: _, hl, _, _ => by simp at hl
@@ -434,7 +433,7 @@ theorem nativeStop_first :
     subst h
     exact ⟨0, w, by simp, by simp, rfl, fun j hj => by omega⟩
   | w :: ws, o :: os, hl, p, h => by
-    by_cases ho : o = some (w.sha256, w.mode)
+    by_cases ho : o = some w.sha256
     · subst ho
       simp only [nativeStop, beq_self_eq_true, ↓reduceIte] at h
       obtain ⟨k, u, hk, hs, rfl, hb⟩ := nativeStop_first ws os (by simpa using hl) p h
@@ -445,7 +444,7 @@ theorem nativeStop_first :
         subst hv
         rfl
       | succ j => simpa using hb j (by omega) v (by simpa using hv)
-    · have : (o == some (w.sha256, w.mode)) = false := by simpa using ho
+    · have : (o == some w.sha256) = false := by simpa using ho
       simp only [nativeStop, this, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
       subst h
       exact ⟨0, w, by simp, by simpa using ho, rfl, fun j hj => by omega⟩
@@ -465,16 +464,15 @@ theorem record_claim :
     (∀ r : FvdepCore.CLib.Record,
         (encodeRecord r).data.toList = FvdepAudit.Json.Spec.canonical (recordLayout r) ++ [10]) ∧
       ∀ r : FvdepCore.CLib.Record,
-        RecordFitsS r →
-          FvdepCore.Json.decode (FvdepCore.Json.print r.toJson) = .ok (recordLayout r) :=
+        RecordFitsS r → FvdepCore.Json.decode (encodeRecord r) = .ok (recordLayout r) :=
   ⟨encodeRecord_exact, record_decodes⟩
 
 theorem pin_claim :
     (∀ (p : FvdepCore.Judge.VProfile) (fp : String),
         fingerprintStop p fp = none ↔ fp = p.fingerprint) ∧
-      (∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+      (∀ (pins : List NativeFile) (seen : List (Option String)),
         nativeStop pins seen = none ↔ NativeOkS pins seen) ∧
-      ∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+      ∀ (pins : List NativeFile) (seen : List (Option String)),
         seen.length ≤ pins.length → ∀ p, nativeStop pins seen = some p → NativeFirstS pins seen p :=
   ⟨fingerprintStop_none, nativeStop_none, nativeStop_first⟩
 
