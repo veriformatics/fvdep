@@ -7,6 +7,7 @@ import FvdepAudit.Admit.Wire.Proof
 import FvdepAudit.Build.Proof.Cache
 import FvdepAudit.Build.Proof.Key
 import FvdepAudit.Build.Proof.Plan
+import FvdepAudit.CLib.Proof
 import FvdepAudit.Doc.Proof.Envelope
 import FvdepAudit.Doc.Proof.Lock
 import FvdepAudit.Export.Proof
@@ -3887,6 +3888,42 @@ def verdictOfExact : Prop :=
 
 end FvdepLedger.Rows.BarrierClaims
 
+namespace FvdepLedger.Rows.CLibClaims
+
+open Lean FvdepCore FvdepCore.Ids FvdepCore.CLib FvdepAudit.CLib.Spec
+
+/-- U9 S7: a module's C name stem = its id with `.` → `_` (the contract's text), injective. -/
+def stemExact : Prop :=
+  (∀ m : ModuleId, stem m = stemS m) ∧ ∀ a b : ModuleId, stem a = stem b → a = b
+
+/-- U9 Q1–Q5: the binding = the spec's (one declaring file, the direct name + the initializer
+exactly once, the boxed wrapper when defined, else the direct function, each in its exact line
+form), every other input refused; Q4's result class = the table. -/
+def qualifyExact : Prop :=
+  (∀ (impl : Name) (files : List (Name × ByteArray)) (b : FvdepCore.CLib.Binding),
+      qualify impl files = .ok b ↔ QualifyS impl files b) ∧
+    ∀ n : Name, ResultClassS n (resultClass n)
+
+/-- U9 H2: `fvdep-build.json`'s bytes = the canonical J text of interface §6's object + LF; the
+fields decode back (each within J's string cap). -/
+def buildRecordExact : Prop :=
+  (∀ r : FvdepCore.CLib.Record,
+      (encodeRecord r).data.toList = FvdepAudit.Json.Spec.canonical (recordLayout r) ++ [10]) ∧
+    ∀ r : FvdepCore.CLib.Record,
+      RecordFitsS r → FvdepCore.Json.decode (FvdepCore.Json.print r.toJson) = .ok (recordLayout r)
+
+/-- U9 P1 + P2: the fingerprint refusal exactly when it differs; the native pins pass exactly when
+each observation = its pin; a refusal names the first differing pin. -/
+def clibPinExact : Prop :=
+  (∀ (p : FvdepCore.Judge.VProfile) (fp : String),
+      fingerprintStop p fp = none ↔ fp = p.fingerprint) ∧
+    (∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+      nativeStop pins seen = none ↔ NativeOkS pins seen) ∧
+    ∀ (pins : List NativeFile) (seen : List (Option (String × Nat))),
+      seen.length ≤ pins.length → ∀ p, nativeStop pins seen = some p → NativeFirstS pins seen p
+
+end FvdepLedger.Rows.CLibClaims
+
 namespace FvdepLedger.Rows
 
 open FvdepCore
@@ -7637,6 +7674,68 @@ def profileStepRow : Row :=
     residue := ["os", "runtime"]
     unproven := ["sandbox-spawn", "lean-parser"] }
 
+/-- U9 S7: the names a module's C library takes. -/
+def clibNamesRow : Row :=
+  { component := `FvdepCore.CLib
+    contract := "U9 S7"
+    claim :=
+      "`stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no " ++
+        "segment holds `_`): two modules never share a library, header or role name (`stemExact`)."
+    claims := [(``CLibClaims.stemExact, ``FvdepAudit.CLib.Proof.stem_claim)]
+    subject := ``FvdepCore.CLib.stem
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := [] }
+
+/-- U9 Q: the phase-1 C's binding. -/
+def qualifyRow : Row :=
+  { component := `FvdepCore.CLib
+    contract := "U9 Q1–Q5"
+    claim :=
+      "`qualify`: over the implementation modules' phase-1 C, the bound symbol = the " ++
+        "spec's — the one file defining the direct name (the toolchain's `l_` mangling) " ++
+        "exactly once, its initializer (the toolchain's name) exactly once in the initializer " ++
+        "form, then the boxed " ++
+        "wrapper (the toolchain's name) when defined (exactly once, the object form), else the " ++
+        "direct function (the object form); every other input refused (Q5); Q4's result class = " ++
+        "the table (`qualifyExact`)."
+    claims := [(``CLibClaims.qualifyExact, ``FvdepAudit.CLib.Proof.qualify_claim)]
+    subject := ``FvdepCore.CLib.qualify
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := [] }
+
+/-- U9 H2: the build record's bytes. -/
+def buildRecordRow : Row :=
+  { component := `FvdepCore.CLib
+    contract := "U9 H2"
+    claim :=
+      "`encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; " ++
+        "its fields decode back (`buildRecordExact`)."
+    claims := [(``CLibClaims.buildRecordExact, ``FvdepAudit.CLib.Proof.record_claim)]
+    subject := ``FvdepCore.CLib.encodeRecord
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := [] }
+
+/-- U9 P1 + P2: the toolchain pins of the C build. -/
+def clibPinRow : Row :=
+  { component := `FvdepCore.CLib
+    contract := "U9 P1, P2"
+    claim :=
+      "`fingerprintStop` refuses exactly a fingerprint other than the verification profile's; " ++
+        "`nativeStop` passes exactly when each pinned toolchain file's observation = its " ++
+        "pin, else names the first differing pin (`clibPinExact`)."
+    claims := [(``CLibClaims.clibPinExact, ``FvdepAudit.CLib.Proof.pin_claim)]
+    subject := ``FvdepCore.CLib.nativeStop
+    path := []
+    noCaller := "U9"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -7674,7 +7773,8 @@ def ledger : Ledger :=
         adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
         fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
         profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
-        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow]
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
+        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

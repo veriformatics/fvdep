@@ -1,4 +1,5 @@
 import FvdepDev.Admit
+import FvdepDev.CLib
 import FvdepDev.Cache
 import FvdepDev.Export
 import FvdepDev.Index
@@ -35,6 +36,7 @@ def main (args : List String) : IO UInt32 :=
   | "profile" :: rest => FvdepDev.Profile.run rest
   | "judge" :: rest => FvdepDev.Judge.run rest
   | "admit" :: rest => FvdepDev.Admit.run rest
+  | "clib" :: rest => FvdepDev.CLib.run rest
   | _ => do
     IO.eprint
         (FvdepDev.Sys.usage ++ FvdepDev.Resources.usage ++ FvdepDev.Oracle.usage ++

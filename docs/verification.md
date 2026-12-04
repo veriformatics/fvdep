@@ -6090,6 +6090,83 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven (residue): `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`))
 
+## `FvdepCore.CLib`
+
+- Contract: U9 S7
+- Claim: `stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no segment holds `_`): two modules never share a library, header or role name (`stemExact`).
+- Subject: `FvdepCore.CLib.stem`
+- Path: none yet (wired by U9)
+- Statement `FvdepLedger.Rows.CLibClaims.stemExact` (hash 0xececb638), proved by `FvdepAudit.CLib.Proof.stem_claim`:
+
+  ```lean
+  (∀ (m : FvdepCore.Ids.ModuleId), FvdepCore.CLib.stem m = FvdepAudit.CLib.Spec.stemS m) ∧
+    ∀ (a b : FvdepCore.Ids.ModuleId), FvdepCore.CLib.stem a = FvdepCore.CLib.stem b → a = b
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.CLib`
+
+- Contract: U9 Q1–Q5
+- Claim: `qualify`: over the implementation modules' phase-1 C, the bound symbol = the spec's — the one file defining the direct name (the toolchain's `l_` mangling) exactly once, its initializer (the toolchain's name) exactly once in the initializer form, then the boxed wrapper (the toolchain's name) when defined (exactly once, the object form), else the direct function (the object form); every other input refused (Q5); Q4's result class = the table (`qualifyExact`).
+- Subject: `FvdepCore.CLib.qualify`
+- Path: none yet (wired by U9)
+- Statement `FvdepLedger.Rows.CLibClaims.qualifyExact` (hash 0x83d113bb), proved by `FvdepAudit.CLib.Proof.qualify_claim`:
+
+  ```lean
+  (∀ (impl : Lean.Name) (files : List (Lean.Name × ByteArray)) (b : FvdepCore.CLib.Binding),
+      FvdepCore.CLib.qualify impl files = Except.ok b ↔ FvdepAudit.CLib.Spec.QualifyS impl files b) ∧
+    ∀ (n : Lean.Name), FvdepAudit.CLib.Spec.ResultClassS n (FvdepCore.CLib.resultClass n)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.CLib`
+
+- Contract: U9 H2
+- Claim: `encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; its fields decode back (`buildRecordExact`).
+- Subject: `FvdepCore.CLib.encodeRecord`
+- Path: none yet (wired by U9)
+- Statement `FvdepLedger.Rows.CLibClaims.buildRecordExact` (hash 0xd799f208), proved by `FvdepAudit.CLib.Proof.record_claim`:
+
+  ```lean
+  (∀ (r : FvdepCore.CLib.Record),
+      (FvdepCore.CLib.encodeRecord r).data.toList =
+        FvdepAudit.Json.Spec.canonical (FvdepAudit.CLib.Spec.recordLayout r) ++ [10]) ∧
+    ∀ (r : FvdepCore.CLib.Record),
+      FvdepAudit.CLib.Spec.RecordFitsS r →
+        FvdepCore.Json.decode (FvdepCore.Json.print r.toJson) =
+          Except.ok (FvdepAudit.CLib.Spec.recordLayout r)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.CLib`
+
+- Contract: U9 P1, P2
+- Claim: `fingerprintStop` refuses exactly a fingerprint other than the verification profile's; `nativeStop` passes exactly when each pinned toolchain file's observation = its pin, else names the first differing pin (`clibPinExact`).
+- Subject: `FvdepCore.CLib.nativeStop`
+- Path: none yet (wired by U9)
+- Statement `FvdepLedger.Rows.CLibClaims.clibPinExact` (hash 0xb899f546), proved by `FvdepAudit.CLib.Proof.pin_claim`:
+
+  ```lean
+  (∀ (p : FvdepCore.Judge.VProfile) (fp : String),
+      FvdepCore.CLib.fingerprintStop p fp = none ↔ fp = p.fingerprint) ∧
+    (∀ (pins : List FvdepCore.CLib.NativeFile) (seen : List (Option (String × Nat))),
+        FvdepCore.CLib.nativeStop pins seen = none ↔ FvdepAudit.CLib.Spec.NativeOkS pins seen) ∧
+      ∀ (pins : List FvdepCore.CLib.NativeFile) (seen : List (Option (String × Nat))),
+        seen.length ≤ pins.length →
+          ∀ (p : String),
+            FvdepCore.CLib.nativeStop pins seen = some p →
+              FvdepAudit.CLib.Spec.NativeFirstS pins seen p
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

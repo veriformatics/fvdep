@@ -8533,6 +8533,198 @@ def ioCases : List (String × IO Bool) :=
 
 end ProfileC
 
+namespace CLibT
+
+open FvdepCore FvdepCore.CLib
+
+def cfile (ls : List String) : ByteArray := (String.join (ls.map (· ++ "\n"))).toUTF8
+
+def modN : Lean.Name := `Launch.Base64Abi
+
+def initL : String := "LEAN_EXPORT lean_object* initialize_Launch_Base64Abi(uint8_t builtin) {"
+
+def decL : String := "LEAN_EXPORT lean_object* l_Launch_Base64Abi_decode(lean_object* x_1){"
+
+def encL : String := "LEAN_EXPORT lean_object* l_Launch_Base64Abi_encode(lean_object* x_1){"
+
+def boxL : String := "LEAN_EXPORT lean_object* l_Launch_Base64Abi_encode___boxed(lean_object* x_1){"
+
+/-- A phase-1 C file of `Launch.Base64Abi` around `body` (prototypes + braces as Lean emits
+them). -/
+def unit (body : List String) : ByteArray :=
+  cfile
+    (["// Lean compiler output", "// Module: Launch.Base64Abi", "#include <lean/lean.h>",
+        "LEAN_EXPORT lean_object* l_Launch_Base64Abi_decode(lean_object*);",
+        "LEAN_EXPORT lean_object* l_Launch_Base64Abi_encode___boxed(lean_object*);"] ++
+      body)
+
+def ok? (r : Except String Binding) (b : Binding) : Bool :=
+  match r with
+  | .ok x => x == b
+  | .error _ => false
+
+def refused (r : Except String Binding) :
+    Bool := match r with
+  | .ok _ => false
+  | .error _ => true
+
+def q (impl : Lean.Name) (fs : List (Lean.Name × ByteArray)) : Except String Binding :=
+  qualify impl fs
+
+def rec0 : Record :=
+  { built := "2026-12-04T00:00:00Z"
+    header := "aa"
+    library := "bb"
+    module := "base64.encode"
+    receipt := "cc"
+    shape := "encoder"
+    verificationProfile := "fvdep/verification/1"
+    version := "1.0.0" }
+
+def pins : List NativeFile := [⟨"bin/leanc", "11", 493⟩, ⟨"bin/clang", "22", 493⟩]
+
+def cases : List (String × (Unit → Bool)) :=
+  [("clib: S7 names — stem, role names, files (U9 S7)", fun _ =>
+      match FvdepCore.Ids.ModuleId.parse "base64.encode_url" with
+      | some m =>
+        stem m == "base64_encode_url" && callName m == "fvdep_call_base64_encode_url" &&
+          initName m == "fvdep_init_base64_encode_url" &&
+          freeName m == "fvdep_free_base64_encode_url" &&
+          headerFile m == "fvdep_base64_encode_url.h" &&
+          libraryFile m == "libfvdep_base64_encode_url.so" &&
+          helperFile == "libfvdep_shim.so.1" &&
+          recordFile == "fvdep-build.json" &&
+          lockFile == ".fvdep-build.lock"
+      | none => false),
+    ("clib: S7 the stem tells two ids apart where `.` + `_` trade places (U9 S7)", fun _ =>
+      match FvdepCore.Ids.ModuleId.parse "demo.call",
+        FvdepCore.Ids.ModuleId.parse "demo.call_init" with
+      | some a, some b => stem a != stem b && callName a != initName b && callName b != initName a
+      | _, _ => false),
+    ("clib: Q1 the toolchain's names — direct, boxed (`___boxed` + after `__`), initializer",
+      fun _ =>
+      directName `Launch.Base64Abi.encode == "l_Launch_Base64Abi_encode" &&
+        boxedName `Launch.Base64Abi.encode == "l_Launch_Base64Abi_encode___boxed" &&
+        boxedName `Launch.Base64Abi.enc_ == "l_Launch_Base64Abi_enc___00__boxed" &&
+        initializer modN == "initialize_Launch_Base64Abi"),
+    ("clib: Q3 a direct definition alone = the direct function (owned)", fun _ =>
+      ok? (q `Launch.Base64Abi.decode [(modN, unit [decL, "_start:", "}", initL, "}"])])
+        ⟨modN, "l_Launch_Base64Abi_decode", .direct, "initialize_Launch_Base64Abi"⟩),
+    ("clib: Q3 a boxed wrapper beside it = the boxed wrapper", fun _ =>
+      ok? (q `Launch.Base64Abi.encode [(modN, unit [encL, "}", boxL, "}", initL, "}"])])
+        ⟨modN, "l_Launch_Base64Abi_encode___boxed", .boxed, "initialize_Launch_Base64Abi"⟩),
+    ("clib: Q3 the boxed name after a stem ending in `__` (`_00__boxed`)", fun _ =>
+      ok?
+        (q `Launch.Base64Abi.enc_
+          [(modN,
+              unit
+                ["LEAN_EXPORT lean_object* l_Launch_Base64Abi_enc__(lean_object* x_1){", "}",
+                  "LEAN_EXPORT lean_object* l_Launch_Base64Abi_enc___00__boxed(lean_object* x_1){",
+                  "}", initL, "}"])])
+        ⟨modN, "l_Launch_Base64Abi_enc___00__boxed", .boxed, "initialize_Launch_Base64Abi"⟩),
+    ("clib: Q3 the declaring module among others; another module's initializer ignored", fun _ =>
+      ok?
+        (q `Launch.Base64Abi.decode
+          [(`Launch.Other,
+              cfile
+                ["LEAN_EXPORT lean_object* l_Launch_Other_f(lean_object* x_1){", "}",
+                  "LEAN_EXPORT lean_object* initialize_Launch_Other(uint8_t builtin) {", "}"]),
+            (modN, unit [decL, "}", initL, "}"])])
+        ⟨modN, "l_Launch_Base64Abi_decode", .direct, "initialize_Launch_Base64Abi"⟩),
+    ("clib: Q2 a line naming the symbol as a suffix, or without LEAN_EXPORT, defines nothing",
+      fun _ =>
+      ok?
+        (q `Launch.Base64Abi.decode
+          [(modN,
+              unit
+                ["LEAN_EXPORT lean_object* xl_Launch_Base64Abi_decode(lean_object* x_1){", "}",
+                  "lean_object* l_Launch_Base64Abi_decode(lean_object* x_9){", "}", decL, "}",
+                  initL, "}"])])
+        ⟨modN, "l_Launch_Base64Abi_decode", .direct, "initialize_Launch_Base64Abi"⟩),
+    ("clib: Q5 no definition, a prototype alone, two files, a repeat → refused", fun _ =>
+      refused (q `Launch.Base64Abi.decode [(modN, unit [initL, "}"])]) &&
+        refused (q `Launch.Base64Abi.decode []) &&
+        refused
+          (q `Launch.Base64Abi.decode
+            [(modN, unit [decL, "}", initL, "}"]), (`Launch.B, cfile [decL, "}"])]) &&
+        refused (q `Launch.Base64Abi.decode [(modN, unit [decL, "}", decL, "}", initL, "}"])])),
+    ("clib: Q5 another arity, a parameter that is no C identifier → refused", fun _ =>
+      refused
+          (q `Launch.Base64Abi.decode
+            [(modN,
+                unit
+                  ["LEAN_EXPORT lean_object* l_Launch_Base64Abi_decode(lean_object* x_1, " ++
+                      "lean_object* x_2){",
+                    "}", initL, "}"])]) &&
+        refused
+          (q `Launch.Base64Abi.decode
+            [(modN,
+                unit
+                  ["LEAN_EXPORT lean_object* l_Launch_Base64Abi_decode(uint8_t x_1){", "}", initL,
+                    "}"])])),
+    ("clib: Q5 a boxed name in another form or twice → refused (no fallback to the direct)",
+      fun _ =>
+      refused
+          (q `Launch.Base64Abi.encode
+            [(modN,
+                unit
+                  [encL, "}",
+                    "LEAN_EXPORT uint8_t l_Launch_Base64Abi_encode___boxed(lean_object* x_1){", "}",
+                    initL, "}"])]) &&
+        refused
+          (q `Launch.Base64Abi.encode
+            [(modN, unit [encL, "}", boxL, "}", boxL, "}", initL, "}"])])),
+    ("clib: Q5 the initializer absent, in another form or twice → refused", fun _ =>
+      refused (q `Launch.Base64Abi.decode [(modN, unit [decL, "}"])]) &&
+        refused
+          (q `Launch.Base64Abi.decode
+            [(modN,
+                unit
+                  [decL, "}",
+                    "LEAN_EXPORT lean_object* initialize_Launch_Base64Abi(uint8_t builtin){",
+                    "}"])]) &&
+        refused (q `Launch.Base64Abi.decode [(modN, unit [decL, "}", initL, "}", initL, "}"])])),
+    ("clib: Q4 the result class table", fun _ =>
+      resultClass `Fvdep.Abi.V1_0_0.encoder == some .bytes &&
+        resultClass `Fvdep.Abi.V1_0_0.decoder == some .optBytes &&
+        resultClass `Fvdep.Abi.V1_0_0.text == none),
+    ("clib: H2 the record's bytes = §6's canonical object + LF", fun _ =>
+      encodeRecord rec0 ==
+        ("{\"built\":\"2026-12-04T00:00:00Z\",\"header\":\"aa\",\"library\":\"bb\"," ++
+            "\"module\":\"base64.encode\",\"receipt\":\"cc\",\"schema\":1,\"shape\":\"encoder\"," ++
+            "\"shim\":\"fvdep/c-shim/1\",\"verification_profile\":\"fvdep/verification/1\"," ++
+            "\"version\":\"1.0.0\"}\n").toUTF8),
+    ("clib: H1 the header — guard, prototypes, the shared status macros", fun _ =>
+      match FvdepCore.Ids.ModuleId.parse "base64.encode",
+        FvdepCore.Ids.ModuleId.parse "base64.decode" with
+      | some e, some d =>
+        let he := headerText e "1.0.0" "encoder"
+        let hd := headerText d "1.0.0" "decoder"
+        let macros (h : String) :=
+          (h.splitOn "\n").filter fun l =>
+            l.startsWith "#define FVDEP_E" || l.startsWith "#define FVDEP_OK" ||
+              l.startsWith "#define FVDEP_R"
+        (he.splitOn "#ifndef FVDEP_BASE64_ENCODE_H\n#define FVDEP_BASE64_ENCODE_H\n").length == 2 &&
+          (he.splitOn
+                ("int fvdep_call_base64_encode(const uint8_t *in, size_t in_len, " ++
+                  "uint8_t **out, size_t *out_len);\n")).length ==
+            2 &&
+          (he.splitOn "void fvdep_free_base64_encode(uint8_t *p);\n").length == 2 &&
+          macros he == macros hd &&
+          (macros he).length == 6
+      | _, _ => false),
+    ("clib: P1 the fingerprint refusal exactly on another fingerprint", fun _ =>
+      fingerprintStop FvdepCore.Judge.v1 FvdepCore.Judge.v1.fingerprint == none &&
+        (fingerprintStop FvdepCore.Judge.v1 "00").isSome),
+    ("clib: P2 the first differing pin (absent, another digest, another mode)", fun _ =>
+      nativeStop pins [some ("11", 493), some ("22", 493)] == none &&
+        nativeStop pins [none, some ("22", 493)] == some "bin/leanc" &&
+        nativeStop pins [some ("11", 493), some ("23", 493)] == some "bin/clang" &&
+        nativeStop pins [some ("11", 420), none] == some "bin/leanc" &&
+        nativeStop pins [some ("11", 493)] == some "bin/clang")]
+
+end CLibT
+
 def main : IO UInt32 := do
   let seed : UInt64 ←
     do
@@ -8641,7 +8833,8 @@ def main : IO UInt32 := do
                   AdapterT.cases ++
                   DiffT.cases ++
                   ProfileR.cases ++
-                  ProfileC.cases).filterMap
+                  ProfileC.cases ++
+                  CLibT.cases).filterMap
               fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←
