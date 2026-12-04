@@ -57,8 +57,9 @@ def occurs (p : List UInt8) : List UInt8 → Bool
   | x :: t => p.isPrefixOf (x :: t) || occurs p t
 
 /-- Q2's byte convention for the pinned emitter's output: `l` counts as a definition line of `s`
-when it starts `LEAN_EXPORT `, ends `{` + holds ` s(` (no C declarator parse: a spurious match
-only refuses — the bound line must be an exact form). -/
+when it starts `LEAN_EXPORT `, ends `{` + holds ` s(` (no C declarator parse: an incidental match is
+never itself the bound function — the selected line must be an exact form —, and a counted
+candidate's reading rests on the pinned emitter: Q2). -/
 def names (s l : List UInt8) : Bool :=
   (bytesOf "LEAN_EXPORT ").isPrefixOf l && [123].isSuffixOf l && occurs (32 :: s ++ [40]) l
 
@@ -187,12 +188,12 @@ def headerText (m : ModuleId) (version shape : String) : String :=
           " * one fvdep thread. Keep in + in_len valid and unchanged until the call",
           " * returns; out and out_len must point to distinct writable places, apart",
           " * from in's buffer. Callbacks and reentrant calls are not supported; no",
-          " * function is async-signal-safe. After a process's first call or init, its",
-          " * fork child gets FVDEP_ERR_FORKED from a call with valid arguments or an",
-          " * init, and free does nothing there: the child may only exec. The library",
-          " * is never unloaded. The process must load the exact Lean runtime fvdep",
-          " * built against and must use Lean nowhere else.", " */", s!"#ifndef {g}",
-          s!"#define {g}", "", "#include <stddef.h>", "#include <stdint.h>", "",
+          " * function is async-signal-safe. Once a process has called init, or made a",
+          " * call with valid arguments, its fork child gets FVDEP_ERR_FORKED from a",
+          " * call with valid arguments or an init, and free does nothing there: the",
+          " * child may only exec. The library is never unloaded. The process must load",
+          " * the exact Lean runtime fvdep built against and must use Lean nowhere else.", " */",
+          s!"#ifndef {g}", s!"#define {g}", "", "#include <stddef.h>", "#include <stdint.h>", "",
           "#define FVDEP_OK 0", "#define FVDEP_REJECTED 1", "#define FVDEP_ERR_INIT 2",
           "#define FVDEP_ERR_ARG 3", "#define FVDEP_ERR_NOMEM 4", "#define FVDEP_ERR_FORKED 5", "",
           "#ifdef __cplusplus", "extern \"C\" {", "#endif", "",

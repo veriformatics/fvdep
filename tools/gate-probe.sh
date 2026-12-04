@@ -633,10 +633,23 @@ plant_freeze() {
         tool/FvdepCore/Judge/Kernel.lean
     # U7 B·T T2 (the same coverage run): an id renamed in `fvdep trust`'s shipped reasons
     sed -i 's/^    ("os", /    ("os-probe", /' tool/FvdepCore/Trust.lean
+    # U9 S9 (the same coverage run): a byte appended to an embedded shim source alone — fires only
+    # where Lake rebuilds `FvdepCore.CLib.Shim` from `c/clib/` (`FvdepShim`'s `needs`) + the
+    # coverage key holds `c/clib/`
+    printf '/* probe */\n' >>c/clib/fvdep_stub.c
 }
 probe coverage-freeze plant_freeze \
-    $'ledger: profile: freeze:\nledger: verification: freeze:\nledger: trust: ids:' \
+    $'ledger: profile: freeze:\nledger: verification: freeze:\nledger: trust: ids:\nledger: clib: freeze: ../docs/clib-freeze.txt records' \
     bash -c 'source tools/gate.sh; coverage'
+
+# fvdep-ledger, a frozen identity's claim entry naming no constant (a claim renamed away would drop
+# out of its digest unseen) → its own finding before any digest; the record print alone (seconds).
+plant_freeze_claims() {
+    sed -i 's/CLibClaims\.clibPinExact\]/CLibClaims.clibPinExactX]/' tool/FvdepLedger/Freeze.lean
+}
+probe ledger-freeze-claims plant_freeze_claims \
+    'ledger: clib: freeze: claims FvdepLedger.Rows.CLibClaims.clibPinExactX name no constant' \
+    bash -c 'cd tool && lake build -q FvdepLedger && lake exe fvdep-ledger --cfreeze-print'
 
 # coverage, extra roots: a further executable's entry not shaped `fun a => interpreter (plan a)`
 # (one root per shipped executable, U2 L1 + L4; the helper's root bent to `Cli.plan`) → the `root`

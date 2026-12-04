@@ -326,8 +326,8 @@ def statusEmptyS : List (String × FvdepCore.Json.Value) :=
 
 /-- J2's status envelope written apart: the first exit-2 cause as `error`, P5's first
 disagreement (its text: tested presentation) + the module objects, the pin as the status
-snapshot's commit (never fetched), the trusted base (every residue but the differential arm's,
-`lock-receipts` included) with a delivered module. -/
+snapshot's commit (never fetched), the trusted base (every residue but the differential arm's +
+the C arm's, `lock-receipts` included) with a delivered module. -/
 def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
   { command := .status
     exit := r.exit

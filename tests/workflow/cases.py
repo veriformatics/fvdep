@@ -10,6 +10,7 @@ vflab in the job's own PID namespace (`tests/workflow/suite.sh`).
 """
 
 import calendar
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,11 +19,13 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[2]
 BIN = Path(os.environ.get("FVDEP_BIN", ROOT / "tool/.lake/build/bin/fvdep"))
+DEV = ROOT / "tool/.lake/build/bin/fvdep-dev"
 SKIP = {".scratch", ".git", "prototype", "tests", "tool", "examples"}
 TRUST_PREFIX = "Trusted base: "
 
@@ -692,6 +695,173 @@ def case_init_cache(ctx: Ctx) -> None:
     assert (proj / "fvdep.toml").is_file(), "no manifest after the second init"
 
 
+# U9-D1's seams end to end on the launch abi closure (contract U9 S1-S6, C2, C4, N): one base per
+# run, shared by the W.clib.* cases.
+CLIB_LOCK = threading.Lock()
+CLIB: dict[str, Path] = {}
+CLIB_FAILED: list[str] = []
+CLIB_OPS = {"encode": ("Launch.Base64Abi.encode", "Fvdep.Abi.V1_0_0.encoder"),
+            "decode": ("Launch.Base64Abi.decode", "Fvdep.Abi.V1_0_0.decoder")}
+# C4: the shared helper's bytes depend on what the shim id names alone (its sources + the recipe +
+# P2's pinned toolchain files) ⇒ every host reproduces them (qualified on vflab at U9-D1).
+HELPER_SHA256 = "10f1c7fbba535b52d208830d04df3862b68bd5b4ec21e66c21c04020ce52075d"
+GLIBC = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "ld-linux-x86-64.so.2"}
+
+
+def clib_build(cache: Path, root: Path, op: str, out: Path, *extra: str) -> list[str]:
+    """`fvdep-dev clib build` of base64.<op> over the closure C at `root` into `out`: its stdout lines."""
+    impl, abi = CLIB_OPS[op]
+    argv = [str(DEV), "clib", "build", "--impl", impl, "--abi", abi, "--id", f"base64.{op}", "--out", str(out),
+            *extra, str(root)]
+    res = run(argv, ROOT, dict(os.environ, FVDEP_CACHE=str(cache)))
+    assert res.returncode == 0, (op, res.returncode, res.stdout, res.stderr)
+    return res.stdout.splitlines()
+
+
+def clib_helper(cache: Path, out: Path, *args: str) -> None:
+    res = run([str(DEV), "clib", "helper", *args, str(out)], ROOT, dict(os.environ, FVDEP_CACHE=str(cache)))
+    assert res.returncode == 0, (args, res.returncode, res.stdout, res.stderr)
+
+
+def clib_base(ctx: Ctx) -> dict[str, Path]:
+    """Once per run: the closure C (tools/clib-root.sh on a fresh cache), the encode + decode
+    libraries (each directory = its library + a helper copy), the test helper, a test helper of
+    another shim id, the C host linked against both libraries + the toolchain's runtime dir."""
+    with CLIB_LOCK:
+        if CLIB:
+            return CLIB
+        assert not CLIB_FAILED, f"the W.clib base failed: {CLIB_FAILED[0]}"
+        try:
+            return clib_make(ctx)
+        except Exception as exc:
+            CLIB_FAILED.append(f"{type(exc).__name__}: {exc}")
+            raise
+
+
+def clib_make(ctx: Ctx) -> dict[str, Path]:
+    """The base's build (`clib_base` runs it once, under its lock)."""
+    base = ctx.base / "clib"
+    base.mkdir()
+    cache = base / "cache-a"
+    res = run(["bash", "tools/clib-root.sh", str(base / "root")], ROOT, dict(os.environ, FVDEP_CACHE=str(cache)))
+    assert res.returncode == 0, ("clib-root", res.returncode, res.stdout, res.stderr)
+    root = base / "root" / "c"
+    b = {"cache": cache, "root": root, "enc": base / "enc", "dec": base / "dec", "test": base / "test",
+         "skew": base / "skew"}
+    (base / "enc.out").write_text("\n".join(clib_build(cache, root, "encode", b["enc"])) + "\n")
+    clib_build(cache, root, "decode", b["dec"])
+    clib_helper(cache, b["test"], "--test")
+    clib_helper(cache, b["skew"], "--test", "--id", "fvdep/c-shim/skew")
+    prefix = run(["lean", "--print-prefix"], ROOT / "tool", dict(os.environ))
+    assert prefix.returncode == 0, prefix.stderr
+    b["runtime"] = Path(prefix.stdout.strip()) / "lib" / "lean"
+    b["host"] = base / "host"
+    cc = run(["gcc", "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-pthread", "-o", str(b["host"]),
+              str(ROOT / "tests/workflow/clib/host.c"), f"-L{b['enc']}", "-lfvdep_base64_encode",
+              f"-L{b['dec']}", "-lfvdep_base64_decode", f"-Wl,-rpath,{b['enc']}:{b['dec']}",
+              f"-Wl,-rpath-link,{b['enc']}:{b['runtime']}", "-ldl"], ROOT, dict(os.environ))
+    assert cc.returncode == 0, ("host", cc.stdout, cc.stderr)
+    CLIB.update(b)
+    return CLIB
+
+
+def files(d: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in sorted(d.iterdir())}
+
+
+def case_clib_c4(ctx: Ctx) -> None:
+    """C4: equal inputs → equal bytes. The encode build on a second fresh cache (its own T1 record +
+    view) + again on the first (warm) = the first build's bytes + lines; the decode build's helper =
+    the encode build's; the helper = its qualified digest (`HELPER_SHA256`)."""
+    b = clib_base(ctx)
+    first = files(b["enc"])
+    assert sorted(first) == ["libfvdep_base64_encode.so", "libfvdep_shim.so.1"], sorted(first)
+    lines = (b["enc"].parent / "enc.out").read_text().splitlines()
+    assert lines[0].startswith("binding ") and lines[1:] == [
+        f"{n} {hashlib.sha256(first[n]).hexdigest()}" for n in sorted(first)], lines
+    cold = clib_build(b["enc"].parent / "cache-b", b["root"], "encode", b["enc"].parent / "enc-b")
+    warm = clib_build(b["cache"], b["root"], "encode", b["enc"].parent / "enc-warm")
+    assert cold == lines and warm == lines, (lines, cold, warm)
+    assert files(b["enc"].parent / "enc-b") == first and files(b["enc"].parent / "enc-warm") == first
+    assert files(b["dec"])["libfvdep_shim.so.1"] == first["libfvdep_shim.so.1"], "the decode build's helper differs"
+    got = hashlib.sha256(first["libfvdep_shim.so.1"]).hexdigest()
+    assert got == HELPER_SHA256, f"helper {got}, qualified {HELPER_SHA256}"
+
+
+def readelf(*args: str) -> str:
+    res = subprocess.run(["readelf", "-W", *args], text=True, capture_output=True, check=False)
+    assert res.returncode == 0, (args, res.stderr)
+    return res.stdout
+
+
+def dynamic(lib: Path) -> dict[str, list[str]]:
+    """The dynamic section: tag → values (a bracketed value unwrapped)."""
+    tags: dict[str, list[str]] = {}
+    for line in readelf("-d", str(lib)).splitlines():
+        m = re.match(r"\s*0x[0-9a-f]+\s+\((\w+)\)\s+(.*)$", line)
+        if m:
+            v = re.search(r"\[(.*)\]", m.group(2))
+            tags.setdefault(m.group(1), []).append(v.group(1) if v else m.group(2).strip())
+    return tags
+
+
+def exports(lib: Path) -> set[str]:
+    """S6: the defined global + weak dynamic symbols of default visibility."""
+    names: set[str] = set()
+    for line in readelf("--dyn-syms", str(lib)).splitlines():
+        f = line.split()
+        if len(f) >= 8 and f[0].endswith(":") and f[6] != "UND" and f[4] in ("GLOBAL", "WEAK") and f[5] == "DEFAULT":
+            names.add(f[7].split("@")[0])
+    return names
+
+
+def case_clib_elf(ctx: Ctx) -> None:
+    """S1, S5, S6 + C2's qualified layout: each library's SONAME, RUNPATH `$ORIGIN` (no RPATH),
+    `DT_NEEDED` = the helper (module) + the runtime + glibc's alone, FLAGS SYMBOLIC + NODELETE, the
+    defined exports exactly, no build-id note."""
+    b = clib_base(ctx)
+    libs = [(b["enc"] / "libfvdep_base64_encode.so", "base64_encode", {"libfvdep_shim.so.1", "libleanshared.so"}),
+            (b["dec"] / "libfvdep_base64_decode.so", "base64_decode", {"libfvdep_shim.so.1", "libleanshared.so"}),
+            (b["enc"] / "libfvdep_shim.so.1", "shim", {"libleanshared.so"})]
+    for lib, m, own in libs:
+        d = dynamic(lib)
+        assert d.get("SONAME") == [lib.name], (lib.name, d.get("SONAME"))
+        assert d.get("RUNPATH") == ["$ORIGIN"] and "RPATH" not in d, (lib.name, d.get("RUNPATH"), d.get("RPATH"))
+        needed = set(d.get("NEEDED", []))
+        assert needed - GLIBC == own, (lib.name, sorted(needed))
+        assert "SYMBOLIC" in " ".join(d.get("FLAGS", [])), (lib.name, d.get("FLAGS"))
+        assert "NODELETE" in " ".join(d.get("FLAGS_1", [])), (lib.name, d.get("FLAGS_1"))
+        roles = ["call", "init", "free"]
+        want = {f"fvdep_shim_{r}" for r in roles} if m == "shim" else {f"fvdep_{r}_{m}" for r in roles}
+        assert exports(lib) == want | {"_init", "_fini"}, (lib.name, sorted(exports(lib)))
+        assert "NT_GNU_BUILD_ID" not in readelf("-n", str(lib)), (lib.name, "build-id note")
+
+
+def host(b: dict[str, Path], mode: str, helper: Path | None = None) -> None:
+    path = f"{helper}:{b['runtime']}" if helper else str(b["runtime"])
+    res = run([str(b["host"]), mode], ROOT, dict(os.environ, LD_LIBRARY_PATH=path), timeout=300)
+    assert res.returncode == 0, (mode, res.returncode, res.stdout, res.stderr)
+
+
+def case_clib_host(ctx: Ctx) -> None:
+    """S1-S4 through a C host over both libraries (two directories, the shipped helper): RFC 4648's
+    vectors both ways, decoder rejections + `some []`, S3's argument rule, one helper + one
+    runtime mapped, two threads × 200 round trips, a fork child (ERR_ARG before ERR_FORKED)."""
+    b = clib_base(ctx)
+    for mode in ("vectors", "threads", "fork"):
+        host(b, mode)
+
+
+def case_clib_hooks(ctx: Ctx) -> None:
+    """N's test helper first on the loader path: its counts, a failed start + a failed initializer
+    poisoning every module, one failed buffer allocation (a rejection allocates none), a helper of
+    another shim id refusing the module before the dispatcher."""
+    b = clib_base(ctx)
+    for mode in ("counts", "fail-start", "fail-init", "nomem"):
+        host(b, mode, b["test"])
+    host(b, "skew", b["skew"])
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
@@ -700,7 +870,9 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.adapter.setup": case_adapter_setup, "W.repair.parse": case_repair_parse,
          "W.repair.elaboration": case_repair_elaboration, "W.repair.profile": case_repair_profile,
          "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed,
-         "W.mismatch.line": case_mismatch_line, "W.init.cache": case_init_cache}
+         "W.mismatch.line": case_mismatch_line, "W.init.cache": case_init_cache,
+         "W.clib.c4": case_clib_c4, "W.clib.elf": case_clib_elf, "W.clib.host": case_clib_host,
+         "W.clib.hooks": case_clib_hooks}
 
 
 def main() -> int:

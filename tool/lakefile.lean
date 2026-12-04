@@ -111,6 +111,17 @@ target libfvdepnative pkg : FilePath := do
 
 lean_lib FvdepCore
 
+/-- The C shim's sources (`c/clib/`, contract U9 S), embedded by `FvdepCore.CLib.Shim`'s
+`include_str`, which Lake 4.35 does not trace (measured: an edit to `c/clib/fvdep_stub.c` replayed
+the module) ⇒ that module's own library `needs` the directory: Lake mixes a library's `needs` into
+each of its modules' traces, and the last library declared that claims a module owns it
+(`Package.findModule?` searches in reverse). -/
+input_dir clib_sources where path := cDir / "clib"
+
+lean_lib FvdepShim where
+  roots := #[`FvdepCore.CLib.Shim]
+  needs := #[clib_sources]
+
 /-- `Main` (the exe root) belongs here too: lib modules (the ledger's rows) import it, and Lake
 tracks an import only into a library's modules. -/
 lean_lib FvdepIO where

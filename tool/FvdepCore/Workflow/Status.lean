@@ -225,7 +225,8 @@ def line (m : ModStatus) : String :=
   | some r => s!"NOT DELIVERED {s}: {reasonText r}"
 
 /-- S2 + S3: `status`'s trusted base = `check`'s + `lock-receipts` (every residue but the
-differential arm's `oracle-driver` + `adapter-step`, the ledger's order). -/
+differential arm's `oracle-driver` + `adapter-step` + the C arm's `c-shim` + `c-build`, the
+ledger's order). -/
 def trustedIds : List String :=
   (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
     x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build"

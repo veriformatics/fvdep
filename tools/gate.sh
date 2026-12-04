@@ -149,8 +149,8 @@ FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta 
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
-TOOL_TARGETS=(FvdepCore FvdepIO «fvdep-cli» «fvdep-step» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz FvdepAudit
-    FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
+TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO «fvdep-cli» «fvdep-step» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
+    FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
 
 # Every shard STAGES names, once each, in first-use order.
 shard_names() { awk 'NF { for (i = 2; i <= NF; i++) if (!seen[$i]++) print $i }' <<<"$STAGES"; }
@@ -227,15 +227,16 @@ cli() { bash tests/cli/smoke.sh "$root/tool/.lake/build/bin/fvdep"; }
 # docs/verification.md = the rendering. Verdict reused like a suite's in the fast gate (input
 # closure = the tool package, the library, the doc + `.agent/spec.md`: `noCaller` names its rows).
 # The checker loads `FvdepLedger.Rows` at run time (`lake exe` builds its own imports alone) ⇒ the
-# rows' build first: a row edit or plant is checked as written, never a stale `.olean`. + the two
-# freezes: docs/profile-freeze.txt (U6 Q2) + docs/verification-freeze.txt (U7 V3) = `<id> <digest>`
-# of each profile's normative content. + `--trust` (U7 B·T T2): `fvdep trust`'s reasons
-# (`FvdepCore.Trust.residues`) = the ledger's residue ids in order, one line of printable ASCII each.
+# rows' build first: a row edit or plant is checked as written, never a stale `.olean`. + the three
+# freezes: docs/profile-freeze.txt (U6 Q2), docs/verification-freeze.txt (U7 V3) +
+# docs/clib-freeze.txt (U9 S9: the C shim) = `<id> <digest>` of each identity's content. + `--trust`
+# (U7 B·T T2): `fvdep trust`'s reasons (`FvdepCore.Trust.residues`) = the ledger's residue ids in
+# order, one line of printable ASCII each.
 coverage() {
     suite coverage "$(stage_key coverage)" "" \
         bash -c 'cd tool && lake build -q FvdepLedger &&
             lake exe fvdep-ledger --check ../docs/verification.md --freeze ../docs/profile-freeze.txt \
-                --vfreeze ../docs/verification-freeze.txt --trust'
+                --vfreeze ../docs/verification-freeze.txt --cfreeze ../docs/clib-freeze.txt --trust'
 }
 
 # SHA-256 over the tracked + untracked-unignored files under PATH…, both Lake configs + toolchain
@@ -445,7 +446,7 @@ stage_key() { # NAME
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
     coverage)
         shipped_closure tool docs/verification.md docs/profile-freeze.txt docs/verification-freeze.txt \
-            .agent/spec.md
+            docs/clib-freeze.txt .agent/spec.md
         ;;
     ledger-suite) ledger_suite_key ;;
     codec-suite)

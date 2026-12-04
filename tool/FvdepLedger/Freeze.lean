@@ -1,7 +1,8 @@
 import Lean
 
 /-! Q2's freeze digest (contract `docs/contracts/U6-profile.md` Q2; gate stage `coverage`, through
-`fvdep-ledger --check … --freeze <record>`): one hash over the profile's normative content — the
+`fvdep-ledger --check … --freeze <record>`; U7 V3's verification profile + U9 S9's C shim reuse it:
+`verificationSpec`, `clibSpec`): one hash over the profile's normative content — the
 deep roots (every constant of the profile's spec modules + its table + types modules, the
 converter's cap logic, I1's presence read, the recipes + their options, `profileId`) hashed by
 type + value, each constant they reach in a profile module (`FvdepCore.Profile*`,
@@ -142,6 +143,26 @@ def verificationSpec : Spec :=
         `FvdepLedger.Rows.KernelClaims, `FvdepLedger.Rows.JudgePlanClaims,
         `FvdepLedger.Rows.JudgeReuseClaims] }
 
+/-- U9 S9: the C shim's identity `fvdep/c-shim/1` — the helper + stub sources (`c/clib/`, embedded
+by `FvdepCore.CLib.Shim`), the header template (H1), recipe `fvdep/c-build/1` (the commands, the
+step helper's sequence, C3's verdict + deadline), the binding rule (Q) + the result class the stub
+takes, P's pins (P2's manifest, P1's + P2's stop rules) + the C step's IO that applies them (P2's
+observation, the view's key, validity + staging, the step's binds + U5's compile environment), the
+claims on S7's names, Q + P2 (their statements); the view's K3 locking (`resolve`) + the build
+record (H2: its own schema) outside it. -/
+def clibSpec : Spec :=
+  { idConst := `FvdepCore.CLib.shimId
+    own := fun m => [`FvdepCore.CLib, `FvdepIO.CLib].any fun p => p.isPrefixOf m
+    rootMods := [`FvdepCore.CLib.Shim, `FvdepCore.CLib.Recipe, `FvdepCore.CLib.Native]
+    roots :=
+      [`FvdepCore.CLib.shimId, `FvdepCore.CLib.recipeId, `FvdepCore.CLib.headerText,
+        `FvdepCore.CLib.qualify, `FvdepCore.CLib.resultClass, `FvdepCore.CLib.fingerprintStop,
+        `FvdepCore.CLib.nativeStop, `FvdepIO.CLib.observe, `FvdepIO.CLib.viewKey,
+        `FvdepIO.CLib.valid, `FvdepIO.CLib.stage, `FvdepIO.CLib.build, `FvdepCore.Build.compileEnv]
+    claims :=
+      [`FvdepLedger.Rows.CLibClaims.stemExact, `FvdepLedger.Rows.CLibClaims.qualifyExact,
+        `FvdepLedger.Rows.CLibClaims.clibPinExact] }
+
 /-- A profile's id (its id constant's string literal) + its digest, or why they cannot be read. -/
 def currentOf (env : Environment) (sp : Spec) : Except String (String × String) := do
   let some (.defnInfo d) := env.find? sp.idConst
@@ -158,6 +179,10 @@ def currentOf (env : Environment) (sp : Spec) : Except String (String × String)
   let shallow :=
     (env.constants.fold (init := #[]) fun acc n _ =>
         if sp.claims.any (·.isPrefixOf n) && !n.isInternal then acc.push n else acc).toList
+  -- A claim entry (a namespace or one claim) naming nothing would drop out of the digest unseen.
+  for c in sp.claims do
+    unless shallow.any (c.isPrefixOf ·) do
+      throw s!"claims {c} name no constant"
   let h ← digest env deep shallow (own := sp.own)
   let hex := String.ofList ((Nat.toDigits 16 h.toNat).leftpad 16 '0')
   return (id, hex)

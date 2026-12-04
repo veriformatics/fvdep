@@ -54,13 +54,11 @@ MUTANTS = [
        "  | .error 3 | .ok _ =>\n    pure ()\n"
        '  | .error e =>\n    warn s!"kill-all refused: {Spawn.errnoText e}"\n',
        "def killRest : IO Unit := pure ()\n"),
-      (RUNNER, "/-- One step: `bwrap` (an absolute path, T1's) runs `bwrapArgs spec`. -/\ndef run",
-       STUB_ARGS + "/-- One step: `bwrap` (an absolute path, T1's) runs `bwrapArgs spec`. -/\n"
-       "def run"),
-      (RUNNER, '  match ← FvdepIO.Spawn.bwrap bwrap ("bwrap" :: bwrapArgs spec).toArray with',
+      (RUNNER, "/-- One step: `bwrap` (an absolute path, T1's) runs `args`; the deadline",
+       STUB_ARGS + "/-- One step: `bwrap` (an absolute path, T1's) runs `args`; the deadline"),
+      (RUNNER, '  match ← FvdepIO.Spawn.bwrap bwrap ("bwrap" :: args).toArray with',
        '  let home := (← IO.getEnv "HOME").getD "/"\n'
-       '  match ← FvdepIO.Spawn.bwrap bwrap ("bwrap" :: stubArgs home (bwrapArgs spec)).toArray '
-       "with")],
+       '  match ← FvdepIO.Spawn.bwrap bwrap ("bwrap" :: stubArgs home args).toArray with')],
      "", ["G1.write.host", "G1.network", "G1.proc", "G1.userns", "G1.fds", "G1.helper", "G1.env",
           "G1.grandchild", "G1.supervisor-kill", "G1.tmpfs", "G1.core", "G4.file-cap"], ""),
     ("GUARD kill-all admitted for PID 4 in place of PID 2",
@@ -82,8 +80,8 @@ MUTANTS = [
     ("HOARD every stdout chunk kept",
      [(RUNNER, "  overflow : Bool := false\n",
        "  overflow : Bool := false\n  hoard : Array ByteArray := #[]\n"),
-      (RUNNER, "  | 0 => { p with out := p.out.push keep chunk }\n",
-       "  | 0 => { p with out := p.out.push keep chunk, hoard := p.hoard.push chunk }\n")],
+      (RUNNER, "      out := p.out.push keep chunk\n",
+       "      out := p.out.push keep chunk\n      hoard := p.hoard.push chunk\n")],
      "G4.print-flood", ["G4.print-flood"], ""),
     ("G2 the helper follows links (lstat → stat, the no-follow open dropped)",
      [(STEP, "      match ← e.path.symlinkMetadata.toBaseIO with", "      match ← e.path.metadata.toBaseIO with"),
@@ -109,6 +107,7 @@ def main() -> int:
     out = Path(".gate/mutants-isolation")
     out.mkdir(parents=True, exist_ok=True)
     summary = []
+    missed_any = False
     for label, edits, cases, must_fail, must_break in MUTANTS:
         key = label.split()[0]
         if only and key not in only:
@@ -141,6 +140,7 @@ def main() -> int:
         killed = [c for c in must_fail if c in fails]
         missed = [c for c in must_fail if c not in fails]
         verdict = "ok" if status == "ran" and not missed and broke != "built" else "MISSED"
+        missed_any = missed_any or verdict != "ok"
         summary.append(f"{key}\t{status}\t{','.join(fails)}\t{','.join(missed)}\t{broke}")
         proof = f" proof: {broke}" if must_break else ""
         print(f"MUT {key} {verdict} {status} killed={len(killed)}/{len(must_fail)} "
@@ -148,7 +148,8 @@ def main() -> int:
     rebuilt = run(["lake", "build", "«fvdep-dev»", "«fvdep-step»"], cwd="tool")
     print(f"MUT rebuild rc {rebuilt.returncode}", flush=True)
     (out / "results.tsv").write_text("\n".join(summary) + "\n")
-    return 0 if rebuilt.returncode == 0 else 1
+    # A mutant that did not apply or survived = no credit: the run fails (its MUT line names it).
+    return 0 if rebuilt.returncode == 0 and not missed_any else 1
 
 
 if __name__ == "__main__":

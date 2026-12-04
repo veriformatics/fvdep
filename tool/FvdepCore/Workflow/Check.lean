@@ -869,8 +869,9 @@ def block (r : ModReport) : List String :=
   | .mismatch => s!"MISMATCH {s} {argv}: {mismatchText first}" :: ds
 
 /-- The trusted base beside a PROVEN block (`fvdep trust` prints each id with its reason): every
-residue but `lock-receipts` (`status`'s alone: S3) + the differential arm's `oracle-driver` +
-`adapter-step` (development evidence, never a delivery: C8). -/
+residue but `lock-receipts` (`status`'s alone: S3), the differential arm's `oracle-driver` +
+`adapter-step` (development evidence, never a delivery: C8) + the C arm's `c-shim` + `c-build`
+(C-ABI delivery's own: contract U9 L). -/
 def trustedIds : List String :=
   (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
     x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step" && x != "c-shim" &&

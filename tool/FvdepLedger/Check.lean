@@ -586,50 +586,66 @@ def render (env : Environment) (l : Ledger) (decl : Name) : IO String := do
 
 /-! ## Command line -/
 
+/-- A frozen identity (contract U6 Q2, U7 V3, U9 S9): its findings' label, what it names, its digest
+spec, the contract clause, the flag that re-records it. -/
+structure Frozen where
+  label : String
+  noun : String
+  spec : Freeze.Spec
+  cite : String
+  flag : String
+
+def profileFrozen : Frozen :=
+  ⟨"profile", "implementation profile", Freeze.profileSpec, "contract U6 Q2", "--freeze-write"⟩
+
+def verificationFrozen : Frozen :=
+  ⟨"verification", "verification profile", Freeze.verificationSpec, "contract U7 V3",
+    "--vfreeze-write"⟩
+
+def clibFrozen : Frozen := ⟨"clib", "C shim", Freeze.clibSpec, "contract U9 S9", "--cfreeze-write"⟩
+
 structure Args where
   write : Bool
   doc : System.FilePath
   module : Name := `FvdepLedger.Rows
   ledger : Name := `FvdepLedger.Rows.ledger
   spec : System.FilePath := "../.agent/spec.md"
-  freeze : Option System.FilePath := none
-  freezeWrite : Bool := false
-  freezePrint : Bool := false
-  vfreezePrint : Bool := false
-  vfreeze : Option System.FilePath := none
-  vfreezeWrite : Bool := false
+  /-- Each record checked (or written: `true`) against its identity's digest. -/
+  freezes : List (Frozen × System.FilePath × Bool) := []
+  /-- `--*freeze-print`: the identity whose record line alone is printed. -/
+  print : Option Frozen := none
   trust : Bool := false
 
 def usage : String :=
   "usage: fvdep-ledger (--check|--write) <doc> [--module <M>] [--ledger <decl>] [--spec <file>] " ++
     "[--freeze <record> | --freeze-write <record>] " ++
-    "[--vfreeze <record> | --vfreeze-write <record>] [--trust] | " ++
-    "(--freeze-print | --vfreeze-print) [--module <M>]"
+    "[--vfreeze <record> | --vfreeze-write <record>] " ++
+    "[--cfreeze <record> | --cfreeze-write <record>] [--trust] | " ++
+    "(--freeze-print | --vfreeze-print | --cfreeze-print) [--module <M>]"
+
+def printing (fz : Frozen) : Args := { write := false, doc := "", print := some fz }
+
+/-- `a` with one more record, checked (`false`) or written (`true`). -/
+def Args.record (a : Args) (fz : Frozen) (f : System.FilePath) (wr : Bool) : Args :=
+  { a with freezes := a.freezes ++ [(fz, f, wr)] }
 
 def parse : List String → Option Args → Option Args
   | [], acc => acc
   | "--check" :: d :: rest, none => parse rest (some { write := false, doc := d })
   | "--write" :: d :: rest, none => parse rest (some { write := true, doc := d })
-  | "--freeze-print" :: rest, none =>
-    parse rest (some { write := false, doc := "", freezePrint := true })
-  | "--vfreeze-print" :: rest, none =>
-    parse rest (some { write := false, doc := "", freezePrint := true, vfreezePrint := true })
+  | "--freeze-print" :: rest, none => parse rest (some (printing profileFrozen))
+  | "--vfreeze-print" :: rest, none => parse rest (some (printing verificationFrozen))
+  | "--cfreeze-print" :: rest, none => parse rest (some (printing clibFrozen))
   | "--module" :: m :: rest, some a => parse rest (some { a with module := m.toName })
   | "--ledger" :: n :: rest, some a => parse rest (some { a with ledger := n.toName })
   | "--spec" :: f :: rest, some a => parse rest (some { a with spec := f })
-  | "--freeze" :: f :: rest, some a => parse rest (some { a with freeze := some f })
-  | "--freeze-write" :: f :: rest, some a =>
-    parse rest
-      (some
-        { a with
-          freeze := some f, freezeWrite := true })
-  | "--vfreeze" :: f :: rest, some a => parse rest (some { a with vfreeze := some f })
+  | "--freeze" :: f :: rest, some a => parse rest (some (a.record profileFrozen f false))
+  | "--freeze-write" :: f :: rest, some a => parse rest (some (a.record profileFrozen f true))
+  | "--vfreeze" :: f :: rest, some a => parse rest (some (a.record verificationFrozen f false))
+  | "--vfreeze-write" :: f :: rest, some a => parse rest (some (a.record verificationFrozen f true))
+  | "--cfreeze" :: f :: rest, some a => parse rest (some (a.record clibFrozen f false))
+  | "--cfreeze-write" :: f :: rest, some a => parse rest (some (a.record clibFrozen f true))
   | "--trust" :: rest, some a => parse rest (some { a with trust := true })
-  | "--vfreeze-write" :: f :: rest, some a =>
-    parse rest
-      (some
-        { a with
-          vfreeze := some f, vfreezeWrite := true })
   | _, _ => none
 
 /-- `t` without its line feeds (a record line as printed in a finding). -/
@@ -657,16 +673,13 @@ unsafe def main (argv : List String) : IO UInt32 := do
     catch e =>
       IO.eprintln s!"ledger: usage: cannot load {a.module}: {e}"
       return 2
-  if a.freezePrint then
-    let (label, sp) :=
-      if a.vfreezePrint then ("verification", Freeze.verificationSpec)
-      else ("profile", Freeze.profileSpec)
-    match Freeze.currentOf env sp with
+  if let some fz := a.print then
+    match Freeze.currentOf env fz.spec with
     | .ok (id, hex) =>
       IO.println s!"{id} {hex}"
       return 0
     | .error e =>
-      IO.eprintln s!"ledger: {label}: freeze: {e}"
+      IO.eprintln s!"ledger: {fz.label}: freeze: {e}"
       return 2
   let some ci := env.find? a.ledger
     |
@@ -691,21 +704,13 @@ unsafe def main (argv : List String) : IO UInt32 := do
       return 2
   let mut fs := findings env l spec (← axiomsOf env l)
   fs := fs ++ (← replay env)
-  -- U6 Q2 + U7 V3: each frozen profile's record = its id + the digest of its normative content.
-  let records : List (String × Freeze.Spec × System.FilePath × Bool × String) :=
-    (a.freeze.map fun fr =>
-            [("profile", Freeze.profileSpec, fr, a.freezeWrite, "contract U6 Q2")]).getD
-        [] ++
-      (a.vfreeze.map fun fr =>
-            [("verification", Freeze.verificationSpec, fr, a.vfreezeWrite, "contract U7 V3")]).getD
-        []
-  for (label, sp, fr, wr, cite) in records do
-    match Freeze.currentOf env sp with
+  -- U6 Q2, U7 V3, U9 S9: each frozen identity's record = its id + the digest of its content.
+  for (fz, fr, wr) in a.freezes do
+    match Freeze.currentOf env fz.spec with
     | .error e =>
-      fs := fs.push ⟨label, "freeze", e⟩
+      fs := fs.push ⟨fz.label, "freeze", e⟩
     | .ok (id, hex) =>
       let line := s!"{id} {hex}\n"
-      let rewrite := if label == "profile" then "`--freeze-write`" else "`--vfreeze-write`"
       if wr then
         IO.FS.writeFile fr line
       else
@@ -717,10 +722,10 @@ unsafe def main (argv : List String) : IO UInt32 := do
         unless old == line do
           fs :=
             fs.push
-              ⟨label, "freeze",
-                s!"{fr} records {oneLine old}, the {label} profile is {oneLine line}: a rule " ++
+              ⟨fz.label, "freeze",
+                s!"{fr} records {oneLine old}, the {fz.noun} is {oneLine line}: a rule " ++
                   s!"or datum changed under the same id — a new version id + requalification " ++
-                  s!"({cite}), or a review-ruled re-record ({rewrite})"⟩
+                  s!"({fz.cite}), or a review-ruled re-record (`{fz.flag}`)"⟩
   -- U7 B·T T2: `fvdep trust`'s reasons = the registry's ids, one plain line each.
   if a.trust then
     fs := fs ++ trustFindings env l
