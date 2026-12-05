@@ -115,6 +115,7 @@ acceptance  accept
 acceptance-library accept
 judge-suite suites
 workflow-suite oracle
+clib-suite  lean
 verification-canaries lean
 admit       proof
 index       proof
@@ -140,12 +141,12 @@ tree-clean  lean suites accept proof oracle probes checks
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit sandbox-suite oracle-suite judge-suite sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5'
+GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite sandbox-suite oracle-suite judge-suite sys-suite profile-suite coverage'
+GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5 clib-suite=4'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -376,6 +377,17 @@ workflow_suite() {
         "${FVDEP_WORKFLOW_MAIN:-}${FVDEP_WORKFLOW_CASE:-}" bash tests/workflow/suite.sh
 }
 
+# The blind C library suite (tester-12; U9 B, D, R, Q, S, C, O, H, E, N): `fvdep build-lib` end to
+# end through the shipped CLI — lock → build → load through a C host harness, the crossed refusals,
+# O2's syscall cuts — + Q's reader + the plan's scripted branches (`fvdep-dev clib qualify|plan`),
+# FVDEP_CLIB_JOBS cases at once, each on its own FVDEP_CACHE (a per-run seed linked in at its first
+# lock). Its steps run fvdep-step ⇒ tests/clib/run.sh refuses outside a PID namespace of the job's
+# own.
+clib_suite() {
+    suite clib-suite "$(stage_key clib-suite)" "${FVDEP_CLIB_CASE:-}" \
+        bash tests/clib/run.sh ${FVDEP_CLIB_CASE:+--case "$FVDEP_CLIB_CASE"}
+}
+
 # The canaries (U7 C1): the raw controls (`tests/canaries/MANIFEST.tsv`: pinned Lean Kernel Arena
 # inputs + their expected vectors) through the three pinned kernels alone (`fvdep-dev judge
 # kernels`). Its steps run fvdep-step ⇒ tests/canaries/run.sh refuses outside a PID namespace of the
@@ -440,7 +452,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -468,6 +480,10 @@ stage_key() { # NAME
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
         sandbox_closure tests/workflow examples/launch tests/judge/r tool/Main.lean tool/ParseMain.lean
+        ;;
+    clib-suite)
+        sandbox_closure tests/clib tests/acceptance/fixtures/consumers/honest-abi examples/launch \
+            index.json tool/Main.lean tool/ParseMain.lean
         ;;
     verification-canaries) sandbox_closure tests/canaries ;;
     admit) sandbox_closure tests/admit index.json tool/Main.lean tool/ParseMain.lean ;;

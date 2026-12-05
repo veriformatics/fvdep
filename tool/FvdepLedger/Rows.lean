@@ -47,7 +47,10 @@ import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
+import FvdepAudit.Sys.Proof.LockAt
 import FvdepAudit.Workflow.Adapter.Proof
+import FvdepAudit.Workflow.BuildLib.Proof.Cli
+import FvdepAudit.Workflow.BuildLib.Proof.Trace
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
@@ -300,6 +303,42 @@ def cliStatusHelp : Prop :=
   Cli.run ["status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
     Cli.run ["help", "status"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩
+
+/-- U9 B1: a well-formed `build-lib` line = the grammar written apart (`BuildLibLine`: `build-lib
+<id>`, with `--out <dir>` before or after the id — `<dir>` nonempty, not starting with `-` —, no
+`--project`). -/
+def cliBuildLibArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.BuildLib.Args),
+    Cli.buildLibArgs args = some a ↔ FvdepAudit.Workflow.BuildLib.Spec.BuildLibLine args a
+
+/-- U9 B1: a well-formed `fvdep build-lib` line runs the build-lib plan with SHA-256 hex digests +
+T's default limits. -/
+def cliBuildLib : Prop :=
+  ∀ (args : List String) (a : Workflow.BuildLib.Args),
+    Cli.buildLibArgs args = some a → Cli.plan args = Workflow.BuildLib.plan Cli.sha {} a
+
+/-- U9 B1: a `build-lib` line outside the grammar (`cliBuildLibArgs`), `build-lib --help` aside =
+exit 2, `build-lib`'s usage on stderr, stdout empty (its plan performs that outcome:
+`cliPlanComplete`). -/
+def cliBuildLibUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.buildLibArgs ("build-lib" :: rest) = none →
+      (Cli.run ("build-lib" :: rest)).exit = 2 ∧
+        (Cli.run ("build-lib" :: rest)).stdout = "" ∧
+        (Cli.run ("build-lib" :: rest)).stderr = Workflow.BuildLib.usage
+
+/-- U9 B1: a leading `--project <dir>` before `build-lib` (the command takes none) = fvdep's usage
+refusal. -/
+def cliBuildLibLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    Cli.run ("--project" :: d :: "build-lib" :: rest) = Cli.usageError
+
+/-- U9 B1 + interface §1: `build-lib`'s help (`build-lib --help`, `help build-lib`) = exit 0,
+`build-lib`'s usage on stdout, stderr empty. -/
+def cliBuildLibHelp : Prop :=
+  Cli.run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
+    Cli.run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩
 
 /-- U8 I1 + A3: a well-formed `init` line = the grammar written apart (`InitLine`: `init` + its
 tokens — `--development` once, one command-local `--project <dir>` — or a leading `--project <dir>`
@@ -1309,6 +1348,23 @@ def lockExact : Prop :=
     ((withLock scripted dir act).run script).result = r ↔
       Lock dir act script ((withLock scripted dir act).run script).events r
 
+/-- U9 O2 `LockAtExact`: `withLockAt` = `LockExact`'s protocol on any lock file — `act` runs
+exactly when the file's open + `flock` succeed, once, on the answers that follow; its result is
+returned; the description is closed on every exit after its open; a refusal (EWOULDBLOCK = `busy`)
+or an open failure runs nothing. -/
+def lockAtExact : Prop :=
+  ∀ {α : Type} (path : Path) (act : ScriptIO α) (script : Script) (r : Except SysError α),
+    ((withLockAt scripted path act).run script).result = r ↔
+      LockAt path.toString act script ((withLockAt scripted path act).run script).events r
+
+/-- U9 O2 (1) `RemoveExact`: `remove dir name` = its unlink (ENOENT = nothing removed, no sync;
+another failure = that error), then the directory's sync (`Directory`; its failure = the error
+with `durability`). -/
+def removeExact : Prop :=
+  ∀ (dir : Path) (name : Name) (script : Script) (r : Except SysError Bool),
+    ((Policy.remove scripted dir name).run script).result = r ↔
+      Remove dir name ((Policy.remove scripted dir name).run script).events r
+
 /-- F4 `ReplaceSingleTouch`: one rename step is the only call naming the target (none when the run
 stops before it); every write, the data fsync + the temp's close use the descriptor the temp's
 create returned; nothing after the rename writes. -/
@@ -2138,6 +2194,92 @@ def initLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.InitPlanClaims
+
+namespace FvdepLedger.Rows.BuildLibPlanClaims
+
+open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.BuildLib.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepCore.CLib (recordFile)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+open FvdepAudit.Index.Command.Spec (Out)
+
+/-- U9 B2 `buildLibOrder`: a completed run of `fvdep build-lib` = exactly a run written apart
+(`BuildLibRun`): Q1's project, Q3's manifest + the id's membership, D1 (a proof entry of shape
+`abi`, else `NOT BUILT`, exit 1), Q4's lock, W1's cache, O1's `--out` (overlap with the cache, a
+link or non-directory = `io`), Q5's snapshot + Q6's Lake pin, D2 = `status`'s judgment of the
+module alone (no lock, P5's disagreement, an older receipt — no source read —, one capture of its
+sources, C3's inputs over one discovery, U2 P6: not delivered = `NOT BUILT … not delivered
+(<reason>)`, exit 1), P1's fingerprint + P2's pins + the closed view (`toolchain`), U6's barrier
+over the captured implementation files (a refusal = `NOT BUILT` with `check`'s reason), C5's
+resolution, phase 1 alone (its `failed` = `NOT BUILT`; its export ≠ the receipt's =
+`the implementation changed`, exit 1), Q4's result class (none = `NOT BUILT`), R3's lineage over
+the implementation's + the view's `.c` (each against its record), Q's binding, C's step + C3's
+verdict, the clock, the header + the record (each field from its source), then O2 in O1's
+directory (made, locked — another holder = `busy` —, the old record removed, the header, the
+module library, the helper, the record last) + O5's lines, exit 0; every stop = its stderr line,
+exit 2. -/
+def buildLibOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs (some code) ↔
+      BuildLibRun h lim a evs code
+
+/-- U9 B2 `buildLibPrefix`: an interrupted run of `fvdep build-lib` = a prefix of a complete one. -/
+def buildLibPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs none),
+    ∃ rest code, BuildLibRun h lim a (evs ++ rest) code
+
+/-- U9 B2 `buildLibAllowed`: every effect of every run of `fvdep build-lib`, completed or
+interrupted, is one `BuildLibAllowed` names — `status`'s reads, R's build effects, P2's closed
+view, the clock, O2's effects under `--out`, an output: no phase 2, kernel, adapter, `replace` of a
+project file or writer lock. -/
+def buildLibAllowed : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs r → ∀ x ∈ evs, BuildLibAllowed x.1
+
+/-- U9 B2 + O2 `buildLibNoWriteBeforeBuilt`: in every run of `fvdep build-lib`, completed or
+interrupted, the events before an effect under `--out` hold the C step of the requested module
+answered built (C3's verdict passes: exactly the helper + the module library framed) + the clock
+answered in UTC ⇒ every refusal, stop or interruption before them leaves `--out` untouched. -/
+def buildLibNoWriteBeforeBuilt : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs r →
+      ∀ pre x post, evs = pre ++ x :: post → OutWrite x.1 → BuiltBefore a.id pre
+
+/-- Interface §1's line rule for `fvdep build-lib`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def buildLibLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U9 E `buildLibExit`: a completed run of `fvdep build-lib` exits 0, 1 or 2 — 0 = the record's
+replace answered + a stdout write last (O5); 1 = the `NOT BUILT` line last + no effect under
+`--out`; 2 = a stderr write last. -/
+def buildLibExit : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs (some code) →
+      (code = 2 ∧ ∃ pre ls, evs = pre ++ [(.err (Out ls), .done)]) ∨
+        (code = 1 ∧
+          (∀ x ∈ evs, ¬OutWrite x.1) ∧
+          ∃ pre,
+            ∃ s r : String,
+              ∃ ds, evs = pre ++ [(.out (Out (s!"NOT BUILT {s}: {r}" :: ds)), .done)]) ∨
+        code = 0 ∧
+          (∃ o b, (.workflow (.outPut o recordFile b), .workflow (.written (.ok ()))) ∈ evs) ∧
+          ∃ pre ls, evs = pre ++ [(.out (Out ls), .done)]
+
+end FvdepLedger.Rows.BuildLibPlanClaims
 
 namespace FvdepLedger.Rows.ListPlanClaims
 
@@ -5433,6 +5575,22 @@ def buildValidateRow : Row :=
     residue := ["cache-fs"]
     unproven := [] }
 
+/-- U5 R8 + P5: a step's observation (data shapes; the helper's exit code for its child). -/
+def phaseResultRow : Row :=
+  { component := `FvdepCore.Phase.Result
+    contract := "U5 R8, P5"
+    claim :=
+      "A step's observation as data: the child's end as the frame records it (`Child`), what " ++
+        "descriptor 4 delivered (`Frame`), P5's view of one step (`StepResult`) + the helper's " ++
+        "exit code for its child (`Child.helperExit`: the code, 128 + the signal, 127 when not " ++
+        "started); derived instances (the toolchain's deriving handlers)."
+    claims := []
+    subject := ``FvdepCore.Phase.Child.helperExit
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["runtime"] }
+
 /-- U5 P5: a step's verdict. -/
 def phaseVerdictRow : Row :=
   { component := `FvdepCore.Phase
@@ -7715,7 +7873,7 @@ def clibNamesRow : Row :=
     claims := [(``CLibClaims.stemExact, ``FvdepAudit.CLib.Proof.stem_claim)]
     subject := ``FvdepCore.CLib.stem
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -7736,7 +7894,7 @@ def qualifyRow : Row :=
     claims := [(``CLibClaims.qualifyExact, ``FvdepAudit.CLib.Proof.qualify_claim)]
     subject := ``FvdepCore.CLib.qualify
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -7751,7 +7909,7 @@ def buildRecordRow : Row :=
     claims := [(``CLibClaims.buildRecordExact, ``FvdepAudit.CLib.Proof.record_claim)]
     subject := ``FvdepCore.CLib.encodeRecord
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -7767,7 +7925,7 @@ def clibPinRow : Row :=
     claims := [(``CLibClaims.clibPinExact, ``FvdepAudit.CLib.Proof.pin_claim)]
     subject := ``FvdepCore.CLib.nativeStop
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -7782,7 +7940,7 @@ def clibRecipeRow : Row :=
     claims := []
     subject := ``FvdepCore.CLib.Recipe.commands
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := ["c-build"] }
 
@@ -7796,7 +7954,7 @@ def clibNativeRow : Row :=
     claims := []
     subject := ``FvdepCore.CLib.Native.manifest
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := ["c-build"] }
 
@@ -7810,7 +7968,7 @@ def clibShimRow : Row :=
     claims := []
     subject := ``FvdepCore.CLib.Shim.sources
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := []
     unproven := ["c-shim"] }
 
@@ -7819,15 +7977,94 @@ def clibBuildRow : Row :=
   { component := `FvdepIO.CLib
     contract := "U9 P2, C1–C4"
     claim :=
-      "`observe`, `resolve` + `build`: the pins observed afresh, the closed view staged + " ++
+      "`observe`, `resolve` + `step`: the pins observed afresh, the closed view staged + " ++
         "validated (exactly the pins, regular files), the C step run over it (tested: " ++
         "`lake test`'s `clib: P2 the closed view` case + C4's repeatability)."
     claims := []
-    subject := ``FvdepIO.CLib.build
+    subject := ``FvdepIO.CLib.step
     path := []
-    noCaller := "U9"
+    noCaller := "support"
     residue := ["os", "runtime"]
     unproven := ["c-build"] }
+
+/-- U9 B, D, R, Q4, C3, O, H2, E: `fvdep build-lib` as a pure effect plan. -/
+def buildLibPlanRow : Row :=
+  { component := `FvdepCore.Workflow.BuildLib
+    contract := "U9 B1, B2, D1, D2, R1–R3, Q4, C3, O1, O2, O5, H2, E"
+    claim :=
+      "`fvdep build-lib` as a pure effect plan: B2's order exact (`buildLibOrder`: Q1, Q3 + the " ++
+        "id's membership, D1, Q4's lock, W1, O1's `--out`, Q5 + Q6, D2 = `status`'s judgment of " ++
+        "the module alone over one capture + one discovery, P1, P2, U6's barrier over the " ++
+        "captured implementation files, C5, phase 1 alone + its export against the receipt, " ++
+        "Q4's result class, R3's lineage over the implementation's + the view's `.c`, Q's " ++
+        "binding, C's step + C3's verdict, the clock, the header + the record from their " ++
+        "sources, O2's directory, lock, removal + four replaces in O1's directory, the record " ++
+        "last, O5's lines), an interrupted run a prefix of one (`buildLibPrefix`); every effect " ++
+        "= `status`'s reads, R's build effects, P2's closed view, the clock, O2's effects or an " ++
+        "output (`buildLibAllowed`); every effect under `--out` after the C step answered built " ++
+        "+ the clock in UTC (`buildLibNoWriteBeforeBuilt`); every text write = whole LF-ended " ++
+        "lines with no raw Cc (`buildLibLines`); exit 0 after the record's replace, 1 = " ++
+        "`NOT BUILT` with nothing under `--out`, 2 = a stderr line last (`buildLibExit`); the " ++
+        "`build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan " ++
+        "with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on " ++
+        "stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = " ++
+        "exit 2 + its usage alone (`cliBuildLibUsage`), a leading `--project` = fvdep's usage " ++
+        "(`cliBuildLibLeading`). D2's delivery rests on the lock's receipts (residue " ++
+        "`lock-receipts`); the C library rests on the shim + the C build (residues `c-shim`, " ++
+        "`c-build`)."
+    claims :=
+      [(``BuildLibPlanClaims.buildLibOrder, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_exact),
+        (``BuildLibPlanClaims.buildLibPrefix, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_prefix),
+        (``BuildLibPlanClaims.buildLibAllowed,
+          ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_allowed),
+        (``BuildLibPlanClaims.buildLibNoWriteBeforeBuilt,
+          ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_noWriteBeforeBuilt),
+        (``BuildLibPlanClaims.buildLibLines, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_lines),
+        (``BuildLibPlanClaims.buildLibExit, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_exit),
+        (``cliBuildLib, ``Cli.plan_buildLib),
+        (``cliBuildLibArgs, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_args_eq),
+        (``cliBuildLibUsage, ``Cli.run_buildLib_malformed),
+        (``cliBuildLibLeading, ``Cli.run_buildLib_leading),
+        (``cliBuildLibHelp, ``Cli.run_buildLib_help)]
+    subject := ``FvdepCore.Workflow.BuildLib.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.BuildLib.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "lock-receipts", "library-store", "git", "cache-fs",
+        "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
+        "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "c-shim", "c-build",
+        "runtime", "os"]
+    unproven := [] }
+
+/-- U9 O2: the lock on any lock file (`build-lib`'s `.fvdep-build.lock`). -/
+def sysLockAtRow : Row :=
+  { component := `FvdepIO.Sys.Policy
+    contract := "U9 O2; U3 F2 + F4"
+    claim :=
+      "`withLockAt` runs `act` exactly when the lock file's open + `flock` succeed, once, and " ++
+        "returns its result; the description is closed on every exit after its open; a refusal " ++
+        "(EWOULDBLOCK = `busy`) or an open failure runs nothing (`lockAtExact`)."
+    claims := [(``SysClaims.lockAtExact, ``FvdepAudit.Sys.Proof.lockAt_exact_script)]
+    subject := ``FvdepIO.Sys.Policy.withLockAt
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := [] }
+
+/-- U9 O2 (1): the old build record's removal. -/
+def sysRemoveRow : Row :=
+  { component := `FvdepIO.Sys.Policy
+    contract := "U9 O2 (1); U3 F3"
+    claim :=
+      "`remove` = one unlink step (ENOENT = nothing removed, no sync; another failure = that " ++
+        "error), then the directory's sync (its failure = the error with `durability`) " ++
+        "(`removeExact`)."
+    claims := [(``SysClaims.removeExact, ``FvdepAudit.Sys.Proof.remove_exact_script)]
+    subject := ``FvdepIO.Sys.Policy.remove
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := [] }
 
 def ledger : Ledger :=
   { main := ``main
@@ -7839,13 +8076,13 @@ def ledger : Ledger :=
         jsonValueRow, jsonDecodeRow, jsonPrintRow, docReceiptRow, docLockRow, docEnvelopeRow,
         docClipRow, hashFrameRow, sha256DigestRow, sha256StreamRow, manifestTextRow,
         manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
-        sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysNativeRow, protocolRow,
-        protocolSigRow, indexDecodeRow, indexEncodeRow, registryReadRow, registryProofsRow,
-        registryLiteralRow, registryCertificateRow, validateRow, closureRow, statusesRow,
-        closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow, sandboxArgsRow,
-        adapterArgsRow, sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow,
-        buildValidateRow, phaseVerdictRow, phaseDriveRow, phaseStemRow, phaseSnapRow,
-        phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow,
+        sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
+        sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow, registryReadRow,
+        registryProofsRow, registryLiteralRow, registryCertificateRow, validateRow, closureRow,
+        statusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow,
+        sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow,
+        buildValidateRow, phaseResultRow, phaseVerdictRow, phaseDriveRow, phaseStemRow,
+        phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow,
         exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
         judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
         judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
@@ -7868,7 +8105,7 @@ def ledger : Ledger :=
         profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
         profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
         clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow]
+        clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

@@ -72,4 +72,10 @@ def scriptReadFile (path : Path) (cap : Nat) (script : Script) :
 def scriptLock {α : Type} (dir : Path) (act : ScriptIO α) (script : Script) :
     Recorded (Except SysError α) := (withLock scripted dir act).run script
 
+def scriptLockAt {α : Type} (path : Path) (act : ScriptIO α) (script : Script) :
+    Recorded (Except SysError α) := (withLockAt scripted path act).run script
+
+def scriptRemove (dir : Path) (name : Name) (script : Script) : Recorded (Except SysError Bool) :=
+  (remove scripted dir name).run script
+
 end FvdepIO.Sys.Policy

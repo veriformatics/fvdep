@@ -3,6 +3,7 @@ import FvdepCore.Admit.Plan
 import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
+import FvdepCore.Workflow.BuildLib
 import FvdepCore.Workflow.Check
 import FvdepCore.Workflow.Init
 import FvdepCore.Workflow.Lock
@@ -30,6 +31,7 @@ def usage : String :=
     "Commands:\n" ++
     "  admit <dir>       Check a library working copy for admission.\n" ++
     "  brief <id>        Print how to implement one library operation and check it.\n" ++
+    "  build-lib <id>    Build the C library of one module of the project.\n" ++
     "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
@@ -75,6 +77,7 @@ def commandUsage : String → Option (String × Bool)
   | "list" => some (Workflow.Report.listUsage, true)
   | "show" => some (Workflow.Report.showUsage, true)
   | "brief" => some (Workflow.Report.briefUsage, true)
+  | "build-lib" => some (Workflow.BuildLib.usage, false)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -333,6 +336,20 @@ def briefArgs : List String → Option Workflow.Report.TargetArgs
     (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d⟩
   | _ => none
 
+/-- B1's `<id>` with `--out <dir>`: `<dir>` nonempty, not starting with `-`. -/
+def buildLibOut (s d : String) : Option Workflow.BuildLib.Args :=
+  if d.isEmpty || d.startsWith "-" then none
+  else (Ids.ModuleId.parse s).map fun m => { id := m, out := some d }
+
+/-- A well-formed `fvdep build-lib` line (contract U9 B1): one module id (U2's, no `@<ver>`) + an
+optional `--out <dir>` before or after it (`<dir>` nonempty, not starting with `-`); no leading
+`--project` (the command takes the nearest `fvdep.toml`). -/
+def buildLibArgs : List String → Option Workflow.BuildLib.Args
+  | ["build-lib", s] => (Ids.ModuleId.parse s).map fun m => { id := m }
+  | ["build-lib", s, "--out", d] => buildLibOut s d
+  | ["build-lib", "--out", d, s] => buildLibOut s d
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
@@ -373,7 +390,10 @@ def plan (args : List String) : Plan UInt32 :=
                   | none =>
                     match briefArgs args with
                     | some a => Workflow.Report.briefPlan sha {} a
-                    | none => emit (run args)
+                    | none =>
+                      match buildLibArgs args with
+                      | some a => Workflow.BuildLib.plan sha {} a
+                      | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
@@ -388,7 +408,8 @@ def PlanArgs (args : List String) : Prop :=
     (lockArgs args).isSome ∨
     (statusArgs args).isSome ∨
     (initArgs args).isSome ∨
-    (listArgs args).isSome ∨ (showArgs args).isSome ∨ (briefArgs args).isSome
+    (listArgs args).isSome ∨
+    (showArgs args).isSome ∨ (briefArgs args).isSome ∨ (buildLibArgs args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -915,6 +936,66 @@ theorem run_brief_help :
       ∀ d : String, run ["--project", d, "brief", "--help"] = ⟨Workflow.Report.briefUsage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
+/-- A well-formed `fvdep build-lib` line runs the build-lib plan with SHA-256 hex digests + T's
+default limits (contract U9 B1). -/
+theorem plan_buildLib (args : List String) (a : Workflow.BuildLib.Args)
+    (h : buildLibArgs args = some a) : plan args = Workflow.BuildLib.plan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold buildLibArgs at h
+    split at h <;> simp_all [briefArgs]
+  unfold plan
+  split
+  · simp [buildLibArgs] at h
+  · simp [buildLibArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, h]
+
+/-- A `build-lib` line outside the grammar (`buildLibArgs`), `build-lib --help` aside: exit 2,
+`build-lib`'s usage on stderr, stdout empty. -/
+theorem run_buildLib_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : buildLibArgs ("build-lib" :: rest) = none) :
+    (run ("build-lib" :: rest)).exit = 2 ∧
+      (run ("build-lib" :: rest)).stdout = "" ∧
+      (run ("build-lib" :: rest)).stderr = Workflow.BuildLib.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U9 B1: a leading `--project <dir>` before `build-lib` (the command takes none) = fvdep's usage
+refusal: exit 2, fvdep's usage on stderr, stdout empty. -/
+theorem run_buildLib_leading (d : String) (rest : List String) :
+    run ("--project" :: d :: "build-lib" :: rest) = usageError := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage]
+
+/-- U9 B1 + interface §1: `build-lib`'s help (`build-lib --help`, `help build-lib`) = exit 0,
+`build-lib`'s usage on stdout, stderr empty. -/
+theorem run_buildLib_help :
+    run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
+      run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩ := ⟨rfl, rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -949,7 +1030,10 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                   | none =>
                     match hb : briefArgs args with
                     | some _ => exact absurd (by simp [PlanArgs, hb]) h
-                    | none => simp only
+                    | none =>
+                      match hbl : buildLibArgs args with
+                      | some _ => exact absurd (by simp [PlanArgs, hbl]) h
+                      | none => simp only
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

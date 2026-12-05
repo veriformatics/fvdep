@@ -1528,6 +1528,44 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven (residue): none
 
+## `FvdepIO.Sys.Policy`
+
+- Contract: U9 O2; U3 F2 + F4
+- Claim: `withLockAt` runs `act` exactly when the lock file's open + `flock` succeed, once, and returns its result; the description is closed on every exit after its open; a refusal (EWOULDBLOCK = `busy`) or an open failure runs nothing (`lockAtExact`).
+- Subject: `FvdepIO.Sys.Policy.withLockAt`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.SysClaims.lockAtExact` (hash 0x2769ddab), proved by `FvdepAudit.Sys.Proof.lockAt_exact_script`:
+
+  ```lean
+  ∀ {α : Type} (path : FvdepIO.Sys.Path) (act : FvdepIO.Sys.Policy.ScriptIO α)
+    (script : FvdepIO.Sys.Policy.Script) (r : Except FvdepIO.Sys.SysError α),
+    ((FvdepIO.Sys.Policy.withLockAt FvdepIO.Sys.Policy.scripted path act).run script).result = r ↔
+      FvdepAudit.Sys.Spec.LockAt path.toString act script
+        ((FvdepIO.Sys.Policy.withLockAt FvdepIO.Sys.Policy.scripted path act).run script).events r
+  ```
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): none
+
+## `FvdepIO.Sys.Policy`
+
+- Contract: U9 O2 (1); U3 F3
+- Claim: `remove` = one unlink step (ENOENT = nothing removed, no sync; another failure = that error), then the directory's sync (its failure = the error with `durability`) (`removeExact`).
+- Subject: `FvdepIO.Sys.Policy.remove`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.SysClaims.removeExact` (hash 0x3bbc634e), proved by `FvdepAudit.Sys.Proof.remove_exact_script`:
+
+  ```lean
+  ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (script : FvdepIO.Sys.Policy.Script)
+    (r : Except FvdepIO.Sys.SysError Bool),
+    ((FvdepIO.Sys.Policy.remove FvdepIO.Sys.Policy.scripted dir name).run script).result = r ↔
+      FvdepAudit.Sys.Spec.Remove dir name
+        ((FvdepIO.Sys.Policy.remove FvdepIO.Sys.Policy.scripted dir name).run script).events r
+  ```
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): none
+
 ## `FvdepIO.Sys`
 
 - Contract: U3 F1–F2
@@ -2330,6 +2368,16 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Uninterpreted: none
 - Residue: `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over)
 - Unproven (residue): none
+
+## `FvdepCore.Phase.Result`
+
+- Contract: U5 R8, P5
+- Claim: A step's observation as data: the child's end as the frame records it (`Child`), what descriptor 4 delivered (`Frame`), P5's view of one step (`StepResult`) + the helper's exit code for its child (`Child.helperExit`: the code, 128 + the signal, 127 when not started); derived instances (the toolchain's deriving handlers).
+- Subject: `FvdepCore.Phase.Child.helperExit`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 
 ## `FvdepCore.Phase`
 
@@ -6095,7 +6143,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 S7
 - Claim: `stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no segment holds `_`) (`stemExact`).
 - Subject: `FvdepCore.CLib.stem`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CLibClaims.stemExact` (hash 0xececb638), proved by `FvdepAudit.CLib.Proof.stem_claim`:
 
   ```lean
@@ -6111,7 +6159,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 Q1–Q5
 - Claim: `qualify`: over the implementation modules' phase-1 C, which form is bound = the spec's (Q2's byte convention for the pinned emitter's lines: a line starting `LEAN_EXPORT `, ending `{`, holding ` <name>(`) — the one file defining the direct name (the toolchain's `l_` mangling) exactly once, its initializer (the toolchain's name) exactly once in the initializer form, then the boxed wrapper (the toolchain's name) when defined (exactly once, the object form), else the direct function (the object form); every other input refused (Q5); Q4's result class = the table (`qualifyExact`).
 - Subject: `FvdepCore.CLib.qualify`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CLibClaims.qualifyExact` (hash 0x83d113bb), proved by `FvdepAudit.CLib.Proof.qualify_claim`:
 
   ```lean
@@ -6128,7 +6176,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 H2
 - Claim: `encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; with every field within J's string cap, those bytes decode back to the object (`buildRecordExact`).
 - Subject: `FvdepCore.CLib.encodeRecord`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CLibClaims.buildRecordExact` (hash 0x443b18e2), proved by `FvdepAudit.CLib.Proof.record_claim`:
 
   ```lean
@@ -6149,7 +6197,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 P1, P2
 - Claim: `fingerprintStop` refuses exactly a fingerprint other than the verification profile's; `nativeStop` passes exactly when the observations are as many as the pinned toolchain files + each = its pin's SHA-256; with no more observations than pins, a refusal names the first differing pin (`clibPinExact`).
 - Subject: `FvdepCore.CLib.nativeStop`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.CLibClaims.clibPinExact` (hash 0x175e1847), proved by `FvdepAudit.CLib.Proof.pin_claim`:
 
   ```lean
@@ -6172,7 +6220,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 C1–C3
 - Claim: `commands`, `helperArgs` + `verdict`: the C step's commands (the closure by module name, the stub, the helper, the two links), the step helper's `--run` sequence + the step's verdict (tested: `lake test`'s `clib: C2` + `clib: C3` cases).
 - Subject: `FvdepCore.CLib.Recipe.commands`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict))
@@ -6182,7 +6230,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 P2
 - Claim: `manifest`: the toolchain files the C step may use, each with its SHA-256 + the staged copy's permission bits (qualified by `tools/clib-native.sh`'s per-process trace).
 - Subject: `FvdepCore.CLib.Native.manifest`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict))
@@ -6192,7 +6240,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U9 S
 - Claim: `sources`: the shim's C sources, embedded byte for byte (`lake test`: each text = its `c/clib/` file).
 - Subject: `FvdepCore.CLib.Shim.sources`
-- Path: none yet (wired by U9)
+- Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): `c-shim` (the C shim (U9 S): the shared helper `libfvdep_shim.so.1` + the per-module stub (sources `c/clib/`, embedded as `FvdepCore.CLib.Shim.sources`): one dispatcher thread per process running every initializer + call, the owner pid's compare-and-swap, the status order, the shim-id handshake, poisoning)
@@ -6200,12 +6248,150 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.CLib`
 
 - Contract: U9 P2, C1–C4
-- Claim: `observe`, `resolve` + `build`: the pins observed afresh, the closed view staged + validated (exactly the pins, regular files), the C step run over it (tested: `lake test`'s `clib: P2 the closed view` case + C4's repeatability).
-- Subject: `FvdepIO.CLib.build`
-- Path: none yet (wired by U9)
+- Claim: `observe`, `resolve` + `step`: the pins observed afresh, the closed view staged + validated (exactly the pins, regular files), the C step run over it (tested: `lake test`'s `clib: P2 the closed view` case + C4's repeatability).
+- Subject: `FvdepIO.CLib.step`
+- Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven (residue): `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict))
+
+## `FvdepCore.Workflow.BuildLib`
+
+- Contract: U9 B1, B2, D1, D2, R1–R3, Q4, C3, O1, O2, O5, H2, E
+- Claim: `fvdep build-lib` as a pure effect plan: B2's order exact (`buildLibOrder`: Q1, Q3 + the id's membership, D1, Q4's lock, W1, O1's `--out`, Q5 + Q6, D2 = `status`'s judgment of the module alone over one capture + one discovery, P1, P2, U6's barrier over the captured implementation files, C5, phase 1 alone + its export against the receipt, Q4's result class, R3's lineage over the implementation's + the view's `.c`, Q's binding, C's step + C3's verdict, the clock, the header + the record from their sources, O2's directory, lock, removal + four replaces in O1's directory, the record last, O5's lines), an interrupted run a prefix of one (`buildLibPrefix`); every effect = `status`'s reads, R's build effects, P2's closed view, the clock, O2's effects or an output (`buildLibAllowed`); every effect under `--out` after the C step answered built + the clock in UTC (`buildLibNoWriteBeforeBuilt`); every text write = whole LF-ended lines with no raw Cc (`buildLibLines`); exit 0 after the record's replace, 1 = `NOT BUILT` with nothing under `--out`, 2 = a stderr line last (`buildLibExit`); the `build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = exit 2 + its usage alone (`cliBuildLibUsage`), a leading `--project` = fvdep's usage (`cliBuildLibLeading`). D2's delivery rests on the lock's receipts (residue `lock-receipts`); the C library rests on the shim + the C build (residues `c-shim`, `c-build`).
+- Subject: `FvdepCore.Workflow.BuildLib.plan`
+- Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.BuildLib.plan`
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibOrder` (hash 0xb6ea06d3), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exact`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.BuildLib.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs) (code : UInt32),
+    (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs (some code) ↔
+      FvdepAudit.Workflow.BuildLib.Spec.BuildLibRun h lim a evs code
+  ```
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibPrefix` (hash 0x3121b5f), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_prefix`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.BuildLib.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs),
+    (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs none →
+      ∃ rest code, FvdepAudit.Workflow.BuildLib.Spec.BuildLibRun h lim a (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibAllowed` (hash 0xd08d7134), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_allowed`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.BuildLib.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs → FvdepAudit.Workflow.BuildLib.Spec.BuildLibAllowed x.fst
+  ```
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibNoWriteBeforeBuilt` (hash 0xd217d56d), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_noWriteBeforeBuilt`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.BuildLib.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs r →
+      ∀ (pre : FvdepAudit.Workflow.Check.Spec.Evs) (x : FvdepCore.Eff × FvdepCore.Response)
+        (post : List (FvdepCore.Eff × FvdepCore.Response)),
+        evs = pre ++ x :: post →
+          FvdepAudit.Workflow.BuildLib.Spec.OutWrite x.fst →
+            FvdepAudit.Workflow.BuildLib.Spec.BuiltBefore a.id pre
+  ```
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibLines` (hash 0xc792aa68), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_lines`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.BuildLib.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibExit` (hash 0x30edab89), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exit`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.BuildLib.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs) (code : UInt32),
+    (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs (some code) →
+      (code = 2 ∧
+          ∃ pre ls,
+            evs =
+              pre ++
+                [(FvdepCore.Eff.err (FvdepAudit.Index.Command.Spec.Out ls),
+                    FvdepCore.Response.done)]) ∨
+        (code = 1 ∧
+            (∀ (x : FvdepCore.Eff × FvdepCore.Response),
+                x ∈ evs → ¬FvdepAudit.Workflow.BuildLib.Spec.OutWrite x.fst) ∧
+              ∃ pre s r ds,
+                evs =
+                  pre ++
+                    [(FvdepCore.Eff.out
+                          (FvdepAudit.Index.Command.Spec.Out
+                            ((toString "NOT BUILT " ++ toString s ++ toString ": " ++ toString r) ::
+                              ds)),
+                        FvdepCore.Response.done)]) ∨
+          code = 0 ∧
+            (∃ o b,
+                (FvdepCore.Eff.workflow (FvdepCore.Workflow.Eff.outPut o FvdepCore.CLib.recordFile b),
+                    FvdepCore.Response.workflow
+                      (FvdepCore.Workflow.Response.written (Except.ok ()))) ∈
+                  evs) ∧
+              ∃ pre ls,
+                evs =
+                  pre ++
+                    [(FvdepCore.Eff.out (FvdepAudit.Index.Command.Spec.Out ls),
+                        FvdepCore.Response.done)]
+  ```
+- Statement `FvdepLedger.Rows.cliBuildLib` (hash 0xf480be2d), proved by `FvdepCore.Cli.plan_buildLib`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.BuildLib.Args),
+    FvdepCore.Cli.buildLibArgs args = some a →
+      FvdepCore.Cli.plan args = FvdepCore.Workflow.BuildLib.plan FvdepCore.Cli.sha { } a
+  ```
+- Statement `FvdepLedger.Rows.cliBuildLibArgs` (hash 0xc76c6999), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_args_eq`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.BuildLib.Args),
+    FvdepCore.Cli.buildLibArgs args = some a ↔ FvdepAudit.Workflow.BuildLib.Spec.BuildLibLine args a
+  ```
+- Statement `FvdepLedger.Rows.cliBuildLibUsage` (hash 0x54707ec), proved by `FvdepCore.Cli.run_buildLib_malformed`:
+
+  ```lean
+  ∀ (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.buildLibArgs ("build-lib" :: rest) = none →
+        (FvdepCore.Cli.run ("build-lib" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("build-lib" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("build-lib" :: rest)).stderr = FvdepCore.Workflow.BuildLib.usage
+  ```
+- Statement `FvdepLedger.Rows.cliBuildLibLeading` (hash 0xf7337203), proved by `FvdepCore.Cli.run_buildLib_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    FvdepCore.Cli.run ("--project" :: d :: "build-lib" :: rest) = FvdepCore.Cli.usageError
+  ```
+- Statement `FvdepLedger.Rows.cliBuildLibHelp` (hash 0xcb55b3d6), proved by `FvdepCore.Cli.run_buildLib_help`:
+
+  ```lean
+  FvdepCore.Cli.run ["build-lib", "--help"] =
+      { stdout := FvdepCore.Workflow.BuildLib.usage, stderr := "", exit := 0 } ∧
+    FvdepCore.Cli.run ["help", "build-lib"] =
+      { stdout := FvdepCore.Workflow.BuildLib.usage, stderr := "", exit := 0 }
+  ```
+- Uninterpreted: none
+- Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `lock-receipts` (`fvdep status`'s judgment over `fvdep.lock`'s receipts (+ U9's `build-lib`): a receipt it reads — D4 validates its shape + its digests' form — was written by `fvdep lock` after a passing check), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`)), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `c-shim` (the C shim (U9 S): the shared helper `libfvdep_shim.so.1` + the per-module stub (sources `c/clib/`, embedded as `FvdepCore.CLib.Shim.sources`): one dispatcher thread per process running every initializer + call, the owner pid's compare-and-swap, the status order, the shim-id handshake, poisoning), `c-build` (recipe `fvdep/c-build/1` (U9 C, P2): the toolchain's leanc, clang + ld.lld compiling + linking the closure's phase-1 C with the shim in one sandbox step over P2's closed view (`FvdepCore.CLib.Recipe`, `.Native`; `FvdepIO.CLib`: the pins observed afresh, the view staged as regular copies + validated at each use, the step + its verdict)), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven (residue): none
 
 ## Trusted residue
 

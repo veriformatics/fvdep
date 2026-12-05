@@ -101,6 +101,14 @@ def boxedName (impl : Name) : String := mkMangledBoxedName impl.mangle
 
 def initializer (mod : Name) : String := mkModuleInitializationFunctionName mod
 
+/-- R3 + C1: the components of the module a frozen `.c` path holds (`A/B.c` = `[A, B]`: the
+phase-1 IR + K6 layout); `none` for another path (a component empty, `.`, `..` or holding `.`). -/
+def cModule (p : String) : Option (List String) :=
+  if p.endsWith ".c" then
+    let comps := (String.ofList p.toList.dropLast.dropLast).splitOn "/"
+    if comps.any fun c => c.isEmpty || c.toList.contains '.' then none else some comps
+  else none
+
 /-- The lines of a C file (LF-separated; a final line without LF counts). -/
 def linesOf (b : ByteArray) : List (List UInt8) := FvdepCore.Protocol.splitLines b.data.toList []
 

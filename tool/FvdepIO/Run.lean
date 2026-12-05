@@ -62,7 +62,7 @@ def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
   | .step (.workflow (.guard dir)) k => do
     -- K1: the writer lock = a scope over every effect of the plan's rest (its output writes
     -- included); the output-failure diagnostic (§2) follows the release.
-    match ← Workflow.guardNode dir with
+    match ← Workflow.guardNode dir Sys.lockName with
     | .ok (some kind) =>
       runPlan st os as ws (k (.workflow (.guard (.nonregular kind))))
     | .error why =>
@@ -83,6 +83,34 @@ def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
             runPlan st os as ws (k (.workflow (.guard .busy)))
           else
             runPlan st os as ws (k (.workflow (.guard (.fault e.reason))))
+  | .step (.workflow (.outGuard out)) k => do
+    -- U9 O2: `<out>/.fvdep-build.lock` = a scope over every effect of the plan's rest (the
+    -- removal, the replaces, the output writes), `out` re-checked a directory under it.
+    match ← Workflow.guardNode out FvdepCore.CLib.lockFile with
+    | .ok (some kind) =>
+      runPlan st os as ws (k (.workflow (.guard (.nonregular kind))))
+    | .error why =>
+      runPlan st os as ws (k (.workflow (.guard (.fault why))))
+    | .ok none =>
+      match Sys.Path.ofString? out with
+      | none =>
+        runPlan st os as ws (k (.workflow (.guard (.fault "the output directory is no path"))))
+      | some d =>
+        let held : IO α := do
+          match ← Workflow.outKind out with
+          | .ok () =>
+            ws.modify fun x => { x with outGuarded := some d }
+            runPlan st os as ws (k (.workflow (.guard .held)))
+          | .error why =>
+            runPlan st os as ws (k (.workflow (.guard (.fault why))))
+        match ← Sys.withLockFile (d.child FvdepCore.CLib.lockFile (by decide)) held with
+        | .ok a =>
+          pure a
+        | .error e =>
+          if e.cause == .busy then
+            runPlan st os as ws (k (.workflow (.guard .busy)))
+          else
+            runPlan st os as ws (k (.workflow (.guard (.fault e.reason))))
   | .step e k => do
     let r ← perform st os as ws e
     runPlan st os as ws (k r)
@@ -92,11 +120,13 @@ runs, U5b Q3). A failed write of fvdep's own output = I/O failure (`docs/interfa
 the reason on stderr while stderr accepts it; uncaught, the runtime would exit 1 (= a negative
 verdict). A broken pipe (the reader stopped reading, `fvdep … | head -1`) stays quiet, as standard
 tools do. The run directories go in every case (U4 C1, U5b O). -/
-def executeWith (replies : Option ByteArray) (p : Plan UInt32) : IO UInt32 := do
+def executeWith (replies : Option ByteArray) (p : Plan UInt32)
+    (hook : Option (Workflow.Eff → IO Workflow.Response → IO Workflow.Response) := none) :
+    IO UInt32 := do
   let st ← IO.mkRef ({} : Index.State)
   let os ← IO.mkRef ({ replies } : Oracle.State)
   let as ← IO.mkRef ({} : Admit.State)
-  let ws ← IO.mkRef ({} : Workflow.State)
+  let ws ← IO.mkRef ({ hook } : Workflow.State)
   tryFinally (outputFailure (runPlan st os as ws p))
       (do
         Index.cleanup st;

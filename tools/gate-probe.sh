@@ -819,6 +819,13 @@ plant_workflow_blind() {
 probe workflow-suite-blind plant_workflow_blind "FAIL check.no-project.search" \
     env FVDEP_WORKFLOW_MAIN=- bash -c 'source tools/gate.sh; workflow_suite'
 
+# clib-suite: the no-project case expecting another line fails, named (one case, no build).
+plant_clib_case() {
+    sed -i "s/^NO_PROJECT = 'No fvdep.toml found/NO_PROJECT = 'No fvdep.toml here/" tests/clib/run.py
+}
+probe clib-suite plant_clib_case "FAIL usage.no-project" \
+    env FVDEP_CLIB_CASE=usage.no-project bash -c 'source tools/gate.sh; clib_suite'
+
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
     sed -i 's/^\(raw\/bad\/002_badDef\.ndjson\t[0-9a-f]*\t\).*/\1accept accept accept/' \

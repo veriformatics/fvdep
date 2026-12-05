@@ -360,6 +360,53 @@ inductive Lock {α : Type} (dir : Path) (act : ScriptIO α) (script : Script) :
         [⟨.close fd, closed⟩])
       (.ok (act.run fun i => script (i + (opened.length + locked.length))).result)
 
+/-- U9 O2: `withLockAt path act` over the script monad — `Lock`'s protocol on the lock file whose
+path text is `text`: open it (one F3 step; created if absent), `flock` (one F3 step), `act` on the
+answers that follow, then one close attempt whose failure is ignored. A failure before `act` runs
+nothing + closes what it opened. -/
+inductive LockAt {α : Type} (text : String) (act : ScriptIO α) (script : Script) :
+    Trace → Except SysError α → Prop where
+  |
+  openFailed {opened cause} {file : Path} (named : file.toString = text)
+    (attempt : Retry (.openLock file) 64 opened (.error cause)) :
+    LockAt text act script opened (.error { op := .openLock, cause, path := file })
+  |
+  refused {opened locked fd cause closed} {file : Path} (named : file.toString = text)
+    (openAttempt : Retry (.openLock file) 64 opened (.ok fd))
+    (lockAttempt : Retry (.lock fd) 64 locked (.error cause)) :
+    LockAt text act script (opened ++ locked ++ [⟨.close fd, closed⟩])
+      (.error (refusal file cause closed))
+  |
+  ran {opened locked fd n closed} {file : Path} (named : file.toString = text)
+    (openAttempt : Retry (.openLock file) 64 opened (.ok fd))
+    (lockAttempt : Retry (.lock fd) 64 locked (.ok n)) :
+    LockAt text act script
+      (opened ++ locked ++ (act.run fun i => script (i + (opened.length + locked.length))).events ++
+        [⟨.close fd, closed⟩])
+      (.ok (act.run fun i => script (i + (opened.length + locked.length))).result)
+
+/-- `Remove`'s result once the unlink succeeded: the directory sync's fault, marked durable, else
+`ok true`. -/
+def removedResult : Except SysError Nat → Except SysError Bool
+  | .ok _ => .ok true
+  | .error e => .error { e with durability := true }
+
+/-- U9 O2 (1) `remove dir name`: unlink `dir/name` (one F3 step; ENOENT = nothing removed, no sync;
+another failure = the error naming the file), then `syncDir dir` (`Directory`; its failure = that
+error with `durability`: the file is gone, its removal's durability unknown); `true` = removed. -/
+inductive Remove (dir : Path) (name : Name) : Trace → Except SysError Bool → Prop where
+  |
+  absent {events} (attempt : Retry (.unlink (dir.at name)) 64 events (.error (.errno 2))) :
+    Remove dir name events (.ok false)
+  |
+  failed {events cause} (attempt : Retry (.unlink (dir.at name)) 64 events (.error cause))
+    (present : cause ≠ .errno 2) :
+    Remove dir name events (.error (error .unlink (dir.at name) cause))
+  |
+  removed {unlinked synced n result} (attempt : Retry (.unlink (dir.at name)) 64 unlinked (.ok n))
+    (sync : Directory dir synced result) :
+    Remove dir name (unlinked ++ synced) (removedResult result)
+
 /-! ## Directory model (F4): regular files by path text + descriptor ownership. Assumptions: a
 stable directory (distinct path texts = distinct entries; no other process renames, removes or
 writes them), cooperative writers (no other process touches the target or this call's temps),

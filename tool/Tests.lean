@@ -5587,7 +5587,7 @@ def ioCases : List (String × IO Bool) :=
       do
       let dir ← IO.FS.createTempDir
       try
-        let g (d : System.FilePath) := FvdepIO.Workflow.guardNode d.toString
+        let g (d : System.FilePath) := FvdepIO.Workflow.guardNode d.toString FvdepIO.Sys.lockName
         let absent ← g dir
         IO.FS.writeFile (dir / ".fvdep-writer.lock") ""
         let regular ← g dir
@@ -8808,8 +8808,9 @@ def cases : List (String × (Unit → Bool)) :=
           !(FvdepCore.CLib.Recipe.helperCommands shimId false).flatten.contains
               "-DFVDEP_SHIM_TEST" &&
           (FvdepCore.CLib.Recipe.helperCommands "x" true).flatten.contains "-DFVDEP_SHIM_TEST"),
-    ("clib: C3 the step's verdict — exactly the wanted files = built; a nonzero exit or another " ++
-        "frame = internal; a refused start, the deadline = U5's class",
+    ("clib: C3 the step's verdict — exactly the wanted files = built; a nonzero exit = the C " ++
+        "build step's failure + its first diagnostic; another frame = internal; a refused " ++
+        "start, the deadline = U5's class",
       fun _ =>
       let res (o : FvdepCore.Sandbox.Outcome) (c : FvdepCore.Phase.Child) :
         FvdepCore.Phase.StepResult :=
@@ -8817,7 +8818,7 @@ def cases : List (String × (Unit → Bool)) :=
       let want := ["libfvdep_shim.so.1", "libfvdep_a_b.so"]
       let v := FvdepCore.CLib.Recipe.verdict
       v want want.reverse (res (.exited 0) (.exited 0)) == none &&
-        v want want (res (.exited 1) (.exited 1)) == some (.internal "x.c:1:1: error: e") &&
+        v want want (res (.exited 1) (.exited 1)) == some (.failed "x.c:1:1: error: e") &&
         (v want (want ++ ["x"]) (res (.exited 0) (.exited 0)) matches some (.internal _)) &&
         (v want want (res (.setupFailed "s") (.exited 0)) matches some (.infra .sandboxSetup _)) &&
         (v want want (res .timedOut (.exited 0)) matches some (.infra .io _)))]
@@ -8877,6 +8878,219 @@ def ioCases : List (String × IO Bool) :=
 
 end CLibT
 
+namespace BuildLibT
+
+open FvdepCore FvdepCore.Workflow
+
+/-- A run's observable effects: the writes, the build-side + output effects named in order. -/
+def trace (answer : FvdepCore.Eff → FvdepCore.Response) :
+    Nat → Plan UInt32 → List String × Option UInt32
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let w :=
+      match e with
+      | .out s => ["out:" ++ s]
+      | .err s => ["err:" ++ s]
+      | .file _ name _ => ["read:" ++ name]
+      | .workflow (.capture ..) => ["capture"]
+      | .workflow (.tools _) => ["tools"]
+      | .workflow .natives => ["natives"]
+      | .workflow .sysview => ["sysview"]
+      | .workflow (.barrier ..) => ["barrier"]
+      | .workflow (.phase1 ..) => ["phase1"]
+      | .workflow (.cbuild ..) => ["cbuild"]
+      | .workflow .clock => ["clock"]
+      | .workflow (.outDir ..) => ["outdir"]
+      | .workflow (.outMake o) => ["mkdir:" ++ o]
+      | .workflow (.outGuard o) => ["guard:" ++ o]
+      | .workflow (.outRemove o) => ["remove:" ++ o]
+      | .workflow (.outPut o n _) => [s!"put:{o}/{n}"]
+      | .snapshot .. => ["snapshot"]
+      | _ => []
+    let (ws, r) := trace answer n (k (answer e))
+    (w ++ ws, r)
+
+def h : ByteArray → String := FvdepIO.Hash.sha256Hex
+
+/-- The `base64.encode` proof entry of shape `abi` (implementation `Impl.encode`). -/
+def entry : FvdepCore.Manifest.Entry :=
+  ⟨{ CheckT.declOf
+        .proof with
+      module := (FvdepCore.Ids.ModuleId.parse "base64.encode").getD Core.modId
+      shape := some .abi },
+    ["Impl"], ["Proof"]⟩
+
+/-- A delivered job: its receipt's phase-1 export = `hexOf 'd'`; `--out` = `/o`. -/
+def job : FvdepCore.Workflow.BuildLib.Job :=
+  let c := CheckT.ctxOf .required none
+  { c :=
+      { c with
+        mf := { c.mf with modules := [entry] }
+        entries := [entry] }
+    o := ⟨"/o", "/o", .absent, "/c", "/c"⟩
+    e := entry
+    receipt :=
+      .proof
+        ⟨{ CheckT.vkey.request with decl := entry.decl }, Core.commit, FvdepCore.Judge.v1.id,
+          .required, "2026-12-04T00:00:00Z"⟩
+        (CheckT.hexOf 'd') (CheckT.hexOf 'e')
+    d1 := CheckT.hexOf 'd'
+    srcs := []
+    impl := [("Impl", "def x := 1\n".toUTF8)] }
+
+/-- `Impl`'s phase-1 C: the direct form + the initializer (Q2), or `lines`. -/
+def implC (lines : List String := ["LEAN_EXPORT lean_object* l_Impl_encode(lean_object* x_1){", "}",
+    "LEAN_EXPORT lean_object* initialize_Impl(uint8_t builtin) {", "}"]) : ByteArray :=
+  (String.join (lines.map (· ++ "\n"))).toUTF8
+
+def cfile (path : String) (b : ByteArray) : CFile := ⟨⟨path, b.size, h b⟩, b⟩
+
+def libC : CFile := cfile "Fvdep/Abi/V1_0_0.c" "// library\n".toUTF8
+
+def p1 (d1 : String) (impl : List CFile := [cfile "Impl.c" implC]) :
+    Except Oracle.Cause Phase1Out :=
+  .ok ⟨.phase1 (.ok d1), impl, [libC]⟩
+
+/-- Phase 1 with the receipt's export. -/
+def good : Except Oracle.Cause Phase1Out := p1 (CheckT.hexOf 'd')
+
+/-- The C step's observation: exit `code` with `framed` (the frame complete) + its diagnostic. -/
+def built (code : Nat) (framed : List String) (diag : String := "") : FvdepCore.Response :=
+  .workflow
+    (.cbuild
+      (.ok
+        ⟨{ outcome := .exited code
+           frame := .ok (.exited code) true
+           exhausted := false
+           diagnostic := diag }, framed.map fun p => (p, p.toUTF8)⟩))
+
+def lib : String := "libfvdep_base64_encode.so"
+
+/-- Every effect after phase 1 answered: the C step `cb`, the clock `t`, the guard `g`, the
+removal `rm`, each replace by `put` (by file name). -/
+def answer (cb : FvdepCore.Response) (t : String := "2026-12-04T00:00:00Z") (g : GuardObs := .held)
+    (rm : Except String Unit := .ok ()) (put : String → Except String Unit := fun _ => .ok ()) :
+    FvdepCore.Eff → FvdepCore.Response
+  | .workflow (.cbuild ..) => cb
+  | .workflow .clock => .workflow (.clock t)
+  | .workflow (.outMake _) => .workflow (.written (.ok ()))
+  | .workflow (.outGuard _) => .workflow (.guard g)
+  | .workflow (.outRemove _) => .workflow (.written rm)
+  | .workflow (.outPut _ n _) => .workflow (.written (put n))
+  | _ => .done
+
+/-- `afterPhase1` over phase 1's answer `r` (ABI shape `abi`), every later effect by `ans`. -/
+def after (r : Except Oracle.Cause Phase1Out) (ans : FvdepCore.Eff → FvdepCore.Response)
+    (abi : Lean.Name := `Fvdep.Abi.V1_0_0.encoder) : List String × Option UInt32 :=
+  trace ans 40 (FvdepCore.Workflow.BuildLib.afterPhase1 h job "Impl.encode" abi "/sys" "/view" r)
+
+def nb (reason : String) : String := s!"out:NOT BUILT base64.encode@1.0.0: {reason}\n"
+
+def okC : FvdepCore.Response := built 0 ["libfvdep_shim.so.1", lib]
+
+/-- The C step's observation at the deadline. -/
+def timedOut : FvdepCore.Phase.StepResult :=
+  { outcome := .timedOut, frame := .missing, exhausted := false, diagnostic := "" }
+
+def cases : List (String × (Unit → Bool)) :=
+  [("build-lib: e1 ≠ the receipt's phase1_export → NOT BUILT … the implementation changed, " ++
+        "exit 1, no C step, no write (U9 R2, B2)",
+      fun _ =>
+      after (p1 (CheckT.hexOf 'x')) (answer okC) == ([nb "the implementation changed"], some 1)),
+    ("build-lib: an ABI shape without a C result class → NOT BUILT … no C binding, exit 1, " ++
+        "before R3, Q + C (U9 Q4; the deferred unsupported-shape control)",
+      fun _ =>
+      after good (answer okC) `Fvdep.Abi.Trial.other ==
+        ([nb "build-lib has no C binding for the shape Fvdep.Abi.Trial.other"], some 1)),
+    ("build-lib: a frozen .c whose bytes differ from its record → internal naming it, exit 2, " ++
+        "no C step (U9 R3)",
+      fun _ =>
+      let bad : CFile := ⟨⟨"Impl.c", implC.size, CheckT.hexOf '0'⟩, implC⟩
+      after (p1 (CheckT.hexOf 'd') [bad]) (answer okC) ==
+        (["err:infra internal: the C file Impl.c differs from its record\n"], some 2)),
+    ("build-lib: a frozen C without the initializer → Q5's internal line, exit 2, no C step " ++
+        "(U9 Q5)",
+      fun _ =>
+      let c := implC ["LEAN_EXPORT lean_object* l_Impl_encode(lean_object* x_1){", "}"]
+      after (p1 (CheckT.hexOf 'd') [cfile "Impl.c" c]) (answer okC) ==
+        (["err:infra internal: the compiled implementation Impl.encode has no form fvdep " ++
+              "can bind: Impl defines no initializer initialize_Impl\n"], some 2)),
+    ("build-lib: a compile failure → internal + its first diagnostic as a detail line, exit 2, " ++
+        "no clock, no write (U9 C3)",
+      fun _ =>
+      after good (answer (built 1 [] "clang refused")) ==
+        (["cbuild", "err:infra internal: the C build step failed\n" ++ "  detail: clang refused\n"],
+          some 2)),
+    ("build-lib: a frame other than the helper + the library → internal, exit 2 (U9 C1, C3)",
+      fun _ =>
+      match after good (answer (built 0 ["libfvdep_shim.so.1"])) with
+      | (["cbuild", e], some 2) => e.startsWith "err:infra internal: the C build step framed "
+      | _ => false),
+    ("build-lib: the step's deadline → io, a refused start → sandbox_setup (U9 C3: U5's " ++
+        "classes)",
+      fun _ =>
+      let dl : FvdepCore.Response := .workflow (.cbuild (.ok ⟨timedOut, []⟩))
+      let ns : FvdepCore.Response := .workflow (.cbuild (.error ⟨.sandboxSetup, "bwrap refused"⟩))
+      after good (answer dl) ==
+          (["cbuild", "err:infra io: the C build step: the phase deadline was exceeded\n"],
+            some 2) &&
+        after good (answer ns) ==
+          (["cbuild", "err:infra sandbox_setup: the C build step: bwrap refused\n"], some 2)),
+    ("build-lib: a clock outside UTC → clockStop, exit 2, nothing under --out (U9 O2, U8 O2)",
+      fun _ =>
+      after good (answer okC (t := "")) ==
+        (["cbuild", "clock", "err:infra io: the clock gave no UTC time\n"], some 2)),
+    ("build-lib: built → mkdir, the lock, the old record removed, header, library, helper, " ++
+        "record in order, then O5's five lines, exit 0 (U9 O2, O5)",
+      fun _ =>
+      match after good (answer okC) with
+      | (["cbuild", "clock", "mkdir:/o", "guard:/o", "remove:/o", "put:/o/fvdep_base64_encode.h",
+            "put:/o/libfvdep_base64_encode.so", "put:/o/libfvdep_shim.so.1",
+            "put:/o/fvdep-build.json", o], some 0) =>
+        let ls := o.splitOn "\n"
+        let runtime :=
+          "Loading needs the Lean runtime /sys/lib/lean/libleanshared.so beside the library " ++
+            "or on the loader path"
+        ls.length == 6 &&
+          ls[0]! == "out:Built /o/" ++ lib ++ " for base64.encode@1.0.0 (encoder)" &&
+          ls[1]!.startsWith "Trusted base: " &&
+          ls[2]! ==
+            "C-ABI delivery also trusts: c-shim (fvdep/c-shim/1), c-build, your binding glue" &&
+          ls[3]! == runtime &&
+          ls[4]!.startsWith "Status as of library commit "
+      | _ => false),
+    ("build-lib: another build-lib holds --out's lock → O2's busy line, exit 2, no removal or " ++
+        "write; a link at the lock → io naming it (U9 O2)",
+      fun _ =>
+      after good (answer okC (g := .busy)) ==
+          (["cbuild", "clock", "mkdir:/o", "guard:/o",
+              "err:Another fvdep build-lib is writing /o. Wait for it to finish, then run the " ++
+                "command again.\n"], some 2) &&
+        after good (answer okC (g := .nonregular .link)) ==
+          (["cbuild", "clock", "mkdir:/o", "guard:/o",
+              "err:infra io: /o/.fvdep-build.lock is a link (never followed)\n"], some 2)),
+    ("build-lib: a failed removal stops before every replace; a failed replace stops the rest, " ++
+        "the record last (U9 O2's cuts)",
+      fun _ =>
+      after good (answer okC (rm := .error "EIO")) ==
+          (["cbuild", "clock", "mkdir:/o", "guard:/o", "remove:/o",
+              "err:infra io: /o/fvdep-build.json could not be removed: EIO\n"], some 2) &&
+        after good (answer okC (put := fun n => if n == lib then .error "EIO" else .ok ())) ==
+          (["cbuild", "clock", "mkdir:/o", "guard:/o", "remove:/o", "put:/o/fvdep_base64_encode.h",
+              "put:/o/libfvdep_base64_encode.so",
+              "err:infra io: /o/libfvdep_base64_encode.so could not be written: EIO\n"], some 2)),
+    ("build-lib: phase 1's failure → NOT BUILT with its reason + detail; its infrastructure → " ++
+        "the module's line, exit 2 (U9 R2)",
+      fun _ =>
+      after (.ok ⟨.phase1 (.failed "implementation build failed (x)"), [], []⟩) (answer okC) ==
+          ([nb "implementation build failed (x)" ++ "  detail: implementation build failed (x)\n"],
+            some 1) &&
+        after (.ok ⟨.infra .io "phase 1: boom", [], []⟩) (answer okC) ==
+          (["err:infra io: base64.encode@1.0.0: phase 1: boom\n"], some 2))]
+
+end BuildLibT
+
 def main : IO UInt32 := do
   let seed : UInt64 ←
     do
@@ -8907,7 +9121,7 @@ def main : IO UInt32 := do
                 fun _ =>
                 usage.startsWith "Usage: fvdep <command>" &&
                   ["help [<command>]", "--help", "--version", "  check ", "  lock ", "  status ",
-                        "  init ", "  list ", "  show ", "  brief "].all
+                        "  init ", "  list ", "  show ", "  brief ", "  build-lib "].all
                     fun s => (usage.splitOn s).length > 1,
               check s!"cli: {generated.length} generated argument lists match the contract table"
                 fun _ => generated.all fun args => run args == expected args,
@@ -8986,7 +9200,8 @@ def main : IO UInt32 := do
                   DiffT.cases ++
                   ProfileR.cases ++
                   ProfileC.cases ++
-                  CLibT.cases).filterMap
+                  CLibT.cases ++
+                  BuildLibT.cases).filterMap
               fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←

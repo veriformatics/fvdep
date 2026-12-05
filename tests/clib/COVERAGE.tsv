@@ -1,0 +1,70 @@
+clause	case_ids	status
+A1	abi.release cross.e1-vs-qc	case: cold rebuild reproduces both DSOs and header; e1 refusal
+A2	abi.release abi.renamed-boxed	case: exact output set, runtime external, both loader routes
+A3	usage.grammar	case
+A4	abi.release abi.renamed-boxed plan.pin-mismatch	partial: link/load + scripted control; pinned input audit separately
+B1	usage.help usage.grammar usage.no-project abi.release	case
+B2	cross.id-vs-lock cross.shape-vs-lock cross.differential-vs-lock cross.lock-vs-cache cross.profile-vs-source cross.no-lock cross.e1-vs-qc gate.lake-warning output.destinations abi.release	case: named crossings + phase trace; pure full trace separate
+D1	cross.shape-vs-lock cross.differential-vs-lock	case
+D2	cross.profile-vs-source cross.no-lock gate.status-reasons gate.retracted-development abi.release	case
+R1	cross.e1-vs-qc abi.release	case: barrier + export observed; no phase 2 or kernel
+R2	cross.e1-vs-qc	partial: export mismatch pinned; barrier/phase failure mapping separate plan proofs
+R3	plan.staged-digest abi.release	partial: proposed digest-fault wire + C artifact use; no read-race probe
+Q1	qualify.direct qualify.boxed qualify.boxed-00 abi.renamed-boxed	case: synthetic names + renamed real fixture
+Q2	qualify.direct qualify.other-file-boxed qualify.declaration qualify.two-files qualify.init-absent qualify.init-repeat qualify.init-parameter	case
+Q3	qualify.direct qualify.boxed qualify.boxed-00 qualify.other-file-boxed abi.release abi.renamed-boxed	case
+Q4	abi.release abi.renamed-boxed plan.unsupported-shape	case + proposed refusal wire
+Q5	qualify.absent qualify.declaration qualify.two-files qualify.repeat qualify.arity qualify.parameter qualify.return qualify.identifier qualify.boxed-malformed qualify.boxed-repeat qualify.init-absent qualify.init-repeat qualify.init-parameter plan.unbound	case + proposed diagnostic/wire
+S1	abi.release abi.renamed-boxed abi.controls	partial: live mapping, both paths, skew refuses predispatch; matching stub in skew process not specified
+S2	abi.release abi.controls	partial: thread calls, caller masks, SIGPIPE, once + poison counts; worker mask/stack G4
+S3	abi.release abi.controls	case: all six statuses, priority, reset outputs, scoped free, byte properties
+S4	abi.release	case: single-threaded pre-entry fork + defensive post-start guard
+S5	abi.release abi.renamed-boxed	case: NODELETE + mapping after dlclose
+S6	abi.release abi.renamed-boxed	case: only public dynamic definitions + linker allowance
+S7	abi.release abi.renamed-boxed	partial: role-separated header + loader symbols, underscore op; injectivity theorem separate
+S8	abi.release	partial: SIGPIPE and caller-mask control; freestanding ABI check separate
+P1	plan.fingerprint	proposed answers wire; no host toolchain mutation
+P2	plan.pin-missing plan.pin-mismatch abi.release abi.renamed-boxed	partial: proposed refusal wire + sysroot mount/runtime; exact pins/open trace U9-D
+C1	abi.release plan.frame-extra plan.frame-missing	case + proposed frame wire
+C2	abi.release abi.renamed-boxed	partial: ELF outputs; full argv/open tracing U9-D
+C3	plan.compile plan.frame-corrupt plan.deadline plan.sandbox	proposed answers wire; actual step faults U9-D
+C4	abi.release	case: same receipt, fresh cache vs warm compiles
+O1	cross.lock-vs-cache output.destinations output.cuts abi.release	case: both ancestry directions, final type, prefix link, parent/default/relative
+O2	output.cuts	case: 10 cuts + traced positive, contention, guard kind, stdout fault
+O3	abi.release	case: second module replaces record without touching first header/library
+O4	abi.release abi.renamed-boxed output.cuts	case: exact record fields + no runtime copied
+O5	abi.release abi.renamed-boxed output.cuts	case: five exact lines parameterized by path and status trust; post-commit stdout failure
+H1	abi.release abi.renamed-boxed	case: host prototypes/macros, two headers, structural C++ guard
+H2	abi.release abi.renamed-boxed output.cuts	case: canonical bytes, UTC syntax, exact digests + receipt without LF
+G1	abi.release abi.renamed-boxed	partial: three launch ops exercised, all-four example build U9-E
+G2	abi.release abi.renamed-boxed	partial: independent byte oracle/property through C host; Rust/Python/Node bindings U9-E
+G3	-	outside blind suite: U9-E binding differentials
+G4	abi.release abi.controls	partial: native controls; sanitizer rebuild and fuzz U9-E
+G5	-	outside blind suite: U9-E tool qualification
+N.crossed.id-vs-lock	cross.id-vs-lock	case
+N.crossed.shape-vs-lock	cross.shape-vs-lock	case
+N.crossed.lock-vs-cache	cross.lock-vs-cache	case
+N.crossed.profile-vs-source	cross.profile-vs-source	case
+N.crossed.no-lock	cross.no-lock	case
+N.crossed.e1-vs-qc	cross.e1-vs-qc	case: no C launch; Q pure not visible; QUESTIONS
+N.positive.owned	abi.release	case: launch decode
+N.positive.borrowed	abi.release	case: launch encode
+N.positive.boxed-00	abi.renamed-boxed qualify.boxed-00	case: renamed URL encode, boxed name seam
+N.positive.decoder-reject	abi.release abi.controls	case
+N.positive.decoder-empty	abi.release abi.controls	case
+N.positive.two-modules	abi.release	case: simultaneous first calls + one helper after load/close
+N.positive.late-init	abi.release	case: separate late-init host process
+N.positive.renamed	abi.renamed-boxed	case
+N.positive.ld-library-path	abi.release abi.renamed-boxed	case: exact pinned inode, no runtime beside library
+N.positive.two-headers	abi.release	case: host gcc one translation unit
+N.elf	abi.release abi.renamed-boxed	case
+N.o2-cuts	output.cuts	case: exact visible state per cut
+N.controls.start	abi.controls	case
+N.controls.init-poison	abi.controls	case
+N.controls.nomem	abi.controls	case
+N.controls.id-skew	abi.controls	partial: refusal predispatch; distinct matching stub in same process needs ruling
+N.seam.plan	plan.fingerprint plan.pin-missing plan.pin-mismatch plan.staged-digest plan.compile plan.frame-extra plan.frame-missing plan.frame-corrupt plan.deadline plan.sandbox plan.unbound plan.unsupported-shape	proposed answers wire; QUESTIONS
+N.seam.qualify	qualify.direct qualify.boxed qualify.boxed-00 qualify.other-file-boxed qualify.absent qualify.declaration qualify.two-files qualify.repeat qualify.arity qualify.parameter qualify.return qualify.identifier qualify.boxed-malformed qualify.boxed-repeat qualify.init-absent qualify.init-repeat qualify.init-parameter	case: read forms; diagnostic/rendering QUESTIONS
+E	usage.grammar usage.no-project cross.id-vs-lock cross.shape-vs-lock cross.lock-vs-cache cross.no-lock cross.e1-vs-qc abi.release output.cuts plan.compile plan.sandbox	case + proposed infrastructure wires
+H2.record	abi.release abi.renamed-boxed output.cuts	case
+O5.lines	abi.release abi.renamed-boxed	case

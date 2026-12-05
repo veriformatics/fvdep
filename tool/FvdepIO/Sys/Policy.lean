@@ -266,12 +266,11 @@ def lockRefusal (path : Path) (cause : Cause) : Response → SysError
     { error .lock path (if cause = .errno ewouldblock then .busy else cause) with
       secondary := [(.close, n)] }
 
-/-- F2: open (creating) + `flock` `<dir>/.fvdep-writer.lock`, run `act`, close; EWOULDBLOCK →
-`busy`; any failure before `act` runs nothing + closes what it opened. A failed close after `act`
-keeps `act`'s result (the close released the lock). -/
-def withLock {m : Type → Type} [Monad m] {α : Type} (sys : Interface m) (dir : Path) (act : m α) :
-    m (Except SysError α) := do
-  let path := lockPath dir
+/-- F2: open (creating) + `flock` the lock file `path`, run `act`, close; EWOULDBLOCK → `busy`;
+any failure before `act` runs nothing + closes what it opened. A failed close after `act` keeps
+`act`'s result (the close released the lock). -/
+def withLockAt {m : Type → Type} [Monad m] {α : Type} (sys : Interface m) (path : Path)
+    (act : m α) : m (Except SysError α) := do
   match ← retry sys (.openLock path) retryBudget with
   | .error cause =>
     return .error (error .openLock path cause)
@@ -284,5 +283,29 @@ def withLock {m : Type → Type} [Monad m] {α : Type} (sys : Interface m) (dir 
       let a ← act
       let _ ← sys.call (.close fd)
       return .ok a
+
+/-- F2: `withLockAt` on `<dir>/.fvdep-writer.lock`. -/
+def withLock {m : Type → Type} [Monad m] {α : Type} (sys : Interface m) (dir : Path) (act : m α) :
+    m (Except SysError α) := withLockAt sys (lockPath dir) act
+
+/-! ## `remove` (U9 O2 (1)) -/
+
+/-- U9 O2 (1): unlink `dir/name` (one F3 step; ENOENT = absent: nothing to sync), then `syncDir
+dir` (a failure after the unlink = `durability`: the file is gone, its removal's durability
+unknown); `true` = a file was removed. -/
+def remove {m : Type → Type} [Monad m] (sys : Interface m) (dir : Path) (name : Name) :
+    m (Except SysError Bool) := do
+  match ← retry sys (.unlink (dir.at name)) retryBudget with
+  | .error cause =>
+    if cause = .errno enoent then
+      return .ok false
+    else
+      return .error (error .unlink (dir.at name) cause)
+  | .ok _ =>
+    match ← directory sys dir with
+    | .error e =>
+      return .error { e with durability := true }
+    | .ok _ =>
+      return .ok true
 
 end FvdepIO.Sys.Policy

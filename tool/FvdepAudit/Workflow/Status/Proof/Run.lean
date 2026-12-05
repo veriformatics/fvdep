@@ -31,7 +31,7 @@ theorem needs_iff (lk : Lock) (e : FvdepCore.Manifest.Entry) : needs lk e = true
 theorem runs_entryInputs (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray))
     (i : Nat) (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn) :
     Plan.Runs (entryInputs h c files i e) evs (some o) ↔ InputsRun h c files i e evs o := by
-  unfold entryInputs InputsRun
+  unfold entryInputs entryWith InputsRun
   simp only [subjectOf_eq]
   cases FvdepCore.Oracle.rowOf c.index e.decl.module e.decl.version with
   | none =>

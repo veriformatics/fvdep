@@ -1,7 +1,9 @@
+import FvdepCore.Build
 import FvdepCore.Evidence
 import FvdepCore.Index.Registry
 import FvdepCore.Library.Limits
 import FvdepCore.Manifest.Tree
+import FvdepCore.Phase.Result
 import FvdepCore.Profile.Types
 import FvdepCore.Project
 
@@ -275,6 +277,46 @@ structure AdapterObs where
   replies : ByteArray
   diag : String
 
+/-- U9 O1: what `--out` is (`lstat`, never followed). -/
+inductive OutKind where
+  | absent
+  | directory
+  | link
+  | other
+  deriving DecidableEq, Repr
+
+/-- U9 O1: `--out` + the cache root, each as given (printed) + resolved (the existing prefix
+resolved, the rest appended: compared), `--out`'s kind. -/
+structure OutObs where
+  out : String
+  outPath : String
+  kind : OutKind
+  cache : String
+  cachePath : String
+
+/-- U9 R3: a `.c` file R froze (its record: path, size, SHA-256) + its bytes read back. -/
+structure CFile where
+  record : FvdepCore.Build.FileRec
+  bytes : ByteArray
+
+/-- U9 R: phase 1 alone — its observation, the implementation modules' frozen `.c` + the `.c` of
+the phase-1 view's library entries (K6's manifests). -/
+structure Phase1Out where
+  obs : FvdepCore.Evidence.Obs
+  impl : List CFile
+  library : List CFile
+
+/-- U9 P2: the closed view as staged — its path, a toolchain file that refused it, or a fault. -/
+inductive ViewObs where
+  | view (path : String)
+  | toolchain (detail : String)
+  | fault (k : Cause)
+
+/-- U9 C: the C step as observed — P5's view of it + the files its frame held. -/
+structure CBuilt where
+  result : FvdepCore.Phase.StepResult
+  framed : List (String × ByteArray)
+
 /-- The project workflow's effects (contract `docs/contracts/U8-workflow.md`; each module's
 effects carry its index `i`: its own run namespace, C6). -/
 inductive Eff where
@@ -316,6 +358,25 @@ inductive Eff where
   | adapter (i : Nat) (dir : String) (argv : List String) (requests : ByteArray)
   /-- C10 (S1): the adapter frame's digest — `argv` + the named files under the project `dir`. -/
   | frame (dir : String) (argv : List String)
+  /-- U9 O1: `--out` (`none` = `<dir>/fvdep-build`) + the cache root, before any cache write. -/
+  | outDir (dir : String) (out : Option String)
+  /-- U9 P2: each native pin's observation (pin order) + the toolchain's root. -/
+  | natives
+  /-- U9 P2: the closed view of the native pins (its path back). -/
+  | sysview
+  /-- U9 R: module `i`'s phase 1 alone + the `.c` it froze + its view's library entries' `.c`. -/
+  | phase1 (i : Nat) (req : PhaseReq)
+  /-- U9 C: module `i`'s C step over the closed view `view`, `files` (module, bytes), `cmds`. -/
+  | cbuild (i : Nat) (view : String) (files : List (String × ByteArray)) (cmds : List (List String))
+  /-- U9 O2: `out` created when absent (one `mkdir`; its parent must exist). -/
+  | outMake (out : String)
+  /-- U9 O2: `<out>/.fvdep-build.lock` held from its answer to the run's end (the interpreter runs
+  the rest of the plan inside its scope); `out` re-checked a directory under it. -/
+  | outGuard (out : String)
+  /-- U9 O2 (1): `<out>/fvdep-build.json` removed (absent: nothing) + `out` synced. -/
+  | outRemove (out : String)
+  /-- U9 O2 (2) + (3): `<out>/<name>` replaced by `bytes` (U3 F2) in the guarded `out`. -/
+  | outPut (out name : String) (bytes : ByteArray)
 
 /-- What a workflow effect answered. -/
 inductive Response where
@@ -340,6 +401,12 @@ inductive Response where
   | evaluate (r : Except Cause ByteArray)
   | adapter (r : Except Cause AdapterObs)
   | frame (r : Except Cause String)
+  | outDir (r : Except String OutObs)
+  | natives (r : Except Cause (String × List (Option String)))
+  | sysview (r : ViewObs)
+  | phase1 (r : Except Cause Phase1Out)
+  | cbuild (r : Except Cause CBuilt)
+  | written (r : Except String Unit)
 
 /-- The responses a workflow effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -360,6 +427,15 @@ def Fits : Eff → Response → Prop
   | .evaluate _ _ _ _ _, .evaluate _ => True
   | .adapter _ _ _ _, .adapter _ => True
   | .frame _ _, .frame _ => True
+  | .outDir _ _, .outDir _ => True
+  | .natives, .natives _ => True
+  | .sysview, .sysview _ => True
+  | .phase1 _ _, .phase1 _ => True
+  | .cbuild _ _ _ _, .cbuild _ => True
+  | .outMake _, .written _ => True
+  | .outGuard _, .guard _ => True
+  | .outRemove _, .written _ => True
+  | .outPut _ _ _, .written _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -428,6 +504,30 @@ def Response.adapter? : Response → Option (Except Cause AdapterObs)
 
 def Response.frame? : Response → Option (Except Cause String)
   | .frame r => some r
+  | _ => none
+
+def Response.outDir? : Response → Option (Except String OutObs)
+  | .outDir r => some r
+  | _ => none
+
+def Response.natives? : Response → Option (Except Cause (String × List (Option String)))
+  | .natives r => some r
+  | _ => none
+
+def Response.sysview? : Response → Option ViewObs
+  | .sysview r => some r
+  | _ => none
+
+def Response.phase1? : Response → Option (Except Cause Phase1Out)
+  | .phase1 r => some r
+  | _ => none
+
+def Response.cbuild? : Response → Option (Except Cause CBuilt)
+  | .cbuild r => some r
+  | _ => none
+
+def Response.written? : Response → Option (Except String Unit)
+  | .written r => some r
   | _ => none
 
 end FvdepCore.Workflow

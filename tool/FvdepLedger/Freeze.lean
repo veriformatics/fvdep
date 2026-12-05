@@ -158,7 +158,8 @@ def clibSpec : Spec :=
       [`FvdepCore.CLib.shimId, `FvdepCore.CLib.recipeId, `FvdepCore.CLib.headerText,
         `FvdepCore.CLib.qualify, `FvdepCore.CLib.resultClass, `FvdepCore.CLib.fingerprintStop,
         `FvdepCore.CLib.nativeStop, `FvdepIO.CLib.observe, `FvdepIO.CLib.viewKey,
-        `FvdepIO.CLib.valid, `FvdepIO.CLib.stage, `FvdepIO.CLib.build, `FvdepCore.Build.compileEnv]
+        `FvdepIO.CLib.valid, `FvdepIO.CLib.stage, `FvdepIO.CLib.step, `FvdepIO.CLib.build,
+        `FvdepCore.Build.compileEnv]
     claims :=
       [`FvdepLedger.Rows.CLibClaims.stemExact, `FvdepLedger.Rows.CLibClaims.qualifyExact,
         `FvdepLedger.Rows.CLibClaims.clibPinExact] }

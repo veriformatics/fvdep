@@ -1,6 +1,7 @@
 import FvdepCore.Workflow.Check
 import FvdepCore.Workflow.Differential
 import FvdepIO.Admit
+import FvdepIO.CLib
 import FvdepIO.Oracle
 import FvdepIO.Sha256
 import FvdepIO.Sys
@@ -24,6 +25,11 @@ structure State where
   discovered : List (Nat × String × List String × Array FvdepIO.Cache.Source) := []
   /-- K1: the project directory whose writer lock the run holds (W1: `replace` writes there). -/
   guarded : Option FvdepIO.Sys.Path := none
+  /-- U9 O2: the output directory whose lock the run holds (`outRemove` + `outPut` write there). -/
+  outGuarded : Option FvdepIO.Sys.Path := none
+  /-- A dev seam's hook around each workflow effect's IO (`fvdep-dev clib plan --answers`: U9 N's
+  scripted answers); `none` = the IO alone. -/
+  hook : Option (Eff → IO Response → IO Response) := none
 
 /-- An exception's text, §1-escaped. -/
 def errText (e : IO.Error) : String := FvdepCore.Doc.escapeControls (toString e)
@@ -158,14 +164,14 @@ def clock : IO Response := do
   let secs := (← Std.Time.Timestamp.now).toSecondsSinceUnixEpoch.val.toNat
   return .clock (FvdepCore.Library.utcText secs)
 
-/-- K1: the kind of a node at `<dir>/.fvdep-writer.lock` that is no regular file (`.ok none` =
-absent — `lstat`'s ENOENT alone — or regular: `withWriterLock` opens it, creating it); any other
-`lstat` fault = `.error` (the guard's `fault`: an unobserved node is never taken for absent).
+/-- K1 + U9 O2: the kind of a node at `<dir>/<name>` (a lock file) that is no regular file (`.ok
+none` = absent — `lstat`'s ENOENT alone — or regular: the lock's open takes it, creating it); any
+other `lstat` fault = `.error` (the guard's `fault`: an unobserved node is never taken for absent).
 `lstat`: never followed, never opened — U3 F's `open` would take a FIFO, so the refusal precedes it
 (a node swapped in between = the stable-directory premise). -/
-def guardNode (dir : String) : IO (Except String (Option FvdepCore.Phase.Kind)) := do
+def guardNode (dir name : String) : IO (Except String (Option FvdepCore.Phase.Kind)) := do
   try
-    let m ← (System.FilePath.mk dir / FvdepIO.Sys.lockName).symlinkMetadata
+    let m ← (System.FilePath.mk dir / name).symlinkMetadata
     match m.type with
     | .file =>
       return .ok none
@@ -305,6 +311,174 @@ def evaluate (as : IO.Ref Admit.State) (i : Nat) (view driver : String) (request
         FvdepIO.Oracle.step env dir src view { deadline := seconds } ["--mkdir", "out"]
             ["lean", "--run", "Driver.lean"] [] ["replies.txt"] "replies.txt" "the evaluation")
 
+/-- U9 O1: `--out` (`none` = `<dir>/fvdep-build`) + the cache root — each as given + as
+`canonical` resolves it (the existing prefix resolved, the rest appended; relative = from the
+working directory) — + `--out`'s `lstat` kind; a fault = its reason. -/
+def outDir (dir : String) (out : Option String) : IO Response := do
+  let given := out.getD (dir ++ "/fvdep-build")
+  let some root ← FvdepIO.Tools.cacheRoot | return .outDir (.error FvdepIO.Admit.noCache)
+  try
+    let kind ←
+      try
+        let m ← (System.FilePath.mk given).symlinkMetadata
+        pure
+            (match m.type with
+            | .dir => OutKind.directory
+            | .symlink => .link
+            | _ => .other)
+      catch e =>
+        match e with
+        | .noFileOrDirectory .. =>
+          pure .absent
+        | _ =>
+          throw e
+    return .outDir
+        (.ok
+          { out := given
+            outPath := (← FvdepIO.Admit.canonical given).toString
+            kind
+            cache := root.toString
+            cachePath := (← FvdepIO.Admit.canonical root).toString })
+  catch e =>
+    return .outDir (.error s!"the output directory {given} could not be examined: {errText e}")
+
+/-- U9 P2: each native pin observed afresh under T1's toolchain root (pin order) + that root. -/
+def natives (as : IO.Ref Admit.State) : IO Response := do
+  let some env := (← as.get).env | return .natives (.error ⟨.io, unprepared⟩)
+  return .natives
+      (.ok
+        (env.sysroot.toString, ← FvdepIO.CLib.observe env.sysroot FvdepCore.CLib.Native.manifest))
+
+/-- U9 P2: the closed view of the native pins (K3's discipline; staged from T1's toolchain root). -/
+def sysview (as : IO.Ref Admit.State) : IO Response := do
+  let some env := (← as.get).env | return .sysview (.fault ⟨.io, unprepared⟩)
+  match ← FvdepIO.CLib.resolve env env.sysroot FvdepCore.CLib.Native.manifest with
+  | .ok v =>
+    return .sysview (.view v.toString)
+  | .error (.toolchain d) =>
+    return .sysview (.toolchain d)
+  | .error (.infra c d) =>
+    return .sysview (.fault ⟨c, d⟩)
+  | .error (.internal d) | .error (.failed d) =>
+    return .sysview (.fault ⟨.io, d⟩)
+
+/-- U9 R: module `i`'s phase 1 alone (U5's runner under `<run>/m<i>`: `consumer/`, `phase1/`,
+`exports/`; the pinned tree = the library; T3's default limits) + each `.c` it froze (its record,
+the bytes read back from `phase1/`) + each `.c` of its view's library entries (K6's manifests, the
+bytes read from the entries, pinned until the command's end). -/
+def phase1 (as : IO.Ref Admit.State) (i : Nat) (req : PhaseReq) : IO Response := do
+  let s ← as.get
+  let some env := s.env | return .phase1 (.error ⟨.io, unprepared⟩)
+  let some dir ← modDir as i | return .phase1 (.error ⟨.io, unprepared⟩)
+  for d in ["phase1", "exports", "consumer"] do
+    IO.FS.createDirAll (dir / d)
+  let setup : FvdepIO.Phase.Setup :=
+    { cache := { env with run := dir }
+      recipe := FvdepCore.Build.consumer FvdepIO.Toolchain.release s.fp
+      limits := {}
+      library := req.tree }
+  let one ←
+    FvdepIO.Phase.phase setup
+        { impl := req.impl
+          proof := []
+          specModule := req.specModule
+          spec := req.spec
+          abi := req.abi
+          roots1 := req.roots1
+          roots2 := []
+          trusted := req.trusted } 1 req.impl [] [] ""
+  let cOf (base : System.FilePath) (rs : List FvdepCore.Build.FileRec) : IO (List CFile) :=
+    (rs.filter (·.path.endsWith ".c")).mapM fun r => do
+      return ⟨r, ← IO.FS.readBinFile (base / r.path)⟩
+  let impl ←
+    match one.frozen with
+    | some f =>
+      cOf (dir / "phase1") f.artifacts
+    | none =>
+      pure []
+  let mut library : Array CFile := #[]
+  for (key, m) in one.library do
+    library := library ++ (← cOf (env.entries / key) m.artifacts)
+  return .phase1 (.ok ⟨one.obs, impl, library.toList⟩)
+
+/-- U9 C: module `i`'s C step (U5's runner, `<run>/m<i>`; deadline C3's) over the closed view
+`view`: P5's view of it + the framed files (C3's verdict = the plan's); bwrap's setup failure =
+`sandboxSetup`. -/
+def cbuild (as : IO.Ref Admit.State) (i : Nat) (view : String) (files : List (String × ByteArray))
+    (cmds : List (List String)) : IO Response := do
+  let some env := (← as.get).env | return .cbuild (.error ⟨.io, unprepared⟩)
+  let some dir ← modDir as i | return .cbuild (.error ⟨.io, unprepared⟩)
+  match
+    ←
+      FvdepIO.CLib.step { env with run := dir } view files cmds
+          { deadline := FvdepCore.CLib.Recipe.deadline } with
+  | .error why =>
+    return .cbuild (.error ⟨.sandboxSetup, why⟩)
+  | .ok (r, framed) =>
+    return .cbuild (.ok ⟨r, framed⟩)
+
+/-- U9 O2: `out` created when `lstat` finds nothing there (Lean's `IO.FS.createDir`: one `mkdir`,
+its parent must exist); present = nothing (the guard re-checks its kind under the lock). -/
+def outMake (out : String) : IO Response := do
+  let p := System.FilePath.mk out
+  match ← p.symlinkMetadata.toBaseIO with
+  | .ok _ =>
+    return .written (.ok ())
+  | .error (.noFileOrDirectory ..) =>
+    match ← (IO.FS.createDir p).toBaseIO with
+    | .ok () =>
+      return .written (.ok ())
+    | .error e =>
+      return .written (.error (errText e))
+  | .error e =>
+    return .written (.error (errText e))
+
+/-- U9 O2: under the lock, `out` = a directory (`lstat`: a link or another node = the reason). -/
+def outKind (out : String) : IO (Except String Unit) := do
+  match ← (System.FilePath.mk out).symlinkMetadata.toBaseIO with
+  | .ok m =>
+    match m.type with
+    | .dir =>
+      return .ok ()
+    | .symlink =>
+      return .error s!"the output directory {out} is a link (never followed)"
+    | _ =>
+      return .error s!"the output directory {out} is not a directory"
+  | .error e =>
+    return .error s!"the output directory {out} could not be examined: {errText e}"
+
+/-- U9 O2: the guarded output directory, when it is `out` (else the refusal). -/
+def guardedOut (ws : IO.Ref State) (out : String) : IO (Except String FvdepIO.Sys.Path) := do
+  match (← ws.get).outGuarded with
+  | some d =>
+    if d.toString == out then
+      return .ok d
+    else
+      return .error "the output directory is not the guarded one"
+  | none =>
+    return .error "no output directory is guarded"
+
+/-- U9 O2 (1): the old record removed + `out` synced (U3 F's policy; absent = nothing). -/
+def outRemove (ws : IO.Ref State) (out : String) : IO Response := do
+  match ← guardedOut ws out, FvdepIO.Sys.Name.ofString? FvdepCore.CLib.recordFile with
+  | .ok d, some n =>
+    return .written
+        ((← FvdepIO.Sys.remove d n).map (fun _ => ()) |>.mapError FvdepIO.Sys.SysError.reason)
+  | .error why, _ =>
+    return .written (.error why)
+  | _, none =>
+    return .written (.error "the record's name is no file name")
+
+/-- U9 O2 (2) + (3): `<out>/<name>` by U3 F2's replace in the guarded `out`. -/
+def outPut (ws : IO.Ref State) (out name : String) (b : ByteArray) : IO Response := do
+  match ← guardedOut ws out, FvdepIO.Sys.Name.ofString? name with
+  | .ok d, some n =>
+    return .written ((← FvdepIO.Sys.replace d n b).mapError FvdepIO.Sys.SysError.reason)
+  | .error why, _ =>
+    return .written (.error why)
+  | _, none =>
+    return .written (.error s!"{name} is no file name")
+
 /-- An effect's failure in its own kind, `why` its reason (O2). -/
 def failure : Eff → String → Response
   | .dest _, why => .dest (.error why)
@@ -324,10 +498,25 @@ def failure : Eff → String → Response
   | .evaluate _ _ _ _ _, why => .evaluate (.error ⟨.io, why⟩)
   | .adapter _ _ _ _, why => .adapter (.error ⟨.io, why⟩)
   | .frame _ _, why => .frame (.error ⟨.io, why⟩)
+  | .outDir _ _, why => .outDir (.error why)
+  | .natives, why => .natives (.error ⟨.io, why⟩)
+  | .sysview, why => .sysview (.fault ⟨.io, why⟩)
+  | .phase1 _ _, why => .phase1 (.error ⟨.io, why⟩)
+  | .cbuild _ _ _ _, why => .cbuild (.error ⟨.io, why⟩)
+  | .outMake _, why => .written (.error why)
+  | .outGuard _, why => .guard (.fault why)
+  | .outRemove _, why => .written (.error why)
+  | .outPut _ _ _, why => .written (.error why)
 
-/-- One workflow effect → its IO; an exception = `failure`. -/
-def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Response :=
-  tryCatch (go e) fun ex => pure (failure e s!"a host I/O operation failed: {errText ex}")
+/-- One workflow effect → its IO; an exception = `failure`; a dev seam's hook around it (U9 N). -/
+def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Response := do
+  let act :=
+    tryCatch (go e) fun ex => pure (failure e s!"a host I/O operation failed: {errText ex}")
+  match (← ws.get).hook with
+  | some f =>
+    f e act
+  | none =>
+    act
 where go : Eff → IO Response
     | .dest dir => do
       return .dest (← FvdepIO.Admit.destOf dir)
@@ -350,5 +539,14 @@ where go : Eff → IO Response
     | .adapter i dir argv r => adapter as i dir argv r
     | .frame dir argv => do
       return .frame ((← frameOf dir argv).mapError fun d => ⟨.io, d⟩)
+    | .outDir dir out => outDir dir out
+    | .natives => natives as
+    | .sysview => sysview as
+    | .phase1 i req => phase1 as i req
+    | .cbuild i view files cmds => cbuild as i view files cmds
+    | .outMake out => outMake out
+    | .outGuard _ => pure (.guard (.fault "the output lock is the interpreter's scope"))
+    | .outRemove out => outRemove ws out
+    | .outPut out name b => outPut ws out name b
 
 end FvdepIO.Workflow

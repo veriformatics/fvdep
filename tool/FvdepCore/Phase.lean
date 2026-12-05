@@ -2,7 +2,7 @@ import FvdepCore.Build
 import FvdepCore.Evidence
 import FvdepCore.FileKind
 import FvdepCore.Manifest
-import FvdepCore.Sandbox
+import FvdepCore.Phase.Result
 
 /-! A phase's pure parts (contract `docs/contracts/U5-sandbox.md` P1, P5, P8): the compile argv,
 each step's verdict from what the supervisor observed, the driver that stops at the first step
@@ -18,37 +18,6 @@ inductive Step where
   | consumerRoots
   | libraryRoots
   | exportStep
-  deriving DecidableEq, Repr
-
-/-- The step's child as the frame records it (R8). -/
-inductive Child where
-  | exited (code : Nat)
-  | signaled (signal : Nat)
-  | notStarted (reason : String)
-  deriving DecidableEq, Repr
-
-/-- The helper's exit code for its child's status (R8). -/
-def Child.helperExit : Child → Nat
-  | .exited c => c
-  | .signaled n => 128 + n
-  | .notStarted _ => 127
-
-/-- What descriptor 4 delivered (R3, R8). -/
-inductive Frame where
-  | missing
-  | invalid
-  | overflow
-  | ok (child : Child) (complete : Bool)
-  deriving DecidableEq, Repr
-
-/-- What the supervisor observed of one step: bwrap's outcome (R6), the frame, whether the step hit
-a size cap (a tmpfs full in the helper's sample after the child, or the export over its cap), + the
-step's first diagnostic (B1, presentation). -/
-structure StepResult where
-  outcome : Outcome
-  frame : Frame
-  exhausted : Bool
-  diagnostic : String
   deriving DecidableEq, Repr
 
 /-- A step's verdict (P5). -/

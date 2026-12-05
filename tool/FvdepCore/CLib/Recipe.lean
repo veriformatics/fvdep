@@ -89,10 +89,12 @@ def helperArgs (fileCap : Nat) (cmds : List (List String)) : List String :=
 /-- C3: the step's deadline (seconds; the dev seam may override it). -/
 def deadline : Nat := 120
 
-/-- C1 + C3 + P2: the C build's faults — a pin refusal (`toolchain`), a compile or link failure or
-a frame other than C1's (`internal`), a step fault (U5's classes). -/
+/-- C1 + C3 + P2: the C build's faults — a pin refusal (`toolchain`), a compile or link failure (its
+first diagnostic line: `internal` + `  detail:`), a frame other than C1's (`internal`), a step fault
+(U5's classes). -/
 inductive Fault where
   | toolchain (detail : String)
+  | failed (diagnostic : String)
   | internal (detail : String)
   | infra (code : FvdepCore.Evidence.Infra) (detail : String)
   deriving DecidableEq, Repr
@@ -109,7 +111,7 @@ def verdict (want framed : List String) (r : FvdepCore.Phase.StepResult) : Optio
         (.internal
           (s!"the C build step framed {", ".intercalate framed}; " ++
             s!"expected {", ".intercalate want}"))
-  | .failed d => some (.internal d)
+  | .failed d => some (.failed d)
   | .infra code d => some (.infra code d)
 
 end FvdepCore.CLib.Recipe

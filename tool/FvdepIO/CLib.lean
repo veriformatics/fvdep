@@ -122,13 +122,13 @@ def resolve (e : FvdepIO.Cache.Env) (sysroot : System.FilePath) (pins : List Nat
   h.unlock
   return .error (.infra .io s!"the toolchain view {key} did not validate after its staging")
 
-/-- C1–C3: one U5 step runs `cmds` (the helper's `--run` sequence) with P2's view at
+/-- C1 + C2: one U5 step runs `cmds` (the helper's `--run` sequence) with P2's view at
 `/fvdep/sysroot`, `files` (the closure's C: module → bytes, at `c/<A/B>.c`) + the shim's sources
-(`shim/`) at `/fvdep/src`, U5's compile environment + `lim`; the framed files when C3 passes,
-else the fault. -/
-def build (e : FvdepIO.Cache.Env) (view : System.FilePath) (files : List (String × ByteArray))
-    (cmds : List (List String)) (want : List String) (lim : FvdepCore.Sandbox.Limits) :
-    IO (Except Fault (List (String × ByteArray))) := do
+(`shim/`) at `/fvdep/src`, U5's compile environment + `lim`: P5's view of the step + the files its
+frame held (C3's verdict = the caller's), or bwrap's setup failure. -/
+def step (e : FvdepIO.Cache.Env) (view : System.FilePath) (files : List (String × ByteArray))
+    (cmds : List (List String)) (lim : FvdepCore.Sandbox.Limits) :
+    IO (Except String (FvdepCore.Phase.StepResult × List (String × ByteArray))) := do
   let src := e.run / (← FvdepIO.Cache.fresh e "csrc")
   try
     for (module, bytes) in files do
@@ -146,22 +146,33 @@ def build (e : FvdepIO.Cache.Env) (view : System.FilePath) (files : List (String
         argv := helperArgs lim.fileCap cmds }
     match ← FvdepIO.Sandbox.run e.bwrap spec lim with
     | .error why =>
-      return .error (.infra .sandboxSetup why)
+      return .error why
     | .ok obs =>
       let framed :=
         match obs.frame with
         | .ok o => o.files
         | _ => []
-      let paths := framed.map (·.1)
-      match verdict want paths (FvdepIO.Cache.result paths obs) with
+      return .ok (FvdepIO.Cache.result (framed.map (·.1)) obs, framed)
+  finally
+    if ← src.pathExists then
+      IO.FS.removeDirAll src
+
+/-- C1–C3: `step`, then C3's verdict over `want` (the dev seams'): the framed files when it passes,
+else the fault. -/
+def build (e : FvdepIO.Cache.Env) (view : System.FilePath) (files : List (String × ByteArray))
+    (cmds : List (List String)) (want : List String) (lim : FvdepCore.Sandbox.Limits) :
+    IO (Except Fault (List (String × ByteArray))) := do
+  try
+    match ← step e view files cmds lim with
+    | .error why =>
+      return .error (.infra .sandboxSetup why)
+    | .ok (r, framed) =>
+      match verdict want (framed.map (·.1)) r with
       | none =>
         return .ok framed
       | some f =>
         return .error f
   catch ex =>
     return .error (.infra .io s!"the C build step: {ex}")
-  finally
-    if ← src.pathExists then
-      IO.FS.removeDirAll src
 
 end FvdepIO.CLib

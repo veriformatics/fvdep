@@ -36,7 +36,7 @@ theorem lock_sound {α : Type} (dir : Path) (act : ScriptIO α) (script : Script
     Lock dir act script (scriptLock dir act script).events (scriptLock dir act script).result := by
   have hs := retry_sound (.openLock (lockPath dir)) retryBudget script
   have hn := retry_consumed (.openLock (lockPath dir)) retryBudget script
-  simp only [scriptLock, withLock, run_bind]
+  simp only [scriptLock, withLock, withLockAt, run_bind]
   generalize (retry scripted (.openLock (lockPath dir)) retryBudget).run script = opened at *
   cases h : opened.result with
   | error cause =>

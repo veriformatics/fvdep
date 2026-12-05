@@ -61,6 +61,8 @@ structure PhaseRun where
   frozen : Option Frozen := none
   capture : Option Capture := none
   libRoots : List String := []
+  /-- K's entries the phase's view holds (key, manifest; pinned until the command's end: U9 R3). -/
+  library : List (String × FvdepCore.Build.Manifest) := []
 
 /-- A check's report (D1's lines; U8's evidence). -/
 structure Report where
@@ -299,7 +301,8 @@ def phaseBody (s : Setup) (r : Request) (n : Nat) (mods : List (String × ByteAr
     | .error f =>
       return { obs := .infra f.code s!"phase {n}, the library: {f.detail}", libRoots }
   let view := run / s!"view{n}"
-  if let .error f← FvdepIO.Cache.view s.cache view (entries.map fun x => (x.key, x.manifest)) then
+  let library := entries.map fun x => (x.key, x.manifest)
+  if let .error f← FvdepIO.Cache.view s.cache view library then
     return { obs := .infra f.code s!"phase {n}, the library view: {f.detail}", libRoots }
   let exportImports := exportRequestImports g.order r.specModule abiModule
   let roots := if n == 1 then r.roots1 else r.roots2
@@ -391,7 +394,7 @@ def phaseBody (s : Setup) (r : Request) (n : Nat) (mods : List (String × ByteAr
         else s!"phase {n}, {stepName f}: {d}"
       | none, some f => s!"phase {n}, {stepName f}: {d}"
       | _, none => s!"phase {n}: {d}"
-    return { obs := .infra code d, libRoots }
+    return { obs := .infra code d, libRoots, library }
   | .phase1 (.failed _), some (step, o, _, src, _) | .phase2 _ (.failed _),
     some (step, o, _, src, _) =>
     let (imports, rs) :=
@@ -415,9 +418,10 @@ def phaseBody (s : Setup) (r : Request) (n : Nat) (mods : List (String × ByteAr
               inputs := inputsOf run src view
               stdout := o.stdout.kept
               stderr := o.stderr.kept }
-        libRoots }
+        libRoots
+        library }
   | _, _ =>
-    return { obs, frozen, libRoots }
+    return { obs, frozen, libRoots, library }
 
 /-- `phaseBody`, a host I/O failure of the supervisor's own (its run directory, a library file read)
 = `infra io` (P5), never an exception the caller reads as a verdict; `e1` = phase 1's export digest

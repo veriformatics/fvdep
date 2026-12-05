@@ -190,6 +190,21 @@ def readFile (dir : Path) (name : Name) (cap : Nat := readCap) :
   | .ok (some _) =>
     return .ok (some (← buffer.get))
 
+/-- U9 O2 (1): unlink `dir/name` (absent: nothing) + `syncDir dir`; `true` = a file was removed. -/
+def remove (dir : Path) (name : Name) : IO (Except SysError Bool) := do
+  Policy.remove (← plain) dir name
+
+/-- F2 + U9 O2: run `act` holding the lock file `path` (`busy` when another process holds it); an
+exception of `act` propagates after the close. -/
+def withLockFile {α : Type} (path : Path) (act : IO α) : IO (Except SysError α) := do
+  match ← Policy.withLockAt (← plain) path act.toBaseIO with
+  | .error e =>
+    return .error e
+  | .ok (.ok a) =>
+    return .ok a
+  | .ok (.error ex) =>
+    throw ex
+
 /-- F2: run `act` holding `<dir>/.fvdep-writer.lock` (`busy` when another process holds it); an
 exception of `act` propagates after the close. -/
 def withWriterLock {α : Type} (dir : Path) (act : IO α) : IO (Except SysError α) := do

@@ -83,6 +83,27 @@ anywhere, add that directory to your `PATH`.
 `fvdep trust` lists the parts that fvdep trusts without a proof, such as the Lean compiler and the
 operating system, with the reason for each. Each command prints its options with `--help`.
 
+## Build a C library
+
+A delivered module of shape `abi` can become a C library. Programs in other languages, for
+example Rust, Python or Node.js, can then call the proven code.
+
+1. Make sure that `fvdep status` shows the module as `DELIVERED`.
+2. Build the library:
+
+   ```sh
+   fvdep build-lib base64.encode --out build/encode
+   ```
+
+   Without `--out`, fvdep writes to `fvdep-build` in the project directory.
+
+The output directory then holds the header `fvdep_base64_encode.h`, the library
+`libfvdep_base64_encode.so`, the shared helper `libfvdep_shim.so.1` and the build record
+`fvdep-build.json`. Use one output directory for each module. The library needs the Lean runtime
+`libleanshared.so` from your Lean installation: put that file beside the library, or add its
+directory to the loader path. The command prints the path of the runtime and the parts that the C
+library trusts in addition to the proof, such as the C build tools.
+
 ## Settings
 
 - `FVDEP_LIBRARY_URL`: the library repository. The default is
@@ -91,7 +112,7 @@ operating system, with the reason for each. Each command prints its options with
 - `FVDEP_CACHE`: the directory for library snapshots and builds. The default is
   `$XDG_CACHE_HOME/fvdep`, or `~/.cache/fvdep` when `XDG_CACHE_HOME` is not set.
 - `--project <dir>`: use the project in `<dir>`. Without it, fvdep uses the working directory, or
-  the nearest directory above it, that holds `fvdep.toml`.
+  the nearest directory above it, that holds `fvdep.toml`. `build-lib` does not take this option.
 
 ## Exit codes
 
