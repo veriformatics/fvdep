@@ -587,7 +587,10 @@ theorem buildLib_exact (h : ByteArray → String) (lim : Limits) (a : Args) (evs
                         ?_
                     simp only [outStage]
                     cases ob with
-                    | error why => simp only [runs_halt, infra_eq]
+                    | error f =>
+                      cases f with
+                      | cache why => simp only [runs_halt, infra_eq]
+                      | examine why => simp only [runs_halt, infra_eq, examineLine, examineS]
                     | ok o =>
                       simp only [outStop_eq]
                       cases outStopS (a.out.getD (dir ++ "/fvdep-build")) o with

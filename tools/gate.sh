@@ -116,6 +116,7 @@ acceptance-library accept
 judge-suite suites
 workflow-suite oracle
 clib-suite  lean
+clib-abi    checks
 verification-canaries lean
 admit       proof
 index       proof
@@ -146,7 +147,7 @@ GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-st
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -386,6 +387,17 @@ workflow_suite() {
 clib_suite() {
     suite clib-suite "$(stage_key clib-suite)" "${FVDEP_CLIB_CASE:-}" \
         bash tests/clib/run.sh ${FVDEP_CLIB_CASE:+--case "$FVDEP_CLIB_CASE"}
+}
+
+# clib-abi (contract docs/contracts/U9-clib.md S8): c/clib/fvdep_glibc.h's hand-written glibc ABI vs
+# the system headers under the host gcc (tests/clib-abi/check.c): a storage size or alignment, a
+# prototype or a constant that differs fails the compile naming its row; the static initializers the
+# shim relies on = all zero bytes. Host gcc alone: no Lean, no build.
+clib_abi() {
+    local dir="$root/.gate/clib-abi"
+    mkdir -p "$dir" &&
+        gcc -std=gnu11 -O0 -Wall -Werror -I c/clib tests/clib-abi/check.c -o "$dir/check" &&
+        "$dir/check"
 }
 
 # The canaries (U7 C1): the raw controls (`tests/canaries/MANIFEST.tsv`: pinned Lean Kernel Arena

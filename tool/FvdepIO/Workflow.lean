@@ -313,9 +313,10 @@ def evaluate (as : IO.Ref Admit.State) (i : Nat) (view driver : String) (request
 
 /-- U9 O1: `--out` as the plan spells it (`out`) + the cache root — each as `canonical`
 resolves it (the existing prefix resolved, the rest appended; relative = from the working directory)
-— + `out`'s `lstat` kind; a fault = its reason. -/
+— + `out`'s `lstat` kind; no cache root = `cache` (its message), any other fault = `examine` (its
+raw reason: the plan names `out`). -/
 def outDir (out : String) : IO Response := do
-  let some root ← FvdepIO.Tools.cacheRoot | return .outDir (.error FvdepIO.Admit.noCache)
+  let some root ← FvdepIO.Tools.cacheRoot | return .outDir (.error (.cache FvdepIO.Admit.noCache))
   try
     let kind ←
       try
@@ -338,7 +339,7 @@ def outDir (out : String) : IO Response := do
             cache := root.toString
             cachePath := (← FvdepIO.Admit.canonical root).toString })
   catch e =>
-    return .outDir (.error s!"the output directory {out} could not be examined: {errText e}")
+    return .outDir (.error (.examine (errText e)))
 
 /-- U9 P2: each native pin observed afresh under T1's toolchain root (pin order) + that root. -/
 def natives (as : IO.Ref Admit.State) : IO Response := do
@@ -496,7 +497,7 @@ def failure : Eff → String → Response
   | .evaluate _ _ _ _ _, why => .evaluate (.error ⟨.io, why⟩)
   | .adapter _ _ _ _, why => .adapter (.error ⟨.io, why⟩)
   | .frame _ _, why => .frame (.error ⟨.io, why⟩)
-  | .outDir _, why => .outDir (.error why)
+  | .outDir _, why => .outDir (.error (.examine why))
   | .natives, why => .natives (.error ⟨.io, why⟩)
   | .sysview, why => .sysview (.fault ⟨.io, why⟩)
   | .phase1 _ _, why => .phase1 (.error ⟨.io, why⟩)

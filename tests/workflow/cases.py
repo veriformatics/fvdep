@@ -695,6 +695,26 @@ def case_init_cache(ctx: Ctx) -> None:
     assert (proj / "fvdep.toml").is_file(), "no manifest after the second init"
 
 
+def case_clib_out(ctx: Ctx) -> None:
+    """U9 O1: a fault examining `--out` (its parent unsearchable) = exit 2 `io` naming `--out` as
+    given + the fault's reason, before any write (the IO answers the raw reason, the plan formats
+    the line: `buildLibOrder`)."""
+    assert os.geteuid() != 0, "W.clib.out needs a user that file modes bind"
+    proj = project(ctx.base, "clib-out", ctx.pin, "fvdep-abi.toml")
+    shut = ctx.base / "clib-out-shut"
+    shut.mkdir()
+    out = str(shut / "x")
+    shut.chmod(0)
+    try:
+        res = run([str(BIN), "build-lib", "base64.encode", "--out", out], proj, ctx.env)
+    finally:
+        shut.chmod(0o755)
+    assert res.returncode == 2 and res.stdout == "", (res.returncode, res.stdout, res.stderr)
+    want = f"infra io: the output directory {out} could not be examined: "
+    assert res.stderr.startswith(want) and res.stderr.count("\n") == 1, res.stderr
+    assert not os.listdir(shut), "build-lib wrote under --out's parent"
+
+
 # U9-D1's seams end to end on the launch abi closure (contract U9 S1-S6, C2, C4, N): one base per
 # run, shared by the W.clib.* cases.
 CLIB_LOCK = threading.Lock()
@@ -872,7 +892,7 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed,
          "W.mismatch.line": case_mismatch_line, "W.init.cache": case_init_cache,
          "W.clib.c4": case_clib_c4, "W.clib.elf": case_clib_elf, "W.clib.host": case_clib_host,
-         "W.clib.hooks": case_clib_hooks}
+         "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out}
 
 
 def main() -> int:

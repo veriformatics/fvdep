@@ -9037,7 +9037,7 @@ def cases : List (String × (Unit → Bool)) :=
             some 2) &&
         after good (answer ns) ==
           (["cbuild", "err:infra sandbox_setup: the C build step: bwrap refused\n"], some 2)),
-    ("build-lib: a clock outside UTC → clockStop, exit 2, nothing under --out (U9 O2, U8 O2)",
+    ("build-lib: a clock outside UTC → clockStop, exit 2, no O2 effect (U9 O2, U8 O2)",
       fun _ =>
       after good (answer okC (t := "")) ==
         (["cbuild", "clock", "err:infra io: the clock gave no UTC time\n"], some 2)),
@@ -9062,7 +9062,8 @@ def cases : List (String × (Unit → Bool)) :=
             "C-ABI delivery also trusts: c-shim (fvdep/c-shim/1), c-build, your binding glue" &&
           ls[3]! == runtime &&
           ls[4]! == host &&
-          ls[5]!.startsWith "Status as of library commit "
+          ls[5]!.startsWith "Status as of library commit " &&
+          ls[6]! == ""
       | _ => false),
     ("build-lib: another build-lib holds --out's lock → O2's busy line, exit 2, no removal or " ++
         "write; a link at the lock → io naming it (U9 O2)",

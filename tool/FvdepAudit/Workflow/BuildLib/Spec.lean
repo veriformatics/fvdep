@@ -81,6 +81,11 @@ def outStopS (out : String) (o : OutObs) : Option Stop :=
     | .other => some (infraS .io s!"the output directory {out} is not a directory")
     | .absent | .directory => none
 
+/-- O1: a fault examining `--out` or the cache root = `io` naming `--out` (its given spelling) +
+the raw reason. -/
+def examineS (out why : String) : String :=
+  s!"the output directory {out} could not be examined: {why}"
+
 open Classical in
 /-- R3: a frozen `.c` path's module components (`A/B.c` = `[A, B]`), each U3 T3's plain component
 (`FvdepAudit.Manifest.Spec.Component`); none for another path. -/
@@ -506,7 +511,9 @@ def BuildLibRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
                                     Asked (.outDir out) Workflow.Response.outDir rest5
                                       fun ob rest6 =>
                                       match ob with
-                                      | .error why => Halted (infraS .io why) [] rest6 code
+                                      | .error (.cache why) => Halted (infraS .io why) [] rest6 code
+                                      | .error (.examine why) =>
+                                        Halted (infraS .io (examineS out why)) [] rest6 code
                                       | .ok o =>
                                         match outStopS out o with
                                         | some st => Halted st [] rest6 code

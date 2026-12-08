@@ -11,8 +11,9 @@ alone: the absent lock, the agreement, the receipt's profile, one capture, C3's 
 entry), R (phase 1, its e1 against the receipt), Q4's result class, R3 (each `.c` against its
 record), Q (the binding), C (the step + C3's verdict), the clock, H (the header + the record), O2
 (the output directory, its lock, the old record removed, the payload, the record), O5's lines.
-Every check precedes the first write under `--out`; `fvdep.toml`, `fvdep.lock` + the project's
-sources are never written. Every text message = one line through interface §1's line rule. -/
+Every eligibility check precedes O2's first effect (O2's own checks follow its `mkdir`);
+`fvdep.toml`, `fvdep.lock` + the project's sources are never written. Every text message = one
+line through interface §1's line rule. -/
 
 namespace FvdepCore.Workflow.BuildLib
 
@@ -67,6 +68,10 @@ def outStop (out : String) (o : Workflow.OutObs) : Option Stop :=
     | .link => some (.infra .io s!"the output directory {out} is a link (never followed)")
     | .other => some (.infra .io s!"the output directory {out} is not a directory")
     | .absent | .directory => none
+
+/-- O1: a fault examining `--out` (`why` = its raw reason), `--out` named by the plan's spelling. -/
+def examineLine (out why : String) : String :=
+  s!"the output directory {out} could not be examined: {why}"
 
 /-- O2's line while another `build-lib` holds `--out`'s lock. -/
 def busyLine (out : String) : String :=
@@ -373,15 +378,17 @@ def snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (out : String)
     | .error st => halt st
     | .ok c => delivery h lim c out e
 
-/-- O1: `--out` (as given: `out`) + the cache root, before any cache write (`outStop`; an
-examination fault = `io` before it: the decision needs the observation), then Q5. -/
+/-- O1: `--out` (as given: `out`) + the cache root, before any cache write (`outStop`; a fault =
+`io` before it — no cache root = its message, an examination fault = `examineLine`: the decision
+needs the observation), then Q5. -/
 def outStage (h : ByteArray → String) (lim : Limits) (g : Got) (e : FvdepCore.Manifest.Entry)
-    (out : String) : Except String Workflow.OutObs → Plan UInt32
+    (out : String) : Except Workflow.OutFault Workflow.OutObs → Plan UInt32
   | .ok o =>
     match outStop out o with
     | some st => halt st
     | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (snapStage h lim g out e)
-  | .error why => halt (.infra .io why)
+  | .error (.cache why) => halt (.infra .io why)
+  | .error (.examine why) => halt (.infra .io (examineLine out why))
 
 /-- W1: the cache outside the project, then O1. -/
 def destStage (h : ByteArray → String) (lim : Limits) (a : Args) (g : Got)

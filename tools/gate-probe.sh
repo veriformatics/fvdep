@@ -826,6 +826,17 @@ plant_clib_case() {
 probe clib-suite plant_clib_case "FAIL usage.no-project" \
     env FVDEP_CLIB_CASE=usage.no-project bash -c 'source tools/gate.sh; clib_suite'
 
+# clib-abi: a storage size, a prototype + a constant planted in c/clib/fvdep_glibc.h at once → each
+# row named by its failed assertion (host gcc alone: no build).
+plant_clib_abi() {
+    sed -i -e 's/char bytes\[40\]/char bytes[41]/' \
+        -e 's/X(int, pthread_cond_signal, (FVDEP_COND \*))/X(int, pthread_cond_signal, (FVDEP_MUTEX *))/' \
+        -e 's/^#define FVDEP_SIGPIPE 13$/#define FVDEP_SIGPIPE 14/' c/clib/fvdep_glibc.h
+}
+with_build=0 probe clib-abi plant_clib_abi "size of fvdep_pthread_mutex_t
+prototype of pthread_cond_signal
+constant FVDEP_SIGPIPE" bash -c 'source tools/gate.sh; clib_abi'
+
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
     sed -i 's/^\(raw\/bad\/002_badDef\.ndjson\t[0-9a-f]*\t\).*/\1accept accept accept/' \

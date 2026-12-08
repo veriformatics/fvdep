@@ -565,7 +565,7 @@ theorem buildLibRun_good (h : ByteArray → String) (lim : Limits) (a : Args) (L
                     good_asked (by simp [BuildLibAllowed]) (by simp [OutWrite])
                       (fun ob rest6 h6 => ?_) h5
                   cases ob with
-                  | error why => exact good_halted h6
+                  | error f => cases f <;> exact good_halted h6
                   | ok o =>
                     simp only at h6
                     split at h6

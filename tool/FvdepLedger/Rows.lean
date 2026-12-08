@@ -8027,8 +8027,9 @@ def buildLibPlanRow : Row :=
         "before them issues no O2 effect — an existing `--out` keeps its files where O1's paths " ++
         "stay stable + the cache's writes stay inside its resolved root); every text write = " ++
         "whole LF-ended lines with no raw Cc (`buildLibLines`); exit 0 = the record's replace " ++
-        "answered + O5's lines last, 1 = the `NOT BUILT` line last + no O2 effect, 2 = a " ++
-        "nonempty stderr write last (`buildLibExit`); the " ++
+        "answered + a nonempty stdout write last (its lines = O5's: `buildLibOrder`), 1 = the " ++
+        "`NOT BUILT` line last + no O2 effect, 2 = a nonempty stderr write last " ++
+        "(`buildLibExit`); the " ++
         "`build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan " ++
         "with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on " ++
         "stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = " ++

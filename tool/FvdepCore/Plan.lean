@@ -294,6 +294,13 @@ structure OutObs where
   cache : String
   cachePath : String
 
+/-- U9 O1: why the IO left `--out` + the cache root unobserved — no cache root configured (its
+message, whole) | a fault examining them (its raw reason: the plan's line names `--out` by the
+spelling it requested). -/
+inductive OutFault where
+  | cache (msg : String)
+  | examine (reason : String)
+
 /-- U9 R3: a `.c` file R froze (its record: path, size, SHA-256) + its bytes read back. -/
 structure CFile where
   record : FvdepCore.Build.FileRec
@@ -402,7 +409,7 @@ inductive Response where
   | evaluate (r : Except Cause ByteArray)
   | adapter (r : Except Cause AdapterObs)
   | frame (r : Except Cause String)
-  | outDir (r : Except String OutObs)
+  | outDir (r : Except OutFault OutObs)
   | natives (r : Except Cause (String × List (Option String)))
   | sysview (r : ViewObs)
   | phase1 (r : Except Cause Phase1Out)
@@ -507,7 +514,7 @@ def Response.frame? : Response → Option (Except Cause String)
   | .frame r => some r
   | _ => none
 
-def Response.outDir? : Response → Option (Except String OutObs)
+def Response.outDir? : Response → Option (Except OutFault OutObs)
   | .outDir r => some r
   | _ => none
 
