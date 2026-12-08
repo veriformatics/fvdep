@@ -636,4 +636,12 @@ theorem recipes_exact (rel fp : String) :
         _ <;>
     decide
 
+/-- U5 R8 `helperExitExact`: the step helper's exit code for its child — the child's own code when
+it exited, 128 + the signal when a signal ended it, 127 when it never started. -/
+theorem helperExit_exact :
+    (∀ n : Nat, (Child.exited n).helperExit = n) ∧
+      (∀ n : Nat, (Child.signaled n).helperExit = 128 + n) ∧
+      ∀ r : String, (Child.notStarted r).helperExit = 127 :=
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+
 end FvdepAudit.Phase.Proof

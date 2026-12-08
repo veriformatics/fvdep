@@ -285,10 +285,10 @@ inductive OutKind where
   | other
   deriving DecidableEq, Repr
 
-/-- U9 O1: `--out` + the cache root, each as given (printed) + resolved (the existing prefix
-resolved, the rest appended: compared), `--out`'s kind. -/
+/-- U9 O1: the requested `--out` resolved (the existing prefix resolved, the rest appended:
+compared) + its kind, the cache root as given (printed) + resolved. The plan names `--out` by the
+spelling it requested. -/
 structure OutObs where
-  out : String
   outPath : String
   kind : OutKind
   cache : String
@@ -358,8 +358,9 @@ inductive Eff where
   | adapter (i : Nat) (dir : String) (argv : List String) (requests : ByteArray)
   /-- C10 (S1): the adapter frame's digest — `argv` + the named files under the project `dir`. -/
   | frame (dir : String) (argv : List String)
-  /-- U9 O1: `--out` (`none` = `<dir>/fvdep-build`) + the cache root, before any cache write. -/
-  | outDir (dir : String) (out : Option String)
+  /-- U9 O1: `out` (the plan's given spelling: `--out`, else `<project>/fvdep-build`) + the cache
+  root, before any cache write. -/
+  | outDir (out : String)
   /-- U9 P2: each native pin's observation (pin order) + the toolchain's root. -/
   | natives
   /-- U9 P2: the closed view of the native pins (its path back). -/
@@ -427,7 +428,7 @@ def Fits : Eff → Response → Prop
   | .evaluate _ _ _ _ _, .evaluate _ => True
   | .adapter _ _ _ _, .adapter _ => True
   | .frame _ _, .frame _ => True
-  | .outDir _ _, .outDir _ => True
+  | .outDir _, .outDir _ => True
   | .natives, .natives _ => True
   | .sysview, .sysview _ => True
   | .phase1 _ _, .phase1 _ => True

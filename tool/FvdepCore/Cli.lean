@@ -356,9 +356,10 @@ well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a 
 check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock` (contract U8 K1 + J1,
 T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits), a
 well-formed `fvdep init` (contract U8 I1, T's default limits), a well-formed `fvdep list` (contract
-U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's default limits) +
-a well-formed `fvdep brief` (contract U8 R4, T's default limits) = their own plans, every other
-command line = its outcome. -/
+U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's default limits), a
+well-formed `fvdep brief` (contract U8 R4, T's default limits) + a well-formed `fvdep build-lib`
+(contract U9 B1, SHA-256, T's default limits) = their own plans, every other command line = its
+outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -398,7 +399,7 @@ def plan (args : List String) : Plan UInt32 :=
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
-`fvdep show`, a well-formed `fvdep brief`. -/
+`fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨

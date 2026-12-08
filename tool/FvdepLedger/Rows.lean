@@ -93,8 +93,9 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show` + `brief` run as
-their own plans) performs exactly the outcome's outputs, then exits with its code. -/
+`index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show`, `brief` +
+`build-lib` run as their own plans) performs exactly the outcome's outputs, then exits with its
+code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -103,8 +104,8 @@ def cliPlanComplete : Prop :=
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
 /-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (`index`, `oracle`,
-`admit`, `check`, `lock`, `status`, `init`, `list`, `show` + `brief` run as their own plans)
-performs a prefix of the outcome's outputs. -/
+`admit`, `check`, `lock`, `status`, `init`, `list`, `show`, `brief` + `build-lib` run as their
+own plans) performs a prefix of the outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -2199,7 +2200,6 @@ namespace FvdepLedger.Rows.BuildLibPlanClaims
 
 open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.BuildLib.Spec
 open FvdepCore.Workflow.Check (Limits)
-open FvdepCore.CLib (recordFile)
 open FvdepAudit.Workflow.Check.Spec (Evs)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -2214,10 +2214,10 @@ over the captured implementation files (a refusal = `NOT BUILT` with `check`'s r
 resolution, phase 1 alone (its `failed` = `NOT BUILT`; its export ≠ the receipt's =
 `the implementation changed`, exit 1), Q4's result class (none = `NOT BUILT`), R3's lineage over
 the implementation's + the view's `.c` (each against its record), Q's binding, C's step + C3's
-verdict, the clock, the header + the record (each field from its source), then O2 in O1's
-directory (made, locked — another holder = `busy` —, the old record removed, the header, the
-module library, the helper, the record last) + O5's lines, exit 0; every stop = its stderr line,
-exit 2. -/
+verdict, the clock, the header + the record (each field from its source), then O2 in `--out` as
+requested (else `<project>/fvdep-build`: made, locked — another holder = `busy` —, the old record
+removed, the header, the module library, the helper, the record last, each under A2's literal
+name) + O5's lines (S1's host line among them), exit 0; every stop = its stderr line, exit 2. -/
 def buildLibOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
     (code : UInt32),
@@ -2231,18 +2231,20 @@ def buildLibPrefix : Prop :=
     ∃ rest code, BuildLibRun h lim a (evs ++ rest) code
 
 /-- U9 B2 `buildLibAllowed`: every effect of every run of `fvdep build-lib`, completed or
-interrupted, is one `BuildLibAllowed` names — `status`'s reads, R's build effects, P2's closed
-view, the clock, O2's effects under `--out`, an output: no phase 2, kernel, adapter, `replace` of a
-project file or writer lock. -/
+interrupted, is of a kind `BuildLibAllowed` names (a whitelist of effect constructors: their
+destinations + arguments are `buildLibOrder`'s) — `status`'s reads, R's build effects, P2's closed
+view, the clock, O2's effects, an output: no phase 2, kernel, adapter, `replace` of a project
+file or writer lock. -/
 def buildLibAllowed : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
     (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs r → ∀ x ∈ evs, BuildLibAllowed x.1
 
 /-- U9 B2 + O2 `buildLibNoWriteBeforeBuilt`: in every run of `fvdep build-lib`, completed or
-interrupted, the events before an effect under `--out` hold the C step of the requested module
-answered built (C3's verdict passes: exactly the helper + the module library framed) + the clock
-answered in UTC ⇒ every refusal, stop or interruption before them leaves `--out` untouched. -/
+interrupted, the events before an O2 effect hold the C step of the requested module answered built
+(C3's verdict passes: exactly the helper + the module library framed) + the clock answered in UTC
+⇒ every refusal, stop or interruption before them issues no O2 effect (`--out` keeps its files
+where O1's paths stay stable + the cache's writes stay inside its resolved root: B2's premise). -/
 def buildLibNoWriteBeforeBuilt : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
     (r : Option UInt32),
@@ -2263,23 +2265,38 @@ def buildLibLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 /-- U9 E `buildLibExit`: a completed run of `fvdep build-lib` exits 0, 1 or 2 — 0 = the record's
-replace answered + a stdout write last (O5); 1 = the `NOT BUILT` line last + no effect under
-`--out`; 2 = a stderr write last. -/
+replace answered + a nonempty stdout write last (its lines = O5's: `buildLibOrder`); 1 = the
+`NOT BUILT` line last + no O2 effect; 2 = a nonempty stderr write last. -/
 def buildLibExit : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
     (code : UInt32),
     Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs (some code) →
-      (code = 2 ∧ ∃ pre ls, evs = pre ++ [(.err (Out ls), .done)]) ∨
+      (code = 2 ∧ ∃ pre l ls, evs = pre ++ [(.err (Out (l :: ls)), .done)]) ∨
         (code = 1 ∧
           (∀ x ∈ evs, ¬OutWrite x.1) ∧
           ∃ pre,
             ∃ s r : String,
               ∃ ds, evs = pre ++ [(.out (Out (s!"NOT BUILT {s}: {r}" :: ds)), .done)]) ∨
         code = 0 ∧
-          (∃ o b, (.workflow (.outPut o recordFile b), .workflow (.written (.ok ()))) ∈ evs) ∧
-          ∃ pre ls, evs = pre ++ [(.out (Out ls), .done)]
+          (∃ o b,
+            (.workflow (.outPut o "fvdep-build.json" b), .workflow (.written (.ok ()))) ∈ evs) ∧
+          ∃ pre l ls, evs = pre ++ [(.out (Out (l :: ls)), .done)]
 
 end FvdepLedger.Rows.BuildLibPlanClaims
+
+namespace FvdepLedger.Rows.PhaseResultClaims
+
+open FvdepCore.Phase
+
+/-- U5 R8 `helperExitExact`: the step helper's exit code for its child (`Child.helperExit`) — the
+child's own exit code when it exited, 128 + the signal when a signal ended it (R5, R8), 127 when it
+never started (R8). -/
+def helperExitExact : Prop :=
+  (∀ n : Nat, (Child.exited n).helperExit = n) ∧
+    (∀ n : Nat, (Child.signaled n).helperExit = 128 + n) ∧
+    ∀ r : String, (Child.notStarted r).helperExit = 127
+
+end FvdepLedger.Rows.PhaseResultClaims
 
 namespace FvdepLedger.Rows.ListPlanClaims
 
@@ -4530,8 +4547,9 @@ def cliRow : Row :=
     contract := "U1 K2; docs/interface.md §1–§2; U2 X5"
     claim :=
       "Outside the routed plans (`Cli.PlanArgs`: `fvdep index [--check]` + a line of the " ++
-        "grammar of `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show` or " ++
-        "`brief` — each its own row), every invocation writes one stream alone: exit 0 with " ++
+        "grammar of `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show`, " ++
+        "`brief` or `build-lib` — each its own row), every invocation writes one stream alone: " ++
+        "exit 0 with " ++
         "stderr empty, or exit 2 with its usage on stderr (`usageOf`: a command's own usage " ++
         "for a line of that command, `commandUsage`, else fvdep's) + " ++
         "stdout empty. The " ++
@@ -5581,10 +5599,11 @@ def phaseResultRow : Row :=
     contract := "U5 R8, P5"
     claim :=
       "A step's observation as data: the child's end as the frame records it (`Child`), what " ++
-        "descriptor 4 delivered (`Frame`), P5's view of one step (`StepResult`) + the helper's " ++
-        "exit code for its child (`Child.helperExit`: the code, 128 + the signal, 127 when not " ++
-        "started); derived instances (the toolchain's deriving handlers)."
-    claims := []
+        "descriptor 4 delivered (`Frame`), P5's view of one step (`StepResult`), derived " ++
+        "instances (the toolchain's deriving handlers); the helper's exit code for its child " ++
+        "(`Child.helperExit`: the child's code, 128 + the signal, 127 when not started: " ++
+        "`helperExitExact`)."
+    claims := [(``PhaseResultClaims.helperExitExact, ``FvdepAudit.Phase.Proof.helperExit_exact)]
     subject := ``FvdepCore.Phase.Child.helperExit
     path := []
     noCaller := "support"
@@ -7998,13 +8017,18 @@ def buildLibPlanRow : Row :=
         "captured implementation files, C5, phase 1 alone + its export against the receipt, " ++
         "Q4's result class, R3's lineage over the implementation's + the view's `.c`, Q's " ++
         "binding, C's step + C3's verdict, the clock, the header + the record from their " ++
-        "sources, O2's directory, lock, removal + four replaces in O1's directory, the record " ++
-        "last, O5's lines), an interrupted run a prefix of one (`buildLibPrefix`); every effect " ++
-        "= `status`'s reads, R's build effects, P2's closed view, the clock, O2's effects or an " ++
-        "output (`buildLibAllowed`); every effect under `--out` after the C step answered built " ++
-        "+ the clock in UTC (`buildLibNoWriteBeforeBuilt`); every text write = whole LF-ended " ++
-        "lines with no raw Cc (`buildLibLines`); exit 0 after the record's replace, 1 = " ++
-        "`NOT BUILT` with nothing under `--out`, 2 = a stderr line last (`buildLibExit`); the " ++
+        "sources, O2's directory, lock, removal + four replaces in `--out` as requested (else " ++
+        "`<project>/fvdep-build`) under A2's literal names, the record last, O5's lines incl. " ++
+        "S1's host line), an interrupted run a prefix of one (`buildLibPrefix`); every effect's " ++
+        "kind = one B2 allows — `status`'s reads, R's build effects, P2's closed view, the " ++
+        "clock, O2's effects, an output (`buildLibAllowed`: a constructor whitelist; the " ++
+        "destinations + arguments = `buildLibOrder`'s); every O2 effect after the C step " ++
+        "answered built + the clock in UTC (`buildLibNoWriteBeforeBuilt`: a refusal or stop " ++
+        "before them issues no O2 effect — an existing `--out` keeps its files where O1's paths " ++
+        "stay stable + the cache's writes stay inside its resolved root); every text write = " ++
+        "whole LF-ended lines with no raw Cc (`buildLibLines`); exit 0 = the record's replace " ++
+        "answered + O5's lines last, 1 = the `NOT BUILT` line last + no O2 effect, 2 = a " ++
+        "nonempty stderr write last (`buildLibExit`); the " ++
         "`build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan " ++
         "with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on " ++
         "stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = " ++
@@ -8030,8 +8054,8 @@ def buildLibPlanRow : Row :=
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.BuildLib.plan]
     noCaller := ""
     residue :=
-      ["interpreter", "workflow-io", "lock-receipts", "library-store", "git", "cache-fs",
-        "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
+      ["interpreter", "workflow-io", "sys-shim", "lock-receipts", "library-store", "git",
+        "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
         "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "c-shim", "c-build",
         "runtime", "os"]
     unproven := [] }

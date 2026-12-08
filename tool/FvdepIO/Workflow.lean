@@ -311,16 +311,15 @@ def evaluate (as : IO.Ref Admit.State) (i : Nat) (view driver : String) (request
         FvdepIO.Oracle.step env dir src view { deadline := seconds } ["--mkdir", "out"]
             ["lean", "--run", "Driver.lean"] [] ["replies.txt"] "replies.txt" "the evaluation")
 
-/-- U9 O1: `--out` (`none` = `<dir>/fvdep-build`) + the cache root — each as given + as
-`canonical` resolves it (the existing prefix resolved, the rest appended; relative = from the
-working directory) — + `--out`'s `lstat` kind; a fault = its reason. -/
-def outDir (dir : String) (out : Option String) : IO Response := do
-  let given := out.getD (dir ++ "/fvdep-build")
+/-- U9 O1: `--out` as the plan spells it (`out`) + the cache root — each as `canonical`
+resolves it (the existing prefix resolved, the rest appended; relative = from the working directory)
+— + `out`'s `lstat` kind; a fault = its reason. -/
+def outDir (out : String) : IO Response := do
   let some root ← FvdepIO.Tools.cacheRoot | return .outDir (.error FvdepIO.Admit.noCache)
   try
     let kind ←
       try
-        let m ← (System.FilePath.mk given).symlinkMetadata
+        let m ← (System.FilePath.mk out).symlinkMetadata
         pure
             (match m.type with
             | .dir => OutKind.directory
@@ -334,13 +333,12 @@ def outDir (dir : String) (out : Option String) : IO Response := do
           throw e
     return .outDir
         (.ok
-          { out := given
-            outPath := (← FvdepIO.Admit.canonical given).toString
+          { outPath := (← FvdepIO.Admit.canonical out).toString
             kind
             cache := root.toString
             cachePath := (← FvdepIO.Admit.canonical root).toString })
   catch e =>
-    return .outDir (.error s!"the output directory {given} could not be examined: {errText e}")
+    return .outDir (.error s!"the output directory {out} could not be examined: {errText e}")
 
 /-- U9 P2: each native pin observed afresh under T1's toolchain root (pin order) + that root. -/
 def natives (as : IO.Ref Admit.State) : IO Response := do
@@ -498,7 +496,7 @@ def failure : Eff → String → Response
   | .evaluate _ _ _ _ _, why => .evaluate (.error ⟨.io, why⟩)
   | .adapter _ _ _ _, why => .adapter (.error ⟨.io, why⟩)
   | .frame _ _, why => .frame (.error ⟨.io, why⟩)
-  | .outDir _ _, why => .outDir (.error why)
+  | .outDir _, why => .outDir (.error why)
   | .natives, why => .natives (.error ⟨.io, why⟩)
   | .sysview, why => .sysview (.fault ⟨.io, why⟩)
   | .phase1 _ _, why => .phase1 (.error ⟨.io, why⟩)
@@ -539,7 +537,7 @@ where go : Eff → IO Response
     | .adapter i dir argv r => adapter as i dir argv r
     | .frame dir argv => do
       return .frame ((← frameOf dir argv).mapError fun d => ⟨.io, d⟩)
-    | .outDir dir out => outDir dir out
+    | .outDir out => outDir out
     | .natives => natives as
     | .sysview => sysview as
     | .phase1 i req => phase1 as i req

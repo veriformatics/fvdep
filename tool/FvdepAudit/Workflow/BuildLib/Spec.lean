@@ -1,3 +1,5 @@
+import FvdepAudit.CLib.Spec
+import FvdepAudit.Manifest.Spec
 import FvdepAudit.Workflow.Status.Spec
 import FvdepCore.Workflow.BuildLib
 
@@ -25,7 +27,7 @@ open FvdepCore.Workflow.BuildLib (Args Job)
 open FvdepCore.CLib
 open FvdepCore.Oracle (Cause Src)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends plainS infraS irregularS projectS manifestTextS
-  manifestOfS requestedS lockOfS SnapRun publicS internalS clockStopS subjectS projS whyS
+  manifestOfS requestedS lockOfS SnapRun publicS stepS internalS clockStopS subjectS projS whyS
   captureModsS statusS)
 open FvdepAudit.Workflow.Status.Spec (needsS)
 open FvdepAudit.Index.Command.Spec (Out)
@@ -67,27 +69,31 @@ instance (a b : String) : Decidable (atOrBelow a b) := by
   unfold atOrBelow
   infer_instance
 
-/-- O1: `--out` at or below the cache root or holding it (resolved forms) = `io` naming both
-(given forms); else a link or a non-directory at `--out` = `io`; else none. -/
-def outStopS (o : OutObs) : Option Stop :=
+/-- O1: `--out` (`out` = its given spelling) at or below the cache root or holding it (resolved
+forms) = `io` naming both (given forms); else a link or a non-directory at `--out` = `io`; else
+none. -/
+def outStopS (out : String) (o : OutObs) : Option Stop :=
   if atOrBelow o.outPath o.cachePath ∨ atOrBelow o.cachePath o.outPath then
-    some (infraS .io s!"the output directory {o.out} overlaps the cache directory {o.cache}")
+    some (infraS .io s!"the output directory {out} overlaps the cache directory {o.cache}")
   else
     match o.kind with
-    | .link => some (infraS .io s!"the output directory {o.out} is a link (never followed)")
-    | .other => some (infraS .io s!"the output directory {o.out} is not a directory")
+    | .link => some (infraS .io s!"the output directory {out} is a link (never followed)")
+    | .other => some (infraS .io s!"the output directory {out} is not a directory")
     | .absent | .directory => none
 
-/-- R3: a frozen `.c` path's module components (`A/B.c` = `[A, B]`; none for another path). -/
-def cModuleS (p : String) : Option (List String) :=
+open Classical in
+/-- R3: a frozen `.c` path's module components (`A/B.c` = `[A, B]`), each U3 T3's plain component
+(`FvdepAudit.Manifest.Spec.Component`); none for another path. -/
+noncomputable def cModuleS (p : String) : Option (List String) :=
   if p.endsWith ".c" then
     let cs := (String.ofList p.toList.dropLast.dropLast).splitOn "/"
-    if cs.any fun c => c.isEmpty || c.toList.contains '.' then none else some cs
+    if ∀ c ∈ cs, FvdepAudit.Manifest.Spec.Component c.toList then some cs else none
   else none
 
 /-- R3: each `.c` file's bytes match its record (size + `h`) + its path names a module → (the
 module's components, the bytes), in order; else the first offender's text. -/
-def lineageS (h : ByteArray → String) : List CFile → Except String (List (List String × ByteArray))
+noncomputable def lineageS (h : ByteArray → String) :
+    List CFile → Except String (List (List String × ByteArray))
   | [] => .ok []
   | f :: fs =>
     if f.bytes.size = f.record.size ∧ h f.bytes = f.record.sha256 then
@@ -101,16 +107,33 @@ def shapeS : Name → String
   | .str _ s => s
   | n => toString n
 
+/-- O2's fixed names (A2): the shim's helper, the record, the lock file; S1's shim id. -/
+def helperS : String := "libfvdep_shim.so.1"
+
+def recordS : String := "fvdep-build.json"
+
+def lockS : String := ".fvdep-build.lock"
+
+def shimS : String := "fvdep/c-shim/1"
+
+/-- O2's header name (A2: `fvdep_<m>.h`, `<m>` = S7's stem). -/
+def headerS (m : ModuleId) : String := s!"fvdep_{FvdepAudit.CLib.Spec.stemS m}.h"
+
+/-- O2's module library name (A2: `libfvdep_<m>.so`). -/
+def libS (m : ModuleId) : String := s!"libfvdep_{FvdepAudit.CLib.Spec.stemS m}.so"
+
 /-- O5's lines (the trusted base = `status`'s: every residue but the differential arm's + the C
-arm's). -/
+arm's; S1's host premises beside the C-ABI claim). -/
 def builtLinesS (j : Job) (shape root : String) : List String :=
-  [s!"Built {j.o.out}/{libraryFile j.e.decl.module} for {subjectS j.e} ({shape})",
+  [s!"Built {j.out}/{libS j.e.decl.module} for {subjectS j.e} ({shape})",
     s!"Trusted base: {", ".intercalate
         ((FvdepCore.Trust.residues.map (·.1)).filter fun x =>
           x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build")}",
-    s!"C-ABI delivery also trusts: c-shim ({shimId}), c-build, your binding glue",
+    s!"C-ABI delivery also trusts: c-shim ({shimS}), c-build, your binding glue",
     s!"Loading needs the Lean runtime {root}/lib/lean/libleanshared.so beside the library " ++
       "or on the loader path",
+    "Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), " ++
+      "exactly that runtime file, and no Lean code in the process except fvdep C libraries",
     s!"Status as of library commit {j.c.mf.library} (never fetched)"]
 
 /-- O2's line while another `build-lib` holds `--out`'s lock. -/
@@ -129,10 +152,11 @@ def PutRun (out name : String) (b : ByteArray) (K : Evs → UInt32 → Prop) (ev
 
 /-- O2 + O5: the directory made, its lock (busy = O2's line; a lock node no regular file or a fault
 = `io`), the old record removed, the header, the module library, the helper, the record — each in
-O1's directory under its fixed name —, then O5's lines, exit 0. -/
+O1's directory (`--out` as requested) under O2's literal name (S7's stem) —, then O5's lines,
+exit 0. -/
 def PublishRun (j : Job) (shape root : String) (header lib helper record : ByteArray) (evs : Evs)
     (code : UInt32) : Prop :=
-  let out := j.o.out
+  let out := j.out
   let m := j.e.decl.module
   Asked (.outMake out) Workflow.Response.written evs fun w rest =>
     match w with
@@ -143,18 +167,18 @@ def PublishRun (j : Job) (shape root : String) (header lib helper record : ByteA
         match g with
         | .busy => Halted (plainS .busy (busyS out)) [] rest2 code
         | .nonregular k =>
-          Halted (infraS .io (irregularS s!"{out}/{lockFile}" (k == .link))) [] rest2 code
+          Halted (infraS .io (irregularS s!"{out}/{lockS}" (k == .link))) [] rest2 code
         | .fault r => Halted (infraS .io r) [] rest2 code
         | .held =>
           Asked (.outRemove out) Workflow.Response.written rest2 fun rm rest3 =>
             match rm with
             | .error why =>
-              Halted (infraS .io s!"{out}/{recordFile} could not be removed: {why}") [] rest3 code
+              Halted (infraS .io s!"{out}/{recordS} could not be removed: {why}") [] rest3 code
             | .ok () =>
-              PutRun out (headerFile m) header
-                (PutRun out (libraryFile m) lib
-                  (PutRun out helperFile helper
-                    (PutRun out recordFile record fun evs code =>
+              PutRun out (headerS m) header
+                (PutRun out (libS m) lib
+                  (PutRun out helperS helper
+                    (PutRun out recordS record fun evs code =>
                       evs = [(.out (Out (builtLinesS j shape root)), .done)] ∧ code = 0)))
                 rest3 code
 
@@ -184,20 +208,20 @@ diagnostic as a detail line (J4's cap), another frame = `internal`, a step fault
 def CStepRun (h : ByteArray → String) (j : Job) (abi : Name) (root view : String)
     (files : List (String × ByteArray)) (cmds : List (List String)) (evs : Evs) (code : UInt32) :
     Prop :=
-  let lib := libraryFile j.e.decl.module
+  let lib := libS j.e.decl.module
   Asked (.cbuild 0 view files cmds) Workflow.Response.cbuild evs fun cb rest =>
     match cb with
-    | .error k => Halted (infraS (publicS k.code) s!"the C build step: {k.detail}") [] rest code
+    | .error k => Halted (infraS (stepS k.code) s!"the C build step: {k.detail}") [] rest code
     | .ok b =>
-      match Recipe.verdict [helperFile, lib] (b.framed.map (·.1)) b.result with
+      match Recipe.verdict [helperS, lib] (b.framed.map (·.1)) b.result with
       | some (.failed d) =>
         Halted (infraS .internal "the C build step failed")
           ["  detail: " ++ FvdepCore.Profile.cutDetail d] rest code
       | some (.internal d) => Halted (infraS .internal d) [] rest code
-      | some (.infra c d) => Halted (infraS (publicS c) s!"the C build step: {d}") [] rest code
+      | some (.infra c d) => Halted (infraS (stepS c) s!"the C build step: {d}") [] rest code
       | some (.toolchain d) => Halted (infraS .toolchain d) [] rest code
       | none =>
-        match b.framed.lookup helperFile, b.framed.lookup lib with
+        match b.framed.lookup helperS, b.framed.lookup lib with
         | some helper, some l => StampRun h j abi root l helper rest code
         | _, _ => Halted (internalS "the C build's frame") [] rest code
 
@@ -412,7 +436,7 @@ def FoundRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteA
 older receipt (no source read), one capture of its sources (all-or-nothing) + C3's inputs + U2
 P6's reason; delivered (its receipt a proof receipt) → P1 with the receipt's phase-1 export, D2's
 discovery + the implementation's captured files. -/
-def DeliveryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : OutObs)
+def DeliveryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (code : UInt32) : Prop :=
   let s := subjectS e
   match c.lock with
@@ -432,7 +456,7 @@ def DeliveryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : OutObs)
                 | none =>
                   match (entriesFor lk e.decl.module).head? with
                   | some (.proof cm d1 d2) =>
-                    PinsRun h lim ⟨c, o, e, .proof cm d1 d2, d1, srcs, impl⟩ evs code
+                    PinsRun h lim ⟨c, out, e, .proof cm d1 d2, d1, srcs, impl⟩ evs code
                   | _ => Halted (internalS "the delivered receipt") [] evs code)
               rest
       else Refused s (notDeliveredS .olderProfile) [] evs code
@@ -440,7 +464,8 @@ def DeliveryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : OutObs)
 
 /-! ## The preflight -/
 
-/-- Q1 → Q3 → the id's membership → D1 → Q4 → W1 → O1 → Q5 + Q6 (`check`'s `SnapRun` to the
+/-- Q1 → Q3 → the id's membership → D1 → Q4 → W1 → O1 (`--out` as requested, else
+`<project>/fvdep-build`: every later write's directory) → Q5 + Q6 (`check`'s `SnapRun` to the
 context), then D2. -/
 def BuildLibRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (code : UInt32) :
     Prop :=
@@ -477,12 +502,13 @@ def BuildLibRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
                                   match FvdepCore.Admit.Plan.overlap dd with
                                   | some x => Halted (overlapS x dd.library) [] rest5 code
                                   | none =>
-                                    Asked (.outDir dir a.out) Workflow.Response.outDir rest5
+                                    let out := a.out.getD (dir ++ "/fvdep-build")
+                                    Asked (.outDir out) Workflow.Response.outDir rest5
                                       fun ob rest6 =>
                                       match ob with
                                       | .error why => Halted (infraS .io why) [] rest6 code
                                       | .ok o =>
-                                        match outStopS o with
+                                        match outStopS out o with
                                         | some st => Halted st [] rest6 code
                                         | none =>
                                           ∃ sr rest7 evs₁ evs₂ r,
@@ -495,23 +521,24 @@ def BuildLibRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
                                                 ⟨dir, mf, lock, [e]⟩ sr evs₁ r ∧
                                               match r with
                                               | .error st => Halted st [] evs₂ code
-                                              | .ok c => DeliveryRun h lim c o e evs₂ code
+                                              | .ok c => DeliveryRun h lim c out e evs₂ code
                     | .ok _ => Halted (internalS "the manifest entry") [] rest3 code
 
 /-! ## The trace claims' vocabulary -/
 
-/-- B2 (`buildLibAllowed`): an effect `fvdep build-lib` may issue — the project's selection, a
-project file's read, Lake's parse, the snapshot, W1's destinations, O1's observation, the one
-capture, K2's discovery, T1, P2's native pins + closed view, the rows, U6's barrier, C5's view +
-export, phase 1, the C step, the clock, O2's directory, lock, removal + replaces under `--out`, an
-output; no phase 2, kernel, adapter, `replace` of a project file or writer lock. -/
+/-- B2 (`buildLibAllowed`): an effect kind `fvdep build-lib` may issue (a whitelist of effect
+constructors; their arguments — `--out` + O2's file names — are `BuildLibRun`'s) — the project's
+selection, a project file's read, Lake's parse, the snapshot, W1's destinations, O1's observation,
+the one capture, K2's discovery, T1, P2's native pins + closed view, the rows, U6's barrier, C5's
+view + export, phase 1, the C step, the clock, O2's directory, lock, removal + replaces, an output;
+no phase 2, kernel, adapter, `replace` of a project file or writer lock. -/
 def BuildLibAllowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d n c, e = .file d n c) ∨
     (∃ t, e = .parse t) ∨
     (∃ p l, e = .snapshot p l) ∨
     (∃ d, e = .workflow (.dest d)) ∨
-    (∃ d o, e = .workflow (.outDir d o)) ∨
+    (∃ o, e = .workflow (.outDir o)) ∨
     (∃ d ms, e = .workflow (.capture d ms)) ∨
     (∃ i t rs, e = .workflow (.closure i t rs)) ∨
     (∃ p, e = .workflow (.tools p)) ∨
@@ -542,7 +569,7 @@ clock answered in UTC. -/
 def BuiltBefore (m : ModuleId) (pre : Evs) : Prop :=
   (∃ v fs cs b,
       (.workflow (.cbuild 0 v fs cs), .workflow (.cbuild (.ok b))) ∈ pre ∧
-        Recipe.verdict [helperFile, libraryFile m] (b.framed.map (·.1)) b.result = none) ∧
+        Recipe.verdict [helperS, libS m] (b.framed.map (·.1)) b.result = none) ∧
     ∃ t, (.workflow .clock, .workflow (.clock t)) ∈ pre ∧ FvdepAudit.Doc.Spec.UtcText t
 
 /-- B1: a well-formed `build-lib` line — `build-lib <id>`, or with `--out <dir>` before or after

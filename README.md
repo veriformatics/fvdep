@@ -101,8 +101,10 @@ The output directory then holds the header `fvdep_base64_encode.h`, the library
 `libfvdep_base64_encode.so`, the shared helper `libfvdep_shim.so.1` and the build record
 `fvdep-build.json`. Use one output directory for each module. The library needs the Lean runtime
 `libleanshared.so` from your Lean installation: put that file beside the library, or add its
-directory to the loader path. The command prints the path of the runtime and the parts that the C
-library trusts in addition to the proof, such as the C build tools.
+directory to the loader path. Load the library with the normal loader, and use no other Lean runtime
+and no other Lean code in the same process. The command prints the path of the runtime, these host
+conditions and the parts that the C library trusts in addition to the proof, such as the C build
+tools.
 
 ## Settings
 

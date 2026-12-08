@@ -1,5 +1,6 @@
 import FvdepCore.Ids
 import FvdepCore.Judge.Profile
+import FvdepCore.Manifest
 import FvdepCore.Protocol
 import Lean.Compiler.NameMangling
 
@@ -102,11 +103,12 @@ def boxedName (impl : Name) : String := mkMangledBoxedName impl.mangle
 def initializer (mod : Name) : String := mkModuleInitializationFunctionName mod
 
 /-- R3 + C1: the components of the module a frozen `.c` path holds (`A/B.c` = `[A, B]`: the
-phase-1 IR + K6 layout); `none` for another path (a component empty, `.`, `..` or holding `.`). -/
+phase-1 IR + K6 layout), each U3 T3's plain component (`[A-Za-z_][A-Za-z0-9_']*`); `none` for
+another path. -/
 def cModule (p : String) : Option (List String) :=
   if p.endsWith ".c" then
     let comps := (String.ofList p.toList.dropLast.dropLast).splitOn "/"
-    if comps.any fun c => c.isEmpty || c.toList.contains '.' then none else some comps
+    if comps.all fun c => FvdepCore.Manifest.isComponent c.toList then some comps else none
   else none
 
 /-- The lines of a C file (LF-separated; a final line without LF counts). -/

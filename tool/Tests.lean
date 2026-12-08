@@ -8928,7 +8928,7 @@ def job : FvdepCore.Workflow.BuildLib.Job :=
       { c with
         mf := { c.mf with modules := [entry] }
         entries := [entry] }
-    o := ⟨"/o", "/o", .absent, "/c", "/c"⟩
+    out := "/o"
     e := entry
     receipt :=
       .proof
@@ -9042,7 +9042,7 @@ def cases : List (String × (Unit → Bool)) :=
       after good (answer okC (t := "")) ==
         (["cbuild", "clock", "err:infra io: the clock gave no UTC time\n"], some 2)),
     ("build-lib: built → mkdir, the lock, the old record removed, header, library, helper, " ++
-        "record in order, then O5's five lines, exit 0 (U9 O2, O5)",
+        "record in order, then O5's six lines (S1's host line fifth), exit 0 (U9 O2, O5, S1)",
       fun _ =>
       match after good (answer okC) with
       | (["cbuild", "clock", "mkdir:/o", "guard:/o", "remove:/o", "put:/o/fvdep_base64_encode.h",
@@ -9052,13 +9052,17 @@ def cases : List (String × (Unit → Bool)) :=
         let runtime :=
           "Loading needs the Lean runtime /sys/lib/lean/libleanshared.so beside the library " ++
             "or on the loader path"
-        ls.length == 6 &&
+        let host :=
+          "Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), " ++
+            "exactly that runtime file, and no Lean code in the process except fvdep C libraries"
+        ls.length == 7 &&
           ls[0]! == "out:Built /o/" ++ lib ++ " for base64.encode@1.0.0 (encoder)" &&
           ls[1]!.startsWith "Trusted base: " &&
           ls[2]! ==
             "C-ABI delivery also trusts: c-shim (fvdep/c-shim/1), c-build, your binding glue" &&
           ls[3]! == runtime &&
-          ls[4]!.startsWith "Status as of library commit "
+          ls[4]! == host &&
+          ls[5]!.startsWith "Status as of library commit "
       | _ => false),
     ("build-lib: another build-lib holds --out's lock → O2's busy line, exit 2, no removal or " ++
         "write; a link at the lock → io naming it (U9 O2)",
@@ -9080,6 +9084,17 @@ def cases : List (String × (Unit → Bool)) :=
           (["cbuild", "clock", "mkdir:/o", "guard:/o", "remove:/o", "put:/o/fvdep_base64_encode.h",
               "put:/o/libfvdep_base64_encode.so",
               "err:infra io: /o/libfvdep_base64_encode.so could not be written: EIO\n"], some 2)),
+    ("build-lib: the C step's own fault in another code → U5's class io, never that code " ++
+        "(U9 C3; U8 stepCode)",
+      fun _ =>
+      let ad : FvdepCore.Response := .workflow (.cbuild (.error ⟨.adapter, "x"⟩))
+      after good (answer ad) == (["cbuild", "err:infra io: the C build step: x\n"], some 2)),
+    ("build-lib: a frozen .c whose path names no module (a component outside U3 T3: 9.c) → " ++
+        "internal naming it, exit 2, no C step (U9 R3)",
+      fun _ =>
+      let odd := cfile "9.c" "// x\n".toUTF8
+      after (p1 (CheckT.hexOf 'd') [cfile "Impl.c" implC, odd]) (answer okC) ==
+        (["err:infra internal: the C file 9.c is no module's\n"], some 2)),
     ("build-lib: phase 1's failure → NOT BUILT with its reason + detail; its infrastructure → " ++
         "the module's line, exit 2 (U9 R2)",
       fun _ =>

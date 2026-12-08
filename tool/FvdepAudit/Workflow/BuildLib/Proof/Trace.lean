@@ -29,14 +29,14 @@ def Safe (m : ModuleId) (L : Evs) : Prop :=
 /-- E's exits over a run's events: 2 = a stderr write last; 1 = the `NOT BUILT` line last + nothing
 under `--out`; 0 = the record's replace answered + a stdout write last. -/
 def Exits (L : Evs) (code : UInt32) : Prop :=
-  (code = 2 ∧ ∃ pre ls, L = pre ++ [(.err (Out ls), .done)]) ∨
+  (code = 2 ∧ ∃ pre l ls, L = pre ++ [(.err (Out (l :: ls)), .done)]) ∨
     (code = 1 ∧
       (∀ x ∈ L, ¬OutWrite x.1) ∧
       ∃ pre,
         ∃ s r : String, ∃ ds, L = pre ++ [(.out (Out (s!"NOT BUILT {s}: {r}" :: ds)), .done)]) ∨
     code = 0 ∧
-      (∃ o b, (.workflow (.outPut o recordFile b), .workflow (.written (.ok ()))) ∈ L) ∧
-      ∃ pre ls, L = pre ++ [(.out (Out ls), .done)]
+      (∃ o b, (.workflow (.outPut o "fvdep-build.json" b), .workflow (.written (.ok ()))) ∈ L) ∧
+      ∃ pre l ls, L = pre ++ [(.out (Out (l :: ls)), .done)]
 
 def Good (m : ModuleId) (L : Evs) (code : UInt32) : Prop :=
   (∀ x ∈ L, BEv x) ∧ Safe m L ∧ Exits L code
@@ -44,10 +44,10 @@ def Good (m : ModuleId) (L : Evs) (code : UInt32) : Prop :=
 /-- O2's writes: every event fit, exit 2 or 0 (never 1), 0 after the record's replace. -/
 def PubGood (L : Evs) (code : UInt32) : Prop :=
   (∀ x ∈ L, BEv x) ∧
-    ((code = 2 ∧ ∃ pre ls, L = pre ++ [(.err (Out ls), .done)]) ∨
+    ((code = 2 ∧ ∃ pre l ls, L = pre ++ [(.err (Out (l :: ls)), .done)]) ∨
       code = 0 ∧
-        (∃ o b, (.workflow (.outPut o recordFile b), .workflow (.written (.ok ()))) ∈ L) ∧
-        ∃ pre ls, L = pre ++ [(.out (Out ls), .done)])
+        (∃ o b, (.workflow (.outPut o "fvdep-build.json" b), .workflow (.written (.ok ()))) ∈ L) ∧
+        ∃ pre l ls, L = pre ++ [(.out (Out (l :: ls)), .done)])
 
 /-! ## Events -/
 
@@ -90,7 +90,7 @@ theorem safe_none {m : ModuleId} {L : Evs} (h : ∀ x ∈ L, ¬OutWrite x.1) : S
 theorem good_halted {m : ModuleId} {st : Stop} {ds : List String} {L : Evs} {code : UInt32}
     (h : Halted st ds L code) : Good m L code := by
   obtain ⟨rfl, rfl⟩ := h
-  refine ⟨?_, safe_none ?_, Or.inl ⟨rfl, [], _, rfl⟩⟩
+  refine ⟨?_, safe_none ?_, Or.inl ⟨rfl, [], _, _, rfl⟩⟩
   · intro x hx
     rw [List.mem_singleton] at hx
     subst hx
@@ -139,15 +139,15 @@ theorem good_cons {m : ModuleId} {x : FvdepCore.Eff × FvdepCore.Response} {L : 
       obtain ⟨rfl, hL⟩ := he
       obtain ⟨⟨v, fs, cs, b, hm, hv⟩, t, ht, hu⟩ := hs pre' y post hL hw
       exact ⟨⟨v, fs, cs, b, List.mem_cons_of_mem _ hm, hv⟩, t, List.mem_cons_of_mem _ ht, hu⟩
-  · rcases hx with ⟨hc, pre, ls, rfl⟩ | ⟨hc, hw, pre, s, r, ds, rfl⟩ |
-      ⟨hc, ⟨o, b, hm⟩, pre, ls, rfl⟩
-    · exact Or.inl ⟨hc, x :: pre, ls, rfl⟩
+  · rcases hx with ⟨hc, pre, l, ls, rfl⟩ | ⟨hc, hw, pre, s, r, ds, rfl⟩ |
+      ⟨hc, ⟨o, b, hm⟩, pre, l, ls, rfl⟩
+    · exact Or.inl ⟨hc, x :: pre, l, ls, rfl⟩
     · refine Or.inr (Or.inl ⟨hc, fun y hy => ?_, x :: pre, s, r, ds, rfl⟩)
       rw [List.mem_cons] at hy
       rcases hy with rfl | hy
       · exact hn
       · exact hw y hy
-    · exact Or.inr (Or.inr ⟨hc, ⟨o, b, List.mem_cons_of_mem _ hm⟩, x :: pre, ls, rfl⟩)
+    · exact Or.inr (Or.inr ⟨hc, ⟨o, b, List.mem_cons_of_mem _ hm⟩, x :: pre, l, ls, rfl⟩)
 
 theorem good_asked {m : ModuleId} {β : Type} {e : Workflow.Eff} {inj : β → Workflow.Response}
     {L : Evs} {P : β → Evs → Prop} {code : UInt32} (ha : BuildLibAllowed (.workflow e))
@@ -164,7 +164,7 @@ theorem good_step {m : ModuleId} {e : FvdepCore.Eff} {r : FvdepCore.Response} {L
 theorem pub_halted {st : Stop} {ds : List String} {L : Evs} {code : UInt32}
     (h : Halted st ds L code) : PubGood L code := by
   obtain ⟨rfl, rfl⟩ := h
-  refine ⟨?_, Or.inl ⟨rfl, [], _, rfl⟩⟩
+  refine ⟨?_, Or.inl ⟨rfl, [], _, _, rfl⟩⟩
   intro x hx
   rw [List.mem_singleton] at hx
   subst hx
@@ -179,9 +179,9 @@ theorem pub_cons {x : FvdepCore.Eff × FvdepCore.Response} {L : Evs} {code : UIn
     rcases hy with rfl | hy
     · exact hb
     · exact hev y hy
-  · rcases hx with ⟨hc, pre, ls, rfl⟩ | ⟨hc, ⟨o, b, hm⟩, pre, ls, rfl⟩
-    · exact Or.inl ⟨hc, x :: pre, ls, rfl⟩
-    · exact Or.inr ⟨hc, ⟨o, b, List.mem_cons_of_mem _ hm⟩, x :: pre, ls, rfl⟩
+  · rcases hx with ⟨hc, pre, l, ls, rfl⟩ | ⟨hc, ⟨o, b, hm⟩, pre, l, ls, rfl⟩
+    · exact Or.inl ⟨hc, x :: pre, l, ls, rfl⟩
+    · exact Or.inr ⟨hc, ⟨o, b, List.mem_cons_of_mem _ hm⟩, x :: pre, l, ls, rfl⟩
 
 theorem pub_asked {β : Type} {e : Workflow.Eff} {inj : β → Workflow.Response} {L : Evs}
     {P : β → Evs → Prop} {code : UInt32} (ha : BuildLibAllowed (.workflow e))
@@ -200,9 +200,11 @@ theorem put_pub (out name : String) (b : ByteArray) (K : Evs → UInt32 → Prop
   | error why => exact pub_halted hr
   | ok u => exact hK rest code hr
 
-theorem putRecord_pub (out : String) (b : ByteArray) (ls : List String) (L : Evs) (code : UInt32)
+theorem putRecord_pub (out : String) (b : ByteArray) (l : String) (ls : List String) (L : Evs)
+    (code : UInt32)
     (h :
-      PutRun out recordFile b (fun evs code => evs = [(.out (Out ls), .done)] ∧ code = 0) L code) :
+      PutRun out recordS b (fun evs code => evs = [(.out (Out (l :: ls)), .done)] ∧ code = 0) L
+        code) :
     PubGood L code := by
   unfold PutRun at h
   obtain ⟨w, rest, rfl, hr⟩ := h
@@ -211,7 +213,7 @@ theorem putRecord_pub (out : String) (b : ByteArray) (ls : List String) (L : Evs
   | ok u =>
     cases u
     obtain ⟨rfl, rfl⟩ := hr
-    refine ⟨?_, Or.inr ⟨rfl, ⟨out, b, List.mem_cons_self⟩, [_], ls, rfl⟩⟩
+    refine ⟨?_, Or.inr ⟨rfl, ⟨out, b, List.mem_cons_self⟩, [_], l, ls, rfl⟩⟩
     intro x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl
@@ -240,7 +242,7 @@ theorem publish_pub (j : Job) (shape root : String) (header lib helper record : 
         refine put_pub _ _ _ _ (fun L1 c1 h1 => ?_) _ _ hr3
         refine put_pub _ _ _ _ (fun L2 c2 h2 => ?_) _ _ h1
         refine put_pub _ _ _ _ (fun L3 c3 h3 => ?_) _ _ h2
-        exact putRecord_pub _ _ _ _ _ h3
+        exact putRecord_pub _ _ _ _ _ _ h3
 
 /-! ## C + the clock: the boundary O2 waits on -/
 
@@ -250,8 +252,7 @@ theorem stamp_good (h : ByteArray → String) (j : Job) (abi : Name) (root : Str
     (hbuilt :
       ∃ v fs cs b,
         cb = (.workflow (.cbuild 0 v fs cs), .workflow (.cbuild (.ok b))) ∧
-          Recipe.verdict [helperFile, libraryFile j.e.decl.module] (b.framed.map (·.1)) b.result =
-            none)
+          Recipe.verdict [helperS, libS j.e.decl.module] (b.framed.map (·.1)) b.result = none)
     (L : Evs) (code : UInt32) (hs : StampRun h j abi root lib helper L code) :
     Good j.e.decl.module (cb :: L) code := by
   unfold StampRun at hs
@@ -281,13 +282,13 @@ theorem stamp_good (h : ByteArray → String) (j : Job) (abi : Name) (root : Str
         obtain ⟨rfl, rfl, -⟩ := he
         obtain ⟨v, fs, cs, b, rfl, hv⟩ := hbuilt
         exact ⟨⟨v, fs, cs, b, List.mem_cons_self, hv⟩, t, by simp, hU⟩
-    · rcases hx with ⟨hc, pre, ls, rfl⟩ | ⟨hc, ⟨o, b, hm⟩, pre, ls, rfl⟩
-      · exact Or.inl ⟨hc, cb :: (.workflow .clock, .workflow (.clock t)) :: pre, ls, rfl⟩
+    · rcases hx with ⟨hc, pre, l, ls, rfl⟩ | ⟨hc, ⟨o, b, hm⟩, pre, l, ls, rfl⟩
+      · exact Or.inl ⟨hc, cb :: (.workflow .clock, .workflow (.clock t)) :: pre, l, ls, rfl⟩
       · exact
           Or.inr
             (Or.inr
-              ⟨hc, ⟨o, b, by simp [hm]⟩, cb :: (.workflow .clock, .workflow (.clock t)) :: pre, ls,
-                rfl⟩)
+              ⟨hc, ⟨o, b, by simp [hm]⟩, cb :: (.workflow .clock, .workflow (.clock t)) :: pre, l,
+                ls, rfl⟩)
   · exact good_cons hcb hcbn (good_cons hclk (by simp [OutWrite]) (good_halted hr))
 
 theorem cStep_good (h : ByteArray → String) (j : Job) (abi : Name) (root view : String)
@@ -442,9 +443,9 @@ theorem found_good (h : ByteArray → String) (c : Ctx) (files : List (String ×
         · exact hK _ _ _ _ h1
         · exact hS _ _ h1
 
-theorem delivery_good (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : OutObs)
-    (e : FvdepCore.Manifest.Entry) (L : Evs) (code : UInt32) (hd : DeliveryRun h lim c o e L code) :
-    Good e.decl.module L code := by
+theorem delivery_good (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
+    (e : FvdepCore.Manifest.Entry) (L : Evs) (code : UInt32)
+    (hd : DeliveryRun h lim c out e L code) : Good e.decl.module L code := by
   unfold DeliveryRun at hd
   dsimp only at hd
   split at hd
@@ -576,7 +577,7 @@ theorem buildLibRun_good (h : ByteArray → String) (lim : Limits) (a : Args) (L
                       refine snap_good _ sr evs₁ r evs₂ code h7 (fun c hc => ?_) (fun st hst => ?_)
                       · subst hc
                         rw [← hm]
-                        exact delivery_good h lim c o e evs₂ code h8
+                        exact delivery_good h lim c _ e evs₂ code h8
                       · subst hst
                         exact good_halted h8
         · exact good_halted hr
@@ -591,7 +592,8 @@ theorem buildLib_covered (h : ByteArray → String) (lim : Limits) (a : Args) (e
   | some code => exact ⟨[], code, by simpa using (buildLib_exact h lim a evs code).mp hr⟩
 
 /-- U9 B2 `buildLibAllowed`: every effect of every run of `fvdep build-lib`, completed or
-interrupted, is one `BuildLibAllowed` names. -/
+interrupted, is of a kind `BuildLibAllowed` names (a constructor whitelist; destinations +
+arguments = `buildLib_exact`'s). -/
 theorem buildLib_allowed (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
     (r : Option UInt32) :
     Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs r →
@@ -624,8 +626,8 @@ theorem buildLib_lines (h : ByteArray → String) (lim : Limits) (a : Args) (evs
         (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
 
 /-- U9 B2 + O2 `buildLibNoWriteBeforeBuilt`: in every run of `fvdep build-lib`, completed or
-interrupted, the events before an effect under `--out` hold the C step of `a.id` answered built
-(C3's verdict passes) + the clock answered in UTC (`BuiltBefore`). -/
+interrupted, the events before an O2 effect hold the C step of `a.id` answered built (C3's verdict
+passes) + the clock answered in UTC (`BuiltBefore`). -/
 theorem buildLib_noWriteBeforeBuilt (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
     (r : Option UInt32) :
     Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs r →
@@ -635,20 +637,21 @@ theorem buildLib_noWriteBeforeBuilt (h : ByteArray → String) (lim : Limits) (a
   exact (buildLibRun_good h lim a _ code hl).2.1 pre x (post ++ rest) (by simp [he]) hw
 
 /-- U9 E `buildLibExit`: a completed run of `fvdep build-lib` exits 0, 1 or 2 — 0 = the record's
-replace answered + a stdout write last (O5); 1 = the `NOT BUILT` line last + no effect under
-`--out`; 2 = a stderr write last. -/
+replace answered + a nonempty stdout write last; 1 = the `NOT BUILT` line last + no O2 effect;
+2 = a nonempty stderr write last. -/
 theorem buildLib_exit (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
     (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs (some code) →
-      (code = 2 ∧ ∃ pre ls, evs = pre ++ [(.err (Out ls), .done)]) ∨
+      (code = 2 ∧ ∃ pre l ls, evs = pre ++ [(.err (Out (l :: ls)), .done)]) ∨
         (code = 1 ∧
           (∀ x ∈ evs, ¬OutWrite x.1) ∧
           ∃ pre,
             ∃ s r : String,
               ∃ ds, evs = pre ++ [(.out (Out (s!"NOT BUILT {s}: {r}" :: ds)), .done)]) ∨
         code = 0 ∧
-          (∃ o b, (.workflow (.outPut o recordFile b), .workflow (.written (.ok ()))) ∈ evs) ∧
-          ∃ pre ls, evs = pre ++ [(.out (Out ls), .done)] := by
+          (∃ o b,
+            (.workflow (.outPut o "fvdep-build.json" b), .workflow (.written (.ok ()))) ∈ evs) ∧
+          ∃ pre l ls, evs = pre ++ [(.out (Out (l :: ls)), .done)] := by
   intro hr
   exact (buildLibRun_good h lim a evs code ((buildLib_exact h lim a evs code).mp hr)).2.2
 

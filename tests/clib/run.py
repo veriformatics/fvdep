@@ -38,6 +38,9 @@ BUILD_RECORD = "fvdep-build.json"
 GUARD = ".fvdep-build.lock"
 HELPER = "libfvdep_shim.so.1"
 SHIM = "fvdep/c-shim/1"
+# O5's host line (S1's premises beside the C-ABI claim; contract U9 O5 as amended at U9-D2-fix).
+HOSTS = ("Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), "
+         "exactly that runtime file, and no Lean code in the process except fvdep C libraries")
 RUNTIME = "libleanshared.so"
 ABI = "Fvdep.Abi.V1_0_0"
 SEED = 0xF9C11B
@@ -332,7 +335,7 @@ class Context:
     def built(self, module: str, out: Path, cwd: Path, stdout: str) -> Path:
         _, lib = leaf_names(module)
         lines = stdout.split("\n")
-        assert len(lines) == 6 and lines[-1] == "", stdout
+        assert len(lines) == 7 and lines[-1] == "", stdout
         choices = {line_text(str(out / lib)), line_text(os.path.relpath(out / lib, cwd))}
         assert re.fullmatch(r"Built (?:" + "|".join(map(re.escape, sorted(choices))) +
                             fr") for {re.escape(module)}@1\.0\.0 \({shape(module)}\)", lines[0]), stdout
@@ -347,7 +350,8 @@ class Context:
         root = run(["lean", "--print-prefix"], ROOT, self.env, timeout=30).code(0).out.strip()
         runtime = Path(found[1])
         assert runtime.samefile(Path(root) / "lib/lean" / RUNTIME), lines[3]
-        assert lines[4] == f"Status as of library commit {self.pin} (never fetched)", stdout
+        assert lines[4] == HOSTS, stdout
+        assert lines[5] == f"Status as of library commit {self.pin} (never fetched)", stdout
         self.record(module, out)
         return runtime
 

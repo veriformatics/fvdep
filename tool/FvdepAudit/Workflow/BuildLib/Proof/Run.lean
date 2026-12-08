@@ -1,4 +1,6 @@
+import FvdepAudit.CLib.Proof
 import FvdepAudit.Doc.Proof.Rules
+import FvdepAudit.Manifest.Proof.Rules
 import FvdepAudit.Workflow.BuildLib.Spec
 import FvdepAudit.Workflow.Check.Proof.Entries
 import FvdepAudit.Workflow.Check.Proof.Report
@@ -17,7 +19,7 @@ open FvdepCore.CLib
 open FvdepCore.Oracle (Cause Src)
 open FvdepCore.Project (selectProject)
 open FvdepAudit.Workflow.BuildLib.Spec
-open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends plainS infraS irregularS internalS publicS
+open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends plainS infraS irregularS internalS publicS stepS
   subjectS projS SnapRun)
 open FvdepAudit.Workflow.Check.Proof (runs_ask runs_ok fits_file fits_project fits_parse
   fits_snapshot fit_dest fit_capture fit_tools fit_rows fit_closure fit_view fit_leanexport
@@ -31,8 +33,8 @@ open FvdepAudit.Index.Command.Spec (Out)
 
 /-! ## The new kinds' answers -/
 
-theorem fit_outDir (d : String) (o : Option String) (r : Workflow.Response) :
-    Workflow.Fits (.outDir d o) r ↔ ∃ x, r = .outDir x := by cases r <;> simp [Workflow.Fits]
+theorem fit_outDir (o : String) (r : Workflow.Response) :
+    Workflow.Fits (.outDir o) r ↔ ∃ x, r = .outDir x := by cases r <;> simp [Workflow.Fits]
 
 theorem fit_natives (r : Workflow.Response) : Workflow.Fits .natives r ↔ ∃ x, r = .natives x := by
   cases r <;> simp [Workflow.Fits]
@@ -89,7 +91,7 @@ theorem inside_iff (a b : String) : FvdepCore.Admit.Plan.inside a b = true ↔ a
   rw [hf, hf]
   exact List.isPrefixOf_iff_prefix
 
-theorem outStop_eq (o : OutObs) : outStop o = outStopS o := by
+theorem outStop_eq (out : String) (o : OutObs) : outStop out o = outStopS out o := by
   unfold outStop outStopS
   by_cases h1 : atOrBelow o.outPath o.cachePath
   · simp [(inside_iff _ _).mpr h1, h1, infra_eq]
@@ -106,7 +108,24 @@ theorem outStop_eq (o : OutObs) : outStop o = outStopS o := by
       simp only [n1, n2, h1, h2, Bool.false_or, Bool.false_eq_true, ↓reduceIte, or_self]
       cases o.kind <;> rfl
 
-theorem cModule_eq (p : String) : cModule p = cModuleS p := rfl
+theorem cModule_eq (p : String) : cModule p = cModuleS p := by
+  have hall (cs : List String) :
+    cs.all (fun c => FvdepCore.Manifest.isComponent c.toList) = true ↔
+      ∀ c ∈ cs, FvdepAudit.Manifest.Spec.Component c.toList := by
+    simp [List.all_eq_true, FvdepAudit.Manifest.Proof.isComponent_iff]
+  unfold cModule cModuleS
+  split
+  · dsimp only
+    split
+    · next ha =>
+        split
+        · rfl
+        · next hn => exact absurd ((hall _).mp ha) hn
+    · next ha =>
+        split
+        · next hp => exact absurd ((hall _).mpr hp) ha
+        · rfl
+  · rfl
 
 theorem lineage_eq (h : ByteArray → String) (fs : List CFile) : lineage h fs = lineageS h fs := by
   induction fs with
@@ -138,6 +157,25 @@ theorem shapeWord_eq (n : Name) : shapeWord n = shapeS n := by cases n <;> rfl
 
 theorem busyLine_eq (out : String) : busyLine out = busyS out := rfl
 
+/-- O2's names: the shipped constants = A2's literals (S7's stem = `stemS`: `stem_exact`). -/
+theorem headerFile_eq (m : ModuleId) : headerFile m = headerS m := by
+  simp only [headerFile, headerS, FvdepAudit.CLib.Proof.stem_exact]
+
+theorem libraryFile_eq (m : ModuleId) : libraryFile m = libS m := by
+  simp only [libraryFile, libS, FvdepAudit.CLib.Proof.stem_exact]
+
+theorem helperFile_eq : helperFile = helperS := rfl
+
+theorem recordFile_eq : recordFile = recordS := rfl
+
+theorem lockFile_eq : lockFile = lockS := rfl
+
+theorem shimId_eq : shimId = shimS := rfl
+
+/-- C3: the C step's own fault = U5's class (`check`'s `stepCode` = its spec's `stepS`). -/
+theorem stepCode_eq (k : Infra) : FvdepCore.Workflow.Check.stepCode k = stepS k := by
+  cases k <;> rfl
+
 /-! ## The stages, bottom-up -/
 
 theorem runs_put (out name : String) (b : ByteArray) (k : Plan UInt32) (K : Evs → UInt32 → Prop)
@@ -156,13 +194,15 @@ theorem runs_built (j : Job) (shape root : String) (evs : Evs) (code : UInt32) :
       evs = [(.out (Out (builtLinesS j shape root)), .done)] ∧ code = 0 := by
   unfold built
   rw [runs_last (Plan.fits_out _)]
-  simp only [lines_eq, builtLinesS, subjectOf_eq, FvdepCore.Workflow.Status.trustedIds]
+  simp only [lines_eq, builtLinesS, subjectOf_eq, FvdepCore.Workflow.Status.trustedIds,
+    libraryFile_eq, shimId_eq]
 
 theorem runs_publish (j : Job) (shape root : String) (header lib helper record : ByteArray)
     (evs : Evs) (code : UInt32) :
     Plan.Runs (publish j shape root header lib helper record) evs (some code) ↔
       PublishRun j shape root header lib helper record evs code := by
   unfold publish PublishRun
+  simp only [headerFile_eq, libraryFile_eq, helperFile_eq, recordFile_eq, lockFile_eq]
   refine runs_ask _ _ _ (fit_outMake _) (fun _ => rfl) _ _ evs code _ fun w rest => ?_
   cases w with
   | error why => simp only [runs_halt, infra_eq]
@@ -208,27 +248,26 @@ theorem runs_cStep (h : ByteArray → String) (j : Job) (abi : Name) (root view 
     Plan.Runs (cStep h j abi root view files cmds) evs (some code) ↔
       CStepRun h j abi root view files cmds evs code := by
   unfold cStep CStepRun
+  simp only [helperFile_eq, libraryFile_eq]
   refine runs_ask _ _ _ (fit_cbuild _ _ _ _) (fun _ => rfl) _ _ evs code _ fun cb rest => ?_
   cases cb with
-  | error k => simp only [runs_halt, infra_eq, publicOf_eq]
+  | error k => simp only [runs_halt, infra_eq, stepCode_eq]
   | ok b =>
     simp only
-    cases
-      Recipe.verdict [helperFile, libraryFile j.e.decl.module] (b.framed.map (·.1)) b.result with
+    cases Recipe.verdict [helperS, libS j.e.decl.module] (b.framed.map (·.1)) b.result with
     | some f =>
       cases f with
       | failed d => simp only [runs_halt, infra_eq]
       | internal d => simp only [runs_halt, infra_eq]
-      | infra c d => simp only [runs_halt, infra_eq, publicOf_eq]
+      | infra c d => simp only [runs_halt, infra_eq, stepCode_eq]
       | toolchain d => simp only [runs_halt, infra_eq]
     | none =>
       simp only
-      cases b.framed.lookup helperFile with
+      cases b.framed.lookup helperS with
       | none =>
-        cases b.framed.lookup (libraryFile j.e.decl.module) <;>
-          simp only [runs_halt, internalStop_eq]
+        cases b.framed.lookup (libS j.e.decl.module) <;> simp only [runs_halt, internalStop_eq]
       | some helper =>
-        cases b.framed.lookup (libraryFile j.e.decl.module) with
+        cases b.framed.lookup (libS j.e.decl.module) with
         | none => simp only [runs_halt, internalStop_eq]
         | some l => exact runs_stamp h j abi root l helper rest code
 
@@ -426,9 +465,9 @@ theorem runs_entryWith (h : ByteArray → String) (c : Ctx) (files : List (Strin
             simp only [FvdepCore.Workflow.Status.profile, FvdepCore.Hash.Tag.spelling]
             exact hk _ srcs impl rest
 
-theorem runs_delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : OutObs)
+theorem runs_delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (code : UInt32) :
-    Plan.Runs (delivery h lim c o e) evs (some code) ↔ DeliveryRun h lim c o e evs code := by
+    Plan.Runs (delivery h lim c out e) evs (some code) ↔ DeliveryRun h lim c out e evs code := by
   unfold delivery DeliveryRun
   simp only [subjectOf_eq]
   cases c.lock with
@@ -468,16 +507,16 @@ theorem runs_delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : O
         simp only [hb, hn, Bool.not_false, ↓reduceIte, runs_notBuilt, notDelivered_eq]
     | cons d ds => simp only [runs_notBuilt, notDelivered_eq]
 
-theorem runs_snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (o : OutObs)
+theorem runs_snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (out : String)
     (e : FvdepCore.Manifest.Entry) (sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap)
     (evs : Evs) (code : UInt32) :
-    Plan.Runs (snapStage h lim g o e (.snapshot sr)) evs (some code) ↔
+    Plan.Runs (snapStage h lim g out e (.snapshot sr)) evs (some code) ↔
       ∃ evs₁ evs₂ r,
         evs = evs₁ ++ evs₂ ∧
           SnapRun (fun c evs r => Ends evs r (.ok c)) g sr evs₁ r ∧
           match r with
           | .error st => Halted st [] evs₂ code
-          | .ok c => DeliveryRun h lim c o e evs₂ code := by
+          | .ok c => DeliveryRun h lim c out e evs₂ code := by
   unfold snapStage
   rw [Plan.runs_bind_some]
   refine exists_congr fun evs₁ => exists_congr fun evs₂ => exists_congr fun r => ?_
@@ -487,7 +526,7 @@ theorem runs_snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (o : 
         (fun c evs r => runs_ok c evs r) g sr evs₁ r
   · cases r with
     | error st => exact runs_halt st [] evs₂ code
-    | ok c => exact runs_delivery h lim c o e evs₂ code
+    | ok c => exact runs_delivery h lim c out e evs₂ code
 
 /-- U9 B2 `buildLibOrder`: a completed run of `fvdep build-lib` = `BuildLibRun`. -/
 theorem buildLib_exact (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
@@ -544,14 +583,14 @@ theorem buildLib_exact (h : ByteArray → String) (lim : Limits) (a : Args) (evs
                   | some x => simp only [runs_halt, infra_eq, overlapS]
                   | none =>
                     refine
-                      runs_ask _ _ _ (fit_outDir _ _) (fun _ => rfl) _ _ rest5 code _
-                        fun ob rest6 => ?_
+                      runs_ask _ _ _ (fit_outDir _) (fun _ => rfl) _ _ rest5 code _ fun ob rest6 =>
+                        ?_
                     simp only [outStage]
                     cases ob with
                     | error why => simp only [runs_halt, infra_eq]
                     | ok o =>
                       simp only [outStop_eq]
-                      cases outStopS o with
+                      cases outStopS (a.out.getD (dir ++ "/fvdep-build")) o with
                       | some st => exact runs_halt st [] rest6 code
                       | none =>
                         simp only
@@ -559,12 +598,12 @@ theorem buildLib_exact (h : ByteArray → String) (lim : Limits) (a : Args) (evs
                         constructor
                         · rintro ⟨sr, rest7, rfl, hr⟩
                           obtain ⟨evs₁, evs₂, r, rfl, h1, h2⟩ :=
-                            (runs_snapStage h lim _ o e sr rest7 code).mp hr
+                            (runs_snapStage h lim _ _ e sr rest7 code).mp hr
                           exact ⟨sr, _, evs₁, evs₂, r, rfl, rfl, h1, h2⟩
                         · rintro ⟨sr, rest7, evs₁, evs₂, r, rfl, rfl, h1, h2⟩
                           exact
                             ⟨sr, _, rfl,
-                              (runs_snapStage h lim _ o e sr _ code).mpr
+                              (runs_snapStage h lim _ _ e sr _ code).mpr
                                 ⟨evs₁, evs₂, r, rfl, h1, h2⟩⟩
           | _ :: _ :: _ => exact runs_halt _ [] rest3 code
 

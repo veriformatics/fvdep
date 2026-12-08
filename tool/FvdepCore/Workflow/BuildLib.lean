@@ -56,16 +56,16 @@ def notDelivered (r : StatusReason) : String :=
   s!"not delivered ({FvdepCore.Workflow.Status.reasonText r})"
 
 /-- O1: `--out` against the cache root (resolved forms, component-wise), then `--out`'s own
-kind; the given forms named. -/
-def outStop (o : Workflow.OutObs) : Option Stop :=
+kind; the given forms named (`out` = the plan's spelling). -/
+def outStop (out : String) (o : Workflow.OutObs) : Option Stop :=
   if
       FvdepCore.Admit.Plan.inside o.outPath o.cachePath ||
         FvdepCore.Admit.Plan.inside o.cachePath o.outPath then
-    some (.infra .io s!"the output directory {o.out} overlaps the cache directory {o.cache}")
+    some (.infra .io s!"the output directory {out} overlaps the cache directory {o.cache}")
   else
     match o.kind with
-    | .link => some (.infra .io s!"the output directory {o.out} is a link (never followed)")
-    | .other => some (.infra .io s!"the output directory {o.out} is not a directory")
+    | .link => some (.infra .io s!"the output directory {out} is a link (never followed)")
+    | .other => some (.infra .io s!"the output directory {out} is not a directory")
     | .absent | .directory => none
 
 /-- O2's line while another `build-lib` holds `--out`'s lock. -/
@@ -89,11 +89,12 @@ def shapeWord (abi : Name) :
   | .str _ s => s
   | _ => toString abi
 
-/-- What the stages after D2 carry: the context, O1's observation, the entry, its delivered receipt
-(+ its phase-1 export digest), D2's discovery + implementation projection. -/
+/-- What the stages after D2 carry: the context, `--out` as given (O1: `--out`, else
+`<project>/fvdep-build`), the entry, its delivered receipt (+ its phase-1 export digest), D2's
+discovery + implementation projection. -/
 structure Job where
   c : Ctx
-  o : Workflow.OutObs
+  out : String
   e : FvdepCore.Manifest.Entry
   receipt : Receipt
   d1 : Digest
@@ -113,11 +114,13 @@ def built (j : Job) (shape root : String) : Plan UInt32 :=
   .step
     (.out
       (lines
-        [s!"Built {j.o.out}/{libraryFile j.e.decl.module} for {subjectOf j.e} ({shape})",
+        [s!"Built {j.out}/{libraryFile j.e.decl.module} for {subjectOf j.e} ({shape})",
           s!"Trusted base: {", ".intercalate FvdepCore.Workflow.Status.trustedIds}",
           s!"C-ABI delivery also trusts: c-shim ({shimId}), c-build, your binding glue",
           s!"Loading needs the Lean runtime {root}/lib/lean/libleanshared.so beside the library " ++
             "or on the loader path",
+          "Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), " ++
+            "exactly that runtime file, and no Lean code in the process except fvdep C libraries",
           s!"Status as of library commit {j.c.mf.library} (never fetched)"]))
     fun _ => .pure 0
 
@@ -125,7 +128,7 @@ def built (j : Job) (shape root : String) : Plan UInt32 :=
 removed + the directory synced, then the header, the module library, the helper + the record (each
 U3 F2's replace), then O5. -/
 def publish (j : Job) (shape root : String) (header lib helper record : ByteArray) : Plan UInt32 :=
-  let out := j.o.out
+  let out := j.out
   ask (.outMake out) Workflow.Response.written? (halt (internalStop "the output directory")) fun
     | .error why => halt (.infra .io s!"the output directory {out} could not be created: {why}")
     | .ok () =>
@@ -171,14 +174,14 @@ def cStep (h : ByteArray → String) (j : Job) (abi : Name) (root view : String)
     (files : List (String × ByteArray)) (cmds : List (List String)) : Plan UInt32 :=
   let lib := libraryFile j.e.decl.module
   ask (.cbuild 0 view files cmds) Workflow.Response.cbuild? (halt (internalStop "the C build")) fun
-    | .error k => halt (.infra (publicOf k.code) s!"the C build step: {k.detail}")
+    | .error k => halt (.infra (stepCode k.code) s!"the C build step: {k.detail}")
     | .ok cb =>
       match Recipe.verdict [helperFile, lib] (cb.framed.map (·.1)) cb.result with
       | some (.failed d) =>
         halt (.infra .internal "the C build step failed")
           ["  detail: " ++ FvdepCore.Profile.cutDetail d]
       | some (.internal d) => halt (.infra .internal d)
-      | some (.infra code d) => halt (.infra (publicOf code) s!"the C build step: {d}")
+      | some (.infra code d) => halt (.infra (stepCode code) s!"the C build step: {d}")
       | some (.toolchain d) => halt (.infra .toolchain d)
       | none =>
         match cb.framed.lookup helperFile, cb.framed.lookup lib with
@@ -337,7 +340,7 @@ def pins (h : ByteArray → String) (lim : Limits) (j : Job) : Plan UInt32 :=
 /-- D2: `status`'s judgment of the module alone — no lock (`no lock entry`), P5's disagreement, an
 older receipt (no source read), then the capture of its sources (once, all-or-nothing) + C3's inputs
 (`entryWith`: one discovery) + U2 P6's reason; delivered → P1. -/
-def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : Workflow.OutObs)
+def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
     (e : FvdepCore.Manifest.Entry) : Plan UInt32 :=
   let s := subjectOf e
   match c.lock with
@@ -356,7 +359,7 @@ def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : Workflow.O
               | some r => notBuilt s (notDelivered r)
               | none =>
                 match (entriesFor lk e.decl.module).head? with
-                | some (.proof cm d1 d2) => pins h lim ⟨c, o, e, .proof cm d1 d2, d1, srcs, impl⟩
+                | some (.proof cm d1 d2) => pins h lim ⟨c, out, e, .proof cm d1 d2, d1, srcs, impl⟩
                 | _ => halt (internalStop "the delivered receipt")
     | ds => notBuilt s (notDelivered (.disagree ds))
 
@@ -364,19 +367,20 @@ def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (o : Workflow.O
 
 /-- Q5 + Q6 after O1: the pin's snapshot (its notice first), the toolchain + `index.json`, the
 Lake pin's line, then D2. -/
-def snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (o : Workflow.OutObs)
+def snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (out : String)
     (e : FvdepCore.Manifest.Entry) (r : FvdepCore.Response) : Plan UInt32 :=
   (onSnapshot (fun c => .pure (.ok c)) g r).bind fun
     | .error st => halt st
-    | .ok c => delivery h lim c o e
+    | .ok c => delivery h lim c out e
 
-/-- O1: `--out` + the cache root, before any cache write (`outStop`), then Q5. -/
-def outStage (h : ByteArray → String) (lim : Limits) (g : Got) (e : FvdepCore.Manifest.Entry) :
-    Except String Workflow.OutObs → Plan UInt32
+/-- O1: `--out` (as given: `out`) + the cache root, before any cache write (`outStop`; an
+examination fault = `io` before it: the decision needs the observation), then Q5. -/
+def outStage (h : ByteArray → String) (lim : Limits) (g : Got) (e : FvdepCore.Manifest.Entry)
+    (out : String) : Except String Workflow.OutObs → Plan UInt32
   | .ok o =>
-    match outStop o with
+    match outStop out o with
     | some st => halt st
-    | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (snapStage h lim g o e)
+    | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (snapStage h lim g out e)
   | .error why => halt (.infra .io why)
 
 /-- W1: the cache outside the project, then O1. -/
@@ -386,8 +390,9 @@ def destStage (h : ByteArray → String) (lim : Limits) (a : Args) (g : Got)
     match FvdepCore.Admit.Plan.overlap d with
     | some x => halt (.infra .io s!"the cache directory {x} overlaps the project {d.library}")
     | none =>
-      ask (.outDir g.dir a.out) Workflow.Response.outDir? (halt (internalStop "the output"))
-        (outStage h lim g e)
+      let out := a.out.getD (g.dir ++ "/fvdep-build")
+      ask (.outDir out) Workflow.Response.outDir? (halt (internalStop "the output"))
+        (outStage h lim g e out)
   | .error why => halt (.infra .io why)
 
 /-- Q4: the lock (absent = none), then W1. -/
