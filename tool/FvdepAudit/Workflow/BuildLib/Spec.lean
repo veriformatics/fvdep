@@ -145,7 +145,7 @@ def builtLinesS (j : Job) (shape root : String) : List String :=
 def busyS (out : String) : String :=
   s!"Another fvdep build-lib is writing {out}. Wait for it to finish, then run the command again."
 
-/-! ## O: the writes, in O1's directory (after every check) -/
+/-! ## O: the writes, in O1's directory (after the eligibility checks) -/
 
 /-- O2 (2) + (3): `out/name` replaced by `b`, then `K`; a failure = `io` naming the file. -/
 def PutRun (out name : String) (b : ByteArray) (K : Evs → UInt32 → Prop) (evs : Evs)

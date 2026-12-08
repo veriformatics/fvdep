@@ -35,7 +35,8 @@ read -ra lc <<<"$("$tc/bin/leanc" --print-cflags)"
 own=(-std=gnu11 -Wall -Wextra -Werror -DNDEBUG -I c/clib "${lc[@]}")
 # The recipe's link tail (S1, S5) + -Bsymbolic (leanc's own for a shared object).
 linktail=('-Wl,-z,defs' '-Wl,-z,nodelete' "-Wl,-rpath,\$ORIGIN" '-Wl,-Bsymbolic')
-# The shim id of FvdepCore.CLib (the stubs + helpers must agree; skew = another).
+# One shim id for every stub + helper built here (the handshake compares the two: any shared value
+# tests the same code; skew = another).
 id='"fvdep/c-shim/1"'
 failures=0
 pass() { printf 'PASS %s\n' "$1"; }

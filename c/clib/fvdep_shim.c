@@ -22,7 +22,8 @@ static int owner;
 static fvdep_pthread_once_t boot_once;
 static fvdep_pthread_mutex_t mu;
 static fvdep_pthread_cond_t cv_idle, cv_work, cv_done;
-/* Under mu, or written once inside boot_once. */
+/* Under mu, or written once inside boot_once; `poisoned` also by the dispatcher while it runs a job
+   (state = POSTED: no other thread reads it then; mu orders the write before DONE). */
 static int started, ready, poisoned, state = IDLE;
 /* The dispatcher's alone. */
 static int thread_cached;

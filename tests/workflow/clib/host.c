@@ -229,7 +229,8 @@ static void on_pipe(int sig) { (void)sig; }
 /* S2: the module initializer keeps SIGPIPE's disposition; the dispatcher blocks exactly every
    blockable signal but the synchronous faults; no other thread fvdep or Lean's runtime starts takes
    one of those signals (its libuv thread inherits the dispatcher's mask; the kernel's io_uring
-   workers block every signal but SIGKILL + SIGSTOP); the calling thread's own mask stays as it was. */
+   threads — measured: iou-sqp-<pid>, libuv's submission-queue poller — block every signal but
+   SIGKILL + SIGSTOP); the calling thread's own mask stays as it was. */
 static void signals(void) {
   struct sigaction act, now;
   memset(&act, 0, sizeof act);

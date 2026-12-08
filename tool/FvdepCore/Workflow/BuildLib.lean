@@ -106,7 +106,7 @@ structure Job where
   srcs : List FvdepCore.Oracle.Src
   impl : List (String × ByteArray)
 
-/-! ## O: the writes (after every check) -/
+/-! ## O: the writes (after the eligibility checks) -/
 
 /-- O2 (2) + (3): `name` in the guarded `out` (U3 F2), then `k`; a failure = `io` naming it. -/
 def put (out name : String) (b : ByteArray) (k : Plan UInt32) : Plan UInt32 :=

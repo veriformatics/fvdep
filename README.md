@@ -125,8 +125,9 @@ valid base64. Each binding also holds a test program and an adapter for `fvdep c
   and `FVDEP_RUNTIME_DIR` to the directory of `libleanshared.so`. `call(op, input)` calls one
   library. The first call also starts the four libraries.
 
-A binding is glue code: the proof covers the C library, not the binding. fvdep's own tests compare
-each binding with an independent base64 reference and with the specification.
+A binding is glue code. The proof covers the Lean implementation. fvdep trusts the C shim, the C
+build and the binding without a proof. fvdep's own tests compare each binding with an independent
+base64 reference and with the specification.
 
 ## Settings
 
