@@ -28,6 +28,20 @@
       "minimumReleaseAge": "0 days"
     },
     {
+      "description": "The example bindings' toolchain trees (tools/trees.lock) move as one PR; each digest column needs tools/pin-tree.sh",
+      "matchFileNames": [
+        "tools/trees.lock"
+      ],
+      "groupName": "Binding toolchains"
+    },
+    {
+      "description": "A package.json engines field states the tested runtime floor, never a pin",
+      "matchDepTypes": [
+        "engines"
+      ],
+      "enabled": false
+    },
+    {
       "description": "jq tags read `jq-<version>`; the tools/tools.lock manager strips only a leading `v`",
       "matchPackageNames": [
         "jqlang/jq"
@@ -58,6 +72,42 @@
       "matchStrings": [
         "(?:^|\\n)(?<depName>\\S+) (?<currentValue>\\S+) linux-x86_64 \\S+ https://github\\.com/(?<packageName>[^/]+/[^/]+)/"
       ],
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "Node.js (tools/trees.lock); the digest column needs tools/pin-tree.sh",
+      "managerFilePatterns": [
+        "/^tools/trees\\.lock$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)(?<depName>node) (?<currentValue>\\S+) linux-x86_64 \\S+ https://nodejs\\.org/"
+      ],
+      "datasourceTemplate": "node-version"
+    },
+    {
+      "customType": "regex",
+      "description": "pnpm (tools/trees.lock); the digest column needs tools/pin-tree.sh",
+      "managerFilePatterns": [
+        "/^tools/trees\\.lock$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)(?<depName>pnpm) (?<currentValue>\\S+) linux-x86_64 \\S+ https://github\\.com/(?<packageName>pnpm/pnpm)/"
+      ],
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The Rust toolchain (tools/trees.lock: rustc, cargo + rust-std, one version); the digest columns need tools/pin-tree.sh",
+      "managerFilePatterns": [
+        "/^tools/trees\\.lock$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)(?<depName>rust) (?<currentValue>\\S+) linux-x86_64 \\S+ https://static\\.rust-lang\\.org/"
+      ],
+      "packageNameTemplate": "rust-lang/rust",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v?(?<version>.*)$"
     },

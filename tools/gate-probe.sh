@@ -183,7 +183,7 @@ probe() {
 }
 # The coverage probes (≈ 5 GiB each: the checker loads the whole environment) alternate with
 # lighter ones: four at once peak at the run's 24 GiB cap.
-first=(coverage vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
+first=(coverage clib vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
     coverage-step admit lean-style coverage-step-binding sys-suite index-registry fast-gate cli
     index-drift manifest-suite codec-suite library-conformance)
 launch() {
@@ -509,8 +509,7 @@ probe lean-fmt plant_misformat "Version.lean" lean_style_stage
 # fanout: a missing shard; a disabled gate step; a masked one; SHARD unbound; fail-fast on.
 fanout_stage() { bash -c 'source tools/gate.sh; fanout'; }
 plant_matrix() {
-    sed -i 's/^\( *shard: \)\[lean, suites, accept, proof, oracle, checks\]$/\1[lean, checks]/' \
-        .github/workflows/gate.yml
+    sed -i 's/^\( *shard: \)\[.*\]$/\1[lean, checks]/' .github/workflows/gate.yml
 }
 with_build=0 probe fanout-shards plant_matrix "matrix shards" fanout_stage
 plant_disabled() {
@@ -825,6 +824,16 @@ plant_clib_case() {
 }
 probe clib-suite plant_clib_case "FAIL usage.no-project" \
     env FVDEP_CLIB_CASE=usage.no-project bash -c 'source tools/gate.sh; clib_suite'
+
+# clib: the Python binding reads a rejection as another status (its module's REJECTED = 4) → its
+# boundary tests + a decoder's protocol replies fail, named (the Python binding alone: no tree; the
+# copy builds G1's four libraries: lock + build-lib).
+plant_clib_binding() {
+    sed -i 's/^REJECTED = 1$/REJECTED = 4/' examples/bindings/python/fvdep_base64.py
+}
+probe clib plant_clib_binding "FAIL python boundary
+FAIL python protocol base64_decode" \
+    env FVDEP_CLIB_BINDINGS=python bash -c 'source tools/gate.sh; clib'
 
 # clib-abi: a storage size, a prototype + a constant planted in c/clib/fvdep_glibc.h at once → each
 # row named by its failed assertion (host gcc alone: no build).

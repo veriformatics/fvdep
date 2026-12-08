@@ -1,5 +1,5 @@
-target-version = "py312"
-include = ["tools/*.py", "tests/**/*.py"]
+target-version = "py314"
+include = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py"]
 extend-exclude = ["prototype"]
 
 [lint]

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Every pinned dependency has a row in docs/dependencies.md (gate stage `deps`).
 
-Pins: the Lean toolchain of every `lean-toolchain`, each tools/tools.lock tool, each workflow action
-(`uses: owner/repo[/path]@…`), each git package of every tracked `lake-manifest.json`, each vendored
-upstream (`vendor/*/lock.json`) + the fuzz engine (tools/afl.lock), the last three by GitHub
-`owner/repo`. A row = the name in backticks somewhere in the table. Prints each missing name (+ an
+Pins: the Lean toolchain of every `lean-toolchain`, each tools/tools.lock tool + tools/trees.lock
+tree, each workflow action (`uses: owner/repo[/path]@…`), each git package of every tracked
+`lake-manifest.json`, each vendored upstream (`vendor/*/lock.json`) + the fuzz engine
+(tools/afl.lock), the last three by GitHub `owner/repo`, + each package an example binding declares
+(`package.json` dependencies, `Cargo.toml` dependencies; `tests/` + `prototype/` aside). A row = the name in backticks somewhere in the table. Prints each missing name (+ an
 afl.lock without its pin line). Usage: python3 -I tools/check-deps.py
 """
 
@@ -12,6 +13,7 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,10 +32,19 @@ def pins() -> set[str]:
         m = re.match(r"(leanprover/lean4):", f.read_text(encoding="utf-8").strip())
         if m:
             names.add(m.group(1))
-    for line in (ROOT / "tools/tools.lock").read_text(encoding="utf-8").splitlines():
-        cols = line.split()
-        if len(cols) == 5 and not line.startswith("#"):
-            names.add(cols[0])
+    for lock in ("tools/tools.lock", "tools/trees.lock"):
+        for line in (ROOT / lock).read_text(encoding="utf-8").splitlines():
+            cols = line.split()
+            if len(cols) == 5 and not line.startswith("#"):
+                names.add(cols[0])
+    for f in tracked("package.json", "*/package.json", "Cargo.toml", "*/Cargo.toml"):
+        if str(f.relative_to(ROOT)).startswith(("tests/", "prototype/")):
+            continue
+        text = f.read_text(encoding="utf-8")
+        doc = json.loads(text) if f.name == "package.json" else tomllib.loads(text)
+        for key in ("dependencies", "devDependencies", "optionalDependencies", "build-dependencies",
+                    "dev-dependencies"):
+            names.update(doc.get(key, {}))
     for f in tracked(".github/workflows/*.yml"):
         for m in re.finditer(r"^\s*(?:-\s*)?uses:\s*([^@\s]+)@", f.read_text(encoding="utf-8"), re.M):
             names.add(m.group(1))

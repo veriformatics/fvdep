@@ -1,0 +1,16 @@
+[package]
+name = "fvdep-base64-example"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Example Rust binding over fvdep's proven base64 C libraries"
+license = "Apache-2.0 WITH LLVM-exception"
+publish = false
+
+[lib]
+name = "fvdep_base64"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

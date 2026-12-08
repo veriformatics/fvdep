@@ -1,0 +1,3 @@
+# Koffi ships its native module prebuilt in a platform package: its install script stays denied.
+allowBuilds:
+  koffi: false

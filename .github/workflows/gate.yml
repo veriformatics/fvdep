@@ -22,13 +22,14 @@ concurrency:
 jobs:
   # Shards run in parallel, each on a fresh checkout (tools/gate.sh STAGES; its `fanout` stage holds
   # this matrix + job `probes` equal to the shards there): five run shards split the run phase by
-  # measured CI time (each job within 40 min); `checks` = the scanners.
+  # measured CI time (each job within 40 min); `checks` = the scanners; `bindings` = stage `clib`
+  # alone (the C library's example bindings: one shard of its own keeps the rest within 40 min).
   gate:
     name: gate (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, suites, accept, proof, oracle, checks]
+        shard: [lean, suites, accept, proof, oracle, checks, bindings]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:

@@ -1,0 +1,14 @@
+{
+  "name": "fvdep-base64-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Example Node binding over fvdep's proven base64 C libraries (Koffi)",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "koffi": "3.4.0"
+  }
+}

@@ -108,6 +108,26 @@ no other Lean runtime, and no Lean code in the same process except fvdep C libra
 prints the path of the runtime, these host conditions and the parts that the C library trusts in
 addition to the proof, such as the C build tools.
 
+### Use the library from another language
+
+The directory `examples/bindings` holds an example binding for Python, Node.js and Rust. Each
+binding loads the four base64 libraries of `examples/launch` and gives one call for each library.
+The call takes bytes and returns bytes. For a decoder, it returns no result when the input is not
+valid base64. Each binding also holds a test program and an adapter for `fvdep check`.
+
+- Python (`examples/bindings/python`) needs Python 3.14 or later. In `fvdep_base64.py`,
+  `Module(path).call(data)` calls one library.
+- Node.js (`examples/bindings/node`) needs Node.js 26 or later and the Koffi package. Run
+  `pnpm install` in that directory first. In `fvdep_base64.mjs`, `load(path).call(bytes)` calls
+  one library.
+- Rust (`examples/bindings/rust`) is a crate without dependencies that links the four libraries.
+  Before you run `cargo build`, set `FVDEP_LIB_DIRS` to the output directories, separated by `:`,
+  and `FVDEP_RUNTIME_DIR` to the directory of `libleanshared.so`. `call(op, input)` calls one
+  library. The first call also starts the four libraries.
+
+A binding is glue code: the proof covers the C library, not the binding. fvdep's own tests compare
+each binding with an independent base64 reference and with the specification.
+
 ## Settings
 
 - `FVDEP_LIBRARY_URL`: the library repository. The default is

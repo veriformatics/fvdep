@@ -1,5 +1,7 @@
 # Lockfiles osv-scanner reads (gate stage `vulns`, tools/check-vulns.py): one path per line;
 # `fixture <path>` = a test input never installed (listed, not scanned); `none` alone = no lockfile.
+examples/bindings/node/pnpm-lock.yaml
+examples/bindings/rust/Cargo.lock
 prototype/fvdep/cli/uv.lock
 prototype/fvdep/impls/node/base64-ffi/pnpm-lock.yaml
 prototype/fvdep/impls/rust/base64/Cargo.lock

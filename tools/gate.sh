@@ -89,12 +89,13 @@ stage() {
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
 # these shards. Five run shards split the run phase by measured CI time, each holding one
 # memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9,
-# acceptance-library 9, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload); `probes` runs
-# after them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split
-# into PROBE_PARTS jobs.
+# acceptance-library 9, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload);
+# `bindings` = stage `clib` alone (its own runner: no run shard passes 40 min); `probes` runs after
+# them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split into
+# PROBE_PARTS jobs.
 STAGES='
-tools       lean suites accept proof oracle probes checks
-lean-build  lean suites accept proof oracle probes
+tools       lean suites accept proof oracle probes checks bindings
+lean-build  lean suites accept proof oracle probes bindings
 lean-style  oracle
 lean-test   lean
 cli         lean
@@ -116,6 +117,7 @@ acceptance-library accept
 judge-suite suites
 workflow-suite oracle
 clib-suite  lean
+clib        bindings
 clib-abi    checks
 verification-canaries lean
 admit       proof
@@ -136,18 +138,18 @@ deps        checks
 renovate    checks
 meta        checks
 probes      probes
-tree-clean  lean suites accept proof oracle probes checks
+tree-clean  lean suites accept proof oracle probes checks bindings
 '
 
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite sandbox-suite oracle-suite judge-suite sys-suite profile-suite coverage'
+GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite sandbox-suite clib oracle-suite judge-suite sys-suite profile-suite coverage'
 GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5 clib-suite=4'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -389,6 +391,19 @@ clib_suite() {
         bash tests/clib/run.sh ${FVDEP_CLIB_CASE:+--case "$FVDEP_CLIB_CASE"}
 }
 
+# The C library's example bindings (U9 G1–G3 + G5; tests/bindings/run.sh → run.py): the four launch
+# base64 libraries built by the shipped CLI (`fvdep lock` + one `fvdep build-lib` per operation),
+# then each binding (examples/bindings/{python,node,rust}; Node, pnpm + Rust = the pinned trees of
+# tools/trees.lock): its boundary tests vs tests/library's RFC 4648 reference, its adapter over
+# protocol requests, `fvdep check` on a differential fixture (four MATCHED) + the Python fixture's
+# swapped-library control. FVDEP_CLIB_BINDINGS = a comma list (a narrowed run writes no mark). Its
+# `fvdep` commands run fvdep-step ⇒ tests/bindings/run.sh refuses outside a PID namespace of the
+# job's own.
+clib() {
+    suite clib "$(stage_key clib)" "${FVDEP_CLIB_BINDINGS:-}" \
+        bash tests/bindings/run.sh ${FVDEP_CLIB_BINDINGS:+--bindings "$FVDEP_CLIB_BINDINGS"}
+}
+
 # clib-abi (contract docs/contracts/U9-clib.md S8): c/clib/fvdep_glibc.h's hand-written glibc ABI vs
 # the system headers under the host gcc (tests/clib-abi/check.c): a storage size or alignment, a
 # prototype or a constant that differs fails the compile naming its row; the static initializers the
@@ -464,7 +479,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -496,6 +511,10 @@ stage_key() { # NAME
     clib-suite)
         sandbox_closure tests/clib tests/acceptance/fixtures/consumers/honest-abi examples/launch \
             index.json tool/Main.lean tool/ParseMain.lean
+        ;;
+    clib)
+        sandbox_closure tests/bindings examples/bindings examples/launch tests/library/reference.py \
+            tools/trees.lock tools/fetch-tools.sh index.json tool/Main.lean tool/ParseMain.lean
         ;;
     verification-canaries) sandbox_closure tests/canaries ;;
     admit) sandbox_closure tests/admit index.json tool/Main.lean tool/ParseMain.lean ;;
