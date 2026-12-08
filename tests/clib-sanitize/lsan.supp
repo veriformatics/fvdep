@@ -1,0 +1,8 @@
+# LeakSanitizer suppressions of the sanitizer lane (tests/clib-sanitize/run.sh; contract
+# docs/contracts/U9-clib.md G4). Lean's runtime (libleanshared: uninstrumented, GMP linked in)
+# keeps the GMP limbs of the big numbers its initializers make where LeakSanitizer finds no pointer
+# to them: 12 allocations, 128 bytes, in every run that initializes a module, its stack ending in
+# libleanshared (no frame pointers past it). Out of the lane's scope: a clean instrumented run says
+# nothing of Lean's runtime + allocator. The lane's planted leak (the helper never frees) keeps
+# firing beside this entry.
+leak:__gmp_default_allocate

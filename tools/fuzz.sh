@@ -9,7 +9,8 @@
 #                                    control (the harness alone instrumented) | replay = no engine
 #                                    (C targets under gcc ASan + UBSan); prints the binary
 #   fuzz.sh replay [TARGET…]         every corpus file through each replay build (stage
-#                                    `fuzz-replay`); an abort names its input
+#                                    `fuzz-replay`); an abort names its input (c-shim's corpus
+#                                    replays in stage `clib-sanitize`: the exact phase-1 C)
 #   fuzz.sh campaign TARGET SECONDS [MODE]   build, then an afl-fuzz time box →
 #                                            .gate/fuzz/out/TARGET[-MODE]
 #   fuzz.sh run TARGET SECONDS [MODE]        the time box alone, on the built binary (parallel runs
@@ -23,7 +24,7 @@ cd -- "$root"
 
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply
-    sha256 sys-actions)
+    sha256 sys-actions c-shim)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -239,6 +240,51 @@ build_sys_actions() {
     printf '%s\n' "$bin"
 }
 
+# c-shim (contract docs/contracts/U9-clib.md G4): the launch abi closure's phase-1 C
+# (tools/clib-root.sh on a fresh cache: one sandboxed phase check) + the shim's helper + the encode +
+# decode stubs (bindings = Q's reader: fvdep-dev clib qualify) + the harness tests/fuzz/c_shim.c,
+# each compiled by the toolchain clang with SanCov + UBSan trap, linked by the host gcc against the
+# engine + the Lean runtime. Its replay = stage clib-sanitize's (the same C under ASan + UBSan).
+build_c_shim() {
+    local mode="$1" bin="$out/bin/c-shim-$1" croot="$out/c-shim-root" f op opt sym form init i=0
+    [[ $mode == cov ]] || die "build c-shim: mode cov (its corpus replays in stage clib-sanitize)"
+    toolchain
+    engine
+    (cd tool && lake build «fvdep-dev» «fvdep-step» «fvdep-parse» >&2) || die "lake build fvdep-dev failed"
+    rm -rf -- "$croot"
+    FVDEP_CACHE="$croot/cache" bash tools/clib-root.sh "$croot" >&2 || die "c-shim: tools/clib-root.sh failed"
+    local cov=(-O2 "-fsanitize-coverage=trace-pc-guard,trace-cmp" -fsanitize=undefined
+        -fsanitize-trap=undefined)
+    local own=(-std=gnu11 -Wall -Wextra -Werror -I c/clib '-DFVDEP_SHIM_ID="fvdep/c-shim/1"') objs=()
+    mkdir -p "$croot/obj" "$out/bin"
+    while IFS= read -r -d '' f; do
+        "$tc/bin/leanc" -c "${cov[@]}" -w "$f" -o "$croot/obj/c$i.o" >&2 || die "$f: compile failed"
+        objs+=("$croot/obj/c$i.o")
+        i=$((i + 1))
+    done < <(find "$croot/c" -name '*.c' -print0 | sort -z)
+    "$tc/bin/leanc" -c "${cov[@]}" "${own[@]}" c/clib/fvdep_shim.c -o "$croot/obj/shim.o" >&2 ||
+        die "c/clib/fvdep_shim.c: compile failed"
+    objs+=("$croot/obj/shim.o")
+    for op in encode decode; do
+        opt=0
+        [[ $op == decode ]] && opt=1
+        read -r sym form init < <(cd "$croot/c" && find . -name '*.c' | sed 's#^\./##' | sort |
+            xargs "$root/tool/.lake/build/bin/fvdep-dev" clib qualify --impl "Launch.Base64Abi.$op")
+        [[ -n ${init:-} ]] || die "c-shim: no binding for Launch.Base64Abi.$op"
+        printf 'fuzz: c-shim base64.%s binds %s (%s)\n' "$op" "$sym" "$form" >&2
+        "$tc/bin/leanc" -c "${cov[@]}" "${own[@]}" -DFVDEP_M="base64_$op" -DFVDEP_FN="$sym" \
+            -DFVDEP_INIT="$init" -DFVDEP_OPTION="$opt" c/clib/fvdep_stub.c -o "$croot/obj/stub_$op.o" \
+            >&2 || die "c/clib/fvdep_stub.c ($op): compile failed"
+        objs+=("$croot/obj/stub_$op.o")
+    done
+    "$tc/bin/leanc" -c "${cov[@]}" -std=gnu11 -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include \
+        tests/fuzz/c_shim.c -o "$croot/obj/harness.o" >&2 || die "tests/fuzz/c_shim.c: compile failed"
+    gcc -o "$bin" "${objs[@]}" "$croot/obj/harness.o" "$afl/afl-driver.o" "$afl/afl-rt.o" \
+        -L"$tc/lib/lean" -lleanshared "-Wl,-rpath,$tc/lib/lean" -lpthread -ldl -lm >&2 ||
+        die "c-shim: link failed"
+    printf '%s\n' "$bin"
+}
+
 build() {
     if lean_target "$1" >/dev/null; then
         build_lean "$1" "$2"
@@ -246,6 +292,8 @@ build() {
         build_sha256 "$2"
     elif [[ $1 == sys-actions ]]; then
         build_sys_actions "$2"
+    elif [[ $1 == c-shim ]]; then
+        build_c_shim "$2"
     else
         die "unknown target $1 (${TARGETS[*]})"
     fi
@@ -259,6 +307,10 @@ replay() {
     mkdir -p "$out"
     log="$out/replay.log"
     for t in "${targets[@]}"; do
+        if [[ $t == c-shim ]]; then
+            printf 'fuzz-replay: c-shim: replayed by stage clib-sanitize (the exact phase-1 C)\n'
+            continue
+        fi
         mapfile -t inputs < <(corpus "$t")
         if [[ ${#inputs[@]} -eq 0 ]]; then
             printf 'fuzz-replay: %s: no corpus in tests/fuzz/%s/\n' "$t" "$t"

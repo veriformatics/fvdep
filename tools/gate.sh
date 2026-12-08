@@ -90,7 +90,8 @@ stage() {
 # these shards. Five run shards split the run phase by measured CI time, each holding one
 # memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9,
 # acceptance-library 9, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload);
-# `bindings` = stage `clib` alone (its own runner: no run shard passes 40 min); `probes` runs after
+# `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` (their own runner: no run
+# shard passes 40 min); `probes` runs after
 # them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split into
 # PROBE_PARTS jobs.
 STAGES='
@@ -118,6 +119,8 @@ judge-suite suites
 workflow-suite oracle
 clib-suite  lean
 clib        bindings
+clib-sanitize bindings
+clib-native bindings
 clib-abi    checks
 verification-canaries lean
 admit       proof
@@ -149,7 +152,7 @@ GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-st
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -404,6 +407,24 @@ clib() {
         bash tests/bindings/run.sh ${FVDEP_CLIB_BINDINGS:+--bindings "$FVDEP_CLIB_BINDINGS"}
 }
 
+# G4's sanitizer lane (contract docs/contracts/U9-clib.md G4; residue `c-shim`;
+# tests/clib-sanitize/run.sh): the launch abi closure's phase-1 C + the shim's sources rebuilt by the
+# host gcc under ASan + UBSan, the C host (tests/workflow/clib/host.c) in every mode, two planted
+# helpers firing (an overflow, a leak) + the c-shim fuzz corpus through its harness. Its phase check
+# runs fvdep-step ⇒ the script refuses outside a PID namespace of the job's own.
+clib_sanitize() {
+    suite clib-sanitize "$(stage_key clib-sanitize)" "" bash tests/clib-sanitize/run.sh
+}
+
+# P2's qualification (contract docs/contracts/U9-clib.md P2): the shipped recipe's commands over the
+# launch abi closure, traced per process (strace), open exactly the committed native manifest's
+# files + bytes (tool/FvdepCore/CLib/Native.lean; tools/clib-native.sh --check: rc 1 naming each
+# difference). Its phase check runs fvdep-step ⇒ tools/clib-root.sh refuses outside a PID namespace
+# of the job's own.
+clib_native() {
+    suite clib-native "$(stage_key clib-native)" "" bash tools/clib-native.sh --check
+}
+
 # clib-abi (contract docs/contracts/U9-clib.md S8): c/clib/fvdep_glibc.h's hand-written glibc ABI vs
 # the system headers under the host gcc (tests/clib-abi/check.c): a storage size or alignment, a
 # prototype or a constant that differs fails the compile naming its row; the static initializers the
@@ -479,7 +500,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -506,7 +527,8 @@ stage_key() { # NAME
     acceptance | acceptance-library) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
-        sandbox_closure tests/workflow examples/launch tests/judge/r tool/Main.lean tool/ParseMain.lean
+        sandbox_closure tests/workflow examples/launch tests/judge/r tools/clib-root.sh tool/Main.lean \
+            tool/ParseMain.lean
         ;;
     clib-suite)
         sandbox_closure tests/clib tests/acceptance/fixtures/consumers/honest-abi examples/launch \
@@ -515,6 +537,14 @@ stage_key() { # NAME
     clib)
         sandbox_closure tests/bindings examples/bindings examples/launch tests/library/reference.py \
             tools/trees.lock tools/fetch-tools.sh index.json tool/Main.lean tool/ParseMain.lean
+        ;;
+    clib-sanitize)
+        sandbox_closure tests/clib-sanitize tests/workflow/clib/host.c tests/fuzz/c_shim.c \
+            tests/fuzz/replay.c tests/fuzz/c-shim tools/clib-root.sh examples/launch tool/ParseMain.lean
+        ;;
+    clib-native)
+        sandbox_closure tools/clib-native.sh tools/clib-native.py tools/clib-root.sh examples/launch \
+            tool/ParseMain.lean
         ;;
     verification-canaries) sandbox_closure tests/canaries ;;
     admit) sandbox_closure tests/admit index.json tool/Main.lean tool/ParseMain.lean ;;

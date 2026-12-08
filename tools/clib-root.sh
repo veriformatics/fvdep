@@ -6,6 +6,8 @@
 # Shared by tools/clib-native.sh (P2's qualification) + tests/workflow/cases.py (W.clib.*).
 # Usage (repository root, fvdep-dev built): FVDEP_CACHE=<empty dir> bash tools/clib-root.sh <out>
 set -euo pipefail
+# Its phase check runs fvdep-step ⇒ a PID namespace of the job's own (.claude/rules/sandbox.md).
+bash tools/pidns-check.sh || exit 2
 out=$1
 : "${FVDEP_CACHE:?FVDEP_CACHE names the (empty) cache}"
 mkdir -p "$out"

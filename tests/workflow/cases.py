@@ -866,9 +866,11 @@ def host(b: dict[str, Path], mode: str, helper: Path | None = None) -> None:
 def case_clib_host(ctx: Ctx) -> None:
     """S1-S4 through a C host over both libraries (two directories, the shipped helper): RFC 4648's
     vectors both ways, decoder rejections + `some []`, S3's argument rule, one helper + one
-    runtime mapped, two threads × 200 round trips, a fork child (ERR_ARG before ERR_FORKED)."""
+    runtime mapped, two threads × 200 round trips, a fork child (ERR_ARG before ERR_FORKED), S2's
+    signal controls (a SIGPIPE handler kept across initialization, the caller's mask kept, one
+    dispatcher thread blocking every blockable signal but the synchronous faults)."""
     b = clib_base(ctx)
-    for mode in ("vectors", "threads", "fork"):
+    for mode in ("vectors", "threads", "fork", "signals"):
         host(b, mode)
 
 

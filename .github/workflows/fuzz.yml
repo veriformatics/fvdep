@@ -41,6 +41,7 @@ jobs:
           - protocol-reply
           - sha256
           - sys-actions
+          - c-shim
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
@@ -56,6 +57,12 @@ jobs:
       - name: Install the Lean toolchain named in lean-toolchain
         timeout-minutes: 10
         run: bash tools/install-lean.sh
+
+      # c-shim's build runs one sandboxed phase check (tools/clib-root.sh): bubblewrap.
+      - name: Install bubblewrap and run one sandbox step
+        if: matrix.target == 'c-shim'
+        timeout-minutes: 5
+        run: bash tools/install-bwrap.sh
 
       - name: Run the campaign
         run: bash tools/fuzz.sh campaign "$TARGET" "$SECONDS_BOX"

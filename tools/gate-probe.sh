@@ -184,8 +184,8 @@ probe() {
 # The coverage probes (≈ 5 GiB each: the checker loads the whole environment) alternate with
 # lighter ones: four at once peak at the run's 24 GiB cap.
 first=(coverage clib vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
-    coverage-step admit lean-style coverage-step-binding sys-suite index-registry fast-gate cli
-    index-drift manifest-suite codec-suite library-conformance)
+    coverage-step admit clib-sanitize lean-style coverage-step-binding clib-native sys-suite
+    index-registry fast-gate cli index-drift manifest-suite codec-suite library-conformance)
 launch() {
     local i name pos=0 order=() mine=() seen=" "
     for name in "${first[@]}"; do
@@ -834,6 +834,26 @@ plant_clib_binding() {
 probe clib plant_clib_binding "FAIL python boundary
 FAIL python protocol base64_decode" \
     env FVDEP_CLIB_BINDINGS=python bash -c 'source tools/gate.sh; clib'
+
+# clib-sanitize: the shim's dispatcher keeps SIGSYS blocked + the c-shim harness's reference reads
+# '-' as '+' → the C host's signals check + the corpus (at the input holding '+') fail, each named
+# (one lane run in the copy: the closure's phase check + the sanitized builds).
+plant_clib_sanitize() {
+    sed -i 's/^         sigdelset(set, FVDEP_SIGSYS) == 0;$/         1;/' c/clib/fvdep_shim.c
+    sed -i "s/if (c == '+') return 62;/if (c == '-') return 62;/" tests/fuzz/c_shim.c
+}
+probe clib-sanitize plant_clib_sanitize "FAIL signals
+FAIL c-shim corpus at tests/fuzz/c-shim/alphabet-62-63" bash -c 'source tools/gate.sh; clib_sanitize'
+
+# clib-native: the native manifest's leanc digest planted (all zeros) → --check names the
+# difference (the planted run traces the recipe in the copy: strace).
+plant_clib_native() {
+    local z=0000000000000000000000000000000000000000000000000000000000000000
+    sed -i -E "s/(⟨\"bin\/leanc\", \")[0-9a-f]{64}/\1$z/" tool/FvdepCore/CLib/Native.lean
+}
+probe clib-native plant_clib_native \
+    "differs: ('bin/leanc', '0000000000000000000000000000000000000000000000000000000000000000', 365)" \
+    bash -c 'source tools/gate.sh; clib_native'
 
 # clib-abi: a storage size, a prototype + a constant planted in c/clib/fvdep_glibc.h at once → each
 # row named by its failed assertion (host gcc alone: no build).

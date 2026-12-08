@@ -22,8 +22,9 @@ concurrency:
 jobs:
   # Shards run in parallel, each on a fresh checkout (tools/gate.sh STAGES; its `fanout` stage holds
   # this matrix + job `probes` equal to the shards there): five run shards split the run phase by
-  # measured CI time (each job within 40 min); `checks` = the scanners; `bindings` = stage `clib`
-  # alone (the C library's example bindings: one shard of its own keeps the rest within 40 min).
+  # measured CI time (each job within 40 min); `checks` = the scanners; `bindings` = the C library's
+  # stages `clib` (the example bindings), `clib-sanitize` + `clib-native`: one shard of their own
+  # keeps the rest within 40 min.
   gate:
     name: gate (${{ matrix.shard }})
     strategy:
@@ -53,6 +54,12 @@ jobs:
         if: matrix.shard != 'checks'
         timeout-minutes: 5
         run: bash tools/install-bwrap.sh
+
+      # P2's qualification (stage clib-native) traces the C build's processes.
+      - name: Install strace
+        if: matrix.shard == 'bindings'
+        timeout-minutes: 5
+        run: command -v strace || { sudo apt-get update -q && sudo apt-get install -y -q strace; }
 
       - name: Run the gate shard
         run: bash tools/gate.sh --shard "$SHARD"
@@ -97,6 +104,11 @@ jobs:
       - name: Install bubblewrap and run one sandbox step
         timeout-minutes: 5
         run: bash tools/install-bwrap.sh
+
+      # Probe clib-native's planted run traces the C build (stage clib-native).
+      - name: Install strace
+        timeout-minutes: 5
+        run: command -v strace || { sudo apt-get update -q && sudo apt-get install -y -q strace; }
 
       - name: Download the run shards' green marks
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

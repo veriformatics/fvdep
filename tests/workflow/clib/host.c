@@ -1,12 +1,15 @@
 /* U9-D1b's C host (contract docs/contracts/U9-clib.md S1-S4, N; tests/workflow/cases.py
    W.clib.host + W.clib.hooks): the seam-built launch libraries libfvdep_base64_encode.so +
    libfvdep_base64_decode.so, each in its own directory beside its own helper copy, through their
-   C ABI. Usage: host <mode> — vectors | threads | fork (the shipped helper), counts | fail-start |
-   fail-init | nomem | skew (a test helper first on the loader path: fvdep-dev clib helper --test).
+   C ABI. Usage: host <mode> — vectors | threads | fork | signals (the shipped helper), counts |
+   fail-start | fail-init | nomem | skew (a test helper first on the loader path: fvdep-dev clib
+   helper --test).
    Prints one FAIL line per broken check; exit 0 = every check held. */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -183,6 +186,78 @@ static void forked(void) {
   expect(ENC, "fo", FVDEP_OK, "Zm8=");
 }
 
+/* A signal set as the kernel prints it (/proc/<pid>/task/<tid>/status: bit n - 1 = signal n). */
+static unsigned long long bits(const sigset_t *set) {
+  unsigned long long b = 0;
+  for (int s = 1; s <= 64; s++)
+    if (sigismember(set, s) == 1) b |= 1ULL << (s - 1);
+  return b;
+}
+
+/* The process's threads besides the calling (main) one, each task's SigBlk + Name as the kernel
+   prints them: how many there are (-1 = unreadable); *exact = how many block exactly `want`; *bad =
+   how many leave one of its signals unblocked, the first named in `first`. */
+static int others(unsigned long long want, int *exact, int *bad, char *first, size_t cap) {
+  char path[300], line[256], name[64] = "?";
+  int n = 0;
+  *exact = *bad = 0;
+  DIR *d = opendir("/proc/self/task");
+  if (!d) return -1;
+  struct dirent *e;
+  while ((e = readdir(d)) != NULL) {
+    if (e->d_name[0] == '.' || atol(e->d_name) == (long)getpid()) continue;
+    snprintf(path, sizeof path, "/proc/self/task/%s/status", e->d_name);
+    FILE *f = fopen(path, "r");
+    if (!f) continue;
+    while (fgets(line, sizeof line, f)) {
+      if (strncmp(line, "Name:", 5) == 0) sscanf(line + 5, "%63s", name);
+      if (strncmp(line, "SigBlk:", 7) != 0) continue;
+      unsigned long long m = strtoull(line + 7, NULL, 16);
+      n++;
+      if (m == want) (*exact)++;
+      if ((m & want) != want && (*bad)++ == 0)
+        snprintf(first, cap, "%.20s %.63s %llx", e->d_name, name, m);
+    }
+    fclose(f);
+  }
+  closedir(d);
+  return n;
+}
+
+static void on_pipe(int sig) { (void)sig; }
+
+/* S2: the module initializer keeps SIGPIPE's disposition; the dispatcher blocks exactly every
+   blockable signal but the synchronous faults; no other thread fvdep or Lean's runtime starts takes
+   one of those signals (its libuv thread inherits the dispatcher's mask; the kernel's io_uring
+   workers block every signal but SIGKILL + SIGSTOP); the calling thread's own mask stays as it was. */
+static void signals(void) {
+  struct sigaction act, now;
+  memset(&act, 0, sizeof act);
+  act.sa_handler = on_pipe;
+  sigset_t mine, after, dispatcher;
+  sigemptyset(&mine);
+  sigaddset(&mine, SIGUSR1);
+  CHECK(sigaction(SIGPIPE, &act, NULL) == 0 && pthread_sigmask(SIG_SETMASK, &mine, NULL) == 0,
+        "setup");
+  expect(ENC, "f", FVDEP_OK, "Zg==");
+  CHECK(fvdep_init_base64_decode() == FVDEP_OK, "init");
+  CHECK(sigaction(SIGPIPE, NULL, &now) == 0 && now.sa_handler == on_pipe, "SIGPIPE's handler lost");
+  CHECK(pthread_sigmask(SIG_SETMASK, NULL, &after) == 0 && bits(&after) == bits(&mine),
+        "the caller's mask %llx, expected %llx", bits(&after), bits(&mine));
+  sigfillset(&dispatcher);
+  int faults[] = {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGSYS};
+  for (int i = 0; i < 6; i++) sigdelset(&dispatcher, faults[i]);
+  /* The kernel never blocks SIGKILL + SIGSTOP. */
+  unsigned long long want = bits(&dispatcher) & ~(1ULL << (SIGKILL - 1)) & ~(1ULL << (SIGSTOP - 1));
+  int exact, bad;
+  char first[128] = "";
+  int n = others(want, &exact, &bad, first, sizeof first);
+  CHECK(n >= 1 && exact >= 1 && bad == 0,
+        "%d threads besides the caller's: %d block exactly %llx, %d leave one of its signals "
+        "unblocked (first: %s)",
+        n, exact, want, bad, first);
+}
+
 static void *hook(const char *name) {
   void *p = dlsym(RTLD_DEFAULT, name);
   if (!p) {
@@ -210,6 +285,8 @@ int main(int argc, char **argv) {
     threads();
   } else if (strcmp(m, "fork") == 0) {
     forked();
+  } else if (strcmp(m, "signals") == 0) {
+    signals();
   } else if (strcmp(m, "counts") == 0) {
     /* inits = initializers run, calls = calls run (a rejection included). */
     counts(0, 0);
