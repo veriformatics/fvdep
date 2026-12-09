@@ -1960,7 +1960,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Rules`
 
 - Contract: U4 C3 + C4 + C9 + C8 + U10 P0–P10 + P·R
-- Claim: Entry rules: `validate` accepts exactly the registries for which every row of C9's order holds — each listed entry's own file observed; per entry (in `modules` order) V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted entry files; V8 notices; V9 removed records; U10's P0 (a profile listed), each published profile's P1–P10, then each preview's (each rule's clauses in order, offenders in record order), the unlisted profile entry files; V10 profiles — the rows written apart (shared with the code: the lookups, the naming data — `strComps`, `pOf`, `capitalized` + `ecoOf`, `profilePath`, `contractOf?`, `opConsts`, `textFields` — the algebra pin + S, pinned by their own rows); a refusal is what the first failing row may report; `reach` (`reachIn`) holds exactly the library constants (of the libraries walked) reached from the roots through definition values.
+- Claim: Entry rules: `validate` accepts exactly the registries for which every row of C9's order holds — each listed entry's own file observed; per entry (in `modules` order) V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted entry files; V8 notices; V9 removed records; U10's P0 (a profile listed), each published profile's P1–P10, then each preview's (each rule's clauses in order, offenders in record order), the unlisted profile entry files (U4's V10 retired at U10-C3) — the rows written apart (shared with the code: the lookups, the naming data — `strComps`, `pOf`, `capitalized` + `ecoOf`, `profilePath`, `contractOf?`, `opConsts`, `textFields` — the algebra pin + S, pinned by their own rows); a refusal is what the first failing row may report; `reach` (`reachIn`) holds exactly the library constants (of the libraries walked) reached from the roots through definition values.
 - Subject: `FvdepCore.Index.Rules.validate`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.RulesClaims.validateAccepts` (hash 0x9b1a5333), proved by `FvdepAudit.Index.Rules.Proof.validate_accepts`:
@@ -2093,9 +2093,29 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Index.Statuses`
 
-- Contract: U4 C4
-- Claim: Digest input: `closureFiles` (the files an entry's digest frames) holds exactly the closure modules' (canonical path, observed bytes); its paths are distinct when every closure module is plain (string components without `/`), the frame's path premise.
-- Subject: `FvdepCore.Index.Statuses.closureFiles`
+- Contract: U10 I2 + R2 + R3; U4 C5 + C9
+- Claim: Profile statuses: `profileStatuses` returns exactly each profile entry's claim statuses (the published list, then the previews; per operation its exact claim, then its deviations' witness claims, each by C5's obligation rule under the area's proof registry) + C9's warnings in that order, written apart; with no such statuses (a claim's theorem without an observed axiom list) it refuses.
+- Subject: `FvdepCore.Index.Statuses.profileStatuses`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.StatusesClaims.profileStatusesExact` (hash 0xe292d428), proved by `FvdepAudit.Index.Statuses.Proof.profileStatuses_exact`:
+
+  ```lean
+  ∀ (F : FvdepCore.Index.Registry.Facts) (ax : List (Lean.Name × List Lean.Name))
+    (l : FvdepCore.Index.Registry.Lists)
+    (ps :
+      List (FvdepCore.Index.Registry.ProfileEntry × Bool × FvdepCore.Index.Statuses.ProfileStatus)),
+    FvdepCore.Index.Statuses.profileStatuses F ax l = Except.ok ps ↔
+      FvdepAudit.Index.Statuses.Spec.ProfileStatusesSpec F ax l ps
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Index.Statuses`
+
+- Contract: U4 C4 + U10 I1
+- Claim: Digest input: `closureFilesIn` (the files an entry's digest frames: an operation entry's over `Fvdep` = `closureFiles`, a profile entry's over `Fvdep` + `FvdepPreview`) holds exactly the closure modules' (canonical path, observed bytes); its paths are distinct when every closure module is plain (string components without `/`), the frame's path premise.
+- Subject: `FvdepCore.Index.Statuses.closureFilesIn`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.StatusesClaims.closureFilesExact` (hash 0xce62a38b), proved by `FvdepAudit.Index.Statuses.Proof.closureFiles_exact`:
 
@@ -2116,6 +2136,26 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Index.Statuses.Spec.PlainModule m) →
       (List.map (fun x => x.fst) (FvdepCore.Index.Statuses.closureFiles F M)).Nodup
   ```
+- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesInExact` (hash 0x7f1beca0), proved by `FvdepAudit.Index.Statuses.Proof.closureFilesIn_exact`:
+
+  ```lean
+  ∀ (F : FvdepCore.Index.Registry.Facts) (libs : List Lean.Name) (M : Lean.Name) (p : String)
+    (b : ByteArray),
+    (p, b) ∈ FvdepCore.Index.Statuses.closureFilesIn F libs M ↔
+      ∃ m,
+        FvdepAudit.Index.Rules.Spec.ImportReachIn F libs M m ∧
+          FvdepCore.Index.Rules.modulePath m = p ∧
+            ∃ x, FvdepCore.Index.Rules.modFacts? F m = some x ∧ x.file = some b
+  ```
+- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesInDistinct` (hash 0x6fa2f511), proved by `FvdepAudit.Index.Statuses.Proof.closureFilesIn_distinct`:
+
+  ```lean
+  ∀ (F : FvdepCore.Index.Registry.Facts) (libs : List Lean.Name) (M : Lean.Name),
+    (∀ (m : Lean.Name),
+        FvdepAudit.Index.Rules.Spec.ImportReachIn F libs M m →
+          FvdepAudit.Index.Statuses.Spec.PlainModule m) →
+      (List.map (fun x => x.fst) (FvdepCore.Index.Statuses.closureFilesIn F libs M)).Nodup
+  ```
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
@@ -2123,7 +2163,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Assemble`
 
 - Contract: U4 C4 + C6 + C9 + C8
-- Claim: Index value: after `validate` accepted the lists, `assemble` returns exactly the index value written apart — the entries' statuses, the operations = those entries strictly ascending in C6's (id, version) order, each with its digest `h` of the H3 `fvdep/entry/1` frame of its closure files, notices + removed records in registry order, the `lean-toolchain` text without surrounding whitespace — + C9's warnings in `modules` order; with no such statuses it refuses.
+- Claim: Index value (schema 2): after `validate` accepted the lists, `assemble` returns exactly the index value written apart — the entries' statuses, the operations = those entries strictly ascending in C6's (id, version) order, each with its digest `h` of the H3 `fvdep/entry/1` frame of its closure files; the profile entries' statuses, the profile rows (both areas) strictly ascending in the same order, each from its registry strings, area, claim statuses + digest (its closure over `Fvdep` + `FvdepPreview`); notices + removed records in registry order, the `lean-toolchain` text without surrounding whitespace — + C9's warnings (operations in `modules` order, then the profiles); with no such statuses it refuses.
 - Subject: `FvdepCore.Index.Assemble.assemble`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.AssembleClaims.assembleExact` (hash 0x7920e63), proved by `FvdepAudit.Index.Assemble.Proof.assemble_exact`:
@@ -2143,7 +2183,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.History`
 
 - Contract: U4 C7 + C9 + C8
-- Claim: History: `history` returns exactly the violations written apart, in C9's order — the parents' divergence, then HEAD's lines, then each parent's: per baseline its operations in index order (≤ 1 line each: changed digest, vanished, removed without a toolchain change, the first removal's witness — lastCommit + toolchain), then its removed records' + notices' extension; an undecodable index = its one line.
+- Claim: History: `history` returns exactly the violations written apart, in C9's order — the parents' divergence, then HEAD's lines, then each parent's: per baseline its operations in index order (≤ 1 line each: changed digest, vanished, removed without a toolchain change, the first removal's witness — lastCommit + toolchain), its profile rows in index order (U10 I5, keyed by (area, id, version): changed digest, vanished), then its removed records' + notices' extension; an undecodable index = its one line.
 - Subject: `FvdepCore.Index.History.history`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.HistoryClaims.historyExact` (hash 0xcf2e7ead), proved by `FvdepAudit.Index.History.Proof.history_exact`:
@@ -2161,7 +2201,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Command`
 
 - Contract: U4 C1 + C9 + C8; docs/interface.md §1
-- Claim: `fvdep index [--check]`: a completed run of the plan = exactly a run written apart — C9's stages in order (library presence, toolchain, build, load, registry form, certificate, entry rules, replay, statuses + warnings, schema), each refusal its messages on stderr + exit 2, then `--check`'s read + comparison (`index.json is current` 0, `differs` 1) or the replace of `index.json` by the decided bytes; an interrupted run = a prefix of a completed one; every run reads `index.json` alone + only with `--check`, replaces it alone + only without; every output write = whole lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs this plan with SHA-256 hex digests.
+- Claim: `fvdep index [--check]`: a completed run of the plan = exactly a run written apart — C9's stages in order (library presence, toolchain, build, load, registry form, certificate, entry rules, replay, statuses + warnings, schema 2, U10 I4's 1 MiB cap), each refusal its messages on stderr + exit 2, then `--check`'s read + comparison (`index.json is current` 0, `differs` 1) or the replace of `index.json` by the decided bytes; an interrupted run = a prefix of a completed one; every run reads `index.json` alone + only with `--check`, replaces it alone + only without; every output write = whole lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs this plan with SHA-256 hex digests.
 - Subject: `FvdepCore.Index.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Index.Command.plan`
 - Statement `FvdepLedger.Rows.CommandClaims.indexExact` (hash 0xe04e9906), proved by `FvdepAudit.Index.Command.Proof.index_exact`:

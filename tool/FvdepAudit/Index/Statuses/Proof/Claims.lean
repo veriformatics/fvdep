@@ -2,9 +2,10 @@ import FvdepAudit.Index.Rules.Proof.Claims
 import FvdepAudit.Index.Statuses.Proof.Basic
 import FvdepAudit.Registry.Proof.Claims
 
-/-! The statuses against the spec written apart: the proof registry (`RegistryOf`), an obligation's
+/-! The statuses against the spec written apart: the proof registry (`RegistryAt`), an obligation's
 + the compat edge's outcome, an entry (`EntrySpec`), every entry of a validated registry
-(`StatusesSpec`); the digest's framed input (C4). Headers of the claims = the ledger statements. -/
+(`StatusesSpec`), a profile entry's claims (`ProfileSpec`, U10 I2) + every profile entry
+(`ProfileStatusesSpec`). Headers of the claims = the ledger statements. -/
 
 namespace FvdepAudit.Index.Statuses.Proof
 
@@ -14,20 +15,23 @@ open FvdepAudit.Index.Rules.Spec FvdepAudit.Index.Rules.Proof
 
 /-! ## The proof registry -/
 
-theorem proofRegistry_spec (F : Facts) (e : Entry) : RegistryOf F e (proofRegistry F e) := by
-  simp only [proofRegistry]
-  cases hd : F.decls.find? (·.name == proofsName e.module) with
+theorem registryAt_spec (F : Facts) (c : Name) : RegistryAt F c (registryAt F c) := by
+  simp only [registryAt]
+  cases hd : F.decls.find? (·.name == c) with
   | none => exact .absent ((find_none F _).mp hd)
   | some
     d =>
-    have hm : ∃ d ∈ F.decls, d.name = proofsName e.module :=
+    have hm : ∃ d ∈ F.decls, d.name = c :=
       ⟨d, (declOf_mem ((find_some F _ d).mp hd)).1, (declOf_mem ((find_some F _ d).mp hd)).2⟩
-    cases hp : readProofs F (proofsName e.module) with
+    cases hp : readProofs F c with
     | ok p => exact .read hm ((registry_proofs F _ p).mp hp)
     | error _ => exact .unreadable hm fun p hp' => by simp [(registry_proofs F _ p).mpr hp'] at hp
 
-theorem registryOf_unique {F : Facts} {e : Entry} {pr pr' : Except Why Proofs}
-    (h : RegistryOf F e pr) (h' : RegistryOf F e pr') : pr = pr' := by
+theorem proofRegistry_spec (F : Facts) (e : Entry) : RegistryOf F e (proofRegistry F e) :=
+  registryAt_spec F (proofsName e.module)
+
+theorem registryAt_unique {F : Facts} {c : Name} {pr pr' : Except Why Proofs}
+    (h : RegistryAt F c pr) (h' : RegistryAt F c pr') : pr = pr' := by
   cases h with
   | absent ha =>
     cases h' with
@@ -247,6 +251,9 @@ theorem outcomes_iff (F : Facts) (ax : List (Name × List Name)) (pr : Except Wh
             cases h₂
             rfl
 
+theorem registryOf_unique {F : Facts} {e : Entry} {pr pr' : Except Why Proofs}
+    (h : RegistryOf F e pr) (h' : RegistryOf F e pr') : pr = pr' := registryAt_unique h h'
+
 /-! ## The compat edge, the ignored compat theorem, an entry -/
 
 /-- What `validate` guarantees a declared compat edge: the entry's spec declaration + the listed
@@ -426,6 +433,166 @@ theorem statusesGo_iff (F : Facts) (ax : List (Name × List Name)) (l : Lists) :
             simp only at h₁
             subst h₁
             rfl
+
+/-! ## U10 I2: a profile entry's claims -/
+
+theorem opsOutcomes_iff (F : Facts) (ax : List (Name × List Name)) (pr : Except Why Proofs) :
+    ∀ (os : List ProfileOp) (rss : List (List (Status × List String × Option Why))),
+      opsOutcomes F ax pr os = .ok rss ↔
+        os.length = rss.length ∧
+          ∀ x ∈ os.zip rss,
+            (x.1.claim :: x.1.deviations.map (·.claim)).length = x.2.length ∧
+              ∀ y ∈ (x.1.claim :: x.1.deviations.map (·.claim)).zip x.2,
+                ObligationJudged F ax y.1 pr y.2
+  | [], rss => by cases rss <;> simp [opsOutcomes]
+  | o :: os, rss => by
+    have hcl := outcomes_iff F ax pr (opClaims o)
+    simp only [opClaims] at hcl
+    simp only [opsOutcomes, opClaims]
+    cases ho : outcomes F ax pr (o.claim :: o.deviations.map (·.claim)) with
+    | error t =>
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨hl, hall⟩
+      cases rss with
+      | nil => simp at hl
+      | cons r rss =>
+        have := (hcl r).mpr (hall (o, r) (by simp))
+        rw [ho] at this
+        cases this
+    | ok r =>
+      cases hs : opsOutcomes F ax pr os with
+      | error t =>
+        simp only [reduceCtorEq, false_iff]
+        rintro ⟨hl, hall⟩
+        cases rss with
+        | nil => simp at hl
+        | cons r'
+          rss' =>
+          have :=
+            (opsOutcomes_iff F ax pr os rss').mpr
+              ⟨by simpa using hl, fun x hx => hall x (List.mem_cons_of_mem _ hx)⟩
+          rw [hs] at this
+          cases this
+      | ok rss' =>
+        simp only [Except.ok.injEq]
+        have ih := (opsOutcomes_iff F ax pr os rss').mp hs
+        constructor
+        · rintro rfl
+          refine ⟨by simp [ih.1], fun x hx => ?_⟩
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact (hcl r).mp ho
+          · exact ih.2 x hx
+        · rintro ⟨hl, hall⟩
+          cases rss with
+          | nil => simp at hl
+          | cons r₂ rss₂ =>
+            have h₁ := (hcl r₂).mpr (hall (o, r₂) (by simp))
+            rw [ho] at h₁
+            cases h₁
+            have h₂ :=
+              (opsOutcomes_iff F ax pr os rss₂).mpr
+                ⟨by simpa using hl, fun x hx => hall x (List.mem_cons_of_mem _ hx)⟩
+            rw [hs] at h₂
+            cases h₂
+            rfl
+
+theorem ignoredOf_eq (s : String) (pr : Except Why Proofs) :
+    ignoredOf s pr =
+      match pr with
+      | .ok p => (p.compat.map (Warning.ignored s)).toList
+      | .error _ => [] := by
+  cases pr <;> rfl
+
+theorem profileStatus_iff (F : Facts) (ax : List (Name × List Name)) (pre : Bool) (e : ProfileEntry)
+    (s : ProfileStatus) : profileStatus F ax pre e = .ok s ↔ ProfileSpec F ax pre e s := by
+  unfold profileStatus ProfileSpec
+  dsimp only
+  constructor
+  · intro h
+    cases hos : opsOutcomes F ax (registryAt F (profileProofsName pre e.module)) e.operations with
+    | error t => simp [hos] at h
+    | ok rss =>
+      simp only [hos, Except.ok.injEq] at h
+      subst h
+      obtain ⟨hl, hall⟩ := (opsOutcomes_iff F ax _ e.operations rss).mp hos
+      exact
+        ⟨registryAt F (profileProofsName pre e.module), registryAt_spec F _, rss, hl, hall, rfl, by
+          rw [ignoredOf_eq]; rfl⟩
+  · rintro ⟨pr, hpr, rss, hl, hall, hops, hwarn⟩
+    have e₁ := registryAt_unique hpr (registryAt_spec F (profileProofsName pre e.module))
+    subst e₁
+    have hos := (opsOutcomes_iff F ax _ e.operations rss).mpr ⟨hl, hall⟩
+    simp only [hos, Except.ok.injEq]
+    obtain ⟨o, w⟩ := s
+    dsimp only at hops hwarn
+    subst hops hwarn
+    rw [ignoredOf_eq]
+    rfl
+
+theorem profileStatusesGo_iff (F : Facts) (ax : List (Name × List Name)) :
+    ∀ (es : List (ProfileEntry × Bool)) (ps : List (ProfileEntry × Bool × ProfileStatus)),
+      profileStatuses.go F ax es = .ok ps ↔
+        es.length = ps.length ∧
+          ∀ x ∈ es.zip ps, x.2.1 = x.1.1 ∧ x.2.2.1 = x.1.2 ∧ ProfileSpec F ax x.1.2 x.1.1 x.2.2.2
+  | [], ps => by cases ps <;> simp [profileStatuses.go]
+  | e :: es, ps => by
+    have ih := profileStatusesGo_iff F ax es
+    simp only [profileStatuses.go]
+    cases hs : profileStatus F ax e.2 e.1 with
+    | error t =>
+      simp only [reduceCtorEq, false_iff]
+      rintro ⟨hl, hall⟩
+      cases ps with
+      | nil => simp at hl
+      | cons r ps =>
+        obtain ⟨_, _, h₃⟩ := hall (e, r) (by simp)
+        have := (profileStatus_iff F ax e.2 e.1 r.2.2).mpr h₃
+        rw [hs] at this
+        cases this
+    | ok s =>
+      cases hg : profileStatuses.go F ax es with
+      | error f =>
+        simp only [reduceCtorEq, false_iff]
+        rintro ⟨hl, hall⟩
+        cases ps with
+        | nil => simp at hl
+        | cons r
+          ps =>
+          have := (ih ps).mpr ⟨by simpa using hl, fun x hx => hall x (List.mem_cons_of_mem _ hx)⟩
+          rw [hg] at this
+          cases this
+      | ok rest =>
+        simp only [Except.ok.injEq]
+        have hr := (ih rest).mp hg
+        constructor
+        · rintro rfl
+          refine ⟨by simp [hr.1], fun x hx => ?_⟩
+          rcases List.mem_cons.mp hx with rfl | hx
+          · exact ⟨rfl, rfl, (profileStatus_iff F ax e.2 e.1 s).mp hs⟩
+          · exact hr.2 x hx
+        · rintro ⟨hl, hall⟩
+          cases ps with
+          | nil => simp at hl
+          | cons r ps =>
+            obtain ⟨h₁, h₂, h₃⟩ := hall (e, r) (by simp)
+            have hs' := (profileStatus_iff F ax e.2 e.1 r.2.2).mpr h₃
+            rw [hs] at hs'
+            cases hs'
+            have hg' :=
+              (ih ps).mpr ⟨by simpa using hl, fun x hx => hall x (List.mem_cons_of_mem _ hx)⟩
+            rw [hg] at hg'
+            cases hg'
+            obtain ⟨a, b, c⟩ := r
+            simp only at h₁ h₂
+            subst h₁ h₂
+            rfl
+
+/-- U10 I2: `profileStatuses` = every profile entry's statuses + warnings written apart (the
+published list, then the previews). -/
+theorem profileStatuses_exact (F : Facts) (ax : List (Name × List Name)) (l : Lists)
+    (ps : List (ProfileEntry × Bool × ProfileStatus)) :
+    profileStatuses F ax l = .ok ps ↔ ProfileStatusesSpec F ax l ps :=
+  profileStatusesGo_iff F ax _ ps
 
 /-- U4 C5 + C9 + C8 `StatusExact`: after `validate` accepted the lists, `statuses` = the entries'
 statuses + warnings written apart, in `modules` order. -/

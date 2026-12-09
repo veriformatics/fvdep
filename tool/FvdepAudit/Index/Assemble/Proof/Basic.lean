@@ -11,7 +11,7 @@ open Lean FvdepCore.Json FvdepCore.Ids FvdepCore.Index.Registry FvdepCore.Index.
 open FvdepCore.Index.Statuses FvdepCore.Index.Assemble
 open FvdepAudit.Doc.Spec FvdepAudit.Index.Spec FvdepAudit.Index.Rules.Spec
 open FvdepAudit.Index.Statuses.Spec FvdepAudit.Index.Assemble.Spec
-open FvdepAudit.Index.Statuses.Proof
+open FvdepAudit.Index.Statuses.Proof FvdepCore.Package.Grammar
 
 /-! ## The toolchain trim -/
 
@@ -339,6 +339,269 @@ theorem operationV_iff (h : ByteArray → String) (F : Facts) (x : Entry × Entr
       rw [hp₂]
       exact (obligationV_iff (hx _ (List.mem_map.mpr ⟨_, hp₁, rfl⟩)) _).mpr rfl
     · rw [hframe, compat_eq]
+      rfl
+
+/-! ## U10 I3: profile rows -/
+
+/-- P1–P3 of the profile entry at position `j` of both areas' entries (published, then previews). -/
+theorem p13_hold {F : Facts} {l : Lists} (hv : RegistryValid F l) (j : Nat)
+    (hj : j < (l.profiles ++ l.previews).length) :
+    ∃ pre, ∀ r ∈ p13Rows F (l.profiles ++ l.previews) pre j (l.profiles ++ l.previews)[j], r.1 := by
+  by_cases hp : j < l.profiles.length
+  · have he : (l.profiles ++ l.previews)[j] = l.profiles[j] := List.getElem_append_left hp
+    refine
+      ⟨false, fun r hr =>
+        hv r
+          (FvdepAudit.Index.Rules.Proof.publishedRow_mem (e := l.profiles[j]) (i := j)
+            (List.mem_zipIdx_iff_getElem?.mpr (by simp [hp])) ?_)⟩
+    rw [he] at hr
+    exact
+      List.mem_append_left _
+        (List.mem_append_left _
+          (List.mem_append_left _
+            (List.mem_append_left _
+              (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ hr))))))
+  · have hi : j - l.profiles.length < l.previews.length := by
+      simp only [List.length_append] at hj
+      omega
+    have he : (l.profiles ++ l.previews)[j] = l.previews[j - l.profiles.length] :=
+      List.getElem_append_right (by omega)
+    have hjj : l.profiles.length + (j - l.profiles.length) = j := by omega
+    refine
+      ⟨true, fun r hr =>
+        hv r
+          (FvdepAudit.Index.Rules.Proof.previewRow_mem (e := l.previews[j - l.profiles.length])
+            (i := j - l.profiles.length) (List.mem_zipIdx_iff_getElem?.mpr (by simp [hi])) ?_)⟩
+    rw [he] at hr
+    rw [hjj]
+    exact
+      List.mem_append_left _
+        (List.mem_append_left _
+          (List.mem_append_left _
+            (List.mem_append_left _
+              (List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ hr))))))
+
+/-- P3: a listed profile entry's version is canonical. -/
+theorem profile_version_canonical {F : Facts} {l : Lists} (hv : RegistryValid F l)
+    {e : ProfileEntry} (he : e ∈ l.profiles ++ l.previews) :
+    EntryVersion.parse e.version ≠ none := by
+  obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem he
+  obtain ⟨_, h⟩ := p13_hold hv j hj
+  exact
+    h _
+      (List.mem_cons_of_mem _
+        (List.mem_cons_of_mem _
+          (List.mem_cons_of_mem _
+            (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))))))
+
+/-- P3: no (id, version) is listed twice across both areas. -/
+theorem profiles_distinct {F : Facts} {l : Lists} (hv : RegistryValid F l) :
+    ((l.profiles ++ l.previews).map fun e => (e.id, e.version)).Nodup := by
+  rw [List.nodup_iff_pairwise_ne, List.pairwise_map, List.pairwise_iff_getElem]
+  intro i j hi hj hij heq
+  obtain ⟨_, h⟩ := p13_hold hv j hj
+  have h6 :=
+    h _
+      (List.mem_cons_of_mem _
+        (List.mem_cons_of_mem _
+          (List.mem_cons_of_mem _
+            (List.mem_cons_of_mem _
+              (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))))))
+  have hin : (l.profiles ++ l.previews)[i] ∈ (l.profiles ++ l.previews).take j := by
+    rw [List.mem_iff_getElem]
+    exact
+      ⟨i, by
+        simp only [List.length_take]; omega, by simp⟩
+  simp only [Prod.mk.injEq] at heq
+  exact h6 _ hin heq
+
+theorem zip_map_eq {α β γ : Type} (f : α → γ) (g : β → γ) :
+    ∀ (es : List α) (rs : List β),
+      es.length = rs.length → (∀ x ∈ es.zip rs, g x.2 = f x.1) → rs.map g = es.map f
+  | [], [], _, _ => rfl
+  | [], _ :: _, hl, _ => by simp at hl
+  | _ :: _, [], hl, _ => by simp at hl
+  | e :: es, r :: rs, hl, h => by
+    simp only [List.map_cons, List.cons.injEq]
+    exact
+      ⟨h (e, r) (by simp),
+        zip_map_eq f g es rs (by simpa using hl) fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
+
+theorem profileStatuses_fst {F : Facts} {ax : List (Name × List Name)} {l : Lists}
+    {qs : List (ProfileEntry × Bool × ProfileStatus)} (h : ProfileStatusesSpec F ax l qs) :
+    qs.map (·.1) = l.profiles ++ l.previews := by
+  rw [zip_map_eq (fun x : ProfileEntry × Bool => x.1) (·.1) _ qs h.1 fun x hx => (h.2 x hx).1]
+  simp [List.map_map, Function.comp_def]
+
+theorem profileStatuses_member {F : Facts} {ax : List (Name × List Name)} {l : Lists}
+    {qs : List (ProfileEntry × Bool × ProfileStatus)} (h : ProfileStatusesSpec F ax l qs)
+    {x : ProfileEntry × Bool × ProfileStatus} (hx : x ∈ qs) :
+    x.1 ∈ l.profiles ++ l.previews ∧ ProfileSpec F ax x.2.1 x.1 x.2.2 := by
+  refine ⟨?_, ?_⟩
+  · rw [← profileStatuses_fst h]
+    exact List.mem_map_of_mem hx
+  · obtain ⟨n, hn, rfl⟩ := List.getElem_of_mem hx
+    have hn' : n < (l.profiles.map (·, false) ++ l.previews.map (·, true)).length := by
+      rw [h.1]
+      exact hn
+    have hm :
+      ((l.profiles.map (·, false) ++ l.previews.map (·, true))[n], qs[n]) ∈
+        (l.profiles.map (·, false) ++ l.previews.map (·, true)).zip qs := by
+      rw [List.mem_iff_getElem]
+      exact
+        ⟨n, by
+          simp only [List.length_zip]; omega, by simp⟩
+    obtain ⟨e₁, e₂, e₃⟩ := h.2 _ hm
+    dsimp only at e₁ e₂ e₃
+    rw [e₁, e₂]
+    exact e₃
+
+theorem zip_map_zip {α β γ : Type} (f : α × β → γ) :
+    ∀ (xs : List α) (ys : List β),
+      xs.length = ys.length →
+        ∀ p ∈ xs.zip ((xs.zip ys).map f), ∃ y, (p.1, y) ∈ xs.zip ys ∧ p.2 = f (p.1, y)
+  | [], _, _ => by simp
+  | _ :: _, [], hl => by simp at hl
+  | x :: xs, y :: ys, hl => by
+    intro p hp
+    simp only [List.zip_cons_cons, List.map_cons, List.mem_cons] at hp
+    rcases hp with rfl | hp
+    · exact ⟨y, by simp, rfl⟩
+    · obtain ⟨y', h₁, h₂⟩ := zip_map_zip f xs ys (by simpa using hl) p hp
+      exact ⟨y', List.mem_cons_of_mem _ h₁, h₂⟩
+
+/-- I2's shape: one claim list per operation, the exact claim + one per deviation. -/
+theorem profileSpec_shape {F : Facts} {ax : List (Name × List Name)} {pre : Bool} {e : ProfileEntry}
+    {s : ProfileStatus} (h : ProfileSpec F ax pre e s) :
+    s.ops.length = e.operations.length ∧
+      ∀ p ∈ e.operations.zip s.ops, p.2.length = p.1.deviations.length + 1 := by
+  obtain ⟨_, _, rss, hl, hall, hops, _⟩ := h
+  rw [hops]
+  refine ⟨by simp [hl], fun p hp => ?_⟩
+  obtain ⟨r, hr, hp₂⟩ := zip_map_zip _ e.operations rss hl p hp
+  rw [hp₂]
+  have hlen := (hall _ hr).1
+  simp only [List.length_cons, List.length_map] at hlen
+  simp only [List.length_map, List.length_zip, List.length_cons, List.length_map, ← hlen]
+  omega
+
+theorem sortProfiles_perm (ps : List (ProfileEntry × Bool × ProfileStatus)) :
+    (sortProfiles ps).Perm ps := List.mergeSort_perm ps _
+
+theorem sortProfiles_keyed (ps : List (ProfileEntry × Bool × ProfileStatus)) :
+    (sortProfiles ps).Pairwise fun a b => keyLe (profileKey a.1) (profileKey b.1) = true := by
+  have htrans :
+    ∀ a b c : ProfileEntry × Bool × ProfileStatus,
+      keyLe (profileKey a.1) (profileKey b.1) = true →
+        keyLe (profileKey b.1) (profileKey c.1) = true →
+        keyLe (profileKey a.1) (profileKey c.1) = true :=
+    fun a b c => keyLe_trans (profileKey a.1) (profileKey b.1) (profileKey c.1)
+  have htotal :
+    ∀ a b : ProfileEntry × Bool × ProfileStatus,
+      (keyLe (profileKey a.1) (profileKey b.1) || keyLe (profileKey b.1) (profileKey a.1)) = true :=
+    fun a b => keyLe_total (profileKey a.1) (profileKey b.1)
+  exact List.pairwise_mergeSort htrans htotal ps
+
+/-- Canonical versions + distinct (id, version) strings: the key order is the strict order. -/
+theorem before_of_key {ia va ib vb : String} (ha : EntryVersion.parse va ≠ none)
+    (hb : EntryVersion.parse vb ≠ none) (hne : (ia, va) ≠ (ib, vb))
+    (h :
+      keyLe (ia, (EntryVersion.parse va).getD ⟨0, 0, 0⟩)
+          (ib, (EntryVersion.parse vb).getD ⟨0, 0, 0⟩) =
+        true) :
+    IdVersionBefore ia va ib vb := by
+  obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp ha
+  obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.mp hb
+  rw [keyLe_iff] at h
+  simp only [hx, hy, Option.getD_some] at h
+  unfold IdVersionBefore
+  rw [hx, hy]
+  rcases h with h | ⟨e, hle⟩
+  · exact .inl h
+  · refine .inr ⟨e, before_of_le_ne hle fun exy => hne ?_⟩
+    have h₁ := EntryVersion.toString_parse hx
+    have h₂ := EntryVersion.toString_parse hy
+    rw [exy] at h₁
+    rw [e, ← h₁, h₂]
+
+/-- I3's order on the sorted profile statuses of a validated registry. -/
+theorem sortProfiles_before {F : Facts} {ax : List (Name × List Name)} {l : Lists}
+    {qs : List (ProfileEntry × Bool × ProfileStatus)} (hv : RegistryValid F l)
+    (hq : ProfileStatusesSpec F ax l qs) :
+    (sortProfiles qs).Pairwise fun a b =>
+      IdVersionBefore a.1.id a.1.version b.1.id b.1.version := by
+  have hmem : ∀ a ∈ sortProfiles qs, EntryVersion.parse a.1.version ≠ none := fun a ha =>
+    profile_version_canonical hv
+      (profileStatuses_member hq ((sortProfiles_perm qs).mem_iff.mp ha)).1
+  have hnodup : ((sortProfiles qs).map fun a => (a.1.id, a.1.version)).Nodup := by
+    rw [((sortProfiles_perm qs).map _).nodup_iff]
+    have e :
+      (qs.map fun a => (a.1.id, a.1.version)) =
+        (l.profiles ++ l.previews).map fun e => (e.id, e.version) := by
+      rw [← profileStatuses_fst hq, List.map_map]
+      rfl
+    rw [e]
+    exact profiles_distinct hv
+  rw [List.nodup_iff_pairwise_ne, List.pairwise_map] at hnodup
+  exact
+    ((sortProfiles_keyed qs).and hnodup).imp_of_mem fun ha hb h =>
+      before_of_key (hmem _ ha) (hmem _ hb) h.2 h.1
+
+theorem claimV_eq : ClaimV = claimValue := by
+  funext x
+  simp [ClaimV, claimValue, statusText_eq, names_eq]
+
+theorem opV_iff (o : ProfileOp) (cs : List (Name × FvdepCore.Index.Status × List String))
+    (hl : cs.length = o.deviations.length + 1) (v : Value) : OpV o cs v ↔ v = opValue (o, cs) := by
+  cases cs with
+  | nil => simp at hl
+  | cons x ws =>
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+    unfold OpV
+    constructor
+    · rintro ⟨x', ws', he, _, rfl⟩
+      simp only [List.cons.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      simp [opValue, devValue, namedValue, claimV_eq]
+    · rintro rfl
+      exact ⟨x, ws, rfl, hl, by simp [opValue, devValue, namedValue, claimV_eq]⟩
+
+theorem profileV_iff (h : ByteArray → String) (F : Facts) (x : ProfileEntry × Bool × ProfileStatus)
+    (hops : x.2.2.ops.length = x.1.operations.length)
+    (hcs : ∀ p ∈ x.1.operations.zip x.2.2.ops, p.2.length = p.1.deviations.length + 1) (v : Value) :
+    ProfileRowV h F x v ↔ v = profileValue h F x := by
+  have hframe :
+    FvdepCore.Hash.frame "fvdep/entry/1" (closureFilesIn F [`Fvdep, `FvdepPreview] x.1.module) =
+      profileFrame F x.1.module :=
+    rfl
+  have harea : (if x.2.1 then "preview" else "published") = areaText x.2.1 := rfl
+  unfold ProfileRowV
+  constructor
+  · rintro ⟨ops, _, hl, hall, rfl⟩
+    have hz : (x.1.operations.zip x.2.2.ops).length = ops.length := by simp [hops, hl]
+    have hops' : ops = (x.1.operations.zip x.2.2.ops).map opValue := by
+      apply List.ext_getElem (by simp [hz])
+      intro n h₁ h₂
+      have hm :
+        ((x.1.operations.zip x.2.2.ops)[n]'(by omega), ops[n]) ∈
+          (x.1.operations.zip x.2.2.ops).zip ops := by
+        rw [List.mem_iff_getElem]
+        exact
+          ⟨n, by
+            simp; omega, by simp⟩
+      have hmem : (x.1.operations.zip x.2.2.ops)[n]'(by omega) ∈ x.1.operations.zip x.2.2.ops :=
+        List.getElem_mem _
+      have hcs' := hcs _ hmem
+      have := (opV_iff _ _ hcs' _).mp (hall _ hm)
+      simpa using this
+    rw [hops', hframe, harea]
+    rfl
+  · rintro rfl
+    refine ⟨(x.1.operations.zip x.2.2.ops).map opValue, hops, by simp [hops], fun p hp => ?_, ?_⟩
+    · obtain ⟨hp₁, hp₂⟩ := zip_map_self opValue (x.1.operations.zip x.2.2.ops) p hp
+      rw [hp₂]
+      exact (opV_iff _ _ (hcs _ hp₁) _).mpr rfl
+    · rw [hframe, harea]
       rfl
 
 end FvdepAudit.Index.Assemble.Proof

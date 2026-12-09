@@ -828,8 +828,10 @@ def register_cli_schema(ctx: Any) -> None:
         obs = ctx.observe("launch-schema", launch=True)
         value = ctx.document(obs)
         ctx.eq(obs.proc.stdout, b"Wrote index.json (6 entries)\n", "one stdout line + count")
-        ctx.eq(set(value), {"notices", "operations", "removed", "schema", "toolchain"}, "root keys")
-        ctx.eq(value["schema"], 1, "schema")
+        ctx.eq(set(value), {"notices", "operations", "profiles", "removed", "schema", "toolchain"},
+               "root keys")
+        ctx.eq(value["schema"], 2, "schema")
+        ctx.eq(value["profiles"], [], "no profile rows")
         ctx.eq(value["toolchain"], TC, "toolchain")
         ctx.eq([x["id"] for x in value["operations"]], ctx.fx.LAUNCH, "operation id byte order")
         for item in value["operations"]:
@@ -841,7 +843,7 @@ def register_cli_schema(ctx: Any) -> None:
                                         for n in ctx.fx.OBLIGATIONS[item["id"]]],
                    "obligation last names + registry order")
         ctx.eq(obs.after, ctx.fx.canonical(value) + b"\n", "canonical bytes + LF")
-    ctx.add("C12.schema.launch", "F12", "C6/C9 exact schema 1", schema_launch)
+    ctx.add("C12.schema.launch", "F12", "C6/C9 exact schema 2 (U10 I4)", schema_launch)
     for bound in ("obligation-name", "axiom-name", "removed-toolchain-cc", "removed-toolchain-long"):
         def producer_bound(bound: str = bound) -> None:
             def mutate(lib: Any) -> None:
@@ -873,7 +875,7 @@ end {P}
             ctx.eq(obs.after, obs.before, "producer bound leaves index bytes intact")
             if bound.startswith("removed-toolchain"):
                 last = obs.proc.stderr.splitlines(keepends=True)[-1:] or [b""]
-                ctx.eq(last[0].startswith(b"The index is outside schema 1: /removed/0/toolchain bad_value "),
+                ctx.eq(last[0].startswith(b"The index is outside schema 2: /removed/0/toolchain bad_value "),
                        True, "D3 rev2 fixed schema-refusal prefix")
         ctx.add("C12.bound." + bound, "F12", "C6 out-of-domain producer; interface §2; D3 rev2", producer_bound)
     def schema_empty() -> None:
@@ -885,7 +887,8 @@ end {P}
         obs = ctx.observe("empty-schema", mutate)
         ctx.eq(obs.proc.returncode, 0, "empty library indexes")
         ctx.eq(obs.proc.stdout, b"Wrote index.json (0 entries)\n", "empty operation count")
-        ctx.eq(ctx.document(obs), ctx.fx.index(), "schema 1 empty collections")
+        ctx.eq(ctx.document(obs), {**ctx.fx.index(), "schema": 2, "profiles": []},
+               "schema 2 empty collections (U10 I4)")
     ctx.add("C12.schema.empty", "F12", "C6 empty index; C9 count", schema_empty)
     def numeric_versions() -> None:
         def mutate(lib: Any) -> None:

@@ -201,4 +201,8 @@ def isPlainName (n : Lean.Name) : Bool :=
       decide ((".".intercalate cs).utf8ByteSize ≤ 1024)
   | none => false
 
+/-- A name spelled as P6 measures it: its string components joined by `.` (U10 I3's printed names,
+independent of Lean's printer options). -/
+def nameText (n : Lean.Name) : String := ".".intercalate ((strComps n).getD [])
+
 end FvdepCore.Package.Grammar

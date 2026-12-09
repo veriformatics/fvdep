@@ -274,10 +274,12 @@ def candidateS (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed)
             | .error e => .error (.refused "library" (FvdepCore.Index.Command.schemaLine e))
             | .ok i => .ok (i, Lists.ofRaw r)
 
-/-- C7's line → the entry it names (`library` for the lines naming none). -/
+/-- C7's line → the entry it names (`library` for the lines naming none; U10 I5's profile line → its
+profile). -/
 def subjectS : History.Line → String
   | .changedDigest _ i v | .vanished _ i v | .sameToolchain _ i v | .lastCommit _ i v _ _ |
     .recordToolchain _ i v _ _ => toString i ++ "@" ++ toString v
+  | .profileChanged _ _ i v | .profileVanished _ _ i v => i ++ "@" ++ toString v
   | _ => "library"
 
 /-! ## The global stage (B1 → B5): its run, ending in the stop or the context -/

@@ -4,8 +4,9 @@ import FvdepCore.Index.Registry
 import FvdepCore.Package.Statement
 import FvdepCore.Protocol.Sig
 
-/-! Entry rules (contract `docs/contracts/U4-library.md` C3 V1–V10 + C4's file check, in C9's
-order; contract `docs/contracts/U10-profiles.md` P0–P10 + P·R for the profile entries): every check
+/-! Entry rules (contract `docs/contracts/U4-library.md` C3 V1–V9 + C4's file check, in C9's
+order; contract `docs/contracts/U10-profiles.md` P0–P10 + P·R for the profile entries; U4's V10
+retired at U10-C3): every check
 of the registry lists as one row (`none` = it passes, else its violation); `validate` = the first
 violation. Pure over `Facts` (C8 boundary); C8 `ValidateExact` + `ClosureExact` state it against
 the order + relations written apart (`FvdepAudit.Index.Rules`). -/
@@ -370,7 +371,6 @@ inductive Violation where
   | removedLastCommit
   | removedToolchain
   | removedUnnamed
-  | profiles
   /-- An observation the facts lack (C9: refused as load, never a pass). -/
   | unobserved (what : String)
   /-- U10 P·R's reasons, from here on. -/
@@ -454,7 +454,6 @@ def Violation.reason : Violation → String
   | .removedLastCommit => "the removed lastCommit must be 40 lowercase hex digits"
   | .removedToolchain => "the removed toolchain must not be empty"
   | .removedUnnamed => "no notice names the removed record"
-  | .profiles => "profiles are not indexed yet"
   | .unobserved w => s!"no {w} observed"
   | .algebraDiffers => "the profile algebra differs from fvdep's"
   | .algebraUndeclared c => s!"{c} is not declared in Fvdep.Profile.V1_0_0"
@@ -964,8 +963,7 @@ def unlistedProfiles (F : Facts) (l : Lists) : List (Option Found) :=
 /-- Every row of the registry lists, in C9 order: the entries' observed files; each entry's rows
 (`modules` order); the unlisted entry files (path order); `notices`; `removed`; U10 P0 (when a
 profile is listed); each published profile's rows, then each preview's (registry order); the
-unlisted profile entry files (path order); `profiles`, then the preview `profiles` (V10 until
-U10-C3). -/
+unlisted profile entry files (path order). -/
 def checks (F : Facts) (l : Lists) : List (Option Found) :=
   l.entries.map (fun e => (observedFile F e).map (subject e.id e.version, ·)) ++
     (l.entries.zipIdx.flatMap fun p =>
@@ -983,9 +981,7 @@ def checks (F : Facts) (l : Lists) : List (Option Found) :=
     (l.previews.zipIdx.flatMap fun p =>
       (profileChecks F l true (l.profiles.length + p.2) p.1).map
         (·.map (subject p.1.id p.1.version, ·))) ++
-    unlistedProfiles F l ++
-    [(fail l.profiles.isEmpty .profiles).map ("Fvdep.Registry.profiles", ·),
-      (fail l.previews.isEmpty .profiles).map ("FvdepPreview.Registry.profiles", ·)]
+    unlistedProfiles F l
 
 /-- C3 + C9: the first violation of the registry lists, `none` when every rule holds. -/
 def validate (F : Facts) (l : Lists) : Option Found := ((checks F l).filterMap id).head?

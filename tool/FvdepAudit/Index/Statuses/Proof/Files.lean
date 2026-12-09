@@ -1,9 +1,10 @@
 import FvdepAudit.Index.Rules.Proof.Reach
 import FvdepAudit.Index.Statuses.Spec
 
-/-! C4's framed input against the closure written apart: `closureFiles` holds exactly the closure
-modules' (canonical path, observed bytes); its paths are distinct when every closure module is plain
-(`PlainModule`: `modulePath` is injective there), the frame's `FrameDomain` path premise. -/
+/-! C4's + U10 I1's framed input against the closure written apart: `closureFilesIn` (+ its `Fvdep`
+instance `closureFiles`) holds exactly the closure modules' (canonical path, observed bytes); its
+paths are distinct when every closure module is plain (`PlainModule`: `modulePath` is injective
+there), the frame's `FrameDomain` path premise. -/
 
 namespace FvdepAudit.Index.Statuses.Proof
 
@@ -75,13 +76,17 @@ theorem file_path {F : Facts} {m : Name} {a : String × ByteArray}
       simp only [hx, hf, Option.bind, Option.map, Option.some.injEq] at h
       rw [← h]
 
-/-- C4: `closureFiles` holds exactly the closure modules' (path, observed bytes). -/
-theorem closureFiles_exact (F : Facts) (M : Name) (p : String) (b : ByteArray) :
-    (p, b) ∈ closureFiles F M ↔
+/-- C4 + U10 I1: `closureFilesIn` holds exactly the closure modules' over `libs` (path, observed
+bytes). -/
+theorem closureFilesIn_exact (F : Facts) (libs : List Name) (M : Name) (p : String)
+    (b : ByteArray) :
+    (p, b) ∈ closureFilesIn F libs M ↔
       ∃ m,
-        ImportReach F M m ∧ modulePath m = p ∧ ∃ x, modFacts? F m = some x ∧ x.file = some b := by
-  have hc : ∀ m, m ∈ closure F M ↔ ImportReach F M m := fun m => (closure_exact F M m).1
-  unfold closureFiles
+        ImportReachIn F libs M m ∧
+          modulePath m = p ∧ ∃ x, modFacts? F m = some x ∧ x.file = some b := by
+  have hc : ∀ m, m ∈ closureIn F libs M ↔ ImportReachIn F libs M m := fun m =>
+    (closureIn_exact F libs M m).1
+  unfold closureFilesIn
   simp only [List.mem_filterMap, hc]
   constructor
   · rintro ⟨m, hm, h⟩
@@ -98,19 +103,31 @@ theorem closureFiles_exact (F : Facts) (M : Name) (p : String) (b : ByteArray) :
   · rintro ⟨m, hm, rfl, x, hx, hf⟩
     exact ⟨m, hm, by simp [hx, hf]⟩
 
-/-- C4: the frame's paths are distinct when every closure module is plain. -/
-theorem closureFiles_distinct (F : Facts) (M : Name) (h : ∀ m, ImportReach F M m → PlainModule m) :
-    ((closureFiles F M).map fun x => x.1).Nodup := by
-  have hc : ∀ m, m ∈ closure F M ↔ ImportReach F M m := fun m => (closure_exact F M m).1
-  unfold closureFiles
+/-- C4 + U10 I1: the frame's paths are distinct when every closure module is plain. -/
+theorem closureFilesIn_distinct (F : Facts) (libs : List Name) (M : Name)
+    (h : ∀ m, ImportReachIn F libs M m → PlainModule m) :
+    ((closureFilesIn F libs M).map fun x => x.1).Nodup := by
+  have hc : ∀ m, m ∈ closureIn F libs M ↔ ImportReachIn F libs M m := fun m =>
+    (closureIn_exact F libs M m).1
+  unfold closureFilesIn
   rw [List.nodup_iff_pairwise_ne, List.pairwise_map, List.pairwise_filterMap]
   refine
     List.Pairwise.imp_of_mem (fun {m m'} hm hm' hne => ?_)
-      (List.nodup_iff_pairwise_ne.mp (closure_exact F M M).2)
+      (List.nodup_iff_pairwise_ne.mp (closureIn_exact F libs M M).2)
   intro a ha a' ha' heq
   exact
     hne
       (modulePath_inj (h m ((hc m).mp hm)) (h m' ((hc m').mp hm'))
         ((file_path ha).symm.trans (heq.trans (file_path ha'))))
+
+/-- C4: `closureFiles` holds exactly the closure modules' (path, observed bytes). -/
+theorem closureFiles_exact (F : Facts) (M : Name) (p : String) (b : ByteArray) :
+    (p, b) ∈ closureFiles F M ↔
+      ∃ m, ImportReach F M m ∧ modulePath m = p ∧ ∃ x, modFacts? F m = some x ∧ x.file = some b :=
+  closureFilesIn_exact F [`Fvdep] M p b
+
+/-- C4: the frame's paths are distinct when every closure module is plain. -/
+theorem closureFiles_distinct (F : Facts) (M : Name) (h : ∀ m, ImportReach F M m → PlainModule m) :
+    ((closureFiles F M).map fun x => x.1).Nodup := closureFilesIn_distinct F [`Fvdep] M h
 
 end FvdepAudit.Index.Statuses.Proof

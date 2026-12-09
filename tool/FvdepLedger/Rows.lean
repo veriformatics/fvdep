@@ -2829,6 +2829,29 @@ def statusesExact : Prop :=
   ∀ (F : Facts) (ax : List (Name × List Name)) (l : Lists) (_h : validate F l = none)
     (rs : List (Entry × EntryStatus)), statuses F ax l = .ok rs ↔ StatusesSpec F ax l rs
 
+/-- U10 I2: `profileStatuses` returns exactly every profile entry's claim statuses written apart
+(`ProfileStatusesSpec`: the published list, then the previews; per operation its claims in R2's
+statement order judged by C5's obligation rule under the area's proof registry, C9's `claim`
+warnings in that order, then a mapped compat theorem's `ignored`); with no such statuses (a claim's
+theorem without an observed axiom list) it refuses. -/
+def profileStatusesExact : Prop :=
+  ∀ (F : Facts) (ax : List (Name × List Name)) (l : Lists)
+    (ps : List (ProfileEntry × Bool × ProfileStatus)),
+    profileStatuses F ax l = .ok ps ↔ ProfileStatusesSpec F ax l ps
+
+/-- U4 C4 + U10 I1: `closureFilesIn F libs M` holds exactly the closure modules' over `libs`
+(canonical path, observed bytes). -/
+def closureFilesInExact : Prop :=
+  ∀ (F : Facts) (libs : List Name) (M : Name) (p : String) (b : ByteArray),
+    (p, b) ∈ closureFilesIn F libs M ↔
+      ∃ m,
+        ImportReachIn F libs M m ∧ modulePath m = p ∧ ∃ x, modFacts? F m = some x ∧ x.file = some b
+
+/-- U4 C4 + U10 I1: `closureFilesIn`'s paths are distinct when every closure module is plain. -/
+def closureFilesInDistinct : Prop :=
+  ∀ (F : Facts) (libs : List Name) (M : Name) (_h : ∀ m, ImportReachIn F libs M m → PlainModule m),
+    ((closureFilesIn F libs M).map fun x => x.1).Nodup
+
 /-- U4 C4: `closureFiles F M` holds exactly the closure modules' (canonical path, observed
 bytes). -/
 def closureFilesExact : Prop :=
@@ -5454,8 +5477,9 @@ def validateRow : Row :=
         "V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted " ++
         "entry files; V8 notices; V9 removed records; U10's P0 (a profile listed), each " ++
         "published profile's P1–P10, then each preview's (each rule's clauses in order, " ++
-        "offenders in record order), the unlisted profile entry files; V10 profiles — the rows " ++
-        "written apart (shared with the code: the lookups, the naming data — `strComps`, `pOf`, " ++
+        "offenders in record order), the unlisted profile entry files (U4's V10 retired at " ++
+        "U10-C3) — the rows written apart (shared with the code: the lookups, the naming " ++
+        "data — `strComps`, `pOf`, " ++
         "`capitalized` + `ecoOf`, `profilePath`, `contractOf?`, `opConsts`, `textFields` — " ++
         "the algebra pin + S, pinned by their own rows); a refusal is what the first failing " ++
         "row may report; `reach` (`reachIn`) " ++
@@ -5542,18 +5566,44 @@ def statusesRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U10 I2: a profile entry's claim statuses. -/
+def profileStatusesRow : Row :=
+  { component := `FvdepCore.Index.Statuses
+    contract := "U10 I2 + R2 + R3; U4 C5 + C9"
+    claim :=
+      "Profile statuses: `profileStatuses` returns exactly each profile entry's claim " ++
+        "statuses (the published list, then the previews; per operation its exact claim, then " ++
+        "its deviations' witness claims, each by C5's obligation rule under the area's proof " ++
+        "registry) + C9's warnings in that order, written apart; with no such statuses (a " ++
+        "claim's theorem without an observed axiom list) it refuses."
+    claims :=
+      [(``StatusesClaims.profileStatusesExact,
+          ``FvdepAudit.Index.Statuses.Proof.profileStatuses_exact)]
+    subject := ``FvdepCore.Index.Statuses.profileStatuses
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 def closureFilesRow : Row :=
   { component := `FvdepCore.Index.Statuses
-    contract := "U4 C4"
+    contract := "U4 C4 + U10 I1"
     claim :=
-      "Digest input: `closureFiles` (the files an entry's digest frames) holds exactly the " ++
-        "closure modules' (canonical path, observed bytes); its paths are distinct when every " ++
-        "closure module is plain (string components without `/`), the frame's path premise."
+      "Digest input: `closureFilesIn` (the files an entry's digest frames: an operation " ++
+        "entry's over `Fvdep` = `closureFiles`, a profile entry's over `Fvdep` + " ++
+        "`FvdepPreview`) " ++
+        "holds exactly the closure modules' (canonical path, observed bytes); its paths are " ++
+        "distinct when every closure module is plain (string components without `/`), the " ++
+        "frame's path premise."
     claims :=
       [(``StatusesClaims.closureFilesExact, ``FvdepAudit.Index.Statuses.Proof.closureFiles_exact),
         (``StatusesClaims.closureFilesDistinct,
-          ``FvdepAudit.Index.Statuses.Proof.closureFiles_distinct)]
-    subject := ``FvdepCore.Index.Statuses.closureFiles
+          ``FvdepAudit.Index.Statuses.Proof.closureFiles_distinct),
+        (``StatusesClaims.closureFilesInExact,
+          ``FvdepAudit.Index.Statuses.Proof.closureFilesIn_exact),
+        (``StatusesClaims.closureFilesInDistinct,
+          ``FvdepAudit.Index.Statuses.Proof.closureFilesIn_distinct)]
+    subject := ``FvdepCore.Index.Statuses.closureFilesIn
     path := []
     noCaller := "support"
     residue := []
@@ -5563,12 +5613,15 @@ def assembleRow : Row :=
   { component := `FvdepCore.Index.Assemble
     contract := "U4 C4 + C6 + C9 + C8"
     claim :=
-      "Index value: after `validate` accepted the lists, `assemble` returns exactly the index " ++
-        "value written apart — the entries' statuses, the operations = those entries strictly " ++
-        "ascending in C6's (id, version) order, each with its digest `h` of the H3 " ++
-        "`fvdep/entry/1` frame of its closure files, notices + removed records in registry " ++
-        "order, the `lean-toolchain` text without surrounding whitespace — + C9's warnings in " ++
-        "`modules` order; with no such statuses it refuses."
+      "Index value (schema 2): after `validate` accepted the lists, `assemble` returns " ++
+        "exactly the index value written apart — the entries' statuses, the operations = those " ++
+        "entries strictly ascending in C6's (id, version) order, each with its digest `h` of " ++
+        "the H3 `fvdep/entry/1` frame of its closure files; the profile entries' statuses, the " ++
+        "profile rows (both areas) strictly ascending in the same order, each from its registry " ++
+        "strings, area, claim statuses + digest (its closure over `Fvdep` + `FvdepPreview`); " ++
+        "notices + removed records in registry order, the `lean-toolchain` text without " ++
+        "surrounding whitespace — + C9's warnings (operations in `modules` order, then the " ++
+        "profiles); with no such statuses it refuses."
     claims := [(``AssembleClaims.assembleExact, ``FvdepAudit.Index.Assemble.Proof.assemble_exact)]
     subject := ``FvdepCore.Index.Assemble.assemble
     path := []
@@ -5583,8 +5636,9 @@ def historyRow : Row :=
       "History: `history` returns exactly the violations written apart, in C9's order — the " ++
         "parents' divergence, then HEAD's lines, then each parent's: per baseline its " ++
         "operations in index order (≤ 1 line each: changed digest, vanished, removed without a " ++
-        "toolchain change, the first removal's witness — lastCommit + toolchain), then its " ++
-        "removed records' + notices' extension; an undecodable index = its one line."
+        "toolchain change, the first removal's witness — lastCommit + toolchain), its profile " ++
+        "rows in index order (U10 I5, keyed by (area, id, version): changed digest, vanished), " ++
+        "then its removed records' + notices' extension; an undecodable index = its one line."
     claims := [(``HistoryClaims.historyExact, ``FvdepAudit.Index.History.Proof.history_exact)]
     subject := ``FvdepCore.Index.History.history
     path := []
@@ -5598,7 +5652,8 @@ def indexCommandRow : Row :=
     claim :=
       "`fvdep index [--check]`: a completed run of the plan = exactly a run written apart — " ++
         "C9's stages in order (library presence, toolchain, build, load, registry form, " ++
-        "certificate, entry rules, replay, statuses + warnings, schema), each refusal its " ++
+        "certificate, entry rules, replay, statuses + warnings, schema 2, U10 I4's 1 MiB " ++
+        "cap), each refusal its " ++
         "messages on stderr + exit 2, then `--check`'s read + comparison (`index.json is " ++
         "current` 0, `differs` 1) or the replace of `index.json` by the decided bytes; an " ++
         "interrupted run = a prefix of a completed one; every run reads `index.json` alone + " ++
@@ -8281,33 +8336,33 @@ def ledger : Ledger :=
         sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
         packageGrammarRow, registryReadRow, registryProofsRow, registryLiteralRow,
         registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
-        statusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow,
-        sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow,
-        buildValidateRow, phaseResultRow, phaseVerdictRow, phaseDriveRow, phaseStemRow,
-        phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow,
-        exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
-        judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
-        judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
-        observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow, observeDriverRow,
-        observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow, admitEffectsRow,
-        workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow,
-        libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow, libraryStartRow,
-        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
-        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
-        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
-        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
-        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
-        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
-        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
-        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
-        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, briefPlanRow,
-        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
-        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
-        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
-        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
-        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow, buildLibPlanRow]
+        statusesRow, profileStatusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow,
+        indexFillerRow, sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow,
+        buildKeyRow, buildEvictRow, buildValidateRow, phaseResultRow, phaseVerdictRow,
+        phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow,
+        phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow,
+        judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow,
+        judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow,
+        observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow,
+        observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow,
+        admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
+        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
+        libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
+        wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
+        wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow,
+        wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow,
+        wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow, librarySnapshotRow,
+        projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
+        limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
+        phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow, oracleEntryRow,
+        oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
+        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow,
+        initPlanRow, listPlanRow, showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow,
+        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
+        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

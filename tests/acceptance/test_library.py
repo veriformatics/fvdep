@@ -88,7 +88,7 @@ def index_pure(ctx):
     path = root / "index.json"
     expected = path.read_bytes()
     data = json.loads(expected)
-    assert data["schema"] == 1
+    assert data["schema"] == 2  # contract U10 I4: `fvdep index` writes schema 2
     ctx.call("index", cwd=root).code(0)
     assert path.read_bytes() == expected
     result = ctx.call("index", "--check", cwd=root).code(0)

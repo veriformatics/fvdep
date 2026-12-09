@@ -259,10 +259,12 @@ def candidateIndex (k : Nat) (h : ByteArray → String) (tc : String) (o : Obser
 
 /-! ## B5's history: C7 against `--base` -/
 
-/-- The entry a history line names (a notices, removed-record or divergence line = `library`). -/
+/-- The entry a history line names (a notices, removed-record or divergence line = `library`; a
+profile line = its profile, U10 I5). -/
 def lineSubject : History.Line → String
   | .changedDigest _ i v | .vanished _ i v | .sameToolchain _ i v | .lastCommit _ i v _ _ |
     .recordToolchain _ i v _ _ => History.subject i v
+  | .profileChanged _ _ i v | .profileVanished _ _ i v => i ++ "@" ++ toString v
   | _ => "library"
 
 /-- B5: C7 with the base the only baseline (`oid` = its commit; `none` = no `index.json` there):

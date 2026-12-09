@@ -2,13 +2,15 @@ import FvdepAudit.Index.Rules.Spec
 import FvdepAudit.Registry.Spec
 import FvdepCore.Index.Statuses
 
-/-! C5's statuses + C9's warnings + C4's framed input, written apart (contract
-`docs/contracts/U4-library.md` C4, C5, C9): a mapped theorem's outcome = the first failing C5
-condition, else its status from the observed axioms outside the standard three, strictly ascending
-(`Judged`); an obligation's + the compat edge's outcome under the entry's proof registry
-(`RegistryOf`: C2's `ProofsAt`); an entry's statuses + warnings in C9's order (`EntrySpec`). Shared
-with the shipped code: `proofsName` (naming data), `Why` + `Warning` (C9's vocabulary), `subject`,
-`libDecl?`, `listedAt?`, `erase`, `modulePath`, `modFacts?` (C-rules-a). -/
+/-! C5's statuses + C9's warnings + C4's framed input, written apart (contracts
+`docs/contracts/U4-library.md` C4, C5, C9, `docs/contracts/U10-profiles.md` I2): a mapped theorem's
+outcome = the first failing C5 condition, else its status from the observed axioms outside the
+standard three, strictly ascending (`Judged`); an obligation's + the compat edge's outcome under the
+entry's proof registry (`RegistryAt`: C2's `ProofsAt`); an entry's statuses + warnings in C9's order
+(`EntrySpec`); a profile entry's claims by C5's obligation rule under its area's proof registry
+(`ProfileSpec`). Shared with the shipped code: `proofsName` + `profileProofsName` (naming data, R3),
+`Why` + `Warning` (C9's vocabulary), `subject`, `libDecl?`, `listedAt?`, `erase`, `modulePath`,
+`modFacts?` (C-rules-a). -/
 
 namespace FvdepAudit.Index.Statuses.Spec
 
@@ -62,17 +64,17 @@ inductive Judged (F : Facts) (ax : List (Name × List Name)) (t : Name) (Ok : Ex
       d.module.getRoot = `FvdepProofs →
       Ok d.type → AxiomsOf ax t raw → Extra raw a → StatusOf a s → Judged F ax t Ok (s, a, none)
 
-/-- C5's proof registry of `e`: none declared; declared, outside C2's forms; its proofs. -/
-inductive RegistryOf (F : Facts) (e : Entry) : Except Why Proofs → Prop
-  | absent : (∀ d ∈ F.decls, d.name ≠ proofsName e.module) → RegistryOf F e (.error .noRegistry)
+/-- C5's proof registry constant `c`: none declared; declared, outside C2's forms; its proofs. -/
+inductive RegistryAt (F : Facts) (c : Name) : Except Why Proofs → Prop
+  | absent : (∀ d ∈ F.decls, d.name ≠ c) → RegistryAt F c (.error .noRegistry)
   |
   unreadable :
-    (∃ d ∈ F.decls, d.name = proofsName e.module) →
-      (∀ p, ¬ProofsAt F (proofsName e.module) p) → RegistryOf F e (.error .unreadable)
-  |
-  read {p : Proofs} :
-    (∃ d ∈ F.decls, d.name = proofsName e.module) →
-      ProofsAt F (proofsName e.module) p → RegistryOf F e (.ok p)
+    (∃ d ∈ F.decls, d.name = c) → (∀ p, ¬ProofsAt F c p) → RegistryAt F c (.error .unreadable)
+  | read {p : Proofs} : (∃ d ∈ F.decls, d.name = c) → ProofsAt F c p → RegistryAt F c (.ok p)
+
+/-- C5's proof registry of entry `e` (`proofsName` of its module). -/
+abbrev RegistryOf (F : Facts) (e : Entry) : Except Why Proofs → Prop :=
+  RegistryAt F (proofsName e.module)
 
 /-- C5: obligation `o`'s statement = the constant `o` (alpha-equivalence). -/
 def ObligationOk (o : Name) (ty : Expr) : Prop := erase ty = .const o []
@@ -144,6 +146,42 @@ def EntrySpec (F : Facts) (ax : List (Name × List Name)) (l : Lists) (e : Entry
 def StatusesSpec (F : Facts) (ax : List (Name × List Name)) (l : Lists)
     (rs : List (Entry × EntryStatus)) : Prop :=
   l.entries.length = rs.length ∧ ∀ x ∈ l.entries.zip rs, x.2.1 = x.1 ∧ EntrySpec F ax l x.1 x.2.2
+
+/-- U10 I2 + R2: a profile entry's statuses (`pre` = the preview area): per operation (record order)
+its claims in R2's statement order — the exact claim, then each deviation's witness claim — each
+judged by C5's obligation rule under the area's proof registry (R3's name); C9's warnings in that
+order (`claim`), then a mapped compat theorem (a profile declares no compat: `ignored`). -/
+def ProfileSpec (F : Facts) (ax : List (Name × List Name)) (pre : Bool) (e : ProfileEntry)
+    (s : ProfileStatus) : Prop :=
+  ∃ pr,
+    RegistryAt F (profileProofsName pre e.module) pr ∧
+      ∃ rss : List (List (Status × List String × Option Why)),
+        e.operations.length = rss.length ∧
+          (∀ x ∈ e.operations.zip rss,
+            (x.1.claim :: x.1.deviations.map (·.claim)).length = x.2.length ∧
+              ∀ y ∈ (x.1.claim :: x.1.deviations.map (·.claim)).zip x.2,
+                ObligationJudged F ax y.1 pr y.2) ∧
+          s.ops =
+            (e.operations.zip rss).map
+              (fun x =>
+                ((x.1.claim :: x.1.deviations.map (·.claim)).zip x.2).map fun y =>
+                  (y.1, y.2.1, y.2.2.1)) ∧
+          s.warnings =
+            (e.operations.zip rss).flatMap
+                (fun x =>
+                  ((x.1.claim :: x.1.deviations.map (·.claim)).zip x.2).filterMap fun y =>
+                    y.2.2.2.map (Warning.claim (subject e.id e.version) y.1)) ++
+              match pr with
+              | .ok p => (p.compat.map (Warning.ignored (subject e.id e.version))).toList
+              | .error _ => []
+
+/-- U10 I2: every profile entry's statuses, the published list then the previews (registry
+order). -/
+def ProfileStatusesSpec (F : Facts) (ax : List (Name × List Name)) (l : Lists)
+    (ps : List (ProfileEntry × Bool × ProfileStatus)) : Prop :=
+  (l.profiles.map (·, false) ++ l.previews.map (·, true)).length = ps.length ∧
+    ∀ x ∈ (l.profiles.map (·, false) ++ l.previews.map (·, true)).zip ps,
+      x.2.1 = x.1.1 ∧ x.2.2.1 = x.1.2 ∧ ProfileSpec F ax x.1.2 x.1.1 x.2.2.2
 
 /-! ## C4: the entry digest's framed input -/
 

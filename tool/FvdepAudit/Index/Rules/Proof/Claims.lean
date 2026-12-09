@@ -324,9 +324,7 @@ theorem checks_corr (F : Facts) (l : Lists) : Corr (checks F l) (specChecks F l)
     Corr.append
       (Corr.append
         (Corr.append
-          (Corr.append
-            (Corr.append (Corr.append (Corr.append (Corr.append (Corr.append ?_ ?_) ?_) ?_) ?_) ?_)
-            ?_)
+          (Corr.append (Corr.append (Corr.append (Corr.append (Corr.append ?_ ?_) ?_) ?_) ?_) ?_)
           ?_)
         ?_)
       ?_
@@ -370,7 +368,6 @@ theorem checks_corr (F : Facts) (l : Lists) : Corr (checks F l) (specChecks F l)
   · exact corr_flatMap _ _ _ fun p _ => profile_corr F l false p.2 p.1
   · exact corr_flatMap _ _ _ fun p _ => profile_corr F l true (l.profiles.length + p.2) p.1
   · exact unlisted_corr F l
-  · exact .cons (rowOk_fail _ _ (by simp)) (.cons (rowOk_fail _ _ (by simp)) .nil)
 
 /-- An entry's row is a row of `specChecks` (the entries' segment). -/
 theorem entryRow_mem {F : Facts} {l : Lists} {e : Entry} {i : Nat} {r : Row}
@@ -382,8 +379,19 @@ theorem entryRow_mem {F : Facts} {l : Lists} {e : Entry} {i : Nat} {r : Row}
           (List.mem_append_left _
             (List.mem_append_left _
               (List.mem_append_left _
-                (List.mem_append_left _
-                  (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(e, i), h, hr⟩)))))))))
+                (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(e, i), h, hr⟩))))))))
+
+/-- A published profile entry's row is a row of `specChecks` (the published segment). -/
+theorem publishedRow_mem {F : Facts} {l : Lists} {e : ProfileEntry} {i : Nat} {r : Row}
+    (h : (e, i) ∈ l.profiles.zipIdx) (hr : r ∈ profileRows F l false i e) : r ∈ specChecks F l :=
+  List.mem_append_left _
+    (List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(e, i), h, hr⟩)))
+
+/-- A preview profile entry's row is a row of `specChecks` (the preview segment). -/
+theorem previewRow_mem {F : Facts} {l : Lists} {e : ProfileEntry} {i : Nat} {r : Row}
+    (h : (e, i) ∈ l.previews.zipIdx) (hr : r ∈ profileRows F l true (l.profiles.length + i) e) :
+    r ∈ specChecks F l :=
+  List.mem_append_left _ (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(e, i), h, hr⟩))
 
 /-! ## Claims -/
 

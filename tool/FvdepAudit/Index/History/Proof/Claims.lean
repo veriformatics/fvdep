@@ -213,6 +213,48 @@ theorem opLine_eq (w : IndexFile) (head : Baseline) (parents : List Baseline) (b
           hr
       simp only [hn', ↓reduceIte]
 
+theorem profileLine_eq (w : IndexFile) (b : Baseline) (p : ProfileRow) :
+    profileLine w b p = ProfileLineSpec w b p := by
+  unfold profileLine ProfileLineSpec
+  have hrows :=
+    find_first (w.profiles.getD [])
+      (fun x => x.area == p.area && x.id == p.id && x.version == p.version)
+      (fun x => x.area = p.area ∧ x.id = p.id ∧ x.version = p.version) (by simp [and_assoc])
+  cases hx :
+    (w.profiles.getD []).find? fun x =>
+      x.area == p.area && x.id == p.id && x.version == p.version with
+  | some x =>
+    have hxf := (hrows x).mp hx
+    have hex :
+      ∃ y,
+        FirstIn (w.profiles.getD [])
+          (fun x => x.area = p.area ∧ x.id = p.id ∧ x.version = p.version) y :=
+      ⟨x, hxf⟩
+    by_cases hd : x.digest = p.digest
+    · have hy :
+        ∃ y,
+          FirstIn (w.profiles.getD [])
+              (fun x => x.area = p.area ∧ x.id = p.id ∧ x.version = p.version) y ∧
+            y.digest = p.digest :=
+        ⟨x, hxf, hd⟩
+      simp only [hex, hy, hd, ↓reduceIte]
+    · have hy :
+        ¬∃ y,
+            FirstIn (w.profiles.getD [])
+                (fun x => x.area = p.area ∧ x.id = p.id ∧ x.version = p.version) y ∧
+              y.digest = p.digest := by
+        rintro ⟨y, hy, hyd⟩
+        exact hd (firstIn_unique hxf hy ▸ hyd)
+      simp only [hex, hy, hd, ↓reduceIte]
+  | none =>
+    have hn :=
+      (find_none_iff (w.profiles.getD [])
+            (fun x => x.area == p.area && x.id == p.id && x.version == p.version)
+            (fun x => x.area = p.area ∧ x.id = p.id ∧ x.version = p.version)
+            (by simp [and_assoc])).mp
+        hx
+    simp only [hn, ↓reduceIte]
+
 theorem baseline_eq (w : IndexFile) (head : Baseline) (parents : List Baseline) (b : Baseline) :
     baselineLines w head parents b = BaselineSpec w head parents b := by
   unfold baselineLines BaselineSpec
@@ -223,7 +265,9 @@ theorem baseline_eq (w : IndexFile) (head : Baseline) (parents : List Baseline) 
       (opLine w head parents ⟨c, some (.ok ib)⟩ ib) =
         OpLineSpec w head parents ⟨c, some (.ok ib)⟩ ib :=
       funext fun o => opLine_eq _ _ _ _ _ o
-    simp only [hf, List.isPrefixOf_iff_prefix]
+    have hp : profileLine w ⟨c, some (.ok ib)⟩ = ProfileLineSpec w ⟨c, some (.ok ib)⟩ :=
+      funext fun p => profileLine_eq _ _ p
+    simp only [hf, hp, List.isPrefixOf_iff_prefix]
 
 theorem ite_diverge {α β : Type} [DecidableEq α] (xs : List (List α)) (a b : β) :
     (if diverge xs = true then a else b) = if Diverge xs then a else b := by

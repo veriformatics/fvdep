@@ -731,8 +731,8 @@ def bad_index(c: Context) -> None:
     src = c.lib()
     good = (src / "index.json").read_bytes()
     for data, reason in ((b"{bad", r"(?i)malformed|invalid"),
-                         (good.replace(b'"schema":1', b'"schema":1,"schema":1'), r"schema"),
-                         (good.replace(b'"schema":1', b'"schema":2'), r"schema")):
+                         (good.replace(b'"schema":2', b'"schema":2,"schema":2'), r"schema"),
+                         (good.replace(b'"schema":2', b'"schema":1'), r"schema")):
         need(data != good, "index plant did not change its input")
         put(src, "index.json", data)
         commit(src)

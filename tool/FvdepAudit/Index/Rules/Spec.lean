@@ -2,7 +2,7 @@ import FvdepAudit.Doc.Spec
 import FvdepAudit.Package.Statement.Spec
 import FvdepCore.Index.Rules
 
-/-! C3 V1–V10 + C4's file check in C9's order, written apart (contract
+/-! C3 V1–V9 + C4's file check in C9's order, written apart (contract
 `docs/contracts/U4-library.md` C3, C4, C9): each row = the condition that passes it + what a
 refusal there reports; the relations the checks decide — `ConstReach` (V3: through library
 definition values), `ImportReach` (C4's closure), `HasFlag`, `IsLeast` (the least printed name),
@@ -483,7 +483,7 @@ def unlistedRows (F : Facts) (l : Lists) : List Row :=
 /-- C9's order: the entries' observed files; each entry's rows (`modules` order); the unlisted
 entry files (path byte order); `notices`; `removed`; U10 P0 (a profile listed); each published
 profile's rows, then each preview's (registry order); the unlisted profile entry files (path byte
-order); `profiles`, then the preview `profiles` (V10). -/
+order). -/
 def specChecks (F : Facts) (l : Lists) : List Row :=
   l.entries.map (observedRow F) ++ (l.entries.zipIdx.flatMap fun p => entryRows F l p.2 p.1) ++
     (sortPaths F.entryFiles).map
@@ -493,9 +493,7 @@ def specChecks (F : Facts) (l : Lists) : List Row :=
     (if l.profiles = [] ∧ l.previews = [] then [] else p0Rows F) ++
     (l.profiles.zipIdx.flatMap fun p => profileRows F l false p.2 p.1) ++
     (l.previews.zipIdx.flatMap fun p => profileRows F l true (l.profiles.length + p.2) p.1) ++
-    unlistedRows F l ++
-    [row (l.profiles = []) ("Fvdep.Registry.profiles", .profiles),
-      row (l.previews = []) ("FvdepPreview.Registry.profiles", .profiles)]
+    unlistedRows F l
 
 /-- C3: every rule holds. -/
 def RegistryValid (F : Facts) (l : Lists) : Prop := ∀ r ∈ specChecks F l, r.1

@@ -204,7 +204,11 @@ theorem indexed_iff (h : ByteArray → String) (raw : String) (o : Observed) (l 
       simp only
       cases encodeIndex i with
       | error e => exact Iff.rfl
-      | ok b => exact Iff.rfl
+      | ok b =>
+        by_cases hc : b.size ≤ 1048576
+        · simp only [indexCap, hc, ↓reduceIte]
+        · simp only [indexCap, hc, ↓reduceIte]
+          rfl
 
 /-! ## The stages -/
 

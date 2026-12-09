@@ -1,9 +1,10 @@
 import FvdepCore.Index.Doc
 
-/-! `index.json`'s history gate (contract `docs/contracts/U4-library.md` C7 + C9 `history`): the
-working tree's index against HEAD's + each of HEAD's parents' committed ones, pure over the decoded
-baselines (the driver `fvdep-dev index history` reads them through git; U7's `admit --base` reuses
-the check). C8 `HistoryExact` states it against the checks written apart. -/
+/-! `index.json`'s history gate (contracts `docs/contracts/U4-library.md` C7 + C9 `history`,
+`docs/contracts/U10-profiles.md` I5: across schemas 1 + 2, profile rows keyed by (area, id,
+version)): the working tree's index against HEAD's + each of HEAD's parents' committed ones, pure
+over the decoded baselines (the driver `fvdep-dev index history` reads them through git; U7's
+`admit --base` reuses the check). C8 `HistoryExact` states it against the checks written apart. -/
 
 namespace FvdepCore.Index.History
 
@@ -28,6 +29,8 @@ inductive Line where
   | noticesNotExtended (c : String)
   | undecodable (c : String) (reason : String)
   | workingUndecodable (reason : String)
+  | profileChanged (c : String) (area : Area) (id : String) (v : EntryVersion)
+  | profileVanished (c : String) (area : Area) (id : String) (v : EntryVersion)
   deriving DecidableEq, Repr
 
 def subject (id : ModuleId) (v : EntryVersion) : String := s!"{id}@{v}"
@@ -46,6 +49,8 @@ def Line.render : Line → String
   | .noticesNotExtended c => s!"history: {c}: the notices do not extend this commit's"
   | .undecodable c r => s!"history: {c}: index.json does not decode: {r}"
   | .workingUndecodable r => s!"history: working tree: index.json does not decode: {r}"
+  | .profileChanged c a i v => s!"history: {c}: {a.text} profile {i}@{v} changed its digest"
+  | .profileVanished c a i v => s!"history: {c}: {a.text} profile {i}@{v} vanished"
 
 /-- The working tree's index when `index.json` is absent. -/
 def emptyIndex : IndexFile := ⟨"", [], [], [], none⟩
@@ -106,8 +111,19 @@ def opLine (w : IndexFile) (head : Baseline) (parents : List Baseline) (b : Base
       else witnessLine head parents b ib o r
   | none, none => some (.vanished b.commit o.id o.version)
 
+/-- I5: one baseline profile row's line (≤ 1): the working tree's row of its (area, id, version)
+with another digest → changed; none → vanished (no profile leaves the index before U11: V9). -/
+def profileLine (w : IndexFile) (b : Baseline) (p : ProfileRow) : Option Line :=
+  match
+    (w.profiles.getD []).find? fun x =>
+      x.area == p.area && x.id == p.id && x.version == p.version with
+  | some x =>
+    if x.digest = p.digest then none else some (.profileChanged b.commit p.area p.id p.version)
+  | none => some (.profileVanished b.commit p.area p.id p.version)
+
 /-- One baseline's lines: undecodable → that line alone; absent → none; else its operations (index
-order), then its removed records' + notices' extension. -/
+order), its profile rows (index order; schema 1 holds none), then its removed records' + notices'
+extension. -/
 def baselineLines (w : IndexFile) (head : Baseline) (parents : List Baseline) (b : Baseline) :
     List Line :=
   match b.index with
@@ -115,6 +131,7 @@ def baselineLines (w : IndexFile) (head : Baseline) (parents : List Baseline) (b
   | some (.error reason) => [.undecodable b.commit reason]
   | some (.ok ib) =>
     ib.operations.filterMap (opLine w head parents b ib) ++
+      (ib.profiles.getD []).filterMap (profileLine w b) ++
       (if ib.removed.isPrefixOf w.removed then [] else [.removedNotExtended b.commit]) ++
       if ib.notices.isPrefixOf w.notices then [] else [.noticesNotExtended b.commit]
 

@@ -1,16 +1,18 @@
 import FvdepCore.Hash.Frame
 import FvdepCore.Index.Statuses
 
-/-! `index.json`'s value (contract `docs/contracts/U4-library.md` C6) from a validated registry: the
-registry strings, each entry's statuses + digest (C4: `h` over the H3 `fvdep/entry/1` frame of its
-closure files; IO = SHA-256 hex), operations in C6's (id, version) order, notices + removed records
-in registry order, the trimmed `lean-toolchain` text; C9's warnings beside it in `modules` order.
-C8 `AssembleExact` states it against the layout written apart (`FvdepAudit.Index.Assemble`). -/
+/-! `index.json`'s value, schema 2 (contracts `docs/contracts/U4-library.md` C6,
+`docs/contracts/U10-profiles.md` I1–I3) from a validated registry: the registry strings, each
+entry's statuses + digest (C4 + I1: `h` over the H3 `fvdep/entry/1` frame of its closure files;
+IO = SHA-256 hex), operations + profile rows in (id, version) order, notices + removed records in
+registry order, the trimmed `lean-toolchain` text; C9's warnings beside it (operations in `modules`
+order, then the published profiles + the previews in registry order). C8 `AssembleExact` states it
+against the layout written apart (`FvdepAudit.Index.Assemble`). -/
 
 namespace FvdepCore.Index.Assemble
 
 open Lean FvdepCore.Json FvdepCore.Ids FvdepCore.Index.Registry FvdepCore.Index.Rules
-open FvdepCore.Index.Statuses
+open FvdepCore.Index.Statuses FvdepCore.Package.Grammar
 
 /-- C4: the bytes an entry's digest hashes (H3 `fvdep/entry/1` over its closure's files). -/
 def entryFrame (F : Facts) (M : Name) : ByteArray :=
@@ -75,19 +77,81 @@ def keyLe (a b : String × EntryVersion) : Bool :=
 def sortOps (rs : List (Entry × EntryStatus)) : List (Entry × EntryStatus) :=
   rs.mergeSort fun a b => keyLe (opKey a.1) (opKey b.1)
 
-/-- C6's value: notices, operations (sorted), removed records, schema 1, the toolchain. -/
+/-! ## U10 I1 + I3: profile rows -/
+
+/-- I3: a claim's status (C6's obligation fields, `claim` = the constant's name). -/
+def claimValue (x : Name × FvdepCore.Index.Status × List String) : Value :=
+  .obj [("axioms", namesValue x.2.2), ("claim", .str (nameText x.1)), ("status", .str x.2.1.text)]
+
+def devValue (x : ProfileDev × (Name × FvdepCore.Index.Status × List String)) : Value :=
+  .obj [("name", .str x.1.name), ("says", .str x.1.says), ("witness", claimValue x.2)]
+
+/-- A named function + its text (`model`, `domain`). -/
+def namedValue (n : Name) (says : String) : Value :=
+  .obj [("name", .str (nameText n)), ("says", .str says)]
+
+/-- I3: an operation (record order) with its claims' statuses in statement order (the exact claim
+first, then the deviations' witnesses). -/
+def opValue (x : ProfileOp × List (Name × FvdepCore.Index.Status × List String)) : Value :=
+  .obj
+    [("adapters",
+        .obj
+          [("input", .str (nameText x.1.input)), ("output", .str (nameText x.1.output)),
+            ("says", .str x.1.adapterSays)]),
+      ("api", .str x.1.api), ("contract", .str x.1.contract),
+      ("deviations", .arr ((x.1.deviations.zip x.2.tail).map devValue)),
+      ("domain", namedValue x.1.domain x.1.domainSays),
+      ("exact", (x.2.head?.map claimValue).getD .null),
+      ("model", namedValue x.1.model x.1.modelSays), ("name", .str x.1.name)]
+
+/-- I1: the bytes a profile entry's digest hashes (H3 `fvdep/entry/1` over its closure's files,
+`Fvdep` + `FvdepPreview` modules: P9 keeps a published entry's closure inside `Fvdep`). -/
+def profileFrame (F : Facts) (M : Name) : ByteArray :=
+  FvdepCore.Hash.frame FvdepCore.Hash.Tag.entry.spelling (closureFilesIn F profileLibs M)
+
+/-- I3: an area's text (`pre` = the preview area). -/
+def areaText (pre : Bool) : String := if pre then "preview" else "published"
+
+/-- I3: a profile row from its registry strings, area, statuses + digest. -/
+def profileValue (h : ByteArray → String) (F : Facts) (x : ProfileEntry × Bool × ProfileStatus) :
+    Value :=
+  .obj
+    [("area", .str (areaText x.2.1)), ("artifact", .str x.1.artifact),
+      ("digest", .str (h (profileFrame F x.1.module))), ("id", .str x.1.id),
+      ("module", .str (nameText x.1.module)), ("notes", namesValue x.1.notes),
+      ("operations", .arr ((x.1.operations.zip x.2.2.ops).map opValue)),
+      ("options", namesValue x.1.options), ("runtime", .str x.1.runtime),
+      ("uncovered", namesValue x.1.uncovered), ("version", .str x.1.version)]
+
+/-- A profile entry's place in I3's order: its id, then its version. -/
+def profileKey (e : ProfileEntry) : String × EntryVersion :=
+  (e.id, (EntryVersion.parse e.version).getD ⟨0, 0, 0⟩)
+
+/-- The profile entries in I3's order (P3: one entry per (id, version) across both areas). -/
+def sortProfiles (ps : List (ProfileEntry × Bool × ProfileStatus)) :
+    List (ProfileEntry × Bool × ProfileStatus) :=
+  ps.mergeSort fun a b => keyLe (profileKey a.1) (profileKey b.1)
+
+/-- I3's value: notices, operations (sorted), profiles (sorted), removed records, schema 2, the
+toolchain. -/
 def indexValue (toolchain : String) (h : ByteArray → String) (F : Facts) (l : Lists)
-    (rs : List (Entry × EntryStatus)) : Value :=
+    (rs : List (Entry × EntryStatus)) (ps : List (ProfileEntry × Bool × ProfileStatus)) : Value :=
   .obj
     [("notices", .arr (l.notices.map noticeValue)),
       ("operations", .arr ((sortOps rs).map (operationValue h F))),
-      ("removed", .arr (l.removed.map removedValue)), ("schema", .int 1),
+      ("profiles", .arr ((sortProfiles ps).map (profileValue h F))),
+      ("removed", .arr (l.removed.map removedValue)), ("schema", .int 2),
       ("toolchain", .str (trimText toolchain))]
 
-/-- The index value + C9's warnings in `modules` order, from the raw `lean-toolchain` text; a
-theorem without an observed axiom list refuses as load (`statuses`). -/
+/-- The index value + C9's warnings (operations in `modules` order, then the profiles: published,
+then previews, registry order), from the raw `lean-toolchain` text; a theorem without an observed
+axiom list refuses as load (`statuses`, then `profileStatuses`). -/
 def assemble (F : Facts) (ax : List (Name × List Name)) (l : Lists) (toolchain : String)
     (h : ByteArray → String) : Except Found (Value × List Warning) :=
-  (statuses F ax l).map fun rs => (indexValue toolchain h F l rs, rs.flatMap (·.2.warnings))
+  match statuses F ax l, profileStatuses F ax l with
+  | .ok rs, .ok ps =>
+    .ok (indexValue toolchain h F l rs ps, rs.flatMap (·.2.warnings) ++ ps.flatMap (·.2.2.warnings))
+  | .error f, _ => .error f
+  | _, .error f => .error f
 
 end FvdepCore.Index.Assemble

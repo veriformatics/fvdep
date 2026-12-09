@@ -201,7 +201,7 @@ CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
     "v5a": (v5a, 1, [esc(f"REFUSED {ENC}: {S} is not imported by the entry module {E}")]),
     "budget": (budget, 1, [esc("REFUSED library: Fvdep.Registry.modules passes its decode budget "
                                "of 1000000 nodes")]),
-    "c6-after-rules": (c6_after_rules, 1, [esc("REFUSED library: The index is outside schema 1: "
+    "c6-after-rules": (c6_after_rules, 1, [esc("REFUSED library: The index is outside schema 2: "
                                                 "/removed/0/toolchain bad_value string.")]),
     "profile-listed": (profile_listed, 2, []),
     "preview-listed": (preview_listed, 2, []),

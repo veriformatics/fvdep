@@ -1,10 +1,11 @@
 import FvdepCore.Index.Doc
 import FvdepCore.Index.Rules
 
-/-! Obligation + compat status (contract `docs/contracts/U4-library.md` C5) with C9's warnings, and
-the entry digest's input files (C4). Pure over `Facts` (C8 boundary), after `validate` accepted the
-lists + the kernel replayed the library; C8 `StatusExact` states it against the chain written apart
-(`FvdepAudit.Index.Statuses`). -/
+/-! Obligation + compat status (contract `docs/contracts/U4-library.md` C5) with C9's warnings, a
+profile entry's claim statuses (`docs/contracts/U10-profiles.md` I2: C5's obligation rule over its
+area's proof registry), and the entry digest's input files (C4, U10 I1). Pure over `Facts` (C8
+boundary), after `validate` accepted the lists + the kernel replayed the library; C8 `StatusExact`
+states it against the chain written apart (`FvdepAudit.Index.Statuses`). -/
 
 namespace FvdepCore.Index.Statuses
 
@@ -41,28 +42,32 @@ def Why.text : Why → String
   | .outside t => s!"{t} is outside FvdepProofs"
   | .otherStatement t => s!"{t} proves another statement"
 
-/-- C9's warnings (subject = `<id>@<version>`). -/
+/-- C9's warnings (subject = `<id>@<version>`; a profile claim's = U10 I2's). -/
 inductive Warning where
   | obligation (subject : String) (o : Name) (why : Why)
   | compat (subject : String) (why : Why)
   | ignored (subject : String) (t : Name)
+  | claim (subject : String) (c : Name) (why : Why)
   deriving DecidableEq, Repr
 
 def Warning.render : Warning → String
   | .obligation s o w => s!"Warning: {s}: obligation {o} counts as open: {w.text}."
   | .compat s w => s!"Warning: {s}: compat counts as open: {w.text}."
   | .ignored s t => s!"Warning: {s}: the compat theorem {t} is ignored: no compat is declared."
+  | .claim s c w => s!"Warning: {s}: claim {c} counts as open: {w.text}."
 
-/-- An entry's proof registry: its constant absent → `noRegistry`; present but outside C2's forms →
+/-- A proof registry constant `c`: absent → `noRegistry`; present but outside C2's forms →
 `unreadable`. -/
-def proofRegistry (F : Facts) (e : Entry) : Except Why Proofs :=
-  let c := proofsName e.module
+def registryAt (F : Facts) (c : Name) : Except Why Proofs :=
   match F.decls.find? (·.name == c) with
   | none => .error .noRegistry
   | some _ =>
     match readProofs F c with
     | .ok p => .ok p
     | .error _ => .error .unreadable
+
+/-- An entry's proof registry (`proofsName` of its entry module). -/
+def proofRegistry (F : Facts) (e : Entry) : Except Why Proofs := registryAt F (proofsName e.module)
 
 /-- A mapped theorem `t` against the statement check `ok`: the first failing C5 condition (a name
 the facts lack lies outside both libraries ⇒ outside `FvdepProofs`). -/
@@ -223,11 +228,90 @@ where go : List Entry → Except Found (List (Entry × EntryStatus))
       | .error t, _ => .error (subject e.id e.version, .unobserved s!"axiom list of {t}")
       | _, .error f => .error f
 
-/-! ## C4: the entry digest's framed input -/
+/-! ## U10 I2: a profile entry's claim statuses -/
 
-/-- The closure modules' (canonical path, observed bytes): the files an entry's digest frames (H3
-`fvdep/entry/1`). -/
-def closureFiles (F : Facts) (M : Name) : List (String × ByteArray) :=
-  (closure F M).filterMap fun m => (modFacts? F m).bind fun x => x.file.map (modulePath m, ·)
+/-- `M` rooted at `FvdepProofs.Preview` in place of its first component. -/
+def previewRoot : Name → Name
+  | .str .anonymous _ => `FvdepProofs.Preview
+  | .str p s => .str (previewRoot p) s
+  | .num p k => .num (previewRoot p) k
+  | .anonymous => .anonymous
+
+/-- R3: a profile entry's proof registry constant (`pre` = the preview area): a published
+`Fvdep.Registry.Profiles.<P>.V…` → `FvdepProofs.Registry.Profiles.<P>.V….proofs` (=
+`proofsName`), a preview `FvdepPreview.Registry.Profiles.<P>.V…` →
+`FvdepProofs.Preview.Registry.Profiles.<P>.V….proofs`. -/
+def profileProofsName (pre : Bool) (M : Name) : Name :=
+  if pre then .str (previewRoot M) "proofs" else proofsName M
+
+/-- R2: an operation's claims in statement order: its exact claim, then its deviations' witness
+claims (record order). -/
+def opClaims (o : ProfileOp) : List Name := o.claim :: o.deviations.map (·.claim)
+
+/-- I2: each operation's claim outcomes (C5's obligation rule), in record order; the first claim, in
+statement order, without an observed axiom list refuses. -/
+def opsOutcomes (F : Facts) (ax : List (Name × List Name)) (pr : Except Why Proofs) :
+    List ProfileOp → Except Name (List (List (Status × List String × Option Why)))
+  | [] => .ok []
+  | o :: os =>
+    match outcomes F ax pr (opClaims o), opsOutcomes F ax pr os with
+    | .ok r, .ok rs => .ok (r :: rs)
+    | .error t, _ => .error t
+    | _, .error t => .error t
+
+/-- I2: a profile entry's statuses: per operation (record order) its claims' (name, status, axioms)
+in statement order; C9's warnings in that order (`claim`), then a mapped compat theorem (a profile
+declares no compat: C9's `ignored`). -/
+structure ProfileStatus where
+  ops : List (List (Name × Status × List String))
+  warnings : List Warning
+  deriving DecidableEq, Repr
+
+/-- A mapped compat theorem of an entry that declares no compat (C9's `ignored`). -/
+def ignoredOf (s : String) : Except Why Proofs → List Warning
+  | .ok p => (p.compat.map (Warning.ignored s)).toList
+  | .error _ => []
+
+def profileStatus (F : Facts) (ax : List (Name × List Name)) (pre : Bool) (e : ProfileEntry) :
+    Except Name ProfileStatus :=
+  let pr := registryAt F (profileProofsName pre e.module)
+  let s := subject e.id e.version
+  match opsOutcomes F ax pr e.operations with
+  | .ok rss =>
+    .ok {
+        ops :=
+          (e.operations.zip rss).map fun x =>
+            ((opClaims x.1).zip x.2).map fun y => (y.1, y.2.1, y.2.2.1)
+        warnings :=
+          (e.operations.zip rss).flatMap
+              (fun x =>
+                ((opClaims x.1).zip x.2).filterMap fun y => y.2.2.2.map (Warning.claim s y.1)) ++
+            ignoredOf s pr }
+  | .error t => .error t
+
+/-- I2: every profile entry's statuses, the published list then the previews (registry order,
+`pre` = the preview area); a claim's theorem without an observed axiom list refuses as load (C9:
+`Could not load the built library: no axiom list of <t> observed for <profile>@<version>.`). -/
+def profileStatuses (F : Facts) (ax : List (Name × List Name)) (l : Lists) :
+    Except Found (List (ProfileEntry × Bool × ProfileStatus)) :=
+  go (l.profiles.map (·, false) ++ l.previews.map (·, true))
+where go : List (ProfileEntry × Bool) → Except Found (List (ProfileEntry × Bool × ProfileStatus))
+    | [] => .ok []
+    | x :: xs =>
+      match profileStatus F ax x.2 x.1, go xs with
+      | .ok s, .ok rest => .ok ((x.1, x.2, s) :: rest)
+      | .error t, _ => .error (subject x.1.id x.1.version, .unobserved s!"axiom list of {t}")
+      | _, .error f => .error f
+
+/-! ## C4 + U10 I1: an entry digest's framed input -/
+
+/-- The closure modules' over `libs` (canonical path, observed bytes): the files an entry's digest
+frames (H3 `fvdep/entry/1`; an operation entry's = `Fvdep`'s, a profile entry's =
+`profileLibs`'). -/
+def closureFilesIn (F : Facts) (libs : List Name) (M : Name) : List (String × ByteArray) :=
+  (closureIn F libs M).filterMap fun m => (modFacts? F m).bind fun x => x.file.map (modulePath m, ·)
+
+/-- C4: an operation entry's digest files (the `Fvdep` closure). -/
+def closureFiles (F : Facts) (M : Name) : List (String × ByteArray) := closureFilesIn F [`Fvdep] M
 
 end FvdepCore.Index.Statuses

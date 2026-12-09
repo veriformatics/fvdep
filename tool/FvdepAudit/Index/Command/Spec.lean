@@ -1,10 +1,11 @@
 import FvdepAudit.Index.Assemble.Spec
 import FvdepCore.Index.Command
 
-/-! `fvdep index [--check]` written apart (contract `docs/contracts/U4-library.md` C1 + C9): a
-complete run as a relation over the observation answers, stage by stage in C9's order — library
-presence, toolchain (`Trimmed`), build, load, registry form, certificate, entry rules, replay,
-statuses + warnings, schema — then the one file effect. Messages + record fields are written here
+/-! `fvdep index [--check]` written apart (contracts `docs/contracts/U4-library.md` C1 + C9,
+`docs/contracts/U10-profiles.md` I4): a complete run as a relation over the observation answers,
+stage by stage in C9's order — library presence, toolchain (`Trimmed`), build, load, registry form,
+certificate, entry rules, replay, statuses + warnings, schema (2), the 1 MiB cap — then the one file
+effect. Messages + record fields are written here
 from C9 + A2. Shared with the shipped code: the claimed functions (`readRaw`, `Lists.ofRaw`,
 `certificate`, `validate`, `assemble`, `IndexFile.ofJson`, `encodeIndex`), the tested presentation
 (`escapeControls`, `render`, `Warning.render`, `DocError.render`), the effect vocabulary. -/
@@ -79,10 +80,14 @@ def Judged (o : Observed) (j : Except String Lists) : Prop :=
         | some f => j = .error (render f)
         | none => j = .ok (Lists.ofRaw r)
 
-def schemaMsg (e : DocError) : String := s!"The index is outside schema 1: {e.render}."
+def schemaMsg (e : DocError) : String := s!"The index is outside schema 2: {e.render}."
+
+/-- U10 I4: the encoded index (final LF included) over 1 MiB. -/
+def capMsg (n : Nat) : String := s!"The index would pass 1 MiB ({n} bytes)."
 
 /-- C9 after replay: statuses + warnings (`assemble`), then the schema (`IndexFile.ofJson`), then
-the canonical bytes (`encodeIndex`) + the operation count — or the warnings + the refusal. -/
+the canonical bytes (`encodeIndex`) within I4's 1 MiB (1,048,576 bytes) + the entry count
+(operations + profile rows) — or the warnings + the refusal. -/
 def Indexed (h : ByteArray → String) (raw : String) (o : Observed) (l : Lists)
     (j : Except (List String × String) (List String × ByteArray × Nat)) : Prop :=
   match assemble o.facts o.axioms l raw h with
@@ -93,7 +98,10 @@ def Indexed (h : ByteArray → String) (raw : String) (o : Observed) (l : Lists)
     | .ok i =>
       match encodeIndex i with
       | .error e => j = .error (ws.map Warning.render, schemaMsg e)
-      | .ok b => j = .ok (ws.map Warning.render, b, i.operations.length)
+      | .ok b =>
+        if b.size ≤ 1048576 then
+          j = .ok (ws.map Warning.render, b, i.operations.length + (i.profiles.getD []).length)
+        else j = .error (ws.map Warning.render, capMsg b.size)
 
 /-- `--check`'s result: the committed bytes against the decided ones (absent = differs). -/
 def Compared (b : ByteArray) (rr : Except String (Option ByteArray)) (evs : List (Eff × Response))

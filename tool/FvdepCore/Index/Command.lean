@@ -1,11 +1,12 @@
 import FvdepCore.Index.Assemble
 import FvdepCore.Plan
 
-/-! `fvdep index [--check]` as a plan (contract `docs/contracts/U4-library.md` C1 + C9): the
-observation effects (`probe`, `libraryFacts`, `replay`) answer; the pure stages decide in C9's
-order — library presence, toolchain, build, load, registry form, certificate, entry rules, replay,
-statuses + warnings, schema — and only then is `index.json` read (`--check`) or replaced. Every
-message leaves through `line` (interface §1's line rule). -/
+/-! `fvdep index [--check]` as a plan (contracts `docs/contracts/U4-library.md` C1 + C9,
+`docs/contracts/U10-profiles.md` I4): the observation effects (`probe`, `libraryFacts`, `replay`)
+answer; the pure stages decide in C9's order — library presence, toolchain, build, load, registry
+form, certificate, entry rules, replay, statuses + warnings, schema (2), the 1 MiB cap — and only
+then is `index.json` read (`--check`) or replaced. Every message leaves through `line` (interface
+§1's line rule). -/
 
 namespace FvdepCore.Index.Command
 
@@ -36,7 +37,13 @@ def mismatch (x : String) : String :=
 
 def formLine (c : Name) : String := s!"The registry uses a form fvdep cannot read: {c}."
 
-def schemaLine (e : DocError) : String := s!"The index is outside schema 1: {e.render}."
+def schemaLine (e : DocError) : String := s!"The index is outside schema 2: {e.render}."
+
+/-- U10 I4: the index's byte cap (U5b L's per-file snapshot cap: every reader takes ≤ 1 MiB). -/
+def indexCap : Nat := 1048576
+
+/-- U10 I4: the refusal of an encoded index over the cap (`n` = its bytes, final LF included). -/
+def capLine (n : Nat) : String := s!"The index would pass 1 MiB ({n} bytes)."
 
 def internal (what : String) : String := s!"internal: {what} got another effect's response"
 
@@ -99,8 +106,8 @@ def replayStage : Response → Option String
   | .replay (.error r) => some s!"Could not run the kernel replay: {r}."
   | _ => some (internal "the kernel replay")
 
-/-- C9 after replay: statuses + warnings, then the schema — the warnings + the refusal, or the
-warnings + the canonical bytes + the operation count. -/
+/-- C9 after replay: statuses + warnings, then the schema, then I4's cap — the warnings + the
+refusal, or the warnings + the canonical bytes + the entry count (operations + profiles). -/
 def indexStage (h : ByteArray → String) (tc : String) (o : Observed) (l : Lists) :
     Except (List String × String) (List String × ByteArray × Nat) :=
   match assemble o.facts o.axioms l tc h with
@@ -111,7 +118,10 @@ def indexStage (h : ByteArray → String) (tc : String) (o : Observed) (l : List
     | .ok i =>
       match encodeIndex i with
       | .error e => .error (ws.map Warning.render, schemaLine e)
-      | .ok b => .ok (ws.map Warning.render, b, i.operations.length)
+      | .ok b =>
+        if b.size ≤ indexCap then
+          .ok (ws.map Warning.render, b, i.operations.length + (i.profiles.getD []).length)
+        else .error (ws.map Warning.render, capLine b.size)
 
 /-- Stderr lines (when any), then the exit code. -/
 def stop (ms : List String) (code : UInt32) : Plan UInt32 :=
