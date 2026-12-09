@@ -1,4 +1,4 @@
-import FvdepAudit.Index.Rules.Proof.Rows
+import FvdepAudit.Index.Rules.Proof.Profiles
 
 /-! Every shipped row against its spec row, in C9's order; the claims (contract U4 C8
 `ValidateExact`, `ClosureExact`), headers = the ledger statements. -/
@@ -9,18 +9,8 @@ open Lean FvdepCore.Ids FvdepCore.Index.Registry FvdepCore.Index.Rules FvdepAudi
 
 theorem mem_carriers (F : Facts) (e : Entry) (fl : Flag) (c : Name) :
     c ∈ (reach F (e.spec :: e.abi.toList)).filter (carries F fl) ↔
-      Checked F e c ∧ ∃ d, libDecl? F c = some d ∧ HasFlag F d fl := by
-  simp only [List.mem_filter, reach_exact, Checked, carries]
-  constructor
-  · rintro ⟨⟨hr, hl⟩, hc⟩
-    split at hc
-    · rename_i d hd
-      exact ⟨⟨hr, hl⟩, d, hd, (hasFlag_iff F d fl).mp hc⟩
-    · simp at hc
-  · rintro ⟨⟨hr, hl⟩, d, hd, hf⟩
-    refine ⟨⟨hr, hl⟩, ?_⟩
-    rw [hd]
-    exact (hasFlag_iff F d fl).mpr hf
+      Checked F e c ∧ ∃ d, libDecl? F c = some d ∧ HasFlag F d fl :=
+  mem_carriersIn F [`Fvdep] (e.spec :: e.abi.toList) fl c
 
 theorem specIn_iff (F : Facts) (e : Entry) :
     ((canonical? e).isSome && specIn F e.spec (specModule e)) = true ↔
@@ -127,9 +117,6 @@ theorem compatEarlier_iff (l : Lists) (e : Entry) (c : String) :
 
 /-! ## Rows of an entry, a notice, a removed record -/
 
-theorem not_true_iff {b : Bool} {P : Prop} (h : b = true ↔ P) : (!b) = true ↔ ¬P := by
-  cases b <;> simp_all
-
 /-- V5a's ABI row: `abiImported` ↔ its row. -/
 theorem abiImported_row (F : Facts) (e : Entry) :
     RowOk ((abiImported F e (closure F e.module)).map (subject e.id e.version, ·))
@@ -212,7 +199,7 @@ theorem entry_corr (F : Facts) (l : Lists) (i : Nat) (e : Entry) :
             (.cons ?_
               (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ .nil))))))))))
     · rw [Option.map_map]
-      exact rowOk_find (fun o => not_true_iff (propIn_iff F e o)) _
+      exact rowOk_find (fun o => notTrue_iff (propIn_iff F e o)) _
     · rw [Option.map_map]
       exact rowOk_repeat _ _
     · cases ha : e.abi with
@@ -271,7 +258,7 @@ theorem entry_corr (F : Facts) (l : Lists) (i : Nat) (e : Entry) :
       exact
         rowOk_least (fun m => (subject e.id e.version, .closureHolds m)) fun m =>
           List.mem_filter.trans
-            (and_congr (closure_exact F e.module m).1 (not_true_iff (holdsOk_iff e.module m)))
+            (and_congr (closure_exact F e.module m).1 (notTrue_iff (holdsOk_iff e.module m)))
     · rw [Option.map_map]
       refine rowOk_least (fun i => (subject e.id e.version, .closureImports i)) fun i => ?_
       simp only [List.mem_flatMap, (closure_exact F e.module _).1, badImports]
@@ -280,13 +267,13 @@ theorem entry_corr (F : Facts) (l : Lists) (i : Nat) (e : Entry) :
         split at hi
         · rename_i x hx
           simp only [List.mem_filter] at hi
-          exact ⟨m, x, hm, hx, hi.1, (not_true_iff (importOk_iff i)).mp hi.2⟩
+          exact ⟨m, x, hm, hx, hi.1, (notTrue_iff (importOk_iff i)).mp hi.2⟩
         · simp at hi
       · rintro ⟨m, x, hm, hx, hi, hn⟩
         refine ⟨m, hm, ?_⟩
         rw [hx]
         simp only [List.mem_filter]
-        exact ⟨hi, (not_true_iff (importOk_iff i)).mpr hn⟩
+        exact ⟨hi, (notTrue_iff (importOk_iff i)).mpr hn⟩
     · rw [Option.map_map]
       refine
         rowOk_least (fun m => (subject e.id e.version, .notRegularFile m (modulePath m))) fun m =>
@@ -333,7 +320,16 @@ theorem removed_corr (l : Lists) (k : Nat) (r : Removed) :
 
 theorem checks_corr (F : Facts) (l : Lists) : Corr (checks F l) (specChecks F l) := by
   unfold checks specChecks
-  refine Corr.append (Corr.append (Corr.append (Corr.append (Corr.append ?_ ?_) ?_) ?_) ?_) ?_
+  refine
+    Corr.append
+      (Corr.append
+        (Corr.append
+          (Corr.append
+            (Corr.append (Corr.append (Corr.append (Corr.append (Corr.append ?_ ?_) ?_) ?_) ?_) ?_)
+            ?_)
+          ?_)
+        ?_)
+      ?_
   · apply corr_map
     intro e _
     unfold observedFile observedRow
@@ -364,7 +360,30 @@ theorem checks_corr (F : Facts) (l : Lists) : Corr (checks F l) (specChecks F l)
       simp [RowOk, row, this, h]
   · exact corr_flatMap _ _ _ fun n _ => notice_corr l n
   · exact corr_flatMap _ _ _ fun p _ => removed_corr l p.2 p.1
+  · split <;> split <;> rename_i h1 h2
+    · exact .nil
+    · simp only [Bool.and_eq_true, List.isEmpty_iff] at h1
+      exact absurd h1 h2
+    · simp only [Bool.and_eq_true, List.isEmpty_iff] at h1
+      exact absurd h2 h1
+    · exact p0_corr F
+  · exact corr_flatMap _ _ _ fun p _ => profile_corr F l false p.2 p.1
+  · exact corr_flatMap _ _ _ fun p _ => profile_corr F l true (l.profiles.length + p.2) p.1
+  · exact unlisted_corr F l
   · exact .cons (rowOk_fail _ _ (by simp)) (.cons (rowOk_fail _ _ (by simp)) .nil)
+
+/-- An entry's row is a row of `specChecks` (the entries' segment). -/
+theorem entryRow_mem {F : Facts} {l : Lists} {e : Entry} {i : Nat} {r : Row}
+    (h : (e, i) ∈ l.entries.zipIdx) (hr : r ∈ entryRows F l i e) : r ∈ specChecks F l :=
+  List.mem_append_left _
+    (List.mem_append_left _
+      (List.mem_append_left _
+        (List.mem_append_left _
+          (List.mem_append_left _
+            (List.mem_append_left _
+              (List.mem_append_left _
+                (List.mem_append_left _
+                  (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(e, i), h, hr⟩)))))))))
 
 /-! ## Claims -/
 

@@ -202,13 +202,15 @@ end {P}
     def profile(lib: Any) -> None:
         lib.profile_entry(fixture_profile, "npm:fixture@1", "1.0.0")
         lib.registry([E], profiles="[" + fixture_profile + ".entry]", extra_imports=[fixture_profile])
-    refusal("v10.profiles", "V10", "profiles are not indexed yet", profile, "Fvdep.Registry.profiles")
+    # U10-C2: P0 precedes V10 (contract U10 P order), this library holds no algebra file.
+    refusal("v10.profiles", "V10; U10 P0", "the profile algebra differs from fvdep's", profile,
+            "Fvdep.Profile.V1_0_0")
     def preview(lib: Any) -> None:
         module = "FvdepPreview.Registry.Profiles.Npm.Fixture.V1_0_0"
         lib.profile_entry(module, "npm:fixture@1", "1.0.0")
         lib.preview_registry([module])
-    refusal("v10.previews", "V10", "profiles are not indexed yet", preview,
-            "FvdepPreview.Registry.profiles")
+    refusal("v10.previews", "V10; U10 P0", "the profile algebra differs from fvdep's", preview,
+            "Fvdep.Profile.V1_0_0")
 
     # F7 presence + toolchain, including chain precedence + no-write effects.
     absent = 'No fvdep library found here. Run "fvdep index" in a library working copy.'

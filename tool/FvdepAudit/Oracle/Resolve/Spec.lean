@@ -73,7 +73,7 @@ def EntryOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], []⟩ `Fvdep.Registry moduleForm val []
+      decode ⟨[], [], [], [], [], [], none⟩ `Fvdep.Registry moduleForm val []
           [.str (entryModule m v) "entry"] =
         .ok payload ∧
       (entryOf (.entry (entryModule m v) payload)).id = toString m ∧
@@ -99,7 +99,7 @@ def AbiOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], []⟩ `Fvdep.Registry moduleForm val []
+      decode ⟨[], [], [], [], [], [], none⟩ `Fvdep.Registry moduleForm val []
           [.str (entryModule m v) "entry"] =
         .ok payload ∧
       ((entryOf (.entry (entryModule m v) payload)).abi = none ∧ r = none ∨

@@ -210,6 +210,7 @@ def main() -> int:
     parser.add_argument("--dev", type=Path)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--only", action="append", default=[], help="Select case IDs containing any supplied text.")
+    parser.add_argument("--exact", action="append", default=[], help="Select case IDs equal to a supplied text.")
     parser.add_argument("--list", action="store_true", help="Print the manifest; no fvdep call.")
     parser.add_argument("--qualify-fixtures", action="store_true", help="Build fixture modules before the CLI checks.")
     parser.add_argument("--fixture-api", type=Path,
@@ -228,7 +229,12 @@ def main() -> int:
             load(name).register(suite)
         rows = [(case.id, case.clause, case.expectation) for case in suite.cases]
         assert len(rows) == len({r[0] for r in rows}), "duplicate case id"
-        selected = [case for case in suite.cases if not args.only or any(text in case.id for text in args.only)]
+        unknown = [text for text in args.exact if text not in {case.id for case in suite.cases}]
+        if unknown:
+            parser.error(f"--exact names no case: {unknown[0]}")
+        chosen = args.only or args.exact
+        selected = [case for case in suite.cases
+                    if not chosen or any(text in case.id for text in args.only) or case.id in args.exact]
         if args.list:
             print("id\tclause\texpectation")
             for case in selected:

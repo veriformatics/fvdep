@@ -170,14 +170,16 @@ def c6_after_rules(lib: fx.Library) -> None:
 
 
 def profile_listed(lib: fx.Library) -> None:
-    # U10 R4 + V10 (until U10-C): a published profile entry, read through C2, refused by V10.
+    # U10 R4 + P0: a published profile entry, read through C2; admission observes no algebra file until
+    # U10-D, so P0's file clause = a load refusal = infrastructure (B1).
     module = "Fvdep.Registry.Profiles.Npm.Fixture.V1_0_0"
     lib.profile_entry(module, "npm:fixture@1", "1.0.0")
     lib.registry([E], profiles="[" + module + ".entry]", extra_imports=[module])
 
 
 def preview_listed(lib: fx.Library) -> None:
-    # U10 R4 + B1: a preview entry, e1a + e1 over `FvdepPreview.Registry.profiles`, refused by V10.
+    # U10 R4 + B1: a preview entry, e1a + e1 over `FvdepPreview.Registry.profiles`; P0's load refusal
+    # as for profile_listed.
     module = "FvdepPreview.Registry.Profiles.Npm.Fixture.V1_0_0"
     lib.profile_entry(module, "npm:fixture@1", "1.0.0")
     lib.preview_registry([module])
@@ -201,10 +203,14 @@ CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
                                "of 1000000 nodes")]),
     "c6-after-rules": (c6_after_rules, 1, [esc("REFUSED library: The index is outside schema 1: "
                                                 "/removed/0/toolchain bad_value string.")]),
-    "profile-listed": (profile_listed, 1, [esc("REFUSED Fvdep.Registry.profiles: profiles are not "
-                                               "indexed yet")]),
-    "preview-listed": (preview_listed, 1, [esc("REFUSED FvdepPreview.Registry.profiles: profiles "
-                                               "are not indexed yet")]),
+    "profile-listed": (profile_listed, 2, []),
+    "preview-listed": (preview_listed, 2, []),
+}
+
+# id → the ERE the last nonblank stderr line must match (a control whose verdict is on stderr).
+STDERR: dict[str, str] = {
+    "profile-listed": esc("infra io: no algebra file observed for Fvdep.Profile.V1_0_0"),
+    "preview-listed": esc("infra io: no algebra file observed for Fvdep.Profile.V1_0_0"),
 }
 
 
@@ -221,9 +227,11 @@ def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
     if show:
         return True, f"SHOW {cid} rc={r.returncode}\n" + "\n".join("  " + x for x in detail)
     # A control's lines = its EREs in order; `  detail:` lines past the last ERE are allowed.
+    errs = [x for x in r.stderr.splitlines() if x.strip()]
     ok = r.returncode == want_rc and len(lines) >= len(want) and all(
         re.fullmatch(w, x) for w, x in zip(want, lines[:len(want)], strict=True)) and all(
-        x.startswith("  detail: ") for x in lines[len(want):])
+        x.startswith("  detail: ") for x in lines[len(want):]) and (
+        cid not in STDERR or bool(errs) and re.fullmatch(STDERR[cid], errs[-1]) is not None)
     if ok:
         return True, f"PASS admit.control.{cid}"
     return False, f"FAIL admit.control.{cid} rc={r.returncode} (want {want_rc})\n" + "\n".join(

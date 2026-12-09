@@ -1,3 +1,5 @@
+import FvdepAudit.Doc.Spec
+import FvdepAudit.Package.Statement.Spec
 import FvdepCore.Index.Rules
 
 /-! C3 V1–V10 + C4's file check in C9's order, written apart (contract
@@ -11,7 +13,8 @@ Shared with the shipped code: lookups (`libDecl?`, `companion?`, `modFacts?`, `a
 
 namespace FvdepAudit.Index.Rules.Spec
 
-open Lean FvdepCore.Ids FvdepCore.Index.Registry FvdepCore.Index.Rules
+open Lean FvdepCore.Ids FvdepCore.Index.Registry FvdepCore.Index.Rules FvdepCore.Package.Statement
+open FvdepCore.Package.Algebra FvdepAudit.Package.Statement.Spec
 
 /-- The constant `n` occurs as a `.const` node of `e`. -/
 def Mentions : Expr → Name → Prop
@@ -24,23 +27,30 @@ def Mentions : Expr → Name → Prop
   | .proj _ _ e, n => Mentions e n
   | _, _ => False
 
-/-- C3 V3: `c` is reached from `roots` (roots included) through library definition values (a
-theorem's or an opaque constant's value is never walked). -/
-inductive ConstReach (F : Facts) (roots : List Name) : Name → Prop
-  | root {c : Name} : c ∈ roots → ConstReach F roots c
+/-- `c` is reached from `roots` (roots included) through definition values of the libraries
+`libs` (a theorem's or an opaque constant's value is never walked). -/
+inductive ConstReachIn (F : Facts) (libs roots : List Name) : Name → Prop
+  | root {c : Name} : c ∈ roots → ConstReachIn F libs roots c
   |
   step {c n : Name} {d : Decl} {v : Expr} :
-    ConstReach F roots c →
-      libDecl? F c = some d →
-      d.kind = .defn → d.value = some v → Mentions v n → ConstReach F roots n
+    ConstReachIn F libs roots c →
+      libDeclIn? F libs c = some d →
+      d.kind = .defn → d.value = some v → Mentions v n → ConstReachIn F libs roots n
 
-/-- C4: `m` is in `M`'s closure — `M`, or an `Fvdep` module a closure module imports. -/
-inductive ImportReach (F : Facts) (M : Name) : Name → Prop
-  | self : ImportReach F M M
+/-- C3 V3: `c` is reached from `roots` (roots included) through library definition values. -/
+abbrev ConstReach (F : Facts) (roots : List Name) : Name → Prop := ConstReachIn F [`Fvdep] roots
+
+/-- `m` is in `M`'s closure over the libraries `libs` — `M`, or a module of `libs` a closure
+module imports. -/
+inductive ImportReachIn (F : Facts) (libs : List Name) (M : Name) : Name → Prop
+  | self : ImportReachIn F libs M M
   |
   step {a b : Name} {x : ModFacts} :
-    ImportReach F M a →
-      modFacts? F a = some x → b ∈ x.imports → b.getRoot = `Fvdep → ImportReach F M b
+    ImportReachIn F libs M a →
+      modFacts? F a = some x → b ∈ x.imports → b.getRoot ∈ libs → ImportReachIn F libs M b
+
+/-- C4: `m` is in `M`'s closure — `M`, or an `Fvdep` module a closure module imports. -/
+abbrev ImportReach (F : Facts) (M : Name) : Name → Prop := ImportReachIn F [`Fvdep] M
 
 /-- Lean's own compiled form of `c` (`<c>._unsafe_rec`, a definition of partial safety). -/
 def LeanForm (x : Decl) : Prop := x.kind = .defn ∧ x.safety = .partial
@@ -205,15 +215,285 @@ def removedRows (l : Lists) (k : Nat) (r : Removed) : List Row :=
     row (r.toolchain ≠ "") (s, .removedToolchain),
     row (∃ n ∈ l.notices, n.id = r.id ∧ n.version = r.version) (s, .removedUnnamed)]
 
+/-! ## U10 P (contract `docs/contracts/U10-profiles.md` P0–P10 + P·R): each rule's clauses in order,
+offenders in record order. Shared with the code: the algebra pin (`algebraText`, `algebraConsts`,
+`algebraModule`), the area + subject spellings (`areaLib`, `areaList`, `algebraSubject`), naming
+data (`strComps`, `pOf`, `capitalized`, `ecoOf`, `vPart`, `profilePath`, `opConsts`,
+`entryConsts`, `codeConsts`, `textFields`), the lookups (`libDeclIn?`, `contractOf?`,
+`specType?`, `modelType?`, `claimValue?`) + S (`specArity`, `arrows`, `shape?`, `roles`,
+`built?`: pinned by `PackageStatementClaims`); the grammars = U10's texts written apart
+(`FvdepAudit.Package.Grammar.Spec`, `FvdepAudit.Doc.Spec`). -/
+
+/-- Passes when every item's row passes; a refusal = what the first failing item's row reports. -/
+def firstRow {α : Type} (xs : List α) (r : α → Row) : Row :=
+  (∀ x ∈ xs, (r x).1, fun f =>
+    ∃ pre x post, xs = pre ++ x :: post ∧ (∀ y ∈ pre, (r y).1) ∧ ¬(r x).1 ∧ (r x).2 f)
+
+/-- A row on the item `P` holds of (at most one), passing when none. -/
+def ifRow {α : Type} (P : α → Prop) (r : α → Row) : Row :=
+  (∀ x, P x → (r x).1, fun f => ∃ x, P x ∧ (r x).2 f)
+
+/-- A row on the value of `o`, passing when `o` is `none`. -/
+def optRow {α : Type} (o : Option α) (r : α → Row) : Row := ifRow (o = some ·) r
+
+/-- Passes when the keys are distinct; a refusal reports the first item whose key repeats an
+earlier item's. -/
+def dupRow {α β : Type} (xs : List α) (k : α → β) (report : α → Found) : Row :=
+  ((xs.map k).Nodup, fun f =>
+    ∃ pre o post, xs = pre ++ o :: post ∧ (pre.map k).Nodup ∧ k o ∈ pre.map k ∧ f = report o)
+
+/-- A row that always passes. -/
+def passRow : Row := (True, fun _ => False)
+
+/-- P0. -/
+def p0Rows (F : Facts) : List Row :=
+  (F.algebraFile = some algebraText.toUTF8, fun f =>
+      F.algebraFile = none ∧ f = (algebraSubject, .unobserved "algebra file") ∨
+        F.algebraFile ≠ none ∧ f = (algebraSubject, .algebraDiffers)) ::
+    algebraConsts.map fun c =>
+      row (∃ d ∈ F.decls, d.name = c ∧ d.module = algebraModule)
+        (algebraSubject, .algebraUndeclared c)
+
+/-- P1's form clause: R3's entry module for the area `lib`. -/
+def ModuleForm (lib : String) (e : ProfileEntry) : Prop :=
+  ∃ rest,
+    FvdepCore.Package.Grammar.strComps e.module = some (lib :: "Registry" :: "Profiles" :: rest) ∧
+      3 ≤ rest.length ∧
+      (∀ c ∈ rest.dropLast, FvdepAudit.Package.Grammar.Spec.UpperCompText c.toList) ∧
+      (∃ c v, rest.getLast? = some c ∧ c.toList = vPart v) ∧
+      (".".intercalate (lib :: "Registry" :: "Profiles" :: rest)).utf8ByteSize ≤ 1024 ∧
+      (FvdepAudit.Package.Grammar.Spec.PackageIdText e.id →
+        ∃ c,
+          rest.head? = some c ∧
+            c.toList =
+              FvdepCore.Package.Grammar.capitalized (FvdepCore.Package.Grammar.ecoOf e.id)) ∧
+      ∀ v, EntryVersion.parse e.version = some v → ∃ c, rest.getLast? = some c ∧ c.toList = vPart v
+
+/-- P1 + P2 + P3 of the entry at position `j` of `all`. -/
+def p13Rows (F : Facts) (all : List ProfileEntry) (pre : Bool) (j : Nat) (e : ProfileEntry) :
+    List Row :=
+  let s := subject e.id e.version
+  let earlier := all.take j
+  [row (ModuleForm (areaLib pre) e) (s, .profileModule e.module (areaLib pre)),
+    row (∀ x ∈ earlier, x.module ≠ e.module) (s, .listedTwice),
+    firstRow earlier fun x =>
+      row (pOf x.module = pOf e.module ↔ x.id = e.id) (s, .holdsEntry x.module x.id),
+    row (modulePath e.module ∈ F.profileFiles) (s, .unobserved "entry file"),
+    row (FvdepAudit.Package.Grammar.Spec.PackageIdText e.id) (s, .idNotCanonical),
+    row (EntryVersion.parse e.version ≠ none) (s, .versionNotCanonical),
+    row (∀ x ∈ earlier, ¬(x.id = e.id ∧ x.version = e.version)) (s, .listedTwice)]
+
+/-- Entry-version order on texts. -/
+def VerLt (a b : String) : Prop :=
+  ∃ x y, EntryVersion.parse a = some x ∧ EntryVersion.parse b = some y ∧ x.cmp y = .lt
+
+/-- No entry of `x`'s id in `es` has a greater version. -/
+def LatestIn (es : List ProfileEntry) (x : ProfileEntry) : Prop :=
+  ∀ y ∈ es, y.id = x.id → ¬VerLt x.version y.version
+
+/-- P4: `e` is the current preview (a preview listing ≥ 1 operation, the latest preview version of
+its id) + `p` the current published entry of its id (the first with the latest published
+version). -/
+def CurrentPair (l : Lists) (pre : Bool) (e p : ProfileEntry) : Prop :=
+  pre = true ∧
+    e.operations ≠ [] ∧
+    LatestIn l.previews e ∧
+    ∃ before after,
+      l.profiles = before ++ p :: after ∧
+        p.id = e.id ∧ LatestIn l.profiles p ∧ ∀ y ∈ before, ¬(y.id = e.id ∧ LatestIn l.profiles y)
+
+/-- P4 (subject = the current preview). -/
+def p4Rows (l : Lists) (pre : Bool) (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  let inv (x : ProfileEntry) := x.operations.map (·.name) ++ x.uncovered
+  [ifRow (CurrentPair l pre e) fun p =>
+      firstRow e.operations fun o =>
+        row (∀ q ∈ p.operations, q.name ≠ o.name) (s, .bothAreas o.name),
+    ifRow (CurrentPair l pre e) fun p =>
+      row (∀ n, n ∈ inv p ↔ n ∈ inv e) (s, .inventoryDiffers (subject p.id p.version)),
+    ifRow (CurrentPair l pre e) fun p =>
+      row (p.artifact = e.artifact ∧ p.runtime = e.runtime ∧ p.options = e.options)
+        (s, .identityDiffers (subject p.id p.version))]
+
+/-- P5. -/
+def p5Rows (l : Lists) (pre : Bool) (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  let n := e.operations.length
+  [row (pre = true ∨ 1 ≤ n ∧ n ≤ 64) (s, .publishedOps), row (pre = true → n ≤ 64) (s, .previewOps),
+    row (pre = true → n = 0 → ∃ x ∈ l.previews, x.id = e.id ∧ VerLt x.version e.version)
+      (s, .emptyPreview),
+    firstRow e.operations fun o =>
+      row (FvdepAudit.Package.Grammar.Spec.OpNameText o.name) (s, .opName o.name),
+    dupRow (e.operations.map (·.name)) id fun op => (s, .opTwice op),
+    firstRow e.operations fun o =>
+      row (contractOf? l o.contract ≠ none) (s, .contractNotListed o.name o.contract),
+    firstRow e.operations fun o => row (o.deviations.length ≤ 31) (s, .devCount o.name),
+    firstRow e.operations fun o =>
+      firstRow o.deviations fun d =>
+        row (FvdepAudit.Package.Grammar.Spec.DevNameText d.name) (s, .devName o.name d.name),
+    firstRow e.operations fun o =>
+      dupRow (o.deviations.map (·.name)) id fun d => (s, .devTwice o.name d),
+    row (e.uncovered.length ≤ 1024) (s, .uncoveredCount),
+    firstRow e.uncovered fun u => row (FvdepAudit.Doc.Spec.TextFits 256 u) (s, .uncoveredName u),
+    dupRow e.uncovered id fun u => (s, .uncoveredTwice u),
+    firstRow e.uncovered fun u => row (∀ o ∈ e.operations, o.name ≠ u) (s, .uncoveredOp u)]
+
+/-- P6's plain name (U7 B4): ≥ 1 string components, each T3's, ≤ 1,024 bytes spelled. -/
+def PlainName (n : Name) : Prop :=
+  ∃ cs,
+    FvdepCore.Package.Grammar.strComps n = some cs ∧
+      cs ≠ [] ∧
+      (∀ c ∈ cs, FvdepAudit.Package.Grammar.Spec.CompText c.toList) ∧
+      (".".intercalate cs).utf8ByteSize ≤ 1024
+
+/-- P6 (entry `e`'s closure over both libraries). -/
+def p6Rows (F : Facts) (l : Lists) (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  let cs := entryConsts e
+  [firstRow cs (fun c => row (PlainName c.2.1) (s, .notPlain c.1 c.2.1)),
+      firstRow cs
+        (fun c =>
+          row
+            (∃ d,
+              libDeclIn? F profileLibs c.2.1 = some d ∧
+                d.kind = .defn ∧ ImportReachIn F profileLibs e.module d.module)
+            (s, .notInClosure c.1 c.2.1)),
+      firstRow cs
+        (fun c =>
+          row (∀ d, libDeclIn? F profileLibs c.2.1 = some d → d.levelParams = [])
+            (s, .hasLevels c.1 c.2.1)),
+      firstRow cs
+        (fun c =>
+          row (∀ d, libDeclIn? F profileLibs c.2.1 = some d → Closed d.type 0)
+            (s, .typeNotClosed c.1 c.2.1)),
+      firstRow cs
+        (fun c =>
+          row
+            (c.2.2 = true →
+              ∀ d, libDeclIn? F profileLibs c.2.1 = some d → erase d.type = .sort .zero)
+            (s, .claimNotProp c.1 c.2.1)),
+      dupRow (cs.filter (·.2.2)) (·.2.1) fun c => (s, .claimTwice c.1 c.2.1)] ++
+    e.operations.flatMap
+      (fun o =>
+        Flag.all.map fun fl =>
+          leastRow
+            (fun c =>
+              (ConstReachIn F profileLibs (codeConsts o) c ∧ libDeclIn? F profileLibs c ≠ none) ∧
+                ∃ d, libDeclIn? F profileLibs c = some d ∧ HasFlag F d fl)
+            fun c => (s, .opFlagged o.name c fl)) ++
+    [firstRow e.operations fun o =>
+        optRow (contractOf? l o.contract) fun x =>
+          optRow (libDecl? F x.spec) fun d =>
+            row (ImportReachIn F profileLibs e.module d.module)
+              (s, .specNotImported o.name x.spec e.module)]
+
+/-- P7. -/
+def p7Rows (F : Facts) (l : Lists) (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  [firstRow e.operations
+      (fun o =>
+        optRow (specType? F l o) fun p => row (specArity p.2 = true) (s, .specArity o.name p.1)),
+    firstRow e.operations
+      (fun o =>
+        optRow (specType? F l o) fun p =>
+          optRow (modelType? F o) fun mt =>
+            row (specArity p.2 = true → (arrows mt).1.length = (arrows p.2).1.length)
+              (s, .modelArity o.name o.model (arrows mt).1.length (arrows p.2).1.length)),
+    firstRow e.operations
+      (fun o =>
+        optRow (shape? F l o) fun sh =>
+          firstRow (roles sh o) fun r =>
+            row (∀ d, libDeclIn? F profileLibs r.1 = some d → erase d.type = erase r.2.2)
+              (s, .roleType o.name r.1 r.2.1)),
+    firstRow e.operations fun o =>
+      optRow (modelType? F o) fun mt =>
+        row (FvdepCore.Protocol.sigOf mt ≠ none) (s, .notServable o.model)]
+
+/-- P8: every operation's exact claim, then every deviation's witness claim. -/
+def p8Rows (F : Facts) (l : Lists) (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  [firstRow e.operations
+      (fun o =>
+        optRow (built? F l o) fun b =>
+          row (∃ v, claimValue? F o.claim = some v ∧ erase v = erase b.1) (s, .notExact o.claim)),
+    firstRow e.operations fun o =>
+      optRow (built? F l o) fun b =>
+        firstRow (o.deviations.zip b.2) fun p =>
+          row (∃ v, claimValue? F p.1.claim = some v ∧ erase v = erase p.2)
+            (s, .notWitness p.1.claim p.1.name)]
+
+/-- P9: what a profile entry `M`'s closure may hold. -/
+def ProfileHoldsOk (pre : Bool) (M m : Name) : Prop :=
+  m = M ∨
+    m = `Fvdep.Registry.ProfileTypes.V1 ∨
+    versionedName m = true ∧ (m.getRoot = `Fvdep ∨ pre = true ∧ m.getRoot = `FvdepPreview)
+
+/-- P9: an import inside Init, Std + the two libraries. -/
+def ProfileImportOk (i : Name) : Prop :=
+  i.getRoot = `Init ∨ i.getRoot = `Std ∨ i.getRoot = `Fvdep ∨ i.getRoot = `FvdepPreview
+
+/-- P9 (V7's texts + C4's file check over the walk through both libraries). -/
+def p9Rows (F : Facts) (pre : Bool) (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  let cl (m : Name) := ImportReachIn F profileLibs e.module m
+  [leastRow (fun m => cl m ∧ ¬ProfileHoldsOk pre e.module m) fun m => (s, .closureHolds m),
+    leastRow (fun i => ∃ m x, cl m ∧ modFacts? F m = some x ∧ i ∈ x.imports ∧ ¬ProfileImportOk i)
+      fun i => (s, .closureImports i),
+    leastRow (fun m => cl m ∧ ∀ x, modFacts? F m = some x → x.file = none) fun m =>
+      (s, .notRegularFile m (modulePath m))]
+
+/-- P10. -/
+def p10Rows (e : ProfileEntry) : List Row :=
+  let s := subject e.id e.version
+  [row (FvdepAudit.Package.Grammar.Spec.ArtifactText e.artifact) (s, .badArtifact),
+    row (FvdepAudit.Package.Grammar.Spec.RuntimeText e.runtime) (s, .badRuntime),
+    row (e.options.length ≤ 32) (s, .optionCount),
+    firstRow e.options
+      (fun o =>
+        row
+          (FvdepAudit.Package.Grammar.Spec.OptionText o ∧
+            ∀ c ∈ o.toList, ¬FvdepAudit.Doc.Spec.Control c)
+          (s, .badOption o)),
+    dupRow e.options FvdepAudit.Package.Grammar.Spec.optKey fun o =>
+      (s, .optionKey (String.ofList (FvdepAudit.Package.Grammar.Spec.optKey o))),
+    row (FvdepAudit.Doc.Spec.Ascends e.options) (s, .optionOrder),
+    row (e.notes.length ≤ 16) (s, .noteCount),
+    firstRow (textFields e) fun t => row (FvdepAudit.Doc.Spec.TextFits 1024 t.2) (s, .badText t.1)]
+
+/-- A profile entry's rows (area `pre`, position `j` in the published list, then the preview list):
+P1 → … → P10. -/
+def profileRows (F : Facts) (l : Lists) (pre : Bool) (j : Nat) (e : ProfileEntry) : List Row :=
+  p13Rows F (l.profiles ++ l.previews) pre j e ++ p4Rows l pre e ++ p5Rows l pre e ++
+    p6Rows F l e ++
+    p7Rows F l e ++
+    p8Rows F l e ++
+    p9Rows F pre e ++
+    p10Rows e
+
+/-- P1's unlisted profile entry files (path byte order; subject = the path). -/
+def unlistedRows (F : Facts) (l : Lists) : List Row :=
+  (sortPaths F.profileFiles).map fun p =>
+    match profilePath p with
+    | some (some pre) =>
+      row (∃ x ∈ l.profiles ++ l.previews, modulePath x.module = p)
+        (p, .unlistedProfile p (areaList pre))
+    | some none => row False (p, .notProfileEntry p)
+    | none => passRow
+
 /-- C9's order: the entries' observed files; each entry's rows (`modules` order); the unlisted
-entry files (path byte order); `notices`; `removed`; `profiles`, then the preview `profiles`
-(V10). -/
+entry files (path byte order); `notices`; `removed`; U10 P0 (a profile listed); each published
+profile's rows, then each preview's (registry order); the unlisted profile entry files (path byte
+order); `profiles`, then the preview `profiles` (V10). -/
 def specChecks (F : Facts) (l : Lists) : List Row :=
   l.entries.map (observedRow F) ++ (l.entries.zipIdx.flatMap fun p => entryRows F l p.2 p.1) ++
     (sortPaths F.entryFiles).map
       (fun p => row (∃ e ∈ l.entries, modulePath e.module = p) (spelled p, .unlisted p)) ++
     l.notices.flatMap (noticeRows l) ++
     (l.removed.zipIdx.flatMap fun p => removedRows l p.2 p.1) ++
+    (if l.profiles = [] ∧ l.previews = [] then [] else p0Rows F) ++
+    (l.profiles.zipIdx.flatMap fun p => profileRows F l false p.2 p.1) ++
+    (l.previews.zipIdx.flatMap fun p => profileRows F l true (l.profiles.length + p.2) p.1) ++
+    unlistedRows F l ++
     [row (l.profiles = []) ("Fvdep.Registry.profiles", .profiles),
       row (l.previews = []) ("FvdepPreview.Registry.profiles", .profiles)]
 

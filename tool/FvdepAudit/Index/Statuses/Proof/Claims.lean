@@ -344,14 +344,7 @@ theorem entryRows_hold {F : Facts} {l : Lists} (hv : RegistryValid F l) {e : Ent
     rw [List.zipIdx_map_fst]
     exact he
   obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hm
-  exact
-    ⟨p.2, fun r hr =>
-      hv r
-        (List.mem_append_left _
-          (List.mem_append_left _
-            (List.mem_append_left _
-              (List.mem_append_left _
-                (List.mem_append_right _ (List.mem_flatMap.mpr ⟨p, hp, hr⟩))))))⟩
+  exact ⟨p.2, fun r hr => hv r (entryRow_mem (e := p.1) (i := p.2) hp hr)⟩
 
 theorem compatResolved_of_valid {F : Facts} {l : Lists} (hv : RegistryValid F l) {e : Entry}
     (he : e ∈ l.entries) : CompatResolved F l e := by

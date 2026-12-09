@@ -59,13 +59,18 @@ structure ModFacts where
 module of the libraries `Fvdep`, `FvdepPreview` + `FvdepProofs`, every
 `Fvdep/Registry/<Dep>/<Op>/V*.lean` on disk, the type of each entry's ABI application (key (shape,
 spec); `none` = ill-typed: V5) + the kernel's verdict on each compat pair's spec types (key (spec,
-compat spec): V6). -/
+compat spec): V6); U10 P1 + P0: every `.lean` path under `Fvdep/Registry/Profiles/` +
+`FvdepPreview/Registry/Profiles/` on disk (links included) + the algebra file's bytes (a regular
+file at `Fvdep/Profile/V1_0_0.lean`, loaded or not; empty = no regular file there; `none` = not
+observed: admission's facts until U10-D, a load refusal). -/
 structure Facts where
   decls : List Decl
   modules : List ModFacts
   entryFiles : List String
   abiType : List ((Name × Name) × Option Expr)
   specDefeq : List ((Name × Name) × Bool)
+  profileFiles : List String := []
+  algebraFile : Option ByteArray := none
 
 /-- The root registry module: its constants are read through (C2: renamed-constant chains). -/
 def rootModule : Name := `Fvdep.Registry

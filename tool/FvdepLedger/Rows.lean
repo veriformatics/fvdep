@@ -2774,7 +2774,47 @@ def reachExact : Prop :=
   ∀ (F : Facts) (roots : List Name) (c : Name),
     c ∈ reach F roots ↔ ConstReach F roots c ∧ libDecl? F c ≠ none
 
+/-- U10 P6 + P9: `closureIn F libs M` holds exactly the modules reachable from `M` through the
+import edges of `M` + the modules of `libs` it reaches (`M` included), each once. -/
+def closureInExact : Prop :=
+  ∀ (F : Facts) (libs : List Name) (M m : Name),
+    (m ∈ closureIn F libs M ↔ ImportReachIn F libs M m) ∧ (closureIn F libs M).Nodup
+
+/-- U10 P6: `reachIn` holds exactly the constants of `libs` reached from the roots through their
+definition values. -/
+def reachInExact : Prop :=
+  ∀ (F : Facts) (libs roots : List Name) (c : Name),
+    c ∈ reachIn F libs roots ↔ ConstReachIn F libs roots c ∧ libDeclIn? F libs c ≠ none
+
 end FvdepLedger.Rows.RulesClaims
+
+namespace FvdepLedger.Rows.PackageStatementClaims
+
+open Lean FvdepCore.Index.Registry FvdepCore.Package.Statement FvdepAudit.Package.Statement.Spec
+
+/-- U10 S1 `exactBuild`: a built exact claim = A2's form (`ExactS`, written apart) over P7's arity
+clauses. -/
+def exactBuild : Prop :=
+  ∀ (o : ProfileOp) (spec : Name) (mt st e : Expr) (ws : List Expr)
+    (_h : build o spec mt st = some (e, ws)),
+    ∃ xs y as b, ArityOk mt st xs y as b ∧ e = ExactS xs y as b o spec
+
+/-- U10 S1 `witnessBuild`: one witness claim per deviation, deviation `i`'s = A2's form
+(`WitnessS`: its earlier deviations as `before`). -/
+def witnessBuild : Prop :=
+  ∀ (o : ProfileOp) (spec : Name) (mt st e : Expr) (ws : List Expr)
+    (_h : build o spec mt st = some (e, ws)),
+    ∃ xs y as b,
+      ArityOk mt st xs y as b ∧
+        ws.length = o.deviations.length ∧
+        ∀ i d, o.deviations[i]? = some d → ws[i]? = some (WitnessS xs y as b o spec i d)
+
+/-- U10 S1 `buildTotal`: the statements are built exactly when P7's arity clauses hold. -/
+def buildTotal : Prop :=
+  ∀ (o : ProfileOp) (spec : Name) (mt st : Expr),
+    (build o spec mt st).isSome = true ↔ ∃ xs y as b, ArityOk mt st xs y as b
+
+end FvdepLedger.Rows.PackageStatementClaims
 
 namespace FvdepLedger.Rows.StatusesClaims
 
@@ -5407,18 +5447,25 @@ def registryCertificateRow : Row :=
 
 def validateRow : Row :=
   { component := `FvdepCore.Index.Rules
-    contract := "U4 C3 + C4 + C9 + C8"
+    contract := "U4 C3 + C4 + C9 + C8 + U10 P0–P10 + P·R"
     claim :=
       "Entry rules: `validate` accepts exactly the registries for which every row of C9's " ++
         "order holds — each listed entry's own file observed; per entry (in `modules` order) " ++
         "V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted " ++
-        "entry files; V8 notices; V9 removed records; V10 profiles — the rows written apart; " ++
-        "a refusal is what the first failing row may report; `reach` holds exactly the library " ++
-        "constants reached from an entry's roots through definition values."
+        "entry files; V8 notices; V9 removed records; U10's P0 (a profile listed), each " ++
+        "published profile's P1–P10, then each preview's (each rule's clauses in order, " ++
+        "offenders in record order), the unlisted profile entry files; V10 profiles — the rows " ++
+        "written apart (shared with the code: the lookups, the naming data — `strComps`, `pOf`, " ++
+        "`capitalized` + `ecoOf`, `profilePath`, `contractOf?`, `opConsts`, `textFields` — " ++
+        "the algebra pin + S, pinned by their own rows); a refusal is what the first failing " ++
+        "row may report; `reach` (`reachIn`) " ++
+        "holds exactly the library constants (of the libraries walked) reached from the roots " ++
+        "through definition values."
     claims :=
       [(``RulesClaims.validateAccepts, ``FvdepAudit.Index.Rules.Proof.validate_accepts),
         (``RulesClaims.validateFirst, ``FvdepAudit.Index.Rules.Proof.validate_first),
-        (``RulesClaims.reachExact, ``FvdepAudit.Index.Rules.Proof.reach_exact)]
+        (``RulesClaims.reachExact, ``FvdepAudit.Index.Rules.Proof.reach_exact),
+        (``RulesClaims.reachInExact, ``FvdepAudit.Index.Rules.Proof.reachIn_exact)]
     subject := ``FvdepCore.Index.Rules.validate
     path := []
     noCaller := "support"
@@ -5430,9 +5477,49 @@ def closureRow : Row :=
     contract := "U4 C4 + C8"
     claim :=
       "`closure F M` holds exactly the modules reachable from `M` through the import edges of " ++
-        "`M` + the `Fvdep` modules it reaches, each once."
-    claims := [(``RulesClaims.closureExact, ``FvdepAudit.Index.Rules.Proof.closure_exact)]
+        "`M` + the `Fvdep` modules it reaches, each once; `closureIn F libs M` likewise over " ++
+        "the modules of `libs` (U10 P6 + P9: `Fvdep` + `FvdepPreview`)."
+    claims :=
+      [(``RulesClaims.closureExact, ``FvdepAudit.Index.Rules.Proof.closure_exact),
+        (``RulesClaims.closureInExact, ``FvdepAudit.Index.Rules.Proof.closureIn_exact)]
     subject := ``FvdepCore.Index.Rules.closure
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 A + P0: the profile algebra fvdep supports (pinned data). -/
+def algebraRow : Row :=
+  { component := `FvdepCore.Package.Algebra
+    contract := "U10 A1 + A2 + P0"
+    claim :=
+      "The profile algebra's pin: `algebraText` = `Fvdep/Profile/V1_0_0.lean`'s bytes " ++
+        "(embedded; `lake test` compares them with the file), `algebraConsts` = the " ++
+        "constants P0 requires in `algebraModule`, + the A2 constant names S applies " ++
+        "(double-backtick names the build resolves in the algebra module)."
+    claims := []
+    subject := ``FvdepCore.Package.Algebra.algebraText
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := ["literal"] }
+
+/-- U10 S: the statements fvdep builds for a profile operation. -/
+def packageStatementRow : Row :=
+  { component := `FvdepCore.Package.Statement
+    contract := "U10 A2 + P7 + S1"
+    claim :=
+      "Statement builder: `build` makes an operation's exact claim + each deviation's " ++
+        "witness claim exactly when P7's arity clauses hold over the observed types " ++
+        "(`buildTotal`), each as A2's form written apart — the algebra's constants applied to " ++
+        "X, Y, A, B, the adapters, the model + the contract (`@uncurry2` for two arguments), " ++
+        "the deviations as a list literal in record order, a witness's earlier deviations as " ++
+        "its `before` (`exactBuild`, `witnessBuild`)."
+    claims :=
+      [(``PackageStatementClaims.exactBuild, ``FvdepAudit.Package.Statement.Proof.exactBuild),
+        (``PackageStatementClaims.witnessBuild, ``FvdepAudit.Package.Statement.Proof.witnessBuild),
+        (``PackageStatementClaims.buildTotal, ``FvdepAudit.Package.Statement.Proof.buildTotal)]
+    subject := ``FvdepCore.Package.Statement.build
     path := []
     noCaller := "support"
     residue := []
@@ -8193,33 +8280,34 @@ def ledger : Ledger :=
         sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
         sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
         packageGrammarRow, registryReadRow, registryProofsRow, registryLiteralRow,
-        registryCertificateRow, validateRow, closureRow, statusesRow, closureFilesRow, assembleRow,
-        historyRow, indexCommandRow, indexFillerRow, sandboxArgsRow, adapterArgsRow,
-        sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow, buildValidateRow,
-        phaseResultRow, phaseVerdictRow, phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow,
-        phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow,
-        judgeDeclRow, judgeViewRow, judgeStatementRow, judgeTemplateRow, judgeGraphRow,
-        judgeAxiomsRow, judgeKernelRow, judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow,
-        observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
-        observeJoinRow, observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow,
-        admitEntryRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow,
-        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
-        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
-        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
-        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
-        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
-        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
-        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
-        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
-        bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
-        oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow,
-        initPlanRow, listPlanRow, showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow,
-        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
-        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
+        statusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow,
+        sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow,
+        buildValidateRow, phaseResultRow, phaseVerdictRow, phaseDriveRow, phaseStemRow,
+        phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow,
+        exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
+        judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
+        judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
+        observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow, observeDriverRow,
+        observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow, admitEffectsRow,
+        workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow,
+        libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow, libraryStartRow,
+        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
+        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
+        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
+        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
+        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
+        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
+        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
+        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
+        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
+        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, briefPlanRow,
+        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
+        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
+        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
+        clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

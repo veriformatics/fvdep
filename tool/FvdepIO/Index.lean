@@ -244,6 +244,16 @@ def fileOf (sources : Array Source) (m : Name) : Option ByteArray :=
 def entryFiles (sources : Array Source) : List String :=
   sources.toList.filterMap fun s => if Rules.isEntryFile s.path then some s.path else none
 
+/-- U10 P1: the `.lean` files under the two profile entry trees on disk (links included: P9's
+regular-file check names them). -/
+def profileFiles (sources : Array Source) : List String :=
+  sources.toList.filterMap fun s =>
+    if
+        s.path.startsWith "Fvdep/Registry/Profiles/" ||
+          s.path.startsWith "FvdepPreview/Registry/Profiles/" then
+      some s.path
+    else none
+
 def runCore {α : Type} (env : Environment) (x : CoreM α) : IO α := do
   let (a, _) ← x.toIO { fileName := "<fvdep index>", fileMap := default } { env }
   return a
@@ -301,7 +311,14 @@ def observe (env : Environment) (sources : Array Source) : IO Observed := do
   let mods :=
     (libModules env).map fun x =>
       { name := x.1, imports := x.2.imports.toList.map (·.module), file := fileOf sources x.1 }
-  let F0 : Facts := ⟨ds, mods, entryFiles sources, [], []⟩
+  let F0 : Facts :=
+    { decls := ds
+      modules := mods
+      entryFiles := entryFiles sources
+      abiType := []
+      specDefeq := []
+      profileFiles := profileFiles sources
+      algebraFile := some ((fileOf sources FvdepCore.Package.Algebra.algebraModule).getD .empty) }
   let axs ← axiomLists env ds
   let fields := recordFields env
   match readRaw F0 with

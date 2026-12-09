@@ -1959,8 +1959,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Index.Rules`
 
-- Contract: U4 C3 + C4 + C9 + C8
-- Claim: Entry rules: `validate` accepts exactly the registries for which every row of C9's order holds — each listed entry's own file observed; per entry (in `modules` order) V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted entry files; V8 notices; V9 removed records; V10 profiles — the rows written apart; a refusal is what the first failing row may report; `reach` holds exactly the library constants reached from an entry's roots through definition values.
+- Contract: U4 C3 + C4 + C9 + C8 + U10 P0–P10 + P·R
+- Claim: Entry rules: `validate` accepts exactly the registries for which every row of C9's order holds — each listed entry's own file observed; per entry (in `modules` order) V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted entry files; V8 notices; V9 removed records; U10's P0 (a profile listed), each published profile's P1–P10, then each preview's (each rule's clauses in order, offenders in record order), the unlisted profile entry files; V10 profiles — the rows written apart (shared with the code: the lookups, the naming data — `strComps`, `pOf`, `capitalized` + `ecoOf`, `profilePath`, `contractOf?`, `opConsts`, `textFields` — the algebra pin + S, pinned by their own rows); a refusal is what the first failing row may report; `reach` (`reachIn`) holds exactly the library constants (of the libraries walked) reached from the roots through definition values.
 - Subject: `FvdepCore.Index.Rules.validate`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.RulesClaims.validateAccepts` (hash 0x9b1a5333), proved by `FvdepAudit.Index.Rules.Proof.validate_accepts`:
@@ -1984,6 +1984,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     c ∈ FvdepCore.Index.Rules.reach F roots ↔
       FvdepAudit.Index.Rules.Spec.ConstReach F roots c ∧ FvdepCore.Index.Rules.libDecl? F c ≠ none
   ```
+- Statement `FvdepLedger.Rows.RulesClaims.reachInExact` (hash 0x7afa0c10), proved by `FvdepAudit.Index.Rules.Proof.reachIn_exact`:
+
+  ```lean
+  ∀ (F : FvdepCore.Index.Registry.Facts) (libs roots : List Lean.Name) (c : Lean.Name),
+    c ∈ FvdepCore.Index.Rules.reachIn F libs roots ↔
+      FvdepAudit.Index.Rules.Spec.ConstReachIn F libs roots c ∧
+        FvdepCore.Index.Rules.libDeclIn? F libs c ≠ none
+  ```
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
@@ -1991,7 +1999,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Rules`
 
 - Contract: U4 C4 + C8
-- Claim: `closure F M` holds exactly the modules reachable from `M` through the import edges of `M` + the `Fvdep` modules it reaches, each once.
+- Claim: `closure F M` holds exactly the modules reachable from `M` through the import edges of `M` + the `Fvdep` modules it reaches, each once; `closureIn F libs M` likewise over the modules of `libs` (U10 P6 + P9: `Fvdep` + `FvdepPreview`).
 - Subject: `FvdepCore.Index.Rules.closure`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.RulesClaims.closureExact` (hash 0x45e14f28), proved by `FvdepAudit.Index.Rules.Proof.closure_exact`:
@@ -2000,6 +2008,64 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ∀ (F : FvdepCore.Index.Registry.Facts) (M m : Lean.Name),
     (m ∈ FvdepCore.Index.Rules.closure F M ↔ FvdepAudit.Index.Rules.Spec.ImportReach F M m) ∧
       (FvdepCore.Index.Rules.closure F M).Nodup
+  ```
+- Statement `FvdepLedger.Rows.RulesClaims.closureInExact` (hash 0x1b44282d), proved by `FvdepAudit.Index.Rules.Proof.closureIn_exact`:
+
+  ```lean
+  ∀ (F : FvdepCore.Index.Registry.Facts) (libs : List Lean.Name) (M m : Lean.Name),
+    (m ∈ FvdepCore.Index.Rules.closureIn F libs M ↔
+        FvdepAudit.Index.Rules.Spec.ImportReachIn F libs M m) ∧
+      (FvdepCore.Index.Rules.closureIn F libs M).Nodup
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Package.Algebra`
+
+- Contract: U10 A1 + A2 + P0
+- Claim: The profile algebra's pin: `algebraText` = `Fvdep/Profile/V1_0_0.lean`'s bytes (embedded; `lake test` compares them with the file), `algebraConsts` = the constants P0 requires in `algebraModule`, + the A2 constant names S applies (double-backtick names the build resolves in the algebra module).
+- Subject: `FvdepCore.Package.Algebra.algebraText`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): `literal` (literal data: the version string `Fvdep.version` + `fvdep trust`'s reasons (`FvdepCore.Trust.residues`))
+
+## `FvdepCore.Package.Statement`
+
+- Contract: U10 A2 + P7 + S1
+- Claim: Statement builder: `build` makes an operation's exact claim + each deviation's witness claim exactly when P7's arity clauses hold over the observed types (`buildTotal`), each as A2's form written apart — the algebra's constants applied to X, Y, A, B, the adapters, the model + the contract (`@uncurry2` for two arguments), the deviations as a list literal in record order, a witness's earlier deviations as its `before` (`exactBuild`, `witnessBuild`).
+- Subject: `FvdepCore.Package.Statement.build`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.PackageStatementClaims.exactBuild` (hash 0xbfa0f541), proved by `FvdepAudit.Package.Statement.Proof.exactBuild`:
+
+  ```lean
+  ∀ (o : FvdepCore.Index.Registry.ProfileOp) (spec : Lean.Name) (mt st e : Lean.Expr)
+    (ws : List Lean.Expr),
+    FvdepCore.Package.Statement.build o spec mt st = some (e, ws) →
+      ∃ xs y as b,
+        FvdepAudit.Package.Statement.Spec.ArityOk mt st xs y as b ∧
+          e = FvdepAudit.Package.Statement.Spec.ExactS xs y as b o spec
+  ```
+- Statement `FvdepLedger.Rows.PackageStatementClaims.witnessBuild` (hash 0x7b0cd04b), proved by `FvdepAudit.Package.Statement.Proof.witnessBuild`:
+
+  ```lean
+  ∀ (o : FvdepCore.Index.Registry.ProfileOp) (spec : Lean.Name) (mt st e : Lean.Expr)
+    (ws : List Lean.Expr),
+    FvdepCore.Package.Statement.build o spec mt st = some (e, ws) →
+      ∃ xs y as b,
+        FvdepAudit.Package.Statement.Spec.ArityOk mt st xs y as b ∧
+          ws.length = o.deviations.length ∧
+            ∀ (i : Nat) (d : FvdepCore.Index.Registry.ProfileDev),
+              o.deviations[i]? = some d →
+                ws[i]? = some (FvdepAudit.Package.Statement.Spec.WitnessS xs y as b o spec i d)
+  ```
+- Statement `FvdepLedger.Rows.PackageStatementClaims.buildTotal` (hash 0xcd3ffec6), proved by `FvdepAudit.Package.Statement.Proof.buildTotal`:
+
+  ```lean
+  ∀ (o : FvdepCore.Index.Registry.ProfileOp) (spec : Lean.Name) (mt st : Lean.Expr),
+    (FvdepCore.Package.Statement.build o spec mt st).isSome = true ↔
+      ∃ xs y as b, FvdepAudit.Package.Statement.Spec.ArityOk mt st xs y as b
   ```
 - Uninterpreted: none
 - Residue: none

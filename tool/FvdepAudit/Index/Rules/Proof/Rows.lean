@@ -101,57 +101,83 @@ theorem rowOk_find {xs : List Name} {p : Name → Bool} {P : Name → Prop}
     simp only [Bool.not_eq_true'] at this
     exact Classical.byContradiction fun hn => by simp [(hp y).mpr hn] at this
 
-theorem firstRepeat_go (xs S : List Name) :
-    (firstRepeat.go xs S = none ↔ xs.Nodup ∧ ∀ x ∈ xs, x ∉ S) ∧
+theorem firstRepeatBy_go {α β : Type} [DecidableEq β] (k : α → β) (xs : List α) (S : List β) :
+    (firstRepeatBy.go k xs S = none ↔ (xs.map k).Nodup ∧ ∀ x ∈ xs, k x ∉ S) ∧
       ∀ o,
-        firstRepeat.go xs S = some o →
+        firstRepeatBy.go k xs S = some o →
           ∃ pre post,
-            xs = pre ++ o :: post ∧ pre.Nodup ∧ (∀ x ∈ pre, x ∉ S) ∧ (o ∈ S ∨ o ∈ pre) := by
+            xs = pre ++ o :: post ∧
+              (pre.map k).Nodup ∧ (∀ x ∈ pre, k x ∉ S) ∧ (k o ∈ S ∨ k o ∈ pre.map k) := by
   induction xs generalizing S with
-  | nil => simp [firstRepeat.go]
+  | nil => simp [firstRepeatBy.go]
   | cons x xs ih =>
-    by_cases hx : x ∈ S
-    · simp only [firstRepeat.go, hx, ↓reduceIte, reduceCtorEq, false_iff, Option.some.injEq]
+    by_cases hx : k x ∈ S
+    · simp only [firstRepeatBy.go, hx, ↓reduceIte, reduceCtorEq, false_iff, Option.some.injEq]
       refine
         ⟨fun h => h.2 x (by simp) hx, fun o ho =>
           ⟨[], xs, by simp [ho], .nil, by simp, .inl (ho ▸ hx)⟩⟩
-    · simp only [firstRepeat.go, hx, ↓reduceIte]
-      obtain ⟨h₁, h₂⟩ := ih (x :: S)
+    · simp only [firstRepeatBy.go, hx, ↓reduceIte]
+      obtain ⟨h₁, h₂⟩ := ih (k x :: S)
       refine ⟨?_, fun o ho => ?_⟩
       · rw [h₁]
         constructor
         · rintro ⟨hn, hall⟩
-          refine ⟨List.nodup_cons.mpr ⟨fun hm => hall x hm List.mem_cons_self, hn⟩, fun y hy => ?_⟩
+          refine
+            ⟨List.nodup_cons.mpr
+                ⟨fun hm => by
+                  obtain ⟨y, hy, hky⟩ := List.mem_map.mp hm
+                  exact hall y hy (hky ▸ List.mem_cons_self), hn⟩,
+              fun y hy => ?_⟩
           rcases List.mem_cons.mp hy with rfl | hy
           · exact hx
           · exact fun hs => hall y hy (List.mem_cons_of_mem _ hs)
         · rintro ⟨hnd, hall⟩
-          obtain ⟨hxs, hn⟩ := List.nodup_cons.mp hnd
+          rw [List.map_cons, List.nodup_cons] at hnd
+          obtain ⟨hxs, hn⟩ := hnd
           refine ⟨hn, fun y hy hyS => ?_⟩
-          rcases List.mem_cons.mp hyS with rfl | hyS
-          · exact hxs hy
+          rcases List.mem_cons.mp hyS with hyx | hyS
+          · exact
+              hxs
+                (by
+                  rw [← hyx]; exact List.mem_map.mpr ⟨y, hy, rfl⟩)
           · exact hall y (List.mem_cons_of_mem _ hy) hyS
       · obtain ⟨pre, post, e, hn, hpre, ho'⟩ := h₂ o ho
         refine ⟨x :: pre, post, by simp [e], ?_, ?_, ?_⟩
-        · exact List.nodup_cons.mpr ⟨fun hm => (hpre x hm) (by simp), hn⟩
+        · refine List.nodup_cons.mpr ⟨fun hm => ?_, hn⟩
+          obtain ⟨y, hy, hky⟩ := List.mem_map.mp hm
+          exact hpre y hy (hky ▸ List.mem_cons_self)
         · intro y hy
           rcases List.mem_cons.mp hy with rfl | hy
           · exact hx
           · exact fun hs => hpre y hy (List.mem_cons_of_mem _ hs)
         · rcases ho' with ho' | ho'
-          · rcases List.mem_cons.mp ho' with rfl | ho'
-            · exact .inr (by simp)
+          · rcases List.mem_cons.mp ho' with ho' | ho'
+            · exact .inr (by simp [ho'])
             · exact .inl ho'
-          · exact .inr (List.mem_cons_of_mem _ ho')
+          · exact
+              .inr
+                (by
+                  simp only [List.map_cons]; exact List.mem_cons_of_mem _ ho')
+
+/-- A first-repeat row by key: `none` exactly when the keys are distinct; a refusal reports the
+first element whose key an earlier element has. -/
+theorem rowOk_repeatBy {α β : Type} [DecidableEq β] (k : α → β) (xs : List α) (report : α → Found) :
+    RowOk ((firstRepeatBy k xs).map report)
+      ((xs.map k).Nodup, fun f =>
+        ∃ pre o post,
+          xs = pre ++ o :: post ∧ (pre.map k).Nodup ∧ k o ∈ pre.map k ∧ f = report o) := by
+  obtain ⟨h₁, h₂⟩ := firstRepeatBy_go k xs []
+  refine ⟨by simp [firstRepeatBy, h₁], fun f hf => ?_⟩
+  obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp hf
+  obtain ⟨pre, post, e, hn, _, ho'⟩ := h₂ o ho
+  exact ⟨pre, o, post, e, hn, ho'.resolve_left (by simp), rfl⟩
 
 theorem rowOk_repeat (xs : List Name) (report : Name → Found) :
     RowOk ((firstRepeat xs).map report)
       (xs.Nodup, fun f =>
         ∃ pre o post, xs = pre ++ o :: post ∧ pre.Nodup ∧ o ∈ pre ∧ f = report o) := by
-  obtain ⟨h₁, h₂⟩ := firstRepeat_go xs []
-  refine ⟨by simp [firstRepeat, h₁], fun f hf => ?_⟩
-  obtain ⟨o, ho, rfl⟩ := Option.map_eq_some_iff.mp hf
-  obtain ⟨pre, post, e, hn, _, ho'⟩ := h₂ o ho
-  exact ⟨pre, o, post, e, hn, ho'.resolve_left (by simp), rfl⟩
+  have h := rowOk_repeatBy id xs report
+  simp only [List.map_id_fun, id_eq] at h
+  exact h
 
 end FvdepAudit.Index.Rules.Proof

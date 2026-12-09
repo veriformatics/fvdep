@@ -184,4 +184,21 @@ def isProfileModule (s : String) : Bool :=
         (rest.getLast?).any isVPart
     | _ => false
 
+/-! ## P6 plain names over `Name`s -/
+
+/-- A name's string components, in order (`none`: a numeric component). -/
+def strComps : Lean.Name → Option (List String)
+  | .anonymous => some []
+  | .str p s => (strComps p).map (· ++ [s])
+  | .num _ _ => none
+
+/-- P6 (U7 B4's grammar) on a name: ≥ 1 string components, each T3's, ≤ 1,024 bytes spelled with
+`.`. -/
+def isPlainName (n : Lean.Name) : Bool :=
+  match strComps n with
+  | some cs =>
+    !cs.isEmpty && cs.all (fun c => isComp c.toList) &&
+      decide ((".".intercalate cs).utf8ByteSize ≤ 1024)
+  | none => false
+
 end FvdepCore.Package.Grammar

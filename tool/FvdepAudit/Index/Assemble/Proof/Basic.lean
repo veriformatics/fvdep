@@ -196,12 +196,7 @@ theorem before_asymm {ia va ib vb : String} (h : IdVersionBefore ia va ib vb) :
 
 theorem entryRows_at {F : Facts} {l : Lists} (hv : RegistryValid F l) {e : Entry} {i : Nat}
     (h : (e, i) ∈ l.entries.zipIdx) : ∀ r ∈ entryRows F l i e, r.1 := fun r hr =>
-  hv r
-    (List.mem_append_left _
-      (List.mem_append_left _
-        (List.mem_append_left _
-          (List.mem_append_left _
-            (List.mem_append_right _ (List.mem_flatMap.mpr ⟨(e, i), h, hr⟩))))))
+  hv r (FvdepAudit.Index.Rules.Proof.entryRow_mem h hr)
 
 /-- V1: a listed entry's version is canonical. -/
 theorem version_canonical {F : Facts} {l : Lists} (hv : RegistryValid F l) {e : Entry}

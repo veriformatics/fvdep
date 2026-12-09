@@ -128,7 +128,7 @@ decreasing_by all_goals (simp; omega)
 
 /-- C2's reading of an entry value with no read-through constant (a constant to unfold =
 refused). -/
-def noFacts : Facts := ⟨[], [], [], [], []⟩
+def noFacts : Facts := ⟨[], [], [], [], [], [], none⟩
 
 /-- E3 + E5: export 1's declarations → the spec constant `S.<fn>`: `M.entry` a definition with a
 value, its expanded size within `budget`, decoded by C2 (`moduleForm`, no read-through facts) to a

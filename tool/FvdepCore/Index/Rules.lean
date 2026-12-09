@@ -1,16 +1,21 @@
 import FvdepCore.Doc
 import FvdepCore.Index.Alpha
 import FvdepCore.Index.Registry
+import FvdepCore.Package.Statement
 import FvdepCore.Protocol.Sig
 
 /-! Entry rules (contract `docs/contracts/U4-library.md` C3 V1–V10 + C4's file check, in C9's
-order): every check of the registry lists as one row (`none` = it passes, else its violation);
-`validate` = the first violation. Pure over `Facts` (C8 boundary); C8 `ValidateExact` +
-`ClosureExact` state it against the order + relations written apart (`FvdepAudit.Index.Rules`). -/
+order; contract `docs/contracts/U10-profiles.md` P0–P10 + P·R for the profile entries): every check
+of the registry lists as one row (`none` = it passes, else its violation); `validate` = the first
+violation. Pure over `Facts` (C8 boundary); C8 `ValidateExact` + `ClosureExact` state it against
+the order + relations written apart (`FvdepAudit.Index.Rules`). -/
 
 namespace FvdepCore.Index.Rules
 
-open Lean FvdepCore.Ids FvdepCore.Index.Registry
+open Lean FvdepCore.Ids FvdepCore.Index.Registry FvdepCore.Package.Statement
+  FvdepCore.Package.Algebra
+open FvdepCore.Package.Grammar (isPackageId isOpName isDevName isPlainName isUpperComp isVPart
+  capitalized ecoOf isArtifact isRuntime isOption keyOf strComps)
 
 /-! ## Printed-name order (C9: offenders by the UTF-8 bytes of the printed name) -/
 
@@ -41,9 +46,12 @@ def constsOnto : Expr → List Name → List Name
   | .proj _ _ e, acc => constsOnto e acc
   | _, acc => acc
 
+/-- The library declaration named `c` (module first component one of `libs`). -/
+def libDeclIn? (F : Facts) (libs : List Name) (c : Name) : Option Decl :=
+  F.decls.find? fun d => d.name == c && libs.contains d.module.getRoot
+
 /-- The library declaration named `c` (module first component exactly `Fvdep`). -/
-def libDecl? (F : Facts) (c : Name) : Option Decl :=
-  F.decls.find? fun d => d.name == c && d.module.getRoot == `Fvdep
+def libDecl? (F : Facts) (c : Name) : Option Decl := libDeclIn? F [`Fvdep] c
 
 /-- The constants a declaration's code names: a definition's value (a theorem's or an opaque
 constant's value is never walked). -/
@@ -52,8 +60,8 @@ def bodyConsts (d : Decl) : List Name :=
   | .defn, some v => constsOnto v []
   | _, _ => []
 
-theorem libDecl_fresh {F : Facts} {seen : List Name} {c : Name} {d : Decl}
-    (h : libDecl? F c = some d) (hc : c ∉ seen) : fresh F (c :: seen) < fresh F seen := by
+theorem libDeclIn_fresh {F : Facts} {libs seen : List Name} {c : Name} {d : Decl}
+    (h : libDeclIn? F libs c = some d) (hc : c ∉ seen) : fresh F (c :: seen) < fresh F seen := by
   have hmem := List.mem_of_find?_eq_some h
   have hname : d.name = c := by
     have := List.find?_some h
@@ -67,19 +75,19 @@ theorem libDecl_fresh {F : Facts} {seen : List Name} {c : Name} {d : Decl}
     simp only [List.mem_cons, not_or, decide_eq_true_eq] at hy ⊢
     exact hy.2
 
-/-- The library constants reachable from `todo` through definition values, each once, onto `seen`
-(a worklist: each declaration enters `seen` once). -/
-def reachGo (F : Facts) (todo seen : List Name) : List Name :=
+/-- The constants of the libraries `libs` reachable from `todo` through definition values, each
+once, onto `seen` (a worklist: each declaration enters `seen` once). -/
+def reachGo (F : Facts) (libs todo seen : List Name) : List Name :=
   match todo with
   | [] => seen
   | c :: rest =>
-    if hc : c ∈ seen then reachGo F rest seen
+    if hc : c ∈ seen then reachGo F libs rest seen
     else
-      match h : libDecl? F c with
-      | none => reachGo F rest seen
+      match h : libDeclIn? F libs c with
+      | none => reachGo F libs rest seen
       | some d =>
-        have := libDecl_fresh h hc
-        reachGo F (bodyConsts d ++ rest) (c :: seen)
+        have := libDeclIn_fresh h hc
+        reachGo F libs (bodyConsts d ++ rest) (c :: seen)
 termination_by (fresh F seen, todo.length)
 decreasing_by
   all_goals
@@ -87,9 +95,13 @@ decreasing_by
     | (apply Prod.Lex.left; assumption)
     | (apply Prod.Lex.right; simp)
 
+/-- The constants of `libs` checked from `roots` — the roots + every constant of `libs` their
+definition values reach. -/
+def reachIn (F : Facts) (libs roots : List Name) : List Name := reachGo F libs roots []
+
 /-- C3 V3: the library constants checked for an entry — its roots + every library constant their
 definition values reach. -/
-def reach (F : Facts) (roots : List Name) : List Name := reachGo F roots []
+def reach (F : Facts) (roots : List Name) : List Name := reachIn F [`Fvdep] roots
 
 /-- The declaration Lean compiles callers of `c` from, when present (`<c>._unsafe_rec`). -/
 def companion? (F : Facts) (c : Name) : Option Decl :=
@@ -128,11 +140,14 @@ def hasFlag (F : Facts) (d : Decl) : Flag → Bool
   | .opaque => d.kind == .opaque
   | .noncomputable => d.isNoncomputable
 
-/-- A library constant carrying `fl`. -/
-def carries (F : Facts) (fl : Flag) (c : Name) : Bool :=
-  match libDecl? F c with
+/-- A constant of `libs` carrying `fl`. -/
+def carriesIn (F : Facts) (libs : List Name) (fl : Flag) (c : Name) : Bool :=
+  match libDeclIn? F libs c with
   | some d => hasFlag F d fl
   | none => false
+
+/-- A library constant carrying `fl`. -/
+def carries (F : Facts) (fl : Flag) (c : Name) : Bool := carriesIn F [`Fvdep] fl c
 
 /-! ## Modules: closure (C4), paths, versioned names (V7) -/
 
@@ -168,21 +183,21 @@ theorem modFacts_none {F : Facts} {seen : List Name} {m : Name} (h : modFacts? F
   simp [hne]
 
 /-- The modules reachable from `todo` through the import edges of the modules it reaches (imports
-whose first name component is exactly `Fvdep`), each once, onto `seen`; a module without an
+whose first name component is one of `libs`), each once, onto `seen`; a module without an
 observation joins with no edge. -/
-def closureGo (F : Facts) (todo seen : List Name) : List Name :=
+def closureGo (F : Facts) (libs todo seen : List Name) : List Name :=
   match todo with
   | [] => seen
   | m :: rest =>
-    if hm : m ∈ seen then closureGo F rest seen
+    if hm : m ∈ seen then closureGo F libs rest seen
     else
       match h : modFacts? F m with
       | none =>
         have := modFacts_none (seen := seen) h
-        closureGo F rest (m :: seen)
+        closureGo F libs rest (m :: seen)
       | some x =>
         have := modFacts_fresh h hm
-        closureGo F (x.imports.filter (·.getRoot == `Fvdep) ++ rest) (m :: seen)
+        closureGo F libs (x.imports.filter (fun i => libs.contains i.getRoot) ++ rest) (m :: seen)
 termination_by (freshMods F seen, todo.length)
 decreasing_by
   · exact Prod.Lex.right _ (by simp)
@@ -190,8 +205,11 @@ decreasing_by
     exact Prod.Lex.right _ (by simp)
   · exact Prod.Lex.left _ _ this
 
+/-- M + every module of `libs` reachable from it. -/
+def closureIn (F : Facts) (libs : List Name) (M : Name) : List Name := closureGo F libs [M] []
+
 /-- C4: closure(M) = M + every `Fvdep` module reachable from it. -/
-def closure (F : Facts) (M : Name) : List Name := closureGo F [M] []
+def closure (F : Facts) (M : Name) : List Name := closureIn F [`Fvdep] M
 
 /-- A name's components as path segments. -/
 def pathParts : Name → List String
@@ -290,11 +308,14 @@ def propIn (F : Facts) (o S : Name) : Bool :=
     | some d => d.kind == .defn && d.module == S && alphaEq d.type (.sort .zero)
     | none => false)
 
-/-- The first element repeating an earlier one. -/
-def firstRepeat (xs : List Name) : Option Name := go xs []
-where go : List Name → List Name → Option Name
+/-- The first element whose key repeats an earlier element's. -/
+def firstRepeatBy {α β : Type} [DecidableEq β] (k : α → β) (xs : List α) : Option α := go xs []
+where go : List α → List β → Option α
     | [], _ => none
-    | x :: xs, seen => if x ∈ seen then some x else go xs (x :: seen)
+    | x :: xs, seen => if k x ∈ seen then some x else go xs (k x :: seen)
+
+/-- The first element repeating an earlier one. -/
+def firstRepeat (xs : List Name) : Option Name := firstRepeatBy id xs
 
 /-- V5: a definition of a module `Fvdep.Abi.V<x>_<y>_<z>`. -/
 def abiShape (F : Facts) (a : Name) : Bool :=
@@ -352,6 +373,51 @@ inductive Violation where
   | profiles
   /-- An observation the facts lack (C9: refused as load, never a pass). -/
   | unobserved (what : String)
+  /-- U10 P·R's reasons, from here on. -/
+  | algebraDiffers
+  | algebraUndeclared (c : Name)
+  | profileModule (M : Name) (lib : String)
+  | holdsEntry (M : Name) (id : String)
+  | unlistedProfile (path list : String)
+  | notProfileEntry (path : String)
+  | bothAreas (op : String)
+  | inventoryDiffers (pub : String)
+  | identityDiffers (pub : String)
+  | publishedOps
+  | previewOps
+  | emptyPreview
+  | opName (n : String)
+  | opTwice (op : String)
+  | contractNotListed (op c : String)
+  | devCount (op : String)
+  | devName (op d : String)
+  | devTwice (op d : String)
+  | uncoveredCount
+  | uncoveredName (u : String)
+  | uncoveredTwice (u : String)
+  | uncoveredOp (u : String)
+  | notPlain (op : String) (c : Name)
+  | notInClosure (op : String) (c : Name)
+  | hasLevels (op : String) (c : Name)
+  | typeNotClosed (op : String) (c : Name)
+  | claimNotProp (op : String) (c : Name)
+  | claimTwice (op : String) (c : Name)
+  | opFlagged (op : String) (c : Name) (fl : Flag)
+  | specNotImported (op : String) (s M : Name)
+  | specArity (op : String) (s : Name)
+  | modelArity (op : String) (m : Name) (k n : Nat)
+  | roleType (op : String) (c : Name) (role : String)
+  | notServable (m : Name)
+  | notExact (c : Name)
+  | notWitness (c : Name) (d : String)
+  | badArtifact
+  | badRuntime
+  | optionCount
+  | badOption (o : String)
+  | optionKey (k : String)
+  | optionOrder
+  | noteCount
+  | badText (field : String)
   deriving DecidableEq, Repr
 
 /-- C9's reason text (tested presentation). -/
@@ -390,6 +456,52 @@ def Violation.reason : Violation → String
   | .removedUnnamed => "no notice names the removed record"
   | .profiles => "profiles are not indexed yet"
   | .unobserved w => s!"no {w} observed"
+  | .algebraDiffers => "the profile algebra differs from fvdep's"
+  | .algebraUndeclared c => s!"{c} is not declared in Fvdep.Profile.V1_0_0"
+  | .profileModule M lib =>
+    s!"its module {M} is not {lib}.Registry.Profiles.<Eco>.<Name…>.V<x>_<y>_<z>"
+  | .holdsEntry M i => s!"{M} holds an entry of {i}"
+  | .unlistedProfile p c => s!"its entry module {p} is not listed in {c}"
+  | .notProfileEntry p => s!"{p} is not a profile entry module"
+  | .bothAreas op => s!"{op} sits in both current areas"
+  | .inventoryDiffers s => s!"its inventory differs from {s}'s"
+  | .identityDiffers s => s!"its identity differs from {s}'s"
+  | .publishedOps => "a published entry lists 1 to 64 operations"
+  | .previewOps => "a preview lists at most 64 operations"
+  | .emptyPreview => "an empty preview needs an earlier preview version"
+  | .opName n => s!"the operation name {n} is not valid"
+  | .opTwice op => s!"the operation {op} is listed twice"
+  | .contractNotListed op c => s!"{op}: the contract {c} is not a listed operation entry"
+  | .devCount op => s!"{op}: more than 31 deviations"
+  | .devName op d => s!"{op}: the deviation name {d} is not valid"
+  | .devTwice op d => s!"{op}: the deviation {d} is listed twice"
+  | .uncoveredCount => "more than 1024 uncovered names"
+  | .uncoveredName u => s!"the uncovered name {u} is not valid"
+  | .uncoveredTwice u => s!"{u} is listed twice in uncovered"
+  | .uncoveredOp u => s!"{u} is both an operation and uncovered"
+  | .notPlain op c => s!"{op}: {c} is not a plain name"
+  | .notInClosure op c => s!"{op}: {c} is not a definition in the entry's closure"
+  | .hasLevels op c => s!"{op}: {c} has universe parameters"
+  | .typeNotClosed op c => s!"{op}: the type of {c} is not closed"
+  | .claimNotProp op c => s!"{op}: the claim {c} is not a Prop"
+  | .claimTwice op c => s!"{op}: the claim {c} is named twice"
+  | .opFlagged op c fl => s!"{op}: {c} is {fl.text}"
+  | .specNotImported op s M =>
+    s!"{op}: the contract's spec {s} is not imported by the entry module {M}"
+  | .specArity op s => s!"{op}: the spec {s} takes neither one nor two arguments"
+  | .modelArity op m k n => s!"{op}: the model {m} takes {k} arguments, its contract {n}"
+  | .roleType op c role => s!"{op}: {c} does not have the type its role needs ({role})"
+  | .notServable m => s!"{m} has a type the adapter protocol cannot serve"
+  | .notExact c => s!"{c} does not state the exact relation fvdep builds"
+  | .notWitness c d => s!"{c} does not state the witness of {d} fvdep builds"
+  | .badArtifact => "the artifact is not sha256:<64 hex> or sha512:<128 hex>"
+  | .badRuntime => "the runtime is not <name> <version>"
+  | .optionCount => "more than 32 options"
+  | .badOption o => s!"the option {o} is not <key>=<value>"
+  | .optionKey k => s!"the option key {k} is repeated"
+  | .optionOrder => "the options are not in byte order"
+  | .noteCount => "more than 16 notes"
+  | .badText f => s!"{f} must be 1 to 1024 bytes without control characters"
 
 /-- A refusal: its subject (C9) + violation. -/
 abbrev Found := String × Violation
@@ -527,9 +639,333 @@ def spelled (p : String) : String :=
 /-- Paths in UTF-8 byte order. -/
 def sortPaths (ps : List String) : List String := ps.mergeSort fun a b => !lexLt b.toList a.toList
 
+/-! ## U10 P: profile entries (contract `docs/contracts/U10-profiles.md` P0–P10 + P·R) -/
+
+/-- P6 + P9: the libraries a profile entry's constants + closure come from (the walk follows both:
+a preview module in a published entry's closure = P9's refusal). -/
+def profileLibs : List Name := [`Fvdep, `FvdepPreview]
+
+/-- An area's library (`pre` = the preview area). -/
+def areaLib (pre : Bool) : String := if pre then "FvdepPreview" else "Fvdep"
+
+/-- An area's list constant. -/
+def areaList (pre : Bool) : String := areaLib pre ++ ".Registry.profiles"
+
+/-- P0's subject. -/
+def algebraSubject : String := "Fvdep.Profile.V1_0_0"
+
+/-- P0: the algebra file = fvdep's embedded bytes (no observation = load), then each constant
+declared in its module. -/
+def p0Checks (F : Facts) : List (Option Violation) :=
+  (match F.algebraFile with
+    | some b => fail (decide (b = algebraText.toUTF8)) .algebraDiffers
+    | none => some (.unobserved "algebra file")) ::
+    algebraConsts.map fun c =>
+      fail (F.decls.any fun d => d.name == c && d.module == algebraModule) (.algebraUndeclared c)
+
+/-- P1's form (R3 for the area `lib`): `<lib>.Registry.Profiles`, ≥ 2 components
+`[A-Z][A-Za-z0-9]*`, a canonical entry version's `V<x>_<y>_<z>`, ≤ 1,024 bytes spelled; `<P>`'s
+first component = the id's ecosystem capitalized (a canonical id), the last = the entry's version
+(a canonical version). -/
+def profileModuleOk (lib : String) (e : ProfileEntry) : Bool :=
+  match strComps e.module with
+  | some (a :: r :: p :: rest) =>
+    a == lib && r == "Registry" && p == "Profiles" && decide (3 ≤ rest.length) &&
+      rest.dropLast.all (fun c => isUpperComp c.toList) &&
+      rest.getLast?.any (fun c => isVPart c.toList) &&
+      decide ((".".intercalate (a :: r :: p :: rest)).utf8ByteSize ≤ 1024) &&
+      (!isPackageId e.id || rest.head?.any fun c => c.toList == capitalized (ecoOf e.id)) &&
+      match EntryVersion.parse e.version with
+      | some v => rest.getLast?.any fun c => c.toList == vPart v
+      | none => true
+  | _ => false
+
+/-- R3's `<P>` of an entry module: its components between `Profiles` + the version. -/
+def pOf (M : Name) : List String :=
+  match strComps M with
+  | some (_ :: _ :: _ :: rest) => rest.dropLast
+  | _ => []
+
+/-- P1 + P2 + P3 of the entry at position `j` of `all` (the published list, then the preview
+list). -/
+def p13Checks (F : Facts) (all : List ProfileEntry) (pre : Bool) (j : Nat) (e : ProfileEntry) :
+    List (Option Violation) :=
+  let earlier := all.take j
+  [fail (profileModuleOk (areaLib pre) e) (.profileModule e.module (areaLib pre)),
+    fail (!earlier.any fun x => x.module == e.module) .listedTwice,
+    earlier.findSome?
+      (fun x =>
+        fail ((pOf x.module == pOf e.module) == (x.id == e.id)) (.holdsEntry x.module x.id)),
+    fail (F.profileFiles.contains (modulePath e.module)) (.unobserved "entry file"),
+    fail (isPackageId e.id) .idNotCanonical,
+    fail (EntryVersion.parse e.version).isSome .versionNotCanonical,
+    fail (!earlier.any fun x => x.id == e.id && x.version == e.version) .listedTwice]
+
+/-- Entry-version order on texts (an unparseable text is never ordered). -/
+def verLt (a b : String) : Bool :=
+  match EntryVersion.parse a, EntryVersion.parse b with
+  | some x, some y => x.cmp y == .lt
+  | _, _ => false
+
+/-- No entry of `x`'s id in `es` has a greater version. -/
+def latestOf (es : List ProfileEntry) (x : ProfileEntry) : Bool :=
+  !es.any fun y => y.id == x.id && verLt x.version y.version
+
+/-- P4: the current published entry of an id (its latest published version; the first such). -/
+def currentPub? (l : Lists) (id : String) : Option ProfileEntry :=
+  l.profiles.find? fun p => p.id == id && latestOf l.profiles p
+
+/-- P4: the current published entry `e` is checked against, when `e` is the current preview (a
+preview listing ≥ 1 operation, the latest preview version of its id). -/
+def currentAgainst? (l : Lists) (pre : Bool) (e : ProfileEntry) : Option ProfileEntry :=
+  if pre && !e.operations.isEmpty && latestOf l.previews e then currentPub? l e.id else none
+
+/-- An entry's inventory: its operation names + its uncovered names. -/
+def invOf (e : ProfileEntry) : List String := e.operations.map (·.name) ++ e.uncovered
+
+/-- P4 (subject = the current preview). -/
+def p4Checks (l : Lists) (pre : Bool) (e : ProfileEntry) : List (Option Violation) :=
+  let cur := currentAgainst? l pre e
+  [cur.bind fun p =>
+      e.operations.findSome? fun o =>
+        fail (!p.operations.any (·.name == o.name)) (.bothAreas o.name),
+    cur.bind fun p =>
+      fail ((invOf p).all (invOf e).contains && (invOf e).all (invOf p).contains)
+        (.inventoryDiffers (subject p.id p.version)),
+    cur.bind fun p =>
+      fail (p.artifact == e.artifact && p.runtime == e.runtime && p.options == e.options)
+        (.identityDiffers (subject p.id p.version))]
+
+/-- P5: the listed operation entry a contract names (`<id>@<version>`, both canonical). -/
+def contractOf? (l : Lists) (c : String) : Option Entry :=
+  l.entries.find? fun x => (canonical? x).isSome && subject x.id x.version == c
+
+/-- P5. -/
+def p5Checks (l : Lists) (pre : Bool) (e : ProfileEntry) : List (Option Violation) :=
+  let n := e.operations.length
+  [fail (pre || (decide (1 ≤ n) && decide (n ≤ 64))) .publishedOps,
+    fail (!pre || decide (n ≤ 64)) .previewOps,
+    fail (!pre || n != 0 || l.previews.any fun x => x.id == e.id && verLt x.version e.version)
+      .emptyPreview,
+    e.operations.findSome? (fun o => fail (isOpName o.name) (.opName o.name)),
+    (firstRepeatBy id (e.operations.map (·.name))).map .opTwice,
+    e.operations.findSome?
+      (fun o => fail (contractOf? l o.contract).isSome (.contractNotListed o.name o.contract)),
+    e.operations.findSome? (fun o => fail (decide (o.deviations.length ≤ 31)) (.devCount o.name)),
+    e.operations.findSome?
+      (fun o => o.deviations.findSome? fun d => fail (isDevName d.name) (.devName o.name d.name)),
+    e.operations.findSome?
+      (fun o => (firstRepeatBy id (o.deviations.map (·.name))).map (.devTwice o.name)),
+    fail (decide (e.uncovered.length ≤ 1024)) .uncoveredCount,
+    e.uncovered.findSome? (fun u => fail (FvdepCore.Doc.isText 256 u) (.uncoveredName u)),
+    (firstRepeatBy id e.uncovered).map .uncoveredTwice,
+    e.uncovered.findSome? (fun u => fail (!e.operations.any (·.name == u)) (.uncoveredOp u))]
+
+/-- An operation's named constants in R1's field order (its deviations' after its own), each with
+whether it is a claim. -/
+def opConsts (o : ProfileOp) : List (Name × Bool) :=
+  [(o.model, false), (o.domain, false), (o.input, false), (o.output, false), (o.samples, false),
+      (o.claim, true)] ++
+    o.deviations.flatMap fun d =>
+      [(d.guard, false), (d.behaviour, false), (d.witness, false), (d.claim, true)]
+
+/-- An entry's named constants, in record order, each with its operation's name. -/
+def entryConsts (e : ProfileEntry) : List (String × Name × Bool) :=
+  e.operations.flatMap fun o => (opConsts o).map fun c => (o.name, c.1, c.2)
+
+/-- P6's code constants of an operation (every named constant but the claims). -/
+def codeConsts (o : ProfileOp) : List Name := ((opConsts o).filter fun c => !c.2).map (·.1)
+
+/-- P6 (b): a definition of the libraries declared in a module of the closure `cl`. -/
+def inClosure (F : Facts) (cl : List Name) (c : Name) : Bool :=
+  match libDeclIn? F profileLibs c with
+  | some d => d.kind == .defn && cl.contains d.module
+  | none => false
+
+/-- P6 (entry module `M`, closure `cl`). -/
+def p6Checks (F : Facts) (l : Lists) (cl : List Name) (e : ProfileEntry) :
+    List (Option Violation) :=
+  let cs := entryConsts e
+  [cs.findSome? (fun c => fail (isPlainName c.2.1) (.notPlain c.1 c.2.1)),
+      cs.findSome? (fun c => fail (inClosure F cl c.2.1) (.notInClosure c.1 c.2.1)),
+      cs.findSome?
+        (fun c =>
+          fail ((libDeclIn? F profileLibs c.2.1).all (·.levelParams.isEmpty))
+            (.hasLevels c.1 c.2.1)),
+      cs.findSome?
+        (fun c =>
+          fail ((libDeclIn? F profileLibs c.2.1).all (closedAt ·.type 0))
+            (.typeNotClosed c.1 c.2.1)),
+      cs.findSome?
+        (fun c =>
+          fail (!c.2.2 || (libDeclIn? F profileLibs c.2.1).all (alphaEq ·.type (.sort .zero)))
+            (.claimNotProp c.1 c.2.1)),
+      (firstRepeatBy (·.2.1) (cs.filter (·.2.2))).map fun c => .claimTwice c.1 c.2.1] ++
+    e.operations.flatMap
+      (fun o =>
+        Flag.all.map fun fl =>
+          (least ((reachIn F profileLibs (codeConsts o)).filter (carriesIn F profileLibs fl))).map
+            (.opFlagged o.name · fl)) ++
+    [e.operations.findSome? fun o =>
+        (contractOf? l o.contract).bind fun x =>
+          (libDecl? F x.spec).bind fun d =>
+            fail (cl.contains d.module) (.specNotImported o.name x.spec e.module)]
+
+/-- The contract's spec of an operation + its observed type. -/
+def specType? (F : Facts) (l : Lists) (o : ProfileOp) : Option (Name × Expr) :=
+  (contractOf? l o.contract).bind fun x => (libDecl? F x.spec).map fun d => (x.spec, d.type)
+
+/-- The model's observed type. -/
+def modelType? (F : Facts) (o : ProfileOp) : Option Expr :=
+  (libDeclIn? F profileLibs o.model).map (·.type)
+
+/-- P7's shape of an operation (its arity clauses over the observed types). -/
+def shape? (F : Facts) (l : Lists) (o : ProfileOp) : Option Shape :=
+  match specType? F l o, modelType? F o with
+  | some (_, st), some mt => shapeOf mt st
+  | _, _ => none
+
+/-- P7: each role constant of an operation (R1's field order, its deviations' after its own), its
+role + the type the role needs. -/
+def roles (s : Shape) (o : ProfileOp) : List (Name × String × Expr) :=
+  [(o.domain, "domain", domainTy s), (o.input, "input", inputTy s),
+      (o.output, "output", outputTy s), (o.samples, "samples", samplesTy s)] ++
+    o.deviations.flatMap fun d =>
+      [(d.guard, "guard", guardTy s), (d.behaviour, "behaviour", behaviourTy s),
+        (d.witness, "witness", witnessTy s)]
+
+/-- P7. -/
+def p7Checks (F : Facts) (l : Lists) (e : ProfileEntry) : List (Option Violation) :=
+  [e.operations.findSome?
+      (fun o => (specType? F l o).bind fun p => fail (specArity p.2) (.specArity o.name p.1)),
+    e.operations.findSome?
+      (fun o =>
+        (specType? F l o).bind fun p =>
+          (modelType? F o).bind fun mt =>
+            fail (!specArity p.2 || (arrows mt).1.length == (arrows p.2).1.length)
+              (.modelArity o.name o.model (arrows mt).1.length (arrows p.2).1.length)),
+    e.operations.findSome?
+      (fun o =>
+        (shape? F l o).bind fun s =>
+          (roles s o).findSome? fun r =>
+            fail ((libDeclIn? F profileLibs r.1).all (alphaEq ·.type r.2.2))
+              (.roleType o.name r.1 r.2.1)),
+    e.operations.findSome?
+      (fun o =>
+        (modelType? F o).bind fun mt =>
+          fail (FvdepCore.Protocol.sigOf mt).isSome (.notServable o.model))]
+
+/-- S's statements of an operation (`none`: P7 refused). -/
+def built? (F : Facts) (l : Lists) (o : ProfileOp) : Option (Expr × List Expr) :=
+  match specType? F l o, modelType? F o with
+  | some (spec, st), some mt => build o spec mt st
+  | _, _ => none
+
+/-- A claim's value. -/
+def claimValue? (F : Facts) (c : Name) : Option Expr := (libDeclIn? F profileLibs c).bind (·.value)
+
+/-- P8: every operation's exact claim, then every deviation's witness claim. -/
+def p8Checks (F : Facts) (l : Lists) (e : ProfileEntry) : List (Option Violation) :=
+  [e.operations.findSome?
+      (fun o =>
+        (built? F l o).bind fun b =>
+          fail ((claimValue? F o.claim).any (alphaEq · b.1)) (.notExact o.claim)),
+    e.operations.findSome?
+      (fun o =>
+        (built? F l o).bind fun b =>
+          (o.deviations.zip b.2).findSome? fun p =>
+            fail ((claimValue? F p.1.claim).any (alphaEq · p.2)) (.notWitness p.1.claim p.1.name))]
+
+/-- P9: what a profile entry `M`'s closure may hold: `M`, `Fvdep.Registry.ProfileTypes.V1`,
+versioned `Fvdep` modules (+ `FvdepPreview`'s for a preview). -/
+def profileHoldsOk (pre : Bool) (M m : Name) : Bool :=
+  m == M || m == `Fvdep.Registry.ProfileTypes.V1 ||
+    (versionedName m && (m.getRoot == `Fvdep || (pre && m.getRoot == `FvdepPreview)))
+
+/-- P9: an import inside Init, Std + the two libraries. -/
+def profileImportOk (i : Name) : Bool :=
+  let r := i.getRoot
+  r == `Init || r == `Std || r == `Fvdep || r == `FvdepPreview
+
+/-- P9: a closure module's imports outside Init, Std + the two libraries. -/
+def profileBadImports (F : Facts) (m : Name) : List Name :=
+  match modFacts? F m with
+  | some x => x.imports.filter fun i => !profileImportOk i
+  | none => []
+
+/-- P9 (closure `cl`). -/
+def p9Checks (F : Facts) (pre : Bool) (cl : List Name) (e : ProfileEntry) :
+    List (Option Violation) :=
+  [(least (cl.filter fun m => !profileHoldsOk pre e.module m)).map .closureHolds,
+    (least (cl.flatMap (profileBadImports F))).map .closureImports,
+    (least (cl.filter fun m => !regularFile F m)).map fun m => .notRegularFile m (modulePath m)]
+
+/-- P10: an option = `<key>=<value>` without a Unicode `Cc` (the index's option rule). -/
+def optionOk (o : String) : Bool := isOption o && !o.toList.any FvdepCore.Doc.isControl
+
+/-- P10's texts in order: each note (`note <i>`, 1-based), then per operation `api`, `modelSays`,
+`domainSays`, `adapterSays` + its deviations' `says`. -/
+def textFields (e : ProfileEntry) : List (String × String) :=
+  e.notes.zipIdx.map (fun p => ("note " ++ toString (p.2 + 1), p.1)) ++
+    e.operations.flatMap fun o =>
+      [(o.name ++ ": api", o.api), (o.name ++ ": modelSays", o.modelSays),
+          (o.name ++ ": domainSays", o.domainSays), (o.name ++ ": adapterSays", o.adapterSays)] ++
+        o.deviations.map fun d => (o.name ++ ": " ++ d.name ++ ": says", d.says)
+
+/-- P10. -/
+def p10Checks (e : ProfileEntry) : List (Option Violation) :=
+  [fail (isArtifact e.artifact) .badArtifact, fail (isRuntime e.runtime) .badRuntime,
+    fail (decide (e.options.length ≤ 32)) .optionCount,
+    e.options.findSome? (fun o => fail (optionOk o) (.badOption o)),
+    (firstRepeatBy keyOf e.options).map (fun o => .optionKey (String.ofList (keyOf o))),
+    fail (FvdepCore.Doc.ascendingStrs e.options) .optionOrder,
+    fail (decide (e.notes.length ≤ 16)) .noteCount,
+    (textFields e).findSome? (fun f => fail (FvdepCore.Doc.isText 1024 f.2) (.badText f.1))]
+
+/-- A profile entry's rows (area `pre`, position `j` in the published list, then the preview list):
+P1 → … → P10. -/
+def profileChecks (F : Facts) (l : Lists) (pre : Bool) (j : Nat) (e : ProfileEntry) :
+    List (Option Violation) :=
+  let cl := closureIn F profileLibs e.module
+  p13Checks F (l.profiles ++ l.previews) pre j e ++ p4Checks l pre e ++ p5Checks l pre e ++
+    p6Checks F l cl e ++
+    p7Checks F l e ++
+    p8Checks F l e ++
+    p9Checks F pre cl e ++
+    p10Checks e
+
+/-- A `V*.lean` file name. -/
+def vFile (f : String) : Bool := f.startsWith "V" && f.endsWith ".lean"
+
+/-- P1's unlisted-file rule for a path under the two profile trees: `some (some pre)` = an R3
+entry-path form file of area `pre` (`Fvdep/Registry/Profiles/<A>/<B>…/V*.lean`, ≥ 2 directories
+after `Profiles`; `FvdepPreview/Registry/Profiles/**/V*.lean`); `some none` = another `.lean` file
+under `FvdepPreview/Registry/Profiles/`; `none` = no P1 rule (U4 V2's depth-3 files included). -/
+def profilePath (p : String) : Option (Option Bool) :=
+  match p.splitOn "/" with
+  | "Fvdep" :: "Registry" :: "Profiles" :: rest =>
+    if decide (3 ≤ rest.length) && rest.getLast?.any vFile then some (some false) else none
+  | "FvdepPreview" :: "Registry" :: "Profiles" :: rest =>
+    if rest.getLast?.any vFile then some (some true)
+    else if rest.getLast?.any (·.endsWith ".lean") then some none else none
+  | _ => none
+
+/-- P1's unlisted profile entry files (path byte order; subject = the path). -/
+def unlistedProfiles (F : Facts) (l : Lists) : List (Option Found) :=
+  (sortPaths F.profileFiles).map fun p =>
+    match profilePath p with
+    | some (some pre) =>
+      (fail ((l.profiles ++ l.previews).any (modulePath ·.module == p))
+            (.unlistedProfile p (areaList pre))).map
+        (p, ·)
+    | some none => some (p, .notProfileEntry p)
+    | none => none
+
 /-- Every row of the registry lists, in C9 order: the entries' observed files; each entry's rows
-(`modules` order); the unlisted entry files (path order); `notices`; `removed`; `profiles`, then the
-preview `profiles` (V10 until U10-C). -/
+(`modules` order); the unlisted entry files (path order); `notices`; `removed`; U10 P0 (when a
+profile is listed); each published profile's rows, then each preview's (registry order); the
+unlisted profile entry files (path order); `profiles`, then the preview `profiles` (V10 until
+U10-C3). -/
 def checks (F : Facts) (l : Lists) : List (Option Found) :=
   l.entries.map (fun e => (observedFile F e).map (subject e.id e.version, ·)) ++
     (l.entries.zipIdx.flatMap fun p =>
@@ -540,6 +976,14 @@ def checks (F : Facts) (l : Lists) : List (Option Found) :=
     l.notices.flatMap (fun n => (noticeChecks l n).map (·.map (subject n.id n.version, ·))) ++
     (l.removed.zipIdx.flatMap fun p =>
       (removedChecks l p.2 p.1).map (·.map (subject p.1.id p.1.version, ·))) ++
+    (if l.profiles.isEmpty && l.previews.isEmpty then []
+    else (p0Checks F).map (·.map (algebraSubject, ·))) ++
+    (l.profiles.zipIdx.flatMap fun p =>
+      (profileChecks F l false p.2 p.1).map (·.map (subject p.1.id p.1.version, ·))) ++
+    (l.previews.zipIdx.flatMap fun p =>
+      (profileChecks F l true (l.profiles.length + p.2) p.1).map
+        (·.map (subject p.1.id p.1.version, ·))) ++
+    unlistedProfiles F l ++
     [(fail l.profiles.isEmpty .profiles).map ("Fvdep.Registry.profiles", ·),
       (fail l.previews.isEmpty .profiles).map ("FvdepPreview.Registry.profiles", ·)]
 
