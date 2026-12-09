@@ -1,4 +1,5 @@
 import FvdepAudit.Json.Spec
+import FvdepAudit.Package.Grammar.Spec
 import FvdepCore.Doc
 
 /-! Specs for fvdep's documents (contract `docs/contracts/U3-codecs.md` D1–D8), written from the
@@ -124,6 +125,20 @@ def ruleHolds : Rule → Value → Prop
               [("axioms", .arr (ns.map .str)), ("status", .str st),
                 ("version", .str (toString x))] ∧
           (∀ n ∈ ns, TextFits 1024 n) ∧ Ascends ns ∧ StatusAxioms st ns ∧ SpellingFits (toString x)
+  | .packageId, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.PackageIdText s
+  | .artifact, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.ArtifactText s
+  | .runtime, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.RuntimeText s
+  | .option, v =>
+    ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.OptionText s ∧ ∀ c ∈ s.toList, ¬Control c
+  | .opName, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.OpNameText s
+  | .devName, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.DevNameText s
+  | .plainName, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.PlainNameText s
+  | .contractRef, v =>
+    ∃ (m : ModuleId) (x : EntryVersion),
+      v = .str (toString (ModuleRef.mk m (some x))) ∧
+        SpellingFits (toString (ModuleRef.mk m (some x)))
+  | .profileModule, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.ProfileModuleText s
+  | .text cap, v => ∃ s, v = .str s ∧ TextFits cap s
 
 /-! ## D5 refusal walk: every violation, in order -/
 
@@ -249,6 +264,23 @@ def misordersSpec (p : List PathSeg) : Nat → List Value → List DocError
       misordersSpec p (i + 1) (b :: rest)
   | _, _ => []
 
+/-- Every option (index `i` onward) whose key (U10 P10: the text before its first `=`) an earlier
+option has. -/
+def keyRepeatsSpec (p : List PathSeg) : Nat → List (List Char) → List Value → List DocError
+  | _, _, [] => []
+  | i, seen, x :: xs =>
+    match x with
+    | .str s =>
+      (if FvdepAudit.Package.Grammar.Spec.optKey s ∈ seen then
+          [⟨p ++ [.index i], .badValue, some x⟩]
+        else []) ++
+        keyRepeatsSpec p (i + 1) (FvdepAudit.Package.Grammar.Spec.optKey s :: seen) xs
+    | _ => keyRepeatsSpec p (i + 1) seen xs
+
+/-- More than `n` elements: one violation at the array. -/
+def overSpec (p : List PathSeg) (xs : List Value) (n : Nat) : List DocError :=
+  if n < xs.length then [⟨p, .badValue, some (.arr xs)⟩] else []
+
 /-- D5 (e): an array's constraint, after its elements. -/
 def orderSpec (p : List PathSeg) (xs : List Value) : Order → List DocError
   | .nonempty => if xs = [] then [⟨p, .badValue, some (.arr [])⟩] else []
@@ -270,6 +302,9 @@ def orderSpec (p : List PathSeg) (xs : List Value) : Order → List DocError
       | _, none => [⟨p, .badValue, some (.arr xs)⟩]
   | .unique path => nameRepeatsSpec p path 0 [] xs
   | .idVersion => misordersSpec p 1 xs
+  | .atMost n => overSpec p xs n
+  | .uniqueAtMost n path => overSpec p xs n ++ nameRepeatsSpec p path 0 [] xs
+  | .optionsAtMost n => overSpec p xs n ++ keyRepeatsSpec p 0 [] xs ++ descentsSpec p [] 1 xs
 
 mutual
 /-- D5: every violation of `v` against `t` in walk order: the value's kind against the type; an

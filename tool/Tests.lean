@@ -379,6 +379,36 @@ def refusal (axioms status : String) : String :=
   | .error e => e.render
   | .ok _ => "accepted"
 
+/-- A schema-`n` document with one operation + one published profile row (module `m`). -/
+def v2text (n : Nat) (m : String) : String :=
+  let hex (c : Char) := String.ofList (List.replicate 64 c)
+  "{\"notices\":[],\"operations\":[{\"compat\":null,\"digest\":\"" ++ hex 'a' ++
+    "\",\"id\":\"a.b\",\"obligations\":[],\"version\":\"1.0.0\"}]," ++
+    "\"profiles\":[{\"area\":\"published\",\"artifact\":\"sha256:" ++
+    hex 'b' ++
+    "\",\"digest\":\"" ++
+    hex 'c' ++
+    "\",\"id\":\"npm:fixture@1.0.0\",\"module\":\"" ++
+    m ++
+    "\",\"notes\":[]," ++
+    "\"operations\":[{\"adapters\":{\"input\":\"A.i\",\"output\":\"A.o\",\"says\":\"s\"}," ++
+    "\"api\":\"f(x)\",\"contract\":\"a.b@1.0.0\",\"deviations\":[]," ++
+    "\"domain\":{\"name\":\"A.d\",\"says\":\"s\"}," ++
+    "\"exact\":{\"axioms\":[],\"claim\":\"A.c\",\"status\":\"proven\"}," ++
+    "\"model\":{\"name\":\"A.m\",\"says\":\"s\"},\"name\":\"f\"}],\"options\":[]," ++
+    "\"runtime\":\"node 26.14.0\",\"uncovered\":[],\"version\":\"1.0.0\"}],\"removed\":[]," ++
+    "\"schema\":" ++
+    toString n ++
+    ",\"toolchain\":\"t\"}\n"
+
+def v2module : String := "Fvdep.Registry.Profiles.Npm.Fixture.V1_0_0"
+
+/-- `decodeIndex`'s rendered refusal of a text (`accepted` when it decodes). -/
+def v2render (t : String) : String :=
+  match decodeIndex t.toUTF8 with
+  | .error e => e.render
+  | .ok _ => "accepted"
+
 def cases : List (String × (Unit → Bool)) :=
   [("index: proven + descending axioms → the descent first (C9: elements, order, then status)",
       fun _ =>
@@ -391,7 +421,64 @@ def cases : List (String × (Unit → Bool)) :=
           "/operations/0/obligations/0/axioms/1 bad_value \"a\""),
     ("index: proven + equal adjacent axioms → the repeat (strictly ascending)", fun _ =>
       refusal "[\"a\",\"a\"]" "proven" == "/operations/0/obligations/0/axioms/1 bad_value \"a\""),
-    ("index: proven + no axioms decodes", fun _ => refusal "[]" "proven" == "accepted")]
+    ("index: proven + no axioms decodes", fun _ => refusal "[]" "proven" == "accepted"),
+    ("index: a schema-2 document decodes + re-encodes byte-identical (U10 I3, I4)", fun _ =>
+      match decodeIndex (v2text 2 v2module).toUTF8 with
+      | .ok i =>
+        i.profiles.isSome &&
+          match encodeIndex i with
+          | .ok b => b == (v2text 2 v2module).toUTF8
+          | .error _ => false
+      | .error _ => false),
+    ("index: schema 3 → its bad_value; a schema-1 document with profiles → unknown_field (I4)",
+      fun _ =>
+      v2render (v2text 3 v2module) == "/schema bad_value 3" &&
+        (v2render (v2text 1 v2module)).startsWith "/profiles unknown_field"),
+    ("index: a module of another ecosystem → the row's relational refusal (I3, R3)", fun _ =>
+      (v2render (v2text 2 "Fvdep.Registry.Profiles.Crates.Fixture.V1_0_0")).startsWith
+        "/profiles/0 bad_value"),
+    ("index: a published module under FvdepPreview → the row's relational refusal (I3, R3)",
+      fun _ =>
+      (v2render (v2text 2 "FvdepPreview.Registry.Profiles.Npm.Fixture.V1_0_0")).startsWith
+        "/profiles/0 bad_value"),
+    ("grammar: package ids (P2) — scope, variant, the first @ after the package", fun _ =>
+      open FvdepCore.Package.Grammar in
+        ["npm:fixture@1.0.0", "npm:@scope/pkg@1.0.0", "crates:base64@0.22.1#std",
+                "cpython:base64@3.14", "npm:p@1.0.0-beta+b.1"].all
+            isPackageId &&
+          !(["npm:fixture", "Npm:x@1", "npm:x@1#Bad", "npm:@@1", "npm:x@", ":x@1", "npm:x@1#a--b",
+                  "npm:x/y@1/2", "n_m:x@1"].any
+              isPackageId)),
+    ("grammar: artifact, runtime, option, names, plain names (P5, P6, P10)", fun _ =>
+      open FvdepCore.Package.Grammar in
+        isArtifact ("sha256:" ++ String.ofList (List.replicate 64 'a')) &&
+          isArtifact ("sha512:" ++ String.ofList (List.replicate 128 'f')) &&
+          !isArtifact ("sha256:" ++ String.ofList (List.replicate 64 'A')) &&
+          !isArtifact ("sha384:" ++ String.ofList (List.replicate 96 'a')) &&
+          isRuntime "node 26.14.0" &&
+          !isRuntime "node  26" &&
+          !isRuntime "Node 26" &&
+          isOption "mode=a=b" &&
+          !isOption "Mode=x" &&
+          !isOption "mode=" &&
+          !isOption "mode" &&
+          isOpName "STANDARD.encode" &&
+          !isOpName "1x" &&
+          isDevName "unused-bits-ignored" &&
+          !isDevName "a--b" &&
+          !isDevName "-a" &&
+          isPlainText "Fvdep.Profiles.Npm.Base64Js.V1_0_0.model" &&
+          !isPlainText "a..b" &&
+          !isPlainText "" &&
+          keyOf "mode=a=b" == ['m', 'o', 'd', 'e']),
+    ("grammar: R3 module forms (≥ 2 components, a canonical version last)", fun _ =>
+      open FvdepCore.Package.Grammar in
+        isProfileModule "Fvdep.Registry.Profiles.Npm.Fixture.V1_0_0" &&
+          isProfileModule "FvdepPreview.Registry.Profiles.Npm.A.B.V10_0_1" &&
+          !isProfileModule "Fvdep.Registry.Profiles.Npm.V1_0_0" &&
+          !isProfileModule "Fvdep.Registry.Profiles.Npm.fixture.V1_0_0" &&
+          !isProfileModule "Fvdep.Registry.Profiles.Npm.Fixture.V01_0_0" &&
+          !isProfileModule "Fvdep.Registry.Other.Npm.Fixture.V1_0_0")]
 
 end Index
 
@@ -1196,7 +1283,7 @@ def rec' (last : Char) (toolchain : String := tcA) (digest : Char := '1') : Remo
 def notice (reason : String := "r") : Notice := ⟨Doc.mid "base64.encode", Doc.ver, reason, none⟩
 
 def idx (ops : List Operation) (toolchain : String := tcA) (removed : List Removed := [])
-    (notices : List Notice := []) : IndexFile := ⟨toolchain, ops, notices, removed⟩
+    (notices : List Notice := []) : IndexFile := ⟨toolchain, ops, notices, removed, none⟩
 
 def base (c : Char) (i : IndexFile) : Baseline := ⟨sha c, some (.ok i)⟩
 
@@ -4323,7 +4410,7 @@ def ctx (es : List Registry.Entry) : Ctx :=
     w1 := viewOf {}
     facts := ⟨[], [], [], [], []⟩
     lists := ⟨es, [], [], [], []⟩
-    index := ⟨"", [], [], []⟩ }
+    index := ⟨"", [], [], [], none⟩ }
 
 def runE (es : List Registry.Entry) (a : Admit.Eff → Admit.Response) :
     List String × String × String × Option UInt32 := trace a 100 (entries sha {} v1 (ctx es))
@@ -5169,7 +5256,7 @@ def ctxOf (policy : FvdepCore.Status.Policy) (lock : Option FvdepCore.Status.Loc
     mf := ⟨Core.commit, policy, [e]⟩
     lock
     snap := ⟨toString Core.commit, "/t", none, .empty, .empty⟩
-    index := ⟨FvdepCore.Index.Command.toolchain, [], notices, []⟩
+    index := ⟨FvdepCore.Index.Command.toolchain, [], notices, [], none⟩
     entries := [e] }
 
 /-- A digest-shaped value: 64 hex digits of one repeated digit (D2). -/
@@ -5453,7 +5540,7 @@ def snapOf (idx : ByteArray) : Oracle.Snap :=
 
 def ioCases : List (String × IO Bool) :=
   [("check: an empty manifest, no lock = the status line alone, exit 0 (U8 C2, C8)", do
-      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩ with
       | .error _ =>
         return false
       | .ok idx =>
@@ -5462,7 +5549,7 @@ def ioCases : List (String × IO Bool) :=
     ("check: a clock answer outside D2's UTC (the interpreter's empty answer on a failing " ++
         "clock) = the clock's stop, exit 2, no receipt; --json: then the stop's envelope (U8 O2)",
       do
-      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩ with
       | .error _ =>
         return false
       | .ok idx =>
@@ -5476,7 +5563,7 @@ def ioCases : List (String × IO Bool) :=
     ("check --json: an empty manifest = the envelope alone, the pin as its status, exit 0 " ++
         "(U8 J1, J2)",
       do
-      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩ with
       | .error _ =>
         return false
       | .ok idx =>
@@ -5530,7 +5617,7 @@ def lockRun (a : FvdepCore.Workflow.Lock.Args) (toml : String) (g : FvdepCore.Wo
     (rep : Except String Unit) (lock : Project.FileObs := .absent)
     (clock : String := "2026-12-01T00:00:00Z") : IO (List String × Option UInt32) := do
   let tree ← FvdepIO.Toml.parseTree toml
-  match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+  match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩ with
   | .error _ =>
     return ([], none)
   | .ok idx =>
@@ -5636,7 +5723,7 @@ def ioCases : List (String × IO Bool) :=
         "cause's line, then the clock's, exit 2, no replace; --json: the earliest cause = the " ++
         "envelope's error (U8 O2, J2; reviewer-30 M2)",
       do
-      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+      match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩ with
       | .error _ =>
         return false
       | .ok idx =>
@@ -5805,7 +5892,7 @@ def statusRun (a : FvdepCore.Workflow.Status.Args) (toml : String) (lock : Proje
     (cap : Except String (List (String × ByteArray)) := .ok []) :
     IO (List String × Option UInt32) := do
   let tree ← FvdepIO.Toml.parseTree toml
-  match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩ with
+  match FvdepCore.Index.encodeIndex ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩ with
   | .error _ =>
     return ([], none)
   | .ok idx =>
@@ -6154,7 +6241,7 @@ def ops : List Index.Operation :=
 
 /-- The pinned snapshot holding `os` (+ L6's notice when given). -/
 def snapWith (os : List Index.Operation) (notice : Option String := none) : Option Oracle.Snap :=
-  match Index.encodeIndex ⟨Index.Command.toolchain, os, [], []⟩ with
+  match Index.encodeIndex ⟨Index.Command.toolchain, os, [], [], none⟩ with
   | .ok idx => some { CheckT.snapOf idx with notice := notice }
   | .error _ => none
 
@@ -6282,7 +6369,7 @@ def removedSnap : Option Oracle.Snap :=
     match
       Index.encodeIndex
         ⟨Index.Command.toolchain, ListT.ops, [⟨m, v, "gone", none⟩],
-          [⟨m, v, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩]⟩ with
+          [⟨m, v, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩], none⟩ with
     | .ok idx => some (CheckT.snapOf idx)
     | .error _ => none
   | _, _, _ => none
@@ -6300,7 +6387,7 @@ def shownCase : Bool :=
         some ⟨v0, .proven, []⟩⟩
     let i : Index.IndexFile :=
       ⟨Index.Command.toolchain, [o], [⟨m, v1, "bad", some v0⟩, ⟨m, v0, "old", none⟩],
-        [⟨m, v0, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩]⟩
+        [⟨m, v0, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩], none⟩
     let ds :=
       decls ++
         [⟨`Spec.encode, .defn, [], arrow (listOf (ty `UInt8)) (listOf (ty `Char)), none⟩,
@@ -6466,7 +6553,7 @@ def shown (abi : Bool) : Option (Index.IndexFile × Workflow.Report.Shown) := do
     ShowT.decls ++
       [⟨spec, .defn, [],
           ShowT.arrow (ShowT.listOf (ShowT.ty `UInt8)) (ShowT.listOf (ShowT.ty `Char)), none⟩]
-  return (⟨Index.Command.toolchain, [o], [⟨m, v, "bad", none⟩, ⟨m, w, "old", none⟩], []⟩,
+  return (⟨Index.Command.toolchain, [o], [⟨m, v, "bad", none⟩, ⟨m, w, "old", none⟩], [], none⟩,
       ⟨o, spec, if abi then some shape else none, ds⟩)
 
 /-- The `n` lines after `label`'s line. -/
@@ -7119,7 +7206,7 @@ def cases : List (String × (Unit → Bool)) :=
         "of the rest",
       fun _ =>
       let h (b : ByteArray) : String := toString b.size
-      let i : IndexFile := ⟨FvdepCore.Index.Command.toolchain, [], [], []⟩
+      let i : IndexFile := ⟨FvdepCore.Index.Command.toolchain, [], [], [], none⟩
       let M : Name := `Fvdep.Registry.Trial.WeightMix.V1_0_0
       let srcM : Src :=
         ⟨"Fvdep.Registry.Trial.WeightMix.V1_0_0", "x".toUTF8, ["Fvdep.Trial.Missing"]⟩

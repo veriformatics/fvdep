@@ -490,11 +490,13 @@ theorem elems_inv_of {α : Type} (t : Ty) (lay : α → Value) (W : α → Prop)
 
 /-! ## The index root -/
 
-/-- `IndexSchemaExact`'s layout half: a well-formed node tree has no violation. -/
-theorem index_layout_ok (i : IndexFile) (h : IndexNodeWF i) :
+/-- `IndexSchemaExact`'s layout half (schema 1): a well-formed node tree has no violation. -/
+theorem index_layout_ok (i : IndexFile) (h : IndexNodeWF i) (hp : i.profiles = none) :
     violations "" indexTy [] (indexLayout i) = [] := by
-  rcases i with ⟨tc, ops, ns, rs⟩
-  obtain ⟨ht, hops, hasc, hns, hrs⟩ := h
+  rcases i with ⟨tc, ops, ns, rs, ps⟩
+  simp only at hp
+  subst hp
+  obtain ⟨ht, hops, hasc, hns, hrs, -⟩ := h
   have e1 :
     violations "" (.arr [.arr] noticeTy noticeTy .any) [.key "notices"]
         (.arr (ns.map noticeLayout)) =
@@ -529,10 +531,10 @@ theorem index_layout_ok (i : IndexFile) (h : IndexNodeWF i) :
   simp only [violations, indexTy, resolveSpec, indexLayout, discSpec, List.lookup]
   simp [kindOf, unknownSpec, missingSpec, hmv]
 
-/-- `IndexSchemaExact`'s hard half: a value with no violation is a well-formed node tree's layout.
--/
+/-- `IndexSchemaExact`'s hard half (schema 1): a value with no violation is a well-formed node
+tree's layout. -/
 theorem index_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" indexTy [] v = []) :
-    ∃ i, IndexNodeWF i ∧ v = indexLayout i := by
+    ∃ i, IndexNodeWF i ∧ i.profiles = none ∧ v = indexLayout i := by
   obtain ⟨ms, rfl, s, extra, hd, hunk, hmiss, hmem⟩ := viol_obj (t := indexTy) rfl h
   obtain ⟨hsch, rfl, rfl⟩ := disc_ok_int hd
   obtain ⟨hasc, hkm⟩ := keysAscend_obj hk
@@ -576,6 +578,6 @@ theorem index_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" in
   have c5 := scalar_ok (t := labelTy) rfl g5
   simp only [ruleHolds] at c5
   obtain ⟨tc, rfl, ht⟩ := c5
-  exact ⟨⟨tc, ops, ns, rs⟩, ⟨ht, hops, hasc, hns, hrs⟩, rfl⟩
+  exact ⟨⟨tc, ops, ns, rs, none⟩, ⟨ht, hops, hasc, hns, hrs, by simp⟩, rfl, rfl⟩
 
 end FvdepAudit.Index.Proof

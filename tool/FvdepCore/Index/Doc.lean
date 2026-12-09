@@ -1,8 +1,10 @@
 import FvdepCore.Doc
 
-/-! `index.json` schema 1 (contract `docs/contracts/U4-library.md` C6): the index record, its
-canonical JSON, the D5 schema data `indexTy`, the relational clauses (C3 V8 + V9 over the document),
-`encodeIndex` (refuses an out-of-domain value, never clips) + `decodeIndex`. -/
+/-! `index.json` schemas 1 + 2 (contracts `docs/contracts/U4-library.md` C6, `U10-profiles.md`
+I3 + I4): the index record, its canonical JSON, the D5 schema data (`indexTy` = schema 1,
+`indexTy2` = schema 2 with `profiles`, `indexTyOf` selecting by the `schema` member), the
+relational clauses (C3 V8 + V9, U10 I3's per profile row), `encodeIndex` (refuses an out-of-domain
+value, never clips) + `decodeIndex`. -/
 
 namespace FvdepCore.Index
 
@@ -50,7 +52,7 @@ structure Notice where
   replacement : Option EntryVersion
   deriving DecidableEq, Repr
 
-/-- A removed-entry record (kind `operation`: schema 1 has no profiles). -/
+/-- A removed-entry record (kind `operation`: no profile leaves the index before U11). -/
 structure Removed where
   id : ModuleId
   version : EntryVersion
@@ -59,11 +61,68 @@ structure Removed where
   toolchain : String
   deriving DecidableEq
 
+/-- U10 I3: a profile entry's area. -/
+inductive Area where
+  | published
+  | preview
+  deriving DecidableEq, Repr
+
+def Area.text : Area → String
+  | .published => "published"
+  | .preview => "preview"
+
+/-- U10 I3: a claim's status (C6's obligation rule); `claim` = its constant's full name. -/
+structure ClaimStatus where
+  claim : String
+  status : Status
+  axioms : List String
+  deriving DecidableEq, Repr
+
+/-- U10 I3: a deviation of an operation row. -/
+structure DevRow where
+  name : String
+  says : String
+  witness : ClaimStatus
+  deriving DecidableEq, Repr
+
+/-- U10 I3: an operation of a profile row (record order). -/
+structure OpRow where
+  name : String
+  api : String
+  contract : ModuleId × EntryVersion
+  model : String
+  modelSays : String
+  domain : String
+  domainSays : String
+  input : String
+  output : String
+  adapterSays : String
+  exact : ClaimStatus
+  deviations : List DevRow
+  deriving DecidableEq, Repr
+
+/-- U10 I3: one profile entry. -/
+structure ProfileRow where
+  area : Area
+  id : String
+  version : EntryVersion
+  module : String
+  digest : String
+  artifact : String
+  runtime : String
+  options : List String
+  notes : List String
+  operations : List OpRow
+  uncovered : List String
+  deriving DecidableEq, Repr
+
+/-- The index; `profiles` = `none` for schema 1 (U4 C6's layout), `some` for schema 2 (U10 I4). -/
 structure IndexFile where
   toolchain : String
   operations : List Operation
   notices : List Notice
   removed : List Removed
+  profiles : Option (List ProfileRow) := none
   deriving DecidableEq
 
 /-! ## Schema data (D5) -/
@@ -105,6 +164,61 @@ def indexTy : Ty :=
       ("operations", .arr [.arr] operationTy operationTy .idVersion),
       ("removed", .arr [.arr] removedTy removedTy .any), ("toolchain", labelTy)]
 
+def plainTy : Ty := .scalar [.str] .plainName
+
+/-- U10 I3: a claim's status: C6's obligation object with `claim` (a plain name) for `name`. -/
+def claimTy : Ty :=
+  .obj (some (.str "status" ["open", "proven", "trusts"]))
+    [("axioms", axiomsTy), ("claim", plainTy)]
+
+def deviationTy : Ty :=
+  .obj none [("name", .scalar [.str] .devName), ("says", labelTy), ("witness", claimTy)]
+
+/-- A named function + its text (`model`, `domain`). -/
+def namedTy : Ty := .obj none [("name", plainTy), ("says", labelTy)]
+
+def adaptersTy : Ty := .obj none [("input", plainTy), ("output", plainTy), ("says", labelTy)]
+
+def opRowTy : Ty :=
+  .obj none
+    [("adapters", adaptersTy), ("api", labelTy), ("contract", .scalar [.str] .contractRef),
+      ("deviations", .arr [.arr] deviationTy deviationTy (.uniqueAtMost 31 ["name"])),
+      ("domain", namedTy), ("exact", claimTy), ("model", namedTy), ("name", .scalar [.str] .opName)]
+
+def optionTy : Ty := .scalar [.str] .option
+
+def uncoveredTy : Ty := .scalar [.str] (.text 256)
+
+def profileRowTy : Ty :=
+  .obj none
+    [("area", .scalar [.str] (.oneOf ["preview", "published"])),
+      ("artifact", .scalar [.str] .artifact), ("digest", .scalar [.str] .digest),
+      ("id", .scalar [.str] .packageId), ("module", .scalar [.str] .profileModule),
+      ("notes", .arr [.arr] labelTy labelTy (.atMost 16)),
+      ("operations", .arr [.arr] opRowTy opRowTy (.uniqueAtMost 64 ["name"])),
+      ("options", .arr [.arr] optionTy optionTy (.optionsAtMost 32)),
+      ("runtime", .scalar [.str] .runtime),
+      ("uncovered", .arr [.arr] uncoveredTy uncoveredTy (.uniqueAtMost 1024 [])),
+      ("version", .scalar [.str] .version)]
+
+/-- U10 I3: the schema-2 root; `profiles` by id (bytes) then version, strictly (P3: one entry per
+(id, version) across both areas). -/
+def indexTy2 : Ty :=
+  .obj (some (.int "schema" 2))
+    [("notices", .arr [.arr] noticeTy noticeTy .any),
+      ("operations", .arr [.arr] operationTy operationTy .idVersion),
+      ("profiles", .arr [.arr] profileRowTy profileRowTy .idVersion),
+      ("removed", .arr [.arr] removedTy removedTy .any), ("toolchain", labelTy)]
+
+/-- U10 I4: the schema a document's `schema` member selects (2 → `indexTy2`; anything else, a
+missing member included, is judged by schema 1's discriminator). -/
+def indexTyOf : Value → Ty
+  | .obj ms =>
+    match member? ms "schema" with
+    | some (.int n) => if n = 2 then indexTy2 else indexTy
+    | _ => indexTy
+  | _ => indexTy
+
 /-! ## Encoding (C6 layout; members in key order) -/
 
 def strsJson (xs : List String) : Value := .arr (xs.map .str)
@@ -142,12 +256,48 @@ def Removed.toJson (r : Removed) : Value :=
       ("last_commit", .str (toString r.lastCommit)), ("toolchain", .str r.toolchain),
       ("version", .str (toString r.version))]
 
-def IndexFile.toJson (i : IndexFile) : Value :=
+def ClaimStatus.toJson (c : ClaimStatus) : Value :=
+  .obj [("axioms", strsJson c.axioms), ("claim", .str c.claim), ("status", .str c.status.text)]
+
+def DevRow.toJson (d : DevRow) : Value :=
+  .obj [("name", .str d.name), ("says", .str d.says), ("witness", d.witness.toJson)]
+
+/-- A contract reference's text `<id>@<version>`. -/
+def contractText (c : ModuleId × EntryVersion) : String := toString (ModuleRef.mk c.1 (some c.2))
+
+def OpRow.toJson (o : OpRow) : Value :=
   .obj
-    [("notices", .arr (i.notices.map Notice.toJson)),
-      ("operations", .arr (i.operations.map Operation.toJson)),
-      ("removed", .arr (i.removed.map Removed.toJson)), ("schema", .int 1),
-      ("toolchain", .str i.toolchain)]
+    [("adapters",
+        .obj [("input", .str o.input), ("output", .str o.output), ("says", .str o.adapterSays)]),
+      ("api", .str o.api), ("contract", .str (contractText o.contract)),
+      ("deviations", .arr (o.deviations.map DevRow.toJson)),
+      ("domain", .obj [("name", .str o.domain), ("says", .str o.domainSays)]),
+      ("exact", o.exact.toJson),
+      ("model", .obj [("name", .str o.model), ("says", .str o.modelSays)]), ("name", .str o.name)]
+
+def ProfileRow.toJson (r : ProfileRow) : Value :=
+  .obj
+    [("area", .str r.area.text), ("artifact", .str r.artifact), ("digest", .str r.digest),
+      ("id", .str r.id), ("module", .str r.module), ("notes", strsJson r.notes),
+      ("operations", .arr (r.operations.map OpRow.toJson)), ("options", strsJson r.options),
+      ("runtime", .str r.runtime), ("uncovered", strsJson r.uncovered),
+      ("version", .str (toString r.version))]
+
+def IndexFile.toJson (i : IndexFile) : Value :=
+  match i.profiles with
+  | none =>
+    .obj
+      [("notices", .arr (i.notices.map Notice.toJson)),
+        ("operations", .arr (i.operations.map Operation.toJson)),
+        ("removed", .arr (i.removed.map Removed.toJson)), ("schema", .int 1),
+        ("toolchain", .str i.toolchain)]
+  | some ps =>
+    .obj
+      [("notices", .arr (i.notices.map Notice.toJson)),
+        ("operations", .arr (i.operations.map Operation.toJson)),
+        ("profiles", .arr (ps.map ProfileRow.toJson)),
+        ("removed", .arr (i.removed.map Removed.toJson)), ("schema", .int 2),
+        ("toolchain", .str i.toolchain)]
 
 /-! ## Extraction (total: a value the walk accepts never reaches a fallback) -/
 
@@ -206,12 +356,64 @@ def arrAt (o : Option Value) :
   | some (.arr xs) => xs
   | _ => []
 
+def areaOf (s : String) : Area := if s = "preview" then .preview else .published
+
+def contractAt (o : Option Value) : ModuleId × EntryVersion :=
+  match ModuleRef.parse (textOf o) with
+  | some ⟨m, some v⟩ => (m, v)
+  | _ => (defaultModule, ⟨0, 0, 0⟩)
+
+def claimOfValue (o : Option Value) : ClaimStatus :=
+  let ms := membersOf o
+  ⟨textOf (member? ms "claim"), statusOf (textOf (member? ms "status")),
+    strsAt (member? ms "axioms")⟩
+
+def devRowOfValue (v : Value) : DevRow :=
+  let ms := membersOf (some v)
+  ⟨textOf (member? ms "name"), textOf (member? ms "says"), claimOfValue (member? ms "witness")⟩
+
+def opRowOfValue (v : Value) : OpRow :=
+  let ms := membersOf (some v)
+  let model := membersOf (member? ms "model")
+  let domain := membersOf (member? ms "domain")
+  let ad := membersOf (member? ms "adapters")
+  { name := textOf (member? ms "name")
+    api := textOf (member? ms "api")
+    contract := contractAt (member? ms "contract")
+    model := textOf (member? model "name")
+    modelSays := textOf (member? model "says")
+    domain := textOf (member? domain "name")
+    domainSays := textOf (member? domain "says")
+    input := textOf (member? ad "input")
+    output := textOf (member? ad "output")
+    adapterSays := textOf (member? ad "says")
+    exact := claimOfValue (member? ms "exact")
+    deviations := (arrAt (member? ms "deviations")).map devRowOfValue }
+
+def profileRowOfValue (v : Value) : ProfileRow :=
+  let ms := membersOf (some v)
+  { area := areaOf (textOf (member? ms "area"))
+    id := textOf (member? ms "id")
+    version := versionAt (member? ms "version")
+    module := textOf (member? ms "module")
+    digest := textOf (member? ms "digest")
+    artifact := textOf (member? ms "artifact")
+    runtime := textOf (member? ms "runtime")
+    options := strsAt (member? ms "options")
+    notes := strsAt (member? ms "notes")
+    operations := (arrAt (member? ms "operations")).map opRowOfValue
+    uncovered := strsAt (member? ms "uncovered") }
+
 def indexOfValue (v : Value) : IndexFile :=
   let ms := membersOf (some v)
   { toolchain := textOf (member? ms "toolchain")
     operations := (arrAt (member? ms "operations")).map operationOfValue
     notices := (arrAt (member? ms "notices")).map noticeOfValue
-    removed := (arrAt (member? ms "removed")).map removedOfValue }
+    removed := (arrAt (member? ms "removed")).map removedOfValue
+    profiles :=
+      match member? ms "profiles" with
+      | some (.arr xs) => some (xs.map profileRowOfValue)
+      | _ => none }
 
 /-! ## Relational clauses (C3 V8 + V9 over the document) -/
 
@@ -244,16 +446,94 @@ def firstRemoved (i : IndexFile) : Nat → List Removed → List Removed → Opt
     if removedOk i earlier r then firstRemoved i (k + 1) (earlier ++ [r]) rs
     else some ⟨[.key "removed", .index k], .badValue, some r.toJson⟩
 
-/-- The first relational violation: notices in order, then removed records in order. -/
+/-! ## U10 I3: a profile row's relational clauses -/
+
+open Package.Grammar in
+/-- R3: the module's first component = the area's library, its 4th = the id's ecosystem
+capitalized, its last = the version's `V<x>_<y>_<z>`. -/
+def moduleOk (r : ProfileRow) : Bool :=
+  match cut '.' r.module.toList with
+  | a :: _ :: _ :: e :: rest =>
+    a ==
+        (match r.area with
+        | .published => fvdepChars
+        | .preview => previewChars) &&
+      e == capitalized (ecoOf r.id) &&
+      rest.getLast? == some (vPart r.version)
+  | _ => false
+
+/-- P5: a published entry lists ≥ 1 operation; an empty preview needs an earlier preview version of
+its id (≤ 64 = the walk's). -/
+def opCountOk (ps : List ProfileRow) (r : ProfileRow) : Bool :=
+  !r.operations.isEmpty ||
+    (r.area == .preview &&
+      ps.any fun x => x.area == .preview && x.id == r.id && x.version.cmp r.version == .lt)
+
+/-- P5: each operation's contract = an operation (id, version) of the index. -/
+def contractsOk (i : IndexFile) (r : ProfileRow) : Bool :=
+  r.operations.all fun o =>
+    i.operations.any fun x => x.id == o.contract.1 && x.version == o.contract.2
+
+/-- P5: no uncovered name is an operation's. -/
+def uncoveredOk (r : ProfileRow) : Bool := r.uncovered.all fun u => !r.operations.any (·.name == u)
+
+/-- A row's claims: per operation its exact claim, then its deviations' witness claims. -/
+def claimsOf (r : ProfileRow) : List String :=
+  r.operations.flatMap fun o => o.exact.claim :: o.deviations.map (·.witness.claim)
+
+/-- P6: each claim named once in the row. -/
+def claimsOk (r : ProfileRow) : Bool := decide (claimsOf r).Nodup
+
+/-- No row of `x`'s id in area `a` has a greater version. -/
+def latestIn (ps : List ProfileRow) (a : Area) (x : ProfileRow) : Bool :=
+  !ps.any fun y => y.area == a && y.id == x.id && x.version.cmp y.version == .lt
+
+/-- An entry's inventory: its operation names + its uncovered names. -/
+def inventory (r : ProfileRow) : List String := r.operations.map (·.name) ++ r.uncovered
+
+/-- P4: no operation name of `r` is `pub`'s. -/
+def disjointOps (pub r : ProfileRow) : Bool :=
+  r.operations.all fun o => !pub.operations.any (·.name == o.name)
+
+/-- P4: the same inventory, as sets. -/
+def sameInventory (pub r : ProfileRow) : Bool :=
+  (inventory pub).all (inventory r).contains && (inventory r).all (inventory pub).contains
+
+/-- P4: one measured configuration (artifact, runtime, options). -/
+def sameIdentity (pub r : ProfileRow) : Bool :=
+  pub.artifact == r.artifact && pub.runtime == r.runtime && pub.options == r.options
+
+/-- P4, subject = the current preview (the latest preview of its id, listing ≥ 1 operation): against
+the latest published row of the id, operation names disjoint, the same inventory (as sets) + the
+same identity (artifact, runtime, options). -/
+def currentOk (ps : List ProfileRow) (r : ProfileRow) : Bool :=
+  !(r.area == .preview && !r.operations.isEmpty && latestIn ps .preview r) ||
+    ps.all fun pub =>
+      !(pub.area == .published && pub.id == r.id && latestIn ps .published pub) ||
+        disjointOps pub r && sameInventory pub r && sameIdentity pub r
+
+/-- U10 I3: a row's relational clauses, in order. -/
+def rowOk (i : IndexFile) (ps : List ProfileRow) (r : ProfileRow) : Bool :=
+  moduleOk r && opCountOk ps r && contractsOk i r && uncoveredOk r && claimsOk r && currentOk ps r
+
+def firstProfile (i : IndexFile) (ps : List ProfileRow) : Nat → List ProfileRow → Option DocError
+  | _, [] => none
+  | k, r :: rs =>
+    if rowOk i ps r then firstProfile i ps (k + 1) rs
+    else some ⟨[.key "profiles", .index k], .badValue, some r.toJson⟩
+
+/-- The first relational violation, in key order: notices, profile rows, removed records. -/
 def relational (i : IndexFile) : Option DocError :=
-  (firstNotice i 0 i.notices).orElse fun _ => firstRemoved i 0 [] i.removed
+  (firstNotice i 0 i.notices).orElse fun _ =>
+    (firstProfile i (i.profiles.getD []) 0 (i.profiles.getD [])).orElse fun _ =>
+      firstRemoved i 0 [] i.removed
 
 /-! ## Decoding + encoding -/
 
-/-- C6: the index a value denotes, else the walk's first violation, else the first relational one.
--/
+/-- C6: the index a value denotes, else the walk's first violation (under the schema its `schema`
+member selects), else the first relational one. -/
 def IndexFile.ofJson (v : Value) : Except DocError IndexFile :=
-  match walk "" indexTy [] v with
+  match walk "" (indexTyOf v) [] v with
   | some e => .error e
   | none =>
     match relational (indexOfValue v) with
@@ -262,7 +542,7 @@ def IndexFile.ofJson (v : Value) : Except DocError IndexFile :=
 
 /-- C6 `IndexWellFormed` as a check. -/
 def IndexFile.wellFormed (i : IndexFile) : Bool :=
-  (walk "" indexTy [] i.toJson).isNone && (relational i).isNone
+  (walk "" (indexTyOf i.toJson) [] i.toJson).isNone && (relational i).isNone
 
 /-- Why `index.json`'s bytes are refused: the text (J3) or the document. -/
 inductive IndexError where
@@ -279,7 +559,7 @@ def IndexError.render : IndexError → String
 /-- C6: the canonical bytes (J4 text + LF) of a well-formed index; anything else is refused with its
 first violation (the walk's, else the first relational one), never clipped. -/
 def encodeIndex (i : IndexFile) : Except DocError ByteArray :=
-  match walk "" indexTy [] i.toJson with
+  match walk "" (indexTyOf i.toJson) [] i.toJson with
   | some e => .error e
   | none =>
     match relational i with

@@ -1648,15 +1648,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Doc`
 
 - Contract: U4 C6 + C8; Decisions Data formats
-- Claim: `index.json` schema 1: on a J1-valid value the D5 walk accepts exactly the layouts of indexes whose nodes are well formed; `IndexFile.ofJson` accepts exactly the layouts of well-formed indexes (the relational clauses V8 + V9 included) and refuses with the walk's first violation, else the first relational one; `decodeIndex` = J's decode of the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the bytes J decodes to a well-formed index's layout, a text refusal is J's, a document refusal is that value's first violation; a well-formed index's canonical bytes decode back to it.
+- Claim: `index.json` schemas 1 + 2 (the `schema` member selects the schema data): on a J1-valid value the D5 walk accepts exactly the layouts of indexes whose nodes are well formed; `IndexFile.ofJson` accepts exactly the layouts of well-formed indexes (the relational clauses V8 + V9 + U10 I3's per profile row included) and refuses with the walk's first violation, else the first relational one; `decodeIndex` = J's decode of the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the bytes J decodes to a well-formed index's layout, a text refusal is J's, a document refusal is that value's first violation; a well-formed index's canonical bytes decode back to it.
 - Subject: `FvdepCore.Index.decodeIndex`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.IndexClaims.indexSchemaExact` (hash 0x3df28654), proved by `FvdepAudit.Index.Proof.index_schema_exact`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexSchemaExact` (hash 0xef078783), proved by `FvdepAudit.Index.Proof.index_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
     FvdepAudit.Json.Spec.Valid v →
-      (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy v = none ↔
+      (FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = none ↔
         ∃ i, FvdepAudit.Index.Spec.IndexNodeWF i ∧ v = FvdepAudit.Index.Spec.indexLayout i)
   ```
 - Statement `FvdepLedger.Rows.IndexClaims.indexDecodeOk` (hash 0xbf57bacb), proved by `FvdepAudit.Index.Proof.index_ok`:
@@ -1668,17 +1668,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Index.IndexFile.ofJson v = Except.ok i ↔
           FvdepAudit.Index.Spec.IndexWF i ∧ v = FvdepAudit.Index.Spec.indexLayout i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeError` (hash 0xcbb2813f), proved by `FvdepAudit.Index.Proof.index_error`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeError` (hash 0xe058f158), proved by `FvdepAudit.Index.Proof.index_error`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
     FvdepAudit.Json.Spec.Valid v →
       ∀ (e : FvdepCore.Doc.DocError),
         FvdepCore.Index.IndexFile.ofJson v = Except.error e ↔
-          FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy v = some e ∨
+          FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = some e ∨
             ∃ i,
               FvdepAudit.Index.Spec.IndexNodeWF i ∧
-                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy v = none ∧
+                FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = none ∧
                   v = FvdepAudit.Index.Spec.indexLayout i ∧
                     (FvdepAudit.Index.Spec.relationViolations i).head? = some e
   ```
@@ -1700,17 +1700,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           Except.ok (FvdepAudit.Index.Spec.indexLayout i) ∧
         FvdepAudit.Index.Spec.IndexWF i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexBytesDoc` (hash 0x7268adb), proved by `FvdepAudit.Index.Proof.index_bytes_doc`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexBytesDoc` (hash 0x11f6dc99), proved by `FvdepAudit.Index.Proof.index_bytes_doc`:
 
   ```lean
   ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
     FvdepCore.Index.decodeIndex b = Except.error (FvdepCore.Index.IndexError.doc e) ↔
       ∃ v,
         FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.ok v ∧
-          (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy v = some e ∨
+          (FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = some e ∨
             ∃ i,
               FvdepAudit.Index.Spec.IndexNodeWF i ∧
-                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy v = none ∧
+                FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = none ∧
                   v = FvdepAudit.Index.Spec.indexLayout i ∧
                     (FvdepAudit.Index.Spec.relationViolations i).head? = some e)
   ```
@@ -1728,7 +1728,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Doc`
 
 - Contract: U4 C6 + C8; Decisions Data formats
-- Claim: `encodeIndex` refuses an index outside schema 1 with the first violation of its layout (the walk's, else the first relational one), else returns its canonical text + LF; an index's JSON is exactly its C6 layout; a well-formed index's JSON is J1-valid; `IndexFile.wellFormed` decides `IndexWellFormed`; each field's general type in the schema data = C6's.
+- Claim: `encodeIndex` refuses an index outside its schema (1 without profiles, 2 with) with the first violation of its layout (the walk's, else the first relational one), else returns its canonical text + LF; an index's JSON is exactly its C6 / I3 layout; a well-formed index's JSON is J1-valid; `IndexFile.wellFormed` decides `IndexWellFormed`; each field's general type in both schemas' data = C6's + I3's.
 - Subject: `FvdepCore.Index.encodeIndex`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.IndexClaims.indexEncodeBytes` (hash 0x9cfecd68), proved by `FvdepAudit.Index.Proof.encode_index_iff`:
@@ -1739,15 +1739,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Index.Spec.IndexWF i ∧
         b = (FvdepCore.Json.print (FvdepAudit.Index.Spec.indexLayout i)).push 10
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeError` (hash 0x1cdc3ea4), proved by `FvdepAudit.Index.Proof.encode_index_error`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeError` (hash 0xb8ff9f54), proved by `FvdepAudit.Index.Proof.encode_index_error`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (e : FvdepCore.Doc.DocError),
     FvdepCore.Index.encodeIndex i = Except.error e ↔
-      FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy
+      FvdepAudit.Doc.Spec.firstViolation
+            (FvdepCore.Index.indexTyOf (FvdepAudit.Index.Spec.indexLayout i))
             (FvdepAudit.Index.Spec.indexLayout i) =
           some e ∨
-        FvdepAudit.Doc.Spec.firstViolation FvdepCore.Index.indexTy
+        FvdepAudit.Doc.Spec.firstViolation
+              (FvdepCore.Index.indexTyOf (FvdepAudit.Index.Spec.indexLayout i))
               (FvdepAudit.Index.Spec.indexLayout i) =
             none ∧
           (FvdepAudit.Index.Spec.relationViolations i).head? = some e
@@ -1768,10 +1770,80 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile), i.wellFormed = true ↔ FvdepAudit.Index.Spec.IndexWF i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexKindsExact` (hash 0x7f174775), proved by `FvdepAudit.Index.Proof.index_kinds`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexKindsExact` (hash 0x22fa385b), proved by `FvdepAudit.Index.Proof.index_kinds`:
 
   ```lean
-  FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Index.indexTy = FvdepAudit.Index.Spec.indexKinds
+  FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Index.indexTy = FvdepAudit.Index.Spec.indexKinds ∧
+    FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Index.indexTy2 = FvdepAudit.Index.Spec.indexKinds2
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Package.Grammar`
+
+- Contract: U10 P2 + P5 + P6 + P10 + R3 + I3
+- Claim: Each package-profile text check decides its grammar written apart: `isPackageId` = P2's id, `isOpName` + `isDevName` = P5's names, `isPlainText` = P6's plain name, `isRuntime`, `isOption` + `isArtifact` = P10's identity texts (`keyOf` = an option's key), `isProfileModule` = R3's entry-module form; `isComp` = T3's component check.
+- Subject: `FvdepCore.Package.Grammar.isPackageId`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.packageIdExact` (hash 0x57aa6e74), proved by `FvdepAudit.Package.Grammar.Proof.isPackageId_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isPackageId s = true ↔ FvdepAudit.Package.Grammar.Spec.PackageIdText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.opNameExact` (hash 0x4885b917), proved by `FvdepAudit.Package.Grammar.Proof.isOpName_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isOpName s = true ↔ FvdepAudit.Package.Grammar.Spec.OpNameText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.devNameExact` (hash 0xbf76756b), proved by `FvdepAudit.Package.Grammar.Proof.isDevName_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isDevName s = true ↔ FvdepAudit.Package.Grammar.Spec.DevNameText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.plainNameExact` (hash 0x267b76ec), proved by `FvdepAudit.Package.Grammar.Proof.isPlainText_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isPlainText s = true ↔ FvdepAudit.Package.Grammar.Spec.PlainNameText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.runtimeExact` (hash 0x31a6477d), proved by `FvdepAudit.Package.Grammar.Proof.isRuntime_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isRuntime s = true ↔ FvdepAudit.Package.Grammar.Spec.RuntimeText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.optionExact` (hash 0x78bcdc0e), proved by `FvdepAudit.Package.Grammar.Proof.isOption_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isOption s = true ↔ FvdepAudit.Package.Grammar.Spec.OptionText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.optionKeyExact` (hash 0xd299c9b6), proved by `FvdepAudit.Package.Grammar.Proof.keyOf_eq`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Package.Grammar.keyOf s = FvdepAudit.Package.Grammar.Spec.optKey s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.artifactExact` (hash 0xa7c1ea8d), proved by `FvdepAudit.Package.Grammar.Proof.isArtifact_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isArtifact s = true ↔ FvdepAudit.Package.Grammar.Spec.ArtifactText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.profileModuleExact` (hash 0x15e0262f), proved by `FvdepAudit.Package.Grammar.Proof.isProfileModule_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Package.Grammar.isProfileModule s = true ↔
+      FvdepAudit.Package.Grammar.Spec.ProfileModuleText s
+  ```
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.componentSame` (hash 0x34e8ef2d), proved by `FvdepAudit.Package.Grammar.Proof.isComp_eq`:
+
+  ```lean
+  FvdepCore.Package.Grammar.isComp = FvdepCore.Manifest.isComponent
   ```
 - Uninterpreted: none
 - Residue: none

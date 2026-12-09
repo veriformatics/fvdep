@@ -38,10 +38,14 @@ def register_decode(ctx: Any) -> None:
     for i, value in enumerate((None, True, 0, "", [])):
         case(f"root-kind.{i}", value)
     for label, value in (("missing", {k: v for k, v in base.items() if k != "schema"}),
-                          ("zero", {**base, "schema": 0}), ("two", {**base, "schema": 2}),
+                          ("zero", {**base, "schema": 0}),
                           ("string", {**base, "schema": "1"}), ("bool", {**base, "schema": True}),
                           ("null", {**base, "schema": None})):
         case("schema." + label, value)
+    # U10 I4 (contract docs/contracts/U10-profiles.md, 5423ddd): schema 2 is read with its own data,
+    # so a schema-1 document claiming 2 lacks schema 2's `profiles` member (this reference knows
+    # schema 1 alone).
+    case("schema.two", {**base, "schema": 2}, "/profiles missing_field")
     paths: list[tuple[list[str | int], dict[str, Any]]] = [([], base),
         (["operations", 0], old), (["operations", 0, "obligations", 0], old["obligations"][0]),
         (["operations", 1, "compat"], newer["compat"]), (["notices", 0], base["notices"][0]),
@@ -133,7 +137,7 @@ def register_decode(ctx: Any) -> None:
     ):
         case("relation." + label, value)
     # The staged walk must not let a later relation/array rule mask an earlier field failure.
-    case("order.discriminator", {"schema": 2, "unknown": 0})
+    case("order.discriminator", {"schema": 3, "unknown": 0})  # 3: no schema (U10 I4 reads 2)
     case("order.unknown-before-missing", {"schema": 1, "a~/b": 0})
     case("order.missing-before-value", {"schema": 1, "notices": 0, "operations": [], "removed": []})
     case("order.member-bytes", {**base, "notices": 0, "operations": 0})

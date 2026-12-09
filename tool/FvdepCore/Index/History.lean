@@ -48,7 +48,7 @@ def Line.render : Line → String
   | .workingUndecodable r => s!"history: working tree: index.json does not decode: {r}"
 
 /-- The working tree's index when `index.json` is absent. -/
-def emptyIndex : IndexFile := ⟨"", [], [], []⟩
+def emptyIndex : IndexFile := ⟨"", [], [], [], none⟩
 
 /-- A baseline's decoded index. -/
 def Baseline.decoded (b : Baseline) : Option IndexFile :=

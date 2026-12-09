@@ -818,6 +818,14 @@ plant_workflow_blind() {
 probe workflow-suite-blind plant_workflow_blind "FAIL check.no-project.search" \
     env FVDEP_WORKFLOW_MAIN=- bash -c 'source tools/gate.sh; workflow_suite'
 
+# profiles-suite: a merged schema case expecting another pointer fails, named (one case, decode only).
+plant_profiles_case() {
+    sed -i 's#refused: duplicate_key /profiles/0/area#refused: duplicate_key /profiles/0/areas#' \
+        tests/profiles/schema_cases.py
+}
+probe profiles-suite plant_profiles_case "FAIL schema.duplicate-key" \
+    env FVDEP_PROFILES_CASE=schema.duplicate-key bash -c 'source tools/gate.sh; profiles_suite'
+
 # clib-suite: the no-project case expecting another line fails, named (one case, no build).
 plant_clib_case() {
     sed -i "s/^NO_PROJECT = 'No fvdep.toml found/NO_PROJECT = 'No fvdep.toml here/" tests/clib/run.py

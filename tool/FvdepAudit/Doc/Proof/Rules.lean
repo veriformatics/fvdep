@@ -1,4 +1,5 @@
 import FvdepAudit.Doc.Spec
+import FvdepAudit.Package.Grammar.Proof
 
 /-! Each shipped field check decides its D2 predicate (`Rule.check r v = true ↔ ruleHolds r v`). -/
 
@@ -114,8 +115,32 @@ theorem compatOk_iff (ms : List (String × Value)) :
           trivial⟩,
         h4⟩
 
+open FvdepAudit.Package.Grammar.Proof in
+/-- U10 P5: a canonical `<id>@<version>` within the document bound. -/
+theorem contractRef_iff (s : String) :
+    (ModuleRef.parse s).any (·.version.isSome) = true ∧ s.utf8ByteSize ≤ 65536 ↔
+      ∃ (m : ModuleId) (x : EntryVersion),
+        s = toString (ModuleRef.mk m (some x)) ∧
+          SpellingFits (toString (ModuleRef.mk m (some x))) := by
+  simp only [Option.any_eq_true, SpellingFits]
+  constructor
+  · rintro ⟨⟨r, hr, hv⟩, hb⟩
+    obtain ⟨m, v⟩ := r
+    cases v with
+    | none => simp at hv
+    | some x =>
+      have := ModuleRef.toString_parse hr
+      exact
+        ⟨m, x, this.symm, by
+          rw [this]; exact hb⟩
+  · rintro ⟨m, x, rfl, hb⟩
+    exact ⟨⟨_, ModuleRef.parse_toString _, rfl⟩, hb⟩
+
+open FvdepAudit.Package.Grammar.Proof in
 theorem check_iff (r : Rule) (v : Value) : r.check v = true ↔ ruleHolds r v := by
-  cases r <;> cases v <;> simp [Rule.check, ruleHolds]
+  cases r <;> cases v <;>
+    simp [Rule.check, ruleHolds, isPackageId_iff, isArtifact_iff, isRuntime_iff, isOption_iff,
+      isOpName_iff, isDevName_iff, isPlainText_iff, isProfileModule_iff]
   · constructor
     · intro h
       obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
@@ -154,5 +179,8 @@ theorem check_iff (r : Rule) (v : Value) : r.check v = true ↔ ruleHolds r v :=
     · rintro ⟨x, rfl, hb⟩
       exact ⟨by simp [EntryVersion.parse_toString], hb⟩
   · exact compatOk_iff _
+  · simp [isControl, Control]
+  · exact contractRef_iff _
+  · exact isText_iff _ _
 
 end FvdepAudit.Doc.Proof

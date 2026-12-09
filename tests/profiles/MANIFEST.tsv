@@ -1,0 +1,279 @@
+id	clause	expectation
+schema.v1	I4	accept; canonical output byte-identical to the document oracle
+schema.v1-normalize	I4	accept; canonical output byte-identical to the document oracle
+schema.v2-empty	I3 I4	accept; canonical output byte-identical to the document oracle
+schema.v2-full	R1 I3 I4	accept; canonical output byte-identical to the document oracle
+schema.v2-noncanonical	I2 I3 I4	accept; canonical output byte-identical to the document oracle
+schema.duplicate-key	I3 I4 U3 J3	duplicate_key /profiles/0/area
+schema.unknown-field	I3 I4 U3 D5	refuse unknown_field at /profiles/0/unexpected
+schema.missing-field	I3 I4 U3 D5	refuse missing_field at /profiles/0/runtime
+schema.missing-deviations	I3 I4 U3 D5	refuse missing_field at /profiles/0/operations/0/deviations
+schema.wrong-type	I3 I4	refuse wrong_type at /profiles/0/operations
+schema.wrong-area	I3 P1	refuse bad_value at /profiles/0/area
+schema.wrong-artifact-type	I3 P10	refuse wrong_type at /profiles/0/artifact
+schema.profile-digest-length	I1 I3	refuse bad_value at /profiles/0/digest
+schema.profile-digest-uppercase	I1 I3	refuse bad_value at /profiles/0/digest
+schema.version-unknown	I4	refuse bad_value at /schema
+schema.v1-with-profiles	I3 I4	refuse unknown_field at /profiles
+schema.id.valid-0	P2 C1 I3	accept; canonical output byte-identical to the document oracle
+schema.id.valid-1	P2 C1 I3	accept; canonical output byte-identical to the document oracle
+schema.id.valid-2	P2 C1 I3	accept; canonical output byte-identical to the document oracle
+schema.id.valid-3	P2 C1 I3	accept; canonical output byte-identical to the document oracle
+schema.id.valid-4	P2 C1 I3	accept; canonical output byte-identical to the document oracle
+schema.id.eco	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.eco-digit	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.empty-pkg	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.internal-at	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.package-char	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.pkgver-slash	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.empty-version	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.variant-empty	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.variant-doubled-dash	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.variant-uppercase	P2 I3	refuse bad_value at /profiles/0/id
+schema.id.over-256	P2 I3	refuse bad_value at /profiles/0/id
+schema.module.ecosystem	R3 P1 I3	refuse bad_value at /profiles/*
+schema.module.area	R3 P1 I3	refuse bad_value at /profiles/*
+schema.module.depth	R3 P1 I3	refuse bad_value at /profiles/0/module
+schema.module.lowercase	R3 P1 I3	refuse bad_value at /profiles/0/module
+schema.module.version	R3 P1 I3	refuse bad_value at /profiles/*
+schema.entry-version-canonical	P3 I3	refuse bad_value at /profiles/*
+schema.version-numeric	P3 I3	accept; canonical output byte-identical to the document oracle
+schema.version-misordered	P3 I3	refuse bad_value at /profiles/*
+schema.version-area-collision	P3 I3	refuse bad_value at /profiles/*
+schema.current-separate	P4 I3	accept; canonical output byte-identical to the document oracle
+schema.current-overlap	P4 I3	refuse bad_value at /profiles/*
+schema.current-inventory	P4 I3	refuse bad_value at /profiles/*
+schema.current-artifact	P4 I3	refuse bad_value at /profiles/*
+schema.current-runtime	P4 I3	refuse bad_value at /profiles/*
+schema.current-options	P4 I3	refuse bad_value at /profiles/*
+schema.promotion-empty	P4 P5 I3	accept; canonical output byte-identical to the document oracle
+schema.empty-first-preview	P5 I3	refuse bad_value at /profiles/*
+schema.empty-published	P5 I3	refuse bad_value at /profiles/*
+schema.operations-published-64	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.operations-published-65	P5 I3	refuse bad_value at /profiles/*
+schema.operations-preview-64	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.operations-preview-65	P5 I3	refuse bad_value at /profiles/*
+schema.op-name-256	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.op-name-too-long	P5 I3	refuse bad_value at /profiles/0/operations/0/name
+schema.op-name-character	P5 I3	refuse bad_value at /profiles/0/operations/0/name
+schema.op-name-duplicate	P5 I3	refuse bad_value at /profiles/*
+schema.contract-absent	P5 I3	refuse bad_value at /profiles/*
+schema.contract-not-canonical	P5 I3	refuse bad_value at /profiles/0/operations/0/contract
+schema.deviations-31	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.deviations-32	P5 I3	refuse bad_value at /profiles/*
+schema.deviation-name-64	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.deviation-name-duplicate	P5 I3	refuse bad_value at /profiles/*
+schema.deviation-name-character	P5 I3	refuse bad_value at /profiles/*
+schema.deviation-name-over-64	P5 I3	refuse bad_value at /profiles/*
+schema.uncovered-1024	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.uncovered-1025	P5 I3	refuse bad_value at /profiles/0/uncovered
+schema.uncovered-name-256	P5 I3	accept; canonical output byte-identical to the document oracle
+schema.uncovered-empty	P5 I3	refuse bad_value at /profiles/*
+schema.uncovered-over-256	P5 I3	refuse bad_value at /profiles/*
+schema.uncovered-duplicate	P5 I3	refuse bad_value at /profiles/*
+schema.uncovered-op-overlap	P5 I3	refuse bad_value at /profiles/*
+schema.uncovered-control	P5 P10 I3	refuse bad_value at /profiles/*
+schema.plain-name-empty	P6 I3	refuse bad_value at /profiles/0/operations/0/model/name
+schema.plain-name-component	P6 I3	refuse bad_value at /profiles/0/operations/0/adapters/output
+schema.plain-name-too-long	P6 I3	refuse bad_value at /profiles/0/operations/0/domain/name
+schema.claim-duplicate	P6 I3	refuse bad_value at /profiles/*
+schema.claim-duplicate-witness	P6 I3	refuse bad_value at /profiles/*
+schema.status-proven-with-axiom	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/*
+schema.status-trusts-empty	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/*
+schema.status-trusts-sorry	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/*
+schema.status-open-foreign	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/*
+schema.status-axioms-order	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/*
+schema.status-axioms-duplicate	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/*
+schema.status-unknown	I2 I3	refuse bad_value at /profiles/0/operations/0/exact/status
+schema.status-all-valid-forms	I2 I3	accept; canonical output byte-identical to the document oracle
+schema.artifact-sha512	P10 I3	accept; canonical output byte-identical to the document oracle
+schema.artifact-prefix	P10 I3	refuse bad_value at /profiles/0/artifact
+schema.artifact-uppercase	P10 I3	refuse bad_value at /profiles/0/artifact
+schema.artifact-length	P10 I3	refuse bad_value at /profiles/0/artifact
+schema.runtime-64	P10 I3	accept; canonical output byte-identical to the document oracle
+schema.runtime-missing-space	P10 I3	refuse bad_value at /profiles/0/runtime
+schema.runtime-double-space	P10 I3	refuse bad_value at /profiles/0/runtime
+schema.runtime-name	P10 I3	refuse bad_value at /profiles/0/runtime
+schema.runtime-version	P10 I3	refuse bad_value at /profiles/0/runtime
+schema.runtime-over-64	P10 I3	refuse bad_value at /profiles/0/runtime
+schema.options-boundary	P10 I3	accept; canonical output byte-identical to the document oracle
+schema.options-over-32	P10 I3	refuse bad_value at /profiles/*
+schema.options-key	P10 I3	refuse bad_value at /profiles/*
+schema.options-key-length	P10 I3	refuse bad_value at /profiles/*
+schema.options-empty-value	P10 I3	refuse bad_value at /profiles/*
+schema.options-no-equals	P10 I3	refuse bad_value at /profiles/*
+schema.options-value-length	P10 I3	refuse bad_value at /profiles/*
+schema.options-duplicate	P10 I3	refuse bad_value at /profiles/*
+schema.options-order	P10 I3	refuse bad_value at /profiles/*
+schema.options-control	P10 I3	refuse bad_value at /profiles/*
+schema.options-equals-in-value	P10 I3	accept; canonical output byte-identical to the document oracle
+schema.notes-boundary	P10 I3	accept; canonical output byte-identical to the document oracle
+schema.notes-over-16	P10 I3	refuse bad_value at /profiles/0/notes
+schema.note-empty	P10 I3	refuse bad_value at /profiles/0/notes/0
+schema.note-over-1024	P10 I3	refuse bad_value at /profiles/0/notes/0
+schema.note-control	P10 I3	refuse bad_value at /profiles/0/notes/0
+schema.api-empty	P10 I3	refuse bad_value at /profiles/0/operations/0/api
+schema.api-over-1024	P10 I3	refuse bad_value at /profiles/0/operations/0/api
+schema.api-control	P10 I3	refuse bad_value at /profiles/0/operations/0/api
+schema.model-says-empty	P10 I3	refuse bad_value at /profiles/0/operations/0/model/says
+schema.model-says-over-1024	P10 I3	refuse bad_value at /profiles/0/operations/0/model/says
+schema.model-says-control	P10 I3	refuse bad_value at /profiles/0/operations/0/model/says
+schema.domain-says-empty	P10 I3	refuse bad_value at /profiles/0/operations/0/domain/says
+schema.domain-says-over-1024	P10 I3	refuse bad_value at /profiles/0/operations/0/domain/says
+schema.domain-says-control	P10 I3	refuse bad_value at /profiles/0/operations/0/domain/says
+schema.adapter-says-empty	P10 I3	refuse bad_value at /profiles/0/operations/0/adapters/says
+schema.adapter-says-over-1024	P10 I3	refuse bad_value at /profiles/0/operations/0/adapters/says
+schema.adapter-says-control	P10 I3	refuse bad_value at /profiles/0/operations/0/adapters/says
+schema.deviation-says-empty	P10 I3	refuse bad_value at /profiles/0/operations/0/deviations/0/says
+schema.deviation-says-control	P10 I3	refuse bad_value at /profiles/0/operations/0/deviations/0/says
+schema.deviation-says-over-1024	P10 I3	refuse bad_value at /profiles/0/operations/0/deviations/0/says
+schema.text-1024	P10 I3	accept; canonical output byte-identical to the document oracle
+schema.property.generated-roundtrip	P2 P3 I3 I4	24 generated valid documents canonicalize exactly
+schema.profile-notice	I5 U4 V8	refuse bad_value at /notices/0/*
+schema.profile-removed	I5 U4 V9	refuse bad_value at /removed/0/kind
+history.migration	I5 U4 C7	schema transition preserves identities; migration
+history.migration-operation	I5 U4 C7	schema transition preserves identities; migration-operation
+history.digest	I5 U4 C7	schema transition preserves identities; digest
+history.area	I5 U4 C7	schema transition preserves identities; area
+history.vanished	I5 U4 C7	schema transition preserves identities; vanished
+history.parent	I5 U4 C7	schema transition preserves identities; parent
+history.merge-parent	I5 U4 C7	schema transition preserves identities; merge-parent
+index.mixed	R1 R3 R4 P1–P10 S1 I1 I2 I3 I4	exact schema-2 rows; helpers in each area's root; preview closure
+index.no-profiles-schema2	R4 I4	schema-2 writer with neither profile area
+index.absent-preview-registry	R4	absent preview registry = empty preview list
+index.registry-published	R4	computed rather than literal profile list refused
+index.registry-preview	R4	computed rather than literal profile list refused
+index.registry-entry-form	R1 R4	a computed profile field is not a registry literal
+index.algebra-byte	P0	one extra source byte changes the algebra pin
+index.algebra-origin	P0	pinned bytes alone do not certify an algebra declaration from another module
+index.module-version	R3 P1	its module {entry} is not Fvdep.Registry.Profiles.
+index.module-ecosystem	R3 P1	its module {entry} is not Fvdep.Registry.Profiles.
+index.module-area	R3 P1	its module {entry} is not Fvdep.Registry.Profiles.
+index.module-twice	P1	entry module listed twice
+index.unlisted-published	R4 P1	entry file must be listed even if preview registry is absent
+index.unlisted-preview	R4 P1	entry file must be listed even if preview registry is absent
+index.preview-not-entry-file	P1	non-entry Lean file in preview profile registry refused
+index.module-id-same-module	P1	one profile name ↔ one id across versions
+index.module-id-same-id	P1	one profile name ↔ one id across versions
+index.entry-not-regular	P1 I1 U4 C4	the closure module {entry} is not a regular file at
+index.id	P2	the id is not canonical
+index.version-area-collision	P3	published and preview cannot share id + entry version
+index.areas-overlap	P4	current areas: refuse overlap
+index.areas-inventory	P4	current areas: refuse inventory
+index.areas-identity	P4	current areas: refuse identity
+index.empty-published	P5	a published entry lists 1 to 64 operations
+index.empty-first-preview	P5	an empty preview needs an earlier preview version
+index.operation-name	P5	the operation name bad-name is not valid
+index.contract-missing	P5	step: the contract trial.step@7.0.0 is not a listed operation entry
+index.deviations-32	P5	step: more than 31 deviations
+index.narrow-and-catchall	A3 P6 P7 P8	stated narrow domain and catch-all guard are accepted, not a hidden fidelity gate
+index.deviations-31	P5 S1	31 inline deviations accepted, even without proofs in a preview
+index.constant-name	P6	refuse anonymous name before looking up its declaration
+index.constant-kind	P6	step: {model}.other is not a definition in the entry's closure
+index.constant-level	P6	step: {model}.other has universe parameters
+index.claim-type	P6	step: the claim {model}.o0Model is not a Prop
+index.claim-duplicated	P6	two: the claim {model}.o0Claim is named twice
+index.constant-opaque-reachable	P6	step: {model}.hidden is opaque
+index.spec-not-in-closure	P6	step: the contract's spec Fvdep.Trial.Step.V1_0_0.step is not imported by the entry module {entry}
+index.spec-arity	P7	step: the spec Fvdep.Trial.Triple.V1_0_0.triple takes neither one nor two arguments
+index.model-arity	P7	step: the model {model}.other takes 2 arguments, its contract 1
+index.type-domain	P7	step: {model}.o0Model does not have the type its role needs (domain)
+index.type-input	P7	step: {model}.o0Model does not have the type its role needs (input)
+index.type-output	P7	step: {model}.o0Domain does not have the type its role needs (output)
+index.type-samples	P7	step: {model}.o0Model does not have the type its role needs (samples)
+index.type-guard	P7	step: {model}.o0Model does not have the type its role needs (guard)
+index.type-behaviour	P7	step: {model}.o0Domain does not have the type its role needs (behaviour)
+index.type-witness	P7	step: {model}.o0Domain does not have the type its role needs (witness)
+index.model-unservable	P7	{model}.o0Model has a type the adapter protocol cannot serve
+index.statement-holder	A2 P8 S1	{model}.o0Claim does not state the exact relation fvdep builds
+index.statement-reversed	A2 P8 S1	{model}.o0Claim does not state the exact relation fvdep builds
+index.statement-let	A2 P8 S1	{model}.o0Claim does not state the exact relation fvdep builds
+index.statement-alias	A2 P8 S1	{model}.o0Claim does not state the exact relation fvdep builds
+index.statement-wrong-uncurry2	A2 P8 S1	{model}.o0Claim does not state the exact relation fvdep builds
+index.statement-witness-prefix	A2 P8 S1	{model}.o0D1Claim does not state the witness of d1 fvdep builds
+index.closure-unversioned	P9	its closure holds Fvdep.Profiles.Npm.Fixture.Helpers
+index.closure-import	P9	its closure imports Lean
+index.closure-published-preview	P9	its closure holds FvdepPreview.Profiles.Npm.Fixture.V1_0_0
+index.artifact	P10	the artifact is not sha256:<64 hex> or sha512:<128 hex>
+index.options-order	P10	the options are not in byte order
+index.text-control	P10	step: api must be 1 to 1024 bytes without control characters
+index.first-rule	P·R	the id is not canonical
+index.first-record	P·R	the operation name z-bad is not valid
+index.statuses	I2 B2	derive proven/open/trusts per claim; missing + wrong theorem warn as open
+index.identity	I1 I4	proof edit leaves identity/current bytes; model byte edit changes digest; --check read-only
+index.cap	I4	schema-valid but encoded index > 1 MiB refused before replacing index.json
+admit.published	A3 B1 B2	ADMITTED exact relation + two ordered witnesses, including input none under first guard
+admit.published-missing	B2	published with an unmapped exact claim REFUSED
+admit.preview-unmapped	B2(iii)	empty mapping: every claim unproven in statement order (no e2 needed)
+admit.preview-partly	B2(iv)	one proved operation + one unmapped: warning for proved operation alone
+admit.preview-not-judged-notjudged	B2(iv)	a failed mapped claim leaves the passing mapped claim not judged
+admit.preview-not-judged-axiom	B2(iv)	a failed mapped claim leaves the passing mapped claim not judged
+admit.preview-all-proven	B2(iv)	extra mapping ignored; preview remains preview, warns to publish
+admit.preview-absent	B2(ii)	no proof registry
+admit.preview-duplicate	B2(ii)	{claim} is mapped twice
+admit.preview-unreadable	B2(ii)	the proof registry uses a form fvdep cannot read
+admit.order	B1 B2 U7 B8	operation entries, then published registry, then preview registry; exit 1 outranks previews
+admit.kernel-census	B2(ii) B2(iii) B2(iv) U7 K1	each mapped valid entry replays once per kernel; no kernel for bad or unmapped claims
+admit.preview-emptied	P4 P5 B2(i)	empty latest preview has no proof registry or warning; earlier preview is history
+admit.preview-only-exit	B2(iii)	unproven preview alone does not cause exit 1
+admit.preview-proof-build	B2(ii)	compile refusal in one proof registry refuses that entry; later preview still judged
+admit.cap	I4 B1	oversize candidate index refused before any per-entry claim
+admit.base-history	I5 B1	--base binds a published profile's old closure; changed source is refused before entries
+admit.infrastructure-precedence	B2 U7 B8 U7 K1	a later step refusal outranks an earlier REFUSED and stops later entries
+list.published-text	P3 P4 C2 §6	latest numeric version per area; emptied preview skipped; exact output
+list.published-json	P3 P4 C2 §6	latest numeric version per area; emptied preview skipped; exact output
+list.previews-text	P3 P4 C2 §6	latest numeric version per area; emptied preview skipped; exact output
+list.previews-json	P3 P4 C2 §6	latest numeric version per area; emptied preview skipped; exact output
+list.schema1-pin	I4 C1 C2	a schema-1 project pin has no profiles even when head does
+show.current-both	C1 C3	scoped + variant target without version prints current published then preview, exact fields
+show.historical-explicit	C1 C3	explicit entry version selects its historical row, not latest
+show.preview-only	C1 C3	preview-only variant visible without an entry version
+show.emptied-explicit	P4 C3	explicit empty historical entry shows no operations and its inventory
+show.emptied-current	P4 C3	no version skips the emptied preview, never an older preview
+show.unknown-version	C1	unknown exact target names the selected commit
+oracle.unknown-version	C1	unknown exact target names the selected commit
+profile.unknown-version	C1	unknown exact target names the selected commit
+show.unknown-schema1-pin	C1 I4	schema 1 lists no profile; never consult head
+target.show-malformed-variant	C1 C4 C5	usage before effects
+target.show-malformed-version	C1 C4 C5	usage before effects
+target.oracle-no-entry-version	C1 C4 C5	usage before effects
+target.oracle-no-entry-version-plain	C1 C4 C5	usage before effects
+target.oracle-malformed-scope	C1 C4 C5	usage before effects
+target.check-empty-argv	C1 C4 C5	usage before effects
+target.check-malformed	C1 C4 C5	usage before effects
+target.check-duplicate-project	C1 C4 C5	usage before effects
+list.snapshot-cap-1048576	I4 C1 C2 U5b L4	raw index file at cap accepted; one byte over refused
+list.snapshot-cap-1048577	I4 C1 C2 U5b L4	raw index file at cap accepted; one byte over refused
+oracle.mixed-order	A3 C4 §8	partition by operation, merge each reply to its original input position
+oracle.property.generated-mixed	C4 §8	90 seeded requests with native types, safe-int boundary, order + independent model replies
+oracle.property.native-adapters	A3 C4 §8	all byte values Latin-1/ASCII round trip; generated and boundary UTF-16 incl. native guard before scalar conversion
+oracle.invalid-interleaved	C4 §8	unknown op, wrong arity/encoding, malformed and blank lines get invalid; subsequent replies preserved
+oracle.empty-batch	C4 U5b V1	empty batch has no reply
+oracle.preview-entry	C1 C4	explicit preview version is a valid target
+oracle.emptied	C4	empty historical preview refused with its own message
+oracle.incoherent-digest	C4 I1	reject digest/represented field disagreement before replies
+oracle.incoherent-model-says	C4 I1	reject digest/represented field disagreement before replies
+oracle.incoherent-witness-says	C4 I1	reject digest/represented field disagreement before replies
+check.matches	A3 C1 C5 C6 H2	all 14 samples+witnesses compared in per-operation order; default published; no receipt
+check.preview-fallback	C1 C5	no published entry selects current preview
+check.explicit-preview	C1 C5	explicit preview of id with published area selects that entry
+check.partial-unsupported	C5 §8 H2	only supported comparisons counted; nonempty per operation
+check.project-leading	C5 §1	adapter cwd is explicit project; every token after -- retained
+check.project-local	C5 §1	adapter cwd is explicit project; every token after -- retained
+check.diff	C5 §8	first mismatch per operation in record order; wrong-type ok counted as mismatch
+check.multi	C5 §8	first mismatch per operation in record order; wrong-type ok counted as mismatch
+check.foreign	C5 §8	first mismatch per operation in record order; wrong-type ok counted as mismatch
+check.fault-empty	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-runtime	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-invalid	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-malformed	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-extra	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-unsupported-all	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-later-fault	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.fault-next-fault	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
+check.no-adapter-known	C5	known target, absent -- refuses before discovery even with missing entry files
+check.emptied	C5	empty entry takes precedence over missing adapter
+check.sample-count-1	C5 C6 H2	sample count exact boundary 1..4096; out-of-bound before adapter
+check.sample-count-4096	C5 C6 H2	sample count exact boundary 1..4096; out-of-bound before adapter
+check.sample-count-0	C5 C6 H2	sample count exact boundary 1..4096; out-of-bound before adapter
+check.sample-count-4097	C5 C6 H2	sample count exact boundary 1..4096; out-of-bound before adapter

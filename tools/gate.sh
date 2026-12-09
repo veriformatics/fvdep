@@ -113,6 +113,7 @@ isolation   lean
 oracle-suite oracle
 profile-suite accept
 profile-witness accept
+profiles-suite lean
 acceptance  accept
 acceptance-library accept
 judge-suite suites
@@ -152,7 +153,7 @@ GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-st
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -475,6 +476,14 @@ profile_witness() {
         bash tests/profile/witness.sh
 }
 
+# U10's blind suite (tester-13, contract U10 T): tests/profiles/suite.sh = run.py over its merged groups
+# (U10-C1: the schema-2 document through `fvdep-dev index decode`); FVDEP_PROFILES_CASE narrows (no
+# mark).
+profiles_suite() {
+    suite profiles-suite "$(stage_key profiles-suite)" "${FVDEP_PROFILES_CASE:-}" \
+        bash tests/profiles/suite.sh
+}
+
 # The blind acceptance suite (tester-1; Intent + Decisions + interface): the cases merged into the
 # gate (MANIFEST status `merged`) through the built `fvdep`, two stages by memory class — the cases
 # that build or admit a library (run.py LIBRARY_BUILDS: ≈ 3 GB each) = `acceptance-library`, every
@@ -500,7 +509,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -524,6 +533,7 @@ stage_key() { # NAME
     isolation) sandbox_closure tests/isolation ;;
     oracle-suite) sandbox_closure tests/oracle tool/Main.lean ;;
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
+    profiles-suite) sandbox_closure tests/profiles tool/Main.lean tool/ParseMain.lean ;;
     acceptance | acceptance-library) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)

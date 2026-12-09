@@ -1451,11 +1451,12 @@ open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Index FvdepAudit.Doc.S
 /-- U4 C6: an index's JSON is exactly its layout, written apart. -/
 def indexEncodeExact : Prop := ∀ (i : IndexFile), i.toJson = indexLayout i
 
-/-- U4 C6 + C8: on a J1-valid value the D5 walk finds no violation exactly when the value is the
-layout of an index whose every node is well formed. -/
+/-- U4 C6 + C8 (U10 I4: under the schema the value's `schema` member selects): on a J1-valid value
+the D5 walk finds no violation exactly when the value is the layout of an index whose every node is
+well formed. -/
 def indexSchemaExact : Prop :=
   ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
-    firstViolation indexTy v = none ↔ ∃ i, IndexNodeWF i ∧ v = indexLayout i
+    firstViolation (indexTyOf v) v = none ↔ ∃ i, IndexNodeWF i ∧ v = indexLayout i
 
 /-- U4 C6: on a J1-valid value, `IndexFile.ofJson` accepts exactly the layouts of well-formed
 indexes (nodes + relational clauses), returning that index. -/
@@ -1463,15 +1464,16 @@ def indexDecodeOk : Prop :=
   ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile),
     IndexFile.ofJson v = .ok i ↔ IndexWF i ∧ v = indexLayout i
 
-/-- U4 C6: `IndexFile.ofJson` refuses with the walk's first violation, else the first relational
-violation (notices, then removed records, in order). -/
+/-- U4 C6 (U10 I3 + I4): `IndexFile.ofJson` refuses with the walk's first violation (under the
+selected schema), else the first relational violation (notices, profile rows, removed records, in
+order). -/
 def indexDecodeError : Prop :=
   ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (e : DocError),
     IndexFile.ofJson v = .error e ↔
-      firstViolation indexTy v = some e ∨
+      firstViolation (indexTyOf v) v = some e ∨
         ∃ i,
           IndexNodeWF i ∧
-            firstViolation indexTy v = none ∧
+            firstViolation (indexTyOf v) v = none ∧
             v = indexLayout i ∧ (relationViolations i).head? = some e
 
 /-- U4 C6: a well-formed index's JSON is a J1-valid value. -/
@@ -1480,21 +1482,24 @@ def indexValid : Prop := ∀ (i : IndexFile) (_h : IndexWF i), FvdepAudit.Json.S
 /-- U4 C6: `IndexFile.wellFormed` decides `IndexWellFormed`. -/
 def indexCheck : Prop := ∀ (i : IndexFile), i.wellFormed = true ↔ IndexWF i
 
-/-- U4 C6 + C8: each index field's general type in the schema data = C6's, written apart. -/
-def indexKindsExact : Prop := kindTable "" [] indexTy = indexKinds
+/-- U4 C6 + C8 (U10 I3): each index field's general type in the schema data of both schemas = C6's
++ I3's, written apart. -/
+def indexKindsExact : Prop :=
+  kindTable "" [] indexTy = indexKinds ∧ kindTable "" [] indexTy2 = indexKinds2
 
 /-- U4 C6: `encodeIndex` refuses an index outside schema 1, else returns its canonical text + LF. -/
 def indexEncodeBytes : Prop :=
   ∀ (i : IndexFile) (b : ByteArray),
     encodeIndex i = .ok b ↔ IndexWF i ∧ b = (print (indexLayout i)).push 0x0A
 
-/-- U4 C6 + C9: `encodeIndex` refuses with the first violation of the index's layout: the walk's,
-else the first relational one. -/
+/-- U4 C6 + C9: `encodeIndex` refuses with the first violation of the index's layout: the walk's
+(under its schema), else the first relational one. -/
 def indexEncodeError : Prop :=
   ∀ (i : IndexFile) (e : DocError),
     encodeIndex i = .error e ↔
-      firstViolation indexTy (indexLayout i) = some e ∨
-        firstViolation indexTy (indexLayout i) = none ∧ (relationViolations i).head? = some e
+      firstViolation (indexTyOf (indexLayout i)) (indexLayout i) = some e ∨
+        firstViolation (indexTyOf (indexLayout i)) (indexLayout i) = none ∧
+          (relationViolations i).head? = some e
 
 /-- U4 C8 `IndexBytes`: a well-formed index's bytes decode back to it. -/
 def indexBytesEncode : Prop :=
@@ -1513,10 +1518,10 @@ def indexBytesDoc : Prop :=
     decodeIndex b = .error (.doc e) ↔
       ∃ v,
         decode (withoutFinalLF b) = .ok v ∧
-          (firstViolation indexTy v = some e ∨
+          (firstViolation (indexTyOf v) v = some e ∨
             ∃ i,
               IndexNodeWF i ∧
-                firstViolation indexTy v = none ∧
+                firstViolation (indexTyOf v) v = none ∧
                 v = indexLayout i ∧ (relationViolations i).head? = some e)
 
 /-- U4 C8 `IndexBytes`: a text refusal of `decodeIndex` = J's refusal of the bytes (one final LF
@@ -1526,6 +1531,49 @@ def indexBytesText : Prop :=
     decodeIndex b = .error (.text j) ↔ decode (withoutFinalLF b) = .error j
 
 end FvdepLedger.Rows.IndexClaims
+
+namespace FvdepLedger.Rows.PackageGrammarClaims
+
+open FvdepAudit.Package.Grammar.Spec
+
+/-- U10 P2: `isPackageId` decides the profile id grammar, written apart. -/
+def packageIdExact : Prop :=
+  ∀ (s : String), FvdepCore.Package.Grammar.isPackageId s = true ↔ PackageIdText s
+
+/-- U10 P5: `isOpName` decides the operation name grammar. -/
+def opNameExact : Prop := ∀ (s : String), FvdepCore.Package.Grammar.isOpName s = true ↔ OpNameText s
+
+/-- U10 P5: `isDevName` decides the deviation name grammar. -/
+def devNameExact : Prop :=
+  ∀ (s : String), FvdepCore.Package.Grammar.isDevName s = true ↔ DevNameText s
+
+/-- U10 P6: `isPlainText` decides a plain name (T3's components joined by `.`, ≤ 1,024 bytes). -/
+def plainNameExact : Prop :=
+  ∀ (s : String), FvdepCore.Package.Grammar.isPlainText s = true ↔ PlainNameText s
+
+/-- U10 P10: `isRuntime` decides `<name> <version>`. -/
+def runtimeExact : Prop :=
+  ∀ (s : String), FvdepCore.Package.Grammar.isRuntime s = true ↔ RuntimeText s
+
+/-- U10 P10: `isOption` decides `<key>=<value>`. -/
+def optionExact : Prop := ∀ (s : String), FvdepCore.Package.Grammar.isOption s = true ↔ OptionText s
+
+/-- U10 P10: an option's key = the characters before its first `=`. -/
+def optionKeyExact : Prop := ∀ (s : String), FvdepCore.Package.Grammar.keyOf s = optKey s
+
+/-- U10 P10: `isArtifact` decides an artifact digest. -/
+def artifactExact : Prop :=
+  ∀ (s : String), FvdepCore.Package.Grammar.isArtifact s = true ↔ ArtifactText s
+
+/-- U10 R3: `isProfileModule` decides a profile entry module's form (the area left to the row). -/
+def profileModuleExact : Prop :=
+  ∀ (s : String), FvdepCore.Package.Grammar.isProfileModule s = true ↔ ProfileModuleText s
+
+/-- T3's component check, copied (the grammar module cannot import the manifest module): the same
+function. -/
+def componentSame : Prop := FvdepCore.Package.Grammar.isComp = FvdepCore.Manifest.isComponent
+
+end FvdepLedger.Rows.PackageGrammarClaims
 
 namespace FvdepLedger.Rows.RegistryClaims
 
@@ -5217,9 +5265,10 @@ def indexDecodeRow : Row :=
   { component := `FvdepCore.Index.Doc
     contract := "U4 C6 + C8; Decisions Data formats"
     claim :=
-      "`index.json` schema 1: on a J1-valid value the D5 walk accepts exactly the layouts of " ++
-        "indexes whose nodes are well formed; `IndexFile.ofJson` accepts exactly the layouts of " ++
-        "well-formed indexes (the relational clauses V8 + V9 included) and refuses with the " ++
+      "`index.json` schemas 1 + 2 (the `schema` member selects the schema data): on a J1-valid " ++
+        "value the D5 walk accepts exactly the layouts of indexes whose nodes are well formed; " ++
+        "`IndexFile.ofJson` accepts exactly the layouts of well-formed indexes (the relational " ++
+        "clauses V8 + V9 + U10 I3's per profile row included) and refuses with the " ++
         "walk's first violation, else the first relational one; `decodeIndex` = J's decode of " ++
         "the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the " ++
         "bytes J decodes to a well-formed index's layout, a text refusal is J's, a document " ++
@@ -5243,11 +5292,11 @@ def indexEncodeRow : Row :=
   { component := `FvdepCore.Index.Doc
     contract := "U4 C6 + C8; Decisions Data formats"
     claim :=
-      "`encodeIndex` refuses an index outside schema 1 with the first violation of its layout " ++
-        "(the walk's, else the first relational one), else returns its canonical text + LF; " ++
-        "an index's JSON is exactly its C6 layout; a well-formed index's JSON is J1-valid; " ++
-        "`IndexFile.wellFormed` decides `IndexWellFormed`; each field's general type in the " ++
-        "schema data = C6's."
+      "`encodeIndex` refuses an index outside its schema (1 without profiles, 2 with) with the " ++
+        "first violation of its layout (the walk's, else the first relational one), else " ++
+        "returns its canonical text + LF; an index's JSON is exactly its C6 / I3 layout; a " ++
+        "well-formed index's JSON is J1-valid; `IndexFile.wellFormed` decides " ++
+        "`IndexWellFormed`; each field's general type in both schemas' data = C6's + I3's."
     claims :=
       [(``IndexClaims.indexEncodeBytes, ``FvdepAudit.Index.Proof.encode_index_iff),
         (``IndexClaims.indexEncodeError, ``FvdepAudit.Index.Proof.encode_index_error),
@@ -5256,6 +5305,34 @@ def indexEncodeRow : Row :=
         (``IndexClaims.indexCheck, ``FvdepAudit.Index.Proof.index_check),
         (``IndexClaims.indexKindsExact, ``FvdepAudit.Index.Proof.index_kinds)]
     subject := ``FvdepCore.Index.encodeIndex
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 P2 + P5 + P6 + P10 + R3: the package-profile text grammars (the schema-2 index document's
+rules). -/
+def packageGrammarRow : Row :=
+  { component := `FvdepCore.Package.Grammar
+    contract := "U10 P2 + P5 + P6 + P10 + R3 + I3"
+    claim :=
+      "Each package-profile text check decides its grammar written apart: `isPackageId` = P2's " ++
+        "id, `isOpName` + `isDevName` = P5's names, `isPlainText` = P6's plain name, " ++
+        "`isRuntime`, `isOption` + `isArtifact` = P10's identity texts (`keyOf` = an option's " ++
+        "key), `isProfileModule` = R3's entry-module form; `isComp` = T3's component check."
+    claims :=
+      [(``PackageGrammarClaims.packageIdExact, ``FvdepAudit.Package.Grammar.Proof.isPackageId_iff),
+        (``PackageGrammarClaims.opNameExact, ``FvdepAudit.Package.Grammar.Proof.isOpName_iff),
+        (``PackageGrammarClaims.devNameExact, ``FvdepAudit.Package.Grammar.Proof.isDevName_iff),
+        (``PackageGrammarClaims.plainNameExact, ``FvdepAudit.Package.Grammar.Proof.isPlainText_iff),
+        (``PackageGrammarClaims.runtimeExact, ``FvdepAudit.Package.Grammar.Proof.isRuntime_iff),
+        (``PackageGrammarClaims.optionExact, ``FvdepAudit.Package.Grammar.Proof.isOption_iff),
+        (``PackageGrammarClaims.optionKeyExact, ``FvdepAudit.Package.Grammar.Proof.keyOf_eq),
+        (``PackageGrammarClaims.artifactExact, ``FvdepAudit.Package.Grammar.Proof.isArtifact_iff),
+        (``PackageGrammarClaims.profileModuleExact,
+          ``FvdepAudit.Package.Grammar.Proof.isProfileModule_iff),
+        (``PackageGrammarClaims.componentSame, ``FvdepAudit.Package.Grammar.Proof.isComp_eq)]
+    subject := ``FvdepCore.Package.Grammar.isPackageId
     path := []
     noCaller := "support"
     residue := []
@@ -8114,35 +8191,35 @@ def ledger : Ledger :=
         docClipRow, hashFrameRow, sha256DigestRow, sha256StreamRow, manifestTextRow,
         manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
         sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
-        sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow, registryReadRow,
-        registryProofsRow, registryLiteralRow, registryCertificateRow, validateRow, closureRow,
-        statusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow, indexFillerRow,
-        sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow,
-        buildValidateRow, phaseResultRow, phaseVerdictRow, phaseDriveRow, phaseStemRow,
-        phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow,
-        exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow, judgeStatementRow,
-        judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow, judgePlanRow,
-        judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow,
-        observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow, observeDriverRow,
-        observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow, admitEffectsRow,
-        workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow,
-        libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow, libraryStartRow,
-        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
-        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
-        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
-        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
-        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
-        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
-        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
-        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow,
-        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, initPlanRow, listPlanRow, showPlanRow, briefPlanRow,
-        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
-        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
-        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
-        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
-        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow, buildLibPlanRow]
+        sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
+        packageGrammarRow, registryReadRow, registryProofsRow, registryLiteralRow,
+        registryCertificateRow, validateRow, closureRow, statusesRow, closureFilesRow, assembleRow,
+        historyRow, indexCommandRow, indexFillerRow, sandboxArgsRow, adapterArgsRow,
+        sandboxOutcomeRow, buildPlanRow, buildKeyRow, buildEvictRow, buildValidateRow,
+        phaseResultRow, phaseVerdictRow, phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow,
+        phaseObserveRow, phaseStepsRow, phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow,
+        judgeDeclRow, judgeViewRow, judgeStatementRow, judgeTemplateRow, judgeGraphRow,
+        judgeAxiomsRow, judgeKernelRow, judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow,
+        observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
+        observeJoinRow, observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow,
+        admitEntryRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow,
+        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
+        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
+        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
+        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
+        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
+        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
+        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
+        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
+        bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
+        oracleEntryRow, oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
+        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow,
+        initPlanRow, listPlanRow, showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow,
+        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
+        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

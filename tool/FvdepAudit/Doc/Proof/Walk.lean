@@ -141,6 +141,24 @@ theorem unique_eq (p : List PathSeg) (path : List String) :
       | arr _ => exact ih
       | obj _ => exact ih
 
+theorem keys_eq (p : List PathSeg) :
+    ∀ (i : Nat) (seen : List (List Char)) (xs : List Value),
+      Order.check.keysFrom p i seen xs = (keyRepeatsSpec p i seen xs).head?
+  | _, _, [] => rfl
+  | i, seen, x :: xs => by
+    cases x with
+    | str
+      s =>
+      simp only [Order.check.keysFrom, keyRepeatsSpec, FvdepAudit.Package.Grammar.Proof.keyOf_eq]
+      by_cases h : FvdepAudit.Package.Grammar.Spec.optKey s ∈ seen
+      · simp [h]
+      · simp [h, keys_eq p (i + 1) _ xs]
+    | null => exact keys_eq p (i + 1) seen xs
+    | bool _ => exact keys_eq p (i + 1) seen xs
+    | int _ => exact keys_eq p (i + 1) seen xs
+    | arr _ => exact keys_eq p (i + 1) seen xs
+    | obj _ => exact keys_eq p (i + 1) seen xs
+
 theorem cmp_lt_iff (x y : EntryVersion) : x.cmp y = .lt ↔ VersionBefore x y := by
   cases x with
   | mk a b c =>
@@ -215,6 +233,17 @@ theorem order_eq (p : List PathSeg) (xs : List Value) (o : Order) :
       | some ns => by_cases hs : s ∈ ns <;> simp [hs]
   | unique path => exact unique_eq p path 0 [] xs
   | idVersion => exact idVersion_eq p 1 xs
+  | atMost n =>
+    simp only [Order.check, orderSpec, overSpec]
+    split <;> rfl
+  | uniqueAtMost n
+    path =>
+    simp only [Order.check, orderSpec, overSpec, head?_append', unique_eq]
+    split <;> simp
+  | optionsAtMost
+    n =>
+    simp only [Order.check, orderSpec, overSpec, head?_append', orElse_eq, keys_eq, ascending_eq]
+    split <;> simp
 
 mutual
 theorem walk_eq (tag : String) (t : Ty) (p : List PathSeg) :

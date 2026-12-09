@@ -1,4 +1,5 @@
 import FvdepCore.Json
+import FvdepCore.Package.Grammar
 import FvdepCore.Status
 
 /-! Documents fvdep reads + writes, schema 1 (contract `docs/contracts/U3-codecs.md` D1–D8): the
@@ -227,6 +228,26 @@ inductive Rule where
   | reason
   | versionOrNull
   | compat
+  /-- U10 P2: a package-profile id. -/
+  | packageId
+  /-- U10 P10: an artifact digest. -/
+  | artifact
+  /-- U10 P10: `<name> <version>`. -/
+  | runtime
+  /-- U10 P10: `<key>=<value>`, no Unicode `Cc`. -/
+  | option
+  /-- U10 P5: an operation name. -/
+  | opName
+  /-- U10 P5: a deviation name. -/
+  | devName
+  /-- U10 P6: a plain constant name. -/
+  | plainName
+  /-- U10 P5: a canonical `<id>@<version>`. -/
+  | contractRef
+  /-- U10 R3: a profile entry module's form. -/
+  | profileModule
+  /-- A text of 1 to `cap` UTF-8 bytes without a Unicode `Cc` character. -/
+  | text (cap : Nat)
   deriving DecidableEq, Repr
 
 def Rule.check : Rule → Value → Bool
@@ -246,6 +267,16 @@ def Rule.check : Rule → Value → Bool
   | .versionOrNull, .str s => (EntryVersion.parse s).isSome && s.utf8ByteSize ≤ 65536
   | .compat, .null => true
   | .compat, .obj ms => compatOk ms
+  | .packageId, .str s => Package.Grammar.isPackageId s
+  | .artifact, .str s => Package.Grammar.isArtifact s
+  | .runtime, .str s => Package.Grammar.isRuntime s
+  | .option, .str s => Package.Grammar.isOption s && !s.toList.any isControl
+  | .opName, .str s => Package.Grammar.isOpName s
+  | .devName, .str s => Package.Grammar.isDevName s
+  | .plainName, .str s => Package.Grammar.isPlainText s
+  | .contractRef, .str s => (ModuleRef.parse s).any (·.version.isSome) && s.utf8ByteSize ≤ 65536
+  | .profileModule, .str s => Package.Grammar.isProfileModule s
+  | .text cap, .str s => isText cap s
   | _, _ => false
 
 /-- An object's discriminator (D5 (a)): its key + the values it accepts; a string discriminator
@@ -271,6 +302,12 @@ inductive Order where
   | unique (path : List String)
   /-- Strictly ascending by the string at `id`, then the entry version at `version` numerically. -/
   | idVersion
+  /-- At most `n` elements (U10 I3). -/
+  | atMost (n : Nat)
+  /-- At most `n` elements, then `unique path` (U10 I3). -/
+  | uniqueAtMost (n : Nat) (path : List String)
+  /-- At most `n` options, their keys unique, the texts strictly ascending (U10 P10). -/
+  | optionsAtMost (n : Nat)
   deriving DecidableEq, Repr
 
 /-- A member's type. Object fields are listed in ascending key order (D5 judges keys in byte
@@ -369,6 +406,12 @@ def Order.check (p : List PathSeg) (xs : List Value) : Order → Option DocError
       else some ⟨p, .badValue, some (.arr xs)⟩
   | .unique path => uniqueFrom p path 0 [] xs
   | .idVersion => idVersionFrom p 1 xs
+  | .atMost n => if n < xs.length then some ⟨p, .badValue, some (.arr xs)⟩ else none
+  | .uniqueAtMost n path =>
+    if n < xs.length then some ⟨p, .badValue, some (.arr xs)⟩ else uniqueFrom p path 0 [] xs
+  | .optionsAtMost n =>
+    if n < xs.length then some ⟨p, .badValue, some (.arr xs)⟩
+    else (keysFrom p 0 [] xs).orElse fun _ => ascendingFrom p [] 1 xs
 where
   /-- The first element (index `i` onward) whose string at `path` is ≤ its predecessor's. -/
   ascendingFrom (p : List PathSeg) (path : List String) (i : Nat) : List Value → Option DocError
@@ -389,6 +432,16 @@ where
         if seen.contains s then some ⟨p ++ [.index i] ++ path.map .key, .badValue, some (.str s)⟩
         else uniqueFrom p path (i + 1) (s :: seen) xs
       | _ => uniqueFrom p path (i + 1) seen xs
+  /-- The first option (index `i` onward) whose key an earlier option already has. -/
+  keysFrom (p : List PathSeg) (i : Nat) (seen : List (List Char)) : List Value → Option DocError
+    | [] => none
+    | x :: xs =>
+      match x with
+      | .str s =>
+        let k := Package.Grammar.keyOf s
+        if seen.contains k then some ⟨p ++ [.index i], .badValue, some x⟩
+        else keysFrom p (i + 1) (k :: seen) xs
+      | _ => keysFrom p (i + 1) seen xs
   /-- The first element (index `i` onward) not after its predecessor by (id, version). -/
   idVersionFrom (p : List PathSeg) (i : Nat) : List Value → Option DocError
     | a :: b :: rest =>

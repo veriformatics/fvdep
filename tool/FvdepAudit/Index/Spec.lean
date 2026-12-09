@@ -1,10 +1,11 @@
 import FvdepAudit.Doc.Spec
 import FvdepCore.Index.Doc
 
-/-! `index.json` schema 1 written apart from the shipped schema data (contract
-`docs/contracts/U4-library.md` C6 + C8): an index record's layout, its well-formedness (each node's
-syntax + the relational clauses C3 V8 + V9), the order of relational refusals, and every field's
-general JSON type. -/
+/-! `index.json` schemas 1 + 2 written apart from the shipped schema data (contracts
+`docs/contracts/U4-library.md` C6 + C8, `U10-profiles.md` I3 + I4): an index record's layout (schema
+1 without `profiles`, schema 2 with), its well-formedness (each node's syntax + the relational
+clauses: C3 V8 + V9, U10 I3's per profile row), the order of relational refusals, and every field's
+general JSON type. Shared with the code (data): `capitalized` (R3's `<Eco>`), `vPart`, `join`. -/
 
 namespace FvdepAudit.Index.Spec
 
@@ -52,12 +53,55 @@ def removedLayout (r : Removed) : Value :=
       ("last_commit", .str (toString r.lastCommit)), ("toolchain", .str r.toolchain),
       ("version", .str (toString r.version))]
 
-def indexLayout (i : IndexFile) : Value :=
+def areaText : Area → String
+  | .published => "published"
+  | .preview => "preview"
+
+def claimLayout (c : ClaimStatus) : Value :=
   .obj
-    [("notices", .arr (i.notices.map noticeLayout)),
-      ("operations", .arr (i.operations.map operationLayout)),
-      ("removed", .arr (i.removed.map removedLayout)), ("schema", .int 1),
-      ("toolchain", .str i.toolchain)]
+    [("axioms", namesLayout c.axioms), ("claim", .str c.claim),
+      ("status", .str (statusText c.status))]
+
+def devLayout (d : DevRow) : Value :=
+  .obj [("name", .str d.name), ("says", .str d.says), ("witness", claimLayout d.witness)]
+
+/-- A contract's text `<id>@<version>` (U2 I4's reference printing). -/
+def contractSpelling (c : ModuleId × EntryVersion) : String :=
+  toString (ModuleRef.mk c.1 (some c.2))
+
+def opRowLayout (o : OpRow) : Value :=
+  .obj
+    [("adapters",
+        .obj [("input", .str o.input), ("output", .str o.output), ("says", .str o.adapterSays)]),
+      ("api", .str o.api), ("contract", .str (contractSpelling o.contract)),
+      ("deviations", .arr (o.deviations.map devLayout)),
+      ("domain", .obj [("name", .str o.domain), ("says", .str o.domainSays)]),
+      ("exact", claimLayout o.exact),
+      ("model", .obj [("name", .str o.model), ("says", .str o.modelSays)]), ("name", .str o.name)]
+
+def profileRowLayout (r : ProfileRow) : Value :=
+  .obj
+    [("area", .str (areaText r.area)), ("artifact", .str r.artifact), ("digest", .str r.digest),
+      ("id", .str r.id), ("module", .str r.module), ("notes", namesLayout r.notes),
+      ("operations", .arr (r.operations.map opRowLayout)), ("options", namesLayout r.options),
+      ("runtime", .str r.runtime), ("uncovered", namesLayout r.uncovered),
+      ("version", .str (toString r.version))]
+
+def indexLayout (i : IndexFile) : Value :=
+  match i.profiles with
+  | none =>
+    .obj
+      [("notices", .arr (i.notices.map noticeLayout)),
+        ("operations", .arr (i.operations.map operationLayout)),
+        ("removed", .arr (i.removed.map removedLayout)), ("schema", .int 1),
+        ("toolchain", .str i.toolchain)]
+  | some ps =>
+    .obj
+      [("notices", .arr (i.notices.map noticeLayout)),
+        ("operations", .arr (i.operations.map operationLayout)),
+        ("profiles", .arr (ps.map profileRowLayout)),
+        ("removed", .arr (i.removed.map removedLayout)), ("schema", .int 2),
+        ("toolchain", .str i.toolchain)]
 
 /-! ## Each node (what the D5 walk judges) -/
 
@@ -93,10 +137,63 @@ def RemovedNodeWF (r : Removed) : Prop :=
   SpellingFits (toString r.id) ∧
     SpellingFits (toString r.version) ∧ DigestText r.digest ∧ TextFits 1024 r.toolchain
 
+open FvdepAudit.Package.Grammar.Spec in
+/-- U10 I3: a claim status: a plain claim name + C6's axioms rule. -/
+def ClaimWF (c : ClaimStatus) : Prop := PlainNameText c.claim ∧ AxiomsWF c.status c.axioms
+
+open FvdepAudit.Package.Grammar.Spec in
+def DevWF (d : DevRow) : Prop := DevNameText d.name ∧ TextFits 1024 d.says ∧ ClaimWF d.witness
+
+open FvdepAudit.Package.Grammar.Spec in
+/-- U10 I3: an operation row: P5's name + ≤ 31 deviations with unique names, P6's plain names, P10's
+texts, the contract's spelling within the document bound. -/
+def OpRowWF (o : OpRow) : Prop :=
+  OpNameText o.name ∧
+    TextFits 1024 o.api ∧
+    SpellingFits (contractSpelling o.contract) ∧
+    PlainNameText o.model ∧
+    TextFits 1024 o.modelSays ∧
+    PlainNameText o.domain ∧
+    TextFits 1024 o.domainSays ∧
+    PlainNameText o.input ∧
+    PlainNameText o.output ∧
+    TextFits 1024 o.adapterSays ∧
+    ClaimWF o.exact ∧
+    (∀ d ∈ o.deviations, DevWF d) ∧ o.deviations.length ≤ 31 ∧ (o.deviations.map (·.name)).Nodup
+
+open FvdepAudit.Package.Grammar.Spec in
+/-- U10 I3: a profile row's nodes: P2, R3's form, P5's counts + uniqueness, P10's texts. -/
+def ProfileRowWF (r : ProfileRow) : Prop :=
+  ArtifactText r.artifact ∧
+    DigestText r.digest ∧
+    PackageIdText r.id ∧
+    ProfileModuleText r.module ∧
+    (∀ n ∈ r.notes, TextFits 1024 n) ∧
+    r.notes.length ≤ 16 ∧
+    (∀ o ∈ r.operations, OpRowWF o) ∧
+    r.operations.length ≤ 64 ∧
+    (r.operations.map (·.name)).Nodup ∧
+    (∀ o ∈ r.options, OptionText o ∧ ∀ c ∈ o.toList, ¬Control c) ∧
+    r.options.length ≤ 32 ∧
+    (r.options.map optKey).Nodup ∧
+    Ascends r.options ∧
+    RuntimeText r.runtime ∧
+    (∀ u ∈ r.uncovered, TextFits 256 u) ∧
+    r.uncovered.length ≤ 1024 ∧ r.uncovered.Nodup ∧ SpellingFits (toString r.version)
+
+/-- Profile rows strictly ascending by (id, version) (P3: one entry per (id, version)). -/
+def RowsAscend : List ProfileRow → Prop
+  | a :: b :: rest =>
+    IdVersionBefore a.id (toString a.version) b.id (toString b.version) ∧ RowsAscend (b :: rest)
+  | _ => True
+
 def IndexNodeWF (i : IndexFile) : Prop :=
   TextFits 1024 i.toolchain ∧
     (∀ o ∈ i.operations, OperationWF o) ∧
-    OpsAscend i.operations ∧ (∀ n ∈ i.notices, NoticeNodeWF n) ∧ ∀ r ∈ i.removed, RemovedNodeWF r
+    OpsAscend i.operations ∧
+    (∀ n ∈ i.notices, NoticeNodeWF n) ∧
+    (∀ r ∈ i.removed, RemovedNodeWF r) ∧
+    ∀ ps, i.profiles = some ps → (∀ r ∈ ps, ProfileRowWF r) ∧ RowsAscend ps
 
 /-! ## Relational clauses (C3 V8 + V9 over the document) -/
 
@@ -116,10 +213,76 @@ def RemovedRel (i : IndexFile) (earlier : List Removed) (r : Removed) : Prop :=
     (¬∃ e ∈ earlier, e.id = r.id ∧ e.version = r.version) ∧
     ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version
 
-/-- C6 `IndexWellFormed`: every node + every relational clause. -/
+/-! ## U10 I3: a profile row's relational clauses -/
+
+/-- R3: the library an area's entry modules sit in. -/
+def libChars : Area → List Char
+  | .published => ['F', 'v', 'd', 'e', 'p']
+  | .preview => ['F', 'v', 'd', 'e', 'p', 'P', 'r', 'e', 'v', 'i', 'e', 'w']
+
+/-- P2: an id's ecosystem (the characters before its first `:`). -/
+def ecoText (id : String) : List Char := id.toList.takeWhile (· ≠ ':')
+
+/-- R3: the module = the area's library, two components, the id's ecosystem capitalized, any
+components, the version's `V<x>_<y>_<z>`. -/
+def ModuleRel (r : ProfileRow) : Prop :=
+  ∃ (x y : List Char) (mid : List (List Char)),
+    '.' ∉ x ∧
+      '.' ∉ y ∧
+      (∀ m ∈ mid, '.' ∉ m) ∧
+      r.module.toList =
+        join '.'
+          ([libChars r.area, x, y, FvdepCore.Package.Grammar.capitalized (ecoText r.id)] ++ mid ++
+            [vPart r.version])
+
+/-- P5: a published entry lists ≥ 1 operation; an empty preview has an earlier preview version
+of its id. -/
+def CountRel (ps : List ProfileRow) (r : ProfileRow) : Prop :=
+  r.operations ≠ [] ∨
+    r.area = .preview ∧
+      ∃ x ∈ ps, x.area = .preview ∧ x.id = r.id ∧ VersionBefore x.version r.version
+
+/-- P5: each operation's contract = an operation (id, version) of the index. -/
+def ContractsRel (i : IndexFile) (r : ProfileRow) : Prop :=
+  ∀ o ∈ r.operations, ∃ x ∈ i.operations, x.id = o.contract.1 ∧ x.version = o.contract.2
+
+/-- P5: no uncovered name is an operation's. -/
+def UncoveredRel (r : ProfileRow) : Prop := ∀ u ∈ r.uncovered, ∀ o ∈ r.operations, o.name ≠ u
+
+/-- P6: each claim (an operation's exact relation, its deviations' witnesses) named once. -/
+def ClaimsRel (r : ProfileRow) : Prop :=
+  (r.operations.flatMap fun o => o.exact.claim :: o.deviations.map (·.witness.claim)).Nodup
+
+/-- P4: no row of `x`'s id in area `a` has a greater version. -/
+def LatestIn (ps : List ProfileRow) (a : Area) (x : ProfileRow) : Prop :=
+  ∀ y ∈ ps, y.area = a → y.id = x.id → ¬VersionBefore x.version y.version
+
+/-- P4: the current preview (the latest preview of its id, listing ≥ 1 operation) against the latest
+published row of its id: operation names disjoint, the same inventory (operation names ∪
+`uncovered`), the same artifact, runtime + options. -/
+def CurrentRel (ps : List ProfileRow) (r : ProfileRow) : Prop :=
+  r.area = .preview →
+    r.operations ≠ [] →
+    LatestIn ps .preview r →
+    ∀ pub ∈ ps,
+      pub.area = .published →
+        pub.id = r.id →
+        LatestIn ps .published pub →
+        (∀ o ∈ r.operations, ∀ q ∈ pub.operations, q.name ≠ o.name) ∧
+          (∀ n,
+            n ∈ pub.operations.map (·.name) ++ pub.uncovered ↔
+              n ∈ r.operations.map (·.name) ++ r.uncovered) ∧
+          pub.artifact = r.artifact ∧ pub.runtime = r.runtime ∧ pub.options = r.options
+
+/-- U10 I3: a profile row's relational clauses (`ps` = every row of the index). -/
+def RowRel (i : IndexFile) (ps : List ProfileRow) (r : ProfileRow) : Prop :=
+  ModuleRel r ∧ CountRel ps r ∧ ContractsRel i r ∧ UncoveredRel r ∧ ClaimsRel r ∧ CurrentRel ps r
+
+/-- C6 `IndexWellFormed` (+ U10 I3): every node + every relational clause. -/
 def IndexWF (i : IndexFile) : Prop :=
   IndexNodeWF i ∧
     (∀ n ∈ i.notices, NoticeRel i n) ∧
+    (∀ ps, i.profiles = some ps → ∀ r ∈ ps, RowRel i ps r) ∧
     ((i.removed.map fun r => (r.id, r.version)).Nodup ∧
       ∀ r ∈ i.removed,
         (¬∃ o ∈ i.operations, o.id = r.id ∧ o.version = r.version) ∧
@@ -144,9 +307,21 @@ noncomputable def removedViolations (i : IndexFile) :
       else [⟨[.key "removed", .index k], .badValue, some (removedLayout r)⟩]) ++
       removedViolations i (k + 1) (earlier ++ [r]) rs
 
-/-- The relational refusals in document order: notices, then removed records. -/
+open Classical in
+/-- Every failing profile row in order (its position + layout). -/
+noncomputable def profileViolations (i : IndexFile) (ps : List ProfileRow) :
+    Nat → List ProfileRow → List DocError
+  | _, [] => []
+  | k, r :: rs =>
+    (if RowRel i ps r then []
+      else [⟨[.key "profiles", .index k], .badValue, some (profileRowLayout r)⟩]) ++
+      profileViolations i ps (k + 1) rs
+
+/-- The relational refusals in key order: notices, profile rows, removed records. -/
 noncomputable def relationViolations (i : IndexFile) : List DocError :=
-  noticeViolations i 0 i.notices ++ removedViolations i 0 [] i.removed
+  noticeViolations i 0 i.notices ++
+    profileViolations i (i.profiles.getD []) 0 (i.profiles.getD []) ++
+    removedViolations i 0 [] i.removed
 
 /-! ## General types (C6 + interface §6): the kinds each field's `wrong_type` is judged against -/
 
@@ -181,6 +356,58 @@ def indexKinds : List (List String × List JKind) :=
     [(["operations"], [.arr])] ++
     operationKinds ["operations", "0"] ++
     operationKinds ["operations", "*"] ++
+    [(["removed"], [.arr])] ++
+    removedKinds ["removed", "0"] ++
+    removedKinds ["removed", "*"] ++
+    [(["toolchain"], [.str])]
+
+/-! ## U10 I3: schema 2's general types -/
+
+def claimKinds (p : List String) : List (List String × List JKind) :=
+  (p, [.obj]) ::
+    (p ++ ["status"], [.str]) ::
+    ["open", "proven", "trusts"].flatMap fun v =>
+      namesKinds (p ++ ["@" ++ v, "axioms"]) ++ [(p ++ ["@" ++ v, "claim"], [.str])]
+
+def devKinds (p : List String) : List (List String × List JKind) :=
+  [(p, [.obj]), (p ++ ["name"], [.str]), (p ++ ["says"], [.str])] ++ claimKinds (p ++ ["witness"])
+
+def namedKinds (p : List String) : List (List String × List JKind) :=
+  [(p, [.obj]), (p ++ ["name"], [.str]), (p ++ ["says"], [.str])]
+
+def opRowKinds (p : List String) : List (List String × List JKind) :=
+  [(p, [.obj]), (p ++ ["adapters"], [.obj]), (p ++ ["adapters", "input"], [.str]),
+      (p ++ ["adapters", "output"], [.str]), (p ++ ["adapters", "says"], [.str]),
+      (p ++ ["api"], [.str]), (p ++ ["contract"], [.str]), (p ++ ["deviations"], [.arr])] ++
+    devKinds (p ++ ["deviations", "0"]) ++
+    devKinds (p ++ ["deviations", "*"]) ++
+    namedKinds (p ++ ["domain"]) ++
+    claimKinds (p ++ ["exact"]) ++
+    namedKinds (p ++ ["model"]) ++
+    [(p ++ ["name"], [.str])]
+
+def profileRowKinds (p : List String) : List (List String × List JKind) :=
+  [(p, [.obj]), (p ++ ["area"], [.str]), (p ++ ["artifact"], [.str]), (p ++ ["digest"], [.str]),
+      (p ++ ["id"], [.str]), (p ++ ["module"], [.str])] ++
+    namesKinds (p ++ ["notes"]) ++
+    [(p ++ ["operations"], [.arr])] ++
+    opRowKinds (p ++ ["operations", "0"]) ++
+    opRowKinds (p ++ ["operations", "*"]) ++
+    namesKinds (p ++ ["options"]) ++
+    [(p ++ ["runtime"], [.str])] ++
+    namesKinds (p ++ ["uncovered"]) ++
+    [(p ++ ["version"], [.str])]
+
+/-- U10 I3: the schema-2 root, its discriminator `schema`, then its members in key order. -/
+def indexKinds2 : List (List String × List JKind) :=
+  [([], [.obj]), (["schema"], [.int]), (["notices"], [.arr])] ++ noticeKinds ["notices", "0"] ++
+    noticeKinds ["notices", "*"] ++
+    [(["operations"], [.arr])] ++
+    operationKinds ["operations", "0"] ++
+    operationKinds ["operations", "*"] ++
+    [(["profiles"], [.arr])] ++
+    profileRowKinds ["profiles", "0"] ++
+    profileRowKinds ["profiles", "*"] ++
     [(["removed"], [.arr])] ++
     removedKinds ["removed", "0"] ++
     removedKinds ["removed", "*"] ++
