@@ -211,8 +211,11 @@ class Context:
         return pin
 
     def cli(self, *args: str, cwd: Path | None = None, env: dict[str, str] | None = None,
-            timeout: float = 240, stdout: int = subprocess.PIPE, stderr: int = subprocess.PIPE,
+            timeout: float = 1800, stdout: int = subprocess.PIPE, stderr: int = subprocess.PIPE,
             closed: int | None = None, data: bytes | None = None) -> Result:
+        # 1,800 s = a hang's bound, never a performance claim (the contract bounds no command total;
+        # acceptance's `Context.call` likewise): the earlier 240 s fired on an honest proof under the
+        # gate's own load (`status.nobuild.receipts`' `lock --json`, U10-A's full gate run 2).
         argv: list[str | Path] = [self.binary, *args]
         if closed is not None:
             assert closed in (1, 2)
