@@ -116,38 +116,35 @@ theorem sigmaDigest_eq (h : ByteArray → String) (s : Sigma) : sigmaDigest h s 
 
 theorem guessedModule_eq : guessedModule = guessS := by
   funext n
-  match n with
-  | .str m s =>
-    by_cases hs : s = "entry"
-    · subst hs
-      rfl
-    · simp [guessedModule, guessS, hs, rootModule]
-  | .anonymous => rfl
-  | .num _ _ => rfl
+  rfl
 
-theorem provisionalFacts_eq (t : Tables) : provisionalFacts t = factsWith guessS t := by
+theorem provisionalFacts_eq (t : Tables) (mods : List ModFacts) :
+    provisionalFacts t mods = { factsWith guessS t with modules := mods } := by
   unfold provisionalFacts
   rw [guessedModule_eq]
 
-theorem find_overBudget (k : Nat) (F : Facts) (cs : List Name) :
-    (cs.find? fun c => (defValue? F c).any fun v => (withinF F k v [] [c]).isNone) =
+theorem find_overBudget (k : Nat) (F : Facts) (cs : List (Name × Name)) :
+    ((cs.find? fun x => (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone).map
+        (·.1)) =
       overBudget k F cs := by
   induction cs with
   | nil => rfl
   | cons c cs ih =>
+    obtain ⟨c, reg⟩ := c
     simp only [List.find?_cons, overBudget]
     cases hv : defValue? F c with
     | none => simp [ih]
     | some v =>
-      cases hw : withinF F k v [] [c] with
+      cases hw : withinF F reg k v [] [c] with
       | none => simp [hw]
       | some n => simp [hw, ih]
 
 theorem budgetedRaw_eq (k : Nat) (F : Facts) : budgetedRaw k F = readS k F := by
   unfold budgetedRaw readS
-  rw [show [modulesName, profilesName, noticesName, removedName] = registryS from rfl,
-    find_overBudget]
-  cases overBudget k F registryS with
+  rw [show registryLists F = listsS F from rfl, ← find_overBudget]
+  cases
+    (listsS F).find? fun x =>
+      (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone with
   | none => cases readRaw F <;> rfl
   | some c => rfl
 
@@ -293,7 +290,13 @@ theorem roots2_eq (ts : List Name) : roots2 ts = roots2S ts := by
 theorem modFactsOf_eq (ms : List (String × String × ByteArray))
     (fmods : List (String × List String)) : modFactsOf ms fmods = modFactsS ms fmods := by
   simp only [modFactsOf, modFactsS, rootOf_eq]
-  congr 1
+
+/-- U10 B1: e1's candidate roots = the spec's. -/
+theorem cands_eq (prov : RawLists) (fmods : List (String × List String)) :
+    dedupRoots (candidateRoots prov ++ (previewRoots fmods).map ("library", ·)) =
+      cands1S prov fmods := by
+  rw [dedupRoots_eq, candidateRoots_eq]
+  rfl
 
 theorem entryFilesOf_eq (ms : List (String × String × ByteArray)) :
     entryFilesOf ms = entryFilesS ms := rfl
@@ -432,7 +435,8 @@ theorem candidateIndex_eq (k : Nat) (h : ByteArray → String) (tc : String) (o 
     | ok r =>
       simp only [sameRaw]
       by_cases hs :
-        (r.modules == prov.modules && r.profiles == prov.profiles && r.notices == prov.notices &&
+        (r.modules == prov.modules && r.profiles == prov.profiles && r.previews == prov.previews &&
+            r.notices == prov.notices &&
             r.removed == prov.removed) =
           true
       · simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte]

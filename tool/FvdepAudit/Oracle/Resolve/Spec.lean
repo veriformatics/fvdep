@@ -73,7 +73,9 @@ def EntryOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], []⟩ moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload ∧
+      decode ⟨[], [], [], [], []⟩ `Fvdep.Registry moduleForm val []
+          [.str (entryModule m v) "entry"] =
+        .ok payload ∧
       (entryOf (.entry (entryModule m v) payload)).id = toString m ∧
       (entryOf (.entry (entryModule m v) payload)).version = toString v ∧
       spec = (entryOf (.entry (entryModule m v) payload)).spec ∧
@@ -97,7 +99,9 @@ def AbiOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], []⟩ moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload ∧
+      decode ⟨[], [], [], [], []⟩ `Fvdep.Registry moduleForm val []
+          [.str (entryModule m v) "entry"] =
+        .ok payload ∧
       ((entryOf (.entry (entryModule m v) payload)).abi = none ∧ r = none ∨
         ∃ P x,
           (entryOf (.entry (entryModule m v) payload)).abi = some (.str P x) ∧

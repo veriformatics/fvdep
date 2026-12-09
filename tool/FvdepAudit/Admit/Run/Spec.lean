@@ -113,23 +113,37 @@ def registryS : List Name :=
 /-- The library's root modules. -/
 def rootsS : List String := ["Fvdep", "FvdepPreview"]
 
-/-- B4: the module a registry constant's name suggests (`<M>.entry` → `M`, else the registry
-module). -/
+/-- B4: the module a registry constant's name suggests (`<M>.entry` → `M`, a name under the preview
+registry module → that module (U10 R4), else the root registry module). -/
 def guessS : Name → Name
   | .str m "entry" => m
-  | _ => `Fvdep.Registry
+  | n => if (`FvdepPreview.Registry).isPrefixOf n then `FvdepPreview.Registry else `Fvdep.Registry
 
-/-- B5's countdown: the first registry list whose value's walk passes `k`. -/
-def overBudget (k : Nat) (F : Facts) : List Name → Option Name
+/-- U10 B1: the preview list constant, when the phase-1 closure holds its module. -/
+def previewS (fmods : List (String × List String)) : List Name :=
+  if fmods.any (·.1 == "FvdepPreview.Registry") then [`FvdepPreview.Registry.profiles] else []
+
+/-- B5 + U10 R4: the registry lists C2 reads, each with the registry module it reads through (the
+preview list when its module is among the facts' modules). -/
+def listsS (F : Facts) : List (Name × Name) :=
+  [(`Fvdep.Registry.modules, `Fvdep.Registry), (`Fvdep.Registry.profiles, `Fvdep.Registry)] ++
+    (if F.modules.any (·.name == `FvdepPreview.Registry) then
+      [(`FvdepPreview.Registry.profiles, `FvdepPreview.Registry)]
+    else []) ++
+    [(`Fvdep.Registry.notices, `Fvdep.Registry), (`Fvdep.Registry.removed, `Fvdep.Registry)]
+
+/-- B5's countdown: the first registry list whose value's walk (through its registry module) passes
+`k`. -/
+def overBudget (k : Nat) (F : Facts) : List (Name × Name) → Option Name
   | [] => none
-  | c :: cs =>
+  | (c, reg) :: cs =>
     match defValue? F c with
-    | some v => if withinF F k v [] [c] = none then some c else overBudget k F cs
+    | some v => if withinF F reg k v [] [c] = none then some c else overBudget k F cs
     | none => overBudget k F cs
 
 /-- B4 + B5: each list's countdown, then C2's read. -/
 def readS (k : Nat) (F : Facts) : Except ReadFail RawLists :=
-  match overBudget k F registryS with
+  match overBudget k F (listsS F) with
   | some c => .error (.budget c k)
   | none =>
     match readRaw F with
@@ -157,6 +171,11 @@ def candS (r : RawLists) : List (String × Name) :=
   firstEach
     ((Lists.ofRaw r).entries.flatMap fun e =>
       (namedS (Lists.ofRaw r) e).map fun n => (e.id ++ "@" ++ e.version, n))
+
+/-- B4 + U10 B1: e1's candidate roots = the entries' names, then the preview list when present,
+each name once. -/
+def cands1S (r : RawLists) (fmods : List (String × List String)) : List (String × Name) :=
+  firstEach (candS r ++ (previewS fmods).map fun n => ("library", n))
 
 /-- A name's argv bytes (the name + its separator). -/
 def argvOf (n : Name) : Nat := (dotted n).utf8ByteSize + 1
@@ -189,11 +208,11 @@ def roots2S (ts : List Name) : List String :=
 
 /-! ## B5 -/
 
-/-- Facts₁'s modules: K2's discovery's library modules (first component exactly `Fvdep`), each
-file = Σ's bytes at its path. -/
+/-- Facts₁'s modules: K2's discovery's library modules (first component exactly `Fvdep` or
+`FvdepPreview`: U10 R4), each file = Σ's bytes at its path. -/
 def modFactsS (ms : List (String × String × ByteArray)) (fmods : List (String × List String)) :
     List ModFacts :=
-  (fmods.filter fun x => decide (firstComp x.1 = "Fvdep")).map fun x =>
+  (fmods.filter fun x => firstComp x.1 == "Fvdep" || firstComp x.1 == "FvdepPreview").map fun x =>
     ⟨x.1.toName, x.2.map String.toName, (ms.find? (·.2.1 == x.1)).map (·.2.2)⟩
 
 /-- C3 V2's entry files among Σ's paths (`fvdep index`'s observation rule, shared). -/
@@ -212,7 +231,7 @@ def treeSize : Expr → Nat
 counted: C3 walks definition values alone). -/
 def largeS (k : Nat) (F : Facts) : Option Name :=
   (F.decls.find? fun d =>
-        d.module.getRoot == `Fvdep &&
+        (d.module.getRoot == `Fvdep || d.module.getRoot == `FvdepPreview) &&
           (decide (k < treeSize d.type) ||
             d.kind == .defn && d.value.any fun v => decide (k < treeSize v))).map
     (·.name)
@@ -234,7 +253,8 @@ def candidateS (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed)
     | .budget c n => .error (.refused "library" (readMsg (.budget c n)))
   | .ok r =>
     if
-        !(r.modules == prov.modules && r.profiles == prov.profiles && r.notices == prov.notices &&
+        !(r.modules == prov.modules && r.profiles == prov.profiles && r.previews == prov.previews &&
+            r.notices == prov.notices &&
             r.removed == prov.removed) then
       .error
         (.refused "library"
@@ -365,18 +385,19 @@ def ExportedA (x : Plan.Run) (view : String) (fmods : List (String × List Strin
             (ioMsg
               ("the registry export is unreadable: line " ++ toString f.line ++ ": " ++ f.reason))))
     | .ok ta =>
-      match readS x.lim.decodeNodes (factsWith guessS ta) with
+      match
+        readS x.lim.decodeNodes { factsWith guessS ta with modules := modFactsS x.mods fmods } with
       | .error rf => Ends evs r (.error (.refused [refusedMsg "library" (readMsg rf)]))
       | .ok prov =>
-        match badS 0 (candS prov) with
+        match badS 0 (cands1S prov fmods) with
         | some (s, n) =>
           Ends evs r
             (.error
               (.refused
                 [refusedMsg s ("the name " ++ toString n ++ " is outside the export's names")]))
         | none =>
-          Asked (.roots view rootsS ((candS prov).map fun y => dotted y.2)) Admit.Response.roots evs
-            (Rooted1 x view prov fmods (candS prov) · · r)
+          Asked (.roots view rootsS ((cands1S prov fmods).map fun y => dotted y.2))
+            Admit.Response.roots evs (Rooted1 x view prov fmods (cands1S prov fmods) · · r)
 
 /-- B4: the registry constants' roots check → e1a. -/
 def RootedReg (x : Plan.Run) (view : String) (fmods : List (String × List String))
@@ -384,15 +405,15 @@ def RootedReg (x : Plan.Run) (view : String) (fmods : List (String × List Strin
   match a with
   | .error c => Ends evs r (.error (.fail (causeMsg c)))
   | .ok none =>
-    Asked (.leanexport view rootsS (registryS.map dotted)) Admit.Response.leanexport evs
-      (ExportedA x view fmods · · r)
+    Asked (.leanexport view rootsS ((registryS ++ previewS fmods).map dotted))
+      Admit.Response.leanexport evs (ExportedA x view fmods · · r)
   | .ok (some l) =>
     Ends evs r
       (.error
         (.refused
           [refusedMsg "library"
               ("the registry uses a form fvdep cannot read: " ++
-                missingS rootsS (registryS.map dotted) l)]))
+                missingS rootsS ((registryS ++ previewS fmods).map dotted) l)]))
 
 /-- B4: the fills → the registry constants' roots check. -/
 def Filled1 (x : Plan.Run) (a : Except Cause Filled) (evs : Evs) (r : Except GStop Ctx) : Prop :=
@@ -401,7 +422,7 @@ def Filled1 (x : Plan.Run) (a : Except Cause Filled) (evs : Evs) (r : Except GSt
   | .ok (.candidate m l) =>
     Ends evs r (.error (.refused [refusedMsg "library" (m ++ " failed to build: " ++ l)]))
   | .ok (.ok view fmods) =>
-    Asked (.roots view rootsS (registryS.map dotted)) Admit.Response.roots evs
+    Asked (.roots view rootsS ((registryS ++ previewS fmods).map dotted)) Admit.Response.roots evs
       (RootedReg x view fmods · · r)
 
 /-- B3: the disposition → P5b + B3 → the fills over the same projection. -/
@@ -530,7 +551,7 @@ def mappingS (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
   match defValue? F P with
   | none => .error .unreadable
   | some v =>
-    if withinF F k v [] [P] = none then .error (.budget P k)
+    if withinF F rootModule k v [] [P] = none then .error (.budget P k)
     else
       match readProofs F P with
       | .error _ => .error .unreadable

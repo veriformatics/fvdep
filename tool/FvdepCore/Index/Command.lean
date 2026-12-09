@@ -49,20 +49,23 @@ def probeStage : Response → Except String String
   | .probe (.error r) => .error s!"Could not read lean-toolchain: {r}."
   | _ => .error (internal "the library probe")
 
-/-- C2: the record type of a registry list's elements + the fields fvdep reads it with (`profiles`:
-elements unread, no field check). -/
-def listType (c : Name) : Option (Name × List String) :=
-  if c == modulesName then some (``Fvdep.Registry.Types.V1.Module, moduleFields)
+/-- C2: the record types a registry list's elements are read with + the fields fvdep reads each
+with (both profile lists: the profile, its operations + their deviations; U10 R4). -/
+def listType (c : Name) : List (Name × List String) :=
+  if c == modulesName then [(``Fvdep.Registry.Types.V1.Module, moduleFields)]
   else
-    if c == noticesName then some (``Fvdep.Registry.Types.V1.Notice, noticeFields)
-    else if c == removedName then some (``Fvdep.Registry.Types.V1.Removed, removedFields) else none
+    if c == profilesName || c == previewProfilesName then
+      [(``Fvdep.Registry.ProfileTypes.V1.Profile, profileFields),
+        (``Fvdep.Registry.ProfileTypes.V1.Operation, operationFields),
+        (``Fvdep.Registry.ProfileTypes.V1.Deviation, deviationFields)]
+    else
+      if c == noticesName then [(``Fvdep.Registry.Types.V1.Notice, noticeFields)]
+      else if c == removedName then [(``Fvdep.Registry.Types.V1.Removed, removedFields)] else []
 
-/-- C2's certificate of one registry list: its record type's fields = fvdep's + the kernel certified
+/-- C2's certificate of one registry list: its record types' fields = fvdep's + the kernel certified
 its literal. -/
 def certifiedList (o : Observed) (c : Name) : Bool :=
-  (match listType c with
-    | some (t, fs) => o.fields.lookup t == some (some fs)
-    | none => true) &&
+  (listType c).all (fun x => o.fields.lookup x.1 == some (some x.2)) &&
     o.certified.lookup c == some true
 
 /-- C2's certificate: the first list, in `certificate` order, it does not certify. -/

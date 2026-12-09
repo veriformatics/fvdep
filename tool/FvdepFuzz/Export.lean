@@ -40,7 +40,7 @@ def selfEqual (t : Tables) : Bool :=
 /-- U7 B5: the budgeted registry decode over `t`'s provisional facts — an accepted read = C2's read
 of the same facts (forcing every countdown + the read: termination is the property under test). -/
 def budgeted (t : Tables) (k : Nat) : Bool :=
-  let F := FvdepCore.Admit.provisionalFacts t
+  let F := FvdepCore.Admit.provisionalFacts t []
   match FvdepCore.Admit.budgetedRaw k F with
   | .ok r =>
     match FvdepCore.Index.Registry.readRaw F with

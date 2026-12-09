@@ -198,9 +198,17 @@ end {P}
     refusal("entry-order.reversed", "C9 entry order", "the obligation Fvdep.Base64.Encode.V1_0_1.encode "
             "is not a Prop definition in Fvdep.Base64.Encode.V1_0_1",
             lambda lib: two_errors(lib, True), "base64.encode@1.0.1")
+    fixture_profile = "Fvdep.Registry.Profiles.Npm.Fixture.V1_0_0"
     def profile(lib: Any) -> None:
-        lib.registry([E], profiles='[{ id := "npm:fixture@1", version := "1.0.0" }]')
+        lib.profile_entry(fixture_profile, "npm:fixture@1", "1.0.0")
+        lib.registry([E], profiles="[" + fixture_profile + ".entry]", extra_imports=[fixture_profile])
     refusal("v10.profiles", "V10", "profiles are not indexed yet", profile, "Fvdep.Registry.profiles")
+    def preview(lib: Any) -> None:
+        module = "FvdepPreview.Registry.Profiles.Npm.Fixture.V1_0_0"
+        lib.profile_entry(module, "npm:fixture@1", "1.0.0")
+        lib.preview_registry([module])
+    refusal("v10.previews", "V10", "profiles are not indexed yet", preview,
+            "FvdepPreview.Registry.profiles")
 
     # F7 presence + toolchain, including chain precedence + no-write effects.
     absent = 'No fvdep library found here. Run "fvdep index" in a library working copy.'
@@ -300,9 +308,11 @@ end Fvdep.Registry
     ctx.refusal_case("C8.form.type-layout", "F8", "C2/C9 structure fields + certificate",
                      "The registry uses a form fvdep cannot read: Fvdep.Registry.modules.", changed_layout)
     def profile_element(lib: Any) -> None:
-        lib.registry([E], profiles='[Id.run do return { id := "npm:fixture@1", version := "1.0.0" }]')
-    ctx.refusal_case("C8.form.profile-elements", "F8", "C2 profiles elements unread; C3 V10; C9",
-                     "Library error: Fvdep.Registry.profiles: profiles are not indexed yet.", profile_element)
+        lib.registry([E], profiles='[Id.run do return { id := "npm:fixture@1", version := "1.0.0", '
+                     'artifact := "", runtime := "", options := [], notes := [], operations := [], '
+                     'uncovered := [] }]')
+    ctx.refusal_case("C8.form.profile-elements", "F8", "U10 R4: profiles elements read as <M>.entry; C9",
+                     "The registry uses a form fvdep cannot read: Fvdep.Registry.profiles.", profile_element)
     def load_failure() -> None:
         lib = ctx.library("load-failure")
         ctx.build_fixture(lib)

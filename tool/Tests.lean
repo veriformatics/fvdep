@@ -1,3 +1,4 @@
+import Fvdep.Profile.V1_0_0
 import FvdepCore
 import FvdepCore.Oracle
 import FvdepCore.Profile.Record
@@ -441,7 +442,7 @@ def appendE (T xs ys : Expr) : Expr :=
 def entryName : Name := `Fvdep.Registry.Base64.Encode.V1_0_0.entry
 
 def decl (n m : Name) (v : Expr) : Decl :=
-  ⟨n, m, .defn, some v, .sort .zero, .safe, false, false, false⟩
+  ⟨n, m, .defn, some v, .sort .zero, [], .safe, false, false, false⟩
 
 /-- A registry: `modules` = a root-module chunk constant `++ []`; the chunk = one entry
 reference. -/
@@ -462,6 +463,35 @@ def facts (modules notices : Expr) (extra : List Decl := []) : Facts :=
 
 def okModules : Expr := appendE moduleT (.const `Fvdep.Registry.part []) (nilE moduleT)
 
+def profileT : Expr := .const ``Fvdep.Registry.ProfileTypes.V1.Profile []
+
+/-- A name literal as `Name.str` from `Name.anonymous` (the certificate's canonical form). -/
+def nameE (parts : List String) : Expr :=
+  parts.foldl (fun acc s => .app (.app (.const ``Name.str []) acc) (strE s))
+    (.const ``Name.anonymous [])
+
+def listE (T : Expr) (xs : List Expr) : Expr := xs.foldr (consE T) (nilE T)
+
+/-- `Operation.mk` over R1's 13 fields (no deviation) + its decoded record. -/
+def opMk : Expr :=
+  mkAppN (.const ``Fvdep.Registry.ProfileTypes.V1.Operation.mk [])
+    #[strE "fromByteArray", strE "fromByteArray(b)", strE "base64.encode@1.0.0", nameE ["M", "m"],
+      strE "a port", nameE ["M", "d"], strE "all", nameE ["M", "i"], nameE ["M", "o"],
+      strE "UTF-16", nameE ["M", "s"], nameE ["M", "c"],
+      nilE (.const ``Fvdep.Registry.ProfileTypes.V1.Deviation [])]
+
+def opRec : ProfileOp :=
+  ⟨"fromByteArray", "fromByteArray(b)", "base64.encode@1.0.0", `M.m, "a port", `M.d, "all", `M.i,
+    `M.o, "UTF-16", `M.s, `M.c, []⟩
+
+/-- `Profile.mk` over R1's 8 fields. -/
+def profileMk : Expr :=
+  mkAppN (.const ``Fvdep.Registry.ProfileTypes.V1.Profile.mk [])
+    #[strE "npm:x@1", strE "1.0.0", strE ("sha256:" ++ String.ofList (List.replicate 64 '0')),
+      strE "node 26.14.0", listE strT [strE "k=v"], nilE strT,
+      listE (.const ``Fvdep.Registry.ProfileTypes.V1.Operation []) [opMk],
+      listE strT [strE "byteLength"]]
+
 def okNotices : Expr := nilE (.const `N [])
 
 def refused (F : Facts) :
@@ -471,19 +501,21 @@ def refused (F : Facts) :
 
 def cases : List (String × (Unit → Bool)) :=
   [("registry: a 10^6-element cons spine decodes in a loop", fun _ =>
-      match decode ⟨[], [], [], [], []⟩ (.list .str) (spineOf 1000000) [] [`t] with
+      match decode ⟨[], [], [], [], []⟩ rootModule (.list .str) (spineOf 1000000) [] [`t] with
       | .ok v => v.elems.length == 1000000
       | .error _ => false),
     ("registry: Lean's `have` chunks of a long list literal (tail = a let-bound chunk)", fun _ =>
       let chunk := consE strT (strE "d") (consE strT (strE "e") (nilE strT))
       let body := consE strT (strE "a") (consE strT (strE "b") (.bvar 0))
-      match decode ⟨[], [], [], [], []⟩ (.list .str) (.letE `y strT chunk body true) [] [`t] with
+      match
+        decode ⟨[], [], [], [], []⟩ rootModule (.list .str) (.letE `y strT chunk body true) []
+          [`t] with
       | .ok v => v.elems.map Val.strD == ["a", "b", "d", "e"]
       | .error _ => false),
     ("registry: root-module chunk `++` + an entry reference → the entry + its module", fun _ =>
       match (readRaw (facts okModules okNotices)).map Lists.ofRaw with
       | .ok r =>
-        r.entries.length == 1 && r.profiles == 0 &&
+        r.entries.length == 1 && r.profiles.isEmpty && r.previews.isEmpty &&
           r.entries.all fun e =>
             e.module == `Fvdep.Registry.Base64.Encode.V1_0_0 && e.id == "base64.encode" &&
               e.version == "1.0.0" &&
@@ -527,12 +559,12 @@ def cases : List (String × (Unit → Bool)) :=
       let n₁ := n "r1" (.some (.str "1.0.1"))
       let n₂ := n "r2" .none
       match
-        decode ⟨[], [], [], [], []⟩ (.list noticeForm) (listLiteral noticeForm [n₁, n₂]) []
-          [`t] with
+        decode ⟨[], [], [], [], []⟩ rootModule (.list noticeForm) (listLiteral noticeForm [n₁, n₂])
+          [] [`t] with
       | .ok v => v == .cons n₁ (.cons n₂ .nil)
       | .error _ => false),
-    ("registry: the certificate's lists (`modules` records without entry annotations, " ++
-        "`profiles` while empty) decode back from their literals",
+    ("registry: the certificate's lists (`modules` + `profiles` records without entry " ++
+        "annotations) decode back from their literals",
       fun _ =>
       let F := facts okModules okNotices
       match readRaw F with
@@ -540,7 +572,7 @@ def cases : List (String × (Unit → Bool)) :=
         let cs := certificate r
         cs.map (·.1) == [modulesName, profilesName, noticesName, removedName] &&
           cs.all fun x =>
-            (match decode F (.list x.2.1) (listLiteral x.2.1 x.2.2) [] [x.1] with
+            (match decode F rootModule (.list x.2.1) (listLiteral x.2.1 x.2.2) [] [x.1] with
               | .ok v => v.elems == x.2.2
               | .error _ => false) &&
               x.2.2.all fun v =>
@@ -548,18 +580,46 @@ def cases : List (String × (Unit → Bool)) :=
                 | .entry _ _ => false
                 | _ => true
       | .error _ => false),
-    ("registry: a nonempty `profiles` is not certified", fun _ =>
+    ("registry: a `profiles` element that is no `<M>.entry` reference → C2's form refusal " ++
+        "naming the list (U10 R4: the elements are read)",
+      fun _ =>
       let F := facts okModules okNotices
       let ps := consE (.const `P []) (strE "p") (nilE (.const `P []))
       let F' :=
         { F with
           decls :=
             F.decls.map fun d => if d.name == profilesName then { d with value := some ps } else d }
-      match readRaw F' with
+      refused F' == some profilesName),
+    ("registry: no `FvdepPreview.Registry` module → no preview list (its constant unread)", fun _ =>
+      let F := facts okModules okNotices [decl previewProfilesName previewModule (strE "junk")]
+      match readRaw F with
       | .ok r =>
-        r.profiles.length == 1 &&
-          (certificate r).map (·.1) == [modulesName, noticesName, removedName]
-      | .error _ => false)]
+        r.previews == none &&
+          (certificate r).map (·.1) == [modulesName, profilesName, noticesName, removedName]
+      | .error _ => false),
+    ("registry: the preview list read through `FvdepPreview.Registry`'s helper → its records " ++
+        "(R1's fields), certified; the same helper in `Fvdep.Registry` → refused",
+      fun _ =>
+      let pe : Name := `FvdepPreview.Registry.Profiles.Npm.X.V1_0_0.entry
+      let part (m : Name) :=
+        decl `FvdepPreview.Registry.part m (consE profileT (.const pe []) (nilE profileT))
+      let base (m : Name) :=
+        {
+          facts okModules okNotices
+            [decl pe `FvdepPreview.Registry.Profiles.Npm.X.V1_0_0 profileMk, part m,
+              decl previewProfilesName previewModule
+                (appendE profileT (.const `FvdepPreview.Registry.part []) (nilE profileT))] with
+          modules := [⟨previewModule, [], none⟩] }
+      (match readRaw (base previewModule) with
+        | .ok r =>
+          (Lists.ofRaw r).previews ==
+              [⟨`FvdepPreview.Registry.Profiles.Npm.X.V1_0_0, "npm:x@1", "1.0.0",
+                  "sha256:" ++ String.ofList (List.replicate 64 '0'), "node 26.14.0", ["k=v"], [],
+                  [opRec], ["byteLength"]⟩] &&
+            (certificate r).map (·.1) ==
+              [modulesName, profilesName, previewProfilesName, noticesName, removedName]
+        | .error _ => false) &&
+        refused (base rootModule) == some previewProfilesName)]
 
 end Registry
 
@@ -591,31 +651,33 @@ def cases : List (String × (Unit → Bool)) :=
   [("budget: a node = 1; a registry-module definition counted at each reference, once per " ++
         "path; a definition outside the registry never unfolded",
       fun _ =>
-      withinF bF 10 (.const `c []) [] [] == some 9 &&
-        withinF bF 10 (.const `Fvdep.Registry.x []) [] [] == some 6 &&
-        withinF bF 10 (.const `Fvdep.Registry.x []) [] [`Fvdep.Registry.x] == some 9 &&
-        withinF bF 10 (.app (.const `Fvdep.Registry.x []) (.const `Fvdep.Registry.x [])) [] [] ==
+      withinF bF rootModule 10 (.const `c []) [] [] == some 9 &&
+        withinF bF rootModule 10 (.const `Fvdep.Registry.x []) [] [] == some 6 &&
+        withinF bF rootModule 10 (.const `Fvdep.Registry.x []) [] [`Fvdep.Registry.x] == some 9 &&
+        withinF bF rootModule 10 (.app (.const `Fvdep.Registry.x []) (.const `Fvdep.Registry.x []))
+            [] [] ==
           some 1 &&
-        withinF bF 10 (.const `Fvdep.Registry.loop []) [] [] == some 8 &&
-        withinF bF 10 (.const `Foo.y []) [] [] == some 9),
+        withinF bF rootModule 10 (.const `Fvdep.Registry.loop []) [] [] == some 8 &&
+        withinF bF rootModule 10 (.const `Foo.y []) [] [] == some 9),
     ("budget: an `<M>.entry` value counted at its reference (as C2 unfolds it)", fun _ =>
       let v := moduleMk "base64.encode" "1.0.0"
-      withinF bF 1000 (.const entryName []) [] [] == withinF bF 999 v [] [entryName] &&
-        (withinF bF 1000 v [] [entryName]).isSome &&
-        withinF bF 1000 (.const entryName []) [] [] != some 999),
+      withinF bF rootModule 1000 (.const entryName []) [] [] ==
+          withinF bF rootModule 999 v [] [entryName] &&
+        (withinF bF rootModule 1000 v [] [entryName]).isSome &&
+        withinF bF rootModule 1000 (.const entryName []) [] [] != some 999),
     ("budget: a `let` value counted at each of its variables; the exact size fits, one node " ++
         "less refuses",
       fun _ =>
       let e : Expr := .letE `x (.const `T []) fg (.app (.bvar 0) (.bvar 0)) false
-      withinF bF 100 e [] [] == some 90 && withinF bF 10 e [] [] == some 0 &&
-        withinF bF 9 e [] [] == none &&
-        withinF bF 0 (.const `c []) [] [] == none),
+      withinF bF rootModule 100 e [] [] == some 90 && withinF bF rootModule 10 e [] [] == some 0 &&
+        withinF bF rootModule 9 e [] [] == none &&
+        withinF bF rootModule 0 (.const `c []) [] [] == none),
     ("budget: a shared-`let` blowup (2^30 expanded nodes) passes 10^6 + is refused within it; a " ++
         "small one fits",
       fun _ =>
-      withinF bF 1000000 (doubling 30) [] [] == none &&
-        (withinF bF 1000000 (doubling 10) [] []).isSome &&
-        withinF bF 1000000 (doubling 19) [] [] == none)]
+      withinF bF rootModule 1000000 (doubling 30) [] [] == none &&
+        (withinF bF rootModule 1000000 (doubling 10) [] []).isSome &&
+        withinF bF rootModule 1000000 (doubling 19) [] [] == none)]
 
 end Budget
 
@@ -643,6 +705,7 @@ def defn (s : String) (v : Expr := .lit (.natVal 0)) (t : Expr := .sort 1) : Dec
     kind := .defn
     value := some v
     type := t
+    levelParams := []
     safety := .safe
     implementedBy := false
     isExtern := false
@@ -673,7 +736,10 @@ def entry : Entry :=
     abi := none
     compat := none }
 
-def lists (es : List Entry) : Lists := ⟨es, 0, [], []⟩
+def lists (es : List Entry) : Lists := ⟨es, [], [], [], []⟩
+
+/-- A profile entry (R1's fields; no operation). -/
+def profileE (m : Name) : ProfileEntry := ⟨m, "npm:fixture@1", "1.0.0", "", "", [], [], [], []⟩
 
 def subj : String := "base64.encode@1.0.0"
 
@@ -754,9 +820,12 @@ def cases : List (String × (Unit → Bool)) :=
           name := `Foo.p, type := .sort .zero }
       validate (facts [] [p]) (lists [{ entry with obligations := [.str specM "bits", `Foo.p] }]) ==
         some (subj, .obligationNotProp `Foo.p specM)),
-    ("rules: a nonempty `profiles` → V10, the last row", fun _ =>
-      validate (facts []) { lists [entry] with profiles := 1 } ==
-        some ("Fvdep.Registry.profiles", .profiles))]
+    ("rules: a nonempty `profiles` → V10, the last rows", fun _ =>
+      validate (facts []) { lists [entry] with profiles := [profileE `P.entry] } ==
+        some ("Fvdep.Registry.profiles", .profiles)),
+    ("rules: a nonempty preview `profiles` → V10's preview row (U10 R4)", fun _ =>
+      validate (facts []) { lists [entry] with previews := [profileE `P.entry] } ==
+        some ("FvdepPreview.Registry.profiles", .profiles))]
 
 end Rules
 
@@ -4062,6 +4131,7 @@ def cases : List (String × (Unit → Bool)) :=
           kind := .defn
           value := none
           type := .sort .zero
+          levelParams := []
           safety := .safe
           implementedBy := false
           isExtern := false
@@ -4252,7 +4322,7 @@ def ctx (es : List Registry.Entry) : Ctx :=
     d1 := "d1"
     w1 := viewOf {}
     facts := ⟨[], [], [], [], []⟩
-    lists := ⟨es, 0, [], []⟩
+    lists := ⟨es, [], [], [], []⟩
     index := ⟨"", [], [], []⟩ }
 
 def runE (es : List Registry.Entry) (a : Admit.Eff → Admit.Response) :
@@ -4271,6 +4341,7 @@ def pfacts (v : Expr) : Facts :=
           kind := .defn
           value := some v
           type := .sort .zero
+          levelParams := []
           safety := .safe
           implementedBy := false
           isExtern := false
@@ -4388,7 +4459,7 @@ def cases : List (String × (Unit → Bool)) :=
         "bound " ++
         "refuses that entry",
       fun _ =>
-      let r : RawLists := ⟨[], [], [], []⟩
+      let r : RawLists := ⟨[], [], none, [], []⟩
       candidateRoots r == [] &&
         firstBadName 0 [("a@1.0.0", `S.f), ("b@1.0.0", .num `S 3)] == some ("b@1.0.0", .num `S 3) &&
         firstBadName 0 [("a@1.0.0", `S.f), ("b@1.0.0", `T.g)] == none &&
@@ -4479,6 +4550,7 @@ def cases : List (String × (Unit → Bool)) :=
           kind := k
           value := some v
           type := ty
+          levelParams := []
           safety := .safe
           implementedBy := false
           isExtern := false
@@ -9107,6 +9179,37 @@ def cases : List (String × (Unit → Bool)) :=
 
 end BuildLibT
 
+/-! ## U10 A1: the profile algebra's adapters at their boundaries -/
+
+namespace ProfileAlgT
+
+open Fvdep.Profile.V1_0_0
+
+def ch (n : Nat) : Char := Char.ofNat n
+
+/-- Scalar values across UTF-16's boundaries: ASCII, the last before the surrogates, the first
+after, the BMP's last, the first astral + the last. -/
+def boundary : List Char :=
+  [ch 0, ch 65, ch 0x7F, ch 0xD7FF, ch 0xE000, ch 0xFFFF, ch 0x10000, ch 0x1F600, ch 0x10FFFF]
+
+def cases : List (String × (Unit → Bool)) :=
+  [("profile algebra: scalars ∘ utf16 = id on scalar lists across the boundaries", fun _ =>
+      scalars (utf16 boundary) == boundary && scalars (utf16 []) == [] &&
+        utf16 [ch 0x1F600] == [0xD83D, 0xDE00] && utf16 [ch 0x10FFFF] == [0xDBFF, 0xDFFF]),
+    ("profile algebra: an unpaired surrogate → U+FFFD (lone high, lone low, high + non-low, last)",
+      fun _ =>
+      scalars [0xD800] == [ch 0xFFFD] && scalars [0xDC00, 0x41] == [ch 0xFFFD, 'A'] &&
+        scalars [0xD800, 0x41] == [ch 0xFFFD, 'A'] &&
+        scalars [0xD800, 0xD800, 0xDC00] == [ch 0xFFFD, ch 0x10000] &&
+        scalars [0x41, 0xDBFF] == ['A', ch 0xFFFD] &&
+        scalars [0xDBFF, 0xDFFF] == [ch 0x10FFFF]),
+    ("profile algebra: latin1 + ascii at the ASCII + byte edges", fun _ =>
+      latin1 [0, 0x7F, 0x80, 0xFF] == [ch 0, ch 0x7F, ch 0x80, ch 0xFF] &&
+        ascii [ch 0, ch 0x7F, ch 0xFF, ch 0x100, ch 0x141] == [0, 0x7F, 0xFF, 0, 0x41] &&
+        ascii (latin1 [0, 0x41, 0xFF]) == [0, 0x41, 0xFF])]
+
+end ProfileAlgT
+
 def main : IO UInt32 := do
   let seed : UInt64 ←
     do
@@ -9217,7 +9320,8 @@ def main : IO UInt32 := do
                   ProfileR.cases ++
                   ProfileC.cases ++
                   CLibT.cases ++
-                  BuildLibT.cases).filterMap
+                  BuildLibT.cases ++
+                  ProfileAlgT.cases).filterMap
               fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←

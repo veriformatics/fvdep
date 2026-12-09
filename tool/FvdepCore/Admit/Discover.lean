@@ -68,20 +68,22 @@ def entryFilesOf (ms : List (String × String × ByteArray)) : List String :=
   (ms.map (·.1)).filter isEntryFile
 
 /-- B5: Facts₁'s modules = K2's discovery of the phase-1 closure (library modules: first component
-exactly `Fvdep`, as `fvdep index` observes), each file = Σ's bytes at its path. -/
+exactly `Fvdep` or `FvdepPreview`, as `fvdep index` observes: U10 R4), each file = Σ's bytes at its
+path. -/
 def modFactsOf (ms : List (String × String × ByteArray)) (mods : List (String × List String)) :
     List ModFacts :=
-  (mods.filter fun x => rootOf x.1 == "Fvdep").map fun x =>
+  (mods.filter fun x => rootOf x.1 == "Fvdep" || rootOf x.1 == "FvdepPreview").map fun x =>
     { name := x.1.toName
       imports := x.2.map String.toName
       file := (ms.find? (·.2.1 == x.1)).map (·.2.2) }
 
 /-! ## B4: candidate discovery -/
 
-/-- The module a name suggests: `<M>.entry` → `M`, every other name → the registry module. -/
+/-- The module a name suggests: `<M>.entry` → `M`, a name under the preview registry module → that
+module (U10 R4), every other name → the root registry module. -/
 def guessedModule : Name → Name
   | .str m "entry" => m
-  | _ => rootModule
+  | n => if previewModule.isPrefixOf n then previewModule else rootModule
 
 /-- An export's declarations as facts, each in module `mod n` (types + values from the tables). -/
 def factsWith (mod : Name → Name) (t : Tables) : Facts :=
@@ -94,6 +96,7 @@ def factsWith (mod : Name → Name) (t : Tables) : Facts :=
               kind := (entryKind e).toDecl
               value := (entryValue? e).bind fun i => t.exprs[i]?
               type := ty
+              levelParams := (entryLevels e).filterMap fun i => t.names[i]?
               safety := .safe
               implementedBy := false
               isExtern := false
@@ -103,8 +106,10 @@ def factsWith (mod : Name → Name) (t : Tables) : Facts :=
     abiType := []
     specDefeq := [] }
 
-/-- e1a's declarations as provisional facts: the guessed modules. -/
-def provisionalFacts (t : Tables) : Facts := factsWith guessedModule t
+/-- e1a's declarations as provisional facts: the guessed modules + the phase-1 closure's library
+modules (the preview list's presence: U10 R4). -/
+def provisionalFacts (t : Tables) (mods : List ModFacts) : Facts :=
+  { factsWith guessedModule t with modules := mods }
 
 /-- Why a registry read stopped: a form C2 cannot read, or a list past its decode budget. -/
 inductive ReadFail where
@@ -112,13 +117,20 @@ inductive ReadFail where
   | budget (c : Name) (n : Nat)
   deriving DecidableEq, Repr
 
+/-- The registry lists C2 reads, each with the registry module it reads through, in C2's order (the
+preview list when its module is present: U10 R4). -/
+def registryLists (F : Facts) : List (Name × Name) :=
+  [(modulesName, rootModule), (profilesName, rootModule)] ++
+    (if previewPresent F then [(previewProfilesName, previewModule)] else []) ++
+    [(noticesName, rootModule), (removedName, rootModule)]
+
 /-- B5's countdown over each registry list's walk (`withinF`: the decode's expanded size), then C2's
-read of the four lists. -/
+read of the lists. -/
 def budgetedRaw (k : Nat) (F : Facts) : Except ReadFail RawLists :=
   match
-    [modulesName, profilesName, noticesName, removedName].find? fun c =>
-      (defValue? F c).any fun v => (withinF F k v [] [c]).isNone with
-  | some c => .error (.budget c k)
+    (registryLists F).find? fun x =>
+      (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone with
+  | some (c, _) => .error (.budget c k)
   | none =>
     match readRaw F with
     | .ok r => .ok r
@@ -179,12 +191,12 @@ def withinTree (k : Nat) (e : Expr) : Option Nat :=
     | .mdata _ b | .proj _ _ b => withinTree k b
     | _ => some k
 
-/-- B5: the first library declaration (first component exactly `Fvdep`: the ones C3's walks visit)
-whose type or definition value passes the countdown (a theorem's or an opaque's value never: C3
-walks definition values alone). -/
+/-- B5: the first library declaration (first component exactly `Fvdep` or `FvdepPreview`: the ones
+C3's + U10 P's walks visit) whose type or definition value passes the countdown (a theorem's or an
+opaque's value never: C3 walks definition values alone). -/
 def largeDecl (k : Nat) (F : Facts) : Option Name :=
   (F.decls.find? fun d =>
-        d.module.getRoot == `Fvdep &&
+        (d.module.getRoot == `Fvdep || d.module.getRoot == `FvdepPreview) &&
           ((withinTree k d.type).isNone ||
             d.kind == .defn && (d.value.map fun v => (withinTree k v).isNone) == some true)).map
     (·.name)
@@ -209,7 +221,8 @@ def foundStop (f : Found) : Stop :=
   | v => .refused f.1 v.reason
 
 def sameRaw (a b : RawLists) : Bool :=
-  a.modules == b.modules && a.profiles == b.profiles && a.notices == b.notices &&
+  a.modules == b.modules && a.profiles == b.profiles && a.previews == b.previews &&
+    a.notices == b.notices &&
     a.removed == b.removed
 
 /-- B5: Facts₁ (the join) → the candidate index + the registry lists: every library declaration

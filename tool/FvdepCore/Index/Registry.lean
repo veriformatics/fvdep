@@ -6,7 +6,9 @@ import Lean.Expr
 the registry constants → their records. One generic walk over closures (an expression, the values of
 the `let`s around it, the constants being unfolded) against schema data (`Form`), proven equal to
 an independent relation (C8 `RegistryDecodeExact`); `reencode` writes a decoded value back as its
-canonical literal (the certificate's input, C8 `ReencodeExact`). -/
+canonical literal (the certificate's input, C8 `ReencodeExact`). Contract U10 R4: the profile
+records (`Fvdep.Registry.ProfileTypes.V1`) + the preview list `FvdepPreview.Registry.profiles`,
+read through its own registry module (`reg`: the module whose definitions a walk unfolds). -/
 
 namespace FvdepCore.Index.Registry
 
@@ -31,14 +33,16 @@ inductive Safety where
   | «partial»
   deriving DecidableEq, Repr
 
-/-- One declaration `libraryFacts` observed: its module of origin, kind + type; a definition's or
-theorem's value; the marks C3 V3 reads (safety, `@[implemented_by]`, `@[extern]`, noncomputable). -/
+/-- One declaration `libraryFacts` observed: its module of origin, kind + type + universe
+parameters; a definition's or theorem's value; the marks C3 V3 reads (safety, `@[implemented_by]`,
+`@[extern]`, noncomputable). -/
 structure Decl where
   name : Name
   module : Name
   kind : DeclKind
   value : Option Expr
   type : Expr
+  levelParams : List Name
   safety : Safety
   implementedBy : Bool
   isExtern : Bool
@@ -52,9 +56,10 @@ structure ModFacts where
   file : Option ByteArray
 
 /-- The raw observations the pure index functions read (C8 boundary): every declaration + every
-module of the libraries `Fvdep` + `FvdepProofs`, every `Fvdep/Registry/<Dep>/<Op>/V*.lean` on disk,
-the type of each entry's ABI application (key (shape, spec); `none` = ill-typed: V5) + the kernel's
-verdict on each compat pair's spec types (key (spec, compat spec): V6). -/
+module of the libraries `Fvdep`, `FvdepPreview` + `FvdepProofs`, every
+`Fvdep/Registry/<Dep>/<Op>/V*.lean` on disk, the type of each entry's ABI application (key (shape,
+spec); `none` = ill-typed: V5) + the kernel's verdict on each compat pair's spec types (key (spec,
+compat spec): V6). -/
 structure Facts where
   decls : List Decl
   modules : List ModFacts
@@ -65,6 +70,9 @@ structure Facts where
 /-- The root registry module: its constants are read through (C2: renamed-constant chains). -/
 def rootModule : Name := `Fvdep.Registry
 
+/-- The preview registry module (U10 R4): the root the preview list is read through. -/
+def previewModule : Name := `FvdepPreview.Registry
+
 /-- A definition's value, unless the constant is already being unfolded. -/
 def valueOf? (F : Facts) (p : List Name) (c : Name) (ok : Decl → Bool) : Option Expr :=
   if c ∈ p then none
@@ -73,9 +81,9 @@ def valueOf? (F : Facts) (p : List Name) (c : Name) (ok : Decl → Bool) : Optio
     | some d => if d.kind == .defn && ok d then d.value else none
     | none => none
 
-/-- A root registry module definition (read through). -/
-def rootDef? (F : Facts) (p : List Name) (c : Name) : Option Expr :=
-  valueOf? F p c (·.module == rootModule)
+/-- A definition of the registry module `reg` (read through). -/
+def rootDef? (F : Facts) (reg : Name) (p : List Name) (c : Name) : Option Expr :=
+  valueOf? F p c (·.module == reg)
 
 /-- `<M>.entry` declared in module `M`: its entry module + value. -/
 def entryDef? (F : Facts) (p : List Name) (c : Name) : Option (Name × Expr) :=
@@ -241,8 +249,8 @@ theorem valueOf_fresh {F : Facts} {p : List Name} {c : Name} {ok : Decl → Bool
         exact hy.2
     · cases h
 
-theorem root_fresh {F : Facts} {p : List Name} {c : Name} {x : Expr} (h : rootDef? F p c = some x) :
-    fresh F (c :: p) < fresh F p := valueOf_fresh h
+theorem root_fresh {F : Facts} {reg : Name} {p : List Name} {c : Name} {x : Expr}
+    (h : rootDef? F reg p c = some x) : fresh F (c :: p) < fresh F p := valueOf_fresh h
 
 theorem entry_fresh {F : Facts} {p : List Name} {c m : Name} {x : Expr}
     (h : entryDef? F p c = some (m, x)) : fresh F (c :: p) < fresh F p := by
@@ -270,24 +278,25 @@ theorem env_le {env : List Expr} {i : Nat} {v : Expr} (h : env[i]? = some v) :
       omega
 
 mutual
-/-- C2: the value `e` denotes as `f` (under `let` values `env`, unfolding `p`), else the constant
-whose value holds the unreadable term (`p`'s head). -/
-def decode (F : Facts) (f : Form) (e : Expr) (env : List Expr) (p : List Name) : Except Name Val :=
+/-- C2: the value `e` denotes as `f` (under `let` values `env`, unfolding `p` + definitions of the
+registry module `reg`), else the constant whose value holds the unreadable term (`p`'s head). -/
+def decode (F : Facts) (reg : Name) (f : Form) (e : Expr) (env : List Expr) (p : List Name) :
+    Except Name Val :=
   match f with
   | .any => .ok .unread
   | .list fe =>
-    match spine F fe e env p [] with
+    match spine F reg fe e env p [] with
     | .ok acc => .ok (Val.ofRev acc .nil)
     | .error n => .error n
   | _ =>
     match e with
-    | .mdata _ e => decode F f e env p
-    | .letE _ _ v b _ => decode F f b (v :: env) p
+    | .mdata _ e => decode F reg f e env p
+    | .letE _ _ v b _ => decode F reg f b (v :: env) p
     | .bvar i =>
       match hv : env[i]? with
       | some v =>
         have := env_le hv
-        decode F f v (env.drop (i + 1)) p
+        decode F reg f v (env.drop (i + 1)) p
       | none => .error (p.headD .anonymous)
     | .lit l =>
       match f, l with
@@ -300,17 +309,17 @@ def decode (F : Facts) (f : Form) (e : Expr) (env : List Expr) (p : List Name) :
           match hu : entryDef? F p c with
           | some (m, v) =>
             have := entry_fresh hu
-            match decode F fe v [] (c :: p) with
+            match decode F reg fe v [] (c :: p) with
             | .ok x => .ok (.entry m x)
             | .error n => .error n
           | none => .error (p.headD .anonymous)
         | .name => .ok (.name .anonymous)
         | _ => .ok (.const c)
       else
-        match hu : rootDef? F p c with
+        match hu : rootDef? F reg p c with
         | some v =>
           have := root_fresh hu
-          decode F f v [] (c :: p)
+          decode F reg f v [] (c :: p)
         | none => .error (p.headD .anonymous)
     | .app e₁ e₂ =>
       match f with
@@ -322,14 +331,14 @@ def decode (F : Facts) (f : Form) (e : Expr) (env : List Expr) (p : List Name) :
         match e₁ with
         | .const ``Option.none _ => .ok .none
         | .app (.const ``Option.some _) _ =>
-          match decode F fo e₂ env p with
+          match decode F reg fo e₂ env p with
           | .ok x => .ok (.some x)
           | .error n => .error n
         | _ => .error (p.headD .anonymous)
       | .app ff fa =>
-        match decode F ff e₁ env p with
+        match decode F reg ff e₁ env p with
         | .ok v₁ =>
-          match decode F fa e₂ env p with
+          match decode F reg fa e₂ env p with
           | .ok v₂ => .ok (.app v₁ v₂)
           | .error n => .error n
         | .error n => .error n
@@ -345,33 +354,33 @@ decreasing_by
     | (apply Prod.Lex.right; apply Prod.Lex.right; decide)
 /-- C2: a list's elements onto `acc` (reversed): `List.nil`, `List.cons`, `++` with the standard
 instance; the tail, `++`'s right operand, `let`s + unfolds loop (no stack per element). -/
-def spine (F : Facts) (fe : Form) (e : Expr) (env : List Expr) (p : List Name) (acc : List Val) :
-    Except Name (List Val) :=
+def spine (F : Facts) (reg : Name) (fe : Form) (e : Expr) (env : List Expr) (p : List Name)
+    (acc : List Val) : Except Name (List Val) :=
   match e with
-  | .mdata _ e => spine F fe e env p acc
-  | .letE _ _ v b _ => spine F fe b (v :: env) p acc
+  | .mdata _ e => spine F reg fe e env p acc
+  | .letE _ _ v b _ => spine F reg fe b (v :: env) p acc
   | .bvar i =>
     match hv : env[i]? with
     | some v =>
       have := env_le hv
-      spine F fe v (env.drop (i + 1)) p acc
+      spine F reg fe v (env.drop (i + 1)) p acc
     | none => .error (p.headD .anonymous)
   | .app (.const ``List.nil _) _ => .ok acc
   | .app (.app (.app (.const ``List.cons _) _) h) t =>
-    match decode F fe h env p with
-    | .ok x => spine F fe t env p (x :: acc)
+    match decode F reg fe h env p with
+    | .ok x => spine F reg fe t env p (x :: acc)
     | .error n => .error n
   | .app (.app (.app (.app (.app (.app (.const ``HAppend.hAppend _) _) _) _) i) xs) ys =>
     if stdAppend i then
-      match spine F fe xs env p acc with
-      | .ok acc' => spine F fe ys env p acc'
+      match spine F reg fe xs env p acc with
+      | .ok acc' => spine F reg fe ys env p acc'
       | .error n => .error n
     else .error (p.headD .anonymous)
   | .const c _ =>
-    match hu : rootDef? F p c with
+    match hu : rootDef? F reg p c with
     | some v =>
       have := root_fresh hu
-      spine F fe v [] (c :: p) acc
+      spine F reg fe v [] (c :: p) acc
     | none => .error (p.headD .anonymous)
   | _ => .error (p.headD .anonymous)
 termination_by (fresh F p, sizeOf e + envSize env, 0)
@@ -416,6 +425,60 @@ def removedForm : Form :=
       .str)
     .str
 
+/-! ## The profile records (`Fvdep.Registry.ProfileTypes.V1`, field order; contract U10 R1) -/
+
+/-- `Deviation.mk name says guard behaviour witness claim`. -/
+def deviationForm : Form :=
+  .app
+    (.app
+      (.app
+        (.app (.app (.app (.ctor ``Fvdep.Registry.ProfileTypes.V1.Deviation.mk) .str) .str) .name)
+        .name)
+      .name)
+    .name
+
+/-- `Operation.mk name api contract model modelSays domain domainSays input output adapterSays
+samples claim deviations`. -/
+def operationForm : Form :=
+  .app
+    (.app
+      (.app
+        (.app
+          (.app
+            (.app
+              (.app
+                (.app
+                  (.app
+                    (.app
+                      (.app
+                        (.app (.app (.ctor ``Fvdep.Registry.ProfileTypes.V1.Operation.mk) .str)
+                          .str)
+                        .str)
+                      .name)
+                    .str)
+                  .name)
+                .str)
+              .name)
+            .name)
+          .str)
+        .name)
+      .name)
+    (.list deviationForm)
+
+/-- `Profile.mk id version artifact runtime options notes operations uncovered`. -/
+def profileForm : Form :=
+  .app
+    (.app
+      (.app
+        (.app
+          (.app
+            (.app (.app (.app (.ctor ``Fvdep.Registry.ProfileTypes.V1.Profile.mk) .str) .str) .str)
+            .str)
+          (.list .str))
+        (.list .str))
+      (.list operationForm))
+    (.list .str)
+
 /-- The field names of each registry structure (C2 certificate: the environment's structure info
 must list exactly these, in this order). -/
 def moduleFields : List String := ["id", "version", "spec", "obligations", "abi", "compat"]
@@ -423,6 +486,15 @@ def moduleFields : List String := ["id", "version", "spec", "obligations", "abi"
 def noticeFields : List String := ["id", "version", "reason", "replacement"]
 
 def removedFields : List String := ["id", "version", "kind", "digest", "toolchain", "lastCommit"]
+
+def profileFields : List String :=
+  ["id", "version", "artifact", "runtime", "options", "notes", "operations", "uncovered"]
+
+def operationFields : List String :=
+  ["name", "api", "contract", "model", "modelSays", "domain", "domainSays", "input", "output",
+    "adapterSays", "samples", "claim", "deviations"]
+
+def deviationFields : List String := ["name", "says", "guard", "behaviour", "witness", "claim"]
 
 /-- An operation entry (`<M>.entry`) + its entry module `M`. -/
 structure Entry where
@@ -461,10 +533,52 @@ structure Removed where
   lastCommit : String
   deriving BEq, Repr
 
-/-- The registry lists (C2): `profiles` = its length alone (elements unread; C3 V10). -/
+/-- A profile operation's deviation (R1 `Deviation`). -/
+structure ProfileDev where
+  name : String
+  says : String
+  guard : Name
+  behaviour : Name
+  witness : Name
+  claim : Name
+  deriving BEq, Repr
+
+/-- A profile operation (R1 `Operation`). -/
+structure ProfileOp where
+  name : String
+  api : String
+  contract : String
+  model : Name
+  modelSays : String
+  domain : Name
+  domainSays : String
+  input : Name
+  output : Name
+  adapterSays : String
+  samples : Name
+  claim : Name
+  deviations : List ProfileDev
+  deriving BEq, Repr
+
+/-- A profile entry (`<M>.entry`, R1 `Profile`) + its entry module `M`. -/
+structure ProfileEntry where
+  module : Name
+  id : String
+  version : String
+  artifact : String
+  runtime : String
+  options : List String
+  notes : List String
+  operations : List ProfileOp
+  uncovered : List String
+  deriving BEq, Repr
+
+/-- The registry lists (C2): the operation entries, the published + the preview profile entries
+(U10 R4), the notices, the removed records. -/
 structure Lists where
   entries : List Entry
-  profiles : Nat
+  profiles : List ProfileEntry
+  previews : List ProfileEntry
   notices : List Notice
   removed : List Removed
   deriving BEq, Repr
@@ -523,6 +637,28 @@ def removedOf (v : Val) : Removed :=
   ⟨(v.argD 0).strD, (v.argD 1).strD, kindOf (v.argD 2), (v.argD 3).strD, (v.argD 4).strD,
     (v.argD 5).strD⟩
 
+def devOf (v : Val) : ProfileDev :=
+  ⟨(v.argD 0).strD, (v.argD 1).strD, (v.argD 2).nameD, (v.argD 3).nameD, (v.argD 4).nameD,
+    (v.argD 5).nameD⟩
+
+def opOf (v : Val) : ProfileOp :=
+  ⟨(v.argD 0).strD, (v.argD 1).strD, (v.argD 2).strD, (v.argD 3).nameD, (v.argD 4).strD,
+    (v.argD 5).nameD, (v.argD 6).strD, (v.argD 7).nameD, (v.argD 8).nameD, (v.argD 9).strD,
+    (v.argD 10).nameD, (v.argD 11).nameD, (v.argD 12).elems.map devOf⟩
+
+def profileOf : Val → ProfileEntry
+  | .entry m v =>
+    { module := m
+      id := (v.argD 0).strD
+      version := (v.argD 1).strD
+      artifact := (v.argD 2).strD
+      runtime := (v.argD 3).strD
+      options := (v.argD 4).elems.map Val.strD
+      notes := (v.argD 5).elems.map Val.strD
+      operations := (v.argD 6).elems.map opOf
+      uncovered := (v.argD 7).elems.map Val.strD }
+  | _ => ⟨.anonymous, "", "", "", "", [], [], [], []⟩
+
 /-! ## Reading -/
 
 def modulesName : Name := `Fvdep.Registry.modules
@@ -533,61 +669,79 @@ def noticesName : Name := `Fvdep.Registry.notices
 
 def removedName : Name := `Fvdep.Registry.removed
 
+/-- The preview list (U10 R3 + R4). -/
+def previewProfilesName : Name := `FvdepPreview.Registry.profiles
+
+/-- U10 R4: the library holds the preview registry module (else the preview list is empty: older
+trees + fixtures stay readable). -/
+def previewPresent (F : Facts) : Bool := F.modules.any (·.name == previewModule)
+
 /-- A definition's value (a registry list or proof registry constant). -/
 def defValue? (F : Facts) (c : Name) : Option Expr :=
   match F.decls.find? (·.name == c) with
   | some d => if d.kind == .defn then d.value else none
   | none => none
 
-/-- A registry list constant's elements read as `f` (no definition value → refused, naming it). -/
-def listOf (F : Facts) (f : Form) (c : Name) : Except Name (List Val) :=
+/-- A registry list constant's elements read as `f` through registry module `reg` (no definition
+value → refused, naming it). -/
+def listOf (F : Facts) (reg : Name) (f : Form) (c : Name) : Except Name (List Val) :=
   match defValue? F c with
   | some v =>
-    match spine F f v [] [c] [] with
+    match spine F reg f v [] [c] [] with
     | .ok acc => .ok acc.reverse
     | .error n => .error n
   | none => .error c
 
-/-- The registry lists as read, before extraction (the certificate re-encodes these values). -/
+/-- U10 R4: the preview list read through `FvdepPreview.Registry` when that module is present, else
+`none`. -/
+def readPreviews (F : Facts) : Except Name (Option (List Val)) :=
+  if previewPresent F then
+    (listOf F previewModule (.entry profileForm) previewProfilesName).map some
+  else .ok none
+
+/-- The registry lists as read, before extraction (the certificate re-encodes these values);
+`previews` = `none` when the library has no preview registry module. -/
 structure RawLists where
   modules : List Val
   profiles : List Val
+  previews : Option (List Val)
   notices : List Val
   removed : List Val
 
-/-- C2: the registry lists, read in the order `modules` → `profiles` → `notices` → `removed`; the
-first unreadable term names its constant. -/
+/-- C2 + U10 R4: the registry lists, read in the order `modules` → `profiles` → the preview
+`profiles` (its module present) → `notices` → `removed`; the first unreadable term names its
+constant. -/
 def readRaw (F : Facts) : Except Name RawLists := do
-  let ms ← listOf F (.entry moduleForm) modulesName
-  let ps ← listOf F .any profilesName
-  let ns ← listOf F noticeForm noticesName
-  let rs ← listOf F removedForm removedName
-  pure ⟨ms, ps, ns, rs⟩
+  let ms ← listOf F rootModule (.entry moduleForm) modulesName
+  let ps ← listOf F rootModule (.entry profileForm) profilesName
+  let vs ← readPreviews F
+  let ns ← listOf F rootModule noticeForm noticesName
+  let rs ← listOf F rootModule removedForm removedName
+  pure ⟨ms, ps, vs, ns, rs⟩
 
 def Lists.ofRaw (r : RawLists) : Lists :=
-  ⟨r.modules.map entryOf, r.profiles.length, r.notices.map noticeOf, r.removed.map removedOf⟩
+  ⟨r.modules.map entryOf, r.profiles.map profileOf, (r.previews.getD []).map profileOf,
+    r.notices.map noticeOf, r.removed.map removedOf⟩
 
 /-- An entry reference's record, its annotation dropped (the certificate writes it inline). -/
 def Val.payload : Val → Val
   | .entry _ v => v
   | v => v
 
-/-- The profile record (`profiles`' element type; its fields are U10's: elements stay unread). -/
-def profileForm : Form := .ctor ``Fvdep.Registry.ProfileTypes.V1.Profile.mk
-
 /-- C2's certificate input: per registry list, its constant, element form (its `tyOf` = the list's
-element type) + the values its literal writes back — `modules`' records (entry annotations dropped),
-`profiles` while empty, `notices`, `removed`; C-command type-checks each literal + compares it with
-the constant (kernel). -/
+element type) + the values its literal writes back — `modules`' + both profile lists' records
+(entry annotations dropped; the preview list when its module is present), `notices`, `removed`;
+C-command type-checks each literal + compares it with the constant (kernel). -/
 def certificate (r : RawLists) : List (Name × Form × List Val) :=
-  [(modulesName, moduleForm, r.modules.map Val.payload)] ++
-    (if r.profiles.isEmpty then [(profilesName, profileForm, [])] else []) ++
+  [(modulesName, moduleForm, r.modules.map Val.payload),
+      (profilesName, profileForm, r.profiles.map Val.payload)] ++
+    (r.previews.map fun vs => [(previewProfilesName, profileForm, vs.map Val.payload)]).getD [] ++
     [(noticesName, noticeForm, r.notices), (removedName, removedForm, r.removed)]
 
 /-- C5: a proof registry's map (`<P>.proofs`); unreadable → the caller's warning. -/
 def readProofs (F : Facts) (c : Name) : Except Name Proofs :=
   match defValue? F c with
-  | some v => (decode F proofsForm v [] [c]).map proofsOf
+  | some v => (decode F rootModule proofsForm v [] [c]).map proofsOf
   | none => .error c
 
 /-! ## Re-encoding (C2 certificate: the canonical literal of a decoded value) -/

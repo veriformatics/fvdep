@@ -528,7 +528,8 @@ def spelled (p : String) : String :=
 def sortPaths (ps : List String) : List String := ps.mergeSort fun a b => !lexLt b.toList a.toList
 
 /-- Every row of the registry lists, in C9 order: the entries' observed files; each entry's rows
-(`modules` order); the unlisted entry files (path order); `notices`; `removed`; `profiles`. -/
+(`modules` order); the unlisted entry files (path order); `notices`; `removed`; `profiles`, then the
+preview `profiles` (V10 until U10-C). -/
 def checks (F : Facts) (l : Lists) : List (Option Found) :=
   l.entries.map (fun e => (observedFile F e).map (subject e.id e.version, ·)) ++
     (l.entries.zipIdx.flatMap fun p =>
@@ -539,7 +540,8 @@ def checks (F : Facts) (l : Lists) : List (Option Found) :=
     l.notices.flatMap (fun n => (noticeChecks l n).map (·.map (subject n.id n.version, ·))) ++
     (l.removed.zipIdx.flatMap fun p =>
       (removedChecks l p.2 p.1).map (·.map (subject p.1.id p.1.version, ·))) ++
-    [(fail (l.profiles == 0) .profiles).map ("Fvdep.Registry.profiles", ·)]
+    [(fail l.profiles.isEmpty .profiles).map ("Fvdep.Registry.profiles", ·),
+      (fail l.previews.isEmpty .profiles).map ("FvdepPreview.Registry.profiles", ·)]
 
 /-- C3 + C9: the first violation of the registry lists, `none` when every rule holds. -/
 def validate (F : Facts) (l : Lists) : Option Found := ((checks F l).filterMap id).head?

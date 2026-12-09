@@ -1531,15 +1531,17 @@ namespace FvdepLedger.Rows.RegistryClaims
 
 open Lean FvdepCore.Index.Registry FvdepAudit.Registry.Spec
 
-/-- U4 C2 + C8 `RegistryDecodeExact`: the walk reads `e` as `f` (under `let` values `env`, unfolding
-`p`) to `v` exactly when the accepted-forms relation, written apart, relates them. -/
+/-- U4 C2 + C8 `RegistryDecodeExact` (U10 R4: through registry module `reg`): the walk reads `e` as
+`f` (under `let` values `env`, unfolding `p` + `reg`'s definitions) to `v` exactly when the
+accepted-forms relation, written apart, relates them. -/
 def registryDecodeExact : Prop :=
-  ∀ (F : Facts) (f : Form) (e : Expr) (env : List Expr) (p : List Name) (v : Val),
-    decode F f e env p = .ok v ↔ Denotes F f e env p v
+  ∀ (F : Facts) (reg : Name) (f : Form) (e : Expr) (env : List Expr) (p : List Name) (v : Val),
+    decode F reg f e env p = .ok v ↔ Denotes F reg f e env p v
 
-/-- U4 C2: the registry lists as read (`readRaw`), mapped to their records (`Lists.ofRaw`), are `r`
-exactly when the four registry list constants denote `r`'s records (their layouts, written apart;
-`profiles` = its length). -/
+/-- U4 C2 + U10 R4: the registry lists as read (`readRaw`), mapped to their records
+(`Lists.ofRaw`), are `r` exactly when the registry list constants denote `r`'s records (their
+layouts, written apart): `modules`, `profiles`, `notices` + `removed` through `Fvdep.Registry`, the
+preview `profiles` through `FvdepPreview.Registry` when that module is observed, else none. -/
 def registryReadExact : Prop :=
   ∀ (F : Facts) (r : Lists), (readRaw F).map Lists.ofRaw = .ok r ↔ RegistryDenotes F r
 
@@ -1548,24 +1550,32 @@ layout. -/
 def registryProofsExact : Prop :=
   ∀ (F : Facts) (c : Name) (pr : Proofs), readProofs F c = .ok pr ↔ ProofsAt F c pr
 
-/-- U4 C2: the shipped record forms = `Fvdep.Registry.Types.V1`'s field order, written apart. -/
+/-- U4 C2 + U10 R1: the shipped record forms = `Fvdep.Registry.Types.V1`'s +
+`Fvdep.Registry.ProfileTypes.V1`'s field order, written apart. -/
 def registryFormsExact : Prop :=
   moduleForm = moduleFormSpec ∧
-    noticeForm = noticeFormSpec ∧ removedForm = removedFormSpec ∧ proofsForm = proofsFormSpec
+    noticeForm = noticeFormSpec ∧
+    removedForm = removedFormSpec ∧
+    proofsForm = proofsFormSpec ∧
+    profileForm = profileFormSpec ∧
+    operationForm = operationFormSpec ∧ deviationForm = deviationFormSpec
 
 /-- U4 C2 + C8 `ReencodeExact`: a list literal decodes back to the values written, over plain forms
 (no `entry`/`any` position: `Plain`) + values of their shape (`Fits`). -/
 def registryReencodeExact : Prop :=
-  ∀ (F : Facts) (f : Form) (vs : List Val) (env : List Expr) (p : List Name) (_hp : Plain f)
-    (_hv : ∀ v ∈ vs, Fits f v), decode F (.list f) (listLiteral f vs) env p = .ok (listVal vs)
+  ∀ (F : Facts) (reg : Name) (f : Form) (vs : List Val) (env : List Expr) (p : List Name)
+    (_hp : Plain f) (_hv : ∀ v ∈ vs, Fits f v),
+    decode F reg (.list f) (listLiteral f vs) env p = .ok (listVal vs)
 
-/-- U4 C2 + C8 `ReencodeExact` (the certificate): every list `certificate` writes back — `modules`'
-records (entry annotations dropped), `profiles` while empty, `notices`, `removed` — decodes from its
-literal to exactly the values written. -/
+/-- U4 C2 + C8 `ReencodeExact` (the certificate; U10 R4): every list `certificate` writes back —
+`modules`' + both profile lists' records (entry annotations dropped; the preview list when its
+module is observed), `notices`, `removed` — decodes from its literal to exactly the values
+written. -/
 def registryCertificateExact : Prop :=
-  ∀ (F : Facts) (r : RawLists) (env : List Expr) (p : List Name) (_h : readRaw F = .ok r) (c : Name)
-    (f : Form) (vs : List Val) (_hc : (c, f, vs) ∈ certificate r),
-    decode F (.list f) (listLiteral f vs) env p = .ok (listVal vs)
+  ∀ (F : Facts) (reg : Name) (r : RawLists) (env : List Expr) (p : List Name)
+    (_h : readRaw F = .ok r) (c : Name) (f : Form) (vs : List Val)
+    (_hc : (c, f, vs) ∈ certificate r),
+    decode F reg (.list f) (listLiteral f vs) env p = .ok (listVal vs)
 
 end FvdepLedger.Rows.RegistryClaims
 
@@ -1578,8 +1588,9 @@ every use (a `let` value at each of its variables, an `<M>.entry` value or a reg
 definition at each reference, once per path as C2 unfolds): the budget left, or `none` past it (a
 refusal only with the budget spent). -/
 def decodeBudget : Prop :=
-  ∀ (F : Facts) (k : Nat) (e : Expr) (env : List Expr) (p : List Name),
-    withinF F k e env p = if sizeF F e env p ≤ k then some (k - sizeF F e env p) else none
+  ∀ (F : Facts) (reg : Name) (k : Nat) (e : Expr) (env : List Expr) (p : List Name),
+    withinF F reg k e env p =
+      if sizeF F reg e env p ≤ k then some (k - sizeF F reg e env p) else none
 
 end FvdepLedger.Rows.BudgetClaims
 
@@ -1645,8 +1656,8 @@ open Lean FvdepCore.Admit FvdepCore.Export FvdepCore.Judge FvdepCore.Index Fvdep
 /-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10; reviewer-27 A1-2): a request always
 exists; it asks about each constant of e1 in the reader's order (the join's positions: answer `i`
 belongs to constant `i`), none else, each entry's (ABI shape, spec), each compat entry's (spec, the
-first listed target's spec), each certificate literal (its table denotes that literal) + the three
-record types. -/
+first listed target's spec), each certificate literal (its table denotes that literal) + the six
+record types (U10 R4). -/
 def questionsAsked : Prop :=
   ∀ (t : Tables) (r : RawLists),
     ∃ q,
@@ -1674,7 +1685,8 @@ def joinExact : Prop :=
           ps.length = (constsS t).length ∧
           ∀ i n e,
             (constsS t)[i]? = some (n, e) →
-              ∃ x ty, AnsweredAt t a i n e x ty ∧ ps[i]? = some (mainS t n e x ty, compS n x)) ∧
+              ∃ x ty lps,
+                AnsweredAt t a i n e x ty lps ∧ ps[i]? = some (mainS t n e x ty lps, compS n x)) ∧
       o.facts.modules = mods ∧
       o.facts.entryFiles = files ∧
       o.axioms = [] ∧
@@ -6240,8 +6252,8 @@ def decodeBudgetRow : Row :=
   { component := `FvdepCore.Index.Budget
     contract := "U7 Part B B5"
     claim :=
-      "`withinF F k e env p`: a walk's countdown over C2's read-through facts = `k` minus its " ++
-        "expanded size (every node at every use: a `let` value at each variable, an " ++
+      "`withinF F reg k e env p`: a walk's countdown over C2's read-through facts = `k` minus " ++
+        "its expanded size (every node at every use: a `let` value at each variable, an " ++
         "`<M>.entry` value or a registry-module definition at each reference, once per path), " ++
         "`none` past `k` (`decodeBudget`); the admission plan runs C2's uncharged decode only " ++
         "after it accepts (U7-B-P)."

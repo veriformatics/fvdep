@@ -240,11 +240,11 @@ theorem valueOf_iff (F : Facts) (p : List Name) (c : Name) (ok : Decl → Bool) 
         · simp [hk, ho]
       · simp [hk]
 
-theorem rootDef_iff (F : Facts) (p : List Name) (c : Name) (x : Expr) :
-    rootDef? F p c = some x ↔ RootDef F p c x := by
+theorem rootDef_iff (F : Facts) (reg : Name) (p : List Name) (c : Name) (x : Expr) :
+    rootDef? F reg p c = some x ↔ RootDef F reg p c x := by
   unfold rootDef? RootDef
   rw [valueOf_iff]
-  simp [rootModule]
+  simp
 
 theorem entryDef_iff (F : Facts) (p : List Name) (c m : Name) (x : Expr) :
     entryDef? F p c = some (m, x) ↔ EntryDef F p c m x := by

@@ -111,21 +111,25 @@ theorem text_trim (b : ByteArray) (P : String → String → Prop) :
 /-! ## The certificate + the registry's judgment -/
 
 theorem certifiedList_iff (o : Observed) (c : Name) : certifiedList o c = true ↔ Certified o c := by
-  have mn : (`Fvdep.Registry.modules : Name) ≠ `Fvdep.Registry.notices := by decide
-  have mr : (`Fvdep.Registry.modules : Name) ≠ `Fvdep.Registry.removed := by decide
-  have nr : (`Fvdep.Registry.notices : Name) ≠ `Fvdep.Registry.removed := by decide
   unfold certifiedList listType Certified FieldsOk
-  simp only [modulesName, noticesName, removedName, moduleFields, noticeFields, removedFields]
+  simp only [modulesName, profilesName, previewProfilesName, noticesName, removedName, moduleFields,
+    profileFields, operationFields, deviationFields, noticeFields, removedFields]
   by_cases h1 : c = `Fvdep.Registry.modules
   · subst h1
-    simp [mn, mr]
-  · by_cases h2 : c = `Fvdep.Registry.notices
+    simp
+  · by_cases h2 : c = `Fvdep.Registry.profiles
     · subst h2
-      simp [Ne.symm mn, nr]
-    · by_cases h3 : c = `Fvdep.Registry.removed
-      · subst h3
-        simp [Ne.symm mr, Ne.symm nr]
-      · simp [h1, h2, h3]
+      simp
+    · by_cases h2' : c = `FvdepPreview.Registry.profiles
+      · subst h2'
+        simp
+      · by_cases h3 : c = `Fvdep.Registry.notices
+        · subst h3
+          simp
+        · by_cases h4 : c = `Fvdep.Registry.removed
+          · subst h4
+            simp
+          · simp [h1, h2, h2', h3, h4]
 
 theorem certifiedList_false (o : Observed) (c : Name) :
     certifiedList o c = false ↔ ¬Certified o c := by

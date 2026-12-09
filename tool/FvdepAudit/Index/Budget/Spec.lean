@@ -9,18 +9,17 @@ namespace FvdepAudit.Index.Budget.Spec
 open Lean FvdepCore.Index.Registry
 
 /-- The value the walk unfolds at `c` (`RootDef` or `EntryDef`, decided): `c` not being unfolded, a
-definition named `c` declared in the registry module, or `c = <M>.entry` declared in `M`. -/
-def unfoldS (F : Facts) (p : List Name) (c : Name) : Option Expr :=
+definition named `c` declared in the registry module `reg`, or `c = <M>.entry` declared in `M`. -/
+def unfoldS (F : Facts) (reg : Name) (p : List Name) (c : Name) : Option Expr :=
   if c ∈ p then none
   else
     match F.decls.find? (·.name == c) with
     | some d =>
-      if d.kind = .defn ∧ (d.module = `Fvdep.Registry ∨ c = .str d.module "entry") then d.value
-      else none
+      if d.kind = .defn ∧ (d.module = reg ∨ c = .str d.module "entry") then d.value else none
     | none => none
 
-theorem unfoldS_fresh {F : Facts} {p : List Name} {c : Name} {x : Expr}
-    (h : unfoldS F p c = some x) : fresh F (c :: p) < fresh F p := by
+theorem unfoldS_fresh {F : Facts} {reg : Name} {p : List Name} {c : Name} {x : Expr}
+    (h : unfoldS F reg p c = some x) : fresh F (c :: p) < fresh F p := by
   unfold unfoldS at h
   split at h
   · cases h
@@ -40,22 +39,22 @@ theorem unfoldS_fresh {F : Facts} {p : List Name} {c : Name} {x : Expr}
 
 /-- B5: the walk's expanded size — every node counted at every use: a `let` value at each of its
 variables, an unfolded value (`unfoldS`) at each reference. -/
-def sizeF (F : Facts) (e : Expr) (env : List Expr) (p : List Name) : Nat :=
+def sizeF (F : Facts) (reg : Name) (e : Expr) (env : List Expr) (p : List Name) : Nat :=
   match e with
-  | .mdata _ b => 1 + sizeF F b env p
-  | .letE _ _ v b _ => 1 + sizeF F b (v :: env) p
+  | .mdata _ b => 1 + sizeF F reg b env p
+  | .letE _ _ v b _ => 1 + sizeF F reg b (v :: env) p
   | .bvar i =>
     match hv : env[i]? with
     | some v =>
       have := env_le hv
-      1 + sizeF F v (env.drop (i + 1)) p
+      1 + sizeF F reg v (env.drop (i + 1)) p
     | none => 1
-  | .app f a => 1 + sizeF F f env p + sizeF F a env p
+  | .app f a => 1 + sizeF F reg f env p + sizeF F reg a env p
   | .const c _ =>
-    match hu : unfoldS F p c with
+    match hu : unfoldS F reg p c with
     | some v =>
       have := unfoldS_fresh hu
-      1 + sizeF F v [] (c :: p)
+      1 + sizeF F reg v [] (c :: p)
     | none => 1
   | _ => 1
 termination_by (fresh F p, sizeOf e + envSize env)

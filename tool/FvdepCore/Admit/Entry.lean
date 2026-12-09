@@ -83,7 +83,7 @@ def mapping (k : Nat) (F : Facts) (P : Name) (ss : List Stmt) :
   match defValue? F P with
   | none => .error .unreadable
   | some v =>
-    if (withinF F k v [] [P]).isNone then .error (.budget P k)
+    if (withinF F rootModule k v [] [P]).isNone then .error (.budget P k)
     else
       match readProofs F P with
       | .error _ => .error .unreadable

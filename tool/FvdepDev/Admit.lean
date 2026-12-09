@@ -117,10 +117,11 @@ def walkLine (who what : String) (rest : Option Nat) : String :=
       | some r => toString (big - r)
       | none => "over"]
 
-/-- B5's four registry walks over `F` (`tag`: e1a's provisional facts or Facts₁). -/
+/-- B5's registry walks over `F` (`tag`: e1a's provisional facts or Facts₁; the preview list when
+its module is present). -/
 def registryWalks (tag : String) (F : Facts) : List String :=
-  [modulesName, profilesName, noticesName, removedName].filterMap fun c =>
-    (defValue? F c).map fun v => walkLine "library" s!"{tag} {c}" (withinF F big v [] [c])
+  (registryLists F).filterMap fun x =>
+    (defValue? F x.1).map fun v => walkLine "library" s!"{tag} {x.1}" (withinF F x.2 big v [] [x.1])
 
 /-- B5's declaration walks (`largeDecl`'s: each library declaration's type + value), the largest
 over every kind (`largeDecl` walks each value it holds) + over the definitions alone (C3's walks
@@ -167,7 +168,8 @@ def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (pE e2 : ByteArray) : L
   | .ok tp =>
     let F := proofFacts tp
     let P := proofsName e.module
-    let walk := ((defValue? F P).map fun v => walkLine s "proofs" (withinF F big v [] [P])).toList
+    let walk :=
+      ((defValue? F P).map fun v => walkLine s "proofs" (withinF F rootModule big v [] [P])).toList
     let ss := statementsOf c.lists e
     match mapping big F P ss with
     | .error _ => sizes ++ walk ++ [tsv ["skip", s, "the map refused"]]
@@ -194,7 +196,7 @@ def summary (c : Admit.Plan.Ctx) (xs : List (List String × ByteArray)) : List S
       [tsv ["size", "e1a", "library", toString a.size],
           tsv ["size", "e1", "library", toString e1.size]] ++
         match readTables Lean.githash Lean.versionString a with
-        | .ok ta => registryWalks "provisional" (provisionalFacts ta)
+        | .ok ta => registryWalks "provisional" (provisionalFacts ta c.facts.modules)
         | .error _ => [tsv ["skip", "library", "e1a unreadable"]]
     | _ => [tsv ["skip", "library", "no e1a + e1"]]
   glob ++ registryWalks "authoritative" c.facts ++ declWalks c.facts ++

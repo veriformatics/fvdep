@@ -106,6 +106,14 @@ def libRoots : List String := ["Fvdep", "FvdepPreview"]
 /-- The four root registry constants (e1a's roots). -/
 def registry4 : List Name := [modulesName, profilesName, noticesName, removedName]
 
+/-- U10 R4 + B1: the preview list constant, when the phase-1 closure holds its module. -/
+def previewRoots (fmods : List (String × List String)) : List Name :=
+  if fmods.any (·.1 == "FvdepPreview.Registry") then [previewProfilesName] else []
+
+/-- e1a's roots (B1): the four root registry constants, then the preview list when present. -/
+def registryRoots (fmods : List (String × List String)) : List Name :=
+  registry4 ++ previewRoots fmods
+
 /-- The first occurrence of each. -/
 def dedupStr : List String → List String
   | [] => []
@@ -193,8 +201,8 @@ def onRoots1 (x : Run) (view : String) (prov : RawLists) (fmods : List (String �
     gfail (.refused [refusedLine s s!"{m} names no declaration of the library"])
   | .error c => gfail (.fail (causeLine c))
 
-/-- B4 after e1a: the provisional read under the budget, the candidate roots' grammar, then their
-roots check. -/
+/-- B4 after e1a: the provisional read under the budget, the candidate roots (U10 B1: + the preview
+list when present) + their grammar, then their roots check. -/
 def onExportA (x : Run) (view : String) (fmods : List (String × List String)) :
     Except Cause (Except String ByteArray) → G
   | .ok (.ok b) =>
@@ -202,13 +210,13 @@ def onExportA (x : Run) (view : String) (fmods : List (String × List String)) :
     | .error f =>
       gfail (.fail (ioLine s!"the registry export is unreadable: line {f.line}: {f.reason}"))
     | .ok ta =>
-      match budgetedRaw x.lim.decodeNodes (provisionalFacts ta) with
+      match budgetedRaw x.lim.decodeNodes (provisionalFacts ta (modFactsOf x.mods fmods)) with
       | .error rf =>
         match readStop rf with
         | .refused s r => gfail (.refused [refusedLine s r])
         | .infra d => gfail (.fail (ioLine d))
       | .ok prov =>
-        let cands := candidateRoots prov
+        let cands := dedupRoots (candidateRoots prov ++ (previewRoots fmods).map ("library", ·))
         match firstBadName 0 cands with
         | some (s, n) =>
           gfail (.refused [refusedLine s s!"the name {n} is outside the export's names"])
@@ -218,24 +226,25 @@ def onExportA (x : Run) (view : String) (fmods : List (String × List String)) :
   | .ok (.error why) => gfail (.fail (ioLine s!"the registry export failed: {why}"))
   | .error c => gfail (.fail (causeLine c))
 
-/-- B4: the registry constants' roots check (an absent one = C2's form refusal), then e1a. -/
+/-- B4: the registry constants' roots check (an absent one = C2's form refusal), then e1a (U10 B1:
+the preview list joins both when its module is present). -/
 def onRootsReg (x : Run) (view : String) (fmods : List (String × List String)) :
     Except Cause (Option (Option Nat)) → G
   | .ok none =>
-    ask (.leanexport view libRoots (registry4.map dotted)) Admit.Response.leanexport?
+    ask (.leanexport view libRoots ((registryRoots fmods).map dotted)) Admit.Response.leanexport?
       (gfail (.fail (internal "the registry export"))) (onExportA x view fmods)
   | .ok (some l) =>
     gfail
       (.refused
         [refusedLine "library"
             ("the registry uses a form fvdep cannot read: " ++
-              missingRoot libRoots (registry4.map dotted) l)])
+              missingRoot libRoots ((registryRoots fmods).map dotted) l)])
   | .error c => gfail (.fail (causeLine c))
 
 /-- B4: the fills + one view (a candidate's failure = its refusal), then the registry roots. -/
 def onFill (x : Run) : Except Cause Filled → G
   | .ok (.ok view fmods) =>
-    ask (.roots view libRoots (registry4.map dotted)) Admit.Response.roots?
+    ask (.roots view libRoots ((registryRoots fmods).map dotted)) Admit.Response.roots?
       (gfail (.fail (internal "the roots check"))) (onRootsReg x view fmods)
   | .ok (.candidate m l) => gfail (.refused [refusedLine "library" s!"{m} failed to build: {l}"])
   | .error c => gfail (.fail (causeLine c))

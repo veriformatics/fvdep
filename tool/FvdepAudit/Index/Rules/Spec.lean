@@ -206,14 +206,16 @@ def removedRows (l : Lists) (k : Nat) (r : Removed) : List Row :=
     row (∃ n ∈ l.notices, n.id = r.id ∧ n.version = r.version) (s, .removedUnnamed)]
 
 /-- C9's order: the entries' observed files; each entry's rows (`modules` order); the unlisted
-entry files (path byte order); `notices`; `removed`; `profiles` (V10). -/
+entry files (path byte order); `notices`; `removed`; `profiles`, then the preview `profiles`
+(V10). -/
 def specChecks (F : Facts) (l : Lists) : List Row :=
   l.entries.map (observedRow F) ++ (l.entries.zipIdx.flatMap fun p => entryRows F l p.2 p.1) ++
     (sortPaths F.entryFiles).map
       (fun p => row (∃ e ∈ l.entries, modulePath e.module = p) (spelled p, .unlisted p)) ++
     l.notices.flatMap (noticeRows l) ++
     (l.removed.zipIdx.flatMap fun p => removedRows l p.2 p.1) ++
-    [row (l.profiles = 0) ("Fvdep.Registry.profiles", .profiles)]
+    [row (l.profiles = []) ("Fvdep.Registry.profiles", .profiles),
+      row (l.previews = []) ("FvdepPreview.Registry.profiles", .profiles)]
 
 /-- C3: every rule holds. -/
 def RegistryValid (F : Facts) (l : Lists) : Prop := ∀ r ∈ specChecks F l, r.1

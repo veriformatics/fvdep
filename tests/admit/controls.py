@@ -169,6 +169,20 @@ def c6_after_rules(lib: fx.Library) -> None:
                   "toolchain": "leanprover/lean4:" + "v" * 1100, "lastCommit": "b" * 40}])
 
 
+def profile_listed(lib: fx.Library) -> None:
+    # U10 R4 + V10 (until U10-C): a published profile entry, read through C2, refused by V10.
+    module = "Fvdep.Registry.Profiles.Npm.Fixture.V1_0_0"
+    lib.profile_entry(module, "npm:fixture@1", "1.0.0")
+    lib.registry([E], profiles="[" + module + ".entry]", extra_imports=[module])
+
+
+def preview_listed(lib: fx.Library) -> None:
+    # U10 R4 + B1: a preview entry, e1a + e1 over `FvdepPreview.Registry.profiles`, refused by V10.
+    module = "FvdepPreview.Registry.Profiles.Npm.Fixture.V1_0_0"
+    lib.profile_entry(module, "npm:fixture@1", "1.0.0")
+    lib.preview_registry([module])
+
+
 # id → (the library's change, exit code, stdout EREs in order); expectations = the contract's
 # texts (B6, B7, C9 via B5), pinned after one observed run matched each template.
 CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
@@ -187,6 +201,10 @@ CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
                                "of 1000000 nodes")]),
     "c6-after-rules": (c6_after_rules, 1, [esc("REFUSED library: The index is outside schema 1: "
                                                 "/removed/0/toolchain bad_value string.")]),
+    "profile-listed": (profile_listed, 1, [esc("REFUSED Fvdep.Registry.profiles: profiles are not "
+                                               "indexed yet")]),
+    "preview-listed": (preview_listed, 1, [esc("REFUSED FvdepPreview.Registry.profiles: profiles "
+                                               "are not indexed yet")]),
 }
 
 

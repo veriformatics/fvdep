@@ -134,9 +134,39 @@ end {module}
 '''
         write(self.root, module, source)
 
-    def registry(self, entries: list[str], *, expression: str | None = None,
-                 profiles: str = "[]", prefix: str = "") -> None:
+    def profile_entry(self, module: str, id: str, version: str) -> None:
+        """A profile entry in R1's layout (contract U10 R1): every field, no operation."""
+        write(self.root, module, f'''import Fvdep.Registry.ProfileTypes.V1
+namespace {module}
+def entry : Fvdep.Registry.ProfileTypes.V1.Profile := {{
+  id := {quoted(id)}
+  version := {quoted(version)}
+  artifact := {quoted("sha256:" + "0" * 64)}
+  runtime := "node 26.14.0"
+  options := []
+  notes := []
+  operations := []
+  uncovered := []
+}}
+end {module}
+''')
+
+    def preview_registry(self, entries: list[str]) -> None:
+        """FvdepPreview.Registry listing `entries` (contract U10 R3 + R4)."""
         imports = "".join(f"import {name}\n" for name in dict.fromkeys(entries))
+        value = "[" + ", ".join(name + ".entry" for name in entries) + "]"
+        write(self.root, "FvdepPreview.Registry", imports + f'''import Fvdep.Registry.ProfileTypes.V1
+namespace FvdepPreview.Registry
+def profiles : List Fvdep.Registry.ProfileTypes.V1.Profile := {value}
+end FvdepPreview.Registry
+''')
+        (self.root / "FvdepPreview.lean").write_text("import FvdepPreview.Registry\n")
+
+    def registry(self, entries: list[str], *, expression: str | None = None,
+                 profiles: str = "[]", prefix: str = "", extra_imports: list[str] | None = None
+                 ) -> None:
+        imports = "".join(f"import {name}\n" for name in dict.fromkeys(
+            [*entries, *(extra_imports or [])]))
         imports += f"import {R}\nimport Fvdep.Registry.ProfileTypes.V1\n"
         value = expression if expression is not None else "[" + ", ".join(
             name + ".entry" for name in entries) + "]"

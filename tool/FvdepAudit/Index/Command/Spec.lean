@@ -33,12 +33,25 @@ def Refused (ms : List String) (evs : List (Eff × Response)) (code : UInt32) : 
 def Said (m : String) (c : UInt32) (evs : List (Eff × Response)) (code : UInt32) : Prop :=
   evs = [(.out (Out [m]), .done)] ∧ code = c
 
-/-- C2 + A2: the record type + fields of a certified registry list (`profiles`: no field check —
-its elements are unread). -/
+/-- C2 + A2 + U10 R4: the record types + fields of a certified registry list (both profile lists:
+the profile, its operations + their deviations). -/
 def FieldsOk (o : Observed) (c : Name) : Prop :=
   (c = `Fvdep.Registry.modules →
       o.fields.lookup `Fvdep.Registry.Types.V1.Module =
         some (some ["id", "version", "spec", "obligations", "abi", "compat"])) ∧
+    (c = `Fvdep.Registry.profiles ∨ c = `FvdepPreview.Registry.profiles →
+      o.fields.lookup `Fvdep.Registry.ProfileTypes.V1.Profile =
+          some
+            (some
+              ["id", "version", "artifact", "runtime", "options", "notes", "operations",
+                "uncovered"]) ∧
+        o.fields.lookup `Fvdep.Registry.ProfileTypes.V1.Operation =
+          some
+            (some
+              ["name", "api", "contract", "model", "modelSays", "domain", "domainSays", "input",
+                "output", "adapterSays", "samples", "claim", "deviations"]) ∧
+        o.fields.lookup `Fvdep.Registry.ProfileTypes.V1.Deviation =
+          some (some ["name", "says", "guard", "behaviour", "witness", "claim"])) ∧
     (c = `Fvdep.Registry.notices →
       o.fields.lookup `Fvdep.Registry.Types.V1.Notice =
         some (some ["id", "version", "reason", "replacement"])) ∧
@@ -52,7 +65,8 @@ def Certified (o : Observed) (c : Name) : Prop := FieldsOk o c ∧ o.certified.l
 def formMsg (c : Name) : String := s!"The registry uses a form fvdep cannot read: {c}."
 
 /-- C9 registry form → certificate → entry rules over the observations: the lists, or the first
-refusal (`certificate`'s order: `modules`, `profiles` while empty, `notices`, `removed`). -/
+refusal (`certificate`'s order: `modules`, `profiles`, the preview `profiles` when present,
+`notices`, `removed`). -/
 def Judged (o : Observed) (j : Except String Lists) : Prop :=
   match readRaw o.facts with
   | .error c => j = .error (formMsg c)

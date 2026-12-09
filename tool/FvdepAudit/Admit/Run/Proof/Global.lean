@@ -181,8 +181,9 @@ theorem runs_onExportA (x : Plan.Run) (view : String) (fmods : List (String × L
       simp only [runs_gfail]
       rfl
     | ok ta =>
-      simp only [budgetedRaw_eq, provisionalFacts_eq]
-      cases readS x.lim.decodeNodes (factsWith guessS ta) with
+      simp only [budgetedRaw_eq, provisionalFacts_eq, modFactsOf_eq]
+      cases
+        readS x.lim.decodeNodes { factsWith guessS ta with modules := modFactsS x.mods fmods } with
       | error rf =>
         cases rf with
         | form c =>
@@ -192,8 +193,8 @@ theorem runs_onExportA (x : Plan.Run) (view : String) (fmods : List (String × L
           simp only [readStop, runs_gfail]
           rfl
       | ok prov =>
-        simp only [candidateRoots_eq, firstBadName_eq]
-        cases badS 0 (candS prov) with
+        simp only [cands_eq, firstBadName_eq]
+        cases badS 0 (cands1S prov fmods) with
         | some sn =>
           obtain ⟨s, n⟩ := sn
           simp only [runs_gfail]
@@ -202,7 +203,7 @@ theorem runs_onExportA (x : Plan.Run) (view : String) (fmods : List (String × L
           simp only
           exact
             runs_ask _ Admit.Response.roots? _ (fit_roots _ _ _) (fun _ => rfl) _ _ _ _ _
-              fun a rest => runs_onRoots1 x view prov fmods (candS prov) a rest r
+              fun a rest => runs_onRoots1 x view prov fmods (cands1S prov fmods) a rest r
 
 theorem runs_onRootsReg (x : Plan.Run) (view : String) (fmods : List (String × List String))
     (a : Except Cause (Option (Option Nat))) (evs : Evs) (r : Except GStop Ctx) :

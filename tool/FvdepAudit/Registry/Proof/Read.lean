@@ -32,8 +32,8 @@ theorem fits_vappend {f : Form} {a b : Val} (ha : Fits (.list f) a) (hb : Fits (
     exact .cons hh (iht rfl)
   | _ => cases hl
 
-theorem fits_of_denotes {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List Name}
-    {v : Val} (h : Denotes F f e env p v) : Fits f v := by
+theorem fits_of_denotes {F : Facts} {reg : Name} {f : Form} {e : Expr} {env : List Expr}
+    {p : List Name} {v : Val} (h : Denotes F reg f e env p v) : Fits f v := by
   induction h with
   | any => exact .any
   | mdata _ _ ih => exact ih
@@ -90,8 +90,8 @@ theorem defValue_iff (F : Facts) (c : Name) (e : Expr) :
     · simp [hk]
     · simp [hk]
 
-theorem listOf_exact (F : Facts) (f : Form) (c : Name) (vs : List Val) :
-    listOf F f c = .ok vs ↔ ListAt F f c vs := by
+theorem listOf_exact (F : Facts) (reg : Name) (f : Form) (c : Name) (vs : List Val) :
+    listOf F reg f c = .ok vs ↔ ListAt F reg f c vs := by
   unfold listOf ListAt
   constructor
   · intro h
@@ -101,7 +101,7 @@ theorem listOf_exact (F : Facts) (f : Form) (c : Name) (vs : List Val) :
       split at h
       · rename_i acc hs
         cases h
-        obtain ⟨w, hw, hacc⟩ := (sound F).2 f e [] [c] [] acc hs
+        obtain ⟨w, hw, hacc⟩ := (sound F reg).2 f e [] [c] [] acc hs
         subst hacc
         have hl := (complete hw).1 f rfl
         rw [List.append_nil, listVal_revElems hl]
@@ -284,12 +284,170 @@ theorem proofs_of_fits {v : Val} (h : Fits proofsFormSpec v) : ∃ pr, v = proof
       obtain ⟨compat, rfl⟩ := optName_of_fits hcompat
       exact ⟨⟨xs, compat⟩, rfl⟩
 
+theorem devOf_devVal (d : ProfileDev) : devOf (devVal d) = d := by
+  rcases d with ⟨n, s, g, b, w, c⟩
+  simp only [devOf, devVal, Val.argD, Val.args, Val.args.go, List.getD_cons_zero,
+    List.getD_cons_succ, Val.strD, Val.nameD]
+
+theorem opOf_opVal (o : ProfileOp) : opOf (opVal o) = o := by
+  rcases o with ⟨n, api, ctr, m, ms, dom, ds, inp, out, as, smp, clm, devs⟩
+  simp only [opOf, opVal, Val.argD, Val.args, Val.args.go, List.getD_cons_zero, List.getD_cons_succ,
+    Val.strD, Val.nameD, elems_listVal, List.map_map]
+  simp [Function.comp_def, devOf_devVal]
+
+theorem profileOf_profileVal (x : ProfileEntry) : profileOf (profileVal x) = x := by
+  rcases x with ⟨m, id, ver, art, rt, opts, notes, ops, unc⟩
+  simp only [profileOf, profileVal, Val.argD, Val.args, Val.args.go, List.getD_cons_zero,
+    List.getD_cons_succ, Val.strD, elems_listVal, List.map_map]
+  simp [Function.comp_def, opOf_opVal, Val.strD]
+
+theorem strs_of_fits :
+    ∀ {w : Val}, Fits (.list .str) w → ∃ ss : List String, w = listVal (ss.map .str) := by
+  intro w h
+  generalize hl : Form.list .str = l at h
+  induction h with
+  | nil => exact ⟨[], rfl⟩
+  | cons hh _ _ iht =>
+    cases hl
+    obtain ⟨ss, rfl⟩ := iht rfl
+    cases hh
+    exact ⟨_ :: ss, rfl⟩
+  | _ => cases hl
+
+theorem dev_of_fits {v : Val} (h : Fits deviationFormSpec v) : ∃ d, v = devVal d := by
+  cases h with
+  | app h₁ hclaim =>
+    cases h₁ with
+    | app h₂ hwit =>
+      cases h₂ with
+      | app h₃ hbeh =>
+        cases h₃ with
+        | app h₄ hguard =>
+          cases h₄ with
+          | app h₅ hsays =>
+            cases h₅ with
+            | app h₆ hname =>
+              cases h₆
+              cases hname
+              cases hsays
+              cases hguard
+              cases hbeh
+              cases hwit
+              cases hclaim
+              exact ⟨⟨_, _, _, _, _, _⟩, rfl⟩
+
+theorem devs_of_fits :
+    ∀ {w : Val},
+      Fits (.list deviationFormSpec) w → ∃ ds : List ProfileDev, w = listVal (ds.map devVal) := by
+  intro w h
+  generalize hl : Form.list deviationFormSpec = l at h
+  induction h with
+  | nil => exact ⟨[], rfl⟩
+  | cons hh _ _ iht =>
+    cases hl
+    obtain ⟨ds, rfl⟩ := iht rfl
+    obtain ⟨d, rfl⟩ := dev_of_fits hh
+    exact ⟨d :: ds, rfl⟩
+  | _ => cases hl
+
+theorem op_of_fits {v : Val} (h : Fits operationFormSpec v) : ∃ o, v = opVal o := by
+  cases h with
+  | app h₁ hdevs =>
+    cases h₁ with
+    | app h₂ hclaim =>
+      cases h₂ with
+      | app h₃ hsmp =>
+        cases h₃ with
+        | app h₄ has =>
+          cases h₄ with
+          | app h₅ hout =>
+            cases h₅ with
+            | app h₆ hinp =>
+              cases h₆ with
+              | app h₇ hds =>
+                cases h₇ with
+                | app h₈ hdom =>
+                  cases h₈ with
+                  | app h₉ hms =>
+                    cases h₉ with
+                    | app h₁₀ hm =>
+                      cases h₁₀ with
+                      | app h₁₁ hctr =>
+                        cases h₁₁ with
+                        | app h₁₂ hapi =>
+                          cases h₁₂ with
+                          | app h₁₃ hname =>
+                            cases h₁₃
+                            cases hname
+                            cases hapi
+                            cases hctr
+                            cases hm
+                            cases hms
+                            cases hdom
+                            cases hds
+                            cases hinp
+                            cases hout
+                            cases has
+                            cases hsmp
+                            cases hclaim
+                            obtain ⟨ds, rfl⟩ := devs_of_fits hdevs
+                            exact ⟨⟨_, _, _, _, _, _, _, _, _, _, _, _, ds⟩, rfl⟩
+
+theorem ops_of_fits :
+    ∀ {w : Val},
+      Fits (.list operationFormSpec) w → ∃ os : List ProfileOp, w = listVal (os.map opVal) := by
+  intro w h
+  generalize hl : Form.list operationFormSpec = l at h
+  induction h with
+  | nil => exact ⟨[], rfl⟩
+  | cons hh _ _ iht =>
+    cases hl
+    obtain ⟨os, rfl⟩ := iht rfl
+    obtain ⟨o, rfl⟩ := op_of_fits hh
+    exact ⟨o :: os, rfl⟩
+  | _ => cases hl
+
+theorem profile_of_fits {v : Val} (h : Fits (.entry profileFormSpec) v) :
+    ∃ x, v = profileVal x := by
+  cases h with
+  | @entry _ m w hw =>
+    cases hw with
+    | app h₁ hunc =>
+      cases h₁ with
+      | app h₂ hops =>
+        cases h₂ with
+        | app h₃ hnotes =>
+          cases h₃ with
+          | app h₄ hopts =>
+            cases h₄ with
+            | app h₅ hrt =>
+              cases h₅ with
+              | app h₆ hart =>
+                cases h₆ with
+                | app h₇ hver =>
+                  cases h₇ with
+                  | app h₈ hid =>
+                    cases h₈
+                    cases hid
+                    cases hver
+                    cases hart
+                    cases hrt
+                    obtain ⟨opts, rfl⟩ := strs_of_fits hopts
+                    obtain ⟨notes, rfl⟩ := strs_of_fits hnotes
+                    obtain ⟨ops, rfl⟩ := ops_of_fits hops
+                    obtain ⟨unc, rfl⟩ := strs_of_fits hunc
+                    exact ⟨⟨m, _, _, _, _, opts, notes, ops, unc⟩, rfl⟩
+
 /-! ## The typed readers -/
 
 theorem forms_eq :
     moduleForm = moduleFormSpec ∧
       noticeForm = noticeFormSpec ∧
-      removedForm = removedFormSpec ∧ proofsForm = proofsFormSpec := ⟨rfl, rfl, rfl, rfl⟩
+      removedForm = removedFormSpec ∧
+      proofsForm = proofsFormSpec ∧
+      profileForm = profileFormSpec ∧
+      operationForm = operationFormSpec ∧ deviationForm = deviationFormSpec :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem map_inv {α : Type} (of : Val → α) (val : α → Val) (P : Val → Prop)
     (hinv : ∀ v, P v → val (of v) = v) :
@@ -299,66 +457,141 @@ theorem map_inv {α : Type} (of : Val → α) (val : α → Val) (P : Val → Pr
     simp only [List.map_cons, hinv m (h m (by simp)),
       map_inv of val P hinv ms (fun x hx => h x (List.mem_cons_of_mem _ hx))]
 
-theorem fits_of_listAt {F : Facts} {f : Form} {c : Name} {vs : List Val} (h : ListAt F f c vs) :
-    ∀ v ∈ vs, Fits f v := by
+theorem fits_of_listAt {F : Facts} {reg : Name} {f : Form} {c : Name} {vs : List Val}
+    (h : ListAt F reg f c vs) : ∀ v ∈ vs, Fits f v := by
   obtain ⟨_, _, _, _, _, hw⟩ := h
   exact fits_listVal (fits_of_denotes hw)
 
+theorem readRaw_ok (F : Facts) (x : RawLists) :
+    readRaw F = .ok x ↔
+      listOf F rootModule (.entry moduleForm) modulesName = .ok x.modules ∧
+        listOf F rootModule (.entry profileForm) profilesName = .ok x.profiles ∧
+        readPreviews F = .ok x.previews ∧
+        listOf F rootModule noticeForm noticesName = .ok x.notices ∧
+        listOf F rootModule removedForm removedName = .ok x.removed := by
+  rcases x with ⟨ms, ps, vs, ns, rs⟩
+  unfold readRaw
+  cases hm : listOf F rootModule (.entry moduleForm) modulesName <;>
+    cases hp : listOf F rootModule (.entry profileForm) profilesName <;>
+    cases hv : readPreviews F <;>
+    cases hn : listOf F rootModule noticeForm noticesName <;>
+    cases hr : listOf F rootModule removedForm removedName <;>
+    simp [bind, Except.bind, pure, Except.pure]
+
+theorem previewPresent_iff (F : Facts) : previewPresent F = true ↔ PreviewPresent F := by
+  unfold previewPresent PreviewPresent previewModule
+  simp [List.any_eq_true]
+
+/-- The preview read: present + its list, or absent + none. -/
+theorem readPreviews_cases {F : Facts} {o : Option (List Val)} (h : readPreviews F = .ok o) :
+    (PreviewPresent F ∧
+        ∃ vs,
+          o = some vs ∧ listOf F previewModule (.entry profileForm) previewProfilesName = .ok vs) ∨
+      ¬PreviewPresent F ∧ o = none := by
+  unfold readPreviews at h
+  cases hpp : previewPresent F
+  · simp only [hpp, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h
+    refine Or.inr ⟨fun hP => ?_, h.symm⟩
+    rw [(previewPresent_iff F).mpr hP] at hpp
+    cases hpp
+  · simp only [hpp, ↓reduceIte] at h
+    cases hl : listOf F previewModule (.entry profileForm) previewProfilesName with
+    | error n => simp [hl, Except.map] at h
+    | ok vs =>
+      simp only [hl, Except.map, Except.ok.injEq] at h
+      exact Or.inl ⟨(previewPresent_iff F).mp hpp, vs, h.symm, rfl⟩
+
 theorem readRecords_exact (F : Facts) (r : Lists) :
     (readRaw F).map Lists.ofRaw = .ok r ↔ RegistryDenotes F r := by
-  unfold readRaw RegistryDenotes
+  unfold RegistryDenotes
   constructor
   · intro h
-    cases hm : listOf F (.entry moduleForm) modulesName with
-    | error n => simp [hm, bind, Except.bind, Except.map] at h
-    | ok ms =>
-      cases hp : listOf F .any profilesName with
-      | error n => simp [hm, hp, bind, Except.bind, Except.map] at h
-      | ok ps =>
-        cases hn : listOf F noticeForm noticesName with
-        | error n => simp [hm, hp, hn, bind, Except.bind, Except.map] at h
-        | ok ns =>
-          cases hr : listOf F removedForm removedName with
-          | error n => simp [hm, hp, hn, hr, bind, Except.bind, Except.map] at h
-          | ok
-            rs =>
-            simp only [hm, hp, hn, hr, bind, Except.bind, Except.map, pure, Except.pure,
-              Except.ok.injEq] at h
-            subst h
-            have hM := (listOf_exact F _ _ ms).mp hm
-            have hN := (listOf_exact F _ _ ns).mp hn
-            have hR := (listOf_exact F _ _ rs).mp hr
-            refine ⟨?_, ⟨ps, (listOf_exact F _ _ ps).mp hp, rfl⟩, ?_, ?_⟩
-            · rw [show (Lists.ofRaw ⟨ms, ps, ns, rs⟩).entries.map entryVal = ms from
-                  map_inv entryOf entryVal (Fits (.entry moduleFormSpec))
-                    (fun v hv => by
-                      obtain ⟨e, rfl⟩ := entry_of_fits hv; rw [entryOf_entryVal])
-                    ms (fits_of_listAt hM)]
-              exact hM
-            · rw [show (Lists.ofRaw ⟨ms, ps, ns, rs⟩).notices.map noticeVal = ns from
-                  map_inv noticeOf noticeVal (Fits noticeFormSpec)
-                    (fun v hv => by
-                      obtain ⟨n, rfl⟩ := notice_of_fits hv; rw [noticeOf_noticeVal])
-                    ns (fits_of_listAt hN)]
-              exact hN
-            · rw [show (Lists.ofRaw ⟨ms, ps, ns, rs⟩).removed.map removedVal = rs from
-                  map_inv removedOf removedVal (Fits removedFormSpec)
-                    (fun v hv => by
-                      obtain ⟨x, rfl⟩ := removed_of_fits hv; rw [removedOf_removedVal])
-                    rs (fits_of_listAt hR)]
-              exact hR
-  · rintro ⟨hM, ⟨ps, hP, hlen⟩, hN, hR⟩
-    have hM' : listOf F (.entry moduleForm) modulesName = .ok _ := (listOf_exact F _ _ _).mpr hM
-    have hP' : listOf F .any profilesName = .ok _ := (listOf_exact F _ _ _).mpr hP
-    have hN' : listOf F noticeForm noticesName = .ok _ := (listOf_exact F _ _ _).mpr hN
-    have hR' : listOf F removedForm removedName = .ok _ := (listOf_exact F _ _ _).mpr hR
-    rw [hM', hP', hN', hR']
-    simp only [bind, Except.bind, Except.map, pure, Except.pure, Except.ok.injEq, Lists.ofRaw,
-      List.map_map]
-    rcases r with ⟨es, np, nts, rms⟩
-    simp only at hlen
-    subst hlen
-    simp [Function.comp_def, entryOf_entryVal, noticeOf_noticeVal, removedOf_removedVal]
+    cases hx : readRaw F with
+    | error n => simp [hx, Except.map] at h
+    | ok x =>
+      simp only [hx, Except.map, Except.ok.injEq] at h
+      subst h
+      obtain ⟨hm, hp, hv, hn, hr⟩ := (readRaw_ok F x).mp hx
+      have hM := (listOf_exact F _ _ _ _).mp hm
+      have hP := (listOf_exact F _ _ _ _).mp hp
+      have hN := (listOf_exact F _ _ _ _).mp hn
+      have hR := (listOf_exact F _ _ _ _).mp hr
+      have iP :=
+        map_inv profileOf profileVal (Fits (.entry profileFormSpec))
+          (fun v hv => by
+            obtain ⟨y, rfl⟩ := profile_of_fits hv; rw [profileOf_profileVal])
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · rw [show (Lists.ofRaw x).entries.map entryVal = x.modules from
+            map_inv entryOf entryVal (Fits (.entry moduleFormSpec))
+              (fun v hv => by
+                obtain ⟨e, rfl⟩ := entry_of_fits hv; rw [entryOf_entryVal])
+              x.modules (fits_of_listAt hM)]
+        exact hM
+      · rw [show (Lists.ofRaw x).profiles.map profileVal = x.profiles from
+            iP x.profiles (fits_of_listAt hP)]
+        exact hP
+      · rcases readPreviews_cases hv with ⟨hpr, vs, hvs, hl⟩ | ⟨hpr, hvs⟩
+        · have hV := (listOf_exact F _ _ _ _).mp hl
+          refine Or.inl ⟨hpr, ?_⟩
+          rw [show (Lists.ofRaw x).previews.map profileVal = vs
+              by
+              simp only [Lists.ofRaw, hvs, Option.getD_some]
+              exact iP vs (fits_of_listAt hV)]
+          exact hV
+        · exact Or.inr ⟨hpr, by simp [Lists.ofRaw, hvs]⟩
+      · rw [show (Lists.ofRaw x).notices.map noticeVal = x.notices from
+            map_inv noticeOf noticeVal (Fits noticeFormSpec)
+              (fun v hv => by
+                obtain ⟨n, rfl⟩ := notice_of_fits hv; rw [noticeOf_noticeVal])
+              x.notices (fits_of_listAt hN)]
+        exact hN
+      · rw [show (Lists.ofRaw x).removed.map removedVal = x.removed from
+            map_inv removedOf removedVal (Fits removedFormSpec)
+              (fun v hv => by
+                obtain ⟨y, rfl⟩ := removed_of_fits hv; rw [removedOf_removedVal])
+              x.removed (fits_of_listAt hR)]
+        exact hR
+  · rintro ⟨hM, hP, hV, hN, hR⟩
+    let pv : Option (List Val) :=
+      if previewPresent F then some (r.previews.map profileVal) else none
+    have hpv : readPreviews F = .ok pv := by
+      unfold readPreviews
+      rcases hV with ⟨hpr, hl⟩ | ⟨hpr, _⟩
+      · have ht := (previewPresent_iff F).mpr hpr
+        have hl' :
+          listOf F previewModule (.entry profileForm) previewProfilesName =
+            .ok (r.previews.map profileVal) :=
+          (listOf_exact F _ _ _ _).mpr hl
+        simp only [pv, ht, ↓reduceIte, hl', Except.map]
+      · have hf : previewPresent F = false := by
+          cases ht : previewPresent F
+          · rfl
+          · exact absurd ((previewPresent_iff F).mp ht) hpr
+        simp only [pv, hf, Bool.false_eq_true, ↓reduceIte]
+    have hx :
+      readRaw F =
+        .ok
+          ⟨r.entries.map entryVal, r.profiles.map profileVal, pv, r.notices.map noticeVal,
+            r.removed.map removedVal⟩ :=
+      (readRaw_ok F _).mpr
+        ⟨(listOf_exact F _ _ _ _).mpr hM, (listOf_exact F _ _ _ _).mpr hP, hpv,
+          (listOf_exact F _ _ _ _).mpr hN, (listOf_exact F _ _ _ _).mpr hR⟩
+    rw [hx]
+    simp only [Except.map, Except.ok.injEq, Lists.ofRaw, List.map_map]
+    rcases r with ⟨es, ps, vs, nts, rms⟩
+    have hvs : (pv.getD []).map profileOf = vs := by
+      rcases hV with ⟨hpr, _⟩ | ⟨hpr, hnil⟩
+      · have ht := (previewPresent_iff F).mpr hpr
+        simp [pv, ht, Function.comp_def, profileOf_profileVal]
+      · have hf : previewPresent F = false := by
+          cases ht : previewPresent F
+          · rfl
+          · exact absurd ((previewPresent_iff F).mp ht) hpr
+        simp only at hnil
+        simp [pv, hf, hnil]
+    rw [hvs]
+    simp [Function.comp_def, entryOf_entryVal, profileOf_profileVal, noticeOf_noticeVal,
+      removedOf_removedVal]
 
 theorem readProofs_exact (F : Facts) (c : Name) (pr : Proofs) :
     readProofs F c = .ok pr ↔ ProofsAt F c pr := by
@@ -368,11 +601,11 @@ theorem readProofs_exact (F : Facts) (c : Name) (pr : Proofs) :
     split at h
     · rename_i e he
       obtain ⟨d, hd, hk, hv⟩ := (defValue_iff F c e).mp he
-      cases hdec : decode F proofsForm e [] [c] with
+      cases hdec : decode F rootModule proofsForm e [] [c] with
       | error n => simp [hdec, Except.map] at h
       | ok v =>
         simp only [hdec, Except.map, Except.ok.injEq] at h
-        have hD := (decode_exact F _ e [] [c] v).mp hdec
+        have hD := (decode_exact F rootModule _ e [] [c] v).mp hdec
         obtain ⟨pr', rfl⟩ := proofs_of_fits (fits_of_denotes hD)
         rw [proofsOf_proofsVal] at h
         subst h
@@ -381,8 +614,8 @@ theorem readProofs_exact (F : Facts) (c : Name) (pr : Proofs) :
   · rintro ⟨d, e, hd, hk, hv, hD⟩
     rw [(defValue_iff F c e).mpr ⟨d, hd, hk, hv⟩]
     dsimp only
-    have hd' : decode F proofsForm e [] [c] = .ok (proofsVal pr) :=
-      (decode_exact F _ e [] [c] _).mpr hD
+    have hd' : decode F rootModule proofsForm e [] [c] = .ok (proofsVal pr) :=
+      (decode_exact F rootModule _ e [] [c] _).mpr hD
     rw [hd']
     simp [Except.map, proofsOf_proofsVal]
 
@@ -405,11 +638,12 @@ theorem isList_of_fits {f : Form} {v : Val} (h : Fits (.list f) v) : IsList v :=
     exact .cons (iht rfl)
   | _ => cases hl
 
-theorem reencode_exact (F : Facts) {f : Form} {v : Val} (hf : Fits f v) (hp : Plain f) :
-    (∀ env p, decode F f (reencode f v) env p = .ok v) ∧
+theorem reencode_exact (F : Facts) (reg : Name) {f : Form} {v : Val} (hf : Fits f v)
+    (hp : Plain f) :
+    (∀ env p, decode F reg f (reencode f v) env p = .ok v) ∧
       (∀ fe,
         f = .list fe →
-          ∀ env p acc, spine F fe (reencode f v) env p acc = .ok (revElems v ++ acc)) := by
+          ∀ env p acc, spine F reg fe (reencode f v) env p acc = .ok (revElems v ++ acc)) := by
   induction hf with
   | str => exact ⟨fun env p => by rw [reencode, decode.eq_def], by simp⟩
   | @name n hn =>
@@ -417,7 +651,7 @@ theorem reencode_exact (F : Facts) {f : Form} {v : Val} (hf : Fits f v) (hp : Pl
     cases hn with
     | anonymous =>
       rw [reencode]
-      show decode F .name (.const ``Name.anonymous []) env p = _
+      show decode F reg .name (.const ``Name.anonymous []) env p = _
       rw [decode.eq_def]
       simp [ownsConst]
     | @str q t hq =>
@@ -451,7 +685,7 @@ theorem reencode_exact (F : Facts) {f : Form} {v : Val} (hf : Fits f v) (hp : Pl
     have hn : reencode (.list f) .nil = .app (.const ``List.nil [.zero]) (tyOf f) := by
       simp [reencode, reencodeList]
     have hs :
-      ∀ env p acc, spine F f (reencode (.list f) .nil) env p acc = .ok (revElems .nil ++ acc) :=
+      ∀ env p acc, spine F reg f (reencode (.list f) .nil) env p acc = .ok (revElems .nil ++ acc) :=
       fun env p acc => by
       rw [hn, spine]
       rfl
@@ -463,7 +697,7 @@ theorem reencode_exact (F : Facts) {f : Form} {v : Val} (hf : Fits f v) (hp : Pl
     have hl : IsList (.cons h t) := .cons (isList_of_fits ht)
     have hs :
       ∀ env p acc,
-        spine F f (reencode (.list f) (.cons h t)) env p acc =
+        spine F reg f (reencode (.list f) (.cons h t)) env p acc =
           .ok (revElems (.cons h t) ++ acc) := by
       intro env p acc
       have hh := (ihh hp).1 env p
@@ -497,66 +731,63 @@ theorem fits_of_elems {f : Form} :
     .cons (h v (by simp)) (fits_of_elems (fun x hx => h x (List.mem_cons_of_mem _ hx)))
 
 /-- C8 `ReencodeExact`: a list literal the certificate writes decodes back to the values written. -/
-theorem listLiteral_exact (F : Facts) (f : Form) (vs : List Val) (env : List Expr) (p : List Name)
-    (hp : Plain f) (hv : ∀ v ∈ vs, Fits f v) :
-    decode F (.list f) (listLiteral f vs) env p = .ok (listVal vs) := by
+theorem listLiteral_exact (F : Facts) (reg : Name) (f : Form) (vs : List Val) (env : List Expr)
+    (p : List Name) (hp : Plain f) (hv : ∀ v ∈ vs, Fits f v) :
+    decode F reg (.list f) (listLiteral f vs) env p = .ok (listVal vs) := by
   rw [listLiteral_eq]
-  exact (reencode_exact F (fits_of_elems hv) hp).1 env p
+  exact (reencode_exact F reg (fits_of_elems hv) hp).1 env p
 
 theorem fits_payload {f : Form} {v : Val} (h : Fits (.entry f) v) : Fits f v.payload := by
   cases h with
   | entry hv => exact hv
 
-theorem listLiteral_nil (F : Facts) (f : Form) (env : List Expr) (p : List Name) :
-    decode F (.list f) (listLiteral f []) env p = .ok (listVal []) :=
-  (decode_exact F _ _ env p _).mpr Denotes.nil
+theorem listLiteral_nil (F : Facts) (reg : Name) (f : Form) (env : List Expr) (p : List Name) :
+    decode F reg (.list f) (listLiteral f []) env p = .ok (listVal []) :=
+  (decode_exact F reg _ _ env p _).mpr Denotes.nil
 
-theorem plain_forms : Plain moduleForm ∧ Plain noticeForm ∧ Plain removedForm := by
-  simp [Plain, moduleForm, noticeForm, removedForm, kindForm]
+theorem plain_forms :
+    Plain moduleForm ∧ Plain noticeForm ∧ Plain removedForm ∧ Plain profileForm := by
+  simp [Plain, moduleForm, noticeForm, removedForm, kindForm, profileForm, operationForm,
+    deviationForm]
 
 /-- C2's certificate: every list it writes back decodes from its literal to exactly the values
 written. -/
-theorem certificate_exact (F : Facts) (r : RawLists) (env : List Expr) (p : List Name)
+theorem certificate_exact (F : Facts) (reg : Name) (r : RawLists) (env : List Expr) (p : List Name)
     (h : readRaw F = .ok r) (c : Name) (f : Form) (vs : List Val)
     (hc : (c, f, vs) ∈ certificate r) :
-    decode F (.list f) (listLiteral f vs) env p = .ok (listVal vs) := by
-  unfold readRaw at h
-  cases hm : listOf F (.entry moduleForm) modulesName with
-  | error n => simp [hm, bind, Except.bind] at h
-  | ok ms =>
-    cases hp : listOf F .any profilesName with
-    | error n => simp [hm, hp, bind, Except.bind] at h
-    | ok ps =>
-      cases hn : listOf F noticeForm noticesName with
-      | error n => simp [hm, hp, hn, bind, Except.bind] at h
-      | ok ns =>
-        cases hr : listOf F removedForm removedName with
-        | error n => simp [hm, hp, hn, hr, bind, Except.bind] at h
-        | ok
-          rs =>
-          simp only [hm, hp, hn, hr, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h
-          subst h
-          have hM := fits_of_listAt ((listOf_exact F _ _ ms).mp hm)
-          have hN := fits_of_listAt ((listOf_exact F _ _ ns).mp hn)
-          have hR := fits_of_listAt ((listOf_exact F _ _ rs).mp hr)
-          obtain ⟨pM, pN, pR⟩ := plain_forms
-          unfold certificate at hc
-          rcases List.mem_append.mp hc with hc | hc
-          · rcases List.mem_append.mp hc with hc | hc
-            · simp only [List.mem_singleton, Prod.mk.injEq] at hc
-              obtain ⟨-, rfl, rfl⟩ := hc
-              exact
-                listLiteral_exact F _ _ env p pM fun v hv => by
-                  obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hv
-                  exact fits_payload (hM w hw)
-            · split at hc
-              · simp only [List.mem_singleton, Prod.mk.injEq] at hc
-                obtain ⟨-, rfl, rfl⟩ := hc
-                exact listLiteral_nil F _ env p
-              · simp at hc
-          · simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hc
-            rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
-            · exact listLiteral_exact F _ _ env p pN hN
-            · exact listLiteral_exact F _ _ env p pR hR
+    decode F reg (.list f) (listLiteral f vs) env p = .ok (listVal vs) := by
+  obtain ⟨hm, hp, hv, hn, hr⟩ := (readRaw_ok F r).mp h
+  have hM := fits_of_listAt ((listOf_exact F _ _ _ _).mp hm)
+  have hP := fits_of_listAt ((listOf_exact F _ _ _ _).mp hp)
+  have hN := fits_of_listAt ((listOf_exact F _ _ _ _).mp hn)
+  have hR := fits_of_listAt ((listOf_exact F _ _ _ _).mp hr)
+  obtain ⟨pM, pN, pR, pP⟩ := plain_forms
+  have payloads :
+    ∀ {g : Form} {ws : List Val},
+      (∀ w ∈ ws, Fits (.entry g) w) → ∀ v ∈ ws.map Val.payload, Fits g v :=
+    fun hws v hv => by
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hv
+    exact fits_payload (hws w hw)
+  unfold certificate at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · rcases List.mem_append.mp hc with hc | hc
+    · simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hc
+      rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
+      · exact listLiteral_exact F reg _ _ env p pM (payloads hM)
+      · exact listLiteral_exact F reg _ _ env p pP (payloads hP)
+    · rcases readPreviews_cases hv with ⟨_, ws, hws, hl⟩ | ⟨_, hnone⟩
+      · rw [hws] at hc
+        simp only [Option.map_some, Option.getD_some, List.mem_cons, Prod.mk.injEq,
+          List.not_mem_nil, or_false] at hc
+        obtain ⟨-, rfl, rfl⟩ := hc
+        exact
+          listLiteral_exact F reg _ _ env p pP
+            (payloads (fits_of_listAt ((listOf_exact F _ _ _ _).mp hl)))
+      · rw [hnone] at hc
+        simp at hc
+  · simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hc
+    rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
+    · exact listLiteral_exact F reg _ _ env p pN hN
+    · exact listLiteral_exact F reg _ _ env p pR hR
 
 end FvdepAudit.Registry.Proof

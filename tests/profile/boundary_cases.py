@@ -311,7 +311,8 @@ def batch_over(c: Context) -> None:
 
 @case("corpus.library", "R/Q1/I1/I3", "0; all phase-1 library modules accepted under library/1")
 def corpus_library(c: Context) -> None:
-    paths = [ROOT / "Fvdep.lean", ROOT / "FvdepPreview.lean", *sorted((ROOT / "Fvdep").rglob("*.lean"))]
+    paths = [ROOT / "Fvdep.lean", ROOT / "FvdepPreview.lean", *sorted((ROOT / "Fvdep").rglob("*.lean")),
+             *sorted((ROOT / "FvdepPreview").rglob("*.lean"))]
     batch = {".".join(p.relative_to(ROOT).with_suffix("").parts): p.read_bytes() for p in paths}
     check(c, batch, role="library")
 

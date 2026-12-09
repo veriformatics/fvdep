@@ -237,7 +237,8 @@ theorem entry_exact (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : Lis
       | some r =>
         rw [hw] at h
         dsimp only at h
-        cases hdec : decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] with
+        cases hdec :
+          decode noFacts rootModule moduleForm val [] [.str (entryModule m v) "entry"] with
         | error x =>
           rw [hdec] at h
           cases h
@@ -290,8 +291,9 @@ theorem entry_exact (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : Lis
     dsimp only
     rw [within_isSome hsz]
     dsimp only
-    rw [show decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload from
-        hdec]
+    rw [show
+        decode noFacts rootModule moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload
+        from hdec]
     dsimp only
     have hid' : ((entryOf (.entry (entryModule m v) payload)).id != toString m) = false := by
       simpa [bne_iff_ne] using hid
@@ -329,7 +331,8 @@ theorem entry_budget (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : Li
       | some r =>
         rw [hw] at h
         dsimp only at h
-        cases hdec : decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] with
+        cases hdec :
+          decode noFacts rootModule moduleForm val [] [.str (entryModule m v) "entry"] with
         | error x =>
           rw [hdec] at h
           cases h
@@ -381,7 +384,8 @@ theorem entry_abi_exact (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods :
       | some k =>
         rw [hw] at h
         dsimp only at h
-        cases hdec : decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] with
+        cases hdec :
+          decode noFacts rootModule moduleForm val [] [.str (entryModule m v) "entry"] with
         | error x =>
           rw [hdec] at h
           cases h
@@ -417,8 +421,9 @@ theorem entry_abi_exact (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods :
     dsimp only
     rw [within_isSome hsz]
     dsimp only
-    rw [show decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload from
-        hdec]
+    rw [show
+        decode noFacts rootModule moduleForm val [] [.str (entryModule m v) "entry"] = .ok payload
+        from hdec]
     dsimp only
     rcases hab with ⟨hn, rfl⟩ | ⟨P, x, hs, hm, rfl⟩
     · simp only [hn]
@@ -449,7 +454,8 @@ theorem entry_abi_budget (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods 
       | some k =>
         rw [hw] at h
         dsimp only at h
-        cases hdec : decode noFacts moduleForm val [] [.str (entryModule m v) "entry"] with
+        cases hdec :
+          decode noFacts rootModule moduleForm val [] [.str (entryModule m v) "entry"] with
         | error x =>
           rw [hdec] at h
           cases h

@@ -147,7 +147,7 @@ def entrySpec (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name
       match within budget val [] with
       | none => .error .budget
       | some _ =>
-        match decode noFacts moduleForm val [] [c] with
+        match decode noFacts rootModule moduleForm val [] [c] with
         | .error n => .error (.inconsistent s!"{c} uses a form fvdep cannot read: {n}")
         | .ok payload =>
           let e := entryOf (.entry M payload)
@@ -181,7 +181,7 @@ def entryAbi (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       match within budget val [] with
       | none => .error .budget
       | some _ =>
-        match decode noFacts moduleForm val [] [c] with
+        match decode noFacts rootModule moduleForm val [] [c] with
         | .error n => .error (.inconsistent s!"{c} uses a form fvdep cannot read: {n}")
         | .ok payload =>
           match (entryOf (.entry M payload)).abi with

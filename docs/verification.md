@@ -1783,13 +1783,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Registry reading: the walk (`decode` + its list loop `spine`) reads an `Expr` exactly as the accepted-forms relation, written apart, relates it (metadata, `let`/`have`, root registry module constants, `<M>.entry` references, `List.nil`/`List.cons`/the standard `++`, constructor applications over string + name literals, `Option`, enumerations); `readRaw` then `Lists.ofRaw` (as `fvdep index`'s `judge` calls them) return exactly the records the four list constants denote; the shipped record forms = the registry types' field order.
 - Subject: `FvdepCore.Index.Registry.readRaw`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryDecodeExact` (hash 0x46236c70), proved by `FvdepAudit.Registry.Proof.registry_decode`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryDecodeExact` (hash 0xdf5f556d), proved by `FvdepAudit.Registry.Proof.registry_decode`:
 
   ```lean
-  ∀ (F : FvdepCore.Index.Registry.Facts) (f : FvdepCore.Index.Registry.Form) (e : Lean.Expr)
-    (env : List Lean.Expr) (p : List Lean.Name) (v : FvdepCore.Index.Registry.Val),
-    FvdepCore.Index.Registry.decode F f e env p = Except.ok v ↔
-      FvdepAudit.Registry.Spec.Denotes F f e env p v
+  ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (f : FvdepCore.Index.Registry.Form)
+    (e : Lean.Expr) (env : List Lean.Expr) (p : List Lean.Name) (v : FvdepCore.Index.Registry.Val),
+    FvdepCore.Index.Registry.decode F reg f e env p = Except.ok v ↔
+      FvdepAudit.Registry.Spec.Denotes F reg f e env p v
   ```
 - Statement `FvdepLedger.Rows.RegistryClaims.registryReadExact` (hash 0x2ebda36e), proved by `FvdepAudit.Registry.Proof.registry_read`:
 
@@ -1799,13 +1799,16 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         Except.ok r ↔
       FvdepAudit.Registry.Spec.RegistryDenotes F r
   ```
-- Statement `FvdepLedger.Rows.RegistryClaims.registryFormsExact` (hash 0x1edf7149), proved by `FvdepAudit.Registry.Proof.registry_forms`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryFormsExact` (hash 0xd6bf837f), proved by `FvdepAudit.Registry.Proof.registry_forms`:
 
   ```lean
   FvdepCore.Index.Registry.moduleForm = FvdepAudit.Registry.Spec.moduleFormSpec ∧
     FvdepCore.Index.Registry.noticeForm = FvdepAudit.Registry.Spec.noticeFormSpec ∧
       FvdepCore.Index.Registry.removedForm = FvdepAudit.Registry.Spec.removedFormSpec ∧
-        FvdepCore.Index.Registry.proofsForm = FvdepAudit.Registry.Spec.proofsFormSpec
+        FvdepCore.Index.Registry.proofsForm = FvdepAudit.Registry.Spec.proofsFormSpec ∧
+          FvdepCore.Index.Registry.profileForm = FvdepAudit.Registry.Spec.profileFormSpec ∧
+            FvdepCore.Index.Registry.operationForm = FvdepAudit.Registry.Spec.operationFormSpec ∧
+              FvdepCore.Index.Registry.deviationForm = FvdepAudit.Registry.Spec.deviationFormSpec
   ```
 - Uninterpreted: none
 - Residue: none
@@ -1833,25 +1836,27 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `listLiteral` (a registry list's literal: constructor applications in field order) decodes back to exactly the values written, for plain forms (no `entry` or `any` position) + values of their shape — the certificate's lists among them.
 - Subject: `FvdepCore.Index.Registry.listLiteral`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryReencodeExact` (hash 0x8b9a0d5b), proved by `FvdepAudit.Registry.Proof.registry_reencode`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryReencodeExact` (hash 0xe292bec9), proved by `FvdepAudit.Registry.Proof.registry_reencode`:
 
   ```lean
-  ∀ (F : FvdepCore.Index.Registry.Facts) (f : FvdepCore.Index.Registry.Form)
+  ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (f : FvdepCore.Index.Registry.Form)
     (vs : List FvdepCore.Index.Registry.Val) (env : List Lean.Expr) (p : List Lean.Name),
     FvdepAudit.Registry.Spec.Plain f →
       (∀ (v : FvdepCore.Index.Registry.Val), v ∈ vs → FvdepAudit.Registry.Spec.Fits f v) →
-        FvdepCore.Index.Registry.decode F f.list (FvdepCore.Index.Registry.listLiteral f vs) env p =
+        FvdepCore.Index.Registry.decode F reg f.list (FvdepCore.Index.Registry.listLiteral f vs) env
+            p =
           Except.ok (FvdepAudit.Registry.Spec.listVal vs)
   ```
-- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0x15a832c6), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0x74bf2cd), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
 
   ```lean
-  ∀ (F : FvdepCore.Index.Registry.Facts) (r : FvdepCore.Index.Registry.RawLists)
+  ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (r : FvdepCore.Index.Registry.RawLists)
     (env : List Lean.Expr) (p : List Lean.Name),
     FvdepCore.Index.Registry.readRaw F = Except.ok r →
       ∀ (c : Lean.Name) (f : FvdepCore.Index.Registry.Form) (vs : List FvdepCore.Index.Registry.Val),
         (c, f, vs) ∈ FvdepCore.Index.Registry.certificate r →
-          FvdepCore.Index.Registry.decode F f.list (FvdepCore.Index.Registry.listLiteral f vs) env p =
+          FvdepCore.Index.Registry.decode F reg f.list (FvdepCore.Index.Registry.listLiteral f vs) env
+              p =
             Except.ok (FvdepAudit.Registry.Spec.listVal vs)
   ```
 - Uninterpreted: none
@@ -1864,15 +1869,16 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `certificate` (the lists C-command's kernel check compares with the registry constants: `modules`' records with their entry annotations dropped, `profiles` while empty, `notices`, `removed`) writes values whose literals decode back to exactly those values.
 - Subject: `FvdepCore.Index.Registry.certificate`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0x15a832c6), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0x74bf2cd), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
 
   ```lean
-  ∀ (F : FvdepCore.Index.Registry.Facts) (r : FvdepCore.Index.Registry.RawLists)
+  ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (r : FvdepCore.Index.Registry.RawLists)
     (env : List Lean.Expr) (p : List Lean.Name),
     FvdepCore.Index.Registry.readRaw F = Except.ok r →
       ∀ (c : Lean.Name) (f : FvdepCore.Index.Registry.Form) (vs : List FvdepCore.Index.Registry.Val),
         (c, f, vs) ∈ FvdepCore.Index.Registry.certificate r →
-          FvdepCore.Index.Registry.decode F f.list (FvdepCore.Index.Registry.listLiteral f vs) env p =
+          FvdepCore.Index.Registry.decode F reg f.list (FvdepCore.Index.Registry.listLiteral f vs) env
+              p =
             Except.ok (FvdepAudit.Registry.Spec.listVal vs)
   ```
 - Uninterpreted: none
@@ -3187,17 +3193,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Budget`
 
 - Contract: U7 Part B B5
-- Claim: `withinF F k e env p`: a walk's countdown over C2's read-through facts = `k` minus its expanded size (every node at every use: a `let` value at each variable, an `<M>.entry` value or a registry-module definition at each reference, once per path), `none` past `k` (`decodeBudget`); the admission plan runs C2's uncharged decode only after it accepts (U7-B-P).
+- Claim: `withinF F reg k e env p`: a walk's countdown over C2's read-through facts = `k` minus its expanded size (every node at every use: a `let` value at each variable, an `<M>.entry` value or a registry-module definition at each reference, once per path), `none` past `k` (`decodeBudget`); the admission plan runs C2's uncharged decode only after it accepts (U7-B-P).
 - Subject: `FvdepCore.Index.Registry.withinF`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BudgetClaims.decodeBudget` (hash 0xfc6a499b), proved by `FvdepAudit.Index.Budget.Proof.withinF_eq`:
+- Statement `FvdepLedger.Rows.BudgetClaims.decodeBudget` (hash 0xfb7ec72c), proved by `FvdepAudit.Index.Budget.Proof.withinF_eq`:
 
   ```lean
-  ∀ (F : FvdepCore.Index.Registry.Facts) (k : Nat) (e : Lean.Expr) (env : List Lean.Expr)
-    (p : List Lean.Name),
-    FvdepCore.Index.Registry.withinF F k e env p =
-      if FvdepAudit.Index.Budget.Spec.sizeF F e env p ≤ k then
-        some (k - FvdepAudit.Index.Budget.Spec.sizeF F e env p)
+  ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (k : Nat) (e : Lean.Expr)
+    (env : List Lean.Expr) (p : List Lean.Name),
+    FvdepCore.Index.Registry.withinF F reg k e env p =
+      if FvdepAudit.Index.Budget.Spec.sizeF F reg e env p ≤ k then
+        some (k - FvdepAudit.Index.Budget.Spec.sizeF F reg e env p)
       else none
   ```
 - Uninterpreted: none
@@ -3343,7 +3349,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `observed`: each e1 constant's declaration from its own positional answer (origin, kind, safety, marks) + e1's type + value, then the companions answers name that no e1 row declares (real rows first: a first-name lookup meets them), the modules + entry files as given, each ABI, compat, record + certificate answer with its own question (`joinExact`).
 - Subject: `FvdepCore.Admit.observed`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x6750c2e8), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
+- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x56c650df), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
 
   ```lean
   ∀ (t : FvdepCore.Export.Tables) (q : FvdepCore.Admit.Questions) (a : FvdepCore.Admit.Answers)
@@ -3358,11 +3364,11 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               ps.length = (FvdepAudit.Admit.Observe.Spec.constsS t).length ∧
                 ∀ (i : Nat) (n : Lean.Name) (e : FvdepCore.Judge.Entry),
                   (FvdepAudit.Admit.Observe.Spec.constsS t)[i]? = some (n, e) →
-                    ∃ x ty,
-                      FvdepAudit.Admit.Observe.Spec.AnsweredAt t a i n e x ty ∧
+                    ∃ x ty lps,
+                      FvdepAudit.Admit.Observe.Spec.AnsweredAt t a i n e x ty lps ∧
                         ps[i]? =
                           some
-                            (FvdepAudit.Admit.Observe.Spec.mainS t n e x ty,
+                            (FvdepAudit.Admit.Observe.Spec.mainS t n e x ty lps,
                               FvdepAudit.Admit.Observe.Spec.compS n x)) ∧
           o.facts.modules = mods ∧
             o.facts.entryFiles = files ∧

@@ -38,9 +38,10 @@ theorem isList_vappend {a b : Val} (ha : IsList a) (hb : IsList b) : IsList (vap
   | nil => exact hb
   | cons _ ih => exact .cons ih
 
-theorem decode_of_spine {F : Facts} {fe : Form} {e : Expr} {env : List Expr} {p : List Name}
-    {v : Val} (hl : IsList v) (hs : ∀ acc, spine F fe e env p acc = .ok (revElems v ++ acc)) :
-    decode F (.list fe) e env p = .ok v := by
+theorem decode_of_spine {F : Facts} {reg : Name} {fe : Form} {e : Expr} {env : List Expr}
+    {p : List Name} {v : Val} (hl : IsList v)
+    (hs : ∀ acc, spine F reg fe e env p acc = .ok (revElems v ++ acc)) :
+    decode F reg (.list fe) e env p = .ok v := by
   rw [decode, hs []]
   simp [ofRev_rev hl]
 
@@ -51,17 +52,17 @@ theorem owns_false {F : Facts} {p : List Name} {f : Form} {c : Name} (h : ¬Owns
   · exact absurd ((ownsConst_iff F p f c).mp h') h
 
 /-- `Denotes` → `decode` (+ the spine's accumulator law). -/
-theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List Name} {v : Val}
-    (h : Denotes F f e env p v) :
+theorem complete {F : Facts} {reg : Name} {f : Form} {e : Expr} {env : List Expr} {p : List Name}
+    {v : Val} (h : Denotes F reg f e env p v) :
     (∀ fe, f = .list fe → IsList v) ∧
-      (∀ fe, f = .list fe → ∀ acc, spine F fe e env p acc = .ok (revElems v ++ acc)) ∧
-      decode F f e env p = .ok v := by
+      (∀ fe, f = .list fe → ∀ acc, spine F reg fe e env p acc = .ok (revElems v ++ acc)) ∧
+      decode F reg f e env p = .ok v := by
   induction h with
   | any => exact ⟨by simp, by simp, by rw [decode.eq_def]⟩
   | @mdata f m e env p v hf _ ih =>
     obtain ⟨hA, hB, hC⟩ := ih
     have hs :
-      ∀ fe, f = .list fe → ∀ acc, spine F fe (.mdata m e) env p acc = .ok (revElems v ++ acc) :=
+      ∀ fe, f = .list fe → ∀ acc, spine F reg fe (.mdata m e) env p acc = .ok (revElems v ++ acc) :=
       fun fe hfe acc => by
       rw [spine]; exact hB fe hfe acc
     refine ⟨hA, hs, ?_⟩
@@ -74,7 +75,8 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
     obtain ⟨hA, hB, hC⟩ := ih
     have hs :
       ∀ fe,
-        f = .list fe → ∀ acc, spine F fe (.letE n t x b nd) env p acc = .ok (revElems v ++ acc) :=
+        f = .list fe →
+          ∀ acc, spine F reg fe (.letE n t x b nd) env p acc = .ok (revElems v ++ acc) :=
       fun fe hfe acc => by
       rw [spine]; exact hB fe hfe acc
     refine ⟨hA, hs, ?_⟩
@@ -86,7 +88,7 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
   | @bvar f i env p x v hf hx _ ih =>
     obtain ⟨hA, hB, hC⟩ := ih
     have hs :
-      ∀ fe, f = .list fe → ∀ acc, spine F fe (.bvar i) env p acc = .ok (revElems v ++ acc) :=
+      ∀ fe, f = .list fe → ∀ acc, spine F reg fe (.bvar i) env p acc = .ok (revElems v ++ acc) :=
       fun fe hfe acc => by
       rw [spine]
       split
@@ -115,10 +117,11 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
   | @root f c us env p x v hf hown hroot _
     ih =>
     obtain ⟨hA, hB, hC⟩ := ih
-    have hr := (rootDef_iff F p c x).mpr hroot
+    have hr := (rootDef_iff F reg p c x).mpr hroot
     have ho := owns_false hown
     have hs :
-      ∀ fe, f = .list fe → ∀ acc, spine F fe (.const c us) env p acc = .ok (revElems v ++ acc) :=
+      ∀ fe,
+        f = .list fe → ∀ acc, spine F reg fe (.const c us) env p acc = .ok (revElems v ++ acc) :=
       fun fe hfe acc => by
       rw [spine]
       split
@@ -194,7 +197,7 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
   | @nil f us T env
     p =>
     have hB :
-      ∀ acc, spine F f (.app (.const ``List.nil us) T) env p acc = .ok (revElems .nil ++ acc) :=
+      ∀ acc, spine F reg f (.app (.const ``List.nil us) T) env p acc = .ok (revElems .nil ++ acc) :=
       fun acc => by
       rw [spine]; rfl
     exact
@@ -206,7 +209,7 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
     have hl : IsList (.cons x xs) := .cons (hA _ rfl)
     have hs :
       ∀ acc,
-        spine F f (.app (.app (.app (.const ``List.cons us) T) h) t) env p acc =
+        spine F reg f (.app (.app (.app (.const ``List.cons us) T) h) t) env p acc =
           .ok (revElems (.cons x xs) ++ acc) :=
       fun acc => by
       rw [spine]
@@ -224,7 +227,7 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
     have hi : stdAppend i = true := (stdAppend_iff i).mpr hstd
     have hs :
       ∀ acc,
-        spine F f
+        spine F reg f
             (.app (.app (.app (.app (.app (.app (.const ``HAppend.hAppend us) A) B) C) i) xs) ys)
             env p acc =
           .ok (revElems (vappend a b) ++ acc) :=
@@ -239,18 +242,19 @@ theorem complete {F : Facts} {f : Form} {e : Expr} {env : List Expr} {p : List N
         cases hf; exact hs acc, decode_of_spine hl hs⟩
 
 /-- `decode` → `Denotes` (+ the spine's accumulator law), by the walk's induction principle. -/
-theorem sound (F : Facts) :
-    (∀ f e env p, ∀ v, decode F f e env p = .ok v → Denotes F f e env p v) ∧
+theorem sound (F : Facts) (reg : Name) :
+    (∀ f e env p, ∀ v, decode F reg f e env p = .ok v → Denotes F reg f e env p v) ∧
       (∀ fe e env p acc,
         ∀ out,
-          spine F fe e env p acc = .ok out →
-            ∃ w, Denotes F (.list fe) e env p w ∧ out = revElems w ++ acc) := by
+          spine F reg fe e env p acc = .ok out →
+            ∃ w, Denotes F reg (.list fe) e env p w ∧ out = revElems w ++ acc) := by
   refine
-    decode.mutual_induct F (motive1 := fun f e env p =>
-      ∀ v, decode F f e env p = .ok v → Denotes F f e env p v) (motive2 := fun fe e env p acc =>
+    decode.mutual_induct F reg (motive1 := fun f e env p =>
+      ∀ v, decode F reg f e env p = .ok v → Denotes F reg f e env p v) (motive2 :=
+      fun fe e env p acc =>
       ∀ out,
-        spine F fe e env p acc = .ok out →
-          ∃ w, Denotes F (.list fe) e env p w ∧ out = revElems w ++ acc)
+        spine F reg fe e env p acc = .ok out →
+          ∃ w, Denotes F reg (.list fe) e env p w ∧ out = revElems w ++ acc)
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
       ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   -- 1 any
@@ -412,7 +416,7 @@ theorem sound (F : Facts) :
       · rename_i y hy
         rw [hr] at hy
         cases hy
-        refine .root hany ?_ ((rootDef_iff F p c x).mp hr) (ih v h)
+        refine .root hany ?_ ((rootDef_iff F reg p c x).mp hr) (ih v h)
         intro hown'
         exact absurd ((ownsConst_iff F p f c).mpr hown') hown
       · rename_i hy
@@ -598,7 +602,7 @@ theorem sound (F : Facts) :
       rw [hr] at hy
       cases hy
       obtain ⟨w, hw, rfl⟩ := ih out h
-      exact ⟨w, .root (by simp) (by simp [Owns]) ((rootDef_iff F p c x).mp hr) hw, rfl⟩
+      exact ⟨w, .root (by simp) (by simp [Owns]) ((rootDef_iff F reg p c x).mp hr) hw, rfl⟩
     · rename_i hy
       rw [hr] at hy
       cases hy
@@ -625,8 +629,8 @@ theorem sound (F : Facts) :
       | cases h
 
 /-- C8 `RegistryDecodeExact`: the walk accepts exactly what the spec relation relates. -/
-theorem decode_exact (F : Facts) (f : Form) (e : Expr) (env : List Expr) (p : List Name) (v : Val) :
-    decode F f e env p = .ok v ↔ Denotes F f e env p v :=
-  ⟨(sound F).1 f e env p v, fun h => (complete h).2.2⟩
+theorem decode_exact (F : Facts) (reg : Name) (f : Form) (e : Expr) (env : List Expr)
+    (p : List Name) (v : Val) : decode F reg f e env p = .ok v ↔ Denotes F reg f e env p v :=
+  ⟨(sound F reg).1 f e env p v, fun h => (complete h).2.2⟩
 
 end FvdepAudit.Registry.Proof

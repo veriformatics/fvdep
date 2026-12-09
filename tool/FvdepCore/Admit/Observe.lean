@@ -23,7 +23,7 @@ def e1Names (t : Tables) : List Name :=
 /-- The questions `fvdep index`'s filler asks over the same registry lists
 (`FvdepIO.Index.observe`): (b) each entry's (ABI shape, spec), (c) each compat entry's (spec, target
 spec), (d) the certificate's literals as tables (`none`: a literal outside the table subset), (e)
-the three record types. -/
+the six record types (U10 R4: the profile, operation + deviation records). -/
 def questionsOf (names : List Name) (r : RawLists) : Option Questions := do
   let l := Lists.ofRaw r
   let certificate ← (certificate r).mapM fun x => (table (listLiteral x.2.1 x.2.2)).map (x.1, ·)
@@ -35,7 +35,8 @@ def questionsOf (names : List Name) (r : RawLists) : Option Questions := do
             e.compat.bind fun c => (listedAt? l e.id c).map fun old => (e.spec, old.spec)
         certificate
         records :=
-          [modulesName, noticesName, removedName].filterMap fun c => (listType c).map (·.1) }
+          [modulesName, profilesName, noticesName, removedName].flatMap fun c =>
+            (listType c).map (·.1) }
 
 /-! ## Intake (B4a: canonical, this request's digest, one answer per question) -/
 
@@ -117,6 +118,17 @@ def entryValue? : Judge.Entry → Option Nat
   | .opaque _ _ _ _ _ v => some v
   | _ => none
 
+/-- An e1 record's universe parameters (name indices; U10 R4). -/
+def entryLevels : Judge.Entry → List Nat
+  | .axiom _ lps _ _ => lps
+  | .defn _ _ lps _ _ _ _ => lps
+  | .thm _ lps _ _ _ => lps
+  | .opaque _ _ lps _ _ _ => lps
+  | .quot _ lps _ _ => lps
+  | .induct x => x.levelParams
+  | .ctor c => c.levelParams
+  | .recursor r => r.levelParams
+
 /-- A partial-safety companion as a declaration: O answers its module, kind + safety (C3 V3 reads
 those alone: `companion?` → `leanForm`); it is outside e1 (no definition value names it), so its
 type + value are not observed — `Sort 0` + none, which no rule reads. -/
@@ -126,6 +138,7 @@ def companionDecl (n : Name) (c : Name × DKind × DSafety) : Registry.Decl :=
     kind := c.2.1.toDecl
     value := none
     type := .sort .zero
+    levelParams := []
     safety := c.2.2.toDecl
     implementedBy := false
     isExtern := false
@@ -140,15 +153,17 @@ def joinOne (t : Tables) (n : Name) (e : Judge.Entry) (a : Option NameAnswer) :
   | some a =>
     if entryKind e != a.kind then .error s!"the observation disagrees with the export on {n}'s kind"
     else
-      match t.exprs[entryType e]? with
-      | none => .error s!"the trusted export lacks {n}'s type"
-      | some ty =>
+      match t.exprs[entryType e]?, (entryLevels e).mapM fun i => t.names[i]? with
+      | none, _ => .error s!"the trusted export lacks {n}'s type"
+      | some _, none => .error s!"the trusted export lacks {n}'s universe parameters"
+      | some ty, some lps =>
         let d : Registry.Decl :=
           { name := n
             module := a.module
             kind := a.kind.toDecl
             value := (entryValue? e).bind fun i => t.exprs[i]?
             type := ty
+            levelParams := lps
             safety := a.safety.toDecl
             implementedBy := a.implementedBy
             isExtern := a.isExtern

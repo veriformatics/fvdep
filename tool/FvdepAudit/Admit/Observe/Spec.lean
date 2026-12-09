@@ -34,10 +34,11 @@ inductive InTable : Expr → Prop
   | const {c : Name} {us : List Level} : (∀ u ∈ us, u = .zero) → InTable (.const c us)
   | str {s : String} : InTable (.lit (.strVal s))
 
-/-- B4a (e): the three registry record types. -/
+/-- B4a (e): the six registry record types (U10 R4: the profile, operation + deviation records). -/
 def recordTypesS : List Name :=
-  [``Fvdep.Registry.Types.V1.Module, ``Fvdep.Registry.Types.V1.Notice,
-    ``Fvdep.Registry.Types.V1.Removed]
+  [``Fvdep.Registry.Types.V1.Module, ``Fvdep.Registry.ProfileTypes.V1.Profile,
+    ``Fvdep.Registry.ProfileTypes.V1.Operation, ``Fvdep.Registry.ProfileTypes.V1.Deviation,
+    ``Fvdep.Registry.Types.V1.Notice, ``Fvdep.Registry.Types.V1.Removed]
 
 /-- e1's constants in the reader's order (the request's names + the answers' positions). -/
 def constsS (t : Tables) : List (Name × FvdepCore.Judge.Entry) :=
@@ -62,20 +63,29 @@ def typeIdxS : FvdepCore.Judge.Entry → Nat
   | .ctor c => c.type
   | .recursor r => r.type
 
+/-- A record's universe parameters (name indices). -/
+def levelsS : FvdepCore.Judge.Entry → List Nat
+  | .axiom _ lps _ _ | .defn _ _ lps _ _ _ _ | .thm _ lps _ _ _ | .opaque _ _ lps _ _ _ |
+    .quot _ lps _ _ => lps
+  | .induct x => x.levelParams
+  | .ctor c => c.levelParams
+  | .recursor r => r.levelParams
+
 /-- A record's value index: a definition's, a theorem's or an opaque's. -/
 def valueIdxS : FvdepCore.Judge.Entry → Option Nat
   | .defn _ _ _ _ _ _ v | .thm _ _ _ _ v | .opaque _ _ _ _ _ v => some v
   | _ => none
 
-/-- B5: the declaration e1's constant `n` (record `e`, type `ty`) + its answer `x` make — the
-answer's origin, kind, safety + marks with e1's type + value. -/
-def mainS (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (x : NameAnswer) (ty : Expr) :
-    Registry.Decl :=
+/-- B5: the declaration e1's constant `n` (record `e`, type `ty`, universe parameters `lps`) + its
+answer `x` make — the answer's origin, kind, safety + marks with e1's type, value + parameters. -/
+def mainS (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (x : NameAnswer) (ty : Expr)
+    (lps : List Name) : Registry.Decl :=
   { name := n
     module := x.module
     kind := x.kind.toDecl
     value := (valueIdxS e).bind fun i => t.exprs[i]?
     type := ty
+    levelParams := lps
     safety := x.safety.toDecl
     implementedBy := x.implementedBy
     isExtern := x.isExtern
@@ -90,6 +100,7 @@ def compS (n : Name) (x : NameAnswer) : List Registry.Decl :=
       kind := c.2.1.toDecl
       value := none
       type := .sort .zero
+      levelParams := []
       safety := c.2.2.toDecl
       implementedBy := false
       isExtern := false
@@ -99,10 +110,13 @@ def compS (n : Name) (x : NameAnswer) : List Registry.Decl :=
 def withCompanionsS (mains comps : List Registry.Decl) : List Registry.Decl :=
   mains ++ comps.filter fun c => mains.all fun m => m.name != c.name
 
-/-- B5: e1's constant at position `i` got its own answer, of the record's kind, its type in e1. -/
+/-- B5: e1's constant at position `i` got its own answer, of the record's kind, its type + its
+universe parameters' names in e1. -/
 def AnsweredAt (t : Tables) (a : Answers) (i : Nat) (n : Name) (e : FvdepCore.Judge.Entry)
-    (x : NameAnswer) (ty : Expr) : Prop :=
+    (x : NameAnswer) (ty : Expr) (lps : List Name) : Prop :=
   (constsS t)[i]? = some (n, e) ∧
-    a.names[i]? = some (some x) ∧ x.kind = kindS e ∧ t.exprs[typeIdxS e]? = some ty
+    a.names[i]? = some (some x) ∧
+    x.kind = kindS e ∧
+    t.exprs[typeIdxS e]? = some ty ∧ (levelsS e).mapM (fun j => t.names[j]?) = some lps
 
 end FvdepAudit.Admit.Observe.Spec

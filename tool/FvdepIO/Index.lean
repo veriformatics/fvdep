@@ -210,8 +210,10 @@ def kindOf : ConstantInfo → DeclKind
   | .ctorInfo _ => .ctor
   | .recInfo _ => .recursor
 
-/-- C2's libraries: modules whose first name component is `Fvdep` or `FvdepProofs`. -/
-def libRoot (m : Name) : Bool := m.getRoot == `Fvdep || m.getRoot == `FvdepProofs
+/-- C2's libraries: modules whose first name component is `Fvdep`, `FvdepPreview` (U10 R4) or
+`FvdepProofs`. -/
+def libRoot (m : Name) : Bool :=
+  m.getRoot == `Fvdep || m.getRoot == `FvdepPreview || m.getRoot == `FvdepProofs
 
 /-- The library modules (load order) with their data. -/
 def libModules (env : Environment) : List (Name × ModuleData) :=
@@ -227,6 +229,7 @@ def decls (env : Environment) : List Decl :=
           kind := kindOf ci
           value := ci.value?
           type := ci.type
+          levelParams := ci.levelParams
           safety := if ci.isUnsafe then .unsafe else if ci.isPartial then .partial else .safe
           implementedBy := (Compiler.getImplementedBy? env n).isSome
           isExtern := isExtern env n
@@ -253,10 +256,12 @@ def axiomLists (env : Environment) (ds : List Decl) : IO (List (Name × List Nam
       out := (d.name, (← runCore env (collectAxioms (m := CoreM) d.name)).toList) :: out
   return out.reverse
 
-/-- C2: the registry record types' fields as the environment declares them. -/
+/-- C2: the registry record types' fields as the environment declares them (U10 R4: + the profile,
+operation + deviation records). -/
 def recordFields (env : Environment) : List (Name × Option (List String)) :=
-  [``Fvdep.Registry.Types.V1.Module, ``Fvdep.Registry.Types.V1.Notice,
-        ``Fvdep.Registry.Types.V1.Removed].map
+  [``Fvdep.Registry.Types.V1.Module, ``Fvdep.Registry.ProfileTypes.V1.Profile,
+        ``Fvdep.Registry.ProfileTypes.V1.Operation, ``Fvdep.Registry.ProfileTypes.V1.Deviation,
+        ``Fvdep.Registry.Types.V1.Notice, ``Fvdep.Registry.Types.V1.Removed].map
     fun t =>
     (t, if isStructure env t then some ((getStructureFields env t).toList.map toString) else none)
 

@@ -364,7 +364,7 @@ theorem checks_corr (F : Facts) (l : Lists) : Corr (checks F l) (specChecks F l)
       simp [RowOk, row, this, h]
   · exact corr_flatMap _ _ _ fun n _ => notice_corr l n
   · exact corr_flatMap _ _ _ fun p _ => removed_corr l p.2 p.1
-  · exact .cons (rowOk_fail _ _ (by simp)) .nil
+  · exact .cons (rowOk_fail _ _ (by simp)) (.cons (rowOk_fail _ _ (by simp)) .nil)
 
 /-! ## Claims -/
 

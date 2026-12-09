@@ -315,35 +315,43 @@ theorem type_eq (e : FvdepCore.Judge.Entry) : entryType e = typeIdxS e := by cas
 
 theorem value_eq (e : FvdepCore.Judge.Entry) : entryValue? e = valueIdxS e := by cases e <;> rfl
 
+theorem levels_eq (e : FvdepCore.Judge.Entry) : entryLevels e = levelsS e := by cases e <;> rfl
+
 theorem joinOne_ok (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (a : Option NameAnswer)
     (p : Registry.Decl × List Registry.Decl) :
     joinOne t n e a = .ok p ↔
-      ∃ x ty,
+      ∃ x ty lps,
         a = some x ∧
           x.kind = kindS e ∧
-          t.exprs[typeIdxS e]? = some ty ∧ p = (mainS t n e x ty, compS n x) := by
+          t.exprs[typeIdxS e]? = some ty ∧
+          (levelsS e).mapM (fun j => t.names[j]?) = some lps ∧
+          p = (mainS t n e x ty lps, compS n x) := by
   cases a with
   | none => simp [joinOne]
   | some x =>
-    rw [← kind_eq, ← type_eq]
+    rw [← kind_eq, ← type_eq, ← levels_eq]
     by_cases hk : entryKind e = x.kind
     · cases hty : t.exprs[entryType e]? with
       | none => simp [joinOne, hk, hty]
       | some ty =>
-        have hne : (entryKind e != x.kind) = false := by simp [hk]
-        simp only [joinOne, hne, Bool.false_eq_true, ↓reduceIte, hty, Except.ok.injEq]
-        constructor
-        · rintro rfl
-          exact ⟨x, ty, rfl, hk.symm, rfl, by simp [mainS, compS, companionDecl, value_eq]⟩
-        · rintro ⟨x', ty', hx, -, hty', rfl⟩
-          simp only [Option.some.injEq] at hx hty'
-          subst hx hty'
-          simp [mainS, compS, companionDecl, value_eq]
+        cases hl : (entryLevels e).mapM fun j => t.names[j]? with
+        | none => simp [joinOne, hk, hty, hl]
+        | some lps =>
+          have hne : (entryKind e != x.kind) = false := by simp [hk]
+          simp only [joinOne, hne, Bool.false_eq_true, ↓reduceIte, hty, hl, Except.ok.injEq]
+          constructor
+          · rintro rfl
+            exact
+              ⟨x, ty, lps, rfl, hk.symm, rfl, rfl, by simp [mainS, compS, companionDecl, value_eq]⟩
+          · rintro ⟨x', ty', lps', hx, -, hty', hl', rfl⟩
+            simp only [Option.some.injEq] at hx hty' hl'
+            subst hx hty' hl'
+            simp [mainS, compS, companionDecl, value_eq]
     · have hne : (entryKind e != x.kind) = true := by simp [hk]
       constructor
       · intro h
         simp [joinOne, hne] at h
-      · rintro ⟨x', ty', hx, hk', -⟩
+      · rintro ⟨x', ty', lps', hx, hk', -⟩
         simp only [Option.some.injEq] at hx
         subst hx
         exact absurd hk'.symm hk
@@ -406,7 +414,8 @@ theorem observed_exact (t : Tables) (q : Questions) (a : Answers) (mods : List M
           ps.length = (constsS t).length ∧
           ∀ i n e,
             (constsS t)[i]? = some (n, e) →
-              ∃ x ty, AnsweredAt t a i n e x ty ∧ ps[i]? = some (mainS t n e x ty, compS n x)) ∧
+              ∃ x ty lps,
+                AnsweredAt t a i n e x ty lps ∧ ps[i]? = some (mainS t n e x ty lps, compS n x)) ∧
       o.facts.modules = mods ∧
       o.facts.entryFiles = files ∧
       o.axioms = [] ∧
@@ -430,7 +439,7 @@ theorem observed_exact (t : Tables) (q : Questions) (a : Answers) (mods : List M
       exact ⟨a.names[i]'(by omega), List.getElem?_eq_getElem (by omega)⟩
     obtain ⟨y, hy⟩ := hb
     obtain ⟨p, hp, hj⟩ := hall i (n, e) y hi hy
-    obtain ⟨x, ty, rfl, hk, hty, rfl⟩ := (joinOne_ok t n e y p).mp hj
-    exact ⟨x, ty, ⟨hi, hy, hk, hty⟩, hp⟩
+    obtain ⟨x, ty, lps, rfl, hk, hty, hlps, rfl⟩ := (joinOne_ok t n e y p).mp hj
+    exact ⟨x, ty, lps, ⟨hi, hy, hk, hty, hlps⟩, hp⟩
 
 end FvdepAudit.Admit.Observe.Join
