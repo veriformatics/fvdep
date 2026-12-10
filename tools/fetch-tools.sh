@@ -106,7 +106,7 @@ install_tree() {
             rmdir "$work"
             mv "$work.top" "$work"
         fi
-        if [[ "$name" == rust ]]; then
+        if [[ "$name" == rust || "$name" == profile-rust ]]; then
             "$work/install.sh" --prefix="$dir.new" --disable-ldconfig >/dev/null
         else
             cp -a "$work/." "$dir.new/"

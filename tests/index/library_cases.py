@@ -827,11 +827,11 @@ def register_cli_schema(ctx: Any) -> None:
     def schema_launch() -> None:
         obs = ctx.observe("launch-schema", launch=True)
         value = ctx.document(obs)
-        ctx.eq(obs.proc.stdout, b"Wrote index.json (6 entries)\n", "one stdout line + count")
+        # Contract U10 C3: n = operations + profile rows (contract L: five launch profile entries).
+        ctx.eq(obs.proc.stdout, b"Wrote index.json (11 entries)\n", "one stdout line + count")
         ctx.eq(set(value), {"notices", "operations", "profiles", "removed", "schema", "toolchain"},
                "root keys")
         ctx.eq(value["schema"], 2, "schema")
-        ctx.eq(value["profiles"], [], "no profile rows")
         ctx.eq(value["toolchain"], TC, "toolchain")
         ctx.eq([x["id"] for x in value["operations"]], ctx.fx.LAUNCH, "operation id byte order")
         for item in value["operations"]:
@@ -842,8 +842,49 @@ def register_cli_schema(ctx: Any) -> None:
             ctx.eq(item["obligations"], [{"name": n, "status": "proven", "axioms": []}
                                         for n in ctx.fx.OBLIGATIONS[item["id"]]],
                    "obligation last names + registry order")
+        # Contract U10 L1–L4 + R3's entry modules: (id, version) order, each operation's contract +
+        # ordered deviations; every claim proven, but the preview's exact relation: unmapped (L3) ⇒
+        # `open` with no axioms (I2 = U4 C5's rule).
+        reg, pre = "Fvdep.Registry.Profiles.", "FvdepPreview.Registry.Profiles."
+        js_dev = ["excess-padding-zero-bytes", "padding-singleton-ignored",
+                  "data-after-padding-dropped", "invalid-chars-as-zero", "url-chars-accepted",
+                  "unused-bits-ignored"]
+        sv_dev = ["too-long", "unsafe-core", "whitespace-trimmed", "leading-v"]
+        launch = [
+            ("cpython:base64@3.14", "1.0.0", "published", reg + "Cpython.Base64.V1_0_0",
+             [("b64encode", "base64.encode@1.0.0", []),
+              ("urlsafe_b64encode", "base64.encode_url@1.0.0", []),
+              ("b64decode_validate", "base64.decode@1.0.0", ["unused-bits-ignored"])]),
+            ("crates:base64@0.22.1", "1.0.0", "published", reg + "Crates.Base64.V1_0_0",
+             [("STANDARD.encode", "base64.encode@1.0.0", []),
+              ("STANDARD.decode", "base64.decode@1.0.0", []),
+              ("URL_SAFE.encode", "base64.encode_url@1.0.0", []),
+              ("URL_SAFE.decode", "base64.decode_url@1.0.0", [])]),
+            ("npm:base64-js@1.5.1", "1.0.0", "published", reg + "Npm.Base64Js.V1_0_0",
+             [("fromByteArray", "base64.encode@1.0.0", [])]),
+            ("npm:base64-js@1.5.1", "1.1.0", "preview", pre + "Npm.Base64Js.V1_1_0",
+             [("toByteArray", "base64.decode@1.0.0", js_dev)]),
+            ("npm:semver@7.7.3", "1.0.0", "published", reg + "Npm.Semver.V1_0_0",
+             [("parse", "semver.parse@1.0.0", sv_dev),
+              ("valid", "semver.parse@1.0.0", sv_dev + ["build-dropped"]),
+              ("compare", "semver.compare@1.0.0", ["numeric-ids-rounded"])]),
+        ]
+        ctx.eq([(x["id"], x["version"], x["area"], x["module"],
+                 [(o["name"], o["contract"], [d["name"] for d in o["deviations"]])
+                  for o in x["operations"]]) for x in value["profiles"]],
+               launch, "launch profile entries")
+        for row in value["profiles"]:
+            ctx.eq(set(row), {"area", "artifact", "digest", "id", "module", "notes", "operations",
+                              "options", "runtime", "uncovered", "version"}, "profile row fields")
+            ctx.eq(bool(re.fullmatch(r"[0-9a-f]{64}", row["digest"])), True, "profile digest shape")
+            for op in row["operations"]:
+                want = ("open", []) if row["area"] == "preview" else ("proven", [])
+                ctx.eq((op["exact"]["status"], op["exact"]["axioms"]), want, "exact claim")
+                for dev in op["deviations"]:
+                    ctx.eq((dev["witness"]["status"], dev["witness"]["axioms"]), ("proven", []),
+                           "witness claim")
         ctx.eq(obs.after, ctx.fx.canonical(value) + b"\n", "canonical bytes + LF")
-    ctx.add("C12.schema.launch", "F12", "C6/C9 exact schema 2 (U10 I4)", schema_launch)
+    ctx.add("C12.schema.launch", "F12", "C6/C9 exact schema 2 (U10 I4 + L)", schema_launch)
     for bound in ("obligation-name", "axiom-name", "removed-toolchain-cc", "removed-toolchain-long"):
         def producer_bound(bound: str = bound) -> None:
             def mutate(lib: Any) -> None:

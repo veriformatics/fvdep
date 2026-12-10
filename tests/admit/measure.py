@@ -1,4 +1,5 @@
-"""U7 Part B B·Q2 (contract docs/contracts/U7-judge.md): admission's qualification measurement.
+"""U7 Part B B·Q2 + U10 B3 (contracts docs/contracts/U7-judge.md, U10-profiles.md): admission's
+qualification measurement, the launch profiles' targets included.
 `fvdep-dev admit <lib> --measure <file>` (`fvdep admit`'s shipped plan + interpreter, its own
 writes) ×N, one run at a time, each on a fresh FVDEP_CACHE outside the library, over two libraries:
 `launch` = the checkout's library sources; `compat` = a positive compat fixture (that library +
@@ -6,7 +7,8 @@ writes) ×N, one run at a time, each on a fresh FVDEP_CACHE outside the library,
 proved). Around each run: the shared slice's CPU (fvapi's share = the slice's minus this run's own)
 + the load average. Prints each run, then the maxima Q1's rule reads + the values it gives over the
 union with Q1's E maxima. Exit 1 = a run whose exit code or stdout is not its expected ADMITTED
-lines (or a kernel not accepting, a statement whose kernels did not run); 2 = usage.
+lines (or a kernel not accepting, a statement whose kernels did not run, another count of measured
+statements, another set of deliberately open claims); 2 = usage.
 Usage: python3 -I tests/admit/measure.py <fvdep-dev> [--runs N] [--keep DIR]."""
 from __future__ import annotations
 
@@ -21,9 +23,20 @@ import tempfile
 import time
 
 REPO = Path(__file__).resolve().parents[2]
-LAUNCH = [f"ADMITTED {x}@1.0.0" for x in ("base64.encode", "base64.decode", "base64.encode_url",
-                                         "base64.decode_url", "semver.parse", "semver.compare")]
-COMPAT = LAUNCH[:1] + ["ADMITTED base64.encode@1.0.1"] + LAUNCH[1:]
+OPS = [f"ADMITTED {x}@1.0.0" for x in ("base64.encode", "base64.decode", "base64.encode_url",
+                                      "base64.decode_url", "semver.parse", "semver.compare")]
+# The launch profiles' lines (U10 B2: the published entries, then the previews, registry order each).
+PROFILES = ["ADMITTED crates:base64@0.22.1@1.0.0", "ADMITTED cpython:base64@3.14@1.0.0",
+            "ADMITTED npm:base64-js@1.5.1@1.0.0", "ADMITTED npm:semver@7.7.3@1.0.0",
+            "PREVIEW npm:base64-js@1.5.1@1.1.0: 1 of 7 claims unproven",
+            "  detail: FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.toByteArrayExact: has no proof"]
+LAUNCH = OPS + PROFILES
+COMPAT = OPS[:1] + ["ADMITTED base64.encode@1.0.1"] + OPS[1:] + PROFILES
+# Statements measured per run (`work` records: the 15 launch obligations + the profiles' 28 mapped
+# claims; compat + its 2 obligations + its compat) + the deliberately open claims (`open` records: the
+# preview's unmapped exact relation, contract U10 L3).
+STATEMENTS = {"launch": 43, "compat": 46}
+OPEN = {("npm:base64-js@1.5.1@1.1.0", "prop FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.toByteArrayExact")}
 # Q1 (contract U7 Q): the E cases' maxima — U7-E2's judge suite ×3 — per kernel wall (ms) + S + G
 # work; their inputs are unchanged since (the union below = these + admission's).
 E_MS = {"lean": 5635, "con-leche": 6328, "nanoda": 2361}
@@ -147,8 +160,8 @@ def children_cpu() -> float:
     return ru.ru_utime + ru.ru_stime
 
 
-def run_one(dev: str, name: str, lib: Path, out: Path,
-            want: list[str]) -> tuple[list[list[str]], list[str]]:
+def run_one(dev: str, name: str, lib: Path, out: Path, want: list[str],
+            statements: int) -> tuple[list[list[str]], list[str]]:
     """One measured admission → (its records, its problems), the run's line printed."""
     with tempfile.TemporaryDirectory() as cache:
         c0, u0, l0, t0 = slice_cpu(), children_cpu(), os.getloadavg(), time.monotonic()
@@ -168,6 +181,12 @@ def run_one(dev: str, name: str, lib: Path, out: Path,
                         f"stderr tail {r.stderr.splitlines()[-3:]!r}")
     recs = [line.split("\t") for line in out.read_text(encoding="utf-8").splitlines() if line] \
         if out.exists() else []
+    measured = sum(1 for x in recs if x[0] == "work")
+    opens = {(x[1], x[2]) for x in recs if x[0] == "open" and len(x) > 2}
+    if measured != statements:
+        problems.append(f"{name}: {measured} measured statements, expected {statements}")
+    if opens != OPEN:
+        problems.append(f"{name}: open claims {sorted(opens)}, expected {sorted(OPEN)}")
     return recs, problems
 
 
@@ -190,7 +209,8 @@ def main() -> int:
         problems: list[str] = []
         for i in range(1, runs + 1):
             for name, lib in libs.items():
-                rs, ps = run_one(dev, f"{name}-{i}", lib, outdir / f"{name}-{i}.tsv", wants[name])
+                rs, ps = run_one(dev, f"{name}-{i}", lib, outdir / f"{name}-{i}.tsv", wants[name],
+                                 STATEMENTS[name])
                 recs += [[name] + x for x in rs]
                 problems += ps
     return report(recs, problems)

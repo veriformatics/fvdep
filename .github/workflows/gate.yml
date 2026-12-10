@@ -23,8 +23,8 @@ jobs:
   # Shards run in parallel, each on a fresh checkout (tools/gate.sh STAGES; its `fanout` stage holds
   # this matrix + job `probes` equal to the shards there): five run shards split the run phase by
   # measured CI time (each job within 40 min); `checks` = the scanners; `bindings` = the C library's
-  # stages `clib` (the example bindings), `clib-sanitize` + `clib-native`: one shard of their own
-  # keeps the rest within 40 min.
+  # stages `clib` (the example bindings), `clib-sanitize` + `clib-native` + the launch profiles'
+  # `profile-check` (the pinned runtime trees): one shard of their own keeps the rest within 40 min.
   gate:
     name: gate (${{ matrix.shard }})
     strategy:

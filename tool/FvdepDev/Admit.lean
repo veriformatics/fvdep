@@ -127,7 +127,7 @@ def registryWalks (tag : String) (F : Facts) : List String :=
 over every kind (`largeDecl` walks each value it holds) + over the definitions alone (C3's walks
 read definition values): its size, its declaration + how many were walked. -/
 def declWalks (F : Facts) : List String :=
-  let ds := F.decls.filter fun d => d.module.getRoot == `Fvdep
+  let ds := F.decls.filter fun d => d.module.getRoot == `Fvdep || d.module.getRoot == `FvdepPreview
   let size (e : Expr) : Nat := big - (withinTree big e).getD 0
   let best (xs : List Registry.Decl) : Name × Nat :=
     xs.foldl
@@ -156,10 +156,11 @@ def reached (w1 w2 : View) (r : Request) : List Name :=
     (graphWalk w1 w2 (fuel + 1) (walkStart r fuel memo)).2.order.reverse.filter (isOpaque w1)
   | _ => []
 
-/-- One entry's records from its two exports (P_E, e2_E): their sizes, P_E's decode walk, each
-statement's work as the plan computed it (`preOf` over the same views + request). -/
-def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (pE e2 : ByteArray) : List String :=
-  let s := FvdepCore.Index.Rules.subject e.id e.version
+/-- One target's records from its two exports (P_E, e2_E): their sizes, P_E's decode walk, each
+mapped statement's work as the plan computed it (`preOf` over the same views + request); a preview's
+unmapped claim = an `open` line of its own (deliberately open: no theorem, never measured). -/
+def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (s : String) (P : Name) (preview : Bool)
+    (ss : List Stmt) (pE e2 : ByteArray) : List String :=
   let d2 := Cli.sha e2
   let sizes :=
     [tsv ["size", "P_E", s, toString pE.size], tsv ["size", "e2", s, toString e2.size, d2]]
@@ -167,28 +168,60 @@ def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (pE e2 : ByteArray) : L
   | .error _ => sizes ++ [tsv ["skip", s, "P_E unreadable"]]
   | .ok tp =>
     let F := proofFacts tp
-    let P := proofsName e.module
     let walk :=
       ((defValue? F P).map fun v => walkLine s "proofs" (withinF F rootModule big v [] [P])).toList
-    let ss := statementsOf c.lists e
-    match mapping big F P ss with
-    | .error _ => sizes ++ walk ++ [tsv ["skip", s, "the map refused"]]
-    | .ok (_, ts) =>
+    let mapped : Option (List (Stmt × Option Name)) :=
+      if preview then
+        match
+          previewMapping big F P
+            (ss.filterMap fun st =>
+              match st with
+              | .prop o => some o
+              | .compat .. => none) with
+        | .error _ => none
+        | .ok (_, ts) => some (ss.zip ts)
+      else
+        match mapping big F P ss with
+        | .error _ => none
+        | .ok (_, ts) => some (ss.zip (ts.map some))
+    match mapped with
+    | none => sizes ++ walk ++ [tsv ["skip", s, "the map refused"]]
+    | some ys =>
       let w2 := (readTables Lean.githash Lean.versionString e2).map viewOf
       sizes ++ walk ++
-        (ss.zip ts).map fun y =>
-          let r := requestOf e.spec y.2 y.1
-          let pre := preOf v1 c.d1 d2 c.w1 w2 r
-          let ops :=
-            match w2 with
-            | .ok w => reached c.w1 w r
-            | .error _ => []
-          tsv
-            ["work", s, stmtWord y.1, toString pre.used, toString pre.kernels,
-              ",".intercalate (ops.map toString)]
+        ys.map fun y =>
+          match y.2 with
+          | none => tsv ["open", s, stmtWord y.1]
+          | some t =>
+            let r := requestOf e.spec t y.1
+            let pre := preOf v1 c.d1 d2 c.w1 w2 r
+            let ops :=
+              match w2 with
+              | .ok w => reached c.w1 w r
+              | .error _ => []
+            tsv
+              ["work", s, stmtWord y.1, toString pre.used, toString pre.kernels,
+                ",".intercalate (ops.map toString)]
 
-/-- After the run: e1a + e1's sizes, B5's walks (e1a's provisional facts, Facts₁), then each entry
-whose two exports were made. -/
+/-- A target's job as the plan builds it (`Admit.Plan.entry`, `publishedEntry`, `previewEntry`):
+the entry (a profile's carrier), its subject, its export key, its proof registry, whether a
+preview, its statements. -/
+def targetJob (c : Admit.Plan.Ctx) :
+    Admit.Plan.Target → Registry.Entry × String × String × Name × Bool × List Stmt
+  | .op e =>
+    (e, FvdepCore.Index.Rules.subject e.id e.version, dotted (reroot e.module), proofsName e.module,
+      false, statementsOf c.lists e)
+  | .pub pe =>
+    (carrier Cli.sha false pe, FvdepCore.Index.Rules.subject pe.id pe.version,
+      dotted (reroot pe.module), profileProofsName false pe.module, false,
+      (FvdepCore.Admit.claimsOf pe).map .prop)
+  | .pre pe =>
+    (carrier Cli.sha true pe, FvdepCore.Index.Rules.subject pe.id pe.version,
+      dotted (previewRoot pe.module), profileProofsName true pe.module, true,
+      (FvdepCore.Admit.claimsOf pe).map .prop)
+
+/-- After the run: e1a + e1's sizes, B5's walks (e1a's provisional facts, Facts₁), then each target
+(operations, published profiles, previews: `Admit.Plan.targets`) whose two exports were made. -/
 def summary (c : Admit.Plan.Ctx) (xs : List (List String × ByteArray)) : List String :=
   let glob :=
     match (xs.filter (·.1 == Admit.Plan.libRoots)).map (·.2) with
@@ -200,10 +233,11 @@ def summary (c : Admit.Plan.Ctx) (xs : List (List String × ByteArray)) : List S
         | .error _ => [tsv ["skip", "library", "e1a unreadable"]]
     | _ => [tsv ["skip", "library", "no e1a + e1"]]
   glob ++ registryWalks "authoritative" c.facts ++ declWalks c.facts ++
-    c.lists.entries.flatMap fun e =>
-      match (xs.filter (·.1 == [dotted (reroot e.module)])).map (·.2) with
-      | [pE, e2] => entryLines c e pE e2
-      | ys => [tsv ["skip", FvdepCore.Index.Rules.subject e.id e.version, s!"{ys.length} exports"]]
+    (Admit.Plan.targets c.lists).flatMap fun t =>
+      let (e, s, R, P, preview, ss) := targetJob c t
+      match (xs.filter (·.1 == [R])).map (·.2) with
+      | [pE, e2] => entryLines c e s P preview ss pE e2
+      | ys => [tsv ["skip", s, s!"{ys.length} exports"]]
 
 /-- B·Q2: `fvdep admit <dir> [--base <rev>]`'s plan through the measuring interpreter (`FvdepIO`'s
 state + cleanup), its records into `file`. -/

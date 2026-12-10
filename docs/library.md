@@ -57,11 +57,11 @@ Phase-aware: everything an entry's identity covers builds in phase 1 under the i
 - Modules: `<P>` = `<Eco>.<Name>…` (≥ 2 components, `<Eco>` = the ecosystem with its first letter upper-cased); published entry `Fvdep.Registry.Profiles.<P>.V<x>_<y>_<z>` listed in `Fvdep.Registry.profiles`; preview entry `FvdepPreview.Registry.Profiles.<P>.V<x>_<y>_<z>` listed in `FvdepPreview.Registry.profiles`; models under `Fvdep.Profiles.<P>` (a preview's may sit under `FvdepPreview.Profiles.<P>`); proof registries `FvdepProofs.Registry.Profiles.<P>.V…` | `FvdepProofs.Preview.Registry.Profiles.<P>.V…` (contract U10 R3).
 - Deviation witness: inside the declared domain, inside its own guard, outside every earlier guard, behaviour ≠ contract there (kernel-checked).
 
-| profile | operations → contract | notes |
-|---|---|---|
-| `cpython:base64@3.14` (CPython stdlib module `base64`) | `b64encode` → `base64.encode`, `urlsafe_b64encode` → `base64.encode_url`, `b64decode_validate` (`validate=True`) → `base64.decode` | runtime = a pinned CPython 3.14 build; the lax decoders uncovered |
-| `npm:base64-js@1.5.1` | `fromByteArray` → `base64.encode`, `toByteArray` → `base64.decode` | JS strings = UTF-16 code units (adapter in the statement) |
-| `crates:base64@0.22.1` | `STANDARD.encode`/`decode` → `base64.encode`/`decode`, `URL_SAFE.encode`/`decode` → `base64.encode_url`/`decode_url` | engine = the operation name; byte inputs read through `latin1` |
-| `npm:semver@7.7.3` | `parse`/`valid` → `semver.parse`, `compare` → `semver.compare` | numbers > 2^53−1 + strict-mode quirks = deviations; `valid`'s dropped build metadata = a deviation; loose mode uncovered |
+| profile | entries | operations → contract | notes |
+|---|---|---|---|
+| `cpython:base64@3.14` (CPython stdlib module `base64`) | 1.0.0 published | `b64encode` → `base64.encode`, `urlsafe_b64encode` → `base64.encode_url`, `b64decode_validate` (`validate=True`) → `base64.decode` (`unused-bits-ignored`) | runtime `cpython 3.14.10` (python-build-standalone); the lax decoders uncovered |
+| `npm:base64-js@1.5.1` | 1.0.0 published, 1.1.0 preview | `fromByteArray` → `base64.encode` (published); `toByteArray` → `base64.decode`, six deviations, exact relation open (preview) | JS strings = UTF-16 code units (adapter in the statement) |
+| `crates:base64@0.22.1` | 1.0.0 published | `STANDARD.encode`/`decode` → `base64.encode`/`decode`, `URL_SAFE.encode`/`decode` → `base64.encode_url`/`decode_url` | engine = the operation name; byte inputs read through `latin1` |
+| `npm:semver@7.7.3` | 1.0.0 published | `parse` (4 deviations) + `valid` (5) → `semver.parse`, `compare` (`numeric-ids-rounded`) → `semver.compare` | numbers > 2^53−1, `trim`, a leading `v`, length > 256 = deviations; `valid`'s dropped build metadata = a deviation; loose mode uncovered |
 
-Exact operation names, domains, deviation lists + the typed exact relation (model, domain, guards, behaviours, input/output adapters incl. partial conversions) = the U10 contract (algebra in Decisions); acceptance tests of profile statements + `profile --check` wait for it.
+Exact operation names, domains, deviation lists + the typed exact relations (models, domains, guards, behaviours, adapters) = each entry's record + the U10 contract's L (algebra in Decisions); `fvdep profile <p>@<v> --check -- <adapter>` samples each model against its package (stage `profile-check`: the harnesses under `profiles/`).

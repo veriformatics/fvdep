@@ -88,10 +88,11 @@ stage() {
 # name (`-` → `_`). CI runs one job per shard (gate.yml: the matrix + job `probes`), each on a fresh
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
 # these shards. Five run shards split the run phase by measured CI time, each holding one
-# memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9,
-# acceptance-library 9, coverage + admit 5 + 6 cannot share one) + a keyed stage (its marks upload);
-# `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` (their own runner: no run
-# shard passes 40 min); `probes` runs after
+# memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9, admit 9,
+# acceptance-library 7, coverage 5; two of them in one shard run one after the other) + a keyed
+# stage (its marks upload);
+# `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` + the launch profiles'
+# `profile-check` (their own runner, the pinned trees: no run shard passes 40 min); `probes` runs after
 # them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split into
 # PROBE_PARTS jobs.
 STAGES='
@@ -122,6 +123,7 @@ clib-suite  lean
 clib        bindings
 clib-sanitize bindings
 clib-native bindings
+profile-check bindings
 clib-abi    checks
 verification-canaries lean
 admit       proof
@@ -149,11 +151,11 @@ tree-clean  lean suites accept proof oracle probes checks bindings
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
 GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite sandbox-suite profiles-suite clib oracle-suite judge-suite sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=6 clib-suite=4 profiles-suite=5'
+GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -408,6 +410,17 @@ clib() {
         bash tests/bindings/run.sh ${FVDEP_CLIB_BINDINGS:+--bindings "$FVDEP_CLIB_BINDINGS"}
 }
 
+# The launch profiles against their packages (contract docs/contracts/U10-profiles.md H2;
+# tests/profile-check/run.sh → run.py): per nonempty profile entry `fvdep profile <p>@<v> --check` over a
+# library repository built from the tree + the pinned trees (tools/trees.lock) → exactly `MODEL MATCHES
+# <p>@<v> (<n> inputs)`, n = the census (tests/profile-check/Census.lean); before any run the entry list ↔
+# index.json, the launch operations + each measured archive's digest. Its steps run fvdep-step ⇒
+# tests/profile-check/run.sh refuses outside a PID namespace of the job's own.
+profile_check() {
+    suite profile-check "$(stage_key profile-check)" "${FVDEP_PROFILE_CHECK_ENTRY:-}" \
+        bash tests/profile-check/run.sh ${FVDEP_PROFILE_CHECK_ENTRY:+--entry "$FVDEP_PROFILE_CHECK_ENTRY"}
+}
+
 # G4's sanitizer lane (contract docs/contracts/U9-clib.md G4; residue `c-shim`;
 # tests/clib-sanitize/run.sh): the launch abi closure's phase-1 C + the shim's sources rebuilt by the
 # host gcc under ASan + UBSan, the C host (tests/workflow/clib/host.c) in every mode, two planted
@@ -509,7 +522,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -555,6 +568,10 @@ stage_key() { # NAME
     clib-native)
         sandbox_closure tools/clib-native.sh tools/clib-native.py tools/clib-root.sh examples/launch \
             tool/ParseMain.lean
+        ;;
+    profile-check)
+        sandbox_closure tests/profile-check profiles tools/trees.lock tools/fetch-tools.sh index.json \
+            tool/Main.lean tool/ParseMain.lean
         ;;
     verification-canaries) sandbox_closure tests/canaries ;;
     admit)

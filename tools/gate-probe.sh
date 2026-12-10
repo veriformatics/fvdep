@@ -183,7 +183,7 @@ probe() {
 }
 # The coverage probes (≈ 5 GiB each: the checker loads the whole environment) alternate with
 # lighter ones: four at once peak at the run's 24 GiB cap.
-first=(coverage clib vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
+first=(coverage clib profile-check vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
     coverage-step admit clib-sanitize lean-style coverage-step-binding clib-native sys-suite
     index-registry fast-gate cli index-drift manifest-suite codec-suite library-conformance)
 launch() {
@@ -863,6 +863,31 @@ probe clib-native plant_clib_native \
     "differs: ('bin/leanc', '0000000000000000000000000000000000000000000000000000000000000000', 365)" \
     bash -c 'source tools/gate.sh; clib_native'
 
+# profile-check: the base64-js harness answers one input (the empty byte string) differently → that
+# entry's MODEL DIFFERS line, the entry unchanged (E2 coherent; one entry: FVDEP_PROFILE_CHECK_ENTRY).
+plant_profile_differs() {
+    sed -i "s/    return { ok: unitsOf(lib.fromByteArray(bytes)) }/    return { ok: unitsOf(bytes.length === 0 ? 'A' : lib.fromByteArray(bytes)) }/" \
+        profiles/npm/base64-js/1.5.1/adapter.js
+}
+probe profile-check plant_profile_differs "MODEL DIFFERS npm:base64-js@1.5.1@1.0.0 fromByteArray" \
+    env FVDEP_PROFILE_CHECK_ENTRY=npm:base64-js@1.5.1@1.0.0 bash -c 'source tools/gate.sh; profile_check'
+
+# profile-check-runtime: the semver harness expects another architecture → it refuses before any reply,
+# fvdep's adapter fault (exit 2) names the entry.
+plant_profile_runtime() {
+    sed -i "s/process.arch !== 'x64'/process.arch !== 'arm64'/" profiles/npm/semver/7.7.3/adapter.js
+}
+probe profile-check-runtime plant_profile_runtime "FAIL npm:semver@7.7.3@1.0.0: exit 2" \
+    env FVDEP_PROFILE_CHECK_ENTRY=npm:semver@7.7.3@1.0.0 bash -c 'source tools/gate.sh; profile_check'
+
+# profile-check-list: an entry left out of the stage's list → named before any run.
+plant_profile_list() {
+    sed -i '/^npm:semver@7.7.3@1.0.0	/d' tests/profile-check/entries.tsv
+}
+probe profile-check-list plant_profile_list \
+    "FAIL npm:semver@7.7.3@1.0.0 is not listed in tests/profile-check/entries.tsv" \
+    env FVDEP_PROFILE_CHECK_ENTRY=npm:base64-js@1.5.1@1.0.0 bash -c 'source tools/gate.sh; profile_check'
+
 # clib-abi: a storage size, a prototype + a constant planted in c/clib/fvdep_glibc.h at once → each
 # row named by its failed assertion (host gcc alone: no build).
 plant_clib_abi() {
@@ -1292,8 +1317,9 @@ EOF
     printf 'import FvdepProofs.Probe\n' >>FvdepProofs.lean
 }
 probe index-replay plant_index_forged "Kernel replay rejected FvdepProofs.Probe: " index_stage
+# `List.reverse` before `profiles`' value: its list stays on the `:=` line or the next ones.
 plant_index_form() {
-    sed -i 's/^\(def profiles : .*\) := \[\]$/\1 := List.reverse []/' Fvdep/Registry.lean
+    sed -i 's/^\(def profiles : [^=]*\) :=/\1 := List.reverse/' Fvdep/Registry.lean
 }
 probe index-registry plant_index_form \
     "The registry uses a form fvdep cannot read: Fvdep.Registry.profiles." index_stage

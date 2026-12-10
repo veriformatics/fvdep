@@ -184,8 +184,8 @@ build-lib.default-output	U9	interface §3 build-lib	The default C output directo
 build-lib.refuse.no-lock	U9	Decisions C-library delivery; interface §3	build-lib refuses no-lock rather than treating it as C delivery	example	merged
 build-lib.refuse.test-evidence	U9	Decisions C-library delivery; interface §3	build-lib refuses test-evidence rather than treating it as C delivery	example	merged
 build-lib.refuse.wrong-shape	U9	Decisions C-library delivery; interface §3	build-lib refuses wrong-shape rather than treating it as C delivery	example	merged
-library.launch-profile-identities	U10	Decisions Launch set; library Profiles	All four package identities remain visible in published or preview areas	example	unmerged
-library.preview-separate	U10	Decisions Preview area; Profile shape; library Profiles; interface §6	Preview operations stay outside the published list and have explicit per-operation status	example	unmerged
+library.launch-profile-identities	U10	Decisions Launch set; library Profiles	All four package identities remain visible in published or preview areas	example	merged
+library.preview-separate	U10	Decisions Preview area; Profile shape; library Profiles; interface §6	Preview operations stay outside the published list and have explicit per-operation status	example	merged
 updates.default-skips-retracted-latest	U11	interface §3 upgrade	The default upgrade target is the latest nonretracted version at the feed head	example	unmerged
 updates.development-retracted-proof	U11	interface §5	Development policy accepts a retracted proof but still never delivers it	example	unmerged
 updates.diff-compat	U11	interface §3; Decisions Module updates	diff reports the proven compatibility relation without changing the consumer	example	unmerged

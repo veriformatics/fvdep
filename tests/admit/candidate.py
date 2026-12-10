@@ -1,6 +1,7 @@
 """U7 Part B G's B5 oracle: the candidate index `fvdep-dev admit <dir> --candidate` printed vs the
-committed `index.json` — the toolchain, the notices, the removed records + each operation's
-(id, version, digest) equal (statuses excluded: phase 1 leaves every obligation open).
+committed `index.json` — the toolchain, the notices, the removed records, each operation's
+(id, version, digest) + each profile row's (area, id, version, module, digest) equal (statuses excluded:
+phase 1 leaves every obligation + claim open; a schema-1 document lists no profile row).
 Usage: python3 -I tests/admit/candidate.py <candidate.json> <index.json>; exit 0 = equal, 1 = a
 difference (named), 2 = an unreadable document."""
 import json
@@ -13,6 +14,8 @@ def key(doc: dict) -> dict:
         "notices": doc["notices"],
         "removed": doc["removed"],
         "operations": [(o["id"], o["version"], o["digest"]) for o in doc["operations"]],
+        "profiles": [(p["area"], p["id"], p["version"], p["module"], p["digest"])
+                     for p in doc.get("profiles", [])],
     }
 
 

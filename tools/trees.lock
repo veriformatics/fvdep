@@ -1,11 +1,21 @@
-# Pinned tool trees (U9 G5: Node, pnpm + a whole Rust toolchain for the C library's example bindings),
+# Pinned tool trees (U9 G5: Node, pnpm + a whole Rust toolchain for the C library's example bindings;
+# U10 H1: the launch profiles' measured packages + runtime — fixed by each profile's identity, never
+# bumped: another version = another profile),
 # installed by name alone (`tools/fetch-tools.sh node`: the `tools` stage fetches the binaries of
 # tools/tools.lock, never these): name version platform sha256 url, one line per archive; the lines of
 # one name = one tree, installed in their order into .tools/<name>/ (node + pnpm: the archive's
-# contents, a single top directory stripped; rust: each component's install.sh into one prefix).
+# contents, a single top directory stripped; rust + profile-rust: each component's install.sh into one
+# prefix).
 # Re-pin: bash tools/pin-tree.sh NAME VERSION.
 node 26.14.0 linux-x86_64 9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1 https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
 pnpm 12.25.1 linux-x86_64 390495e98adbed7ff00d8c2828d68ee39ad0b5bd95490e1e1be745e5fdbb7723 https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-linux-x64.tar.gz
 rust 1.100.1 linux-x86_64 e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.xz
 rust 1.100.1 linux-x86_64 f0a81f7ea2e3238e85fadb3b9f5bc03111ed368697a04dd350567f6ed836d638 https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-x86_64-unknown-linux-gnu.tar.xz
 rust 1.100.1 linux-x86_64 27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1 https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-gnu.tar.xz
+base64-js 1.5.1 linux-x86_64 b1b7a945b52685269083425216d6597e33d97bf21699d656e92fdb3eb5210a85 https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz
+semver 7.7.3 linux-x86_64 b49572086d1e04c9a014cafc232685cc74570320d4e7091c2e30a7138c8522bd https://registry.npmjs.org/semver/-/semver-7.7.3.tgz
+base64-crate 0.22.1 linux-x86_64 72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6 https://static.crates.io/crates/base64/base64-0.22.1.crate
+cpython 3.14.10 linux-x86_64 aba74de36483922c75f15c424def465a0024885e5b01bf53cb56e465329af83c https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz
+profile-node 26.14.0 linux-x86_64 9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1 https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
+profile-rust 1.100.1 linux-x86_64 e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.xz
+profile-rust 1.100.1 linux-x86_64 27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1 https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-gnu.tar.xz

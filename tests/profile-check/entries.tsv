@@ -1,0 +1,8 @@
+# Stage profile-check (contract docs/contracts/U10-profiles.md H2): one line per nonempty profile entry
+# of index.json — <profile>@<entry version> TAB argv (TAB-separated; argv[0] found through PATH). The stage
+# appends --runtime <name> <version> = the row's runtime.
+crates:base64@0.22.1@1.0.0	fvdep-profile-crates-base64
+cpython:base64@3.14@1.0.0	python3	-I	profiles/cpython/base64/3.14/adapter.py
+npm:base64-js@1.5.1@1.0.0	node	profiles/npm/base64-js/1.5.1/adapter.js
+npm:base64-js@1.5.1@1.1.0	node	profiles/npm/base64-js/1.5.1/adapter.js
+npm:semver@7.7.3@1.0.0	node	profiles/npm/semver/7.7.3/adapter.js

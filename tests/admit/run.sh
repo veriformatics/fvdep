@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # U7 Part B G (contract docs/contracts/U7-judge.md, stage `admit`): `fvdep admit` end to end —
 # `admit.launch` = the repo root admits exactly the launch library (stdout = the six
-# `ADMITTED <id>@1.0.0` lines in registry order, nothing else, exit 0; stderr holds the scope line);
+# `ADMITTED <id>@1.0.0` lines in registry order, then the launch profiles' lines — contract U10 L: the four
+# published entries `ADMITTED`, the preview's `PREVIEW` + its open exact relation —, nothing else, exit 0;
+# stderr holds the scope line);
 # `admit.proof-failures` = a copy whose proof build fails each way B6 names (a header that does not
 # parse, an import of a proof module Σ lacks, an import cycle, an importer of a failed module, a
 # compile error under one proof registry): each module fails alone, so only `semver.parse` is
@@ -28,6 +30,13 @@ scope='^Admitted scope: library snapshot [0-9a-f]{64}, verification profile fvde
 scope+='checked = each entry'"'"'s statement closure; not published, not delivered; trusted base: '
 scope+='fvdep trust$'
 admitted() { printf 'ADMITTED %s@1.0.0\n' "$@"; }
+# The launch profiles' lines (U10 B2: the published entries, then the previews, registry order each).
+profiles() {
+    printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
+        'ADMITTED npm:base64-js@1\.5\.1@1\.0\.0' 'ADMITTED npm:semver@7\.7\.3@1\.0\.0' \
+        'PREVIEW npm:base64-js@1\.5\.1@1\.1\.0: 1 of 7 claims unproven' \
+        '  detail: FvdepPreview\.Profiles\.Npm\.Base64Js\.V1_1_0\.toByteArrayExact: has no proof'
+}
 # One case's verdict: exit RC, stdout = WANT (each line an ERE, anchored), the scope line on stderr.
 judge() { # NAME RC WANT START
     local name=$1 want_rc=$2 want=$3 s=$4 rc
@@ -51,7 +60,7 @@ launch() {
     FVDEP_CACHE=$cache "$bin" admit . >"$logs/launch.out" 2>"$logs/launch.err"
     echo $? >"$logs/launch.rc"
     judge launch 0 "$(admitted base64.encode base64.decode base64.encode_url base64.decode_url \
-        semver.parse semver.compare | sed 's/\./\\./g')" "$s"
+        semver.parse semver.compare | sed 's/\./\\./g'; profiles)" "$s"
 }
 proof_failures() {
     local s lib=$logs/lib bad
@@ -76,7 +85,8 @@ proof_failures() {
     judge proof-failures 1 "$(admitted base64.encode base64.decode base64.encode_url \
         base64.decode_url | sed 's/\./\\./g')
 REFUSED semver\.parse@1\.0\.0: proof build failed \(FvdepProofs/Bad/Compile\.lean:[0-9]+: .+\)
-ADMITTED semver\.compare@1\.0\.0" "$s"
+ADMITTED semver\.compare@1\.0\.0
+$(profiles)" "$s"
 }
 # B10: a relative FVDEP_CACHE resolving inside `<dir>` (here `<dir>` = the working directory) →
 # exit 2 + the overlap line alone, nothing created (refused before any effect).

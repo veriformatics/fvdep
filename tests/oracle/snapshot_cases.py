@@ -694,7 +694,10 @@ def grammar(c: Context) -> None:
 @case("E.absent", "E1; L5", "canonical absent id/version and profile target refused, but head is recorded")
 def missing(c: Context) -> None:
     c.lib()
-    for target in (UNKNOWN, "trial.weight_mix@10.0.0", "npm:base64-js@1.5.1@1.0.0"):
+    # npm:base64-js@1.5.1 lists entry versions 1.0.0 + 1.1.0 since U10-E (contract L3): an absent
+    # entry version of a listed profile + an unlisted profile.
+    for target in (UNKNOWN, "trial.weight_mix@10.0.0", "npm:base64-js@1.5.1@9.0.0",
+                   "npm:not-listed@1.0.0@1.0.0"):
         unknown(c, target)
     c.noted(c.need_fixture().second)
 
