@@ -150,10 +150,11 @@ def latest_numeric(ctx):
     assert len(matches) == 1 and matches[0]["version"] == "1.0.10", matches
 
 
-# Admission builds + kernel-checks a whole library (vflab: 172-239 s alone, 597-819 s under the
-# gate's parallel load); the harness's 240 s per call is a generic default, no admission bound (the
-# contract states none) => each admission call gets 1,800 s.
-ADMIT_SECONDS = 1800
+# Admission builds + kernel-checks a whole library (vflab: 494 s alone with the launch profiles,
+# past 1,800 s under the gate's parallel load; 172-239 s alone before them); the harness's 240 s per
+# call is a generic default, no admission bound (the contract states none) => each admission call
+# gets 5,400 s.
+ADMIT_SECONDS = 5400
 
 
 @case("library.admit-read-only", "U7", "Decisions Automation; library Registry; interface §3 admit", "Admission of an already valid library reports results without changing its working tree")
