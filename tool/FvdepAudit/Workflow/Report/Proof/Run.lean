@@ -141,10 +141,10 @@ theorem runs_stopped (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) :
       rw [runs_then (Plan.fits_outBytes _)]
       exact ⟨[], rfl, Plan.Runs.done _⟩
 
-theorem runs_finish (json : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (evs : Evs)
-    (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Report.finish json c i) evs (some code) ↔
-      Finished json c i evs code := by
+theorem runs_finish (json previews : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile)
+    (evs : Evs) (code : UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Report.finish json previews c i) evs (some code) ↔
+      Finished json previews c i evs code := by
   unfold FvdepCore.Workflow.Report.finish Finished
   cases json with
   | false =>
@@ -172,7 +172,8 @@ theorem runs_finish (json : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFil
 /-- U8 R2: a completed run of `fvdep list` = exactly `ListRun`. -/
 theorem list_exact (lim : Limits) (a : ListArgs) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs (some code) ↔ ListRun lim a evs code :=
-  runs_select (runs_stopped a.json) (fun c i _ => runs_finish a.json c i) lim a.project evs code
+  runs_select (runs_stopped a.json) (fun c i _ => runs_finish a.json a.previews c i) lim a.project
+    evs code
 
 /-- U8 R2: an interrupted run of `fvdep list` = a prefix of a complete one. -/
 theorem list_prefix (lim : Limits) (a : ListArgs) (evs : Evs)

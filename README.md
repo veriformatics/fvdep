@@ -48,6 +48,10 @@ anywhere, add that directory to your `PATH`.
    fvdep show base64.encode
    ```
 
+   `fvdep list` also lists the package profiles. A package profile describes one version of a real
+   package, for example an npm package, and the places where it differs from the specification. To
+   read one, run `fvdep show` with a profile id from the list.
+
 3. Get the starting files for that operation:
 
    ```sh

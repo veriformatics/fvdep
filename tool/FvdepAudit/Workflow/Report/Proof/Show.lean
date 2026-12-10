@@ -160,7 +160,11 @@ theorem runs_showServed (h : ByteArray → String) (lim : Limits) (t : Target) :
   intro c i s evs code
   unfold FvdepCore.Workflow.Report.showServed ShowServedRun
   cases t with
-  | profile p => exact runs_textStop _ evs code
+  | profile r =>
+    simp only
+    cases FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r with
+    | nil => exact runs_textStop _ evs code
+    | cons x xs => exact runs_out0 _ evs code
   | op m v =>
     simp only
     cases FvdepCore.Workflow.Report.find i m v with

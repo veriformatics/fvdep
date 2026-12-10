@@ -1,20 +1,24 @@
 import FvdepAudit.Workflow.Check.Spec
 import FvdepCore.Workflow.Report
 
-/-! R's commands written apart (contract `docs/contracts/U8-workflow.md` R + J): `SelectRun` = R1's
-snapshot as a relation over the observation answers — Q1's selection (no project = the head, a
-project = Q3's manifest read, Lake's parse + validation, then its pin, a refusal = Q1's stop), L's
-snapshot (its notice first, on stderr), Q5's `libraryOf`, the snapshot's commit — continued by the
-command's own relation; `ListRun` = `list`'s (R2's writes over the shipped `rows`, their
-faithfulness = `RowsS`: claim `listRows`). Shared with the shipped code: `check`'s Q readers + their
-claims (`projectS`, `manifestTextS`, `manifestOfS`, `libraryOfS`, `snapStopS`), `rows`, `Row.line`,
-the envelopes (their layouts: `listResults`), `jsonLine`. -/
+/-! R's commands written apart (contract `docs/contracts/U8-workflow.md` R + J, U10 C1–C3):
+`SelectRun` = R1's snapshot as a relation over the observation answers — Q1's selection (no project
+= the head, a project = Q3's manifest read, Lake's parse + validation, then its pin, a refusal =
+Q1's stop), L's snapshot (its notice first, on stderr), Q5's `libraryOf`, the snapshot's commit —
+continued by the command's own relation; `ListRun` = `list`'s (R2's writes over the shipped `rows`
++ `currentRows`, their faithfulness = `RowsS` + `CurrentS`: claims `listRows` + `listProfiles`).
+Shared with the shipped code: `check`'s Q readers + their claims (`projectS`, `manifestTextS`,
+`manifestOfS`, `libraryOfS`, `snapStopS`), `rows`, `currentRows`, `profileShown` (claim
+`showProfiles`), the lines (`Row.line`, `profileLine`, `profileLines`: tested presentation), the
+envelopes (their layouts: `listResults`), `jsonLine`. -/
 
 namespace FvdepAudit.Workflow.Report.Spec
 
 open FvdepCore FvdepCore.Status FvdepCore.Workflow
 open FvdepCore.Workflow.Check (Limits jsonLine)
 open FvdepCore.Workflow.Report (ListArgs Row)
+open FvdepCore.Index (ProfileRow Area)
+open FvdepCore.Package (ProfileRef)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked projectS manifestTextS manifestOfS libraryOfS
   snapStopS internalS)
 open FvdepAudit.Index.Command.Spec (Out)
@@ -102,17 +106,60 @@ def rowS (r : Row) : FvdepCore.Json.Value :=
       ("obligations", .obj [("proven", .int r.proven), ("total", .int r.total)]),
       ("version", .str (toString r.version))]
 
+/-- U10 P4 + C2 written apart: `sel` = the current entries of the rows `rs` — each a row of `rs`
+listing ≥ 1 operation (a preview only under `previews`) that no row of its id + area exceeds in
+version (U2 I2), every such row selected, ordered by id (strictly ascending text), the published
+entry before the preview of one id. -/
+def CurrentS (previews : Bool) (rs sel : List ProfileRow) : Prop :=
+  (∀ x ∈ sel,
+      x ∈ rs ∧
+        x.operations ≠ [] ∧
+        (x.area = .preview → previews = true) ∧
+        ∀ y ∈ rs, y.id = x.id → y.area = x.area → y.version.le x.version) ∧
+    (∀ x ∈ rs,
+      x.operations ≠ [] →
+        (x.area = .preview → previews = true) →
+        (∀ y ∈ rs, y.id = x.id → y.area = x.area → y.version.le x.version) → x ∈ sel) ∧
+    sel.Pairwise fun x y => x.id < y.id ∨ x.id = y.id ∧ x.area = .published ∧ y.area = .preview
+
+/-- U10 C3 written apart: `show`'s entries for the target `r` over the rows `rs` — a version = the
+rows of that id + version (either area); none = the current entries, both areas, among the rows of
+the id. -/
+def ShownS (rs : List ProfileRow) (r : ProfileRef) (xs : List ProfileRow) : Prop :=
+  match r.version with
+  | some v => xs = rs.filter fun x => decide (x.id = r.id ∧ x.version = v)
+  | none => CurrentS true (rs.filter fun x => decide (x.id = r.id)) xs
+
+/-- An area's text written apart (interface §6). -/
+def areaS : Area → String
+  | .published => "published"
+  | .preview => "preview"
+
+/-- U10 C2 + interface §6 written apart: a current profile entry's object — its area, id, each
+operation (contract `<id>@<version>`, name, status = the entry's area), version. -/
+def profileS (r : ProfileRow) : FvdepCore.Json.Value :=
+  .obj
+    [("area", .str (areaS r.area)), ("id", .str r.id),
+      ("operations",
+        .arr
+          (r.operations.map fun o =>
+            .obj
+              [("contract", .str (toString o.contract.1 ++ "@" ++ toString o.contract.2)),
+                ("name", .str o.name), ("status", .str (areaS r.area))])),
+      ("version", .str (toString r.version))]
+
 /-- J2's default `list` result written apart. -/
 def listEmptyS : List (String × FvdepCore.Json.Value) :=
   [("operations", .arr []), ("profiles", .arr [])]
 
-/-- J2's `list` envelope written apart: the rows, no profile (schema 1), the served commit as the
-status snapshot's commit (never fetched), no trusted base. -/
-def listEnvelopeS (c : Ids.Commit) (rs : List Row) : FvdepCore.Doc.Envelope :=
+/-- J2's `list` envelope written apart: the rows, the current profile entries, the served commit as
+the status snapshot's commit (never fetched), no trusted base. -/
+def listEnvelopeS (c : Ids.Commit) (rs : List Row) (ps : List ProfileRow) :
+    FvdepCore.Doc.Envelope :=
   { command := .list
     exit := .ok
     error := none
-    result := [("operations", .arr (rs.map rowS)), ("profiles", .arr [])]
+    result := [("operations", .arr (rs.map rowS)), ("profiles", .arr (ps.map profileS))]
     status := ⟨some c, none, none⟩
     trusted := [] }
 
@@ -134,27 +181,34 @@ def Stopped (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) : Prop :=
       else [(.err (Out [st.line]), .done)]) ∧
     code = 2
 
-/-- R2's writes over the served commit `c` + the decoded index `i`: text = the rows' lines, exit 0;
-`--json` = the envelope, its exit. -/
-def Finished (json : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (evs : Evs)
+/-- R2's writes over the served commit `c` + the decoded index `i`: text = the rows' lines, then the
+current profile entries' lines (`previews`: both areas), exit 0; `--json` = the envelope, its
+exit. -/
+def Finished (json previews : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (evs : Evs)
     (code : UInt32) : Prop :=
   if json then
     evs =
         [(.outBytes
               (jsonLine
-                (FvdepCore.Workflow.Report.envelope c
-                  (FvdepCore.Workflow.Report.rows i.operations))),
+                (FvdepCore.Workflow.Report.envelope c (FvdepCore.Workflow.Report.rows i.operations)
+                  (FvdepCore.Workflow.Report.currentRows previews (i.profiles.getD [])))),
             .done)] ∧
       code =
-        (FvdepCore.Workflow.Report.envelope c
-            (FvdepCore.Workflow.Report.rows i.operations)).exit.code
+        (FvdepCore.Workflow.Report.envelope c (FvdepCore.Workflow.Report.rows i.operations)
+            (FvdepCore.Workflow.Report.currentRows previews (i.profiles.getD []))).exit.code
   else
-    evs = [(.out (Out ((FvdepCore.Workflow.Report.rows i.operations).map Row.line)), .done)] ∧
+    evs =
+        [(.out
+              (Out
+                ((FvdepCore.Workflow.Report.rows i.operations).map Row.line ++
+                  (FvdepCore.Workflow.Report.currentRows previews (i.profiles.getD [])).map
+                    FvdepCore.Workflow.Report.profileLine)),
+            .done)] ∧
       code = 0
 
 /-- R1 → R2: a complete run of `fvdep list`. -/
 def ListRun (lim : Limits) (a : ListArgs) (evs : Evs) (code : UInt32) : Prop :=
-  SelectRun (Stopped a.json) (fun c i _ => Finished a.json c i) lim a.project evs code
+  SelectRun (Stopped a.json) (fun c i _ => Finished a.json a.previews c i) lim a.project evs code
 
 /-- An effect `fvdep list` may issue: the project observation, the read of `fvdep.toml`, Lake's
 parse, the snapshot, an output. -/
@@ -294,9 +348,13 @@ def ResolveRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : Show
 def ShowServedRun (h : ByteArray → String) (lim : Limits) (t : FvdepCore.Workflow.Report.Target) :
     ContRel := fun c i s evs code =>
   match t with
-  | .profile p =>
-    TextStopped (.plain .usage s!"unknown target {p}: the library snapshot {c} does not list it")
-      evs code
+  | .profile r =>
+    match FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r with
+    | [] =>
+      TextStopped (.plain .usage s!"unknown target {r}: the library snapshot {c} does not list it")
+        evs code
+    | xs =>
+      evs = [(.out (Out (xs.flatMap FvdepCore.Workflow.Report.profileLines)), .done)] ∧ code = 0
   | .op m v =>
     match FvdepCore.Workflow.Report.find i m v with
     | .unknown =>

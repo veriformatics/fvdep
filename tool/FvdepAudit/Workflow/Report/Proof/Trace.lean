@@ -168,7 +168,8 @@ theorem stopped_ev (json : Bool) : StopFit ListAllowed (Stopped json) := by
     · exact lev_err listR1.err _ _
     · exact lev_quiet _ (by simp [ListAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
 
-theorem finished_ev (json : Bool) : ContFit ListAllowed fun c i _ => Finished json c i := by
+theorem finished_ev (json previews : Bool) :
+    ContFit ListAllowed fun c i _ => Finished json previews c i := by
   intro c i s evs code h x hx
   unfold Finished at h
   cases json with
@@ -194,7 +195,7 @@ theorem list_covered (lim : Limits) (a : ListArgs) (evs : Evs) (r : Option UInt3
 
 theorem listRun_ev (lim : Limits) (a : ListArgs) (L : Evs) (code : UInt32)
     (h : ListRun lim a L code) : ∀ x ∈ L, LEv ListAllowed x :=
-  selectRun_ev listR1 (stopped_ev a.json) (finished_ev a.json) h
+  selectRun_ev listR1 (stopped_ev a.json) (finished_ev a.json a.previews) h
 
 /-- U8 R2 `listAllowed`: every effect of every run of `fvdep list`, completed or interrupted, is
 one `ListAllowed` names. -/
@@ -296,7 +297,9 @@ theorem showServed_ev (h : ByteArray → String) (lim : Limits) (t : Target) :
   intro c i s evs code hr
   unfold ShowServedRun at hr
   split at hr
-  · exact textStopped_ev _ _ _ hr
+  · split at hr
+    · exact textStopped_ev _ _ _ hr
+    · exact out0_ev _ _ _ hr
   · split at hr
     · exact textStopped_ev _ _ _ hr
     · exact out0_ev _ _ _ hr

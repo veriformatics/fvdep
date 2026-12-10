@@ -126,7 +126,8 @@ def lockOfS (dir : String) : FileObs → Except Stop (Option Lock)
     | .ok l => .ok (some l)
     | .error e => .error (infraS .schema s!"{dir}/fvdep.lock: {e.render}")
 
-/-- Q5: §1's toolchain message (`toolchain`), then `index.json` (outside schema 1 = `schema`). -/
+/-- Q5: §1's toolchain message (`toolchain`), then `index.json` (outside schemas 1 and 2 =
+`schema`). -/
 def libraryOfS (s : Snap) : Except Stop IndexFile :=
   match
     FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
@@ -138,7 +139,8 @@ def libraryOfS (s : Snap) : Except Stop IndexFile :=
     | .error e =>
       .error
         (infraS .schema
-          s!"the library snapshot {s.commit} holds an index.json outside schema 1: {e.render}")
+          (s!"the library snapshot {s.commit} holds an index.json outside schemas 1 and 2: " ++
+            e.render))
 
 /-- Q6's stderr line (`none` = no line): never an exit change. -/
 def lakeLineS (pin : String) : FileObs → Option String

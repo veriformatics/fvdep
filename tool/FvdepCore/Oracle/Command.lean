@@ -67,7 +67,7 @@ def unknownLine (t : Target) (commit : String) : String :=
   s!"unknown target {t.text}: the library snapshot {commit} does not list it"
 
 def indexLine (commit : String) (e : IndexError) : String :=
-  s!"the library snapshot {commit} holds an index.json outside schema 1: {e.render}"
+  s!"the library snapshot {commit} holds an index.json outside schemas 1 and 2: {e.render}"
 
 def inconsistentLine (commit why : String) : String :=
   s!"the library snapshot {commit} is inconsistent: {why}"

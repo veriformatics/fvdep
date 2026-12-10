@@ -7132,20 +7132,22 @@ def cases : List (String × (Unit → Bool)) :=
         (Workflow.Report.typeText decls (.lit (.natVal 8))).isNone &&
         (Workflow.Report.typeText decls (.lam `x (ty `Nat) (.bvar 0) .default)).isNone &&
         (Workflow.Report.typeText decls (.forallE `x (ty `Nat) (ty `Nat) .implicit)).isNone),
-    ("show: the target grammar — <id>, <id>@<ver>, a profile target, malformed (U8 R3)", fun _ =>
+    ("show: the target grammar — <id>, <id>@<ver>, a profile target, malformed (U8 R3, U10 C1)",
+      fun _ =>
       (match Workflow.Report.Target.parse "base64.encode" with
         | some (.op _ none) => true
         | _ => false) &&
         (match Workflow.Report.Target.parse "base64.encode@1.0.10" with
         | some (.op _ (some v)) => toString v == "1.0.10"
         | _ => false) &&
-        ["npm:base64-js@1.5.1", "npm:base64-js", "npm:@scope/name"].all
+        ["npm:base64-js@1.5.1", "npm:@scope/name@1.0.0", "npm:semver@7.7.3@1.0.0"].all
           (fun t =>
             match Workflow.Report.Target.parse t with
-            | some (.profile p) => p == t
+            | some (.profile p) => toString p == t
             | _ => false) &&
-        ["base64.encode@1.0", "a@b@c", "x:", "a b:c", "npm:base64-js@", ":x"].all fun t =>
-          (Workflow.Report.Target.parse t).isNone),
+        ["base64.encode@1.0", "a@b@c", "x:", "a b:c", "npm:base64-js@", ":x", "npm:base64-js",
+              "npm:@scope/name"].all
+          fun t => (Workflow.Report.Target.parse t).isNone),
     ("show: an unknown version = its usage line, exit 2; a profile target = unknown target (U8 R3)",
       fun _ =>
       match ListT.snapWith ListT.ops with
@@ -7960,6 +7962,184 @@ def ioCases : List (String × IO Bool) :=
       return same && es.map (·.1) == [`FvdepCore.Protocol.Types, `FvdepCore.Oracle.Wire])]
 
 end OracleT
+
+namespace ProfileReportT
+
+open FvdepCore FvdepCore.Index
+
+def hex (c : Char) (n : Nat := 64) : String := String.ofList (List.replicate n c)
+
+def st (c : String) (s : Status := .proven) (ax : List String := []) : ClaimStatus := ⟨c, s, ax⟩
+
+/-- An operation `name` of contract `base64.encode@1.0.10` (ListT's), its constants under `pfx`. -/
+def opRow (name pfx : String) (devs : List DevRow := []) : Option OpRow := do
+  let m ← Ids.ModuleId.parse "base64.encode"
+  let v ← Ids.EntryVersion.parse "1.0.10"
+  return ⟨name, s!"{name}(x)", (m, v), pfx ++ ".model", "a port of the package", pfx ++ ".domain",
+      "every byte list", pfx ++ ".input", pfx ++ ".output", "bytes as is", st (pfx ++ ".exact"),
+      devs⟩
+
+/-- A profile row of `id` (`pname` = its R3 name) at `v` in `area`: `ops` + `uncovered`. -/
+def row (area : Area) (id pname v : String) (ops : List String) (uncovered : List String) :
+    Option ProfileRow := do
+  let ver ← Ids.EntryVersion.parse v
+  let vp := "V" ++ "_".intercalate (v.splitOn ".")
+  let lib := if area == .published then "Fvdep" else "FvdepPreview"
+  let pfx := s!"Fvdep.Profiles.Npm.{pname}.{vp}"
+  let os ← ops.mapM fun o => opRow o (pfx ++ "." ++ o)
+  return ⟨area, id, ver, s!"{lib}.Registry.Profiles.Npm.{pname}.{vp}", hex 'd',
+      "sha256:" ++ hex 'e', "node 20.0.0", [], [], os, uncovered⟩
+
+/-- `npm:a@1`: published 1.0.0 + 1.2.0 (`encode`), preview 1.1.0 (`decode`); `npm:b@1`: preview
+1.0.0 (`encode`), then 1.1.0 emptied. -/
+def rows : List ProfileRow :=
+  [row .published "npm:a@1" "A" "1.0.0" ["encode"] ["decode"],
+        row .preview "npm:a@1" "A" "1.1.0" ["decode"] ["encode"],
+        row .published "npm:a@1" "A" "1.2.0" ["encode"] ["decode"],
+        row .preview "npm:b@1" "B" "1.0.0" ["encode"] [],
+        row .preview "npm:b@1" "B" "1.1.0" [] ["encode"]].filterMap
+    id
+
+def snap2 : Option Oracle.Snap :=
+  match Index.encodeIndex ⟨Index.Command.toolchain, ListT.ops, [], [], some rows⟩ with
+  | .ok idx => some (CheckT.snapOf idx)
+  | .error _ => none
+
+def listRun (a : Workflow.Report.ListArgs) : List String × Option UInt32 :=
+  match snap2 with
+  | some s => ListT.listRun a (.ok s)
+  | none => ([], none)
+
+def showRun (target : String) : List String × Option UInt32 :=
+  match snap2 with
+  | some s => ShowT.showRun target (.ok s)
+  | none => ([], none)
+
+def entryLines (id v area op : String) (uncovered : String) : List String :=
+  let vp := "V" ++ "_".intercalate (v.splitOn ".")
+  let pname := if id == "npm:a@1" then "A" else "B"
+  let pfx := s!"Fvdep.Profiles.Npm.{pname}.{vp}.{op}"
+  [s!"{id}@{v}  {area}", "  artifact: sha256:" ++ hex 'e', "  runtime: node 20.0.0",
+    s!"  operation {op}  {area}  {op}(x)  contract base64.encode@1.0.10",
+    s!"    model {pfx}.model: a port of the package",
+    s!"    adapters {pfx}.input / {pfx}.output: bytes as is",
+    s!"    domain {pfx}.domain: every byte list", "    exact relation: proven",
+    s!"  not covered: {uncovered}"]
+
+/-- A schema-3 index (schema 1's layout otherwise). -/
+def schema3 : ByteArray :=
+  ("{\"notices\":[],\"operations\":[],\"removed\":[],\"schema\":3,\"toolchain\":\"" ++
+      Index.Command.toolchain ++
+      "\"}\n").toUTF8
+
+def cases : List (String × (Unit → Bool)) :=
+  [("profile target (U10 C1): an id alone, an id + version, a scoped id, a variant; each " ++
+        "prints back",
+      fun _ =>
+      [("npm:semver@7.7.3@1.0.0", "npm:semver@7.7.3", some "1.0.0"),
+            ("npm:@scope/pkg@1.0.0", "npm:@scope/pkg@1.0.0", none),
+            ("crates:base64@0.22.1#std@1.0.0", "crates:base64@0.22.1#std", some "1.0.0"),
+            ("npm:@scope/pkg@1.0.0@2.0.0", "npm:@scope/pkg@1.0.0", some "2.0.0")].all
+        fun (t, id, v) =>
+        match Package.ProfileRef.parse t with
+        | some r => r.id == id && r.version.map toString == v && toString r == t
+        | none => false),
+    ("profile target (U10 C1): a malformed id or version, no version text, an extra @ = none",
+      fun _ =>
+      ["npm:base64-js", "npm:@scope/name", "npm:p@1@01.0.0", "npm:p@1#bad--variant",
+            "npm:@p@1@2.0.0@3.0.0", "npm:p@1@", "npm:p@1@1.0", "Npm:p@1", "npm:p@1@1.0.0@2.0.0",
+            ":p@1", "npm:p@1#A"].all
+        fun t => (Package.ProfileRef.parse t).isNone),
+    ("list (U10 C2): the current published entries after the operations; --previews adds the " ++
+        "current previews; an emptied latest preview never falls back",
+      fun _ =>
+      rows.length == 5 &&
+        listRun {} ==
+          (["out:" ++ ListT.rowsText ++ "npm:a@1@1.2.0  published  1 operations\n"], some 0) &&
+        listRun { previews := true } ==
+          (["out:" ++ ListT.rowsText ++ "npm:a@1@1.2.0  published  1 operations\n" ++
+                "npm:a@1@1.1.0  preview  1 operations\n"],
+            some 0)),
+    ("list --json (U10 C2, interface §6): profiles = area, id, operations (contract, name, " ++
+        "status = the area), version",
+      fun _ =>
+      match listRun { json := true, previews := true } with
+      | ([w], some 0) =>
+        (w.splitOn
+              ("\"profiles\":[{\"area\":\"published\",\"id\":\"npm:a@1\",\"operations\":" ++
+                "[{\"contract\":\"base64.encode@1.0.10\",\"name\":\"encode\",\"status\":" ++
+                "\"published\"}],\"version\":\"1.2.0\"},{\"area\":\"preview\",\"id\":" ++
+                "\"npm:a@1\",\"operations\":[{\"contract\":\"base64.encode@1.0.10\",\"name\":" ++
+                "\"decode\",\"status\":\"preview\"}],\"version\":\"1.1.0\"}]")).length ==
+          2
+      | _ => false),
+    ("show (U10 C3): no version = the current published entry, then the current preview", fun _ =>
+      showRun "npm:a@1" ==
+        (["out:" ++
+              String.join
+                ((entryLines "npm:a@1" "1.2.0" "published" "encode" "decode" ++
+                      entryLines "npm:a@1" "1.1.0" "preview" "decode" "encode").map
+                  (· ++ "\n"))],
+          some 0)),
+    ("show (U10 C3): a version = that entry, a historical one included", fun _ =>
+      showRun "npm:a@1@1.0.0" ==
+        (["out:" ++
+              String.join
+                ((entryLines "npm:a@1" "1.0.0" "published" "encode" "decode").map (· ++ "\n"))],
+          some 0)),
+    ("show (U10 C3): an emptied entry = no operations, before not covered", fun _ =>
+      showRun "npm:b@1@1.1.0" ==
+        (["out:npm:b@1@1.1.0  preview\n  artifact: sha256:" ++ hex 'e' ++
+              "\n  runtime: node 20.0.0\n  no operations\n  not covered: encode\n"],
+          some 0)),
+    ("show (U10 C1, C3): an unknown version + an id with no current entry = the unknown-target " ++
+        "line, exit 2",
+      fun _ =>
+      showRun "npm:a@1@9.9.9" ==
+          (["err:unknown target npm:a@1@9.9.9: the library snapshot " ++ CheckT.pin ++
+                " does not list it\n"],
+            some 2) &&
+        showRun "npm:b@1" ==
+          (["err:unknown target npm:b@1: the library snapshot " ++ CheckT.pin ++
+                " does not list it\n"],
+            some 2)),
+    ("show (U10 C3): the lines — options, notes, a deviation + its witness, a trusts status",
+      fun _ =>
+      match
+        opRow "encode" "P.encode"
+          [⟨"nul-byte", "a NUL byte differs", st "P.w" .trusts ["X.ax", "Y.ax"]⟩],
+        Ids.EntryVersion.parse "2.0.0" with
+      | some o, some v =>
+        let x : ProfileRow :=
+          ⟨.preview, "npm:c@1", v, "FvdepPreview.Registry.Profiles.Npm.C.V2_0_0", hex 'd',
+            "sha256:" ++ hex 'e', "node 20.0.0", ["mode=strict"], ["From the README."],
+            [{ o with exact := st "P.x" .«open» }], []⟩
+        Workflow.Report.profileLines x ==
+          ["npm:c@1@2.0.0  preview", "  artifact: sha256:" ++ hex 'e', "  runtime: node 20.0.0",
+            "  option: mode=strict", "  note: From the README.",
+            "  operation encode  preview  encode(x)  contract base64.encode@1.0.10",
+            "    model P.encode.model: a port of the package",
+            "    adapters P.encode.input / P.encode.output: bytes as is",
+            "    domain P.encode.domain: every byte list", "    exact relation: open",
+            "    deviation nul-byte: a NUL byte differs", "      witness: trusts X.ax, Y.ax",
+            "  not covered: none"]
+      | _, _ => false),
+    ("readers (U10 I4): a snapshot index outside schemas 1 and 2 = Q5's schema stop + the " ++
+        "oracle's refusal, each naming both schemas",
+      fun _ =>
+      let s := CheckT.snapOf schema3
+      let named (r : List String × Option UInt32) : Bool :=
+        r.2 == some 2 &&
+          r.1.any fun w => (w.splitOn "holds an index.json outside schemas 1 and 2: ").length == 2
+      named (ListT.listRun {} (.ok s)) &&
+        named
+          (match FvdepCore.Oracle.Target.parse "base64.encode@1.0.0" with
+          | some t =>
+            StatusT.trace (OracleT.answering (OracleT.snap schema3)) 50
+              (FvdepCore.Oracle.Command.plan (fun _ => "") {} t none)
+          | none => ([], none)))]
+
+end ProfileReportT
 
 /-! ## U5b L2: the library store + git (residues `git`, `library-store`) -/
 
@@ -10084,6 +10264,7 @@ def main : IO UInt32 := do
                   InitT.cases ++
                   ListT.cases ++
                   ShowT.cases ++
+                  ProfileReportT.cases ++
                   BriefT.cases ++
                   AdapterT.cases ++
                   DiffT.cases ++

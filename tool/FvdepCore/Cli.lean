@@ -36,11 +36,11 @@ def usage : String :=
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
     "  init              Create fvdep.toml in the project directory.\n" ++
-    "  list              List the library's operations at their latest versions.\n" ++
+    "  list              List the library's operations and package profiles.\n" ++
     "  lock              Check every module of the project, then write fvdep.lock.\n" ++
     "  oracle <id>@<version>\n" ++
     "                    Answer adapter protocol requests with a library spec.\n" ++
-    "  show <id>         Show one library operation: its spec, versions and obligations.\n" ++
+    "  show <target>     Show one library operation or one package profile.\n" ++
     "  status            Show whether each module of the project is delivered.\n" ++
     "  trust             Show what fvdep trusts, and why.\n\n" ++
     "Options:\n" ++

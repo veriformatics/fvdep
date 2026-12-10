@@ -1849,6 +1849,24 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Package.Target`
+
+- Contract: U10 C1
+- Claim: `ProfileRef.parse` accepts exactly a P2 profile id, alone or followed by `@` + a canonical entry version, each text back to its reference (`targetExact`: print after parse = the text, parse after print = the reference; the parse is unique).
+- Subject: `FvdepCore.Package.ProfileRef.parse`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ProfileTargetClaims.targetExact` (hash 0xffe301e), proved by `FvdepAudit.Package.Target.Proof.target_exact`:
+
+  ```lean
+  ∀ (s : String) (r : FvdepCore.Package.ProfileRef),
+    FvdepCore.Package.ProfileRef.parse s = some r ↔
+      FvdepAudit.Package.Grammar.Spec.PackageIdText r.id ∧
+        s = r.version.elim r.id fun v => r.id ++ "@" ++ toString v
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## `FvdepCore.Index.Registry`
 
 - Contract: U4 C2 + C8
@@ -5549,8 +5567,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Workflow.Report`
 
-- Contract: U8 R1, R2, J1, J2, O1
-- Claim: `fvdep list` as a pure effect plan: R1's snapshot then R2's writes exact (`listOrder`: no project = the library source's head, a project = its pin after Q3's manifest read, a refusal = Q1's stop; L's notice first; Q5's toolchain + index.json; the rows' lines | the envelope), an interrupted run a prefix of one (`listPrefix`); every effect = the project, the read of fvdep.toml, Lake's parse, the snapshot or an output (`listAllowed`: no writer lock, capture, build or replace); every text write = whole LF-ended lines with no raw Cc (`listLines`); the rows over the decoded index = per id its latest version + its obligation counts, ids ascending (`listRows`); the --json envelope (always well-formed, J2's list layout whenever that layout is) + a stop's = their layouts written apart (`listResults`); the `list` grammar exact (`cliListArgs`) + a well-formed line routed to this plan (`cliList`); `list`'s help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit 2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`). Profiles: none in index schema 1 (U10).
+- Contract: U8 R1, R2, J1, J2, O1; U10 C2
+- Claim: `fvdep list` as a pure effect plan: R1's snapshot then R2's writes exact (`listOrder`: no project = the library source's head, a project = its pin after Q3's manifest read, a refusal = Q1's stop; L's notice first; Q5's toolchain + index.json; the rows' lines | the envelope), an interrupted run a prefix of one (`listPrefix`); every effect = the project, the read of fvdep.toml, Lake's parse, the snapshot or an output (`listAllowed`: no writer lock, capture, build or replace); every text write = whole LF-ended lines with no raw Cc (`listLines`); the rows over the decoded index = per id its latest version + its obligation counts, ids ascending (`listRows`); the --json envelope (always well-formed, J2's list layout whenever that layout is) + a stop's = their layouts written apart (`listResults`); the `list` grammar exact (`cliListArgs`) + a well-formed line routed to this plan (`cliList`); `list`'s help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit 2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`); U10 C2's current profile entries over the decoded index = P4 + C2 written apart (`listProfiles`: per id its latest published entry, with --previews its latest preview, each listing >= 1 operation, ids ascending; a schema-1 index lists none).
 - Subject: `FvdepCore.Workflow.Report.listPlan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Report.listPlan`
 - Statement `FvdepLedger.Rows.ListPlanClaims.listOrder` (hash 0x910d9f20), proved by `FvdepAudit.Workflow.Report.Proof.list_exact`:
@@ -5601,23 +5619,32 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Index.decodeIndex b = Except.ok i →
       FvdepAudit.Workflow.Report.Spec.RowsS i.operations (FvdepCore.Workflow.Report.rows i.operations)
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listResults` (hash 0x8373e0d9), proved by `FvdepAudit.Workflow.Report.Proof.list_results`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listProfiles` (hash 0x6140e6), proved by `FvdepAudit.Workflow.Report.Proof.current_rows_exact`:
 
   ```lean
-  (∀ (c : FvdepCore.Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row),
-      (FvdepCore.Workflow.Report.envelope c rs).wellFormed = true ∧
-        ((FvdepAudit.Workflow.Report.Spec.listEnvelopeS c rs).wellFormed = true →
-            FvdepCore.Workflow.Report.envelope c rs =
-              FvdepAudit.Workflow.Report.Spec.listEnvelopeS c rs) ∧
-          ((FvdepAudit.Workflow.Report.Spec.listEnvelopeS c rs).wellFormed = false →
-            (FvdepCore.Workflow.Report.envelope c rs).command = FvdepCore.Doc.Command.list ∧
-              (FvdepCore.Workflow.Report.envelope c rs).exit = FvdepCore.Status.Exit.failure ∧
-                Option.map (fun x => x.code) (FvdepCore.Workflow.Report.envelope c rs).error =
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (previews : Bool),
+    FvdepCore.Index.decodeIndex b = Except.ok i →
+      FvdepAudit.Workflow.Report.Spec.CurrentS previews (i.profiles.getD [])
+        (FvdepCore.Workflow.Report.currentRows previews (i.profiles.getD []))
+  ```
+- Statement `FvdepLedger.Rows.ListPlanClaims.listResults` (hash 0x5b65ccec), proved by `FvdepAudit.Workflow.Report.Proof.list_results`:
+
+  ```lean
+  (∀ (c : FvdepCore.Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row)
+      (ps : List FvdepCore.Index.ProfileRow),
+      (FvdepCore.Workflow.Report.envelope c rs ps).wellFormed = true ∧
+        ((FvdepAudit.Workflow.Report.Spec.listEnvelopeS c rs ps).wellFormed = true →
+            FvdepCore.Workflow.Report.envelope c rs ps =
+              FvdepAudit.Workflow.Report.Spec.listEnvelopeS c rs ps) ∧
+          ((FvdepAudit.Workflow.Report.Spec.listEnvelopeS c rs ps).wellFormed = false →
+            (FvdepCore.Workflow.Report.envelope c rs ps).command = FvdepCore.Doc.Command.list ∧
+              (FvdepCore.Workflow.Report.envelope c rs ps).exit = FvdepCore.Status.Exit.failure ∧
+                Option.map (fun x => x.code) (FvdepCore.Workflow.Report.envelope c rs ps).error =
                     some FvdepCore.Doc.PublicCode.internal ∧
-                  (FvdepCore.Workflow.Report.envelope c rs).result =
+                  (FvdepCore.Workflow.Report.envelope c rs ps).result =
                       FvdepAudit.Workflow.Report.Spec.listEmptyS ∧
-                    (FvdepCore.Workflow.Report.envelope c rs).trusted = [] ∧
-                      (FvdepCore.Workflow.Report.envelope c rs).status =
+                    (FvdepCore.Workflow.Report.envelope c rs ps).trusted = [] ∧
+                      (FvdepCore.Workflow.Report.envelope c rs ps).status =
                         { commit := some c, fetched := none, fetchError := none })) ∧
     ∀ (st : FvdepCore.Workflow.Stop),
       FvdepCore.Workflow.Report.stopEnvelope st =
@@ -5675,8 +5702,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Workflow.Report`
 
-- Contract: U8 R1, R3, O1
-- Claim: `fvdep show` as a pure effect plan: R1's snapshot then R3 exact (`showOrder`: a malformed target = usage before any read; the lookup — an active operation = T1, K2's discovery + E2's coherence, the view, E3's export of the registry entry, the spec export, its lines; a removed record = its lines; an unknown or a profile target = its usage stop), an interrupted run a prefix of one (`showPrefix`); every effect = R1's, T1 without kernel pins, the discovery, the view, an export or an output (`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); every text write = whole LF-ended lines with no raw Cc (`showLines`); the `show` option/operand grammar exact (`cliShowArgs`) + a line of it routed to this plan (`cliShow`); `show`'s help = exit 0 + its usage on stdout (`cliShowHelp`); a line outside the grammar = exit 2 + `show`'s usage alone (`cliShowUsage`, `cliShowUsageLeading`). The target's grammar (`Target.parse`), the lookup (`find`: the latest, a removed record, an unknown version) + the lines (the type printer included) = tested presentation.
+- Contract: U8 R1, R3, O1; U10 C1, C3
+- Claim: `fvdep show` as a pure effect plan: R1's snapshot then R3 exact (`showOrder`: a malformed target = usage before any read; the lookup — an active operation = T1, K2's discovery + E2's coherence, the view, E3's export of the registry entry, the spec export, its lines; a removed record = its lines; an unknown target = its usage stop; a profile target = U10 C3's entries from index.json alone, then their lines, none = the unknown-target stop), U10 C3's entries = C3 written apart (`showProfiles`: a version = that entry, none = the current published entry, then the current preview), an interrupted run a prefix of one (`showPrefix`); every effect = R1's, T1 without kernel pins, the discovery, the view, an export or an output (`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); every text write = whole LF-ended lines with no raw Cc (`showLines`); the `show` option/operand grammar exact (`cliShowArgs`) + a line of it routed to this plan (`cliShow`); `show`'s help = exit 0 + its usage on stdout (`cliShowHelp`); a line outside the grammar = exit 2 + `show`'s usage alone (`cliShowUsage`, `cliShowUsageLeading`). The target's grammar (`Target.parse`: U2's ModuleRef, else U10 C1's profile target, claim `targetExact`), the lookup (`find`: the latest, a removed record, an unknown version) + the lines (the type printer + the profile lines included) = tested presentation.
 - Subject: `FvdepCore.Workflow.Report.showPlan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Report.showPlan`
 - Statement `FvdepLedger.Rows.ShowPlanClaims.showOrder` (hash 0x867b812d), proved by `FvdepAudit.Workflow.Report.Proof.show_exact`:
@@ -5722,6 +5749,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   ∀ (l : String),
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showProfiles` (hash 0xa1be5219), proved by `FvdepAudit.Workflow.Report.Proof.shown_exact`:
+
+  ```lean
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef),
+    FvdepCore.Index.decodeIndex b = Except.ok i →
+      FvdepAudit.Workflow.Report.Spec.ShownS (i.profiles.getD []) r
+        (FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r)
   ```
 - Statement `FvdepLedger.Rows.cliShow` (hash 0x1ca2b911), proved by `FvdepCore.Cli.plan_show`:
 

@@ -239,7 +239,7 @@ def Served (h : ByteArray → String) (lim : Command.Limits) (t : Target) (s : S
     match decodeIndex s.index with
     | .error e =>
       Refused
-        ["the library snapshot " ++ s.commit ++ " holds an index.json outside schema 1: " ++
+        ["the library snapshot " ++ s.commit ++ " holds an index.json outside schemas 1 and 2: " ++
             e.render]
         evs code
     | .ok i =>

@@ -37,6 +37,7 @@ import FvdepAudit.Oracle.Command.Proof.Claims
 import FvdepAudit.Oracle.Proof
 import FvdepAudit.Oracle.Resolve.Proof
 import FvdepAudit.Oracle.Wire.Serve
+import FvdepAudit.Package.Target.Proof
 import FvdepAudit.Phase.Proof
 import FvdepAudit.Profile.Barrier.Proof
 import FvdepAudit.Profile.Batch
@@ -60,8 +61,8 @@ import FvdepAudit.Workflow.Lock.Proof.Cli
 import FvdepAudit.Workflow.Lock.Proof.Results
 import FvdepAudit.Workflow.Lock.Proof.Trace
 import FvdepAudit.Workflow.Report.Proof.Cli
+import FvdepAudit.Workflow.Report.Proof.Profiles
 import FvdepAudit.Workflow.Report.Proof.Results
-import FvdepAudit.Workflow.Report.Proof.Rows
 import FvdepAudit.Workflow.Report.Proof.Trace
 import FvdepAudit.Workflow.Status.Proof.Cli
 import FvdepAudit.Workflow.Status.Proof.Results
@@ -1575,6 +1576,20 @@ def componentSame : Prop := FvdepCore.Package.Grammar.isComp = FvdepCore.Manifes
 
 end FvdepLedger.Rows.PackageGrammarClaims
 
+namespace FvdepLedger.Rows.ProfileTargetClaims
+
+open FvdepAudit.Package.Grammar.Spec
+
+/-- U10 C1 `targetExact`: `ProfileRef.parse` accepts exactly a P2 id (`PackageIdText`), alone or
+followed by `@` + a canonical entry version, each back to its reference — print ∘ parse = id on
+accepted text, parse ∘ print = id on every reference with a P2 id. -/
+def targetExact : Prop :=
+  ∀ (s : String) (r : FvdepCore.Package.ProfileRef),
+    FvdepCore.Package.ProfileRef.parse s = some r ↔
+      PackageIdText r.id ∧ s = r.version.elim r.id fun v => r.id ++ "@" ++ toString v
+
+end FvdepLedger.Rows.ProfileTargetClaims
+
 namespace FvdepLedger.Rows.RegistryClaims
 
 open Lean FvdepCore.Index.Registry FvdepAudit.Registry.Spec
@@ -2368,8 +2383,9 @@ open FvdepAudit.Workflow.Check.Spec (Evs)
 /-- U8 R2 `listOrder`: a completed run of `fvdep list` = exactly a run written apart (`ListRun`):
 R1's snapshot (`SelectRun`: no project = the head, a project = Q3's manifest read, Lake's parse +
 validation, then its pin, a refusal = Q1's stop; L's notice first; Q5's `libraryOf`; the commit),
-then R2's writes over the shipped `rows` (text = the rows' lines, exit 0; `--json` = the envelope,
-its exit); each stop = its line, exit 2 (`--json`: then its envelope). -/
+then R2's writes over the shipped `rows` + U10 C2's `currentRows` (text = the rows' lines, then the
+current profile entries' lines, exit 0; `--json` = the envelope, its exit); each stop = its line,
+exit 2 (`--json`: then its envelope). -/
 def listOrder : Prop :=
   ∀ (lim : Limits) (a : ListArgs) (evs : Evs) (code : UInt32),
     Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs (some code) ↔ ListRun lim a evs code
@@ -2407,22 +2423,34 @@ def listRows : Prop :=
     FvdepCore.Index.decodeIndex b = .ok i →
       RowsS i.operations (FvdepCore.Workflow.Report.rows i.operations)
 
-/-- U8 J1 + J2 under `list`: the rows' envelope is always well-formed + = J2's layout written apart
-(`listEnvelopeS`) whenever that layout is, else fvdep's `internal` fault (exit 2, the default
-`result`, no trusted base, the served commit kept, never fetched); a stop's envelope = its layout
-(`listStopEnvelopeS`) + well-formed. The texts (`Row.line`) = tested presentation. -/
+/-- U10 C2 `listProfiles`: over the index `decodeIndex` returns, `currentRows` = U10 P4 + C2 written
+apart (`CurrentS`: each selected row its id + area's latest version, listing ≥ 1 operation, a
+preview only under `--previews`; every such row selected; ids ascending, the published entry before
+the preview of one id). -/
+def listProfiles : Prop :=
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (previews : Bool),
+    FvdepCore.Index.decodeIndex b = .ok i →
+      CurrentS previews (i.profiles.getD [])
+        (FvdepCore.Workflow.Report.currentRows previews (i.profiles.getD []))
+
+/-- U8 J1 + J2 under `list`: the envelope of the rows + the current profile entries is always
+well-formed + = J2's layout written apart (`listEnvelopeS`: interface §6's `profiles` included)
+whenever that layout is, else fvdep's `internal` fault (exit 2, the default `result`, no trusted
+base, the served commit kept, never fetched); a stop's envelope = its layout (`listStopEnvelopeS`) +
+well-formed. The texts (`Row.line`, `profileLine`) = tested presentation. -/
 def listResults : Prop :=
-  (∀ (c : Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row),
-      (FvdepCore.Workflow.Report.envelope c rs).wellFormed = true ∧
-        ((listEnvelopeS c rs).wellFormed = true →
-          FvdepCore.Workflow.Report.envelope c rs = listEnvelopeS c rs) ∧
-        ((listEnvelopeS c rs).wellFormed = false →
-          (FvdepCore.Workflow.Report.envelope c rs).command = .list ∧
-            (FvdepCore.Workflow.Report.envelope c rs).exit = .failure ∧
-            (FvdepCore.Workflow.Report.envelope c rs).error.map (·.code) = some .internal ∧
-            (FvdepCore.Workflow.Report.envelope c rs).result = listEmptyS ∧
-            (FvdepCore.Workflow.Report.envelope c rs).trusted = [] ∧
-            (FvdepCore.Workflow.Report.envelope c rs).status = ⟨some c, none, none⟩)) ∧
+  (∀ (c : Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row)
+      (ps : List FvdepCore.Index.ProfileRow),
+      (FvdepCore.Workflow.Report.envelope c rs ps).wellFormed = true ∧
+        ((listEnvelopeS c rs ps).wellFormed = true →
+          FvdepCore.Workflow.Report.envelope c rs ps = listEnvelopeS c rs ps) ∧
+        ((listEnvelopeS c rs ps).wellFormed = false →
+          (FvdepCore.Workflow.Report.envelope c rs ps).command = .list ∧
+            (FvdepCore.Workflow.Report.envelope c rs ps).exit = .failure ∧
+            (FvdepCore.Workflow.Report.envelope c rs ps).error.map (·.code) = some .internal ∧
+            (FvdepCore.Workflow.Report.envelope c rs ps).result = listEmptyS ∧
+            (FvdepCore.Workflow.Report.envelope c rs ps).trusted = [] ∧
+            (FvdepCore.Workflow.Report.envelope c rs ps).status = ⟨some c, none, none⟩)) ∧
     ∀ st : Stop,
       FvdepCore.Workflow.Report.stopEnvelope st = listStopEnvelopeS st ∧
         (FvdepCore.Workflow.Report.stopEnvelope st).wellFormed = true
@@ -2439,8 +2467,9 @@ open FvdepAudit.Workflow.Check.Spec (Evs)
 /-- U8 R3 `showOrder`: a completed run of `fvdep show` = exactly a run written apart (`ShowRun`):
 a malformed target = `usage` before any read; R1's snapshot (`SelectRun`); then the lookup (an
 active operation = T1, K2's discovery + E2's coherence, the view, E3's export of the registry entry,
-the spec export, then its lines; a removed record = its lines; an unknown target or a profile target
-= its `usage` stop), each stop = its line, exit 2. -/
+the spec export, then its lines; a removed record = its lines; an unknown operation target = its
+`usage` stop; a profile target = U10 C3's entries from `index.json` alone, then their lines, none =
+the unknown-target `usage` stop), each stop = its line, exit 2. -/
 def showOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (code : UInt32),
     Plan.Runs (FvdepCore.Workflow.Report.showPlan h lim a) evs (some code) ↔
@@ -2458,6 +2487,14 @@ no writer lock, capture, barrier, phase, kernel, clock or replace. -/
 def showAllowed : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.Report.showPlan h lim a) evs r → ∀ x ∈ evs, ShowAllowed x.1
+
+/-- U10 C3 `showProfiles`: over the index `decodeIndex` returns, `profileShown` = C3 written apart
+(`ShownS`: a version = the rows of that id + version, either area; none = the current entries of
+the id, both areas, as `CurrentS`). -/
+def showProfiles : Prop :=
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef),
+    FvdepCore.Index.decodeIndex b = .ok i →
+      ShownS (i.profiles.getD []) r (FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r)
 
 /-- Interface §1's line rule for `fvdep show`: every text write of every run (`out` + `err`) =
 lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
@@ -5427,6 +5464,21 @@ def packageGrammarRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U10 C1: a profile target's grammar (shared by `show`, `oracle` + `profile --check`). -/
+def profileTargetRow : Row :=
+  { component := `FvdepCore.Package.Target
+    contract := "U10 C1"
+    claim :=
+      "`ProfileRef.parse` accepts exactly a P2 profile id, alone or followed by `@` + a " ++
+        "canonical entry version, each text back to its reference (`targetExact`: print after " ++
+        "parse = the text, parse after print = the reference; the parse is unique)."
+    claims := [(``ProfileTargetClaims.targetExact, ``FvdepAudit.Package.Target.Proof.target_exact)]
+    subject := ``FvdepCore.Package.ProfileRef.parse
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 def registryReadRow : Row :=
   { component := `FvdepCore.Index.Registry
     contract := "U4 C2 + C8"
@@ -7686,7 +7738,7 @@ def initPlanRow : Row :=
 /-- U8 R1 + R2: `fvdep list` as a pure effect plan. -/
 def listPlanRow : Row :=
   { component := `FvdepCore.Workflow.Report
-    contract := "U8 R1, R2, J1, J2, O1"
+    contract := "U8 R1, R2, J1, J2, O1; U10 C2"
     claim :=
       "`fvdep list` as a pure effect plan: R1's snapshot then R2's writes exact (`listOrder`: " ++
         "no project = the library source's head, a project = its pin after Q3's manifest read, " ++
@@ -7700,14 +7752,17 @@ def listPlanRow : Row :=
         "their layouts written apart (`listResults`); the `list` grammar " ++
         "exact (`cliListArgs`) + a well-formed line routed to this plan (`cliList`); `list`'s " ++
         "help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit " ++
-        "2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`). Profiles: none in " ++
-        "index schema 1 (U10)."
+        "2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`); U10 C2's current " ++
+        "profile entries over the decoded index = P4 + C2 written apart (`listProfiles`: per id " ++
+        "its latest published entry, with --previews its latest preview, each listing >= 1 " ++
+        "operation, ids ascending; a schema-1 index lists none)."
     claims :=
       [(``ListPlanClaims.listOrder, ``FvdepAudit.Workflow.Report.Proof.list_exact),
         (``ListPlanClaims.listPrefix, ``FvdepAudit.Workflow.Report.Proof.list_prefix),
         (``ListPlanClaims.listAllowed, ``FvdepAudit.Workflow.Report.Proof.list_allowed),
         (``ListPlanClaims.listLines, ``FvdepAudit.Workflow.Report.Proof.list_lines),
         (``ListPlanClaims.listRows, ``FvdepAudit.Workflow.Report.Proof.rows_exact),
+        (``ListPlanClaims.listProfiles, ``FvdepAudit.Workflow.Report.Proof.current_rows_exact),
         (``ListPlanClaims.listResults, ``FvdepAudit.Workflow.Report.Proof.list_results),
         (``cliList, ``Cli.plan_list),
         (``cliListArgs, ``FvdepAudit.Workflow.Report.Proof.list_args_eq),
@@ -7725,13 +7780,16 @@ def listPlanRow : Row :=
 /-- U8 R1 + R3: `fvdep show` as a pure effect plan. -/
 def showPlanRow : Row :=
   { component := `FvdepCore.Workflow.Report
-    contract := "U8 R1, R3, O1"
+    contract := "U8 R1, R3, O1; U10 C1, C3"
     claim :=
       "`fvdep show` as a pure effect plan: R1's snapshot then R3 exact (`showOrder`: a " ++
         "malformed target = usage before any read; the lookup — an active operation = T1, K2's " ++
         "discovery + E2's coherence, the view, E3's export of the registry entry, the spec " ++
-        "export, its lines; a removed record = its lines; an unknown or a profile target = its " ++
-        "usage stop), an interrupted run a prefix of one (`showPrefix`); every effect = R1's, " ++
+        "export, its lines; a removed record = its lines; an unknown target = its usage stop; " ++
+        "a profile target = U10 C3's entries from index.json alone, then their lines, none = " ++
+        "the unknown-target stop), U10 C3's entries = C3 written apart (`showProfiles`: a " ++
+        "version = that entry, none = the current published entry, then the current preview), " ++
+        "an interrupted run a prefix of one (`showPrefix`); every effect = R1's, " ++
         "T1 without kernel pins, the discovery, the view, an export or an output " ++
         "(`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); " ++
         "every text write = whole LF-ended lines with no raw Cc (`showLines`); the `show` " ++
@@ -7739,13 +7797,15 @@ def showPlanRow : Row :=
         "(`cliShow`); " ++
         "`show`'s help = exit 0 + its usage on stdout (`cliShowHelp`); a line outside the " ++
         "grammar = exit 2 + `show`'s usage alone (`cliShowUsage`, `cliShowUsageLeading`). The " ++
-        "target's grammar (`Target.parse`), the lookup (`find`: the latest, a removed record, " ++
-        "an unknown version) + the lines (the type printer included) = tested presentation."
+        "target's grammar (`Target.parse`: U2's ModuleRef, else U10 C1's profile target, claim " ++
+        "`targetExact`), the lookup (`find`: the latest, a removed record, an unknown version) " ++
+        "+ the lines (the type printer + the profile lines included) = tested presentation."
     claims :=
       [(``ShowPlanClaims.showOrder, ``FvdepAudit.Workflow.Report.Proof.show_exact),
         (``ShowPlanClaims.showPrefix, ``FvdepAudit.Workflow.Report.Proof.show_prefix),
         (``ShowPlanClaims.showAllowed, ``FvdepAudit.Workflow.Report.Proof.show_allowed),
         (``ShowPlanClaims.showLines, ``FvdepAudit.Workflow.Report.Proof.show_lines),
+        (``ShowPlanClaims.showProfiles, ``FvdepAudit.Workflow.Report.Proof.shown_exact),
         (``cliShow, ``Cli.plan_show),
         (``cliShowArgs, ``FvdepAudit.Workflow.Report.Proof.show_args_eq),
         (``cliShowUsage, ``Cli.run_show_malformed),
@@ -8371,7 +8431,7 @@ def ledger : Ledger :=
         manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
         sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
         sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
-        packageGrammarRow, registryReadRow, registryProofsRow, registryLiteralRow,
+        packageGrammarRow, profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
         registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
         statusesRow, profileStatusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow,
         indexFillerRow, sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow,

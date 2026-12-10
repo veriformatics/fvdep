@@ -1,14 +1,16 @@
+import FvdepCore.Package.Target
 import FvdepCore.Workflow.Check
 
-/-! `fvdep list`, `show` + `brief` as plans (contract `docs/contracts/U8-workflow.md` R + J): R1's
-snapshot (`select`, shared) — inside a project (Q1) its pin (Q3: the manifest's read, Lake's parse +
-validation), else the library source's head (L: a fallback to the last fetched head = its notice on
-stderr, first) — then Q5's `libraryOf` (the toolchain check, `index.json` in schema 1) + the
-snapshot's commit, then the command. R2 `list`: per operation id its latest version over the
-decoded index's order (C6: ids ascending, then versions numerically) with its proven + total
-obligation counts; profiles: none in schema 1 (U10), so `--previews` adds none; text = one line
-per row, `--json` = J's envelope. No write + no writer lock: R's commands capture no project source
-+ build nothing for a verdict (no W1 check, as `init`). -/
+/-! `fvdep list`, `show` + `brief` as plans (contract `docs/contracts/U8-workflow.md` R + J, U10
+C1–C3): R1's snapshot (`select`, shared) — inside a project (Q1) its pin (Q3: the manifest's read,
+Lake's parse + validation), else the library source's head (L: a fallback to the last fetched head =
+its notice on stderr, first) — then Q5's `libraryOf` (the toolchain check, `index.json` in schema 1
+or 2) + the snapshot's commit, then the command. R2 `list`: per operation id its latest version
+over the decoded index's order (C6: ids ascending, then versions numerically) with its proven +
+total obligation counts, then U10 C2's current profile entries (a schema-1 index lists none); text =
+one line per row, `--json` = J's envelope. R3 `show` reads a profile target from `index.json` alone
+(U10 C3). No write + no writer lock: R's commands capture no project source + build nothing for a
+verdict (no W1 check, as `init`). -/
 
 namespace FvdepCore.Workflow.Report
 
@@ -124,21 +126,64 @@ def Row.toJson (r : Row) : FvdepCore.Json.Value :=
 def emptyResult : List (String × FvdepCore.Json.Value) :=
   [("operations", .arr []), ("profiles", .arr [])]
 
-/-- J2: the rows' envelope before its layout check — the served commit as the status snapshot's
-commit, no trusted base. -/
-def envelopeOf (c : Ids.Commit) (rs : List Row) : FvdepCore.Doc.Envelope :=
+/-! ### U10 C2: the current profile entries -/
+
+/-- U10 P4: area `a`'s current entry among one id's rows (the index's order: versions ascending) —
+its latest version, none when that version lists no operation (never an earlier one). -/
+def currentIn (a : FvdepCore.Index.Area) (g : List FvdepCore.Index.ProfileRow) :
+    Option FvdepCore.Index.ProfileRow :=
+  match (g.filter fun x => x.area == a).getLast? with
+  | some r => if r.operations.isEmpty then none else some r
+  | none => none
+
+/-- The rows' ids, each once, in the index's order (ids ascending). -/
+def idsOf : List FvdepCore.Index.ProfileRow → List String
+  | a :: b :: rest => if a.id == b.id then idsOf (b :: rest) else a.id :: idsOf (b :: rest)
+  | [a] => [a.id]
+  | [] => []
+
+/-- U10 C2: the current entries — per id (ascending) its current published entry, then, with
+`previews`, its current preview (claim `listProfiles`). -/
+def currentRows (previews : Bool) (rs : List FvdepCore.Index.ProfileRow) :
+    List FvdepCore.Index.ProfileRow :=
+  (idsOf rs).flatMap fun id =>
+    (currentIn .published (rs.filter fun x => x.id == id)).toList ++
+      if previews then (currentIn .preview (rs.filter fun x => x.id == id)).toList else []
+
+/-- U10 C2's text line of a current entry. -/
+def profileLine (r : FvdepCore.Index.ProfileRow) : String :=
+  s!"{r.id}@{r.version}  {r.area.text}  {r.operations.length} operations"
+
+/-- Interface §6's object of a current entry (keys ascending): each operation's status = the
+entry's area. -/
+def profileJson (r : FvdepCore.Index.ProfileRow) : FvdepCore.Json.Value :=
+  .obj
+    [("area", .str r.area.text), ("id", .str r.id),
+      ("operations",
+        .arr
+          (r.operations.map fun o =>
+            .obj
+              [("contract", .str s!"{o.contract.1}@{o.contract.2}"), ("name", .str o.name),
+                ("status", .str r.area.text)])),
+      ("version", .str (toString r.version))]
+
+/-- J2: the envelope of the rows + the current profile entries before its layout check — the
+served commit as the status snapshot's commit, no trusted base. -/
+def envelopeOf (c : Ids.Commit) (rs : List Row) (ps : List FvdepCore.Index.ProfileRow) :
+    FvdepCore.Doc.Envelope :=
   { command := .list
     exit := .ok
     error := none
-    result := [("operations", .arr (rs.map Row.toJson)), ("profiles", .arr [])]
+    result := [("operations", .arr (rs.map Row.toJson)), ("profiles", .arr (ps.map profileJson))]
     status := ⟨some c, none, none⟩
     trusted := [] }
 
 /-- J2's layout check at the producer: a document outside schema 1's layout = fvdep's own fault —
 `internal`, exit 2, the default result, the served commit kept. Unreached in every tested run: the
 decoded index's caps bound its strings. -/
-def envelope (c : Ids.Commit) (rs : List Row) : FvdepCore.Doc.Envelope :=
-  let e := envelopeOf c rs
+def envelope (c : Ids.Commit) (rs : List Row) (ps : List FvdepCore.Index.ProfileRow) :
+    FvdepCore.Doc.Envelope :=
+  let e := envelopeOf c rs ps
   if e.wellFormed then e
   else
     { e with
@@ -164,26 +209,31 @@ def stopped (json : Bool) (st : Stop) : Plan UInt32 :=
       .step (.outBytes (jsonLine (stopEnvelope st))) fun _ => .pure 2
   else FvdepCore.Index.Command.stop [st.line] 2
 
-/-- R2's writes: text = the rows' lines on stdout, exit 0; `--json` = their envelope, its exit. -/
-def finish (json : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) : Plan UInt32 :=
+/-- R2's writes: text = the rows' lines, then the current profile entries' lines, on stdout, exit 0;
+`--json` = their envelope, its exit. -/
+def finish (json previews : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) : Plan UInt32 :=
+  let ps := currentRows previews (i.profiles.getD [])
   if json then
-    .step (.outBytes (jsonLine (envelope c (rows i.operations)))) fun _ =>
-      .pure (envelope c (rows i.operations)).exit.code
-  else .step (.out (lines ((rows i.operations).map Row.line))) fun _ => .pure 0
+    .step (.outBytes (jsonLine (envelope c (rows i.operations) ps))) fun _ =>
+      .pure (envelope c (rows i.operations) ps).exit.code
+  else
+    .step (.out (lines ((rows i.operations).map Row.line ++ ps.map profileLine))) fun _ => .pure 0
 
 /-- `fvdep list [--previews] [--json]`: R1, then R2's writes. -/
 def listPlan (lim : Limits) (a : ListArgs) : Plan UInt32 :=
-  select (stopped a.json) (fun c i _ => finish a.json c i) lim a.project
+  select (stopped a.json) (fun c i _ => finish a.json a.previews c i) lim a.project
 
 /-- Human-facing usage text of `fvdep list`. -/
 def listUsage : String :=
   "Usage: fvdep list [--previews] [--json] [--project <dir>]\n\n" ++
     "Lists each library operation at its latest version with its proven obligations.\n" ++
+    "Then lists the current published entry of each package profile, with its\n" ++
+    "number of operations.\n" ++
     "Inside a project, it reads the library commit that fvdep.toml pins.\n" ++
     "Outside a project, it reads the current head of the library source\n" ++
     "(FVDEP_LIBRARY_URL).\n\n" ++
     "Options:\n" ++
-    "  --previews       Also list the preview profiles.\n" ++
+    "  --previews       Also list each profile's current preview entry.\n" ++
     "  --json           Print the result as one JSON document (schema 1).\n" ++
     "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"
@@ -196,28 +246,17 @@ structure TargetArgs where
   project : Option String := none
   deriving DecidableEq, Repr
 
-/-- R3's target: an operation id + an optional version, or a profile target (U10). -/
+/-- R3's target: an operation id + an optional version, or a profile target (U10 C1). -/
 inductive Target where
   | op (m : Ids.ModuleId) (v : Option Ids.EntryVersion)
-  | profile (text : String)
+  | profile (r : FvdepCore.Package.ProfileRef)
 
-/-- R3's profile target, provisional until U10 (U5b E1's characters): `<eco>:<pkg>@<ver>`
-(`Oracle.profileShape`) or `<eco>:<pkg>` (`eco` one id segment; `pkg` nonempty, of profile
-characters, with no `@` past a leading npm scope's). -/
-def profileTarget (cs : List Char) : Bool :=
-  FvdepCore.Oracle.profileShape cs ||
-    match cs.dropWhile (· != ':') with
-    | ':' :: rest =>
-      (Ids.Seg.parse (cs.takeWhile (· != ':'))).isSome && !rest.isEmpty &&
-        rest.all FvdepCore.Oracle.profileChar &&
-        !((rest.drop 1).contains '@')
-    | _ => false
-
-/-- R3's target grammar: `<id>[@<ver>]` (U2's `ModuleRef`), else a profile target. -/
+/-- R3's target grammar: `<id>[@<ver>]` (U2's `ModuleRef`), else a profile target (U10 C1's
+`<profile>[@<ver>]`; the two are disjoint: a profile id holds `:`, an operation id none). -/
 def Target.parse (s : String) : Option Target :=
   match Ids.ModuleRef.parse s with
   | some r => some (.op r.id r.version)
-  | none => if profileTarget s.toList then some (.profile s) else none
+  | none => (FvdepCore.Package.ProfileRef.parse s).map .profile
 
 /-- R3's lookup in the decoded index: an active operation, a removed record, or nothing. -/
 inductive Found where
@@ -489,6 +528,44 @@ def removedLines (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Index.Removed) :
       versionsLine i r.id] ++
     (i.notices.filter fun n => n.id == r.id && n.version == r.version).map noticeText
 
+/-! ### U10 C3: a profile target -/
+
+/-- U10 C3: the entries `show` prints for a profile target — a version = that entry (either area),
+none = the id's current published entry, then its current preview (claim `showProfiles`). -/
+def profileShown (rs : List FvdepCore.Index.ProfileRow) (r : FvdepCore.Package.ProfileRef) :
+    List FvdepCore.Index.ProfileRow :=
+  match r.version with
+  | some v => rs.filter fun x => x.id == r.id && x.version == v
+  | none => currentRows true (rs.filter fun x => x.id == r.id)
+
+/-- A claim's development status (U4 C6's rule, as `statusText`). -/
+def claimText (c : FvdepCore.Index.ClaimStatus) : String :=
+  match c.status with
+  | .proven => "proven"
+  | .«open» => "open"
+  | .trusts => "trusts " ++ String.intercalate ", " c.axioms
+
+/-- U10 C3's lines of one operation. -/
+def profileOpLines (a : FvdepCore.Index.Area) (o : FvdepCore.Index.OpRow) : List String :=
+  [s!"  operation {o.name}  {a.text}  {o.api}  contract {o.contract.1}@{o.contract.2}",
+      s!"    model {o.model}: {o.modelSays}",
+      s!"    adapters {o.input} / {o.output}: {o.adapterSays}",
+      s!"    domain {o.domain}: {o.domainSays}", s!"    exact relation: {claimText o.exact}"] ++
+    o.deviations.flatMap fun d =>
+      [s!"    deviation {d.name}: {d.says}", s!"      witness: {claimText d.witness}"]
+
+/-- U10 C3's lines of one entry: its identity, each operation (an emptied entry: `no operations`),
+then the package API it does not cover. -/
+def profileLines (x : FvdepCore.Index.ProfileRow) : List String :=
+  [s!"{x.id}@{x.version}  {x.area.text}", s!"  artifact: {x.artifact}",
+      s!"  runtime: {x.runtime}"] ++
+    x.options.map (fun o => s!"  option: {o}") ++
+    x.notes.map (fun n => s!"  note: {n}") ++
+    (if x.operations.isEmpty then ["  no operations"]
+    else x.operations.flatMap (profileOpLines x.area)) ++
+    ["  not covered: " ++
+        if x.uncovered.isEmpty then "none" else String.intercalate ", " x.uncovered]
+
 /-- A target absent from the snapshot (R3: `usage`). -/
 def unknownStop (ref : String) (c : Ids.Commit) : Stop :=
   .plain .usage s!"{ref} is no operation of library commit {c}"
@@ -500,8 +577,11 @@ def textStop (st : Stop) : Plan UInt32 := FvdepCore.Index.Command.stop [st.line]
 def showServed (h : ByteArray → String) (lim : Limits) (t : Target) (c : Ids.Commit)
     (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
   match t with
-  | .profile p =>
-    textStop (.plain .usage s!"unknown target {p}: the library snapshot {c} does not list it")
+  | .profile r =>
+    match profileShown (i.profiles.getD []) r with
+    | [] =>
+      textStop (.plain .usage s!"unknown target {r}: the library snapshot {c} does not list it")
+    | xs => .step (.out (lines (xs.flatMap profileLines))) fun _ => .pure 0
   | .op m v =>
     match find i m v with
     | .unknown => textStop (unknownStop (refText m v) c)
@@ -510,8 +590,8 @@ def showServed (h : ByteArray → String) (lim : Limits) (t : Target) (c : Ids.C
       resolve h lim textStop (fun x => .step (.out (lines (shownLines i x))) fun _ => .pure 0) c i s
         o
 
-/-- `fvdep show <id>[@<ver>]`: the target's grammar (a malformed target = `show`'s usage, before
-any read), R1, then R3. -/
+/-- `fvdep show <id>[@<ver>]` | `<profile>[@<ver>]`: the target's grammar (a malformed target =
+`show`'s usage, before any read), R1, then R3. -/
 def showPlan (h : ByteArray → String) (lim : Limits) (a : TargetArgs) : Plan UInt32 :=
   match Target.parse a.target with
   | none => textStop (.plain .usage s!"{a.target} is no operation id or profile target")
@@ -519,11 +599,17 @@ def showPlan (h : ByteArray → String) (lim : Limits) (a : TargetArgs) : Plan U
 
 /-- Human-facing usage text of `fvdep show`. -/
 def showUsage : String :=
-  "Usage: fvdep show <id>[@<version>] [--project <dir>]\n\n" ++
+  "Usage: fvdep show <id>[@<version>] [--project <dir>]\n" ++
+    "       fvdep show <profile>[@<version>] [--project <dir>]\n\n" ++
     "Shows one library operation: its spec and type, its versions, each obligation\n" ++
     "with its status, its compatibility edge and its notices. Without a version, it\n" ++
-    "shows the latest. Inside a project, it reads the library commit that fvdep.toml\n" ++
-    "pins; outside one, the current head of the library source (FVDEP_LIBRARY_URL).\n\n" ++
+    "shows the latest.\n\n" ++
+    "Shows one package profile from the library index: its identity, each operation\n" ++
+    "with its model, adapters, domain and deviations, and the package API that it\n" ++
+    "does not cover. Without a version, it shows the current published entry and the\n" ++
+    "current preview.\n\n" ++
+    "Inside a project, it reads the library commit that fvdep.toml pins; outside one,\n" ++
+    "the current head of the library source (FVDEP_LIBRARY_URL).\n\n" ++
     "Options:\n" ++
     "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"

@@ -91,7 +91,7 @@ def lockOf (dir : String) : FileObs → Except Stop (Option FvdepCore.Status.Loc
     | .error e => .error (.infra .schema s!"{dir}/fvdep.lock: {e.render}")
 
 /-- Q5 after the snapshot: the toolchain check (§1's message, `toolchain`), then the pinned tree's
-`index.json` (U4 C6; outside schema 1 = `schema`). -/
+`index.json` (U4 C6 + U10 I4: outside schemas 1 and 2 = `schema`). -/
 def libraryOf (s : FvdepCore.Oracle.Snap) : Except Stop FvdepCore.Index.IndexFile :=
   match
     FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
@@ -103,7 +103,8 @@ def libraryOf (s : FvdepCore.Oracle.Snap) : Except Stop FvdepCore.Index.IndexFil
     | .error e =>
       .error
         (.infra .schema
-          s!"the library snapshot {s.commit} holds an index.json outside schema 1: {e.render}")
+          (s!"the library snapshot {s.commit} holds an index.json outside schemas 1 and 2: " ++
+            e.render))
 
 /-- Q6: Lake's lock names `fvdep` at `rev` when its first `packages` entry named `fvdep` is a git
 package whose `rev` is 40 lowercase hex. -/
