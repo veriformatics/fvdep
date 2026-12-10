@@ -8,8 +8,9 @@
 # (1–4, default 4).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-merged=(schema. index. history. admit. list. show.)
-exact=(target.show-malformed-variant target.show-malformed-version)
+merged=(schema. index. history. admit. list. show. oracle.)
+exact=(target.show-malformed-variant target.show-malformed-version target.oracle-no-entry-version
+  target.oracle-no-entry-version-plain target.oracle-malformed-scope)
 args=(--fvdep tool/.lake/build/bin/fvdep --dev tool/.lake/build/bin/fvdep-dev
     --jobs "${FVDEP_PROFILES_JOBS:-4}")
 if [[ -n "${FVDEP_PROFILES_CASE:-}" ]]; then

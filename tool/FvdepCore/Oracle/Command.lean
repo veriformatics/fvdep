@@ -5,11 +5,12 @@ import FvdepCore.Oracle.Driver
 import FvdepCore.Oracle.Resolve
 
 /-! `fvdep oracle <target>` as a plan (contract `docs/contracts/U5b-oracle.md` E1–E5, V1–V5,
-O1–O3): the observation effects answer; the pure stages decide in E1's order — project, manifest,
-snapshot, toolchain, index row, discovery + coherence, view, export 1 + the entry, export 2 + the
-signature, stdin, staging, evaluation, merge, the batch budget — and the replies leave in one stdout
-write after every check (I5). Every message = one line through interface §1's line rule; each
-refusal exits 2. -/
+O1–O3; a profile target: `docs/contracts/U10-profiles.md` C4): the observation effects answer; the
+pure stages decide in E1's order — project, manifest, snapshot, toolchain, index row, discovery +
+coherence, view, export 1 + the entry, export 2 + the signature(s), stdin, staging over the
+partitions (one per operation), one evaluation per partition with a valid request, merge, the batch
+budget — and the replies leave in one stdout write after every check (I5). Every message = one line
+through interface §1's line rule; each refusal exits 2. -/
 
 namespace FvdepCore.Oracle.Command
 
@@ -76,6 +77,13 @@ def whyLine (t : Target) (commit : String) (budget : Nat) : Why → String
   | .inconsistent r => inconsistentLine commit r
   | .budget => s!"infra io: the registry entry of {t.text} exceeds {budget} nodes"
   | .cannotCarry => s!"the spec of {t.text} has a type the adapter protocol cannot carry"
+
+/-- U10 C4's refusal texts over a profile entry. -/
+def profileWhyLine (t : Target) (commit : String) (budget : Nat) : ProfileWhy → String
+  | .why w => whyLine t commit budget w
+  | .incoherent =>
+    s!"the library snapshot {commit} is incoherent: {t.text}'s entry differs from its index row"
+  | .cannotServe m => s!"the model {m} of {t.text} has a type the adapter protocol cannot carry"
 
 def exportLine (k : Nat) (r : Export.Refusal) : String :=
   match r.cls with
@@ -145,6 +153,54 @@ def encodeAll (cap : Nat) : List Reply → ByteArray → Option ByteArray
     let acc := acc ++ encodeReply r
     if cap < acc.size then none else encodeAll cap rest acc
 
+/-! ## U10 C4: a batch over a profile entry's operations -/
+
+/-- V2's state over the partitions (one per operation, record order): the requests so far
+(reversed: each refused (its reason) or valid for its partition), each valid request's partition +
+W1 line (reversed), the staged bytes, the bytes charged to the batch budget (each refused request's
+encoded reply). -/
+structure Batch where
+  slots : List Slot := []
+  staged : List (Nat × String) := []
+  stagedBytes : Nat := 0
+  charged : Nat := 0
+
+/-- V1 + V2 over the partitions from byte offset `i` (`stageFrom`'s walk): each line dispatched
+among the partitions' signatures (`decodeAmong`); a refused one = its `invalid` reply, charged to
+the batch budget at once; a valid one = its W1 line staged for its partition. Both budgets cover the
+whole batch: the first line passing one stops. -/
+def stageAll (lim : Limits) (sigs : List Sig) (b : ByteArray) (i : Nat) (st : Batch) :
+    Except Over Batch :=
+  if h : i < b.size then
+    have := Export.le_lineEnd b i (Nat.le_of_lt h)
+    let e := Export.lineEnd b i
+    match decodeAmong sigs (b.extract i e) with
+    | .error r =>
+      let c := st.charged + (encodeReply (.invalid r)).size
+      if lim.batchBytes < c then .error .batch
+      else
+        stageAll lim sigs b (e + 1)
+          { st with
+            slots := .invalid r :: st.slots, charged := c }
+    | .ok (k, xs) =>
+      let w := Wire.encodeArgs xs ++ "\n"
+      let n := st.stagedBytes + w.utf8ByteSize
+      if lim.stagingBytes < n then .error .staging
+      else
+        stageAll lim sigs b (e + 1)
+          { st with
+            slots := .valid k :: st.slots
+            staged := (k, w) :: st.staged
+            stagedBytes := n }
+  else .ok st
+termination_by b.size - i
+decreasing_by all_goals omega
+
+/-- Partition `k`'s `requests.txt`: its requests' W1 lines in input order (`staged` in input
+order). -/
+def textOf (staged : List (Nat × String)) (k : Nat) : String :=
+  String.join ((staged.filter (·.1 == k)).map (·.2))
+
 /-! ## The plan -/
 
 /-- A refusal: its lines on stderr, exit 2. -/
@@ -187,6 +243,52 @@ def onStdin (lim : Limits) (M spec : Name) (sig : Sig) (view : String) : Respons
         else
           .step (.evaluate view (Driver.driverText M spec) st.staged.toUTF8 lim.oracleSeconds)
             (onEvaluate lim sig reqs)
+  | .stdin .tooLarge =>
+    refuse [s!"infra io: oracle, input: the batch exceeds {lim.requestBytes} bytes"]
+  | .stdin (.failed r) => refuse [s!"infra io: oracle, input: {r}"]
+  | _ => refuse [internal "the input read"]
+
+/-- U10 C4: V3–V4 over the partitions from `k` (record order): a partition with a valid request =
+one evaluation step over its staged lines (the driver applying its model), its reply lines read
+(`merge`: one per valid request, in order) + their bytes charged to the batch budget before the next
+step; a partition without one = no step; none left → the replies merged in request order
+(`interleave`) + written (`reply`). Any refusal ends the command before any reply. -/
+def evalFrom (lim : Limits) (M : Name) (view : String) (slots : List Slot)
+    (staged : List (Nat × String)) : Nat → List Part → List (List Reply) → Nat → Plan UInt32
+  | _, [], done, _ => reply lim (interleave slots done.reverse)
+  | k, p :: ps, done, charged =>
+    if slots.count (.valid k) = 0 then
+      evalFrom lim M view slots staged (k + 1) ps ([] :: done) charged
+    else
+      .step (.evaluate view (Driver.driverText M p.fn) (textOf staged k).toUTF8 lim.oracleSeconds)
+        fun
+        | .evaluate (.ok b) =>
+          match merge p.sig.result (List.replicate (slots.count (.valid k)) .valid) b with
+          | .error j =>
+            refuse [s!"infra io: oracle, {p.stage}: the driver's reply {j} is malformed"]
+          | .ok rs =>
+            let c := charged + (rs.map fun x => (encodeReply x).size).sum
+            if lim.batchBytes < c then
+              refuse
+                [s!"infra io: oracle, output: the encoded batch exceeds {lim.batchBytes} bytes"]
+            else evalFrom lim M view slots staged (k + 1) ps (rs :: done) c
+        | .evaluate (.error c) => refuse [causeLine p.stage c]
+        | _ => refuse [internal "the evaluation"]
+
+/-- U10 C4: V1–V4 after stdin over a profile entry's partitions: the batch cap, the staging over
+every partition's signature, then one evaluation per partition with a valid request. -/
+def onBatch (lim : Limits) (M : Name) (parts : List Part) (view : String) : Response → Plan UInt32
+  | .stdin (.bytes b) =>
+    if lim.requestBytes < b.size then
+      refuse [s!"infra io: oracle, input: the batch exceeds {lim.requestBytes} bytes"]
+    else
+      match stageAll lim (parts.map (·.sig)) b 0 {} with
+      | .error .batch =>
+        refuse [s!"infra io: oracle, output: the encoded batch exceeds {lim.batchBytes} bytes"]
+      | .error .staging =>
+        refuse
+          [s!"infra io: oracle, input: the staged requests.txt exceeds {lim.stagingBytes} bytes"]
+      | .ok st => evalFrom lim M view st.slots.reverse st.staged.reverse 0 parts [] st.charged
   | .stdin .tooLarge =>
     refuse [s!"infra io: oracle, input: the batch exceeds {lim.requestBytes} bytes"]
   | .stdin (.failed r) => refuse [s!"infra io: oracle, input: {r}"]
@@ -244,8 +346,56 @@ def onClosure (h : ByteArray → String) (lim : Limits) (t : Target) (m : Module
   | .closure (.error r) => refuse [s!"infra io: oracle, the library: {r}"]
   | _ => refuse [internal "the library discovery"]
 
-/-- L7 → E1 over the served snapshot: the toolchain, `index.json`, the target's row, then K's
-discovery of the entry module + W's version module. -/
+/-- U10 C4 after the models' export: each operation's partition, then stdin. -/
+def onModels (lim : Limits) (t : Target) (commit : String) (M : Name)
+    (ops : List Registry.ProfileOp) (view : String) : Response → Plan UInt32
+  | .leanexport (.ok b) =>
+    match Export.read Lean.githash Lean.versionString b with
+    | .error r => refuse [exportLine 2 r]
+    | .ok ds =>
+      match modelParts ds ops with
+      | .error w => refuse [profileWhyLine t commit lim.decodeNodes w]
+      | .ok parts => .step (.stdin lim.requestBytes) (onBatch lim M parts view)
+  | .leanexport (.error c) => refuse [causeLine "export 2" c]
+  | _ => refuse [internal "export 2"]
+
+/-- U10 C4's E3 after export 1: the profile entry (coherent with its row), then one export of its
+models. -/
+def onProfileEntry (lim : Limits) (t : Target) (commit : String) (r : ProfileRow) (M : Name)
+    (view : String) : Response → Plan UInt32
+  | .leanexport (.ok b) =>
+    match Export.read Lean.githash Lean.versionString b with
+    | .error x => refuse [exportLine 1 x]
+    | .ok ds =>
+      match profileEntry lim.decodeNodes r M ds with
+      | .error w => refuse [profileWhyLine t commit lim.decodeNodes w]
+      | .ok e =>
+        .step (.leanexport view [dotted M] ((modelRoots e.operations).map dotted))
+          (onModels lim t commit M e.operations view)
+  | .leanexport (.error c) => refuse [causeLine "export 1" c]
+  | _ => refuse [internal "export 1"]
+
+/-- K after the profile's coherence check: the view, then export 1 of `M.entry`. -/
+def onProfileView (lim : Limits) (t : Target) (commit : String) (r : ProfileRow) (M : Name) :
+    Response → Plan UInt32
+  | .view (.ok view) =>
+    .step (.leanexport view [dotted M] [dotted M ++ ".entry"])
+      (onProfileEntry lim t commit r M view)
+  | .view (.error c) => refuse [causeLine "the library build" c]
+  | _ => refuse [internal "the library view"]
+
+/-- U10 C4's E2 after K's discovery: the profile row's coherence, then the view. -/
+def onProfileClosure (h : ByteArray → String) (lim : Limits) (t : Target) (s : Snap) (i : IndexFile)
+    (r : ProfileRow) (M : Name) : Response → Plan UInt32
+  | .closure (.ok srcs) =>
+    match profileCoherence h (textOfBytes s.toolchain) i r M srcs with
+    | some why => refuse [inconsistentLine s.commit why]
+    | none => .step (.view s.tree [dotted M, versionModule]) (onProfileView lim t s.commit r M)
+  | .closure (.error x) => refuse [s!"infra io: oracle, the library: {x}"]
+  | _ => refuse [internal "the library discovery"]
+
+/-- L7 → E1 over the served snapshot: the toolchain, `index.json`, the target's row (a profile's:
+U10 C4, an emptied entry refused), then K's discovery of the entry module + W's version module. -/
 def served (h : ByteArray → String) (lim : Limits) (t : Target) (s : Snap) : Plan UInt32 :=
   match
     FvdepCore.Library.toolchainRefusal s.commit (textOfBytes s.toolchain)
@@ -256,7 +406,14 @@ def served (h : ByteArray → String) (lim : Limits) (t : Target) (s : Snap) : P
     | .error e => refuse [indexLine s.commit e]
     | .ok i =>
       match t with
-      | .profile _ => refuse [unknownLine t s.commit]
+      | .profile p v =>
+        match profileRowOf i p v with
+        | none => refuse [unknownLine t s.commit]
+        | some r =>
+          if r.operations.isEmpty then refuse [t.text ++ " lists no operations"]
+          else
+            let M := nameOf r.module
+            .step (.closure s.tree [dotted M, versionModule]) (onProfileClosure h lim t s i r M)
       | .op m v =>
         match rowOf i m v with
         | none => refuse [unknownLine t s.commit]
@@ -319,7 +476,9 @@ def plan (h : ByteArray → String) (lim : Limits) (t : Target) (explicit : Opti
 /-- Human-facing usage text of `fvdep oracle` (CLI help). -/
 def usage : String :=
   "Usage: fvdep oracle <id>@<version> [--project <dir>]\n\n" ++
-    "Answers adapter protocol v1 requests with the spec of one library operation.\n" ++
+    "Answers adapter protocol v1 requests with the spec of one library operation,\n" ++
+    "or with the models of one profile entry (<id> = a profile, <version> = its\n" ++
+    "entry version).\n" ++
     "Reads JSON request lines on stdin until the end of the input. Then writes one\n" ++
     "JSON reply line per request on stdout, in request order.\n\n" ++
     "The library snapshot is the commit that fvdep.toml pins. Outside a project,\n" ++

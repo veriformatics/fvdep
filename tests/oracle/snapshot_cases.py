@@ -682,7 +682,8 @@ def grammar(c: Context) -> None:
     log = c.proxy("git")
     for target in ("trial.weight_mix", "TRIAL.weight_mix@1.0.0", "trial.weight__mix@1.0.0",
                    "trial.0mix@1.0.0", "trial.weight_0mix@1.0.0", "trial.weight_mix@01.0.0",
-                   "trial.weight_mix@1.0.0-rc.1", "trial.weight_mix@1.0.0@2.0.0", "@1.0.0"):
+                   "trial.weight_mix@1.0.0-rc.1", "trial.weight_mix@1.0.0@2.0.0", "@1.0.0",
+                   "npm:base64-js@1.5.1"):
         c.oracle(target).failure(r"(?i)usage|invalid target", absent=("Fetch failed", "unknown target"))
     need(not c.cache.exists() and not proxy_entries(log), "malformed target touched the cache or ran git")
     # Distinguish command-specific rejection from pre-unit generic usage.
@@ -693,7 +694,7 @@ def grammar(c: Context) -> None:
 @case("E.absent", "E1; L5", "canonical absent id/version and profile target refused, but head is recorded")
 def missing(c: Context) -> None:
     c.lib()
-    for target in (UNKNOWN, "trial.weight_mix@10.0.0", "npm:base64-js@1.5.1"):
+    for target in (UNKNOWN, "trial.weight_mix@10.0.0", "npm:base64-js@1.5.1@1.0.0"):
         unknown(c, target)
     c.noted(c.need_fixture().second)
 

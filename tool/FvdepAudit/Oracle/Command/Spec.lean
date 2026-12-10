@@ -1,4 +1,5 @@
 import FvdepAudit.Index.Command.Spec
+import FvdepAudit.Oracle.Parts.Spec
 import FvdepAudit.Oracle.Resolve.Spec
 import FvdepCore.Oracle.Command
 
@@ -7,13 +8,18 @@ import FvdepCore.Oracle.Command
 observation answers, stage by stage in E1's order — project, manifest, Lake's parse, snapshot (its
 notice), toolchain, `index.json`, the target's row, K's discovery + coherence, the view, export 1 +
 the entry, export 2 + the signature, stdin, the staging + its budgets, the evaluation (none for no
-valid request), the merge, the batch budget — then the replies in one stdout write. Messages are
-written here from the contract. Shared with the shipped code: the claimed functions
-(`selectProject`, `textStage`, `validate`, `toolchainRefusal`, `decodeIndex`, `rowOf`,
-`coherence`, `entrySpec`, `specSig`, `Export.read`, `decodeRequest`, `encodeArgs`, `merge`,
-`encodeReply`, `Protocol.lines`), the tested presentation (`escapeControls`, the U3 + index +
-export refusal renderings, `textOfBytes`), the module naming, the driver text (residue
-`oracle-driver`), the effect vocabulary. -/
+valid request), the merge, the batch budget — then the replies in one stdout write; a profile target
+(`docs/contracts/U10-profiles.md` C4): its row (an emptied entry refused), K's discovery + I1's
+coherence, the view, export 1 + the entry coherent with its row, one export of the models + the
+partitions, stdin, V2's staging over every partition, one evaluation per partition with a valid
+request (record order, each partition's replies read + charged before the next), the merge by
+position, the batch budget. Messages are written here from the contract. Shared with the shipped
+code: the claimed functions (`selectProject`, `textStage`, `validate`, `toolchainRefusal`,
+`decodeIndex`, `rowOf`, `coherence`, `entrySpec`, `specSig`, `Export.read`, `decodeRequest`,
+`encodeArgs`, `merge`, `encodeReply`, `Protocol.lines`; U10 C4: `profileRowOf`,
+`profileCoherence`, `profileEntry`, `modelRoots`, `modelParts`, `decodeAmong`), the tested
+presentation (`escapeControls`, the U3 + index + export refusal renderings, `textOfBytes`), the
+module naming, the driver text (residue `oracle-driver`), the effect vocabulary. -/
 
 namespace FvdepAudit.Oracle.Command.Spec
 
@@ -137,6 +143,120 @@ def Input (lim : Command.Limits) (M spec : Name) (sig : Sig) (view : String) (r 
                   | .error c => Refused [causeMsg "evaluate" c] rest code
             else Merged lim sig reqs .empty evs code
 
+/-! ## U10 C4: V1–V5 over a profile entry's partitions (one per operation, record order) -/
+
+/-- V2: a request line's slot — refused (its reason) or valid for its partition. -/
+def slotOf (sigs : List Sig) (l : ByteArray) : Slot :=
+  match decodeAmong sigs l with
+  | .error r => .invalid r
+  | .ok (k, _) => .valid k
+
+/-- V2: a valid request line's partition + W1 line (none for a refused one). -/
+def stagedAt (sigs : List Sig) (l : ByteArray) : Option (Nat × String) :=
+  match decodeAmong sigs l with
+  | .ok (k, xs) => some (k, Wire.encodeArgs xs ++ "\n")
+  | .error _ => none
+
+/-- V2: a request line's charge against the batch budget (a refused line's `invalid` reply). -/
+def chargeAt (sigs : List Sig) (l : ByteArray) : Nat :=
+  match decodeAmong sigs l with
+  | .error r => (encodeReply (.invalid r)).size
+  | .ok _ => 0
+
+/-- V2 over a whole batch (one budget per kind across every partition): lines `ls` keep both — their
+staged bytes + their charges. -/
+def WithinAll (lim : Command.Limits) (sigs : List Sig) (ls : List ByteArray) : Prop :=
+  ((ls.filterMap (stagedAt sigs)).map fun x => x.2.utf8ByteSize).sum ≤ lim.stagingBytes ∧
+    (ls.map (chargeAt sigs)).sum ≤ lim.batchBytes
+
+/-- V2's outcome over the partitions: every line within both budgets → the slots in order, the
+staged lines in order + the charges; else refused at the first line whose addition passes a budget
+— the staging budget for a valid line, the batch budget for a refused one. -/
+def StagedAll (lim : Command.Limits) (sigs : List Sig) (ls : List ByteArray)
+    (r : Except Command.Over (List Slot × List (Nat × String) × Nat)) : Prop :=
+  (WithinAll lim sigs ls ∧
+      r = .ok (ls.map (slotOf sigs), ls.filterMap (stagedAt sigs), (ls.map (chargeAt sigs)).sum)) ∨
+    ∃ pre l post,
+      ls = pre ++ l :: post ∧
+        WithinAll lim sigs pre ∧
+        ¬WithinAll lim sigs (pre ++ [l]) ∧
+        r = .error (if (stagedAt sigs l).isSome then .staging else .batch)
+
+/-- Partition `k`'s `requests.txt`: the W1 lines staged for it, in input order. -/
+def partText (staged : List (Nat × String)) (k : Nat) : String :=
+  String.join ((staged.filter fun x => x.1 == k).map fun x => x.2)
+
+/-- The bytes a list of replies encodes to. -/
+def replyBytes (rs : List Reply) : Nat := (rs.map fun x => (encodeReply x).size).sum
+
+/-- V3–V4 over the partitions from `k` (record order): a partition with a valid request = one
+evaluation step over the view (the driver of entry module `M` applying the partition's constant,
+`requests.txt` = its staged lines), its replies read by `merge` (one line per valid request) +
+charged to the batch budget before the next step; a partition with none = no step; none left →
+the replies `Interleaved` places (one per request, each partition's at its requests' positions)
++ written. -/
+def Evaluated (lim : Command.Limits) (M : Name) (view : String) (ss : List Slot)
+    (staged : List (Nat × String)) :
+    Nat → List Part → List (List Reply) → Nat → List (Eff × Response) → UInt32 → Prop
+  | _, [], done, _, evs, code =>
+    ∃ out, FvdepAudit.Oracle.Parts.Spec.Interleaved ss done.reverse out ∧ Replied lim out evs code
+  | k, p :: ps, done, charged, evs, code =>
+    if ss.count (.valid k) = 0 then
+      Evaluated lim M view ss staged (k + 1) ps ([] :: done) charged evs code
+    else
+      ∃ rr rest,
+        evs =
+            (.evaluate view (Driver.driverText M p.fn) (partText staged k).toUTF8 lim.oracleSeconds,
+                .evaluate rr) ::
+              rest ∧
+          match rr with
+          | .error c => Refused [causeMsg p.stage c] rest code
+          | .ok b =>
+            match merge p.sig.result (List.replicate (ss.count (.valid k)) .valid) b with
+            | .error j =>
+              Refused
+                ["infra io: oracle, " ++ p.stage ++ ": the driver's reply " ++ toString j ++
+                    " is malformed"]
+                rest code
+            | .ok rs =>
+              if lim.batchBytes < charged + replyBytes rs then
+                Refused
+                  ["infra io: oracle, output: the encoded batch exceeds " ++
+                      toString lim.batchBytes ++
+                      " bytes"]
+                  rest code
+              else
+                Evaluated lim M view ss staged (k + 1) ps (rs :: done) (charged + replyBytes rs)
+                  rest code
+
+/-- V1–V4 after stdin over a profile entry's partitions: the batch cap, V2's staging over every
+partition's signature, then the evaluations from the first partition. -/
+def Batched (lim : Command.Limits) (M : Name) (parts : List Part) (view : String) (r : FileRead)
+    (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+  let over := "infra io: oracle, input: the batch exceeds " ++ toString lim.requestBytes ++ " bytes"
+  match r with
+  | .tooLarge => Refused [over] evs code
+  | .failed x => Refused ["infra io: oracle, input: " ++ x] evs code
+  | .absent => Refused [kindMsg "the input read"] evs code
+  | .bytes b =>
+    if lim.requestBytes < b.size then Refused [over] evs code
+    else
+      ∃ st,
+        StagedAll lim (parts.map fun p => p.sig) (Protocol.lines b) st ∧
+          match st with
+          | .error .batch =>
+            Refused
+              ["infra io: oracle, output: the encoded batch exceeds " ++ toString lim.batchBytes ++
+                  " bytes"]
+              evs code
+          | .error .staging =>
+            Refused
+              ["infra io: oracle, input: the staged requests.txt exceeds " ++
+                  toString lim.stagingBytes ++
+                  " bytes"]
+              evs code
+          | .ok (ss, staged, charged) => Evaluated lim M view ss staged 0 parts [] charged evs code
+
 /-! ## E1–E5 -/
 
 /-- E3–E5's refusal texts. -/
@@ -145,6 +265,16 @@ def whyMsg (t : Target) (commit : String) (budget : Nat) : Why → String
   | .budget =>
     "infra io: the registry entry of " ++ t.text ++ " exceeds " ++ toString budget ++ " nodes"
   | .cannotCarry => "the spec of " ++ t.text ++ " has a type the adapter protocol cannot carry"
+
+/-- U10 C4's refusal texts over a profile entry. -/
+def profileWhyMsg (t : Target) (commit : String) (budget : Nat) : ProfileWhy → String
+  | .why w => whyMsg t commit budget w
+  | .incoherent =>
+    "the library snapshot " ++ commit ++ " is incoherent: " ++ t.text ++
+      "'s entry differs from its index row"
+  | .cannotServe m =>
+    "the model " ++ toString m ++ " of " ++ t.text ++
+      " has a type the adapter protocol cannot carry"
 
 /-- X5's refusal of export `k`. -/
 def exportMsg (k : Nat) (r : Export.Refusal) : String :=
@@ -223,12 +353,62 @@ def Discovered (h : ByteArray → String) (lim : Command.Limits) (t : Target) (m
               rest ∧
           Viewed lim t m v s.commit (closure (factsOf srcs) (entryModule m v)) rv rest code
 
+/-- U10 C4 after the models' export (imports = [M], roots = the models): each operation's
+partition, then stdin. -/
+def Modeled (lim : Command.Limits) (t : Target) (commit : String) (M : Name)
+    (ops : List Registry.ProfileOp) (view : String) (ds : List Export.Decl)
+    (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+  match modelParts ds ops with
+  | .error w => Refused [profileWhyMsg t commit lim.decodeNodes w] evs code
+  | .ok parts =>
+    ∃ r rest,
+      evs = (.stdin lim.requestBytes, .stdin r) :: rest ∧ Batched lim M parts view r rest code
+
+/-- U10 C4's E3 + E5 after export 1 (imports = [M], roots = [`M.entry`]): the profile entry
+coherent with its row, then one export of its models (record order, each once) over the same
+view. -/
+def ProfileEntered (lim : Command.Limits) (t : Target) (commit : String) (r : ProfileRow) (M : Name)
+    (view : String) (ds : List Export.Decl) (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+  match profileEntry lim.decodeNodes r M ds with
+  | .error w => Refused [profileWhyMsg t commit lim.decodeNodes w] evs code
+  | .ok e =>
+    ∃ r2 rest,
+      evs =
+          (.leanexport view [dotted M] ((modelRoots e.operations).map dotted), .leanexport r2) ::
+            rest ∧
+        Exported 2 r2 rest code (Modeled lim t commit M e.operations view)
+
+/-- K after the profile's coherence check: the view, then export 1 of `M.entry` over it. -/
+def ProfileViewed (lim : Command.Limits) (t : Target) (commit : String) (r : ProfileRow) (M : Name)
+    (rv : Except Cause String) (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+  match rv with
+  | .error c => Refused [causeMsg "the library build" c] evs code
+  | .ok view =>
+    ∃ r1 rest,
+      evs = (.leanexport view [dotted M] [dotted M ++ ".entry"], .leanexport r1) :: rest ∧
+        Exported 1 r1 rest code (ProfileEntered lim t commit r M view)
+
+/-- U10 C4's E2 after K's discovery of the profile entry module + W's version module. -/
+def ProfileDiscovered (h : ByteArray → String) (lim : Command.Limits) (t : Target) (s : Snap)
+    (i : IndexFile) (r : ProfileRow) (M : Name) (rc : Except String (List Src))
+    (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+  match rc with
+  | .error x => Refused ["infra io: oracle, the library: " ++ x] evs code
+  | .ok srcs =>
+    match profileCoherence h (FvdepCore.Index.Command.textOfBytes s.toolchain) i r M srcs with
+    | some why =>
+      Refused ["the library snapshot " ++ s.commit ++ " is inconsistent: " ++ why] evs code
+    | none =>
+      ∃ rv rest,
+        evs = (.view s.tree [dotted M, "Fvdep.Semver.Version.V1_0_0"], .view rv) :: rest ∧
+          ProfileViewed lim t s.commit r M rv rest code
+
 /-- `unknown target <t>`. -/
 def unknownMsg (t : Target) (commit : String) : String :=
   "unknown target " ++ t.text ++ ": the library snapshot " ++ commit ++ " does not list it"
 
-/-- L7 + E1 over the served snapshot: the toolchain, `index.json`, the target's row, then K's
-discovery. -/
+/-- L7 + E1 over the served snapshot: the toolchain, `index.json`, the target's row (a profile's:
+U10 C4, an emptied entry refused), then K's discovery. -/
 def Served (h : ByteArray → String) (lim : Command.Limits) (t : Target) (s : Snap)
     (evs : List (Eff × Response)) (code : UInt32) : Prop :=
   match
@@ -244,7 +424,18 @@ def Served (h : ByteArray → String) (lim : Command.Limits) (t : Target) (s : S
         evs code
     | .ok i =>
       match t with
-      | .profile _ => Refused [unknownMsg t s.commit] evs code
+      | .profile p v =>
+        match profileRowOf i p v with
+        | none => Refused [unknownMsg t s.commit] evs code
+        | some r =>
+          if r.operations = [] then Refused [t.text ++ " lists no operations"] evs code
+          else
+            ∃ rc rest,
+              evs =
+                  (.closure s.tree [dotted (nameOf r.module), "Fvdep.Semver.Version.V1_0_0"],
+                      .closure rc) ::
+                    rest ∧
+                ProfileDiscovered h lim t s i r (nameOf r.module) rc rest code
       | .op m v =>
         match rowOf i m v with
         | none => Refused [unknownMsg t s.commit] evs code

@@ -23,6 +23,8 @@ structure State where
   env : Option FvdepIO.Cache.Env := none
   discovered : Option (String × List String × Array FvdepIO.Cache.Source) := none
   replies : Option ByteArray := none
+  /-- The evaluation steps so far (each step's sources get a directory of their own). -/
+  evaluations : Nat := 0
 
 def noCache : String := "no cache directory (FVDEP_CACHE, XDG_CACHE_HOME + HOME unset)"
 
@@ -209,14 +211,16 @@ def stdin (cap : Nat) : IO Response := do
       fun e => return .stdin (.failed (FvdepCore.Doc.escapeControls (toString e)))
 
 /-- V3: `lean --run Driver.lean` over the view (`requests.txt` beside it, both read-only;
-`out/replies.txt` alone framed; deadline `seconds`) — or the dev seam's substitute bytes. -/
+`out/replies.txt` alone framed; deadline `seconds`; each step's sources in a directory of their own:
+U10 C4 runs one per operation) — or the dev seam's substitute bytes. -/
 def evaluate (st : IO.Ref State) (view driver : String) (requests : ByteArray) (seconds : Nat) :
     IO Response := do
   let s ← st.get
   if let some b := s.replies then
     return .evaluate (.ok b)
   let (some env, some run) := (s.env, s.run) | return .evaluate (.error ⟨.io, "no view was built"⟩)
-  let src := run / "evaluate"
+  st.modify fun x => { x with evaluations := x.evaluations + 1 }
+  let src := run / s!"evaluate-{s.evaluations}"
   IO.FS.createDirAll src
   IO.FS.writeFile (src / "Driver.lean") driver
   IO.FS.writeBinFile (src / "requests.txt") requests

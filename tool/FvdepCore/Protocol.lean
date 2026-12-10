@@ -164,6 +164,43 @@ def decodeRequest (sig : Sig) (line : ByteArray) : Except String (List Val) :=
         | none => .error "an argument outside its encoding"
   | .ok _ => .error "not an object with exactly `args` + `op`"
 
+/-- U10 C4: the first signature named `op` among `sigs`, with its index (counted from `k`). -/
+def findOp (op : String) : List Sig → Nat → Option (Nat × Sig)
+  | [], _ => none
+  | s :: ss, k => if s.op == op then some (k, s) else findOp op ss (k + 1)
+
+/-- `decodeRequest`'s first stages (U4 B3): J's decode, then exactly `{args, op}` — the operation's
+name + its arguments, or why the line is refused. -/
+def requestShape (line : ByteArray) : Except String (String × List Json.Value) :=
+  match Json.decode line with
+  | .error .malformed => .error "not a JSON text"
+  | .error .tooLarge => .error "beyond the codec limits"
+  | .error (.duplicateKey _) => .error "a repeated key"
+  | .ok (.obj [("args", .arr args), ("op", .str op)]) => .ok (op, args)
+  | .ok _ => .error "not an object with exactly `args` + `op`"
+
+/-- `decodeRequest`'s last stages (U4 B3): the arity, then each argument at its type. -/
+def requestArgs (s : Sig) (args : List Json.Value) : Except String (List Val) :=
+  if args.length != s.args.length then .error "wrong number of arguments"
+  else
+    match decodeArgs s.args args with
+    | some xs => .ok xs
+    | none => .error "an argument outside its encoding"
+
+/-- U10 C4: a request line among the target's signatures (record order): `decodeRequest`'s stages
++ reasons, the operation found by name (the first signature of that name) — `.ok (k, xs)` =
+signature `k`'s arguments. -/
+def decodeAmong (sigs : List Sig) (line : ByteArray) : Except String (Nat × List Val) :=
+  match requestShape line with
+  | .error r => .error r
+  | .ok (op, args) =>
+    match findOp op sigs 0 with
+    | none => .error "unknown op"
+    | some (k, s) =>
+      match requestArgs s args with
+      | .error r => .error r
+      | .ok xs => .ok (k, xs)
+
 /-- A reply's JSON value. -/
 def replyValue : Reply → Json.Value
   | .ok v => .obj [("ok", encodeVal v)]

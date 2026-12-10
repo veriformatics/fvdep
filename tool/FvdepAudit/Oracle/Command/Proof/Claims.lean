@@ -185,6 +185,111 @@ theorem every_onClosure (h : ByteArray → String) (lim : Command.Limits) (t : T
       exact
         every_obs (fits_view _ _) (osafe_obs trivial) fun x => every_onView lim t m v s.commit _ x
 
+/-! ### U10 C4: a profile entry -/
+
+theorem every_evalFrom (lim : Command.Limits) (M : Name) (view : String) (ss : List Slot)
+    (staged : List (Nat × String)) :
+    ∀ (ps : List Part) (k : Nat) (done : List (List Reply)) (c : Nat),
+      EveryFit OSafe (evalFrom lim M view ss staged k ps done c)
+  | [], k, done, c => by
+    simp only [evalFrom]
+    exact every_reply lim _
+  | p :: ps, k, done, c => by
+    simp only [evalFrom]
+    split
+    · exact every_evalFrom lim M view ss staged ps (k + 1) ([] :: done) c
+    · refine everyFit_step.mpr ⟨osafe_obs trivial, fun resp hr => ?_⟩
+      obtain ⟨rr, rfl⟩ := (fits_evaluate _ _ _ _ resp).mp hr
+      cases rr with
+      | error c' => exact every_refuse _ (one_ne _)
+      | ok b =>
+        dsimp only
+        split
+        · exact every_refuse _ (one_ne _)
+        · split
+          · exact every_refuse _ (one_ne _)
+          · exact every_evalFrom lim M view ss staged ps (k + 1) _ _
+
+theorem every_onBatch (lim : Command.Limits) (M : Name) (parts : List Part) (view : String)
+    (r : FileRead) : EveryFit OSafe (onBatch lim M parts view (.stdin r)) := by
+  unfold onBatch
+  cases r with
+  | tooLarge => exact every_refuse _ (one_ne _)
+  | failed x => exact every_refuse _ (one_ne _)
+  | absent => exact every_refuse _ (one_ne _)
+  | bytes b =>
+    dsimp only
+    split
+    · exact every_refuse _ (one_ne _)
+    · cases stageAll lim (parts.map fun p => p.sig) b 0 {} with
+      | error o =>
+        cases o with
+        | batch => exact every_refuse _ (one_ne _)
+        | staging => exact every_refuse _ (one_ne _)
+      | ok st => exact every_evalFrom lim M view _ _ parts 0 [] _
+
+theorem every_onModels (lim : Command.Limits) (t : Target) (commit : String) (M : Name)
+    (ops : List Registry.ProfileOp) (view : String) (r : Except Cause ByteArray) :
+    EveryFit OSafe (onModels lim t commit M ops view (.leanexport r)) := by
+  unfold onModels
+  cases r with
+  | error c => exact every_refuse _ (one_ne _)
+  | ok b =>
+    dsimp only
+    cases Export.read Lean.githash Lean.versionString b with
+    | error x => exact every_refuse _ (one_ne _)
+    | ok ds =>
+      dsimp only
+      cases modelParts ds ops with
+      | error w => exact every_refuse _ (one_ne _)
+      | ok parts =>
+        exact every_obs (fits_stdin _) (osafe_obs trivial) fun x => every_onBatch lim M parts view x
+
+theorem every_onProfileEntry (lim : Command.Limits) (t : Target) (commit : String) (r : ProfileRow)
+    (M : Name) (view : String) (re : Except Cause ByteArray) :
+    EveryFit OSafe (onProfileEntry lim t commit r M view (.leanexport re)) := by
+  unfold onProfileEntry
+  cases re with
+  | error c => exact every_refuse _ (one_ne _)
+  | ok b =>
+    dsimp only
+    cases Export.read Lean.githash Lean.versionString b with
+    | error x => exact every_refuse _ (one_ne _)
+    | ok ds =>
+      dsimp only
+      cases profileEntry lim.decodeNodes r M ds with
+      | error w => exact every_refuse _ (one_ne _)
+      | ok e =>
+        exact
+          every_obs (fits_leanexport _ _ _) (osafe_obs trivial) fun x =>
+            every_onModels lim t commit M e.operations view x
+
+theorem every_onProfileView (lim : Command.Limits) (t : Target) (commit : String) (r : ProfileRow)
+    (M : Name) (rv : Except Cause String) :
+    EveryFit OSafe (onProfileView lim t commit r M (.view rv)) := by
+  unfold onProfileView
+  cases rv with
+  | error c => exact every_refuse _ (one_ne _)
+  | ok view =>
+    exact
+      every_obs (fits_leanexport _ _ _) (osafe_obs trivial) fun x =>
+        every_onProfileEntry lim t commit r M view x
+
+theorem every_onProfileClosure (h : ByteArray → String) (lim : Command.Limits) (t : Target)
+    (s : Snap) (i : IndexFile) (r : ProfileRow) (M : Name) (rc : Except String (List Src)) :
+    EveryFit OSafe (onProfileClosure h lim t s i r M (.closure rc)) := by
+  unfold onProfileClosure
+  cases rc with
+  | error x => exact every_refuse _ (one_ne _)
+  | ok srcs =>
+    dsimp only
+    cases profileCoherence h (FvdepCore.Index.Command.textOfBytes s.toolchain) i r M srcs with
+    | some why => exact every_refuse _ (one_ne _)
+    | none =>
+      exact
+        every_obs (fits_view _ _) (osafe_obs trivial) fun x =>
+          every_onProfileView lim t s.commit r M x
+
 theorem every_served (h : ByteArray → String) (lim : Command.Limits) (t : Target) (s : Snap) :
     EveryFit OSafe (served h lim t s) := by
   unfold served
@@ -199,7 +304,17 @@ theorem every_served (h : ByteArray → String) (lim : Command.Limits) (t : Targ
     | ok i =>
       dsimp only
       cases t with
-      | profile p => exact every_refuse _ (one_ne _)
+      | profile p v =>
+        dsimp only
+        cases profileRowOf i p v with
+        | none => exact every_refuse _ (one_ne _)
+        | some r =>
+          dsimp only
+          split
+          · exact every_refuse _ (one_ne _)
+          · exact
+              every_obs (fits_closure _ _) (osafe_obs trivial) fun x =>
+                every_onProfileClosure h lim _ s i r _ x
       | op m v =>
         dsimp only
         cases rowOf i m v with

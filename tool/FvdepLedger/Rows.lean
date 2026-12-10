@@ -34,6 +34,7 @@ import FvdepAudit.Manifest.Proof.Denote
 import FvdepAudit.Manifest.Proof.Lake
 import FvdepAudit.Manifest.Proof.Text
 import FvdepAudit.Oracle.Command.Proof.Claims
+import FvdepAudit.Oracle.Parts.Proof
 import FvdepAudit.Oracle.Proof
 import FvdepAudit.Oracle.Resolve.Proof
 import FvdepAudit.Oracle.Wire.Serve
@@ -3918,6 +3919,37 @@ def wireLink : Prop :=
 
 end FvdepLedger.Rows.OracleClaims
 
+namespace FvdepLedger.Rows.PartsClaims
+
+open FvdepCore FvdepCore.Protocol FvdepCore.Oracle FvdepAudit.Oracle.Parts.Spec
+
+/-- U10 C4: the dispatch decides a line naming the first listed signature `s` of its name (index
+`k`) as `decodeRequest s` decides it, at `k`; a line naming no listed signature is refused as
+`decodeRequest` refuses it under any signature of another name. -/
+def dispatchExact : Prop :=
+  ∀ (sigs : List Sig) (l : ByteArray),
+    (∀ (k : Nat) (s : Sig),
+        FirstOp sigs k s →
+          Names l s.op → decodeAmong sigs l = (decodeRequest s l).map fun x => (k, x)) ∧
+      ∀ s : Sig,
+        (∀ t ∈ sigs, ¬Names l t.op) →
+          ¬Names l s.op → decodeAmong sigs l = (decodeRequest s l).map fun x => (0, x)
+
+/-- U10 C4: over one signature, the dispatch = `decodeRequest` (its reasons included), at index
+0. -/
+def dispatchSingle : Prop :=
+  ∀ (sig : Sig) (l : ByteArray), decodeAmong [sig] l = (decodeRequest sig l).map fun x => (0, x)
+
+/-- U10 C4: once each partition holds one reply per request of it, the merge = the replies
+`Interleaved` places: one per request, a refused request's `invalid` reply where it stands, each
+partition's replies at its requests' positions in order. -/
+def interleaveExact : Prop :=
+  ∀ (ss : List Slot) (qs : List (List Reply)) (out : List Reply),
+    (∀ k, (qs[k]?.getD []).length = ss.count (.valid k)) →
+      (interleave ss qs = out ↔ Interleaved ss qs out)
+
+end FvdepLedger.Rows.PartsClaims
+
 namespace FvdepLedger.Rows.ResolveClaims
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules
@@ -3973,6 +4005,65 @@ def sigExact : Prop :=
 def sigRefused : Prop :=
   ∀ (spec : Name) (ds : List Export.Decl),
     specSig spec ds = .error .cannotCarry ↔ SigRefused spec ds
+
+/-- U10 C1 + C4: a profile target = exactly a text no operation reference reads, printed as a P2 id
++ `@` + a canonical entry version. -/
+def targetProfile : Prop :=
+  ∀ (s p : String) (v : EntryVersion),
+    Target.parse s = some (.profile p v) ↔
+      ModuleRef.parse s = none ∧
+        FvdepAudit.Package.Grammar.Spec.PackageIdText p ∧ s = p ++ "@" ++ toString v
+
+/-- U10 C4: a row the stage returns is the target's profile entry in `index.json`. -/
+def profileRowListed : Prop :=
+  ∀ (i : IndexFile) (p : String) (v : EntryVersion) (r : ProfileRow),
+    profileRowOf i p v = some r → ProfileListed i p v r
+
+/-- U10 C4: no row exactly when `index.json` lists no profile entry with the target's id + entry
+version (schema 1: none). -/
+def profileRowAbsent : Prop :=
+  ∀ (i : IndexFile) (p : String) (v : EntryVersion),
+    profileRowOf i p v = none ↔ ∀ r, ¬ProfileListed i p v r
+
+/-- U10 C4's E2: the stage finds no failure exactly when the snapshot is coherent for the profile
+row: every module of the entry module's I1 closure (`Fvdep` + `FvdepPreview`) discovered with its
+source, `index.json`'s toolchain = the tree's trimmed, the row's digest = `h` of I1's frame over
+that closure. -/
+def profileCoherenceExact : Prop :=
+  ∀ (h : ByteArray → String) (tc : String) (i : IndexFile) (r : ProfileRow) (M : Name)
+    (srcs : List Src), profileCoherence h tc i r M srcs = none ↔ ProfileCoherent h tc i r M srcs
+
+/-- U10 C4's E3: the projection check holds exactly when the decoded entry's represented fields =
+the row's (`EntrySame`, written apart: the entry module, the identity texts, every operation's
+fields + deviations in order, `uncovered`; each name plain + spelled as the row's). -/
+def sameEntryExact : Prop :=
+  ∀ (r : ProfileRow) (e : ProfileEntry), sameEntry r e = true ↔ EntrySame r e
+
+/-- U10 C4's E3 + E5: the profile entry stage yields `e` exactly when `<M>.entry` is a definition
+with a value within the budget that C2 reads (`profileForm`, no read-through facts) as the record
+`e` whose projection = the row. -/
+def profileEntryExact : Prop :=
+  ∀ (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl) (e : ProfileEntry),
+    profileEntry budget r M ds = .ok e ↔ ProfileEntryOk budget r M ds e
+
+/-- U10 C4's E3: the incoherence refusal exactly when the entry decodes to a record whose projection
+differs from the row. -/
+def profileEntryIncoherent : Prop :=
+  ∀ (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl),
+    profileEntry budget r M ds = .error .incoherent ↔
+      ∃ payload, ProfileDecoded budget M ds payload ∧ ¬EntrySame r (profileOf (.entry M payload))
+
+/-- U10 C4: every operation's partition (record order) exactly when, pairwise, the operation's model
+is a definition of the models' export whose type `sigOf` reads as the partition's signature (`op` =
+the operation's name), applied by the step. -/
+def modelPartsExact : Prop :=
+  ∀ (ds : List Export.Decl) (ops : List ProfileOp) (parts : List Part),
+    modelParts ds ops = .ok parts ↔ Pairwise2 (PartOk ds) ops parts
+
+/-- U10 C4: the models export's roots = every operation's model, each once. -/
+def modelRootsExact : Prop :=
+  ∀ (ops : List ProfileOp),
+    (modelRoots ops).Nodup ∧ ∀ n, n ∈ modelRoots ops ↔ ∃ o ∈ ops, o.model = n
 
 end FvdepLedger.Rows.ResolveClaims
 
@@ -7298,15 +7389,17 @@ def phaseRunRow : Row :=
     residue := ["bwrap", "lean-toolchain", "hacl-sha256", "sys-shim", "os", "runtime"]
     unproven := ["sandbox-spawn", "step-helper", "cache-fs"] }
 
-/-- U5b E1: the target grammar's operations. -/
+/-- U5b E1 + U10 C1/C4: the target grammar. -/
 def oracleTargetRow : Row :=
   { component := `FvdepCore.Oracle.Resolve
-    contract := "U5b E1"
+    contract := "U5b E1, U10 C1, C4"
     claim :=
       "An operation target reads exactly when the text is the printed `<id>@<x.y.z>` (U2 " ++
-        "I4); a profile target `<eco>:<pkg>@<ver>` = tested presentation until U10 (index " ++
-        "schema 1 lists none: absent)."
-    claims := [(``ResolveClaims.targetOp, ``FvdepAudit.Oracle.Resolve.Proof.target_op)]
+        "I4); a profile target exactly when no operation reference reads the text + it is a P2 " ++
+        "id + `@` + a canonical entry version (C1's `ProfileRef` with its version required)."
+    claims :=
+      [(``ResolveClaims.targetOp, ``FvdepAudit.Oracle.Resolve.Proof.target_op),
+        (``ResolveClaims.targetProfile, ``FvdepAudit.Oracle.Resolve.Proof.target_profile)]
     subject := ``FvdepCore.Oracle.Target.parse
     path := []
     noCaller := "support"
@@ -7380,17 +7473,141 @@ def oracleSigRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U10 C4: a profile target's `index.json` row. -/
+def oracleProfileRowRow : Row :=
+  { component := `FvdepCore.Oracle.Resolve
+    contract := "U10 C4"
+    claim :=
+      "The target's profile row = a profile entry of `index.json` (either area) with its id + " ++
+        "entry version; none exactly when the index lists none (schema 1 lists no profile)."
+    claims :=
+      [(``ResolveClaims.profileRowListed, ``FvdepAudit.Oracle.Resolve.Proof.profileRowOf_listed),
+        (``ResolveClaims.profileRowAbsent, ``FvdepAudit.Oracle.Resolve.Proof.profileRowOf_none)]
+    subject := ``FvdepCore.Oracle.profileRowOf
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 C4's E2: a profile entry's coherence over K's discovery. -/
+def oracleProfileCoherenceRow : Row :=
+  { component := `FvdepCore.Oracle.Resolve
+    contract := "U10 C4, I1"
+    claim :=
+      "Coherent exactly when every module of the profile entry module's I1 closure (the entry " ++
+        "module + the `Fvdep` + `FvdepPreview` modules its header graph reaches) was " ++
+        "discovered with its source, `index.json`'s toolchain = the tree's `lean-toolchain` " ++
+        "trimmed + the row's digest = `h` of I1's frame over that closure."
+    claims :=
+      [(``ResolveClaims.profileCoherenceExact,
+          ``FvdepAudit.Oracle.Resolve.Proof.profileCoherence_none)]
+    subject := ``FvdepCore.Oracle.profileCoherence
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 C4's E3 + E5: a profile entry + its projection onto the row. -/
+def oracleProfileEntryRow : Row :=
+  { component := `FvdepCore.Oracle.Resolve
+    contract := "U10 C4, I3"
+    claim :=
+      "The entry stage yields the record exactly when `<M>.entry` is a definition with a " ++
+        "value within the budget that C2 reads (`profileForm`, no read-through facts) as a " ++
+        "record whose projection = the row: the entry " ++
+        "module, the identity texts, every operation's fields + deviations in order, " ++
+        "`uncovered`, each name plain + spelled as the row's (statuses + axioms aside); the " ++
+        "incoherence refusal exactly when the projection differs."
+    claims :=
+      [(``ResolveClaims.sameEntryExact, ``FvdepAudit.Oracle.Resolve.Proof.sameEntry_iff),
+        (``ResolveClaims.profileEntryExact, ``FvdepAudit.Oracle.Resolve.Proof.profileEntry_exact),
+        (``ResolveClaims.profileEntryIncoherent,
+          ``FvdepAudit.Oracle.Resolve.Proof.profileEntry_incoherent)]
+    subject := ``FvdepCore.Oracle.profileEntry
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 C4: the partitions from the models' export. -/
+def oracleModelsRow : Row :=
+  { component := `FvdepCore.Oracle.Resolve
+    contract := "U10 C4, P7"
+    claim :=
+      "Each operation's partition (record order) = its model, a definition of the models' " ++
+        "export whose type `sigOf` reads (`op` = the operation's name), applied by the step; " ++
+        "the first failing operation refuses."
+    claims := [(``ResolveClaims.modelPartsExact, ``FvdepAudit.Oracle.Resolve.Proof.modelParts_ok)]
+    subject := ``FvdepCore.Oracle.modelParts
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 C4: the models export's roots. -/
+def oracleModelRootsRow : Row :=
+  { component := `FvdepCore.Oracle.Resolve
+    contract := "U10 C4"
+    claim := "The models export's roots = every operation's model, each once."
+    claims :=
+      [(``ResolveClaims.modelRootsExact, ``FvdepAudit.Oracle.Resolve.Proof.modelRoots_exact)]
+    subject := ``FvdepCore.Oracle.modelRoots
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 C4: a request line among a profile entry's signatures. -/
+def oracleDispatchRow : Row :=
+  { component := `FvdepCore.Protocol
+    contract := "U10 C4, U4 B3"
+    claim :=
+      "A line naming the first listed signature of its name is decided as `decodeRequest` " ++
+        "decides it at that signature's index; a line naming none is refused as " ++
+        "`decodeRequest` refuses it under a signature of another name; over one signature = " ++
+        "`decodeRequest` (its reasons included)."
+    claims :=
+      [(``PartsClaims.dispatchExact, ``FvdepAudit.Oracle.Parts.Proof.dispatch_exact),
+        (``PartsClaims.dispatchSingle, ``FvdepAudit.Oracle.Parts.Proof.dispatch_single)]
+    subject := ``FvdepCore.Protocol.decodeAmong
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U10 C4: the replies merged back by position. -/
+def oracleInterleaveRow : Row :=
+  { component := `FvdepCore.Oracle
+    contract := "U10 C4"
+    claim :=
+      "Once each partition holds one reply per request of it, the merged replies = one per " ++
+        "request, a refused request's `invalid` reply where it stands, each partition's " ++
+        "replies at its requests' positions in order."
+    claims := [(``PartsClaims.interleaveExact, ``FvdepAudit.Oracle.Parts.Proof.interleave_exact)]
+    subject := ``FvdepCore.Oracle.interleave
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U5b O1–O3: `fvdep oracle` as a plan. -/
 def oracleCommandRow : Row :=
   { component := `FvdepCore.Oracle.Command
-    contract := "U5b E1–E5, V1–V5, O1–O3"
+    contract := "U5b E1–E5, V1–V5, O1–O3; U10 C4"
     claim :=
       "A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the " ++
         "project, its manifest's pin or the head, the snapshot (its notice), the toolchain, " ++
         "`index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, " ++
         "export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one " ++
         "evaluation (none for no valid request), the merge, the batch budget, then the replies " ++
-        "in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; " ++
+        "in one stdout write; a profile target (U10 C4): its row (an emptied entry refused " ++
+        "before the discovery), K's discovery + I1's coherence, the view, export 1 + the entry " ++
+        "coherent with its row, one export of the models + each operation's partition, stdin, " ++
+        "V2's staging over every partition's signature (both budgets global, the first line " ++
+        "passing one names it), one evaluation per partition with a valid request (record " ++
+        "order), each partition's replies read + charged before the next step, the replies " ++
+        "merged by position, then one stdout write; each refusal = its line on stderr + exit 2, " ++
+        "no effect after it; " ++
         "an interrupted run = a prefix of one; no project file written, none read through the " ++
         "generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); " ++
         "every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); " ++
@@ -7417,12 +7634,13 @@ def oracleCommandRow : Row :=
 /-- U5b W0 + W5 + V3: the evaluation step's source (residue `oracle-driver`). -/
 def oracleDriverRow : Row :=
   { component := `FvdepCore.Oracle.Driver
-    contract := "U5b W0, W5, V3, Q4"
+    contract := "U5b W0, W5, V3, Q4; U10 C4"
     claim :=
       "The driver = the entry module + version imports, `Protocol/Types.lean` + " ++
         "`Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake " ++
         "test` checks the bytes), then a `main` answering each `requests.txt` line by " ++
-        "`answer (@S.fn)` into `/fvdep/work/out/replies.txt`."
+        "`answer (@f)` into `/fvdep/work/out/replies.txt` (`f` = an operation's spec `S.fn`; " ++
+        "U10 C4: a profile operation's model)."
     claims := []
     subject := ``FvdepCore.Oracle.Driver.driverText
     path := []
@@ -7438,9 +7656,9 @@ def oracleEffectsRow : Row :=
       "Each oracle effect → its raw observation: the project candidates by `lstat`, the " ++
         "manifest's bytes, Lake's parse, the snapshot + its two files, K's discovery (kept for " ++
         "the build), T1's tools + the fills from that discovery + one view, the export + " ++
-        "evaluation steps over that view (P5's verdict, typed causes), stdin to its cap; the " ++
-        "run " ++
-        "directory + the cache's pins released at the end."
+        "evaluation steps over that view (P5's verdict, typed causes; each evaluation's sources " ++
+        "in a directory of their own: U10 C4 runs one per operation), stdin to its cap; the " ++
+        "run directory + the cache's pins released at the end."
     claims := []
     subject := ``FvdepIO.Oracle.view
     path := []
@@ -8452,14 +8670,16 @@ def ledger : Ledger :=
         projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
         limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
         phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow, oracleEntryRow,
-        oracleSigRow, oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow,
-        initPlanRow, listPlanRow, showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow,
-        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
-        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        oracleSigRow, oracleProfileRowRow, oracleProfileCoherenceRow, oracleProfileEntryRow,
+        oracleModelsRow, oracleModelRootsRow, oracleDispatchRow, oracleInterleaveRow,
+        oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow,
+        libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow, initPlanRow,
+        listPlanRow, showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow, differentialRow,
+        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
+        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
+        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
+        parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
+        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

@@ -1,4 +1,5 @@
 import FvdepAudit.Oracle.Resolve.Spec
+import FvdepAudit.Package.Target.Proof
 
 /-! The oracle's entry resolution against its spec (contract `docs/contracts/U5b-oracle.md` E1–E5):
 the target grammar's operations, the row, the coherence, E5's countdown = the spec's size, the
@@ -57,11 +58,16 @@ theorem rowOf_none (i : IndexFile) (m : ModuleId) (v : EntryVersion) :
     intro hid hv
     exact h o ⟨hm, hid, hv⟩
 
-/-- E2: coherent exactly when the stage finds no failure. -/
-theorem coherence_none (h : ByteArray → String) (tc : String) (i : IndexFile) (o : Operation)
-    (M : Name) (srcs : List Src) : coherence h tc i o M srcs = none ↔ Coherent h tc i o M srcs := by
-  unfold coherence Coherent
-  cases hf : (closure (factsOf srcs) M).find? fun n => !srcs.any fun s => nameOf s.module == n with
+/-- E2 over `libs` + `frame`: no failure exactly when every closure module has its source, the
+toolchains agree + the row's digest = `h` of the frame. -/
+theorem coherenceIn_none (h : ByteArray → String) (tc : String) (i : IndexFile) (libs : List Name)
+    (frame : Facts → Name → ByteArray) (what digest : String) (M : Name) (srcs : List Src) :
+    coherenceIn h tc i libs frame what digest M srcs = none ↔
+      (∀ n ∈ closureIn (factsOf srcs) libs M, ∃ s ∈ srcs, nameOf s.module = n) ∧
+        i.toolchain = trimText tc ∧ digest = h (frame (factsOf srcs) M) := by
+  unfold coherenceIn
+  cases hf :
+    (closureIn (factsOf srcs) libs M).find? fun n => !srcs.any fun s => nameOf s.module == n with
   | some n =>
     have hp := List.find?_some hf
     have hm := List.mem_of_find?_eq_some hf
@@ -71,7 +77,7 @@ theorem coherence_none (h : ByteArray → String) (tc : String) (i : IndexFile) 
     simp only [Bool.not_eq_eq_eq_not, Bool.not_true, List.any_eq_false, beq_iff_eq] at hp
     exact absurd hn (hp s hs)
   | none =>
-    have hall : ∀ n ∈ closure (factsOf srcs) M, ∃ s ∈ srcs, nameOf s.module = n := by
+    have hall : ∀ n ∈ closureIn (factsOf srcs) libs M, ∃ s ∈ srcs, nameOf s.module = n := by
       intro n hn
       have := List.find?_eq_none.mp hf n hn
       simpa using this
@@ -79,13 +85,18 @@ theorem coherence_none (h : ByteArray → String) (tc : String) (i : IndexFile) 
     rw [and_iff_right hall]
     by_cases h2 : i.toolchain = trimText tc
     · simp only [h2, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, true_and]
-      by_cases h3 : o.digest = h (entryFrame (factsOf srcs) M)
+      by_cases h3 : digest = h (frame (factsOf srcs) M)
       · simp [h3]
-      · have h3' : (h (entryFrame (factsOf srcs) M) != o.digest) = true := by
+      · have h3' : (h (frame (factsOf srcs) M) != digest) = true := by
           simpa [bne_iff_ne] using fun e => h3 e.symm
         simp [h3', h3]
     · have h2' : (i.toolchain != trimText tc) = true := by simpa [bne_iff_ne] using h2
       simp [h2', h2]
+
+/-- E2: coherent exactly when the stage finds no failure. -/
+theorem coherence_none (h : ByteArray → String) (tc : String) (i : IndexFile) (o : Operation)
+    (M : Name) (srcs : List Src) : coherence h tc i o M srcs = none ↔ Coherent h tc i o M srcs :=
+  coherenceIn_none h tc i [`Fvdep] entryFrame _ o.digest M srcs
 
 theorem size_bvar_some {i : Nat} {env : List Expr} {v : Expr} (hv : env[i]? = some v) :
     size (.bvar i) env = 1 + size v (env.drop (i + 1)) := by
@@ -558,5 +569,382 @@ theorem sig_refused (spec : Name) (ds : List Export.Decl) :
 /-- U5b E2 + U8 C3: K2's discovery read as facts = `factsOfS` written apart over the sources'
 fields. -/
 theorem factsOf_exact (srcs : List Src) : factsOf srcs = factsOfS srcs := rfl
+
+/-! ## U10 C4: a profile target -/
+
+/-- U10 C1 + C4: a profile target = exactly a text no operation reference reads, printed as a P2
+id + `@` + a canonical entry version. -/
+theorem target_profile (s p : String) (v : EntryVersion) :
+    Target.parse s = some (.profile p v) ↔
+      ModuleRef.parse s = none ∧
+        FvdepAudit.Package.Grammar.Spec.PackageIdText p ∧ s = p ++ "@" ++ toString v := by
+  unfold Target.parse
+  constructor
+  · intro h
+    match hm : ModuleRef.parse s with
+    | some ⟨m, some v'⟩ =>
+      rw [hm] at h
+      cases h
+    | some ⟨_, none⟩ =>
+      rw [hm] at h
+      cases h
+    | none =>
+      rw [hm] at h
+      dsimp only at h
+      match hr : Package.ProfileRef.parse s with
+      | some ⟨p', some v'⟩ =>
+        rw [hr] at h
+        simp only [Option.some.injEq, Target.profile.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        obtain ⟨hp, hs⟩ := (FvdepAudit.Package.Target.Proof.target_exact s ⟨p', some v'⟩).mp hr
+        exact ⟨rfl, hp, hs⟩
+      | some ⟨_, none⟩ =>
+        rw [hr] at h
+        cases h
+      | none =>
+        rw [hr] at h
+        cases h
+  · rintro ⟨hm, hp, hs⟩
+    have hr : Package.ProfileRef.parse s = some ⟨p, some v⟩ :=
+      (FvdepAudit.Package.Target.Proof.target_exact s ⟨p, some v⟩).mpr ⟨hp, hs⟩
+    rw [hm]
+    simp only [hr]
+
+/-- U10 C4: a row the stage returns is the target's profile entry in `index.json`. -/
+theorem profileRowOf_listed (i : IndexFile) (p : String) (v : EntryVersion) (r : ProfileRow) :
+    profileRowOf i p v = some r → ProfileListed i p v r := by
+  intro h
+  unfold profileRowOf at h
+  have hm := List.mem_of_find?_eq_some h
+  have hp := List.find?_some h
+  simp only [Bool.and_eq_true, beq_iff_eq] at hp
+  exact ⟨hm, hp.1, hp.2⟩
+
+/-- U10 C4: no row exactly when `index.json` lists no profile entry with the target's id + version
+(schema 1: none). -/
+theorem profileRowOf_none (i : IndexFile) (p : String) (v : EntryVersion) :
+    profileRowOf i p v = none ↔ ∀ r, ¬ProfileListed i p v r := by
+  unfold profileRowOf ProfileListed
+  rw [List.find?_eq_none]
+  constructor
+  · intro h r ⟨hm, hid, hv⟩
+    have := h r hm
+    simp [hid, hv] at this
+  · intro h r hm
+    simp only [Bool.and_eq_true, beq_iff_eq, not_and]
+    intro hid hv
+    exact h r ⟨hm, hid, hv⟩
+
+/-- U10 C4's E2: the profile's coherence exactly when the stage finds no failure. -/
+theorem profileCoherence_none (h : ByteArray → String) (tc : String) (i : IndexFile)
+    (r : ProfileRow) (M : Name) (srcs : List Src) :
+    profileCoherence h tc i r M srcs = none ↔ ProfileCoherent h tc i r M srcs :=
+  coherenceIn_none h tc i profileLibs profileFrame _ r.digest M srcs
+
+theorem pairwise2_nil {α β : Type} (R : α → β → Prop) (bs : List β) :
+    Pairwise2 R [] bs ↔ bs = [] := by cases bs <;> simp [Pairwise2]
+
+theorem pairwise2_cons {α β : Type} (R : α → β → Prop) (a : α) (as : List α) (bs : List β) :
+    Pairwise2 R (a :: as) bs ↔ ∃ b bs', bs = b :: bs' ∧ R a b ∧ Pairwise2 R as bs' := by
+  cases bs with
+  | nil => simp [Pairwise2]
+  | cons b bs' =>
+    constructor
+    · rintro ⟨h1, h2⟩
+      refine ⟨b, bs', rfl, h2 (a, b) (by simp), ?_, fun p hp => h2 p (by simp [hp])⟩
+      simpa using h1
+    · rintro ⟨b'', bs'', he, hr, h1, h2⟩
+      simp only [List.cons.injEq] at he
+      obtain ⟨rfl, rfl⟩ := he
+      refine ⟨by simp [h1], fun p hp => ?_⟩
+      simp only [List.zip_cons_cons, List.mem_cons] at hp
+      rcases hp with rfl | hp
+      · exact hr
+      · exact h2 p hp
+
+theorem allPairs_iff {α β : Type} (f : α → β → Bool) :
+    ∀ (as : List α) (bs : List β),
+      allPairs f as bs = true ↔ Pairwise2 (fun a b => f a b = true) as bs
+  | [], bs => by
+    rw [pairwise2_nil]
+    cases bs <;> simp [allPairs]
+  | a :: as, bs => by
+    rw [pairwise2_cons]
+    cases bs with
+    | nil => simp [allPairs]
+    | cons b
+      bs' =>
+      simp only [allPairs, Bool.and_eq_true, allPairs_iff f as bs', List.cons.injEq]
+      constructor
+      · rintro ⟨h1, h2⟩
+        exact ⟨b, bs', ⟨rfl, rfl⟩, h1, h2⟩
+      · rintro ⟨_, _, ⟨rfl, rfl⟩, h1, h2⟩
+        exact ⟨h1, h2⟩
+
+theorem pairwise2_congr {α β : Type} {R S : α → β → Prop} (h : ∀ a b, R a b ↔ S a b) :
+    ∀ (as : List α) (bs : List β), Pairwise2 R as bs ↔ Pairwise2 S as bs := by
+  intro as bs
+  unfold Pairwise2
+  constructor
+  · rintro ⟨h1, h2⟩
+    exact ⟨h1, fun p hp => (h p.1 p.2).mp (h2 p hp)⟩
+  · rintro ⟨h1, h2⟩
+    exact ⟨h1, fun p hp => (h p.1 p.2).mpr (h2 p hp)⟩
+
+theorem sameName_iff (n : Name) (s : String) : sameName n s = true ↔ PlainAs n s := by
+  simp [sameName, PlainAs]
+
+theorem sameDev_iff (r : DevRow) (d : ProfileDev) : sameDev r d = true ↔ DevSame r d := by
+  simp only [sameDev, DevSame, Bool.and_eq_true, beq_iff_eq, sameName_iff, and_assoc]
+
+theorem sameOp_iff (r : OpRow) (o : ProfileOp) : sameOp r o = true ↔ OpSame r o := by
+  simp only [sameOp, OpSame, Bool.and_eq_true, beq_iff_eq, sameName_iff, allPairs_iff, and_assoc]
+  rw [pairwise2_congr sameDev_iff]
+
+/-- U10 C4's E3: the projection check holds exactly when the decoded entry's represented fields =
+the row's (`EntrySame`, written apart). -/
+theorem sameEntry_iff (r : ProfileRow) (e : ProfileEntry) :
+    sameEntry r e = true ↔ EntrySame r e := by
+  simp only [sameEntry, EntrySame, Bool.and_eq_true, beq_iff_eq, allPairs_iff, and_assoc]
+  rw [pairwise2_congr sameOp_iff]
+
+/-- U10 C4's E3 + E5: the profile entry stage yields `e` exactly when the entry decodes to `e`
+whose projection = the row. -/
+theorem profileEntry_exact (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl)
+    (e : ProfileEntry) : profileEntry budget r M ds = .ok e ↔ ProfileEntryOk budget r M ds e := by
+  unfold profileEntry ProfileEntryOk ProfileDecoded
+  dsimp only
+  constructor
+  · intro h
+    cases hd : ds.find? (fun x => x.name == .str M "entry") with
+    | none =>
+      rw [hd] at h
+      cases h
+    | some d =>
+      rw [hd] at h
+      dsimp only at h
+      obtain ⟨n, kind, lps, ty, value⟩ := d
+      cases kind <;> cases value <;> dsimp only at h <;> try cases h
+      rename_i val
+      cases hw : within budget val [] with
+      | none =>
+        rw [hw] at h
+        cases h
+      | some k =>
+        rw [hw] at h
+        dsimp only at h
+        cases hdec : decode noFacts rootModule profileForm val [] [.str M "entry"] with
+        | error x =>
+          rw [hdec] at h
+          cases h
+        | ok payload =>
+          rw [hdec] at h
+          dsimp only at h
+          by_cases hs : sameEntry r (profileOf (.entry M payload)) = true
+          · simp only [hs, ↓reduceIte, Except.ok.injEq] at h
+            subst h
+            exact
+              ⟨payload, ⟨⟨n, .defn, lps, ty, some val⟩, val, rfl, rfl, rfl, within_some hw, hdec⟩,
+                rfl, (sameEntry_iff _ _).mp hs⟩
+          · simp only [hs, Bool.false_eq_true, ↓reduceIte] at h
+            cases h
+  · rintro ⟨payload, ⟨d, val, hd, hk, hv, hsz, hdec⟩, rfl, hsame⟩
+    rw [hd]
+    obtain ⟨n, kind, lps, ty, value⟩ := d
+    dsimp only at hk hv
+    subst hk
+    subst hv
+    dsimp only
+    rw [within_isSome hsz]
+    dsimp only
+    rw [show decode noFacts rootModule profileForm val [] [.str M "entry"] = .ok payload from hdec]
+    dsimp only
+    simp only [(sameEntry_iff _ _).mpr hsame, ↓reduceIte]
+
+/-- U10 C4's E3: the incoherence refusal exactly when the entry decodes to a record whose
+projection differs from the row. -/
+theorem profileEntry_incoherent (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl) :
+    profileEntry budget r M ds = .error .incoherent ↔
+      ∃ payload,
+        ProfileDecoded budget M ds payload ∧ ¬EntrySame r (profileOf (.entry M payload)) := by
+  unfold profileEntry ProfileDecoded
+  dsimp only
+  constructor
+  · intro h
+    cases hd : ds.find? (fun x => x.name == .str M "entry") with
+    | none =>
+      rw [hd] at h
+      cases h
+    | some d =>
+      rw [hd] at h
+      dsimp only at h
+      obtain ⟨n, kind, lps, ty, value⟩ := d
+      cases kind <;> cases value <;> dsimp only at h <;> try cases h
+      rename_i val
+      cases hw : within budget val [] with
+      | none =>
+        rw [hw] at h
+        cases h
+      | some k =>
+        rw [hw] at h
+        dsimp only at h
+        cases hdec : decode noFacts rootModule profileForm val [] [.str M "entry"] with
+        | error x =>
+          rw [hdec] at h
+          cases h
+        | ok payload =>
+          rw [hdec] at h
+          dsimp only at h
+          by_cases hs : sameEntry r (profileOf (.entry M payload)) = true
+          · simp only [hs, ↓reduceIte] at h
+            cases h
+          · exact
+              ⟨payload, ⟨⟨n, .defn, lps, ty, some val⟩, val, rfl, rfl, rfl, within_some hw, hdec⟩,
+                fun hsame => hs ((sameEntry_iff _ _).mpr hsame)⟩
+  · rintro ⟨payload, ⟨d, val, hd, hk, hv, hsz, hdec⟩, hn⟩
+    rw [hd]
+    obtain ⟨n, kind, lps, ty, value⟩ := d
+    dsimp only at hk hv
+    subst hk
+    subst hv
+    dsimp only
+    rw [within_isSome hsz]
+    dsimp only
+    rw [show decode noFacts rootModule profileForm val [] [.str M "entry"] = .ok payload from hdec]
+    dsimp only
+    have hs : sameEntry r (profileOf (.entry M payload)) = false := by
+      cases hb : sameEntry r (profileOf (.entry M payload)) with
+      | false => rfl
+      | true => exact absurd ((sameEntry_iff _ _).mp hb) hn
+    simp only [hs, Bool.false_eq_true, ↓reduceIte]
+
+/-- U10 C4: an operation's partition exactly when its model's checks hold. -/
+theorem modelPart_ok (ds : List Export.Decl) (o : ProfileOp) (p : Part) :
+    modelPart ds o = .ok p ↔ PartOk ds o p := by
+  unfold modelPart PartOk
+  cases hd : ds.find? (fun x => x.name == o.model) with
+  | none => simp
+  | some d =>
+    simp only [Option.some.injEq, exists_eq_left']
+    by_cases hk : d.kind = .defn
+    · simp only [hk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, true_and]
+      cases hs : Protocol.sigOf d.type with
+      | none => simp
+      | some ar =>
+        obtain ⟨args, rt⟩ := ar
+        obtain ⟨⟨op, args', rt'⟩, fn, stage⟩ := p
+        simp only [Except.ok.injEq, Part.mk.injEq, Protocol.Sig.mk.injEq, Option.some.injEq,
+          Prod.mk.injEq]
+        constructor
+        · rintro ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+          exact ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+        · rintro ⟨⟨rfl, rfl⟩, rfl, rfl, rfl⟩
+          exact ⟨⟨rfl, rfl, rfl⟩, rfl, rfl⟩
+    · have : (d.kind != .defn) = true := by simpa [bne_iff_ne] using hk
+      simp [this, hk]
+
+/-- U10 C4: every operation's partition (record order) exactly when each operation's model checks
+hold for its partition, pairwise. -/
+theorem modelParts_ok (ds : List Export.Decl) :
+    ∀ (ops : List ProfileOp) (parts : List Part),
+      modelParts ds ops = .ok parts ↔ Pairwise2 (PartOk ds) ops parts
+  | [], parts => by
+    rw [pairwise2_nil]
+    cases parts <;> simp [modelParts]
+  | o :: os, parts => by
+    rw [pairwise2_cons]
+    simp only [modelParts]
+    cases h1 : modelPart ds o with
+    | error w =>
+      simp only [reduceCtorEq, false_iff, not_exists, not_and]
+      intro p ps _ hp
+      rw [(modelPart_ok ds o p).mpr hp] at h1
+      cases h1
+    | ok p =>
+      have hp := (modelPart_ok ds o p).mp h1
+      cases h2 : modelParts ds os with
+      | error w =>
+        simp only [reduceCtorEq, false_iff, not_exists, not_and]
+        intro p' ps _ hp' hps
+        rw [(modelParts_ok ds os ps).mpr hps] at h2
+        cases h2
+      | ok ps =>
+        have hps := (modelParts_ok ds os ps).mp h2
+        simp only [Except.ok.injEq]
+        constructor
+        · rintro rfl
+          exact ⟨p, ps, rfl, hp, hps⟩
+        · rintro ⟨p', ps', rfl, hp', hps'⟩
+          have e1 : modelPart ds o = .ok p' := (modelPart_ok ds o p').mpr hp'
+          have e2 : modelParts ds os = .ok ps' := (modelParts_ok ds os ps').mpr hps'
+          rw [h1] at e1
+          rw [h2] at e2
+          cases e1
+          cases e2
+          rfl
+
+theorem modelRoots_go (ops : List ProfileOp) :
+    ∀ acc : List Name,
+      acc.Nodup →
+        (ops.foldl (fun acc o => if acc.contains o.model then acc else acc ++ [o.model])
+              acc).Nodup ∧
+          ∀ n,
+            n ∈
+                ops.foldl (fun acc o => if acc.contains o.model then acc else acc ++ [o.model])
+                  acc ↔
+              n ∈ acc ∨ ∃ o ∈ ops, o.model = n := by
+  induction ops with
+  | nil =>
+    intro acc h; simp [h]
+  | cons o os ih =>
+    intro acc hnd
+    simp only [List.foldl_cons]
+    by_cases hc : acc.contains o.model = true
+    · simp only [hc, ↓reduceIte]
+      obtain ⟨h1, h2⟩ := ih acc hnd
+      refine ⟨h1, fun n => ?_⟩
+      rw [h2 n]
+      have hm : o.model ∈ acc := List.contains_iff_mem.mp hc
+      constructor
+      · rintro (h | ⟨o', ho', rfl⟩)
+        · exact .inl h
+        · exact .inr ⟨o', List.mem_cons_of_mem _ ho', rfl⟩
+      · rintro (h | ⟨o', ho', rfl⟩)
+        · exact .inl h
+        · rcases List.mem_cons.mp ho' with rfl | ho'
+          · exact .inl hm
+          · exact .inr ⟨o', ho', rfl⟩
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      have hnm : o.model ∉ acc := fun hm => hc (List.contains_iff_mem.mpr hm)
+      have hnd' : (acc ++ [o.model]).Nodup := by
+        rw [List.nodup_append]
+        exact
+          ⟨hnd, List.nodup_cons.mpr ⟨by simp, List.nodup_nil⟩, fun a ha b hb => by
+            simp only [List.mem_singleton] at hb
+            subst hb
+            rintro rfl
+            exact hnm ha⟩
+      obtain ⟨h1, h2⟩ := ih (acc ++ [o.model]) hnd'
+      refine ⟨h1, fun n => ?_⟩
+      rw [h2 n, List.mem_append, List.mem_singleton]
+      constructor
+      · rintro ((h | rfl) | ⟨o', ho', rfl⟩)
+        · exact .inl h
+        · exact .inr ⟨o, List.mem_cons.mpr (.inl rfl), rfl⟩
+        · exact .inr ⟨o', List.mem_cons_of_mem _ ho', rfl⟩
+      · rintro (h | ⟨o', ho', rfl⟩)
+        · exact .inl (.inl h)
+        · rcases List.mem_cons.mp ho' with rfl | ho'
+          · exact .inl (.inr rfl)
+          · exact .inr ⟨o', ho', rfl⟩
+
+/-- U10 C4: the models export's roots = every operation's model, each once. -/
+theorem modelRoots_exact (ops : List ProfileOp) :
+    (modelRoots ops).Nodup ∧ ∀ n, n ∈ modelRoots ops ↔ ∃ o ∈ ops, o.model = n := by
+  obtain ⟨h1, h2⟩ := modelRoots_go ops [] List.nodup_nil
+  refine ⟨h1, fun n => ?_⟩
+  unfold modelRoots
+  rw [h2 n]
+  simp
 
 end FvdepAudit.Oracle.Resolve.Proof

@@ -39,8 +39,9 @@ def quoted (n : Lean.Name) : String := ".".intercalate ((parts n).map fun c => "
 here). -/
 def call : Lean.Name := ``FvdepCore.Oracle.Wire.answer
 
-/-- W5: `main` = each line of `requests.txt` (cwd `/fvdep/src`) answered by `call (@spec)`, one
-result line each, into `/fvdep/work/out/replies.txt`. -/
+/-- W5: `main` = each line of `requests.txt` (cwd `/fvdep/src`) answered by `call (@spec)` (`spec` =
+the constant the step applies: an operation's spec, or U10 C4's profile operation model), one result
+line each, into `/fvdep/work/out/replies.txt`. -/
 def mainText (spec : Lean.Name) : String :=
   "def main : IO Unit := do\n" ++ "  let input ← IO.FS.readFile \"requests.txt\"\n" ++
     "  let out ← IO.FS.Handle.mk \"/fvdep/work/out/replies.txt\" .write\n" ++
@@ -52,7 +53,8 @@ def mainText (spec : Lean.Name) : String :=
     ") line ++ \"\\n\")\n" ++
     "  out.flush\n"
 
-/-- V3: the driver for entry module `M` + spec constant `spec`. -/
+/-- V3: the driver for entry module `M` + the constant `spec` it applies (an operation's spec;
+U10 C4: a profile operation's model, `M` = the profile entry module). -/
 def driverText (M spec : Lean.Name) : String :=
   "import " ++ quoted M ++ "\nimport Fvdep.Semver.Version.V1_0_0\n" ++
     String.join (embedded.map fun m => afterImports m.2 ++ "\n") ++

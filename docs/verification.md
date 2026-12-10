@@ -4659,8 +4659,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Oracle.Resolve`
 
-- Contract: U5b E1
-- Claim: An operation target reads exactly when the text is the printed `<id>@<x.y.z>` (U2 I4); a profile target `<eco>:<pkg>@<ver>` = tested presentation until U10 (index schema 1 lists none: absent).
+- Contract: U5b E1, U10 C1, C4
+- Claim: An operation target reads exactly when the text is the printed `<id>@<x.y.z>` (U2 I4); a profile target exactly when no operation reference reads the text + it is a P2 id + `@` + a canonical entry version (C1's `ProfileRef` with its version required).
 - Subject: `FvdepCore.Oracle.Target.parse`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.ResolveClaims.targetOp` (hash 0x99a685e0), proved by `FvdepAudit.Oracle.Resolve.Proof.target_op`:
@@ -4669,6 +4669,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ∀ (s : String) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion),
     FvdepCore.Oracle.Target.parse s = some (FvdepCore.Oracle.Target.op m v) ↔
       toString { id := m, version := some v } = s
+  ```
+- Statement `FvdepLedger.Rows.ResolveClaims.targetProfile` (hash 0xcbdb3148), proved by `FvdepAudit.Oracle.Resolve.Proof.target_profile`:
+
+  ```lean
+  ∀ (s p : String) (v : FvdepCore.Ids.EntryVersion),
+    FvdepCore.Oracle.Target.parse s = some (FvdepCore.Oracle.Target.profile p v) ↔
+      FvdepCore.Ids.ModuleRef.parse s = none ∧
+        FvdepAudit.Package.Grammar.Spec.PackageIdText p ∧ s = p ++ "@" ++ toString v
   ```
 - Uninterpreted: none
 - Residue: none
@@ -4775,10 +4783,173 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Oracle.Resolve`
+
+- Contract: U10 C4
+- Claim: The target's profile row = a profile entry of `index.json` (either area) with its id + entry version; none exactly when the index lists none (schema 1 lists no profile).
+- Subject: `FvdepCore.Oracle.profileRowOf`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ResolveClaims.profileRowListed` (hash 0xe6097544), proved by `FvdepAudit.Oracle.Resolve.Proof.profileRowOf_listed`:
+
+  ```lean
+  ∀ (i : FvdepCore.Index.IndexFile) (p : String) (v : FvdepCore.Ids.EntryVersion)
+    (r : FvdepCore.Index.ProfileRow),
+    FvdepCore.Oracle.profileRowOf i p v = some r →
+      FvdepAudit.Oracle.Resolve.Spec.ProfileListed i p v r
+  ```
+- Statement `FvdepLedger.Rows.ResolveClaims.profileRowAbsent` (hash 0xa9c0a9ba), proved by `FvdepAudit.Oracle.Resolve.Proof.profileRowOf_none`:
+
+  ```lean
+  ∀ (i : FvdepCore.Index.IndexFile) (p : String) (v : FvdepCore.Ids.EntryVersion),
+    FvdepCore.Oracle.profileRowOf i p v = none ↔
+      ∀ (r : FvdepCore.Index.ProfileRow), ¬FvdepAudit.Oracle.Resolve.Spec.ProfileListed i p v r
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Resolve`
+
+- Contract: U10 C4, I1
+- Claim: Coherent exactly when every module of the profile entry module's I1 closure (the entry module + the `Fvdep` + `FvdepPreview` modules its header graph reaches) was discovered with its source, `index.json`'s toolchain = the tree's `lean-toolchain` trimmed + the row's digest = `h` of I1's frame over that closure.
+- Subject: `FvdepCore.Oracle.profileCoherence`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ResolveClaims.profileCoherenceExact` (hash 0x8a65fbca), proved by `FvdepAudit.Oracle.Resolve.Proof.profileCoherence_none`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (tc : String) (i : FvdepCore.Index.IndexFile)
+    (r : FvdepCore.Index.ProfileRow) (M : Lean.Name) (srcs : List FvdepCore.Oracle.Src),
+    FvdepCore.Oracle.profileCoherence h tc i r M srcs = none ↔
+      FvdepAudit.Oracle.Resolve.Spec.ProfileCoherent h tc i r M srcs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Resolve`
+
+- Contract: U10 C4, I3
+- Claim: The entry stage yields the record exactly when `<M>.entry` is a definition with a value within the budget that C2 reads (`profileForm`, no read-through facts) as a record whose projection = the row: the entry module, the identity texts, every operation's fields + deviations in order, `uncovered`, each name plain + spelled as the row's (statuses + axioms aside); the incoherence refusal exactly when the projection differs.
+- Subject: `FvdepCore.Oracle.profileEntry`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ResolveClaims.sameEntryExact` (hash 0xedad5018), proved by `FvdepAudit.Oracle.Resolve.Proof.sameEntry_iff`:
+
+  ```lean
+  ∀ (r : FvdepCore.Index.ProfileRow) (e : FvdepCore.Index.Registry.ProfileEntry),
+    FvdepCore.Oracle.sameEntry r e = true ↔ FvdepAudit.Oracle.Resolve.Spec.EntrySame r e
+  ```
+- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryExact` (hash 0x2478cbf9), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_exact`:
+
+  ```lean
+  ∀ (budget : Nat) (r : FvdepCore.Index.ProfileRow) (M : Lean.Name) (ds : List FvdepCore.Export.Decl)
+    (e : FvdepCore.Index.Registry.ProfileEntry),
+    FvdepCore.Oracle.profileEntry budget r M ds = Except.ok e ↔
+      FvdepAudit.Oracle.Resolve.Spec.ProfileEntryOk budget r M ds e
+  ```
+- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryIncoherent` (hash 0xf901d832), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_incoherent`:
+
+  ```lean
+  ∀ (budget : Nat) (r : FvdepCore.Index.ProfileRow) (M : Lean.Name) (ds : List FvdepCore.Export.Decl),
+    FvdepCore.Oracle.profileEntry budget r M ds =
+        Except.error FvdepCore.Oracle.ProfileWhy.incoherent ↔
+      ∃ payload,
+        FvdepAudit.Oracle.Resolve.Spec.ProfileDecoded budget M ds payload ∧
+          ¬FvdepAudit.Oracle.Resolve.Spec.EntrySame r
+              (FvdepCore.Index.Registry.profileOf (FvdepCore.Index.Registry.Val.entry M payload))
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Resolve`
+
+- Contract: U10 C4, P7
+- Claim: Each operation's partition (record order) = its model, a definition of the models' export whose type `sigOf` reads (`op` = the operation's name), applied by the step; the first failing operation refuses.
+- Subject: `FvdepCore.Oracle.modelParts`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ResolveClaims.modelPartsExact` (hash 0x90dbdec6), proved by `FvdepAudit.Oracle.Resolve.Proof.modelParts_ok`:
+
+  ```lean
+  ∀ (ds : List FvdepCore.Export.Decl) (ops : List FvdepCore.Index.Registry.ProfileOp)
+    (parts : List FvdepCore.Oracle.Part),
+    FvdepCore.Oracle.modelParts ds ops = Except.ok parts ↔
+      FvdepAudit.Oracle.Resolve.Spec.Pairwise2 (FvdepAudit.Oracle.Resolve.Spec.PartOk ds) ops parts
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Resolve`
+
+- Contract: U10 C4
+- Claim: The models export's roots = every operation's model, each once.
+- Subject: `FvdepCore.Oracle.modelRoots`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ResolveClaims.modelRootsExact` (hash 0xc04babc8), proved by `FvdepAudit.Oracle.Resolve.Proof.modelRoots_exact`:
+
+  ```lean
+  ∀ (ops : List FvdepCore.Index.Registry.ProfileOp),
+    (FvdepCore.Oracle.modelRoots ops).Nodup ∧
+      ∀ (n : Lean.Name), n ∈ FvdepCore.Oracle.modelRoots ops ↔ ∃ o, o ∈ ops ∧ o.model = n
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Protocol`
+
+- Contract: U10 C4, U4 B3
+- Claim: A line naming the first listed signature of its name is decided as `decodeRequest` decides it at that signature's index; a line naming none is refused as `decodeRequest` refuses it under a signature of another name; over one signature = `decodeRequest` (its reasons included).
+- Subject: `FvdepCore.Protocol.decodeAmong`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.PartsClaims.dispatchExact` (hash 0x647a3647), proved by `FvdepAudit.Oracle.Parts.Proof.dispatch_exact`:
+
+  ```lean
+  ∀ (sigs : List FvdepCore.Protocol.Sig) (l : ByteArray),
+    (∀ (k : Nat) (s : FvdepCore.Protocol.Sig),
+        FvdepAudit.Oracle.Parts.Spec.FirstOp sigs k s →
+          FvdepAudit.Oracle.Parts.Spec.Names l s.op →
+            FvdepCore.Protocol.decodeAmong sigs l =
+              Except.map (fun x => (k, x)) (FvdepCore.Protocol.decodeRequest s l)) ∧
+      ∀ (s : FvdepCore.Protocol.Sig),
+        (∀ (t : FvdepCore.Protocol.Sig), t ∈ sigs → ¬FvdepAudit.Oracle.Parts.Spec.Names l t.op) →
+          ¬FvdepAudit.Oracle.Parts.Spec.Names l s.op →
+            FvdepCore.Protocol.decodeAmong sigs l =
+              Except.map (fun x => (0, x)) (FvdepCore.Protocol.decodeRequest s l)
+  ```
+- Statement `FvdepLedger.Rows.PartsClaims.dispatchSingle` (hash 0xc5faa52), proved by `FvdepAudit.Oracle.Parts.Proof.dispatch_single`:
+
+  ```lean
+  ∀ (sig : FvdepCore.Protocol.Sig) (l : ByteArray),
+    FvdepCore.Protocol.decodeAmong [sig] l =
+      Except.map (fun x => (0, x)) (FvdepCore.Protocol.decodeRequest sig l)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Oracle`
+
+- Contract: U10 C4
+- Claim: Once each partition holds one reply per request of it, the merged replies = one per request, a refused request's `invalid` reply where it stands, each partition's replies at its requests' positions in order.
+- Subject: `FvdepCore.Oracle.interleave`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.PartsClaims.interleaveExact` (hash 0x51f6c15), proved by `FvdepAudit.Oracle.Parts.Proof.interleave_exact`:
+
+  ```lean
+  ∀ (ss : List FvdepCore.Oracle.Slot) (qs : List (List FvdepCore.Protocol.Reply))
+    (out : List FvdepCore.Protocol.Reply),
+    (∀ (k : Nat), (qs[k]?.getD []).length = List.count (FvdepCore.Oracle.Slot.valid k) ss) →
+      (FvdepCore.Oracle.interleave ss qs = out ↔ FvdepAudit.Oracle.Parts.Spec.Interleaved ss qs out)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## `FvdepCore.Oracle.Command`
 
-- Contract: U5b E1–E5, V1–V5, O1–O3
-- Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; each refusal = its line on stderr + exit 2, no effect after it; an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, `cliOracleUsageLeading`).
+- Contract: U5b E1–E5, V1–V5, O1–O3; U10 C4
+- Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; a profile target (U10 C4): its row (an emptied entry refused before the discovery), K's discovery + I1's coherence, the view, export 1 + the entry coherent with its row, one export of the models + each operation's partition, stdin, V2's staging over every partition's signature (both budgets global, the first line passing one names it), one evaluation per partition with a valid request (record order), each partition's replies read + charged before the next step, the replies merged by position, then one stdout write; each refusal = its line on stderr + exit 2, no effect after it; an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, `cliOracleUsageLeading`).
 - Subject: `FvdepCore.Oracle.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Oracle.Command.plan`
 - Statement `FvdepLedger.Rows.OracleRunClaims.oracleExact` (hash 0x439556c), proved by `FvdepAudit.Oracle.Command.Proof.oracle_exact`:
@@ -4873,8 +5044,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Oracle.Driver`
 
-- Contract: U5b W0, W5, V3, Q4
-- Claim: The driver = the entry module + version imports, `Protocol/Types.lean` + `Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` answering each `requests.txt` line by `answer (@S.fn)` into `/fvdep/work/out/replies.txt`.
+- Contract: U5b W0, W5, V3, Q4; U10 C4
+- Claim: The driver = the entry module + version imports, `Protocol/Types.lean` + `Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` answering each `requests.txt` line by `answer (@f)` into `/fvdep/work/out/replies.txt` (`f` = an operation's spec `S.fn`; U10 C4: a profile operation's model).
 - Subject: `FvdepCore.Oracle.Driver.driverText`
 - Path: none (a supporting component)
 - Uninterpreted: none
@@ -4884,7 +5055,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.Oracle`
 
 - Contract: U5b O2
-- Claim: Each oracle effect → its raw observation: the project candidates by `lstat`, the manifest's bytes, Lake's parse, the snapshot + its two files, K's discovery (kept for the build), T1's tools + the fills from that discovery + one view, the export + evaluation steps over that view (P5's verdict, typed causes), stdin to its cap; the run directory + the cache's pins released at the end.
+- Claim: Each oracle effect → its raw observation: the project candidates by `lstat`, the manifest's bytes, Lake's parse, the snapshot + its two files, K's discovery (kept for the build), T1's tools + the fills from that discovery + one view, the export + evaluation steps over that view (P5's verdict, typed causes; each evaluation's sources in a directory of their own: U10 C4 runs one per operation), stdin to its cap; the run directory + the cache's pins released at the end.
 - Subject: `FvdepIO.Oracle.view`
 - Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Sys.Native.write`, `FvdepIO.Sys.Native.close`, `FvdepIO.Sys.Native.unlink`, `FvdepIO.Hash.Sha256.absorb`, `FvdepIO.Sys.Native.writerRelease`, `FvdepIO.Sys.Native.lock`, `FvdepIO.Sys.Native.writerNew`, `FvdepIO.Sys.Native.openFile`, `FvdepIO.Sys.Native.openLock`, `FvdepIO.Cache.touch`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Sys.Native.writerMarkClosed`, `FvdepIO.Sys.Native.sync`, `FvdepIO.Sys.Native.writerAcquire`, `FvdepIO.Sys.Native.openDir`, `FvdepIO.Sys.Native.rename`, `FvdepIO.Hash.Sha256.squeeze`, `FvdepIO.Cache.link`, `FvdepIO.Sys.Native.read`, `FvdepIO.Hash.sha256`, `FvdepIO.Hash.Sha256.initState`, `FvdepIO.Sys.Native.openRead`

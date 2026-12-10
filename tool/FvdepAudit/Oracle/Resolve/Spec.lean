@@ -1,12 +1,16 @@
 import FvdepCore.Oracle.Resolve
 
-/-! Spec of the oracle's entry resolution (contract `docs/contracts/U5b-oracle.md` E1–E5), written
-from the contract apart from `FvdepCore.Oracle.Resolve`: the target's row, the snapshot's
-coherence, the expanded size C2's decoder may visit, the entry stage (export 1 → the spec constant)
-+ the signature stage (export 2 → the protocol signature). Shared with the shipped code: the
+/-! Spec of the oracle's entry resolution (contract `docs/contracts/U5b-oracle.md` E1–E5; a profile
+target: `docs/contracts/U10-profiles.md` C4), written from the contract apart from
+`FvdepCore.Oracle.Resolve`: the target's row, the snapshot's coherence, the expanded size C2's
+decoder may visit, the entry stage (export 1 → the spec constant) + the signature stage (export 2 →
+the protocol signature); a profile entry's row, I1's coherence, E3's projection onto the row
+(`EntrySame`) + the operations' partitions (`PartOk`). Shared with the shipped code: the
 claimed C2 decoder + record extraction (`decode`, `moduleForm`, `entryOf`), C4's entry frame
 (`entryFrame`), `sigOf`, `trimText`, the module naming (`entryModule`, `leanModule`), the discovery
-→ facts reading (`nameOf`, `factsOf`: claim `factsOfExact` against `factsOfS`). -/
+→ facts reading (`nameOf`, `factsOf`: claim `factsOfExact` against `factsOfS`); U10: I1's frame
+(`profileFrame`) + closure (`closureIn`), R4's profile form + extraction (`profileForm`,
+`profileOf`), P6's names (`isPlainName`, `nameText`), I3's contract text (`contractText`). -/
 
 namespace FvdepAudit.Oracle.Resolve.Spec
 
@@ -123,5 +127,86 @@ def SigOk (spec : Name) (ds : List Export.Decl) (sig : Protocol.Sig) : Prop :=
 /-- E4: the type refusal — the spec a definition whose type `sigOf` refuses. -/
 def SigRefused (spec : Name) (ds : List Export.Decl) : Prop :=
   ∃ d, ds.find? (fun x => x.name == spec) = some d ∧ d.kind = .defn ∧ Protocol.sigOf d.type = none
+
+/-! ## U10 C4: a profile target -/
+
+/-- U10 C4's E1: a profile row of `index.json` (either area) with the target's id + entry
+version. -/
+def ProfileListed (i : IndexFile) (p : String) (v : EntryVersion) (r : ProfileRow) : Prop :=
+  r ∈ i.profiles.getD [] ∧ r.id = p ∧ r.version = v
+
+/-- U10 C4's E2 (I1): every module of `M`'s closure over `Fvdep` + `FvdepPreview` among the
+discovered modules, `index.json`'s toolchain = the tree's `lean-toolchain` trimmed, the row's digest
+= `h` of I1's frame of that closure over the discovery. -/
+def ProfileCoherent (h : ByteArray → String) (tc : String) (i : IndexFile) (r : ProfileRow)
+    (M : Name) (srcs : List Src) : Prop :=
+  (∀ n ∈ closureIn (factsOf srcs) [`Fvdep, `FvdepPreview] M, ∃ s ∈ srcs, nameOf s.module = n) ∧
+    i.toolchain = trimText tc ∧ r.digest = h (profileFrame (factsOf srcs) M)
+
+/-- Two lists of one length, related pairwise. -/
+def Pairwise2 {α β : Type} (R : α → β → Prop) (as : List α) (bs : List β) : Prop :=
+  as.length = bs.length ∧ ∀ p ∈ as.zip bs, R p.1 p.2
+
+/-- A decoded name spelled as its row's text: plain components (P6), joined by `.` (I3). -/
+def PlainAs (n : Name) (s : String) : Prop :=
+  Package.Grammar.isPlainName n = true ∧ Package.Grammar.nameText n = s
+
+/-- I3's represented fields of a deviation: its name, its text, its witness claim's name. -/
+def DevSame (r : DevRow) (d : ProfileDev) : Prop :=
+  d.name = r.name ∧ d.says = r.says ∧ PlainAs d.claim r.witness.claim
+
+/-- I3's represented fields of an operation, its deviations in order. -/
+def OpSame (r : OpRow) (o : ProfileOp) : Prop :=
+  o.name = r.name ∧
+    o.api = r.api ∧
+    o.contract = contractText r.contract ∧
+    PlainAs o.model r.model ∧
+    o.modelSays = r.modelSays ∧
+    PlainAs o.domain r.domain ∧
+    o.domainSays = r.domainSays ∧
+    PlainAs o.input r.input ∧
+    PlainAs o.output r.output ∧
+    o.adapterSays = r.adapterSays ∧
+    PlainAs o.claim r.exact.claim ∧ Pairwise2 DevSame r.deviations o.deviations
+
+/-- U10 C4's E3: a decoded entry's projection onto I3's row = the row — the entry module, the
+identity texts, every operation's fields in order, `uncovered` (statuses + axioms aside; the area =
+the row's own, the digest = E2's). -/
+def EntrySame (r : ProfileRow) (e : ProfileEntry) : Prop :=
+  Package.Grammar.nameText e.module = r.module ∧
+    e.id = r.id ∧
+    e.version = toString r.version ∧
+    e.artifact = r.artifact ∧
+    e.runtime = r.runtime ∧
+    e.options = r.options ∧
+    e.notes = r.notes ∧ Pairwise2 OpSame r.operations e.operations ∧ e.uncovered = r.uncovered
+
+/-- U10 C4's E3 + E5: `<M>.entry` (its first declaration) a definition with a value whose expanded
+size is within the budget, C2 reads that value (`profileForm`, no read-through facts: no registry
+module's definition is read) as `payload`. -/
+def ProfileDecoded (budget : Nat) (M : Name) (ds : List Export.Decl) (payload : Val) : Prop :=
+  ∃ d val,
+    ds.find? (fun x => x.name == .str M "entry") = some d ∧
+      d.kind = .defn ∧
+      d.value = some val ∧
+      size val [] ≤ budget ∧
+      decode ⟨[], [], [], [], [], [], none⟩ `Fvdep.Registry profileForm val [] [.str M "entry"] =
+        .ok payload
+
+/-- U10 C4's E3: the stage yields `e` exactly when the entry decodes (`ProfileDecoded`) to the
+record `e` whose projection = the row. -/
+def ProfileEntryOk (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl)
+    (e : ProfileEntry) : Prop :=
+  ∃ payload, ProfileDecoded budget M ds payload ∧ e = profileOf (.entry M payload) ∧ EntrySame r e
+
+/-- U10 C4: an operation's partition from the models' export: the model's first declaration a
+definition whose type `sigOf` reads as the signature's arguments + result, the signature named by
+the operation, the step applying the model, its messages naming the operation. -/
+def PartOk (ds : List Export.Decl) (o : ProfileOp) (p : Part) : Prop :=
+  ∃ d,
+    ds.find? (fun x => x.name == o.model) = some d ∧
+      d.kind = .defn ∧
+      Protocol.sigOf d.type = some (p.sig.args, p.sig.result) ∧
+      p.sig.op = o.name ∧ p.fn = o.model ∧ p.stage = "evaluate " ++ o.name
 
 end FvdepAudit.Oracle.Resolve.Spec

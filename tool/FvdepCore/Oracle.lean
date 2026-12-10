@@ -40,4 +40,22 @@ def mergeFrom (rt : RTy) (b : ByteArray) (k : Nat) : Nat → List Req → Except
 def merge (rt : RTy) (reqs : List Req) (replies : ByteArray) : Except Nat (List Reply) :=
   mergeFrom rt replies 1 0 reqs
 
+/-- U10 C4: a request's place across the target's partitions (one per operation, record order; an
+operation target = partition 0): refused (its reason), or valid for partition `k`. -/
+inductive Slot where
+  | invalid (reason : String)
+  | valid (k : Nat)
+  deriving DecidableEq, Repr
+
+/-- U10 C4: the replies in request order: a refused request's `invalid` reply where it stands; a
+valid one of partition `k` = the next reply of `qs[k]` (each partition's step replies, in its
+requests' order). -/
+def interleave : List Slot → List (List Reply) → List Reply
+  | [], _ => []
+  | .invalid r :: ss, qs => .invalid r :: interleave ss qs
+  | .valid k :: ss, qs =>
+    match qs[k]? with
+    | some (x :: rest) => x :: interleave ss (qs.set k rest)
+    | _ => interleave ss qs
+
 end FvdepCore.Oracle
