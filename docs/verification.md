@@ -3586,7 +3586,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Plan`
 
 - Contract: U7 Part B B1–B10
-- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read, the candidate roots + their grammar + roots, e1, the observation, B5 (the join, the countdowns, the certificate, C3, C4 + C6, C7 against the base), one proof build, each entry (B6 + B7: the first stop deciding, K once) until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's effects = admission effects + output writes, no project file (`admitNoWrite`), each write whole lines (`admitLines`), each consumer of Σ reading its projection (`frozenShared`). K5's memo lives in the interpreter (a hit starts no process).
+- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read, the candidate roots + their grammar + roots, e1, the observation, B5 (the join + Σ's algebra + profile files, the countdowns, the certificate, C3 + U10 P, C4 + C6, U10 I4's cap, C7 against the base), one proof build, each target in order — the operation entries, the published profiles (U7's path over the carrier), the previews (U10 B2: an emptied one's line; else every mapped claim's S → G → A, K once iff all passed: a claim proven ⇔ mapped ∧ S/G/A passed ∧ every mapped claim passed ∧ the kernels accepted) — until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's effects = admission effects + output writes, no project file (`admitNoWrite`), each write whole lines (`admitLines`), each consumer of Σ reading its projection (`frozenShared`). K5's memo lives in the interpreter (a hit starts no process).
 - Subject: `FvdepCore.Admit.Plan.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Admit.Plan.plan`
 - Statement `FvdepLedger.Rows.AdmitClaims.admitOrder` (hash 0x49275ce4), proved by `FvdepAudit.Admit.Run.Proof.admit_exact`:
@@ -3700,7 +3700,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Discover`
 
 - Contract: U7 Part B B2, B4, B5
-- Claim: The candidate index = the declarations' countdown (`withinTree`: the tree size), then B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first occurrences with their entry (`candidateRootsExact`); the name bound = P4/T3's grammar + 1 MiB of argv (`firstBadNameExact`), that grammar written apart (`plainNameExact`); Σ's modules keep every captured (path, bytes) (`sigmaPreserves`).
+- Claim: The candidate index = the declarations' countdown (`withinTree`: the tree size), then B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first occurrences with their entry (`candidateRootsExact`), the profiles' after them (`profileRootsExact`: per listed profile each operation's record constants + its contract's spec, then P0's constants); the name bound = P4/T3's grammar (U10 P6's `isPlainName`) + 1 MiB of argv (`firstBadNameExact`), that grammar written apart (`plainNameExact`); Σ's modules keep every captured (path, bytes) (`sigmaPreserves`).
 - Subject: `FvdepCore.Admit.candidateIndex`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.AdmitStageClaims.candidateIndexExact` (hash 0x28c670f7), proved by `FvdepAudit.Admit.Run.Proof.candidateIndex_eq`:
@@ -3750,10 +3750,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         ∀ (x : String × String × ByteArray),
           x ∈ ms → FvdepCore.Admit.moduleOfPath x.fst = some x.snd.fst
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.plainNameExact` (hash 0x4d59d991), proved by `FvdepAudit.Admit.Run.Proof.plainName_iff`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.plainNameExact` (hash 0x6d78cf41), proved by `FvdepAudit.Admit.Run.Proof.plainName_iff`:
 
   ```lean
-  ∀ (n : Lean.Name), FvdepCore.Admit.plainName n = true ↔ FvdepAudit.Admit.Run.Proof.PlainS n
+  ∀ (n : Lean.Name),
+    FvdepCore.Package.Grammar.isPlainName n = true ↔ FvdepAudit.Admit.Run.Proof.PlainS n
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.profileRootsExact` (hash 0xa83d526c), proved by `FvdepAudit.Admit.Run.Proof.profileRoots_eq`:
+
+  ```lean
+  ∀ (r : FvdepCore.Index.Registry.RawLists),
+    FvdepCore.Admit.profileRoots r = FvdepAudit.Admit.Run.Spec.profileRootsS r
   ```
 - Uninterpreted: none
 - Residue: none
@@ -3761,8 +3768,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Admit.Entry`
 
-- Contract: U7 Part B B6, B7
-- Claim: P_E's map under the countdown, then each statement's theorem in order (`mappingExact`); every statement's S → G → A first, the first stop ending the entry (`preAllExact`); a statement's outcome = U2 E5 under its key over E6's observations (`verdictExact`); after K the first statement not PROVEN decides (`judgedExact`).
+- Contract: U7 Part B B6, B7; U10 B1, B2
+- Claim: P_E's map under the countdown, then each statement's theorem in order (`mappingExact`); a preview's map, an unmapped claim allowed (`previewMappingExact`); every statement's S → G → A first, the first stop ending the entry (`preAllExact`); a statement's outcome = U2 E5 under its key over E6's observations (`verdictExact`); after K the first statement not PROVEN decides (`judgedExact`); a profile claim's key = the carrier's with the entry's own C4 digest (`profileKeyExact`).
 - Subject: `FvdepCore.Admit.judged`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.AdmitStageClaims.mappingExact` (hash 0xf4214feb), proved by `FvdepAudit.Admit.Run.Proof.mapping_eq`:
@@ -3770,6 +3777,26 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts) (P : Lean.Name) (ss : List FvdepCore.Admit.Stmt),
     FvdepCore.Admit.mapping k F P ss = FvdepAudit.Admit.Run.Spec.mappingS k F P ss
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.previewMappingExact` (hash 0x72c98ac9), proved by `FvdepAudit.Admit.Run.Proof.previewMapping_eq`:
+
+  ```lean
+  ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts) (P : Lean.Name) (cs : List Lean.Name),
+    FvdepCore.Admit.previewMapping k F P cs = FvdepAudit.Admit.Run.Spec.preMappingS k F P cs
+  ```
+- Statement `FvdepLedger.Rows.AdmitStageClaims.profileKeyExact` (hash 0xc55a215a), proved by `FvdepAudit.Admit.Run.Proof.profileKey_eq`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (p : FvdepCore.Judge.VProfile) (c : FvdepCore.Admit.Plan.Ctx)
+    (pre : Bool) (pe : FvdepCore.Index.Registry.ProfileEntry) (t cl : Lean.Name),
+    ((FvdepCore.Admit.Plan.keyBase h p c
+            (h (FvdepCore.Index.Assemble.profileFrame c.facts pe.module))).bind
+        fun b =>
+        FvdepCore.Admit.keyOf h b (FvdepCore.Admit.carrier h pre pe) t
+          (FvdepCore.Admit.templateOf (FvdepCore.Admit.carrier h pre pe).spec t
+            (FvdepCore.Admit.Stmt.prop cl))) =
+      FvdepAudit.Admit.Run.Spec.keyS h p c (FvdepAudit.Admit.Run.Spec.carrierS h pre pe)
+        (FvdepAudit.Admit.Run.Spec.profileDigestS h c pe) t (FvdepCore.Admit.Stmt.prop cl)
   ```
 - Statement `FvdepLedger.Rows.AdmitStageClaims.preAllExact` (hash 0xff0865), proved by `FvdepAudit.Admit.Run.Proof.preAll_eq`:
 

@@ -17,6 +17,7 @@ from typing import Callable
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 from tests.index import fixtures as fx  # noqa: E402 -- the index suite's generator, checkout-local
+from tests.profiles import fixtures as pf  # noqa: E402 -- tester-13's profile fixtures, checkout-local
 
 S, E, P, R = fx.S, fx.E, fx.P, fx.R
 ENC = "base64.encode@1.0.0"
@@ -170,16 +171,16 @@ def c6_after_rules(lib: fx.Library) -> None:
 
 
 def profile_listed(lib: fx.Library) -> None:
-    # U10 R4 + P0: a published profile entry, read through C2; admission observes no algebra file until
-    # U10-D, so P0's file clause = a load refusal = infrastructure (B1).
+    # U10 R4 + B1: a published profile entry, read through C2; the fixture library holds no algebra
+    # module, so P0's constants (B1's candidate roots, P0's subject) refuse at B4 (consultant-22 R6).
     module = "Fvdep.Registry.Profiles.Npm.Fixture.V1_0_0"
     lib.profile_entry(module, "npm:fixture@1", "1.0.0")
     lib.registry([E], profiles="[" + module + ".entry]", extra_imports=[module])
 
 
 def preview_listed(lib: fx.Library) -> None:
-    # U10 R4 + B1: a preview entry, e1a + e1 over `FvdepPreview.Registry.profiles`; P0's load refusal
-    # as for profile_listed.
+    # U10 R4 + B1: a preview entry, e1a + e1 over `FvdepPreview.Registry.profiles`; P0's constants
+    # refuse at B4 as for profile_listed.
     module = "FvdepPreview.Registry.Profiles.Npm.Fixture.V1_0_0"
     lib.profile_entry(module, "npm:fixture@1", "1.0.0")
     lib.preview_registry([module])
@@ -203,23 +204,97 @@ CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
                                "of 1000000 nodes")]),
     "c6-after-rules": (c6_after_rules, 1, [esc("REFUSED library: The index is outside schema 2: "
                                                 "/removed/0/toolchain bad_value string.")]),
-    "profile-listed": (profile_listed, 2, []),
-    "preview-listed": (preview_listed, 2, []),
+    "profile-listed": (profile_listed, 1, [esc("REFUSED Fvdep.Profile.V1_0_0: "
+                                               "Fvdep.Profile.V1_0_0.Deviation names no declaration "
+                                               "of the library")]),
+    "preview-listed": (preview_listed, 1, [esc("REFUSED Fvdep.Profile.V1_0_0: "
+                                               "Fvdep.Profile.V1_0_0.Deviation names no declaration "
+                                               "of the library")]),
 }
 
 # id → the ERE the last nonblank stderr line must match (a control whose verdict is on stderr).
-STDERR: dict[str, str] = {
-    "profile-listed": esc("infra io: no algebra file observed for Fvdep.Profile.V1_0_0"),
-    "preview-listed": esc("infra io: no algebra file observed for Fvdep.Profile.V1_0_0"),
+STDERR: dict[str, str] = {}
+
+
+def later_claim(root: Path) -> None:
+    # U10 B2 (MAIN): a published profile = U7's path over every claim — a later claim's wrong proof
+    # refuses the entry (a judge reading the first claim alone would admit it).
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    lib.add(pf.Profile(operations=[pf.overlap_op()], proof_kinds=["good", "good", "wrong"]))
+    lib.finish()
+
+
+def preview_compat(root: Path) -> None:
+    # U10 B2 (ii) (MAIN, consultant-22 R10): a preview's proof registry mapping a compat theorem =
+    # C5's ignored warning, as a published entry's; its claim stays judged.
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    p = lib.add(pf.Profile(area="preview", proofs_mode="extra", proof_kinds=["good"]))
+    lib.finish()
+    path = root / pf.module_path(p.proof_module)
+    text = path.read_text()
+    assert text.count("compat := none") == 1
+    path.write_text(text.replace("compat := none", f"compat := some ({pf.QNAME}{p.proof_module}.other)"))
+
+
+PREVIEW_COMPAT = f"{pf.ID}@{pf.VERSION}"
+
+CAUSE = pf.Profile(area="preview", operations=[pf.Operation("first"), pf.Operation("second")],
+                   proof_kinds=["good", "good"])
+
+
+def preview_cause(root: Path) -> None:
+    # U10 B2 (iv) (MAIN, consultant-22 R11): through the shipped path, a failed claim's detail = S's
+    # recorded cause (its mapped constant an axiom: `is not a theorem`, not E5's generic text), the
+    # passing claim `not judged`. (Lean 4.35 refuses a `def` of a proposition at build.)
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    lib.add(CAUSE)
+    lib.finish()
+    path = root / pf.module_path(CAUSE.proof_module)
+    lines = path.read_text().splitlines()
+    hits = [i for i, x in enumerate(lines) if x.startswith("theorem proof1 : ")]
+    assert len(hits) == 1, hits
+    i = hits[0]
+    end = i + 1
+    while end < len(lines) and lines[end].startswith("  "):
+        end += 1  # the theorem's tactic block
+    lines[i:end] = ["axiom proof1 : " + lines[i].removeprefix("theorem proof1 : ").split(" := ")[0]]
+    path.write_text("\n".join(lines) + "\n")
+
+
+CAUSE_1, CAUSE_2 = CAUSE.claims()
+
+# id → a library built from tester-13's profile fixtures at the given root (in place of the index
+# suite's), its exit code + stdout EREs.
+BUILDERS: dict[str, tuple[Callable[[Path], None], int, list[str]]] = {
+    "profile-later-claim": (later_claim, 1, [esc("ADMITTED trial.step@1.0.0"),
+                                             esc(f"REFUSED {pf.ID}@{pf.VERSION}: the proof does not "
+                                                 "prove the required statement")]),
+    "preview-ignored-compat": (preview_compat, 0, [esc("ADMITTED trial.step@1.0.0"),
+                                                   esc(f"PREVIEW {PREVIEW_COMPAT}: every claim proven")]),
+    "preview-cause": (preview_cause, 0, [esc("ADMITTED trial.step@1.0.0"),
+                                         esc(f"PREVIEW {CAUSE.subject}: 2 of 2 claims unproven"),
+                                         esc(f"  detail: {CAUSE_1}: not judged: {CAUSE_2} failed"),
+                                         esc(f"  detail: {CAUSE_2}: the proof {CAUSE.proof_module}.proof1 "
+                                             "is not a theorem")]),
+}
+
+# id → an ERE some nonblank stderr line must match (a warning beside the results).
+STDERR_ANY: dict[str, str] = {
+    "preview-ignored-compat": esc(f"Warning: {PREVIEW_COMPAT}: the compat theorem ") + r"\S+" +
+    esc(" is ignored: no compat is declared."),
 }
 
 
 def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
-    change, want_rc, want = CONTROLS[cid]
     with tempfile.TemporaryDirectory() as tmp:
-        lib = fx.Library(Path(tmp) / "lib", REPO)
-        change(lib)
-        r = subprocess.run([fvdep, "admit", str(lib.root)], capture_output=True, text=True,
+        root = Path(tmp) / "lib"
+        if cid in BUILDERS:
+            build, want_rc, want = BUILDERS[cid]
+            build(root)
+        else:
+            change, want_rc, want = CONTROLS[cid]
+            change(fx.Library(root, REPO))
+        r = subprocess.run([fvdep, "admit", str(root)], capture_output=True, text=True,
                            env=os.environ | {"FVDEP_CACHE": cache},
                            timeout=1800, check=False)
     lines = r.stdout.splitlines()
@@ -231,7 +306,8 @@ def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
     ok = r.returncode == want_rc and len(lines) >= len(want) and all(
         re.fullmatch(w, x) for w, x in zip(want, lines[:len(want)], strict=True)) and all(
         x.startswith("  detail: ") for x in lines[len(want):]) and (
-        cid not in STDERR or bool(errs) and re.fullmatch(STDERR[cid], errs[-1]) is not None)
+        cid not in STDERR or bool(errs) and re.fullmatch(STDERR[cid], errs[-1]) is not None) and (
+        cid not in STDERR_ANY or any(re.fullmatch(STDERR_ANY[cid], x) for x in errs))
     if ok:
         return True, f"PASS admit.control.{cid}"
     return False, f"FAIL admit.control.{cid} rc={r.returncode} (want {want_rc})\n" + "\n".join(
@@ -247,7 +323,7 @@ def main() -> int:
     only = rest[rest.index("--case") + 1] if "--case" in rest else ""
     jobs = int(rest[rest.index("--jobs") + 1]) if "--jobs" in rest else 4
     show = "--show" in rest
-    ids = [c for c in CONTROLS if not only or f"admit.control.{c}" == only]
+    ids = [c for c in [*CONTROLS, *BUILDERS] if not only or f"admit.control.{c}" == only]
     if not ids:
         print(f"controls: no case named {only}")
         return 2

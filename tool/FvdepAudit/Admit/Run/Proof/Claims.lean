@@ -24,6 +24,8 @@ theorem outLines_eq : outLines = linesS := by
   | infra s c ds =>
     simp only [outLines, linesS, infraLine_eq]
     rfl
+  | preview s n us => cases us <;> rfl
+  | previewEmpty s => rfl
 
 theorem infraOf_find (rs : List (Admit.Outcome × List String)) :
     (infraLineOf rs).toList =
@@ -38,6 +40,8 @@ theorem infraOf_find (rs : List (Admit.Outcome × List String)) :
     cases o with
     | admitted s => simpa [Outcome.isAdmitted, Outcome.isInfra] using ih
     | refused s m ds => simpa [Outcome.isInfra] using ih
+    | preview s n us => simpa [Outcome.isInfra] using ih
+    | previewEmpty s => simpa [Outcome.isInfra] using ih
     | infra s c
       ds =>
       simp only [List.findSome?_cons, List.find?_cons, Outcome.isInfra, Option.toList_some,
@@ -54,6 +58,8 @@ theorem infra_isSome (rs : List (Admit.Outcome × List String)) :
     cases o with
     | admitted s => simpa [Outcome.isInfra] using ih
     | refused s m ds => simpa [Outcome.isInfra] using ih
+    | preview s n us => simpa [Outcome.isInfra] using ih
+    | previewEmpty s => simpa [Outcome.isInfra] using ih
     | infra s c ds => simp [Outcome.isInfra]
 
 /-- B8 `admitResults`: the results' rendering = B8 written apart — stdout = each outcome's lines in

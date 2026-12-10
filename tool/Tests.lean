@@ -4898,6 +4898,24 @@ def ctx (es : List Registry.Entry) : Ctx :=
 def runE (es : List Registry.Entry) (a : Admit.Eff → Admit.Response) :
     List String × String × String × Option UInt32 := trace a 100 (entries sha {} v1 (ctx es))
 
+/-- A profile operation (contract `trial.step@1.0.0`) with claim `c` + one deviation per witness
+claim in `wc`. -/
+def pop (n : String) (c : Name) (wc : List Name := []) : ProfileOp :=
+  ⟨n, "api", "trial.step@1.0.0", `M.m, "m", `M.d, "d", `M.i, `M.o, "a", `M.s, c,
+    wc.map fun w => ⟨"dev", "says", `M.g, `M.b, `M.w, w⟩⟩
+
+/-- Profile `npm:x@1` at version `v` in the preview area (`pre`) or the published one. -/
+def prof (v : String) (ops : List ProfileOp) (pre : Bool := true) : ProfileEntry :=
+  ⟨((if pre then "FvdepPreview" else "Fvdep") ++ ".Registry.Profiles.Npm.X.V" ++
+        v.replace "." "_").toName,
+    "npm:x@1", v, "sha256:" ++ String.ofList (List.replicate 64 'a'), "python 3.14.0", [], [], ops,
+    []⟩
+
+/-- The entries' run over registry lists `l`. -/
+def runL (l : Lists) (a : Admit.Eff → Admit.Response) :
+    List String × String × String × Option UInt32 :=
+  trace a 100 (entries sha {} v1 { ctx [] with lists := l })
+
 def regMod (id : String) : String := s!"FvdepProofs.Registry.{id}.V1_0_0"
 
 def compiled (ms : List (String × ModResult)) : Admit.Response := .compile (.ok ⟨"view2", ms⟩)
@@ -4948,6 +4966,17 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       run (early) (some "main") ==
         (["dest", "base", "err"], "", "--base main names no commit of /lib\n", some 2)),
+    ("admit B9 + U10 I4: a base index neither schema decodes = infra io naming both schemas",
+      fun _ =>
+      let dflt : Admit.Eff → Admit.Response := early
+      let r :=
+        run
+          (fun
+            | .base .. => .base (.ok ("0123", some "{}".toUTF8))
+            | e => dflt e)
+          (some "main")
+      r.1 == ["dest", "base", "err"] && r.2.1 == "" && r.2.2.2 == some 2 &&
+        r.2.2.1.startsWith "infra io: the index.json of 0123 is outside schemas 1 and 2: "),
     ("admit T1 + K4: a tools failure = its infrastructure line, nothing captured", fun _ =>
       run
           (fun
@@ -5035,8 +5064,8 @@ def cases : List (String × (Unit → Bool)) :=
         firstBadName 0 [("a@1.0.0", `S.f), ("b@1.0.0", `T.g)] == none &&
         firstBadName 1048573 [("a@1.0.0", `S.f)] == some ("a@1.0.0", `S.f) &&
         firstBadName 1048572 [("a@1.0.0", `S.f)] == none &&
-        plainName (.str .anonymous "a.b") == false &&
-        plainName `«end».x),
+        FvdepCore.Package.Grammar.isPlainName (.str .anonymous "a.b") == false &&
+        FvdepCore.Package.Grammar.isPlainName `«end».x),
     ("admit B5: the countdown counts every node of a tree (a shared subterm at each use)", fun _ =>
       let rec dbl : Nat → Expr
         | 0 => .const `c []
@@ -5111,6 +5140,175 @@ def cases : List (String × (Unit → Bool)) :=
       let shared := Statuses.proofsLit [(`S.p, `T.t), (`S.q, `T.t)] none
       isErr (mapped shared [.prop `S.p, .prop `S.q]) (.twice `S.q) &&
         isOk (mapped shared [.prop `S.p]) [`T.t]),
+    ("admit U10 B2 (ii): a preview's map — an unmapped claim allowed, two pairs or a shared " ++
+        "theorem = mapped twice, a pair naming no claim ignored",
+      fun _ =>
+      let lit := Statuses.proofsLit [(`S.p, `T.p), (`S.q, `T.q), (`S.q, `T.q2), (`X.x, `X.x)] none
+      let pm (v : Expr) (cs : List Name) :=
+        (previewMapping 1000000 (pfacts v) `P.proofs cs).map (·.2)
+      (match pm lit [`S.p, `S.r] with
+        | .ok ts => ts == [some `T.p, none]
+        | .error _ => false) &&
+        (match pm lit [`S.r] with
+        | .ok ts => ts == [none]
+        | .error _ => false) &&
+        (match pm lit [`S.p, `S.q] with
+        | .error m => m == .twice `S.q
+        | .ok _ => false) &&
+        (match pm (Statuses.proofsLit [(`S.p, `T.t), (`S.q, `T.t)] none) [`S.p, `S.q] with
+        | .error m => m == .twice `S.q
+        | .ok _ => false) &&
+        (match pm (.const `Nat.zero []) [`S.p] with
+        | .error m => m == .unreadable
+        | .ok _ => false) &&
+        (previewMapping 3 (pfacts lit) `P.proofs [`S.p]).toOption.isNone),
+    ("admit U10 B2: each claim's result — unmapped `has no proof`, ADMITTED = proven, REFUSED = " ++
+        "its reason, the first infrastructure (statement order) ends it; S's + G's recorded " ++
+        "cause, A's verdict reason",
+      fun _ =>
+      let f : Option ChallengeKey × Pre → Admit.Outcome := fun x =>
+        if x.2.kernels then .admitted "s"
+        else if x.2.used == 1 then .infra "s" ⟨.io, "x"⟩ [] else .refused "s" "bad" []
+      let pr (k : Bool) (w : Nat) : Option (Option ChallengeKey × Pre) :=
+        some (none, ⟨[], [], k, w⟩)
+      (match claimResults f [(`A, none), (`B, pr true 0), (`C, pr false 0)] with
+        | .ok rs => rs == [(`A, some "has no proof"), (`B, none), (`C, some "bad")]
+        | .error _ => false) &&
+        (match claimResults f [(`A, pr false 0), (`B, pr false 1), (`C, pr false 1)] with
+        | .error o => o == .infra "s" ⟨.io, "x"⟩ []
+        | .ok _ => false) &&
+        stageReason ⟨[.statement "d1" "d2" false], ["cause S"], false, 0⟩
+            (.refused "s" "the proof does not prove the required statement" ["cause S"]) ==
+          .refused "s" "cause S" ["cause S"] &&
+        stageReason ⟨[.statement "d1" "d2" true, .graph "d1" "d2" false], ["cause G"], false, 0⟩
+            (.refused "s" "the implementation changed between phases" ["cause G"]) ==
+          .refused "s" "cause G" ["cause G"] &&
+        stageReason
+            ⟨[.statement "d1" "d2" true, .graph "d1" "d2" true, .axioms "d2" ["sorryAx"]],
+              ["sorryAx"], false, 0⟩
+            (.refused "s" "the proof depends on axiom sorryAx" ["sorryAx"]) ==
+          .refused "s" "the proof depends on axiom sorryAx" ["sorryAx"] &&
+        stageReason ⟨[], [], false, 0⟩ (.refused "s" "r" []) == .refused "s" "r" []),
+    ("admit U10 B1 + B2: the carrier, a profile operation's roots, the publish warnings (the " ++
+        "current preview alone, every claim of the operation proven), Σ's profile files",
+      fun _ =>
+      let a := prof "1.0.0" [pop "first" `C.a, pop "second" `C.b [`C.w]]
+      let b := prof "2.0.0" [pop "third" `C.c]
+      let c := carrier sha true a
+      let o : Observed := ⟨⟨[], [], [], [], [], [], none⟩, [], [], []⟩
+      let ms : List (String × String × ByteArray) :=
+        [("Fvdep/Profile/V1_0_0.lean", "Fvdep.Profile.V1_0_0", "abc".toUTF8),
+          ("Fvdep/Registry/Base64/Encode/V1_0_0.lean", "Fvdep.Registry.Base64.Encode.V1_0_0",
+            .empty),
+          ("Fvdep/Registry/Profiles/Npm/X/V1_0_0.lean", "Fvdep.Registry.Profiles.Npm.X.V1_0_0",
+            .empty),
+          ("FvdepPreview/Registry/Profiles/Npm/X/V1_0_0.lean",
+            "FvdepPreview.Registry.Profiles.Npm.X.V1_0_0", .empty)]
+      c.id == "profile.p" ++ sha "preview:npm:x@1@1.0.0".toUTF8 && c.version == "1.0.0" &&
+        c.obligations == [`C.a, `C.b, `C.w] &&
+        c.compat == none &&
+        (FvdepCore.Ids.ModuleId.parse c.id).isSome &&
+        (carrier sha false a).id != c.id &&
+        opRoots ⟨[ent "trial.step" []], [], [], [], []⟩ (pop "first" `C.a [`C.w]) ==
+          [`M.m, `M.d, `M.i, `M.o, `M.s, `C.a, `M.g, `M.b, `M.w, `C.w, `S.f] &&
+        opRoots ⟨[], [], [], [], []⟩ (pop "first" `C.a) == [`M.m, `M.d, `M.i, `M.o, `M.s, `C.a] &&
+        publishWarnings ⟨[], [], [a, b], [], []⟩ "npm:x@1@2.0.0" b [`C.c] ==
+          ["Warning: npm:x@1@2.0.0: every claim of third is proven; publish it."] &&
+        publishWarnings ⟨[], [], [a, b], [], []⟩ "npm:x@1@1.0.0" a [`C.a, `C.b, `C.w] == [] &&
+        publishWarnings ⟨[], [], [a], [], []⟩ "npm:x@1@1.0.0" a [`C.a, `C.b] ==
+          ["Warning: npm:x@1@1.0.0: every claim of first is proven; publish it."] &&
+        (withFiles ms o).facts.profileFiles ==
+          ["Fvdep/Registry/Profiles/Npm/X/V1_0_0.lean",
+            "FvdepPreview/Registry/Profiles/Npm/X/V1_0_0.lean"] &&
+        (withFiles ms o).facts.algebraFile.map (·.data) == some "abc".toUTF8.data &&
+        (withFiles [] o).facts.algebraFile.map (·.size) == some 0 &&
+        capText 1048577 == "the index would pass 1 MiB (1048577 bytes)"),
+    ("admit U10 B1 + B2: targets in order (operations, published, previews); an emptied preview " ++
+        "= its line with no registry read; no stating target = no proof build",
+      fun _ =>
+      runL ⟨[ent "a" []], [], [prof "2.0.0" []], [], []⟩ (fun _ => .tools (.error ⟨.io, "x"⟩)) ==
+          (["out", "err"],
+            "REFUSED a@1.0.0: no statement to prove
+PREVIEW npm:x@1@2.0.0: no operations
+",
+            scope, some 1) &&
+        runL
+            ⟨[ent "a" [`S.p]], [prof "1.1.0" [pop "first" `C.a] false],
+              [prof "2.0.0" [pop "second" `C.b]], [], []⟩
+            (fun
+              | .compile .. =>
+                compiled
+                  [(regMod "a", .ok),
+                    ("FvdepProofs.Preview.Registry.Profiles.Npm.X.V2_0_0", .failed "F.lean:1: bad")]
+              | .roots .. => .roots (.ok (some none))
+              | _ => .tools (.error ⟨.io, "unexpected"⟩)) ==
+          (["compile", "roots", "out", "err"],
+            "REFUSED a@1.0.0: no proof registry
+REFUSED npm:x@1@1.1.0: no proof registry
+" ++
+              "REFUSED npm:x@1@2.0.0: proof build failed (F.lean:1: bad)
+",
+            scope, some 1)),
+    ("admit U10 B2 (iv): a mapped claim failed — a failed claim's S cause, an unmapped one's " ++
+        "`has no proof`, a passing one `not judged`; an infrastructure keeps the failed claims' " ++
+        "lines after its own (U2: a finding is never hidden)",
+      fun _ =>
+      match FvdepCore.Ids.Commit.parse (String.ofList (List.replicate 40 'a')) with
+      | none => false
+      | some lib =>
+        let kb : KeyBase :=
+          { specClosure := "s"
+            implSources := "i"
+            proofSources := "p"
+            library := lib
+            profile := v1.evidence }
+        let e := ent "base64.encode" [`S.p]
+        match keyOf sha kb e `T.p (templateOf e.spec `T.p (.prop `S.p)) with
+        | none => false
+        | some key =>
+          let neg : Pre := ⟨[.statement "d1" "d2" false], ["cause S"], false, 0⟩
+          let bad : Pre := ⟨[.infra .io "trusted fault"], [], false, 0⟩
+          let pass : Pre :=
+            ⟨[.statement "d1" "d2" true, .graph "d1" "d2" true, .axioms "d2" []], [], true, 0⟩
+          let ps1 : List (Name × Option (Option ChallengeKey × Pre)) :=
+            [(`C.a, some (some key, neg)), (`C.b, none), (`C.c, some (some key, pass))]
+          let ps2 : List (Name × Option (Option ChallengeKey × Pre)) :=
+            [(`C.a, some (some key, neg)), (`C.b, some (some key, bad)),
+              (`C.c, some (some key, pass))]
+          let j : Job :=
+            ⟨sha, {}, v1, ctx [], ⟨"view2", []⟩, carrier sha true (prof "1.0.0" []), "s", "R",
+              `R.proofs, "sc"⟩
+          let out (x : Except Admit.Outcome (List (Name × Option String))) :
+            Option (Admit.Outcome × List String) :=
+            match previewOut j (prof "1.0.0" []) ["w"] x with
+            | .pure v => some v
+            | _ => none
+          (match failedResults "s" "d1" "d2" `C.a ps1 with
+            | .ok rs =>
+              rs ==
+                [(`C.a, some "cause S"), (`C.b, some "has no proof"),
+                  (`C.c, some "not judged: C.a failed")]
+            | .error _ => false) &&
+            (match out (failedResults "s" "d1" "d2" `C.a ps2) with
+            | some (.infra "s" _ ds, ["w"]) => ds == ["C.a: cause S"]
+            | _ => false) &&
+            out (.ok [(`C.a, some "bad")]) == some (.preview "s" 1 [("C.a", "bad")], ["w"]) &&
+            (withNegs ["n"]
+                (.error (.infra "s" ⟨.io, "x"⟩ ["d"]) : Except Admit.Outcome Unit) matches
+              .error (.infra "s" ⟨.io, "x"⟩ ["d", "n"])) &&
+            (withNegs ["n"] (.error (.refused "s" "r" []) : Except Admit.Outcome Unit) matches
+              .error (.refused "s" "r" []))),
+    ("admit U10 B2 + B8: a preview's lines; a preview never exits 1; the infrastructure " ++
+        "precedence holds",
+      fun _ =>
+      render "dg" "v1"
+            [(.preview "p@1" 2 [("M.c", "has no proof")], ["w"]), (.previewEmpty "q@1", []),
+              (.preview "r@1" 1 [], [])] ==
+          (["PREVIEW p@1: 1 of 2 claims unproven", "  detail: M.c: has no proof",
+              "PREVIEW q@1: no operations", "PREVIEW r@1: every claim proven"],
+            ["w", scopeLine "dg" "v1"], 0) &&
+        (render "dg" "v1" [(.preview "p@1" 1 [], []), (.refused "b@1" "r" [], [])]).2.2 == 1 &&
+        (render "dg" "v1" [(.preview "p@1" 1 [], []), (.infra "c@1" ⟨.io, "x"⟩ [], [])]).2.2 == 2),
     ("admit B5: the declaration countdown = every type + the definitions' values (a theorem's " ++
         "or an opaque's body is never walked)",
       fun _ =>

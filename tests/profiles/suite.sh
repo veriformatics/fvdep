@@ -7,7 +7,7 @@
 # (1–4, default 4).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-merged=(schema. index. history.)
+merged=(schema. index. history. admit.)
 exact=()
 args=(--fvdep tool/.lake/build/bin/fvdep --dev tool/.lake/build/bin/fvdep-dev
     --jobs "${FVDEP_PROFILES_JOBS:-4}")

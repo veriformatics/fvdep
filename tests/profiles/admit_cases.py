@@ -205,9 +205,21 @@ def register(suite: Any) -> None:
     def cap(ctx: Any) -> None:
         # Same source layout as the index cap fixture, regenerated here for the read-only operation.
         lib = f.large_library(ctx.work / "library", ctx.suite.root, ctx.suite.api_root)
-        count = len(f.doc_bytes(lib.document()))
+        # U7 B5 (MAIN, consultant-22 R2): the candidate index is phase 1's, every status open.
+        doc = lib.document()
+        for op in doc["operations"]:
+            for ob in op["obligations"]:
+                ob["status"], ob["axioms"] = "open", []
+        count = len(f.doc_bytes(doc))
         assert count > 1024*1024
-        result = admit(ctx, lib)
+        # U7 B1 + B4a (MAIN, consultant-22 R13): the 1 MiB observation request cap precedes B5.
+        stopped = admit(ctx, lib)
+        stopped.expect(2, b"", "infra io: the observation request passes 1048576 bytes")
+        # The same plan + interpreter with T's request cap alone raised (dev seam) reaches I4.
+        before = tree(lib.root)
+        result = ctx.call(["admit", str(lib.root), "--limit", "requestBytes=4194304"], dev=True,
+                          heavy=True)
+        assert tree(lib.root) == before, "admit changed its source working copy"
         result.expect(1, f"REFUSED library: the index would pass 1 MiB ({count} bytes)\n".encode())
     suite.add("admit.cap", "I4 B1", "oversize candidate index refused before any per-entry claim", cap)
 
@@ -220,8 +232,9 @@ def register(suite: Any) -> None:
         path.write_bytes(path.read_bytes() + b"\n")
         result = admit(ctx, lib, args=["--base", old])
         result.expect(1)
-        assert any(line.startswith("history: " + old + ": ") and p.subject in line and "changed its digest" in line
-                   for line in result.lines), result.lines
+        # U7 B5 (MAIN, consultant-22 R1): each history line = a REFUSED line of the entry it names.
+        wanted = f"REFUSED {p.subject}: history: {old}: published profile {p.subject} changed its digest"
+        assert wanted in result.lines, result.lines
         assert not any(line.startswith("ADMITTED ") for line in result.lines)
     suite.add("admit.base-history", "I5 B1", "--base binds a published profile's old closure; changed source is refused before entries", base_history)
 

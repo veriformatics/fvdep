@@ -195,26 +195,99 @@ theorem every_onRootsP (j) (ss) (r) : Every Light (onRootsP j ss r) := by
   · exact trivial
   · exact trivial
 
-theorem every_entry (h) (lim) (p) (c) (cp) (e) : Every Light (entry h lim p c cp e) := by
-  unfold entry
-  dsimp only
+theorem every_registry (j) (k) (hk : ∀ b, Every Light (k b)) : Every Light (registry j k) := by
+  unfold registry
+  split
+  all_goals
+    first
+    | exact trivial
+    | exact every_ask (light_roots _ _ _) trivial hk
+
+theorem every_entryWith (j) (ss) : Every Light (entryWith j ss) := by
+  unfold entryWith
   split
   · exact trivial
-  · split
-    all_goals
-      first
-      | exact trivial
-      | exact every_ask (light_roots _ _ _) trivial fun b => every_onRootsP _ _ b
+  · exact every_registry _ _ fun b => every_onRootsP _ _ b
 
-theorem every_loop (h) (lim) (p) (c) (cp) : ∀ es, Every Light (loop h lim p c cp es)
+theorem every_entry (h) (lim) (p) (c) (cp) (e) : Every Light (entry h lim p c cp e) :=
+  every_entryWith _ _
+
+theorem every_publishedEntry (h) (lim) (p) (c) (cp) (pe) :
+    Every Light (publishedEntry h lim p c cp pe) := every_entryWith _ _
+
+theorem every_previewOut (j) (pe) (ws) (x) : Every Light (previewOut j pe ws x) := by
+  unfold previewOut
+  split <;> exact trivial
+
+theorem every_onPreKernels (j) (pe) (d2) (ps) (ws) (r) :
+    Every Light (onPreKernels j pe d2 ps ws r) := by
+  unfold onPreKernels
+  split
+  · exact every_previewOut _ _ _ _
+  · split <;> exact trivial
+
+theorem every_onPreExport2 (j) (pe) (cs) (ws) (r) : Every Light (onPreExport2 j pe cs ws r) := by
+  unfold onPreExport2
+  split
+  · dsimp only
+    split
+    · exact every_previewOut _ _ _ _
+    · exact every_ask (light_kernels _ _) trivial fun b => every_onPreKernels _ _ _ _ _ b
+  · exact trivial
+  · exact trivial
+
+theorem every_onPreRootsT (j) (pe) (cs) (ws) (r) : Every Light (onPreRootsT j pe cs ws r) := by
+  unfold onPreRootsT
+  split
+  · exact every_ask (light_leanexport _ _ _) trivial fun b => every_onPreExport2 _ _ _ _ b
+  · exact trivial
+  · exact trivial
+
+theorem every_onPreProofs (j) (pe) (cl) (r) : Every Light (onPreProofs j pe cl r) := by
+  unfold onPreProofs
+  split
+  · split
+    · exact trivial
+    · split
+      · exact trivial
+      · dsimp only
+        split
+        · exact every_previewOut _ _ _ _
+        · split
+          · exact trivial
+          · exact every_ask (light_roots _ _ _) trivial fun b => every_onPreRootsT _ _ _ _ b
+  · exact trivial
+  · exact trivial
+
+theorem every_onPreRootsP (j) (pe) (cl) (r) : Every Light (onPreRootsP j pe cl r) := by
+  unfold onPreRootsP
+  split
+  · exact every_ask (light_leanexport _ _ _) trivial fun b => every_onPreProofs _ _ _ b
+  · exact trivial
+  · exact trivial
+
+theorem every_previewEntry (h) (lim) (p) (c) (cp) (pe) :
+    Every Light (previewEntry h lim p c cp pe) := by
+  unfold previewEntry
+  split
+  · exact trivial
+  · exact every_registry _ _ fun b => every_onPreRootsP _ _ _ b
+
+theorem every_targetRun (h) (lim) (p) (c) (cp) (t : Target) : Every Light (t.run h lim p c cp) := by
+  cases t with
+  | op e => exact every_entry _ _ _ _ _ _
+  | pub pe => exact every_publishedEntry _ _ _ _ _ _
+  | pre pe => exact every_previewEntry _ _ _ _ _ _
+
+theorem every_loop (h) (lim) (p) (c) (cp) : ∀ ts, Every Light (loop h lim p c cp ts)
   | [] => trivial
-  | e :: es => by
+  | t :: ts => by
     unfold loop
     exact
-      every_bind (every_entry _ _ _ _ _ _) fun r => by
+      every_bind (every_targetRun _ _ _ _ _ _) fun r => by
         split
         · exact trivial
-        · exact every_bind (every_loop h lim p c cp es) fun _ => trivial
+        · exact every_bind (every_loop h lim p c cp ts) fun _ => trivial
 
 /-! ## The results + the stops: whole lines -/
 

@@ -6,17 +6,18 @@ B1–B10): the admission effects answer raw observations; the pure stages decide
 destinations, the base, tools + pins, the capture Σ (+ its toolchain), the barrier, phase 1 (fills +
 view, the registry constants' roots check, e1a + candidate discovery, the candidate roots' grammar +
 roots check, e1, the observation), B5 (Facts₁, the candidate index, C7 against the base) — a
-global stage ending at its first stop; then one proof build for every entry stating a statement, and
-each entry's plan in registry order (its mapping, its exports, S → G → A per statement, the kernels
-once), the loop ending at the first infrastructure outcome; the results leave together (B8). Every
-message = one line through interface §1's line rule. -/
+global stage ending at its first stop; then one proof build for every target stating a statement,
+and each target's plan in order — the operation entries, the published profiles (U7's path over the
+carrier: U10 B1), the previews (U10 B2: per-claim results) — (its mapping, its exports, S → G → A
+per statement, the kernels once), the loop ending at the first infrastructure outcome; the results
+leave together (B8). Every message = one line through interface §1's line rule. -/
 
 namespace FvdepCore.Admit.Plan
 
 open Lean FvdepCore FvdepCore.Admit FvdepCore.Evidence FvdepCore.Judge FvdepCore.Export
 open FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules FvdepCore.Index.Statuses
 open FvdepCore.Index.Command (lines stop internal textOfBytes mismatch)
-open FvdepCore.Index.Assemble (trimText entryFrame)
+open FvdepCore.Index.Assemble (trimText entryFrame profileFrame)
 open FvdepCore.Oracle (Cause)
 
 /-- T's admission limits (B·Q2 measures them; the dev seam overrides): B4a's request cap =
@@ -154,7 +155,8 @@ def onObserve (x : Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q : Ques
     | .ok a =>
       match observed t1 q a (modFactsOf x.mods fmods) (entryFilesOf x.mods) with
       | .error why => gfail (.fail (ioLine why))
-      | .ok o =>
+      | .ok o0 =>
+        let o := withFiles x.mods o0
         match candidateIndex x.lim.decodeNodes x.h x.tc o prov with
         | .error (.refused s r) => gfail (.refused [refusedLine s r])
         | .error (.infra d) => gfail (.fail (ioLine d))
@@ -216,7 +218,9 @@ def onExportA (x : Run) (view : String) (fmods : List (String × List String)) :
         | .refused s r => gfail (.refused [refusedLine s r])
         | .infra d => gfail (.fail (ioLine d))
       | .ok prov =>
-        let cands := dedupRoots (candidateRoots prov ++ (previewRoots fmods).map ("library", ·))
+        let cands :=
+          dedupRoots
+            (candidateRoots prov ++ (previewRoots fmods).map ("library", ·) ++ profileRoots prov)
         match firstBadName 0 cands with
         | some (s, n) =>
           gfail (.refused [refusedLine s s!"the name {n} is outside the export's names"])
@@ -299,7 +303,8 @@ def onBase (h : ByteArray → String) (lim : Limits) (dir : String) :
   | .ok (oid, none) => tools h lim dir (some (oid, none))
   | .ok (oid, some b) =>
     match decodeIndex b with
-    | .error e => gfail (.fail (ioLine s!"the index.json of {oid} is outside schema 1: {e.render}"))
+    | .error e =>
+      gfail (.fail (ioLine s!"the index.json of {oid} is outside schemas 1 and 2: {e.render}"))
     | .ok i => tools h lim dir (some (oid, some i))
   | .error (.usage l) | .error (.infra l) => gfail (.fail l)
 
@@ -333,12 +338,12 @@ def infraOf (s : String) (c : Cause) : Outcome := .infra s ⟨infraCode c.code, 
 
 def internalOf (s what : String) : Outcome := .infra s ⟨.internal, internal what⟩ []
 
-/-- B7's shared key inputs for entry `e`. -/
-def keyBase (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry) :
-    Option KeyBase := do
+/-- B7's shared key inputs for an entry whose C4 digest is `sc` (an operation's: its entry frame;
+a profile's: its own C4 frame, U10 B1). -/
+def keyBase (h : ByteArray → String) (p : VProfile) (c : Ctx) (sc : Digest) : Option KeyBase := do
   let lib ← FvdepCore.Ids.Commit.parse (String.ofList (c.digest.toList.take 40))
   some {
-        specClosure := h (entryFrame c.facts e.module)
+        specClosure := sc
         implSources :=
           h (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling (paths1 c.mods))
         proofSources :=
@@ -347,7 +352,8 @@ def keyBase (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.En
         profile := p.evidence }
 
 /-- What an entry's stages carry: the digest function, the limits, the profile, the context, the
-proof build, the entry, its subject + its proof registry module. -/
+proof build, the entry (a profile's carrier: U10 B1), its subject, its proof registry module +
+constant (B6; U10 R3's name for a profile) + its C4 digest (the key's `specClosure`). -/
 structure Job where
   h : ByteArray → String
   lim : Limits
@@ -357,6 +363,8 @@ structure Job where
   e : Registry.Entry
   s : String
   R : String
+  P : Name
+  sc : Digest
 
 /-- B7: the kernels once on e2_E, every statement's verdict over their vector. -/
 def onKernels (j : Job) (d2 : Digest) (ps : List (Option ChallengeKey × Pre)) (ws : List String) :
@@ -372,7 +380,7 @@ def onExport2 (j : Job) (items : List (Stmt × Name)) (ws : List String) :
     Except Cause (Except String ByteArray) → E
   | .ok (.ok b2) =>
     let d2 := j.h b2
-    let kb := keyBase j.h j.p j.c j.e
+    let kb := keyBase j.h j.p j.c j.sc
     let js : List Item :=
       items.map fun y =>
         (kb.bind fun b => keyOf j.h b j.e y.2 (templateOf j.e.spec y.2 y.1),
@@ -410,7 +418,7 @@ def onProofs (j : Job) (ss : List Stmt) : Except Cause (Except String ByteArray)
         (.refused j.s (MapFail.text .unreadable)
           [s!"the export is unreadable: line {f.line}: {f.reason}"])
     | .ok tp =>
-      match mapping j.lim.decodeNodes (proofFacts tp) (proofsName j.e.module) ss with
+      match mapping j.lim.decodeNodes (proofFacts tp) j.P ss with
       | .error m => eout (.refused j.s m.text [])
       | .ok (pr, ts) =>
         let ws := (ignoredCompat j.s ss pr).toList
@@ -425,41 +433,211 @@ def onProofs (j : Job) (ss : List Stmt) : Except Cause (Except String ByteArray)
 /-- B6 (1): the proof registry's roots check, then P_E. -/
 def onRootsP (j : Job) (ss : List Stmt) : Except Cause (Option (Option Nat)) → E
   | .ok none =>
-    ask (.leanexport j.cp.view [j.R] [dotted (proofsName j.e.module)]) Admit.Response.leanexport?
+    ask (.leanexport j.cp.view [j.R] [dotted j.P]) Admit.Response.leanexport?
       (eout (internalOf j.s "the proof registry export")) (onProofs j ss)
   | .ok (some _) => eout (.refused j.s "no proof registry" [])
   | .error k => eout (infraOf j.s k)
 
-/-- One entry (B6, B7): zero statements, its proof registry module's build, then its stages. -/
+/-- B6 (1), every entry kind: its proof registry module's build, then the registry constant's roots
+check, then `k`. -/
+def registry (j : Job) (k : Except Cause (Option (Option Nat)) → E) : E :=
+  match j.cp.mods.lookup j.R with
+  | none => eout (.refused j.s "no proof registry" [])
+  | some (.failed d) | some (.skipped d) => eout (.refused j.s s!"proof build failed ({d})" [])
+  | some .ok =>
+    ask (.roots j.cp.view [j.R] [dotted j.P]) Admit.Response.roots?
+      (eout (internalOf j.s "the roots check")) k
+
+/-- One entry (B6, B7) stating `ss`: zero statements, then its proof registry, then its stages. -/
+def entryWith (j : Job) (ss : List Stmt) : E :=
+  if ss.isEmpty then eout (.refused j.s "no statement to prove" []) else registry j (onRootsP j ss)
+
+/-- One operation entry. -/
 def entry (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) (cp : Compiled)
     (e : Registry.Entry) : E :=
-  let s := subject e.id e.version
-  let ss := statementsOf c.lists e
-  if ss.isEmpty then eout (.refused s "no statement to prove" [])
-  else
-    let R := dotted (reroot e.module)
-    match cp.mods.lookup R with
-    | none => eout (.refused s "no proof registry" [])
-    | some (.failed d) | some (.skipped d) => eout (.refused s s!"proof build failed ({d})" [])
-    | some .ok =>
-      ask (.roots cp.view [R] [dotted (proofsName e.module)]) Admit.Response.roots?
-        (eout (internalOf s "the roots check")) (onRootsP ⟨h, lim, p, c, cp, e, s, R⟩ ss)
+  entryWith
+    ⟨h, lim, p, c, cp, e, subject e.id e.version, dotted (reroot e.module), proofsName e.module,
+      h (entryFrame c.facts e.module)⟩
+    (statementsOf c.lists e)
 
-/-- Each entry's plan in registry order; an infrastructure outcome ends the loop. -/
+/-- U10 B2: a published profile entry = U7's path over its carrier (its claims as `prop`
+statements; R3's registry; its own C4 digest). -/
+def publishedEntry (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) (cp : Compiled)
+    (pe : ProfileEntry) : E :=
+  entryWith
+    ⟨h, lim, p, c, cp, carrier h false pe, subject pe.id pe.version, dotted (reroot pe.module),
+      profileProofsName false pe.module, h (profileFrame c.facts pe.module)⟩
+    ((claimsOf pe).map .prop)
+
+/-! ## A preview entry (U10 B2) -/
+
+/-- B2: a preview's PREVIEW line from its claims' results (its stderr: `ws` + the publish
+warnings), or the entry's infrastructure. -/
+def previewOut (j : Job) (pe : ProfileEntry) (ws : List String) :
+    Except Outcome (List (Name × Option String)) → E
+  | .error o => .pure (o, ws)
+  | .ok rs =>
+    .pure
+      (.preview j.s rs.length (rs.filterMap fun r => r.2.map (dotted r.1, ·)),
+        ws ++
+          publishWarnings j.c.lists j.s pe
+            (rs.filterMap fun r => if r.2.isNone then some r.1 else none))
+
+/-- B2 (iv) after K: each mapped claim's verdict over the kernels' vector; K's own fault = the
+first mapped claim's infrastructure. -/
+def onPreKernels (j : Job) (pe : ProfileEntry) (d2 : Digest)
+    (cs : List (Name × Option (Option ChallengeKey × Pre))) (ws : List String) :
+    Except (Infra × String) (List (Kernel × Except (Infra × String) KernelStatus × String)) → E
+  | .ok ks =>
+    previewOut j pe ws
+      (claimResults (fun x => verdict j.s j.c.d1 d2 x.1 x.2 (kresults ks) [] (kernelLines ks)) cs)
+  | .error (c, d) =>
+    match cs.findSome? (·.2) with
+    | some x => .pure (verdict j.s j.c.d1 d2 x.1 x.2 [] [.infra c d] [], ws)
+    | none => .pure (internalOf j.s "the kernels", ws)
+
+/-- B2 (iv) after e2_E: every mapped claim's S → G → A (no first stop); one failed → no kernel
+(`failedResults`); else K once. -/
+def onPreExport2 (j : Job) (pe : ProfileEntry) (cs : List (Name × Option Name)) (ws : List String) :
+    Except Cause (Except String ByteArray) → E
+  | .ok (.ok b2) =>
+    let d2 := j.h b2
+    let kb := keyBase j.h j.p j.c j.sc
+    let w2 := (readTables Lean.githash Lean.versionString b2).map viewOf
+    let ps : List (Name × Option (Option ChallengeKey × Pre)) :=
+      cs.map fun y =>
+        (y.1,
+          y.2.map fun t =>
+            (kb.bind fun b => keyOf j.h b j.e t (templateOf j.e.spec t (.prop y.1)),
+              preOf j.p j.c.d1 d2 j.c.w1 w2 (requestOf j.e.spec t (.prop y.1))))
+    match (ps.filter fun y => y.2.any fun x => !x.2.kernels).head? with
+    | some (f, _) => previewOut j pe ws (failedResults j.s j.c.d1 d2 f ps)
+    | none =>
+      ask (.kernels b2 d2) Admit.Response.kernels? (.pure (internalOf j.s "the kernels", ws))
+        (onPreKernels j pe d2 ps ws)
+  | .ok (.error why) => .pure (.refused j.s s!"the export of its proofs failed: {why}" [], ws)
+  | .error k => .pure (infraOf j.s k, ws)
+
+/-- B2 (iv): the mapped theorems' roots check, then e2_E. -/
+def onPreRootsT (j : Job) (pe : ProfileEntry) (cs : List (Name × Option Name)) (ws : List String) :
+    Except Cause (Option (Option Nat)) → E
+  | .ok none =>
+    ask (.leanexport j.cp.view [j.R] (roots2 (cs.filterMap (·.2)))) Admit.Response.leanexport?
+      (.pure (internalOf j.s "export 2", ws)) (onPreExport2 j pe cs ws)
+  | .ok (some l) =>
+    .pure
+      (.refused j.s s!"{missingRoot [j.R] (dedupStr ((cs.filterMap (·.2)).map dotted)) l} is absent"
+          [],
+        ws)
+  | .error k => .pure (infraOf j.s k, ws)
+
+/-- B2 (ii) after P_E: its map under the countdown + the checks (an unmapped claim allowed); (iii)
+no mapped claim → every claim `has no proof`, no e2_E; else the mapped theorems' grammar + roots
+check. -/
+def onPreProofs (j : Job) (pe : ProfileEntry) (cl : List Name) :
+    Except Cause (Except String ByteArray) → E
+  | .ok (.ok b) =>
+    match readTables Lean.githash Lean.versionString b with
+    | .error f =>
+      eout
+        (.refused j.s (MapFail.text .unreadable)
+          [s!"the export is unreadable: line {f.line}: {f.reason}"])
+    | .ok tp =>
+      match previewMapping j.lim.decodeNodes (proofFacts tp) j.P cl with
+      | .error m => eout (.refused j.s m.text [])
+      | .ok (pr, ts) =>
+        let ws := (ignoredCompat j.s (cl.map .prop) pr).toList
+        let mapped := ts.filterMap id
+        if mapped.isEmpty then previewOut j pe ws (.ok (cl.map (·, some "has no proof")))
+        else
+          match firstBadName 0 (mapped.map ("", ·)) with
+          | some (_, n) =>
+            .pure (.refused j.s s!"the name {n} is outside the export's names" [], ws)
+          | none =>
+            ask (.roots j.cp.view [j.R] (dedupStr (mapped.map dotted))) Admit.Response.roots?
+              (.pure (internalOf j.s "the roots check", ws)) (onPreRootsT j pe (cl.zip ts) ws)
+  | .ok (.error why) => eout (.refused j.s s!"the export of its proofs failed: {why}" [])
+  | .error k => eout (infraOf j.s k)
+
+/-- B2 (ii): the registry constant's roots check, then P_E. -/
+def onPreRootsP (j : Job) (pe : ProfileEntry) (cl : List Name) :
+    Except Cause (Option (Option Nat)) → E
+  | .ok none =>
+    ask (.leanexport j.cp.view [j.R] [dotted j.P]) Admit.Response.leanexport?
+      (eout (internalOf j.s "the proof registry export")) (onPreProofs j pe cl)
+  | .ok (some _) => eout (.refused j.s "no proof registry" [])
+  | .error k => eout (infraOf j.s k)
+
+/-- U10 B2: a preview entry — (i) no operation: its line alone, nothing read; else its proof
+registry as a published entry's (R3's preview name), then (iii) or (iv). -/
+def previewEntry (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) (cp : Compiled)
+    (pe : ProfileEntry) : E :=
+  if pe.operations.isEmpty then eout (.previewEmpty (subject pe.id pe.version))
+  else
+    let j : Job :=
+      ⟨h, lim, p, c, cp, carrier h true pe, subject pe.id pe.version,
+        dotted (previewRoot pe.module), profileProofsName true pe.module,
+        h (profileFrame c.facts pe.module)⟩
+    registry j (onPreRootsP j pe (claimsOf pe))
+
+/-! ## The entries in order (B6; U10 B1) -/
+
+/-- What admission judges, in order: the operation entries, the published profiles, the previews
+(registry order each). -/
+inductive Target where
+  | op (e : Registry.Entry)
+  | pub (pe : ProfileEntry)
+  | pre (pe : ProfileEntry)
+
+def targets (l : Lists) : List Target :=
+  l.entries.map .op ++ l.profiles.map .pub ++ l.previews.map .pre
+
+/-- A target's plan. -/
+def Target.run (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) (cp : Compiled) :
+    Target → E
+  | .op e => entry h lim p c cp e
+  | .pub pe => publishedEntry h lim p c cp pe
+  | .pre pe => previewEntry h lim p c cp pe
+
+/-- A target stating nothing to judge (an entry or a published profile without a statement, a
+preview without an operation) + its result. -/
+def Target.idle (l : Lists) : Target → Option Outcome
+  | .op e =>
+    if (statementsOf l e).isEmpty then
+      some (.refused (subject e.id e.version) "no statement to prove" [])
+    else none
+  | .pub pe =>
+    if (claimsOf pe).isEmpty then
+      some (.refused (subject pe.id pe.version) "no statement to prove" [])
+    else none
+  | .pre pe =>
+    if pe.operations.isEmpty then some (.previewEmpty (subject pe.id pe.version)) else none
+
+/-- Each target's plan in order; an infrastructure outcome ends the loop. -/
 def loop (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) (cp : Compiled) :
-    List Registry.Entry → Plan (List (Outcome × List String))
+    List Target → Plan (List (Outcome × List String))
   | [] => .pure []
-  | e :: es =>
-    (entry h lim p c cp e).bind fun r =>
-      if r.1.isInfra then .pure [r] else (loop h lim p c cp es).bind fun rest => .pure (r :: rest)
+  | t :: ts =>
+    (t.run h lim p c cp).bind fun r =>
+      if r.1.isInfra then .pure [r] else (loop h lim p c cp ts).bind fun rest => .pure (r :: rest)
 
 /-! ## Results (B8) -/
+
+/-- U10 B2: a preview's lines — every claim proven, or the unproven count + one detail line per
+unproven claim (statement order). -/
+def previewLines (s : String) (n : Nat) (us : List (String × String)) : List String :=
+  if us.isEmpty then [s!"PREVIEW {s}: every claim proven"]
+  else
+    s!"PREVIEW {s}: {us.length} of {n} claims unproven" ::
+      us.map fun u => detailLine s!"{u.1}: {u.2}"
 
 /-- B8: an outcome's stdout lines. -/
 def outLines : Outcome → List String
   | .admitted s => [admittedLine s]
   | .refused s r ds => refusedLine s r :: ds.map detailLine
   | .infra s c ds => infraLine c.code s!"{s}: {c.detail}" :: ds.map detailLine
+  | .preview s n us => previewLines s n us
+  | .previewEmpty s => [s!"PREVIEW {s}: no operations"]
 
 /-- B8: the first infrastructure outcome's line. -/
 def infraLineOf (rs : List (Outcome × List String)) : Option String :=
@@ -481,19 +659,18 @@ def finish (digest pid : String) (rs : List (Outcome × List String)) : Plan UIn
   let (o, e, code) := render digest pid rs
   .step (.out (lines o)) fun _ => .step (.err (lines e)) fun _ => .pure code
 
-/-- B6: one proof build for every entry stating a statement (none when no entry states one), then
-the entries, then the results. -/
+/-- B6: one proof build for every target stating a statement (none when no target states one:
+each target's idle result), then the targets, then the results. -/
 def entries (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) : Plan UInt32 :=
-  match c.lists.entries with
+  match targets c.lists with
   | [] => stop [noEntry] 0
-  | es =>
-    if es.all fun e => (statementsOf c.lists e).isEmpty then
-      finish c.digest p.id
-        (es.map fun e => (.refused (subject e.id e.version) "no statement to prove" [], []))
+  | ts =>
+    if ts.all fun t => (t.idle c.lists).isSome then
+      finish c.digest p.id (ts.filterMap fun t => (t.idle c.lists).map (·, []))
     else
       ask (.compile c.view (phase2 c.mods)) Admit.Response.compile?
         (stop [internal "the proof build"] 2) fun
-        | .ok cp => (loop h lim p c cp es).bind (finish c.digest p.id)
+        | .ok cp => (loop h lim p c cp ts).bind (finish c.digest p.id)
         | .error k => stop [causeLine k] 2
 
 /-- A global stop's writes. -/
@@ -518,6 +695,7 @@ def usage : String :=
     "Reads the library sources in <dir> once and builds them in the sandbox.\n" ++
     "Then checks the proofs of each entry under the verification profile.\n\n" ++
     "Prints one line for each entry: ADMITTED, or REFUSED with the reason.\n" ++
+    "A preview profile prints PREVIEW, with each claim that is not proven.\n" ++
     "No file under <dir> changes. fvdep's own cache can change.\n\n" ++
     "Options:\n" ++
     "  --base <rev>  Also check that no published entry changes against the\n" ++

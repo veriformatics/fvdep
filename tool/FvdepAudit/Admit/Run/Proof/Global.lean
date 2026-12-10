@@ -96,8 +96,9 @@ theorem runs_onObserve (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tab
       simp only [modFactsOf_eq, entryFilesOf_eq]
       cases observed t1 q ans (modFactsS x.mods fmods) (entryFilesS x.mods) with
       | error why => simp only [runs_gfail, ioLine_eq]
-      | ok o =>
-        simp only [candidateIndex_eq]
+      | ok o0 =>
+        simp only [candidateIndex_eq, withFiles_eq]
+        generalize withFilesS x.mods o0 = o
         cases largeS x.lim.decodeNodes o.facts with
         | some c =>
           simp only [Option.elim, runs_gfail]

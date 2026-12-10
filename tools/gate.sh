@@ -89,7 +89,7 @@ stage() {
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
 # these shards. Five run shards split the run phase by measured CI time, each holding one
 # memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9,
-# acceptance-library 9, coverage + admit 5 + 5 cannot share one) + a keyed stage (its marks upload);
+# acceptance-library 9, coverage + admit 5 + 6 cannot share one) + a keyed stage (its marks upload);
 # `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` (their own runner: no run
 # shard passes 40 min); `probes` runs after
 # them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split into
@@ -148,8 +148,8 @@ tree-clean  lean suites accept proof oracle probes checks bindings
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite sandbox-suite clib oracle-suite judge-suite sys-suite profile-suite coverage'
-GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=5 clib-suite=4'
+GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite sandbox-suite profiles-suite clib oracle-suite judge-suite sys-suite profile-suite coverage'
+GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=5 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=6 clib-suite=4 profiles-suite=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
@@ -557,7 +557,10 @@ stage_key() { # NAME
             tool/ParseMain.lean
         ;;
     verification-canaries) sandbox_closure tests/canaries ;;
-    admit) sandbox_closure tests/admit index.json tool/Main.lean tool/ParseMain.lean ;;
+    admit)
+        sandbox_closure tests/admit tests/index/fixtures.py tests/profiles/fixtures.py index.json \
+            tool/Main.lean tool/ParseMain.lean
+        ;;
     index) index_key ;;
     *)
         printf 'stage_key: %s is no keyed stage\n' "$1" >&2

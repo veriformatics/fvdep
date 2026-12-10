@@ -5,7 +5,8 @@ import FvdepCore.Judge.Plan
 phase-2 exports: the statements (obligations, then the compat), P_E's map (C2's `ProofsAt` under
 B5's countdown) + its checks, each statement's request, template + challenge key, S → G → A per
 statement on views parsed once, the kernels' vector shared by every statement, U2 E5 per statement →
-the entry's outcome. Pure. -/
+the entry's outcome; U10 B1 + B2's profile parts (the claims, the carrier, a preview's map, its
+per-claim results + reasons, the publish warnings). Pure. -/
 
 namespace FvdepCore.Admit
 
@@ -180,11 +181,14 @@ def preAll (f : Request → Pre) :
 def statementObs (d1 d2 : Digest) (pre : Pre) (ks : List (Kernel × KResult)) : List Obs :=
   [.implProfile none, .phase1 (.ok d1), .phase2 d1 (.ok d2)] ++ judgeObs pre d2 ks
 
-/-- One entry's result (B8). -/
+/-- One entry's result (B8; U10 B2: a preview's line — its claim count + each unproven claim with
+its reason, statement order — or an emptied preview's). -/
 inductive Outcome where
   | admitted (subject : String)
   | refused (subject reason : String) (details : List String)
   | infra (subject : String) (cause : Reason) (details : List String)
+  | preview (subject : String) (claims : Nat) (unproven : List (String × String))
+  | previewEmpty (subject : String)
   deriving DecidableEq, Repr
 
 /-- An outcome's kind. -/
@@ -199,6 +203,53 @@ def Outcome.isRefused : Outcome → Bool
 def Outcome.isInfra : Outcome → Bool
   | .infra .. => true
   | _ => false
+
+/-! ## Profiles (U10 B1, B2) -/
+
+/-- R2: a profile entry's claims in statement order (each operation's exact claim, then its
+witness claims). -/
+def claimsOf (pe : ProfileEntry) : List Name := pe.operations.flatMap opClaims
+
+/-- U10 B1: a profile entry's carrier — the `Registry.Entry` the frozen key + statement code reads
+(`keyOf`: its id + version alone): id = `profile.p` + the SHA-256 hex of
+`<area>:<profile>@<version>` (`h`), the entry's version, the claims as obligations, no compat; its
+module = the entry module, no spec, no ABI shape. -/
+def carrier (h : ByteArray → String) (pre : Bool) (pe : ProfileEntry) : Registry.Entry :=
+  { module := pe.module
+    id :=
+      "profile.p" ++
+        h (FvdepCore.Index.Assemble.areaText pre ++ ":" ++ pe.id ++ "@" ++ pe.version).toUTF8
+    version := pe.version
+    spec := .anonymous
+    obligations := claimsOf pe
+    abi := none
+    compat := none }
+
+/-- U10 B2 (ii): each claim's theorem (statement order) — none (unmapped), the theorem of its one
+pair, or `mapped twice` (two pairs, or a theorem an earlier claim's pair names: `used`); pairs
+naming no claim are ignored. -/
+def previewTheorems (p : Proofs) : List Name → List Name → Except MapFail (List (Option Name))
+  | [], _ => .ok []
+  | c :: cs, used =>
+    match p.obligations.filter (·.1 == c) with
+    | [] => (previewTheorems p cs used).map (none :: ·)
+    | [x] =>
+      if used.contains x.2 then .error (.twice c)
+      else (previewTheorems p cs (x.2 :: used)).map (some x.2 :: ·)
+    | _ => .error (.twice c)
+
+/-- U10 B2 (ii): a preview's map `P` under the countdown → the map + each claim's theorem, or the
+first failing check (`mapping`'s checks, an unmapped claim allowed). -/
+def previewMapping (k : Nat) (F : Facts) (P : Name) (cs : List Name) :
+    Except MapFail (Proofs × List (Option Name)) :=
+  match defValue? F P with
+  | none => .error .unreadable
+  | some v =>
+    if (withinF F rootModule k v [] [P]).isNone then .error (.budget P k)
+    else
+      match readProofs F P with
+      | .error _ => .error .unreadable
+      | .ok p => (previewTheorems p cs []).map (p, ·)
 
 /-- U2 E5's result → the entry's outcome (J4's detail lines: one per listed reason, interface
 §4). -/
@@ -235,6 +286,71 @@ def verdict (s : String) (d1 d2 : Digest) (key : Option ChallengeKey) (pre : Pre
   | some key =>
     outcomeOf s (result key ((statementObs d1 d2 pre ks ++ extra).map (⟨key, ·⟩)))
       (pre.details.map FvdepCore.Profile.cutDetail ++ lines)
+
+/-- U10 B2: one claim's verdict as its preview result — proven (`none`), unproven with its reason,
+or the entry's infrastructure (`error`). -/
+def claimResult : Outcome → Except Outcome (Option String)
+  | .admitted _ => .ok none
+  | .refused _ r _ => .ok (some r)
+  | o => .error o
+
+/-- U10 B2 (iii) + (iv): each claim's result in statement order — an unmapped claim `has no proof`,
+a mapped one `f` of its key + stages; the first infrastructure (statement order) ends it. -/
+def claimResults (f : Option ChallengeKey × Pre → Outcome) :
+    List (Name × Option (Option ChallengeKey × Pre)) → Except Outcome (List (Name × Option String))
+  | [] => .ok []
+  | (c, none) :: rest => (claimResults f rest).map ((c, some "has no proof") :: ·)
+  | (c, some x) :: rest =>
+    match claimResult (f x) with
+    | .error o => .error o
+    | .ok r => (claimResults f rest).map ((c, r) :: ·)
+
+/-- G passed in a stage observation. -/
+def graphPassed : Obs → Bool
+  | .graph _ _ b => b
+  | _ => false
+
+/-- U10 B2: a failed claim's unproven reason once S → G → A stopped it — S's or G's recorded cause
+(its first detail line, J4's cut; none recorded: the verdict's reason), else (A: S + G passed) the
+verdict's reason, which names the axiom. -/
+def stageReason (pre : Pre) : Outcome → Outcome
+  | .refused s r ds =>
+    if pre.obs.any graphPassed then .refused s r ds else .refused s (ds.head?.getD r) ds
+  | o => o
+
+/-- U10 B2: a failed claim's line inside its entry's infrastructure block (its reason, the claim
+named). -/
+def negLine (c : Name) : Outcome → Option String
+  | .refused _ r _ => some s!"{dotted c}: {r}"
+  | _ => none
+
+/-- U2's precedence inside a preview: an infrastructure outcome keeps `negs` (the failed claims'
+lines) after its own detail lines; any other result stays. -/
+def withNegs {α : Type} (negs : List String) : Except Outcome α → Except Outcome α
+  | .error (.infra s c ds) => .error (.infra s c (ds ++ negs))
+  | r => r
+
+/-- U10 B2 (iv), a mapped claim failed S → G → A (`f`: the first; no kernel): each claim's result
+— a failed claim's `stageReason`, a passing one `not judged: <f> failed`, an unmapped one `has no
+proof` — or the first infrastructure (statement order) keeping the failed claims' `negLine`s
+(`withNegs`). -/
+def failedResults (s : String) (d1 d2 : Digest) (f : Name)
+    (ps : List (Name × Option (Option ChallengeKey × Pre))) :
+    Except Outcome (List (Name × Option String)) :=
+  let g := fun (x : Option ChallengeKey × Pre) => stageReason x.2 (verdict s d1 d2 x.1 x.2 [] [] [])
+  withNegs (ps.filterMap fun y => y.2.bind fun x => if x.2.kernels then none else negLine y.1 (g x))
+    (claimResults
+      (fun x => if x.2.kernels then .refused s s!"not judged: {dotted f} failed" [] else g x) ps)
+
+/-- U10 B2: the publish warnings of a preview — when it is its id's current preview (P4's pre: the
+latest preview version, listing ≥ 1 operation), per operation (record order) whose claims are all
+proven. -/
+def publishWarnings (l : Lists) (s : String) (pe : ProfileEntry) (proven : List Name) :
+    List String :=
+  if !pe.operations.isEmpty && latestOf l.previews pe then
+    (pe.operations.filter fun o => (opClaims o).all proven.contains).map fun o =>
+      s!"Warning: {s}: every claim of {o.name} is proven; publish it."
+  else []
 
 /-- B7 after K: each statement's verdict in statement order; the first that is not PROVEN = the
 entry's outcome, else ADMITTED. -/

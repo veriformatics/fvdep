@@ -263,7 +263,7 @@ theorem firstBadName_eq (acc : Nat) (xs : List (String × Name)) :
   | cons x xs ih =>
     obtain ⟨s, n⟩ := x
     simp only [firstBadName, badS, argvOf, ih]
-    by_cases hp : plainName n = true
+    by_cases hp : FvdepCore.Package.Grammar.isPlainName n = true
     · by_cases hb : acc + (dotted n).utf8ByteSize + 1 ≤ 1048576
       · have hn : ¬1048576 < acc + ((dotted n).utf8ByteSize + 1) := by omega
         simp [hp, hn, Nat.add_assoc]
@@ -291,12 +291,39 @@ theorem modFactsOf_eq (ms : List (String × String × ByteArray))
     (fmods : List (String × List String)) : modFactsOf ms fmods = modFactsS ms fmods := by
   simp only [modFactsOf, modFactsS, rootOf_eq]
 
+/-- U10 B1: one profile operation's names = `opNamesS`. -/
+theorem opRoots_eq (l : Lists) (o : ProfileOp) : opRoots l o = opNamesS l o := by
+  unfold opRoots opNamesS opConsts
+  simp only [List.map_append, List.map_cons, List.map_nil, List.flatMap_def, List.map_flatten,
+    List.map_map, Function.comp_def, subject]
+  cases l.entries.find? fun e => e.id ++ "@" ++ e.version == o.contract <;> rfl
+
+/-- U10 B1: the profiles' candidate roots = `profileRootsS`. -/
+theorem profileRoots_eq (r : RawLists) : profileRoots r = profileRootsS r := by
+  have ho : opRoots (Lists.ofRaw r) = opNamesS (Lists.ofRaw r) := funext (opRoots_eq _)
+  unfold profileRoots profileRootsS
+  simp only [ho, subject]
+  cases (Lists.ofRaw r).profiles ++ (Lists.ofRaw r).previews with
+  | nil => rfl
+  | cons p ps =>
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+    rfl
+
 /-- U10 B1: e1's candidate roots = the spec's. -/
 theorem cands_eq (prov : RawLists) (fmods : List (String × List String)) :
-    dedupRoots (candidateRoots prov ++ (previewRoots fmods).map ("library", ·)) =
+    dedupRoots
+        (candidateRoots prov ++ (previewRoots fmods).map ("library", ·) ++ profileRoots prov) =
       cands1S prov fmods := by
-  rw [dedupRoots_eq, candidateRoots_eq]
+  rw [dedupRoots_eq, candidateRoots_eq, profileRoots_eq]
   rfl
+
+/-- U10-D: Facts₁'s profile observations from Σ = `withFilesS`. -/
+theorem withFiles_eq (ms : List (String × String × ByteArray)) (o : Observed) :
+    withFiles ms o = withFilesS ms o := by
+  unfold withFiles withFilesS profileFilesOf algebraOf profileTrees
+    FvdepCore.Package.Algebra.algebraPath
+  simp only [List.any_cons, List.any_nil, Bool.or_false]
+  cases ms.find? fun x => x.1 == "Fvdep/Profile/V1_0_0.lean" <;> rfl
 
 theorem entryFilesOf_eq (ms : List (String × String × ByteArray)) :
     entryFilesOf ms = entryFilesS ms := rfl
@@ -453,7 +480,18 @@ theorem candidateIndex_eq (k : Nat) (h : ByteArray → String) (tc : String) (o 
             | ok vw =>
               obtain ⟨v, w⟩ := vw
               simp only
-              cases IndexFile.ofJson v <;> rfl
+              cases IndexFile.ofJson v with
+              | error e => rfl
+              | ok i =>
+                simp only
+                cases encodeIndex i with
+                | error e => rfl
+                | ok b =>
+                  simp only [FvdepCore.Index.Command.indexCap, capText]
+                  by_cases hb : b.size ≤ 1048576
+                  · simp [hb]
+                  · simp only [hb, ↓reduceIte]
+                    rfl
       · simp only [Bool.not_eq_true] at hs
         simp only [hs, Bool.not_false, ↓reduceIte]
         rfl
@@ -539,10 +577,10 @@ theorem ignoredCompat_eq (s : String) (ss : List Stmt) (p : Proofs) :
     · simp only [hc, Bool.false_eq_true, ↓reduceIte, Option.toList_some]
       rfl
 
-theorem keyOf_eq (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry) (t : Name)
-    (st : Stmt) :
-    ((keyBase h p c e).bind fun b => keyOf h b e t (templateOf e.spec t st)) =
-      keyS h p c e t st := by
+theorem keyOf_eq (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry)
+    (sc : Digest) (t : Name) (st : Stmt) :
+    ((keyBase h p c sc).bind fun b => keyOf h b e t (templateOf e.spec t st)) =
+      keyS h p c e sc t st := by
   unfold keyBase keyOf keyS
   cases FvdepCore.Ids.Commit.parse (String.ofList (c.digest.toList.take 40)) with
   | none => rfl
@@ -612,6 +650,8 @@ theorem judged_eq (s : String) (d1 d2 : Digest) (ps : List (Option ChallengeKey 
       exact ih
     | refused _ _ _ => rfl
     | infra _ _ _ => rfl
+    | preview _ _ _ => rfl
+    | previewEmpty _ => rfl
 
 theorem kresults_eq (ks : List (Kernel × Except (Infra × String) KernelStatus × String)) :
     kresults ks = kresS ks := by
@@ -631,5 +671,163 @@ theorem kernelLines_eq (ks : List (Kernel × Except (Infra × String) KernelStat
     cases r with
     | error e => simpa using ih
     | ok st => cases st <;> simp [ih]
+
+/-! ## Profiles (U10 B1, B2) -/
+
+theorem claimsOf_eq (pe : ProfileEntry) : FvdepCore.Admit.claimsOf pe = claimsS pe := by
+  unfold FvdepCore.Admit.claimsOf claimsS opClaims
+  rw [List.flatMap_def]
+
+theorem carrier_eq (h : ByteArray → String) (pre : Bool) (pe : ProfileEntry) :
+    carrier h pre pe = carrierS h pre pe := by
+  unfold carrier carrierS FvdepCore.Index.Assemble.areaText
+  rw [claimsOf_eq]
+
+theorem previewRoot_eq : previewRoot = previewRootS := by
+  funext n
+  induction n with
+  | anonymous => rfl
+  | str p s ih =>
+    cases p with
+    | anonymous => rfl
+    | str q t =>
+      show Name.str (previewRoot (.str q t)) s = Name.str (previewRootS (.str q t)) s
+      rw [ih]
+    | num q k =>
+      show Name.str (previewRoot (.num q k)) s = Name.str (previewRootS (.num q k)) s
+      rw [ih]
+  | num p k ih =>
+    show Name.num (previewRoot p) k = Name.num (previewRootS p) k
+    rw [ih]
+
+theorem previewTheorems_go (p : Proofs) :
+    ∀ (cs used prior : List Name),
+      (∀ x, x ∈ used ↔ x ∈ prior) → previewTheorems p cs used = preTheoremsS.go p prior cs := by
+  intro cs
+  induction cs with
+  | nil =>
+    intro _ _ _; rfl
+  | cons c cs ih =>
+    intro used prior hm
+    simp only [previewTheorems, preTheoremsS.go]
+    cases hfl : p.obligations.filter (·.1 == c) with
+    | nil =>
+      simp only [ih used prior hm]
+      cases preTheoremsS.go p prior cs <;> rfl
+    | cons x rest =>
+      cases rest with
+      | nil =>
+        simp only
+        by_cases h : x.2 ∈ prior
+        · have hu : used.contains x.2 = true := List.contains_iff_mem.mpr ((hm x.2).mpr h)
+          simp only [hu, h, ↓reduceIte]
+        · have hu : used.contains x.2 = false := by
+            cases hc : used.contains x.2 with
+            | false => rfl
+            | true => exact absurd ((hm x.2).mp (List.contains_iff_mem.mp hc)) h
+          have hm' : ∀ y, y ∈ x.2 :: used ↔ y ∈ prior ++ [x.2] := fun y => by
+            simp only [List.mem_cons, List.mem_append, List.not_mem_nil, or_false, hm]
+            exact Or.comm
+          simp only [hu, h, Bool.false_eq_true, ↓reduceIte, ih (x.2 :: used) (prior ++ [x.2]) hm']
+          cases preTheoremsS.go p (prior ++ [x.2]) cs <;> rfl
+      | cons y ys => rfl
+
+theorem previewMapping_eq (k : Nat) (F : Facts) (P : Name) (cs : List Name) :
+    previewMapping k F P cs = preMappingS k F P cs := by
+  unfold previewMapping preMappingS
+  cases defValue? F P with
+  | none => rfl
+  | some v =>
+    simp only [Option.isNone_iff_eq_none]
+    split
+    · rfl
+    · cases readProofs F P with
+      | error _ => rfl
+      | ok p =>
+        simp only [previewTheorems_go p cs [] [] (fun _ => Iff.rfl), preTheoremsS]
+        cases preTheoremsS.go p [] cs <;> rfl
+
+theorem claimResults_eq (f : Option ChallengeKey × Pre → Admit.Outcome) :
+    ∀ ps : List (Name × Option (Option ChallengeKey × Pre)), claimResults f ps = resultsS f ps
+  | [] => rfl
+  | (c, none) :: rest => by
+    simp only [claimResults, resultsS, claimResults_eq f rest]
+    cases resultsS f rest <;> rfl
+  | (c, some x) :: rest => by
+    simp only [claimResults, resultsS, claimResults_eq f rest]
+    cases f x with
+    | admitted _ => cases resultsS f rest <;> rfl
+    | refused _ _ _ => cases resultsS f rest <;> rfl
+    | infra _ _ _ => rfl
+    | preview _ _ _ => rfl
+    | previewEmpty _ => rfl
+
+theorem graphPassed_eq (os : List Obs) :
+    os.any graphPassed = (os.filterMap graphS).contains true := by
+  induction os with
+  | nil => rfl
+  | cons o os ih =>
+    cases o with
+    | graph a b c => cases c <;> simp [graphPassed, graphS, ih]
+    | _ => simpa [graphPassed, graphS] using ih
+
+theorem stageReason_eq (pre : Pre) (o : Admit.Outcome) : stageReason pre o = reasonS pre o := by
+  unfold stageReason reasonS
+  cases o with
+  | refused s r ds =>
+    rw [graphPassed_eq]
+    by_cases hc : (pre.obs.filterMap graphS).contains true = true
+    · simp only [hc, ↓reduceIte]
+    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+      cases ds <;> rfl
+  | _ => rfl
+
+theorem withNegs_eq {α : Type} : @withNegs α = @keepNegsS α := by
+  funext negs r
+  rcases r with o | a
+  · cases o <;> rfl
+  · rfl
+
+theorem negLine_eq : negLine = negS := by
+  funext c o
+  cases o <;> rfl
+
+theorem publishWarnings_eq (l : Lists) (s : String) (pe : ProfileEntry) (proven : List Name) :
+    publishWarnings l s pe proven = warnPubS l s pe proven := by
+  unfold publishWarnings warnPubS currentPreS latestOf verLt opClaims
+  rfl
+
+theorem findSome_head {α β : Type} (f : α → Option β) :
+    ∀ l : List α, l.findSome? f = (l.filterMap f).head?
+  | [] => rfl
+  | a :: l => by
+    simp only [List.findSome?_cons, List.filterMap_cons]
+    cases f a with
+    | none => exact findSome_head f l
+    | some b => rfl
+
+theorem idle_eq (l : Lists) (t : Plan.Target) : t.idle l = idleS l t := by
+  cases t with
+  | op e =>
+    simp only [Plan.Target.idle, idleS, statementsOf_eq, subject]
+    by_cases h : stmtsS l e = [] <;> simp [h]
+  | pub pe =>
+    simp only [Plan.Target.idle, idleS, claimsOf_eq, subject]
+    cases claimsS pe <;> rfl
+  | pre pe =>
+    simp only [Plan.Target.idle, idleS, subject]
+    cases pe.operations <;> rfl
+
+theorem targets_eq : Plan.targets = targetsS := rfl
+
+/-- U10 B1 `profileKey`: a profile claim's key = `keyS` over the carrier + the entry's own C4
+digest. -/
+theorem profileKey_eq (h : ByteArray → String) (p : VProfile) (c : Ctx) (pre : Bool)
+    (pe : ProfileEntry) (t cl : Name) :
+    ((keyBase h p c (h (FvdepCore.Index.Assemble.profileFrame c.facts pe.module))).bind fun b =>
+        keyOf h b (carrier h pre pe) t (templateOf (carrier h pre pe).spec t (.prop cl))) =
+      keyS h p c (carrierS h pre pe) (profileDigestS h c pe) t (.prop cl) := by
+  rw [carrier_eq]
+  exact keyOf_eq h p c _ _ t (.prop cl)
 
 end FvdepAudit.Admit.Run.Proof

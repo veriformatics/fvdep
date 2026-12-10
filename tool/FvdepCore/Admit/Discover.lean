@@ -9,7 +9,8 @@ modules + projections + digest; candidate discovery over e1a (the four registry 
 a provisional registry read — no module of origin is known before the observation step, so each
 constant's module is guessed from its name, `<M>.entry` in `M`, every other constant in the registry
 module — under B5's per-walk countdown, then the candidate roots e1 exports, each with the entry
-naming it); B5's candidate index over Facts₁ + its history against the base. Pure. -/
+naming it); B5's candidate index over Facts₁ + its history against the base; U10 B1's profile roots,
+Σ's algebra + profile entry files, I4's admission cap. Pure. -/
 
 namespace FvdepCore.Admit
 
@@ -151,24 +152,57 @@ def candidateRoots (r : RawLists) : List (String × Name) :=
             (e.compat.bind fun c => (listedAt? l e.id c).map (·.spec)).toList).map
         (subject e.id e.version, ·)
 
-/-- P4 + T3's plain name: string components alone, each T3's component. -/
-def plain : Name → Bool
-  | .str .anonymous s => FvdepCore.Manifest.isComponent s.toList
-  | .str p s => plain p && FvdepCore.Manifest.isComponent s.toList
-  | _ => false
-
-/-- A name the steps take: plain + ≤ 1,024 bytes spelled. -/
-def plainName (n : Name) : Bool := plain n && decide ((dotted n).utf8ByteSize ≤ 1024)
-
-/-- B4 + B6 (3): the first name outside P4/T3's grammar or past the 1 MiB argv bound (each name +
+/-- B4 + B6 (3): the first name outside P4/T3's grammar (`isPlainName`: string components alone,
+each T3's, ≤ 1,024 bytes spelled; U10 P6 reads the same) or past the 1 MiB argv bound (each name +
 its separator counted from `acc`). -/
 def firstBadName (acc : Nat) : List (String × Name) → Option (String × Name)
   | [] => none
   | (s, n) :: rest =>
     let acc := acc + (dotted n).utf8ByteSize + 1
-    if plainName n && decide (acc ≤ 1048576) then firstBadName acc rest else some (s, n)
+    if FvdepCore.Package.Grammar.isPlainName n && decide (acc ≤ 1048576) then firstBadName acc rest
+    else some (s, n)
+
+/-- U10 B1: the names one profile operation makes e1 export, record order — its model, domain,
+adapters, samples + claim, each deviation's guard, behaviour, witness + claim, then its contract's
+spec (the listed operation entry its `<id>@<version>` names; none listed → none). -/
+def opRoots (l : Lists) (o : ProfileOp) : List Name :=
+  (opConsts o).map (·.1) ++
+    ((l.entries.find? fun e => subject e.id e.version == o.contract).map (·.spec)).toList
+
+/-- U10 B1: the profiles' candidate roots — per listed profile (published, then preview; registry
+order) its operations' names with the profile naming them, then P0's constants (subject
+`Fvdep.Profile.V1_0_0`) when a profile is listed. -/
+def profileRoots (r : RawLists) : List (String × Name) :=
+  let l := Lists.ofRaw r
+  (l.profiles ++ l.previews).flatMap
+      (fun p => (p.operations.flatMap (opRoots l)).map (subject p.id p.version, ·)) ++
+    if (l.profiles ++ l.previews).isEmpty then []
+    else FvdepCore.Package.Algebra.algebraConsts.map (algebraSubject, ·)
 
 /-! ## B5: Facts₁ → the candidate index -/
+
+/-- U10 P0 over Σ: the algebra file's bytes (Σ's at `Fvdep/Profile/V1_0_0.lean`; none captured =
+empty bytes: P0's `differs`). -/
+def algebraOf (ms : List (String × String × ByteArray)) : ByteArray :=
+  ((ms.find? (·.1 == FvdepCore.Package.Algebra.algebraPath)).map (·.2.2)).getD .empty
+
+/-- U10 P1's two profile entry trees. -/
+def profileTrees : List String := ["Fvdep/Registry/Profiles/", "FvdepPreview/Registry/Profiles/"]
+
+/-- U10 P1 over Σ: Σ's paths under the two profile entry trees (Σ holds no link: B2 refuses one). -/
+def profileFilesOf (ms : List (String × String × ByteArray)) : List String :=
+  (ms.map (·.1)).filter fun p => profileTrees.any fun t => t.toList.isPrefixOf p.toList
+
+/-- U10-D: Facts₁ + Σ's profile observations (the algebra file, the profile entry files). -/
+def withFiles (ms : List (String × String × ByteArray)) (o : Observed) : Observed :=
+  { o with
+    facts :=
+      { o.facts with
+        profileFiles := profileFilesOf ms
+        algebraFile := some (algebraOf ms) } }
+
+/-- U10 I4's refusal in admission: the candidate index past 1 MiB. -/
+def capText (n : Nat) : String := s!"the index would pass 1 MiB ({n} bytes)"
 
 /-- B5's countdown over a whole expression (every node, a shared subterm at each occurrence: V3's
 `constsOnto` + V4's `erase` traverse trees): `k` minus its size, `none` past `k`. -/
@@ -229,7 +263,8 @@ def sameRaw (a b : RawLists) : Bool :=
 under the countdown, the authoritative registry read under the budget, the read = the provisional
 one (the questions came from it: a constant whose origin is not its name's), the certificate (record
 fields + the kernel), C3's rules, C4's identities + C6's assembly (phase 1: every obligation open;
-its warnings concern statuses, so none prints), C6's schema stage. -/
+its warnings concern statuses, so none prints), C6's schema stage, then U10 I4's cap on the encoded
+candidate (final LF included). -/
 def candidateIndex (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed)
     (prov : RawLists) : Except Stop (IndexFile × Lists) :=
   match largeDecl k o.facts with
@@ -255,7 +290,12 @@ def candidateIndex (k : Nat) (h : ByteArray → String) (tc : String) (o : Obser
             | .ok (v, _) =>
               match IndexFile.ofJson v with
               | .error e => .error (.refused "library" (schemaLine e))
-              | .ok i => .ok (i, Lists.ofRaw r)
+              | .ok i =>
+                match encodeIndex i with
+                | .error e => .error (.refused "library" (schemaLine e))
+                | .ok b =>
+                  if b.size ≤ indexCap then .ok (i, Lists.ofRaw r)
+                  else .error (.refused "library" (capText b.size))
 
 /-! ## B5's history: C7 against `--base` -/
 

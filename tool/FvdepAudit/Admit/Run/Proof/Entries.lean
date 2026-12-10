@@ -44,15 +44,15 @@ theorem runs_onExport2 (j : Plan.Job) (items : List (Stmt × Name)) (ws : List S
   · simp only [onExport2, Exported2, preAll_eq, preOf_eq, List.map_map]
     have hj :
       (items.map fun y =>
-          (((keyBase j.h j.p j.c j.e).bind fun b =>
+          (((keyBase j.h j.p j.c j.sc).bind fun b =>
                   keyOf j.h b j.e y.2 (templateOf j.e.spec y.2 y.1),
                 requestOf j.e.spec y.2 y.1).1,
             preS j.p j.c.d1 (j.h b2) j.c.w1 (readTables Lean.githash Lean.versionString b2)
-              (((keyBase j.h j.p j.c j.e).bind fun b =>
+              (((keyBase j.h j.p j.c j.sc).bind fun b =>
                     keyOf j.h b j.e y.2 (templateOf j.e.spec y.2 y.1),
                   requestOf j.e.spec y.2 y.1).2))) =
         items.map fun y =>
-          (keyS j.h j.p j.c j.e y.2 y.1,
+          (keyS j.h j.p j.c j.e j.sc y.2 y.1,
             preS j.p j.c.d1 (j.h b2) j.c.w1 (readTables Lean.githash Lean.versionString b2)
               (reqS j.e.spec y.2 y.1)) := by
       congr 1
@@ -63,7 +63,7 @@ theorem runs_onExport2 (j : Plan.Job) (items : List (Stmt × Name)) (ws : List S
     rw [hj]
     cases
       (items.map fun y =>
-            (keyS j.h j.p j.c j.e y.2 y.1,
+            (keyS j.h j.p j.c j.e j.sc y.2 y.1,
               preS j.p j.c.d1 (j.h b2) j.c.w1 (readTables Lean.githash Lean.versionString b2)
                 (reqS j.e.spec y.2 y.1))).find?
         fun y => !y.2.kernels with
@@ -105,9 +105,7 @@ theorem runs_onProofs (j : Plan.Job) (ss : List Stmt) (a : Except Cause (Except 
       exact runs_eout _ _ _
     | ok tp =>
       simp only [mapping_eq, proofFacts]
-      cases
-        mappingS j.lim.decodeNodes (factsWith (fun _ => .anonymous) tp) (proofsName j.e.module)
-          ss with
+      cases mappingS j.lim.decodeNodes (factsWith (fun _ => .anonymous) tp) j.P ss with
       | error m =>
         simp only
         have hm : m.text = mapMsg m := by cases m <;> rfl
@@ -139,39 +137,239 @@ theorem runs_onRootsP (j : Plan.Job) (ss : List Stmt) (a : Except Cause (Option 
   · simp only [onRootsP, RootedP]
     exact runs_eout _ _ _
 
+theorem runs_registry (j : Plan.Job) (k : Except Cause (Option (Option Nat)) → E)
+    (K : Except Cause (Option (Option Nat)) → Evs → Admit.Outcome × List String → Prop)
+    (hk : ∀ a evs r, Plan.Runs (k a) evs (some r) ↔ K a evs r) (evs : Evs)
+    (r : Admit.Outcome × List String) :
+    Plan.Runs (registry j k) evs (some r) ↔ Registered j K evs r := by
+  unfold registry Registered
+  cases j.cp.mods.lookup j.R with
+  | none => exact runs_eout _ _ _
+  | some m =>
+    cases m with
+    | ok =>
+      exact
+        runs_ask _ Admit.Response.roots? _ (fit_roots _ _ _) (fun _ => rfl) _ _ _ _ _ fun a rest =>
+          hk a rest r
+    | failed d => exact runs_eout _ _ _
+    | skipped d => exact runs_eout _ _ _
+
+theorem runs_entryWith (j : Plan.Job) (ss : List Stmt) (evs : Evs)
+    (r : Admit.Outcome × List String) :
+    Plan.Runs (entryWith j ss) evs (some r) ↔ EntryRunWith j ss evs r := by
+  unfold entryWith EntryRunWith
+  by_cases hs : ss = []
+  · subst hs
+    simp only [List.isEmpty_nil, ↓reduceIte]
+    exact runs_eout _ _ _
+  · have hs' : ss.isEmpty = false := List.isEmpty_eq_false_iff.mpr hs
+    simp only [hs', hs, Bool.false_eq_true, ↓reduceIte]
+    exact runs_registry j _ _ (fun a evs r => runs_onRootsP j ss a evs r) evs r
+
 theorem runs_entry (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
     (cp : Compiled) (e : Registry.Entry) (evs : Evs) (r : Admit.Outcome × List String) :
     Plan.Runs (entry h lim p c cp e) evs (some r) ↔ EntryRun h lim p c cp e evs r := by
-  simp only [entry, EntryRun, statementsOf_eq]
-  by_cases hs : stmtsS c.lists e = []
-  · simp only [hs, List.isEmpty_nil, ↓reduceIte]
+  unfold entry EntryRun
+  rw [statementsOf_eq]
+  exact runs_entryWith _ _ _ _
+
+theorem runs_publishedEntry (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
+    (cp : Compiled) (pe : ProfileEntry) (evs : Evs) (r : Admit.Outcome × List String) :
+    Plan.Runs (publishedEntry h lim p c cp pe) evs (some r) ↔
+      PublishedRun h lim p c cp pe evs r := by
+  unfold publishedEntry PublishedRun
+  rw [carrier_eq, claimsOf_eq]
+  exact runs_entryWith _ _ _ _
+
+/-! ## A preview (U10 B2) -/
+
+theorem runs_previewOut (j : Plan.Job) (pe : ProfileEntry) (ws : List String)
+    (x : Except Admit.Outcome (List (Name × Option String))) (evs : Evs)
+    (r : Admit.Outcome × List String) :
+    Plan.Runs (previewOut j pe ws x) evs (some r) ↔ PreOut j pe ws x evs r := by
+  rcases x with o | rs
+  · exact runs_pure_eends _ _ _
+  · simp only [previewOut, PreOut, publishWarnings_eq]
+    have hf :
+      (rs.filterMap fun r => if r.2.isNone then some r.1 else none) =
+        rs.filterMap fun y => if y.2 = none then some y.1 else none := by
+      congr 1
+      funext y
+      cases y.2 <;> rfl
+    rw [hf]
+    exact runs_pure_eends _ _ _
+
+theorem runs_onPreKernels (j : Plan.Job) (pe : ProfileEntry) (d2 : Digest)
+    (ps : List (Name × Option (Option ChallengeKey × Pre))) (ws : List String)
+    (a : Except (Infra × String) (List (Kernel × Except (Infra × String) KernelStatus × String)))
+    (evs : Evs) (r : Admit.Outcome × List String) :
+    Plan.Runs (onPreKernels j pe d2 ps ws a) evs (some r) ↔ PreKerneled j pe d2 ps ws a evs r := by
+  rcases a with ⟨c, d⟩ | ks
+  · simp only [onPreKernels, PreKerneled]
+    rw [findSome_head]
+    cases ps.filterMap (·.2) with
+    | nil =>
+      simp only [List.head?_nil, internalOf, internal_eq]
+      exact runs_pure_eends _ _ _
+    | cons y ys =>
+      simp only [List.head?_cons, verdict_eq]
+      exact runs_pure_eends _ _ _
+  · simp only [onPreKernels, PreKerneled, verdict_eq, kresults_eq, kernelLines_eq, claimResults_eq]
+    exact runs_previewOut _ _ _ _ _ _
+
+theorem runs_onPreExport2 (j : Plan.Job) (pe : ProfileEntry) (cs : List (Name × Option Name))
+    (ws : List String) (a : Except Cause (Except String ByteArray)) (evs : Evs)
+    (r : Admit.Outcome × List String) :
+    Plan.Runs (onPreExport2 j pe cs ws a) evs (some r) ↔ PreExported2 j pe cs ws a evs r := by
+  rcases a with k | why | b2
+  · simp only [onPreExport2, PreExported2, infraOf]
+    exact runs_pure_eends _ _ _
+  · simp only [onPreExport2, PreExported2]
+    exact runs_pure_eends _ _ _
+  · simp only [onPreExport2, PreExported2]
+    have hps :
+      (cs.map fun y =>
+          (y.1,
+            y.2.map fun t =>
+              ((keyBase j.h j.p j.c j.sc).bind fun b =>
+                  keyOf j.h b j.e t (templateOf j.e.spec t (.prop y.1)),
+                preOf j.p j.c.d1 (j.h b2) j.c.w1
+                  ((readTables Lean.githash Lean.versionString b2).map viewOf)
+                  (requestOf j.e.spec t (.prop y.1))))) =
+        cs.map fun y =>
+          (y.1,
+            y.2.map fun t =>
+              (keyS j.h j.p j.c j.e j.sc t (.prop y.1),
+                preS j.p j.c.d1 (j.h b2) j.c.w1 (readTables Lean.githash Lean.versionString b2)
+                  (reqS j.e.spec t (.prop y.1)))) := by
+      congr 1
+      funext y
+      congr 1
+      congr 1
+      funext t
+      rw [keyOf_eq, preOf_eq]
+      rfl
+    rw [hps]
+    generalize
+      (cs.map fun y =>
+        (y.1,
+          y.2.map fun t =>
+            (keyS j.h j.p j.c j.e j.sc t (.prop y.1),
+              preS j.p j.c.d1 (j.h b2) j.c.w1 (readTables Lean.githash Lean.versionString b2)
+                (reqS j.e.spec t (.prop y.1))))) =
+      ps
+    cases (ps.filter fun y => y.2.any fun x => !x.2.kernels).head? with
+    | none =>
+      exact
+        runs_ask _ Admit.Response.kernels? _ (fit_kernels _ _) (fun _ => rfl) _ _ _ _ _
+          fun a rest => runs_onPreKernels j pe _ ps ws a rest r
+    | some fx =>
+      obtain ⟨f, x⟩ := fx
+      simp only [failedResults, verdict_eq, stageReason_eq, claimResults_eq, negLine_eq,
+        withNegs_eq]
+      exact runs_previewOut _ _ _ _ _ _
+
+theorem runs_onPreRootsT (j : Plan.Job) (pe : ProfileEntry) (cs : List (Name × Option Name))
+    (ws : List String) (a : Except Cause (Option (Option Nat))) (evs : Evs)
+    (r : Admit.Outcome × List String) :
+    Plan.Runs (onPreRootsT j pe cs ws a) evs (some r) ↔ PreRootedT j pe cs ws a evs r := by
+  rcases a with k | _ | l
+  · simp only [onPreRootsT, PreRootedT, infraOf]
+    exact runs_pure_eends _ _ _
+  · simp only [onPreRootsT, PreRootedT, roots2_eq]
+    exact
+      runs_ask _ Admit.Response.leanexport? _ (fit_leanexport _ _ _) (fun _ => rfl) _ _ _ _ _
+        fun a rest => runs_onPreExport2 j pe cs ws a rest r
+  · simp only [onPreRootsT, PreRootedT, missingRoot_eq, dedupStr_eq]
+    exact runs_pure_eends _ _ _
+
+theorem runs_onPreProofs (j : Plan.Job) (pe : ProfileEntry) (cl : List Name)
+    (a : Except Cause (Except String ByteArray)) (evs : Evs) (r : Admit.Outcome × List String) :
+    Plan.Runs (onPreProofs j pe cl a) evs (some r) ↔ PreProved j pe cl a evs r := by
+  rcases a with k | why | b
+  · simp only [onPreProofs, PreProved, infraOf]
     exact runs_eout _ _ _
-  · have hs' : (stmtsS c.lists e).isEmpty = false := List.isEmpty_eq_false_iff.mpr hs
-    simp only [hs', hs, Bool.false_eq_true, ↓reduceIte]
-    cases cp.mods.lookup (dotted (reroot e.module)) with
-    | none => exact runs_eout _ _ _
-    | some m =>
-      cases m with
-      | ok =>
-        exact
-          runs_ask _ Admit.Response.roots? _ (fit_roots _ _ _) (fun _ => rfl) _ _ _ _ _
-            fun a rest => runs_onRootsP _ _ a rest r
-      | failed d => exact runs_eout _ _ _
-      | skipped d => exact runs_eout _ _ _
+  · simp only [onPreProofs, PreProved]
+    exact runs_eout _ _ _
+  · simp only [onPreProofs, PreProved]
+    cases readTables Lean.githash Lean.versionString b with
+    | error f =>
+      simp only [MapFail.text]
+      exact runs_eout _ _ _
+    | ok tp =>
+      simp only [previewMapping_eq, proofFacts]
+      cases preMappingS j.lim.decodeNodes (factsWith (fun _ => .anonymous) tp) j.P cl with
+      | error m =>
+        simp only
+        have hm : m.text = mapMsg m := by cases m <;> rfl
+        rw [hm]
+        exact runs_eout _ _ _
+      | ok pt =>
+        obtain ⟨pr, ts⟩ := pt
+        simp only [ignoredCompat_eq, firstBadName_eq, dedupStr_eq]
+        cases hm : ts.filterMap id with
+        | nil =>
+          simp only [List.isEmpty_nil, ↓reduceIte]
+          exact runs_previewOut _ _ _ _ _ _
+        | cons t rest =>
+          simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+          cases badS 0 ((t :: rest).map ("", ·)) with
+          | some sn =>
+            obtain ⟨_, n⟩ := sn
+            exact runs_pure_eends _ _ _
+          | none =>
+            simp only
+            exact
+              runs_ask _ Admit.Response.roots? _ (fit_roots _ _ _) (fun _ => rfl) _ _ _ _ _
+                fun a rest => runs_onPreRootsT j pe (cl.zip ts) _ a rest r
+
+theorem runs_onPreRootsP (j : Plan.Job) (pe : ProfileEntry) (cl : List Name)
+    (a : Except Cause (Option (Option Nat))) (evs : Evs) (r : Admit.Outcome × List String) :
+    Plan.Runs (onPreRootsP j pe cl a) evs (some r) ↔ PreRootedP j pe cl a evs r := by
+  rcases a with k | _ | l
+  · simp only [onPreRootsP, PreRootedP, infraOf]
+    exact runs_eout _ _ _
+  · simp only [onPreRootsP, PreRootedP]
+    exact
+      runs_ask _ Admit.Response.leanexport? _ (fit_leanexport _ _ _) (fun _ => rfl) _ _ _ _ _
+        fun a rest => runs_onPreProofs j pe cl a rest r
+  · simp only [onPreRootsP, PreRootedP]
+    exact runs_eout _ _ _
+
+theorem runs_previewEntry (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
+    (cp : Compiled) (pe : ProfileEntry) (evs : Evs) (r : Admit.Outcome × List String) :
+    Plan.Runs (previewEntry h lim p c cp pe) evs (some r) ↔ PreviewRun h lim p c cp pe evs r := by
+  unfold previewEntry PreviewRun
+  cases hops : pe.operations with
+  | nil =>
+    simp only [List.isEmpty_nil, ↓reduceIte]
+    exact runs_eout _ _ _
+  | cons o
+    os =>
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, carrier_eq, claimsOf_eq,
+      profileProofsName, previewRoot_eq]
+    exact runs_registry _ _ _ (fun a evs r => runs_onPreRootsP _ _ _ a evs r) evs r
+
+theorem runs_targetRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
+    (cp : Compiled) (t : Plan.Target) (evs : Evs) (r : Admit.Outcome × List String) :
+    Plan.Runs (t.run h lim p c cp) evs (some r) ↔ TargetRun h lim p c cp t evs r := by
+  cases t with
+  | op e => exact runs_entry _ _ _ _ _ _ _ _
+  | pub pe => exact runs_publishedEntry _ _ _ _ _ _ _ _
+  | pre pe => exact runs_previewEntry _ _ _ _ _ _ _ _
 
 /-! ## The loop, the entries, the plan -/
 
 theorem runs_loop (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
-    (cp : Compiled) (es : List Registry.Entry) (evs : Evs)
-    (rs : List (Admit.Outcome × List String)) :
-    Plan.Runs (loop h lim p c cp es) evs (some rs) ↔ LoopRun h lim p c cp es evs rs := by
-  induction es generalizing evs rs with
+    (cp : Compiled) (ts : List Plan.Target) (evs : Evs) (rs : List (Admit.Outcome × List String)) :
+    Plan.Runs (loop h lim p c cp ts) evs (some rs) ↔ LoopRun h lim p c cp ts evs rs := by
+  induction ts generalizing evs rs with
   | nil => simp only [loop, LoopRun, Plan.runs_pure_iff, Option.some.injEq]
-  | cons e es ih =>
+  | cons t ts ih =>
     simp only [loop, LoopRun]
     rw [Plan.runs_bind_some]
     refine exists_congr fun evs₁ => exists_congr fun evs₂ => exists_congr fun o => ?_
-    rw [runs_entry]
+    rw [runs_targetRun]
     refine and_congr_right fun _ => and_congr_right fun _ => ?_
     rw [← isInfra_eq]
     cases hi : o.1.isInfra with
@@ -203,28 +401,28 @@ theorem runs_entries (h : ByteArray → String) (lim : Plan.Limits) (p : VProfil
     (evs : Evs) (code : UInt32) :
     Plan.Runs (entries h lim p c) evs (some code) ↔ EntriesRun h lim p c evs code := by
   unfold Plan.entries EntriesRun
-  cases hes : c.lists.entries with
+  rw [targets_eq]
+  cases hts : targetsS c.lists with
   | nil =>
     simp only [FvdepCore.Index.Command.stop, noEntry, List.isEmpty_cons, Bool.false_eq_true,
       ↓reduceIte, FvdepAudit.Index.Command.Proof.runs_last (Plan.fits_err _), lines_eq]
-  | cons e es =>
-    simp only
-    by_cases ha : ∀ x ∈ e :: es, stmtsS c.lists x = []
-    · have ha' : ((e :: es).all fun x => (statementsOf c.lists x).isEmpty) = true := by
-        simp only [List.all_eq_true, statementsOf_eq, List.isEmpty_iff]
+  | cons t ts =>
+    simp only [idle_eq]
+    by_cases ha : ∀ x ∈ t :: ts, idleS c.lists x ≠ none
+    · have ha' : ((t :: ts).all fun x => (idleS c.lists x).isSome) = true := by
+        simp only [List.all_eq_true, Option.isSome_iff_ne_none]
         exact ha
       rw [ite_eq_left_of_eq_true _ _ (eq_true ha)]
       simp only [ha', ↓reduceIte]
       exact runs_finish _ _ _ _ _
-    · have ha' : ((e :: es).all fun x => (statementsOf c.lists x).isEmpty) = false := by
-        cases hall : (e :: es).all fun x => (statementsOf c.lists x).isEmpty with
+    · have ha' : ((t :: ts).all fun x => (idleS c.lists x).isSome) = false := by
+        cases hall : (t :: ts).all fun x => (idleS c.lists x).isSome with
         | false => rfl
         | true =>
           exfalso
           apply ha
           intro x hx
-          have hx' := List.all_eq_true.mp hall x hx
-          simpa [statementsOf_eq] using hx'
+          exact Option.isSome_iff_ne_none.mp (List.all_eq_true.mp hall x hx)
       rw [ite_eq_right_of_eq_false _ _ (eq_false ha)]
       simp only [ha', Bool.false_eq_true, ↓reduceIte, phase2_eq]
       refine

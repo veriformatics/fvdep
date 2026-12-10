@@ -172,10 +172,31 @@ def candS (r : RawLists) : List (String × Name) :=
     ((Lists.ofRaw r).entries.flatMap fun e =>
       (namedS (Lists.ofRaw r) e).map fun n => (e.id ++ "@" ++ e.version, n))
 
-/-- B4 + U10 B1: e1's candidate roots = the entries' names, then the preview list when present,
-each name once. -/
+/-- U10 B1: the names one profile operation makes e1 export — its model, domain, input, output,
+samples + claim, each deviation's guard, behaviour, witness + claim, then the spec of the operation
+entry its contract names. -/
+def opNamesS (l : Lists) (o : ProfileOp) : List Name :=
+  [o.model, o.domain, o.input, o.output, o.samples, o.claim] ++
+    (o.deviations.map fun d => [d.guard, d.behaviour, d.witness, d.claim]).flatten ++
+    match l.entries.find? fun e => e.id ++ "@" ++ e.version == o.contract with
+    | some e => [e.spec]
+    | none => []
+
+/-- U10 B1: per listed profile (published, then preview) its operations' names with the profile
+naming them, then (a profile listed) P0's constants under P0's subject. -/
+def profileRootsS (r : RawLists) : List (String × Name) :=
+  ((Lists.ofRaw r).profiles ++ (Lists.ofRaw r).previews).flatMap
+      (fun p =>
+        (p.operations.flatMap (opNamesS (Lists.ofRaw r))).map fun n =>
+          (p.id ++ "@" ++ p.version, n)) ++
+    match (Lists.ofRaw r).profiles ++ (Lists.ofRaw r).previews with
+    | [] => []
+    | _ :: _ => FvdepCore.Package.Algebra.algebraConsts.map fun n => ("Fvdep.Profile.V1_0_0", n)
+
+/-- B4 + U10 B1: e1's candidate roots = the entries' names, the preview list when present, then the
+profiles' names, each name once. -/
 def cands1S (r : RawLists) (fmods : List (String × List String)) : List (String × Name) :=
-  firstEach (candS r ++ (previewS fmods).map fun n => ("library", n))
+  firstEach (candS r ++ (previewS fmods).map (fun n => ("library", n)) ++ profileRootsS r)
 
 /-- A name's argv bytes (the name + its separator). -/
 def argvOf (n : Name) : Nat := (dotted n).utf8ByteSize + 1
@@ -185,7 +206,7 @@ def argvOf (n : Name) : Nat := (dotted n).utf8ByteSize + 1
 def badS (acc : Nat) : List (String × Name) → Option (String × Name)
   | [] => none
   | x :: xs =>
-    if !plainName x.2 || decide (1048576 < acc + argvOf x.2) then some x
+    if !FvdepCore.Package.Grammar.isPlainName x.2 || decide (1048576 < acc + argvOf x.2) then some x
     else badS (acc + argvOf x.2) xs
 
 /-- P4's diagnostic → the root it names, else every root. -/
@@ -219,6 +240,23 @@ def modFactsS (ms : List (String × String × ByteArray)) (fmods : List (String 
 def entryFilesS (ms : List (String × String × ByteArray)) : List String :=
   (ms.map (·.1)).filter isEntryFile
 
+/-- U10-D: Facts₁ + Σ's profile observations — the algebra file = Σ's bytes at its path (none:
+empty), the profile entry files = Σ's paths under `Fvdep/Registry/Profiles/` +
+`FvdepPreview/Registry/Profiles/`. -/
+def withFilesS (ms : List (String × String × ByteArray)) (o : Observed) : Observed :=
+  { o with
+    facts :=
+      { o.facts with
+        profileFiles :=
+          (ms.map (·.1)).filter fun p =>
+            "Fvdep/Registry/Profiles/".toList.isPrefixOf p.toList ||
+              "FvdepPreview/Registry/Profiles/".toList.isPrefixOf p.toList
+        algebraFile :=
+          some
+            (match ms.find? fun x => x.1 == "Fvdep/Profile/V1_0_0.lean" with
+            | some x => x.2.2
+            | none => .empty) } }
+
 /-- An expression's tree size (every node; a shared subterm at each occurrence). -/
 def treeSize : Expr → Nat
   | .app f a | .lam _ f a _ | .forallE _ f a _ => treeSize f + treeSize a + 1
@@ -243,7 +281,8 @@ def foundS (f : Found) : Stop :=
   | v => .refused f.1 v.reason
 
 /-- B5 over Facts₁ after the declarations' countdown: the authoritative read under the budget =
-the provisional one, the certificate, C3, C4 + C6 (every obligation open), C6's schema stage. -/
+the provisional one, the certificate, C3, C4 + C6 (every obligation open), C6's schema stage, U10
+I4's cap (the encoded candidate, final LF included, ≤ 1,048,576 bytes). -/
 def candidateS (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed) (prov : RawLists) :
     Except Stop (IndexFile × Lists) :=
   match readS k o.facts with
@@ -272,7 +311,15 @@ def candidateS (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed)
           | .ok (v, _) =>
             match IndexFile.ofJson v with
             | .error e => .error (.refused "library" (FvdepCore.Index.Command.schemaLine e))
-            | .ok i => .ok (i, Lists.ofRaw r)
+            | .ok i =>
+              match encodeIndex i with
+              | .error e => .error (.refused "library" (FvdepCore.Index.Command.schemaLine e))
+              | .ok b =>
+                if b.size ≤ 1048576 then .ok (i, Lists.ofRaw r)
+                else
+                  .error
+                    (.refused "library"
+                      ("the index would pass 1 MiB (" ++ toString b.size ++ " bytes)"))
 
 /-- C7's line → the entry it names (`library` for the lines naming none; U10 I5's profile line → its
 profile). -/
@@ -303,7 +350,8 @@ def Observed1 (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q :
     | .ok ans =>
       match observed t1 q ans (modFactsS x.mods fmods) (entryFilesS x.mods) with
       | .error why => Ends evs r (.error (.fail (ioMsg why)))
-      | .ok o =>
+      | .ok o0 =>
+        let o := withFilesS x.mods o0
         match largeS x.lim.decodeNodes o.facts with
         | some c =>
           Ends evs r
@@ -501,7 +549,8 @@ def GlobalRun (h : ByteArray → String) (lim : Plan.Limits) (dir : String) (rev
                   (.error
                     (.fail
                       (ioMsg
-                        ("the index.json of " ++ oid ++ " is outside schema 1: " ++ e.render))))
+                        ("the index.json of " ++ oid ++ " is outside schemas 1 and 2: " ++
+                          e.render))))
               | .ok i => Tooled h lim dir (some (oid, some i)) post r
 
 /-! ## Each entry (B6, B7) -/
@@ -590,16 +639,16 @@ def tmplS (spec t : Name) : Stmt → Template
   | .compat target old => ⟨.fn, dotted spec, dotted old, dotted t, none, .compat, some target⟩
 
 /-- B7: a statement's challenge key — the entry (canonical id + version, proof kind, the theorem),
-C4's digest, Σ's phase-1 + phase-2 digests, the synthetic commit (Σ's digest's first 40 hex),
-the profile, the template's digest; `none` when a field is outside its grammar. -/
-def keyS (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry) (t : Name)
-    (st : Stmt) : Option ChallengeKey := do
+its C4 digest `sc` (given by its run: an operation's entry frame, a profile's own frame), Σ's
+phase-1 + phase-2 digests, the synthetic commit (Σ's digest's first 40 hex), the profile, the
+template's digest; `none` when a field is outside its grammar. -/
+def keyS (h : ByteArray → String) (p : VProfile) (c : Ctx) (e : Registry.Entry) (sc : Digest)
+    (t : Name) (st : Stmt) : Option ChallengeKey := do
   let lib ← FvdepCore.Ids.Commit.parse (String.ofList (c.digest.toList.take 40))
   let m ← FvdepCore.Ids.ModuleId.parse e.id
   let v ← FvdepCore.Ids.EntryVersion.parse e.version
   some
-      ⟨⟨⟨m, v, none, .proof, none, some (dotted t), none⟩,
-          h (FvdepCore.Hash.frame "fvdep/entry/1" (closureFiles c.facts e.module)),
+      ⟨⟨⟨m, v, none, .proof, none, some (dotted t), none⟩, sc,
           some (h (FvdepCore.Hash.frame "fvdep/impl-sources/1" (paths1S c.mods))),
           some (h (FvdepCore.Hash.frame "fvdep/proof-sources/1" (paths2S c.mods))), none⟩,
         lib, ⟨p.id, p.allowlist⟩, statementDigest h (tmplS e.spec t st)⟩
@@ -693,7 +742,7 @@ def Exported2 (j : Plan.Job) (items : List (Stmt × Name)) (ws : List String)
     let d2 := j.h b2
     let pres :=
       items.map fun y =>
-        (keyS j.h j.p j.c j.e y.2 y.1,
+        (keyS j.h j.p j.c j.e j.sc y.2 y.1,
           preS j.p j.c.d1 d2 j.c.w1 (readTables Lean.githash Lean.versionString b2)
             (reqS j.e.spec y.2 y.1))
     match pres.find? fun y => !y.2.kernels with
@@ -729,9 +778,7 @@ def Proved (j : Plan.Job) (ss : List Stmt) (a : Except Cause (Except String Byte
             ["the export is unreadable: line " ++ toString f.line ++ ": " ++ f.reason],
           [])
     | .ok tp =>
-      match
-        mappingS j.lim.decodeNodes (factsWith (fun _ => .anonymous) tp) (proofsName j.e.module)
-          ss with
+      match mappingS j.lim.decodeNodes (factsWith (fun _ => .anonymous) tp) j.P ss with
       | .error m => EEnds evs r (.refused j.s (mapMsg m) [], [])
       | .ok (pr, ts) =>
         let ws := warnS j.s ss pr
@@ -750,24 +797,327 @@ def RootedP (j : Plan.Job) (ss : List Stmt) (a : Except Cause (Option (Option Na
   | .error k => EEnds evs r (.infra j.s ⟨infraCode k.code, k.detail⟩ [], [])
   | .ok (some _) => EEnds evs r (.refused j.s "no proof registry" [], [])
   | .ok none =>
-    Asked (.leanexport j.cp.view [j.R] [dotted (proofsName j.e.module)]) Admit.Response.leanexport
-      evs (Proved j ss · · r)
+    Asked (.leanexport j.cp.view [j.R] [dotted j.P]) Admit.Response.leanexport evs
+      (Proved j ss · · r)
 
-/-- One entry: zero statements, its registry module's build, then its stages. -/
+/-- B6 (1), every entry kind: its proof registry module's build (absent → `no proof registry`;
+failed or skipped → `proof build failed`), then the registry constant's roots check → `K`. -/
+def Registered (j : Plan.Job)
+    (K : Except Cause (Option (Option Nat)) → Evs → Admit.Outcome × List String → Prop) (evs : Evs)
+    (r : Admit.Outcome × List String) : Prop :=
+  match j.cp.mods.lookup j.R with
+  | none => EEnds evs r (.refused j.s "no proof registry" [], [])
+  | some (.failed d) | some (.skipped d) =>
+    EEnds evs r (.refused j.s ("proof build failed (" ++ d ++ ")") [], [])
+  | some .ok => Asked (.roots j.cp.view [j.R] [dotted j.P]) Admit.Response.roots evs (K · · r)
+
+/-- One entry stating `ss` (B6, B7): zero statements, then its registry, then its stages. -/
+def EntryRunWith (j : Plan.Job) (ss : List Stmt) (evs : Evs) (r : Admit.Outcome × List String) :
+    Prop :=
+  if ss = [] then EEnds evs r (.refused j.s "no statement to prove" [], [])
+  else Registered j (RootedP j ss) evs r
+
+/-- One operation entry: its subject, `reroot`'s registry module + `proofsName`'s constant, its
+C4 digest (`closureFiles`: the `Fvdep` closure), its statements. -/
 def EntryRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx) (cp : Compiled)
     (e : Registry.Entry) (evs : Evs) (r : Admit.Outcome × List String) : Prop :=
-  let s := e.id ++ "@" ++ e.version
-  let ss := stmtsS c.lists e
-  if ss = [] then EEnds evs r (.refused s "no statement to prove" [], [])
-  else
-    let R := dotted (reroot e.module)
-    match cp.mods.lookup R with
-    | none => EEnds evs r (.refused s "no proof registry" [], [])
-    | some (.failed d) | some (.skipped d) =>
-      EEnds evs r (.refused s ("proof build failed (" ++ d ++ ")") [], [])
-    | some .ok =>
-      Asked (.roots cp.view [R] [dotted (proofsName e.module)]) Admit.Response.roots evs
-        (RootedP ⟨h, lim, p, c, cp, e, s, R⟩ ss · · r)
+  EntryRunWith
+    ⟨h, lim, p, c, cp, e, e.id ++ "@" ++ e.version, dotted (reroot e.module), proofsName e.module,
+      h (FvdepCore.Hash.frame "fvdep/entry/1" (closureFiles c.facts e.module))⟩
+    (stmtsS c.lists e) evs r
+
+/-! ## Profile entries (U10 B1, B2) -/
+
+/-- R2: a profile's claims in statement order — per operation its exact claim, then its deviations'
+witness claims. -/
+def claimsS (pe : ProfileEntry) : List Name :=
+  (pe.operations.map fun o => o.claim :: o.deviations.map (·.claim)).flatten
+
+/-- U10 B1: the carrier — id `profile.p` + the SHA-256 hex (`h`) of `<area>:<profile>@<version>`,
+the entry's version, the claims as obligations, no compat; the entry module, no spec, no ABI
+shape. -/
+def carrierS (h : ByteArray → String) (pre : Bool) (pe : ProfileEntry) : Registry.Entry :=
+  ⟨pe.module,
+    "profile.p" ++
+      h ((if pre then "preview" else "published") ++ ":" ++ pe.id ++ "@" ++ pe.version).toUTF8,
+    pe.version, .anonymous, claimsS pe, none, none⟩
+
+/-- U10 I1: a profile entry's C4 digest — H3 `fvdep/entry/1` over the files of its closure through
+`Fvdep` + `FvdepPreview` modules. -/
+def profileDigestS (h : ByteArray → String) (c : Ctx) (pe : ProfileEntry) : Digest :=
+  h
+    (FvdepCore.Hash.frame "fvdep/entry/1"
+      (closureFilesIn c.facts [`Fvdep, `FvdepPreview] pe.module))
+
+/-- U10 B2: a published profile = U7's path over its carrier — its claims as `prop` statements,
+R3's published registry (`reroot`, `proofsName`), its own C4 digest. -/
+def PublishedRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
+    (cp : Compiled) (pe : ProfileEntry) (evs : Evs) (r : Admit.Outcome × List String) : Prop :=
+  EntryRunWith
+    ⟨h, lim, p, c, cp, carrierS h false pe, pe.id ++ "@" ++ pe.version, dotted (reroot pe.module),
+      proofsName pe.module, profileDigestS h c pe⟩
+    ((claimsS pe).map .prop) evs r
+
+/-- U10 B2 (ii): each claim's theorem — none when no pair names it, its pair's theorem when one does
+(an earlier claim's theorem: mapped twice), mapped twice when two pairs do; pairs naming no claim
+are ignored. -/
+def preTheoremsS (p : Proofs) (cs : List Name) : Except MapFail (List (Option Name)) := go [] cs
+where go (prior : List Name) : List Name → Except MapFail (List (Option Name))
+    | [] => .ok []
+    | c :: rest =>
+      match p.obligations.filter (·.1 == c) with
+      | [] =>
+        match go prior rest with
+        | .error m => .error m
+        | .ok ts => .ok (none :: ts)
+      | [x] =>
+        if x.2 ∈ prior then .error (.twice c)
+        else
+          match go (prior ++ [x.2]) rest with
+          | .error m => .error m
+          | .ok ts => .ok (some x.2 :: ts)
+      | _ => .error (.twice c)
+
+/-- U10 B2 (ii): a preview's map under B5's countdown, then each claim's theorem. -/
+def preMappingS (k : Nat) (F : Facts) (P : Name) (cs : List Name) :
+    Except MapFail (Proofs × List (Option Name)) :=
+  match defValue? F P with
+  | none => .error .unreadable
+  | some v =>
+    if withinF F rootModule k v [] [P] = none then .error (.budget P k)
+    else
+      match readProofs F P with
+      | .error _ => .error .unreadable
+      | .ok p =>
+        match preTheoremsS p cs with
+        | .error m => .error m
+        | .ok ts => .ok (p, ts)
+
+/-- U10 B2 (iii) + (iv): each claim's result in statement order — unmapped `has no proof`, a mapped
+claim's outcome by `f` (ADMITTED = proven, REFUSED = its reason); the first other outcome
+(infrastructure) = the entry's. -/
+def resultsS (f : Option ChallengeKey × Pre → Admit.Outcome) :
+    List (Name × Option (Option ChallengeKey × Pre)) →
+      Except Admit.Outcome (List (Name × Option String))
+  | [] => .ok []
+  | (c, x) :: rest =>
+    let mine : Except Admit.Outcome (Option String) :=
+      match x with
+      | none => .ok (some "has no proof")
+      | some y =>
+        match f y with
+        | .admitted _ => .ok none
+        | .refused _ m _ => .ok (some m)
+        | o => .error o
+    match mine with
+    | .error o => .error o
+    | .ok m =>
+      match resultsS f rest with
+      | .error o => .error o
+      | .ok ms => .ok ((c, m) :: ms)
+
+/-- U10 B2 + P4: the id's current preview — listing ≥ 1 operation, no preview of its id with a
+greater entry version. -/
+def currentPreS (l : Lists) (pe : ProfileEntry) : Bool :=
+  !pe.operations.isEmpty &&
+    !l.previews.any fun y =>
+        y.id == pe.id &&
+          match FvdepCore.Ids.EntryVersion.parse pe.version,
+            FvdepCore.Ids.EntryVersion.parse y.version with
+          | some a, some b => a.cmp b == .lt
+          | _, _ => false
+
+/-- U10 B2: the publish warnings — the current preview's operations (record order) whose claims are
+all proven. -/
+def warnPubS (l : Lists) (s : String) (pe : ProfileEntry) (proven : List Name) : List String :=
+  if currentPreS l pe then
+    (pe.operations.filter fun o =>
+          (o.claim :: o.deviations.map (·.claim)).all fun c => proven.contains c).map
+      fun o => "Warning: " ++ s ++ ": every claim of " ++ o.name ++ " is proven; publish it."
+  else []
+
+/-- U10 B2: a preview's line from its claims' results (stderr: `ws` + the publish warnings), or
+the entry's infrastructure. -/
+def PreOut (j : Plan.Job) (pe : ProfileEntry) (ws : List String)
+    (x : Except Admit.Outcome (List (Name × Option String))) (evs : Evs)
+    (r : Admit.Outcome × List String) : Prop :=
+  match x with
+  | .error o => EEnds evs r (o, ws)
+  | .ok rs =>
+    EEnds evs r
+      (.preview j.s rs.length (rs.filterMap fun y => y.2.map fun m => (dotted y.1, m)),
+        ws ++
+          warnPubS j.c.lists j.s pe (rs.filterMap fun y => if y.2 = none then some y.1 else none))
+
+/-- U10 B2 (iv): K once on e2_E → each mapped claim's verdict over the vector; K's own fault = the
+first mapped claim's verdict with it (the entry's infrastructure). -/
+def PreKerneled (j : Plan.Job) (pe : ProfileEntry) (d2 : Digest)
+    (ps : List (Name × Option (Option ChallengeKey × Pre))) (ws : List String)
+    (a : Except (Infra × String) (List (Kernel × Except (Infra × String) KernelStatus × String)))
+    (evs : Evs) (r : Admit.Outcome × List String) : Prop :=
+  match a with
+  | .ok ks =>
+    PreOut j pe ws
+      (resultsS (fun y => outcomeS j.s y.1 j.c.d1 d2 y.2 (kresS ks) [] (klinesS ks)) ps) evs r
+  | .error (c, d) =>
+    match ps.filterMap (·.2) with
+    | y :: _ => EEnds evs r (outcomeS j.s y.1 j.c.d1 d2 y.2 [] [.infra c d] [], ws)
+    | [] => EEnds evs r (.infra j.s ⟨.internal, kindMsg "the kernels"⟩ [], ws)
+
+/-- U2's precedence inside a preview: an infrastructure outcome keeps `negs` after its own detail
+lines; any other result stays. -/
+def keepNegsS {α : Type} (negs : List String) : Except Admit.Outcome α → Except Admit.Outcome α
+  | .error (.infra s c ds) => .error (.infra s c (ds ++ negs))
+  | r => r
+
+/-- G's result in a stage observation, else none. -/
+def graphS : Obs → Option Bool
+  | .graph _ _ b => some b
+  | _ => none
+
+/-- A failed claim's line in its entry's infrastructure block: `<claim>: <reason>` of a REFUSED
+outcome, else none. -/
+def negS (c : Name) : Admit.Outcome → Option String
+  | .refused _ m _ => some (dotted c ++ ": " ++ m)
+  | _ => none
+
+/-- U10 B2: a claim S → G → A stopped — unproven with S's or G's recorded cause (the first detail
+line; none: the verdict's reason) when G did not pass, else (A) the verdict's reason (it names the
+axiom). -/
+def reasonS (pre : Pre) : Admit.Outcome → Admit.Outcome
+  | .refused s m ds =>
+    if (pre.obs.filterMap graphS).contains true then .refused s m ds
+    else
+      match ds with
+      | d :: _ => .refused s d ds
+      | [] => .refused s m ds
+  | o => o
+
+/-- U10 B2 (iv) over e2_E: every mapped claim's S → G → A (each claim judged, no first stop); a
+failed one → no kernel, each failed claim's `reasonS`, each passing claim `not judged` naming the
+first failed (statement order), an infrastructure keeping the failed claims' reasons
+(claim-qualified, statement order) as its detail lines; else K once. -/
+def PreExported2 (j : Plan.Job) (pe : ProfileEntry) (cs : List (Name × Option Name))
+    (ws : List String) (a : Except Cause (Except String ByteArray)) (evs : Evs)
+    (r : Admit.Outcome × List String) : Prop :=
+  match a with
+  | .error k => EEnds evs r (.infra j.s ⟨infraCode k.code, k.detail⟩ [], ws)
+  | .ok (.error why) =>
+    EEnds evs r (.refused j.s ("the export of its proofs failed: " ++ why) [], ws)
+  | .ok (.ok b2) =>
+    let d2 := j.h b2
+    let ps :=
+      cs.map fun y =>
+        (y.1,
+          y.2.map fun t =>
+            (keyS j.h j.p j.c j.e j.sc t (.prop y.1),
+              preS j.p j.c.d1 d2 j.c.w1 (readTables Lean.githash Lean.versionString b2)
+                (reqS j.e.spec t (.prop y.1))))
+    match (ps.filter fun y => y.2.any fun x => !x.2.kernels).head? with
+    | some (f, _) =>
+      PreOut j pe ws
+        (keepNegsS
+          (ps.filterMap fun y =>
+            y.2.bind fun x =>
+              if x.2.kernels then none
+              else negS y.1 (reasonS x.2 (outcomeS j.s x.1 j.c.d1 d2 x.2 [] [] [])))
+          (resultsS
+            (fun y =>
+              if y.2.kernels then .refused j.s ("not judged: " ++ dotted f ++ " failed") []
+              else reasonS y.2 (outcomeS j.s y.1 j.c.d1 d2 y.2 [] [] []))
+            ps))
+        evs r
+    | none => Asked (.kernels b2 d2) Admit.Response.kernels evs (PreKerneled j pe d2 ps ws · · r)
+
+/-- U10 B2 (iv): the mapped theorems' roots check → e2_E. -/
+def PreRootedT (j : Plan.Job) (pe : ProfileEntry) (cs : List (Name × Option Name))
+    (ws : List String) (a : Except Cause (Option (Option Nat))) (evs : Evs)
+    (r : Admit.Outcome × List String) : Prop :=
+  match a with
+  | .error k => EEnds evs r (.infra j.s ⟨infraCode k.code, k.detail⟩ [], ws)
+  | .ok none =>
+    Asked (.leanexport j.cp.view [j.R] (roots2S (cs.filterMap (·.2)))) Admit.Response.leanexport evs
+      (PreExported2 j pe cs ws · · r)
+  | .ok (some l) =>
+    EEnds evs r
+      (.refused j.s (missingS [j.R] (firstStr ((cs.filterMap (·.2)).map dotted)) l ++ " is absent")
+          [],
+        ws)
+
+/-- U10 B2 (ii): P_E → its map + checks (an unmapped claim allowed) → (iii) no mapped claim: every
+claim `has no proof`, no e2_E; else the mapped theorems' grammar → their roots check. -/
+def PreProved (j : Plan.Job) (pe : ProfileEntry) (cl : List Name)
+    (a : Except Cause (Except String ByteArray)) (evs : Evs) (r : Admit.Outcome × List String) :
+    Prop :=
+  match a with
+  | .error k => EEnds evs r (.infra j.s ⟨infraCode k.code, k.detail⟩ [], [])
+  | .ok (.error why) =>
+    EEnds evs r (.refused j.s ("the export of its proofs failed: " ++ why) [], [])
+  | .ok (.ok b) =>
+    match readTables Lean.githash Lean.versionString b with
+    | .error f =>
+      EEnds evs r
+        (.refused j.s "the proof registry uses a form fvdep cannot read"
+            ["the export is unreadable: line " ++ toString f.line ++ ": " ++ f.reason],
+          [])
+    | .ok tp =>
+      match preMappingS j.lim.decodeNodes (factsWith (fun _ => .anonymous) tp) j.P cl with
+      | .error m => EEnds evs r (.refused j.s (mapMsg m) [], [])
+      | .ok (pr, ts) =>
+        let ws := warnS j.s (cl.map .prop) pr
+        match ts.filterMap id with
+        | [] => PreOut j pe ws (.ok (cl.map fun c => (c, some "has no proof"))) evs r
+        | mapped =>
+          match badS 0 (mapped.map ("", ·)) with
+          | some (_, n) =>
+            EEnds evs r
+              (.refused j.s ("the name " ++ toString n ++ " is outside the export's names") [], ws)
+          | none =>
+            Asked (.roots j.cp.view [j.R] (firstStr (mapped.map dotted))) Admit.Response.roots evs
+              (PreRootedT j pe (cl.zip ts) ws · · r)
+
+/-- U10 B2 (ii): the registry constant's roots check → P_E. -/
+def PreRootedP (j : Plan.Job) (pe : ProfileEntry) (cl : List Name)
+    (a : Except Cause (Option (Option Nat))) (evs : Evs) (r : Admit.Outcome × List String) : Prop :=
+  match a with
+  | .error k => EEnds evs r (.infra j.s ⟨infraCode k.code, k.detail⟩ [], [])
+  | .ok (some _) => EEnds evs r (.refused j.s "no proof registry" [], [])
+  | .ok none =>
+    Asked (.leanexport j.cp.view [j.R] [dotted j.P]) Admit.Response.leanexport evs
+      (PreProved j pe cl · · r)
+
+/-- R3's preview registry module: `FvdepProofs.Preview` in place of the entry module's first
+component. -/
+def previewRootS : Name → Name
+  | .str .anonymous _ => `FvdepProofs.Preview
+  | .str p s => .str (previewRootS p) s
+  | .num p k => .num (previewRootS p) k
+  | .anonymous => .anonymous
+
+/-- U10 B2: a preview entry — (i) no operation: `PREVIEW … no operations`, nothing read; else R3's
+preview registry, its own C4 digest, the carrier, then (ii)–(iv). -/
+def PreviewRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx) (cp : Compiled)
+    (pe : ProfileEntry) (evs : Evs) (r : Admit.Outcome × List String) : Prop :=
+  match pe.operations with
+  | [] => EEnds evs r (.previewEmpty (pe.id ++ "@" ++ pe.version), [])
+  | _ :: _ =>
+    Registered
+      ⟨h, lim, p, c, cp, carrierS h true pe, pe.id ++ "@" ++ pe.version,
+        dotted (previewRootS pe.module), .str (previewRootS pe.module) "proofs",
+        profileDigestS h c pe⟩
+      (PreRootedP
+        ⟨h, lim, p, c, cp, carrierS h true pe, pe.id ++ "@" ++ pe.version,
+          dotted (previewRootS pe.module), .str (previewRootS pe.module) "proofs",
+          profileDigestS h c pe⟩
+        pe (claimsS pe))
+      evs r
+
+/-- A target's run: an operation entry, a published profile, a preview. -/
+def TargetRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx)
+    (cp : Compiled) : Plan.Target → Evs → Admit.Outcome × List String → Prop
+  | .op e => EntryRun h lim p c cp e
+  | .pub pe => PublishedRun h lim p c cp pe
+  | .pre pe => PreviewRun h lim p c cp pe
 
 /-- An outcome's class by its constructor (B8; reviewer-27 A3: written apart from
 `Outcome.isInfra` + `isRefused`, which `render` + `loop` call). -/
@@ -779,16 +1129,16 @@ def refusedS : Admit.Outcome → Bool
   | .refused .. => true
   | _ => false
 
-/-- The entries in registry order; an infrastructure outcome ends the loop (it is the last). -/
+/-- The targets in order; an infrastructure outcome ends the loop (it is the last). -/
 def LoopRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx) (cp : Compiled) :
-    List Registry.Entry → Evs → List (Admit.Outcome × List String) → Prop
+    List Plan.Target → Evs → List (Admit.Outcome × List String) → Prop
   | [], evs, rs => evs = [] ∧ rs = []
-  | e :: es, evs, rs =>
+  | t :: ts, evs, rs =>
     ∃ evs₁ evs₂ o,
       evs = evs₁ ++ evs₂ ∧
-        EntryRun h lim p c cp e evs₁ o ∧
+        TargetRun h lim p c cp t evs₁ o ∧
         if infraS o.1 then evs₂ = [] ∧ rs = [o]
-        else ∃ rest, LoopRun h lim p c cp es evs₂ rest ∧ rs = o :: rest
+        else ∃ rest, LoopRun h lim p c cp ts evs₂ rest ∧ rs = o :: rest
 
 /-- B8's writes: the results' stdout, then stderr, then the exit (`render` = B8: `admitResults`). -/
 def Finished (digest pid : String) (rs : List (Admit.Outcome × List String)) (evs : Evs)
@@ -798,17 +1148,36 @@ def Finished (digest pid : String) (rs : List (Admit.Outcome × List String)) (e
         (.err (Out (render digest pid rs).2.1), .done)] ∧
     code = (render digest pid rs).2.2
 
-/-- B6 + B8 after the global stage: no entry; every entry stateless (no build); else one build, the
-loop, the results. -/
+/-- U10 B1: what admission judges, in order — the operation entries, the published profiles, the
+previews (registry order each). -/
+def targetsS (l : Lists) : List Plan.Target :=
+  l.entries.map .op ++ l.profiles.map .pub ++ l.previews.map .pre
+
+/-- A target with nothing to judge + its result: an entry or a published profile without a
+statement → `REFUSED … no statement to prove`; a preview without an operation → `PREVIEW … no
+operations`. -/
+def idleS (l : Lists) : Plan.Target → Option Admit.Outcome
+  | .op e =>
+    if stmtsS l e = [] then some (.refused (e.id ++ "@" ++ e.version) "no statement to prove" [])
+    else none
+  | .pub pe =>
+    match claimsS pe with
+    | [] => some (.refused (pe.id ++ "@" ++ pe.version) "no statement to prove" [])
+    | _ :: _ => none
+  | .pre pe =>
+    match pe.operations with
+    | [] => some (.previewEmpty (pe.id ++ "@" ++ pe.version))
+    | _ :: _ => none
+
+/-- B6 + B8 after the global stage: no target; every target idle (no build: each idle result);
+else one build, the loop, the results. -/
 def EntriesRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c : Ctx) (evs : Evs)
     (code : UInt32) : Prop :=
-  match c.lists.entries with
+  match targetsS c.lists with
   | [] => evs = [(.err (Out ["no entry to admit"]), .done)] ∧ code = 0
-  | es =>
-    if ∀ e ∈ es, stmtsS c.lists e = [] then
-      Finished c.digest p.id
-        (es.map fun e => (.refused (e.id ++ "@" ++ e.version) "no statement to prove" [], [])) evs
-        code
+  | ts =>
+    if ∀ t ∈ ts, idleS c.lists t ≠ none then
+      Finished c.digest p.id (ts.filterMap fun t => (idleS c.lists t).map fun o => (o, [])) evs code
     else
       Asked (.compile c.view (proj2S c.mods)) Admit.Response.compile evs fun a rest =>
         match a with
@@ -816,7 +1185,7 @@ def EntriesRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c 
         | .ok cp =>
           ∃ evs₁ evs₂ rs,
             rest = evs₁ ++ evs₂ ∧
-              LoopRun h lim p c cp es evs₁ rs ∧ Finished c.digest p.id rs evs₂ code
+              LoopRun h lim p c cp ts evs₁ rs ∧ Finished c.digest p.id rs evs₂ code
 
 /-- A global stop's writes. -/
 def Stopped : GStop → Evs → UInt32 → Prop
@@ -840,6 +1209,13 @@ def linesS : Admit.Outcome → List String
   | .admitted s => ["ADMITTED " ++ s]
   | .refused s r ds => refusedMsg s r :: ds.map ("  detail: " ++ ·)
   | .infra s c ds => infraMsg c.code (s ++ ": " ++ c.detail) :: ds.map ("  detail: " ++ ·)
+  | .preview s n us =>
+    if us = [] then ["PREVIEW " ++ s ++ ": every claim proven"]
+    else
+      ("PREVIEW " ++ s ++ ": " ++ toString us.length ++ " of " ++ toString n ++
+          " claims unproven") ::
+        us.map fun u => "  detail: " ++ (u.1 ++ ": " ++ u.2)
+  | .previewEmpty s => ["PREVIEW " ++ s ++ ": no operations"]
 
 /-- B8: stdout = each outcome's lines in order; stderr = the warnings in order, the scope line,
 then the first infrastructure outcome's line; exit 2 (an infrastructure outcome) > 1 (a refusal)
