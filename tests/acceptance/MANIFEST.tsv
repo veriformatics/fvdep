@@ -80,7 +80,7 @@ invocation.command-help.list	U8	interface §1	list --help needs no project or li
 invocation.command-help.lock	U8	interface §1	lock --help needs no project or library	example	merged
 invocation.command-help.oracle	U8	interface §1	oracle --help needs no project or library	example	merged
 invocation.command-help.outdated	U8	interface §1	outdated --help needs no project or library	example	unmerged
-invocation.command-help.profile	U8	interface §1	profile --help needs no project or library	example	unmerged
+invocation.command-help.profile	U8	interface §1	profile --help needs no project or library	example	merged
 invocation.command-help.scan	U8	interface §1	scan --help needs no project or library	example	unmerged
 invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	merged
 invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	merged
@@ -102,7 +102,7 @@ library.project-snapshot	U8	interface §1; Decisions Spec modularity	Library rep
 library.show-operation	U8	interface §3; library Operations	show exposes the operation version, statement, and obligation status	example	merged
 library.unrecognized.brief	U8	interface §§2–3	brief refuses a target absent from the selected snapshot	example	merged
 library.unrecognized.diff	U8	interface §§2–3	diff refuses a target absent from the selected snapshot	example	unmerged
-library.unrecognized.profile	U8	interface §§2–3	profile refuses a target absent from the selected snapshot	example	unmerged
+library.unrecognized.profile	U8	interface §§2–3	profile refuses a target absent from the selected snapshot	example	merged
 library.unrecognized.show	U8	interface §§2–3	show refuses a target absent from the selected snapshot	example	merged
 policy.differential.absent-default	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under absent-default is never delivered and obeys saved policy	example	merged
 policy.differential.development	U8	Decisions Guarantee; Proof policy; interface §5	Matching test evidence under development is never delivered and obeys saved policy	example	merged

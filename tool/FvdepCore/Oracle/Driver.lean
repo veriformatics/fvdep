@@ -1,11 +1,13 @@
-import FvdepCore.Oracle.Wire
+import FvdepCore.Oracle.Sample
 
 /-! The evaluation step's source (contract `docs/contracts/U5b-oracle.md` W0, W5, V3; residue
 `oracle-driver`): the entry module + version imports, then `Protocol/Types.lean` + `Wire.lean`
 after their import lines (`embedded`) — their text as fvdep was built (`include_str`; this module
-imports Wire, so an edit of either file rebuilds it; `lake test` checks the embedded text = the
-files' bytes: Q4) — then a `main` answering `requests.txt` line by line into
-`/fvdep/work/out/replies.txt`. -/
+imports Sample, which imports Wire, so an edit of any embedded file rebuilds it; `lake test` checks
+the embedded text = the files' bytes: Q4) — then a `main` answering `requests.txt` line by line
+into `/fvdep/work/out/replies.txt`. U10 C6's sample step: the same layout + `Sample.lean`
+(`sampleEmbedded`), a `main` writing `Sample.emit` over one operation's model, samples +
+witnesses (`sampleText`). -/
 
 namespace FvdepCore.Oracle.Driver
 
@@ -59,5 +61,45 @@ def driverText (M spec : Lean.Name) : String :=
   "import " ++ quoted M ++ "\nimport Fvdep.Semver.Version.V1_0_0\n" ++
     String.join (embedded.map fun m => afterImports m.2 ++ "\n") ++
     mainText spec
+
+/-! ## U10 C6: the sample step's source -/
+
+/-- `FvdepCore/Oracle/Sample.lean` as fvdep was built with it (this module imports it: an edit
+rebuilds this one). -/
+def sampleModText : String := include_str "Sample.lean"
+
+/-- U10 C6: the modules the sample driver embeds, each with its full text (V3's, then
+`Sample.lean`; the ledger's `StepSource` reads the names; `lake test` compares each text with its
+file). -/
+def sampleEmbedded : List (Lean.Name × String) :=
+  [(`FvdepCore.Protocol.Types, typesText), (`FvdepCore.Oracle.Wire, wireText),
+    (`FvdepCore.Oracle.Sample, sampleModText)]
+
+/-- U10 C6: the sample program's one call (the ledger's `StepSource` reads it: the step's reach
+starts here). -/
+def sampleCall : Lean.Name := ``FvdepCore.Oracle.Sample.emit
+
+/-- U10 C6: `main` = `sampleCall (@model) (@samples) [(@w₁), …]` (the witnesses in record order)
+written whole to `/fvdep/work/out/replies.txt`. -/
+def sampleMain (model samples : Lean.Name) (witnesses : List Lean.Name) : String :=
+  "def main : IO Unit := do\n" ++
+    "  let out ← IO.FS.Handle.mk \"/fvdep/work/out/replies.txt\" .write\n" ++
+    "  out.putStr (" ++
+    quoted sampleCall ++
+    " (@" ++
+    quoted model ++
+    ") (@" ++
+    quoted samples ++
+    ") [" ++
+    ", ".intercalate (witnesses.map fun w => "(@" ++ quoted w ++ ")") ++
+    "])\n" ++
+    "  out.flush\n"
+
+/-- U10 C6: the sample driver for profile entry module `M` + one operation's model, samples +
+witnesses (V3's step layout: the entry module + W's version module imported). -/
+def sampleText (M model samples : Lean.Name) (witnesses : List Lean.Name) : String :=
+  "import " ++ quoted M ++ "\nimport Fvdep.Semver.Version.V1_0_0\n" ++
+    String.join (sampleEmbedded.map fun m => afterImports m.2 ++ "\n") ++
+    sampleMain model samples witnesses
 
 end FvdepCore.Oracle.Driver

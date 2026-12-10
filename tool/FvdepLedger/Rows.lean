@@ -37,6 +37,8 @@ import FvdepAudit.Oracle.Command.Proof.Claims
 import FvdepAudit.Oracle.Parts.Proof
 import FvdepAudit.Oracle.Proof
 import FvdepAudit.Oracle.Resolve.Proof
+import FvdepAudit.Oracle.Sample.Proof
+import FvdepAudit.Oracle.SampleRead.Proof
 import FvdepAudit.Oracle.Wire.Serve
 import FvdepAudit.Package.Target.Proof
 import FvdepAudit.Phase.Proof
@@ -61,6 +63,9 @@ import FvdepAudit.Workflow.Init.Proof.Trace
 import FvdepAudit.Workflow.Lock.Proof.Cli
 import FvdepAudit.Workflow.Lock.Proof.Results
 import FvdepAudit.Workflow.Lock.Proof.Trace
+import FvdepAudit.Workflow.ProfileCheck.Proof.Cli
+import FvdepAudit.Workflow.ProfileCheck.Proof.Parts
+import FvdepAudit.Workflow.ProfileCheck.Proof.Trace
 import FvdepAudit.Workflow.Report.Proof.Cli
 import FvdepAudit.Workflow.Report.Proof.Profiles
 import FvdepAudit.Workflow.Report.Proof.Results
@@ -342,6 +347,49 @@ def cliBuildLibLeading : Prop :=
 def cliBuildLibHelp : Prop :=
   Cli.run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
     Cli.run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩
+
+/-- U10 C5 + A3: a well-formed `profile` line = the grammar written apart (`ProfileLine`:
+`profile` + its tokens — one target read by C1's `ProfileRef`, one `--check`, at most one
+command-local `--project <dir>`, any order before `--`, then ≥ 1 argv token after it, or none —
+or a leading `--project <dir>` + `profile` + tokens without a second one). -/
+def cliProfileArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.ProfileCheck.Args),
+    Cli.profileArgs args = some a ↔ FvdepAudit.Workflow.ProfileCheck.Spec.ProfileLine args a
+
+/-- U10 C5: a well-formed `fvdep profile` line runs the profile check plan with SHA-256 + T's
+default limits. -/
+def cliProfile : Prop :=
+  ∀ (args : List String) (a : Workflow.ProfileCheck.Args),
+    Cli.profileArgs args = some a → Cli.plan args = Workflow.ProfileCheck.plan Cli.sha {} a
+
+/-- U10 C5: a `profile` line outside the grammar (`cliProfileArgs`), `profile --help` aside =
+exit 2, `profile`'s usage on stderr, stdout empty (its plan performs that outcome:
+`cliPlanComplete`). -/
+def cliProfileUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.profileArgs ("profile" :: rest) = none →
+      (Cli.run ("profile" :: rest)).exit = 2 ∧
+        (Cli.run ("profile" :: rest)).stdout = "" ∧
+        (Cli.run ("profile" :: rest)).stderr = Workflow.ProfileCheck.usage
+
+/-- U10 C5 + A3: a leading-`--project` `profile` line outside the grammar, `--help` aside = exit
+2, `profile`'s usage on stderr, stdout empty. -/
+def cliProfileUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.profileArgs ("--project" :: d :: "profile" :: rest) = none →
+      (Cli.run ("--project" :: d :: "profile" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "profile" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "profile" :: rest)).stderr = Workflow.ProfileCheck.usage
+
+/-- U10 C5 + interface §1: `profile`'s help (`profile --help`, `help profile`, a leading
+`--project <dir>` before `profile --help`) = exit 0, `profile`'s usage on stdout, stderr empty. -/
+def cliProfileHelp : Prop :=
+  Cli.run ["profile", "--help"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩ ∧
+    Cli.run ["help", "profile"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩ ∧
+    ∀ d : String,
+      Cli.run ["--project", d, "profile", "--help"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩
 
 /-- U8 I1 + A3: a well-formed `init` line = the grammar written apart (`InitLine`: `init` + its
 tokens — `--development` once, one command-local `--project <dir>` — or a leading `--project <dir>`
@@ -2554,6 +2602,71 @@ def briefLines : Prop :=
 
 end FvdepLedger.Rows.BriefPlanClaims
 
+namespace FvdepLedger.Rows.ProfileCheckClaims
+
+open FvdepCore FvdepCore.Workflow FvdepAudit.Workflow.ProfileCheck.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U10 C5 `profileOrder`: a completed run of `fvdep profile … --check` = exactly a run written
+apart (`ProfileCheckRun`): R1's snapshot, C1's single entry, the emptied + no-adapter stops, K2's
+discovery + E2's coherence, T1 without kernel pins, the view, E3's export + entry, the plain
+references, the models' export, per operation the sample step, the reader, the requests, the
+adapter step + `pair` folded, the final writes — each effect with its parameters. -/
+def profileOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (evs : Evs) (code : UInt32),
+    Plan.Runs (ProfileCheck.plan h lim a) evs (some code) ↔ ProfileCheckRun h lim a evs code
+
+/-- U10 C5 `profilePrefix`: an interrupted run = a prefix of a complete one. -/
+def profilePrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (evs : Evs)
+    (_hr : Plan.Runs (ProfileCheck.plan h lim a) evs none),
+    ∃ rest code, ProfileCheckRun h lim a (evs ++ rest) code
+
+/-- U10 C5 `profileAllowed`: every effect of every run, completed or interrupted, is one
+`ProfileAllowed` names — R1's, T1 without kernel pins, K2's discovery, the view, an export, a
+sample step, an adapter step, a text write: no writer lock, capture, barrier, phase, kernel, clock,
+replace or stdin. -/
+def profileAllowed : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (ProfileCheck.plan h lim a) evs r → ∀ x ∈ evs, ProfileAllowed x.1
+
+/-- Interface §1's line rule for `fvdep profile … --check`: every text write of every run =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def profileLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (ProfileCheck.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U10 C1 `checkTargetExact`: the single entry = C1 written apart (`TargetS`). -/
+def checkTargetExact : Prop :=
+  ∀ (rs : List FvdepCore.Index.ProfileRow) (r : FvdepCore.Package.ProfileRef),
+    TargetS rs r (ProfileCheck.checkTarget rs r)
+
+/-- U10 C5 `profileVerdict`: one operation's fold = C5 written apart (`OpOutS`: the supported
+comparisons before the first infrastructure observation, counted by position; their first
+mismatch's line; the first infrastructure observation). -/
+def profileVerdict : Prop :=
+  ∀ (subject op : String) (obs : List Evidence.Obs),
+    OpOutS subject op obs (ProfileCheck.opOut subject op obs)
+
+/-- U10 C6 + P6 `plainRefsExact`: the plain-name guard = every samples + witness name plain. -/
+def plainRefsExact : Prop :=
+  ∀ ops : List FvdepCore.Index.Registry.ProfileOp,
+    ProfileCheck.plainRefs ops = true ↔ PlainRefsS ops
+
+/-- U10 C5 `requestsBound`: the request check = C5 written apart (`RequestsS`). -/
+def requestsBound : Prop :=
+  ∀ (sig : Protocol.Sig) (cap : Nat) (reqs : List (List Protocol.Val)),
+    RequestsS sig cap reqs (ProfileCheck.requests sig cap reqs)
+
+end FvdepLedger.Rows.ProfileCheckClaims
+
 namespace FvdepLedger.Rows.AdapterClaims
 
 open FvdepCore FvdepCore.Protocol
@@ -3897,6 +4010,53 @@ def answerOption : Prop :=
       Wire.Answer.line (none : Option β) = resultLayout .err
 
 end FvdepLedger.Rows.ServeClaims
+
+namespace FvdepLedger.Rows.SampleClaims
+
+open FvdepCore.Protocol FvdepCore.Oracle FvdepAudit.Oracle.Wire.Spec
+
+/-- U10 C6 `oneArg`: a unary model's input = its one value. -/
+def argsOne : Prop :=
+  ∀ {α : Type} [Wire.Native α] (x : α), Sample.Args.vals x = [Wire.Native.toVal x]
+
+/-- U10 C6 `pairArgs`: a binary model's input = its pair's two components, in order. -/
+def argsPair : Prop :=
+  ∀ {α β : Type} [Wire.Native α] [Wire.Native β] (x : α × β),
+    Sample.Args.vals x = [Wire.Native.toVal x.1, Wire.Native.toVal x.2]
+
+/-- U10 C6 `emit`: the canonical decimal of the sample count + LF, then per input of `xs ++ ws`
+in order its W1 arguments line + LF + the served call's line (`malformed` where it gives none) +
+LF. -/
+def emitExact : Prop :=
+  ∀ {X F : Type} [Sample.Args X] [Wire.Serve F] (f : F) (xs ws : List X),
+    Sample.emit f xs ws =
+      String.ofList (dec xs.length) ++ "\n" ++
+        String.join
+          ((xs ++ ws).map fun x =>
+            argsLayout (Sample.Args.vals x) ++ "\n" ++
+              (Wire.Serve.call f (Sample.Args.vals x)).getD "malformed" ++
+              "\n")
+
+end FvdepLedger.Rows.SampleClaims
+
+namespace FvdepLedger.Rows.SampleReadClaims
+
+open FvdepCore.Protocol FvdepCore.Oracle FvdepAudit.Oracle.Spec FvdepAudit.Oracle.SampleRead.Spec
+
+/-- U10 C6 `sampleReadExact`: the reader returns `rs` exactly when the bytes frame the count line
+of some s ∈ 1–4,096 + the s + w records' lines (each record's values of the argument types, its
+reply one the result type admits), every line LF-free. -/
+def sampleReadExact : Prop :=
+  ∀ (sig : Sig) (w : Nat) (b : ByteArray) (rs : List (List Val × Reply)),
+    SampleRead.read sig w b = .ok rs ↔
+      ∃ s : Nat,
+        1 ≤ s ∧
+          s ≤ 4096 ∧
+          rs.length = s + w ∧
+          (∀ r ∈ rs, RecordOk sig r) ∧
+          b.data.toList = framed (outLines s rs) ∧ ∀ l ∈ outLines s rs, 0x0A ∉ l
+
+end FvdepLedger.Rows.SampleReadClaims
 
 namespace FvdepLedger.Rows.OracleClaims
 
@@ -6909,7 +7069,7 @@ def wireArgsRow : Row :=
         (``WireClaims.encodeArgsLayout, ``FvdepAudit.Oracle.Wire.Proof.encodeArgs_eq)]
     subject := ``FvdepCore.Oracle.Wire.decodeArgs
     path := []
-    noCaller := "step"
+    noCaller := "support"
     residue := ["runtime"]
     unproven := [] }
 
@@ -7640,13 +7800,122 @@ def oracleDriverRow : Row :=
         "`Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake " ++
         "test` checks the bytes), then a `main` answering each `requests.txt` line by " ++
         "`answer (@f)` into `/fvdep/work/out/replies.txt` (`f` = an operation's spec `S.fn`; " ++
-        "U10 C4: a profile operation's model)."
+        "U10 C4: a profile operation's model). U10 C6's sample driver (`sampleText`) = the " ++
+        "same layout + `Oracle/Sample.lean`, its `main` writing `Sample.emit (@model) " ++
+        "(@samples) [(@w…)]`."
     claims := []
     subject := ``FvdepCore.Oracle.Driver.driverText
     path := []
     noCaller := "support"
     residue := ["runtime"]
     unproven := ["oracle-driver"] }
+
+/-- U10 C5 + C6: `fvdep profile … --check` as a pure effect plan. -/
+def profileCheckPlanRow : Row :=
+  { component := `FvdepCore.Workflow.ProfileCheck
+    contract := "U10 C1, C5, C6; U8 C9, C10, E7"
+    claim :=
+      "`fvdep profile … --check` as a pure effect plan: R1's snapshot, then C5 exact " ++
+        "(`profileOrder`: C1's single entry — unknown, an emptied entry + no adapter = usage " ++
+        "stops before any discovery —, K2's discovery + E2's coherence, T1 without kernel pins, " ++
+        "the view, E3's export + entry, the plain references, the models' export, per " ++
+        "operation C6's sample step + its reader, the requests, the adapter step + `pair` " ++
+        "folded, the final writes, each effect with its parameters), an interrupted run a " ++
+        "prefix of one (`profilePrefix`); C1's single entry = C1 written apart " ++
+        "(`checkTargetExact`); one operation's fold = C5 written apart (`profileVerdict`: " ++
+        "positions counted, the first mismatch's line, the first infrastructure observation); " ++
+        "the plain-name guard (`plainRefsExact`) + the request check (`requestsBound`) exact; " ++
+        "every effect = R1's, T1 without pins, the discovery, the view, an export, a sample " ++
+        "step, an adapter step or a text write (`profileAllowed`); every text write = whole " ++
+        "LF-ended lines with no raw Cc (`profileLines`); the `profile` grammar exact " ++
+        "(`cliProfileArgs`) + routed (`cliProfile`); `profile`'s help = exit 0 + its usage on " ++
+        "stdout (`cliProfileHelp`); a line outside the grammar = exit 2 + its usage alone " ++
+        "(`cliProfileUsage`, `cliProfileUsageLeading`). The lines' texts + the usage text = " ++
+        "tested presentation."
+    claims :=
+      [(``ProfileCheckClaims.profileOrder, ``FvdepAudit.Workflow.ProfileCheck.Proof.profile_exact),
+        (``ProfileCheckClaims.profilePrefix,
+          ``FvdepAudit.Workflow.ProfileCheck.Proof.profile_prefix),
+        (``ProfileCheckClaims.profileAllowed,
+          ``FvdepAudit.Workflow.ProfileCheck.Proof.profile_allowed),
+        (``ProfileCheckClaims.profileLines, ``FvdepAudit.Workflow.ProfileCheck.Proof.profile_lines),
+        (``ProfileCheckClaims.checkTargetExact,
+          ``FvdepAudit.Workflow.ProfileCheck.Proof.checkTarget_exact),
+        (``ProfileCheckClaims.profileVerdict, ``FvdepAudit.Workflow.ProfileCheck.Proof.opOut_exact),
+        (``ProfileCheckClaims.plainRefsExact,
+          ``FvdepAudit.Workflow.ProfileCheck.Proof.plainRefs_exact),
+        (``ProfileCheckClaims.requestsBound,
+          ``FvdepAudit.Workflow.ProfileCheck.Proof.requests_exact),
+        (``cliProfile, ``Cli.plan_profile),
+        (``cliProfileArgs, ``FvdepAudit.Workflow.ProfileCheck.Proof.profile_args_eq),
+        (``cliProfileUsage, ``Cli.run_profile_malformed),
+        (``cliProfileUsageLeading, ``Cli.run_profile_malformed_leading),
+        (``cliProfileHelp, ``Cli.run_profile_help)]
+    subject := ``FvdepCore.Workflow.ProfileCheck.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.ProfileCheck.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
+        "adapter-step", "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := ["oracle-driver"] }
+
+/-- U10 C6: the sample step's output reader. -/
+def sampleReadRow : Row :=
+  { component := `FvdepCore.Oracle.SampleRead
+    contract := "U10 C6"
+    claim :=
+      "The sample step's output reads as records exactly when it is the count line of some s " ++
+        "from 1 to 4096 + s + w records, each W1's arguments line of values of the signature's " ++
+        "types + W2's result line of a reply the result type admits, every line LF-terminated, " ++
+        "nothing after the last record (`sampleReadExact`); the refusal texts = tested " ++
+        "presentation."
+    claims :=
+      [(``SampleReadClaims.sampleReadExact, ``FvdepAudit.Oracle.SampleRead.Proof.read_exact)]
+    subject := ``FvdepCore.Oracle.SampleRead.read
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := [] }
+
+/-- U10 C6: the sample step's emission (run inside the step: `StepSource`). -/
+def sampleEmitRow : Row :=
+  { component := `FvdepCore.Oracle.Sample
+    contract := "U10 C6"
+    claim :=
+      "The sample step's text = the canonical decimal of the sample count + LF, then per " ++
+        "input of the samples ++ the witnesses in order its W1 arguments line + LF + the " ++
+        "model's served line (`malformed` where none) + LF (`emitExact`)."
+    claims := [(``SampleClaims.emitExact, ``FvdepAudit.Oracle.Sample.Proof.emit_exact)]
+    subject := ``FvdepCore.Oracle.Sample.emit
+    path := []
+    noCaller := "step"
+    residue := ["runtime"]
+    unproven := [] }
+
+/-- U10 C6: a unary model's input (`Args` instance `oneArg`). -/
+def sampleOneArgRow : Row :=
+  { component := `FvdepCore.Oracle.Sample
+    contract := "U10 C6"
+    claim := "A unary model's input = its one value (`argsOne`)."
+    claims := [(``SampleClaims.argsOne, ``FvdepAudit.Oracle.Sample.Proof.args_one)]
+    subject := ``FvdepCore.Oracle.Sample.oneArg
+    path := []
+    noCaller := "step"
+    residue := ["runtime"]
+    unproven := [] }
+
+/-- U10 C6: a binary model's input (`Args` instance `pairArgs`). -/
+def samplePairArgsRow : Row :=
+  { component := `FvdepCore.Oracle.Sample
+    contract := "U10 C6"
+    claim := "A binary model's input = its pair's two components, in order (`argsPair`)."
+    claims := [(``SampleClaims.argsPair, ``FvdepAudit.Oracle.Sample.Proof.args_pair)]
+    subject := ``FvdepCore.Oracle.Sample.pairArgs
+    path := []
+    noCaller := "step"
+    residue := ["runtime"]
+    unproven := [] }
 
 /-- U5b O2: the oracle's observation effects (tested residues). -/
 def oracleEffectsRow : Row :=
@@ -8674,7 +8943,8 @@ def ledger : Ledger :=
         oracleModelsRow, oracleModelRootsRow, oracleDispatchRow, oracleInterleaveRow,
         oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow,
         libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow, initPlanRow,
-        listPlanRow, showPlanRow, briefPlanRow, adapterReplyRow, adapterInputsRow, differentialRow,
+        listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
+        sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
         workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
         profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
         profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
@@ -8695,6 +8965,12 @@ def ledger : Ledger :=
           classes :=
             [``FvdepCore.Oracle.Wire.Native, ``FvdepCore.Oracle.Wire.Answer,
               ``FvdepCore.Oracle.Wire.Serve] },
+        { driver := ``FvdepCore.Oracle.Driver.sampleText
+          embedded := ``FvdepCore.Oracle.Driver.sampleEmbedded
+          call := ``FvdepCore.Oracle.Driver.sampleCall
+          classes :=
+            [``FvdepCore.Oracle.Wire.Native, ``FvdepCore.Oracle.Wire.Answer,
+              ``FvdepCore.Oracle.Wire.Serve, ``FvdepCore.Oracle.Sample.Args] },
         { driver := ``FvdepIO.Admit.Driver.driverText
           embedded := ``FvdepIO.Admit.Driver.embedded
           call := ``FvdepIO.Admit.Driver.call

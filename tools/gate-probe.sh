@@ -690,7 +690,7 @@ plant_step_instance() {
 }
 # shellcheck disable=SC2016
 plant_step_driver() {
-    sed -i 's/^      \[{  driver := ``FvdepCore.Oracle.Driver.driverText$/      [{  driver := ``FvdepCore.Oracle.Wire.decodeArgs/' \
+    sed -i 's/^      \[{  driver := ``FvdepCore.Oracle.Driver.driverText$/      [{  driver := ``FvdepCore.Oracle.Wire.answer/' \
         tool/FvdepLedger/Rows.lean
 }
 # shellcheck disable=SC2016
@@ -718,7 +718,7 @@ plant_step() { plant_step_instance && plant_step_class && plant_step_nocaller &&
 probe coverage-step plant_step $'uncovered: FvdepCore.Oracle.Wire.intNative: reachable\nFvdepCore.Protocol.Val: no class of the step\'s modules\nstep: FvdepCore.Oracle.Driver.driverText inside no step\'s modules\nFvdepCore.Oracle.Driver.driverText never reads FvdepCore.Oracle.Wire.answer' \
     bash -c 'source tools/gate.sh; coverage'
 plant_step_binding() { plant_step_driver && plant_step_embedded; }
-probe coverage-step-binding plant_step_binding $'FvdepCore.Oracle.Wire.decodeArgs: no root reaches the step\'s driver\nFvdepCore.Oracle.Driver.typesText: not a List (Lean.Name × String) definition' \
+probe coverage-step-binding plant_step_binding $'FvdepCore.Oracle.Wire.answer: no root reaches the step\'s driver\nFvdepCore.Oracle.Driver.typesText: not a List (Lean.Name × String) definition' \
     bash -c 'source tools/gate.sh; coverage'
 
 # ledger-suite: a negative case whose expected rc is flipped fails the suite, named (one case).
@@ -1006,6 +1006,8 @@ show_usage = "Usage: fvdep show <id>[@<version>] [--project <dir>]\n"
 leading_show = args[:1] == ["--project"] and args[2:3] == ["show"]
 brief_usage = "Usage: fvdep brief <id>[@<version>] [--project <dir>]\n"
 leading_brief = args[:1] == ["--project"] and args[2:3] == ["brief"]
+profile_usage = "Usage: fvdep profile <profile>[@<version>] --check [--project <dir>]\n"
+leading_profile = args[:1] == ["--project"] and args[2:3] == ["profile"]
 then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -1066,6 +1068,10 @@ elif args in (["brief", "--help"], ["help", "brief"]) or (leading_brief and args
     fd, text, code = 1, brief_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["brief"] or leading_brief:
     fd, text, code = 2, brief_usage, 2
+elif args in (["profile", "--help"], ["help", "profile"]) or (leading_profile and args[3:] == ["--help"]):
+    fd, text, code = 1, profile_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args[:1] == ["profile"] or leading_profile:
+    fd, text, code = 2, profile_usage, 2
 else:
     fd, text, code = 2, usage, 2
 try:

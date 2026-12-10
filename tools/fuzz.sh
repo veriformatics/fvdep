@@ -23,7 +23,7 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root"
 
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
-    git-tree git-batch oracle-result profile-record observe-decode protocol-reply
+    git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
     sha256 sys-actions c-shim)
 
 die() {
@@ -56,6 +56,7 @@ lean_target() {
     profile-record) echo "FvdepFuzz.Profile fvdep_fuzz_profile 0" ;;
     observe-decode) echo "FvdepFuzz.Observe fvdep_fuzz_observe 0" ;;
     protocol-reply) echo "FvdepFuzz.Adapter fvdep_fuzz_protocol_reply 0" ;;
+    sample-read) echo "FvdepFuzz.Sample fvdep_fuzz_sample_read 0" ;;
     *) return 1 ;;
     esac
 }
@@ -133,7 +134,9 @@ build_lean() {
     local t="$1" mode="$2" mod entry io src bin
     read -r mod entry io < <(lean_target "$t")
     toolchain
-    (cd tool && lake build FvdepFuzz libfvdepnative >&2) || die "lake build FvdepFuzz failed"
+    # The target's own module too: the library builds its root's imports alone, so a target
+    # module outside them has no IR after a fresh build (sample-read's first campaign: no link).
+    (cd tool && lake build FvdepFuzz "+$mod" libfvdepnative >&2) || die "lake build $mod failed"
     local cov=("-fsanitize-coverage=trace-pc-guard,trace-cmp" -fsanitize=undefined
         -fsanitize-trap=undefined)
     local irf=(-O2) hf=(-O2 -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include)
@@ -143,10 +146,11 @@ build_lean() {
     replay) ;;
     *) die "build: mode cov | ctl | replay" ;;
     esac
-    local objs=() link=()
+    local objs=() link=() srcs
+    srcs="$(closure "$mod")" || die "$t: no IR closure of $mod"
     while read -r src; do
         objs+=("$(obj "$tc/bin/leanc" "$src" "${irf[@]}")")
-    done < <(closure "$mod")
+    done <<<"$srcs"
     objs+=("$(obj "$tc/bin/leanc" tests/fuzz/lean.c "${hf[@]}" -DFUZZ_ENTRY="$entry" \
         -DFUZZ_INIT="initialize_fvdeptool_${mod//./_}" -DFUZZ_IO="$io")")
     if [[ $mode == replay ]]; then

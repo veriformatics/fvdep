@@ -8,6 +8,7 @@ Root: `main` = `FvdepIO.execute` (interpreter) applied to `FvdepCore.Cli.plan` (
 Root: `FvdepIO.Step.main` = `FvdepIO.Step.execute` (interpreter) applied to `FvdepIO.Step.plan` (shape checked).
 Root: `FvdepIO.Parse.main` = `FvdepIO.Parse.execute` (interpreter) applied to `FvdepIO.Parse.plan` (shape checked).
 Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Protocol.Types`, `FvdepCore.Oracle.Wire` (`FvdepCore.Oracle.Driver.embedded`; their import lines dropped), calling `FvdepCore.Oracle.Wire.answer` (`FvdepCore.Oracle.Driver.call`).
+Step: `FvdepCore.Oracle.Driver.sampleText` writes a sandbox step's program from the texts of `FvdepCore.Protocol.Types`, `FvdepCore.Oracle.Wire`, `FvdepCore.Oracle.Sample` (`FvdepCore.Oracle.Driver.sampleEmbedded`; their import lines dropped), calling `FvdepCore.Oracle.Sample.emit` (`FvdepCore.Oracle.Driver.sampleCall`).
 Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Json.Value`, `FvdepCore.Json.Decode`, `FvdepCore.Json.Print`, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire`, `FvdepIO.Observe` (`FvdepIO.Admit.Driver.embedded`; their import lines dropped), calling `FvdepIO.Observe.run` (`FvdepIO.Admit.Driver.call`).
 
 ## `FvdepCore.Cli`
@@ -4125,7 +4126,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U5b W1, W3, W4
 - Claim: A request line reads as typed values exactly when it is their W1 layout (tokens in argument order, space-separated); `encodeArgs` writes that layout.
 - Subject: `FvdepCore.Oracle.Wire.decodeArgs`
-- Path: none (run inside a sandbox step)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.WireClaims.argsExact` (hash 0x142d6638), proved by `FvdepAudit.Oracle.Wire.Proof.decodeArgs_exact`:
 
   ```lean
@@ -5045,7 +5046,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Oracle.Driver`
 
 - Contract: U5b W0, W5, V3, Q4; U10 C4
-- Claim: The driver = the entry module + version imports, `Protocol/Types.lean` + `Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` answering each `requests.txt` line by `answer (@f)` into `/fvdep/work/out/replies.txt` (`f` = an operation's spec `S.fn`; U10 C4: a profile operation's model).
+- Claim: The driver = the entry module + version imports, `Protocol/Types.lean` + `Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` answering each `requests.txt` line by `answer (@f)` into `/fvdep/work/out/replies.txt` (`f` = an operation's spec `S.fn`; U10 C4: a profile operation's model). U10 C6's sample driver (`sampleText`) = the same layout + `Oracle/Sample.lean`, its `main` writing `Sample.emit (@model) (@samples) [(@w…)]`.
 - Subject: `FvdepCore.Oracle.Driver.driverText`
 - Path: none (a supporting component)
 - Uninterpreted: none
@@ -6075,6 +6076,219 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```
 - Uninterpreted: none
 - Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven (residue): none
+
+## `FvdepCore.Workflow.ProfileCheck`
+
+- Contract: U10 C1, C5, C6; U8 C9, C10, E7
+- Claim: `fvdep profile … --check` as a pure effect plan: R1's snapshot, then C5 exact (`profileOrder`: C1's single entry — unknown, an emptied entry + no adapter = usage stops before any discovery —, K2's discovery + E2's coherence, T1 without kernel pins, the view, E3's export + entry, the plain references, the models' export, per operation C6's sample step + its reader, the requests, the adapter step + `pair` folded, the final writes, each effect with its parameters), an interrupted run a prefix of one (`profilePrefix`); C1's single entry = C1 written apart (`checkTargetExact`); one operation's fold = C5 written apart (`profileVerdict`: positions counted, the first mismatch's line, the first infrastructure observation); the plain-name guard (`plainRefsExact`) + the request check (`requestsBound`) exact; every effect = R1's, T1 without pins, the discovery, the view, an export, a sample step, an adapter step or a text write (`profileAllowed`); every text write = whole LF-ended lines with no raw Cc (`profileLines`); the `profile` grammar exact (`cliProfileArgs`) + routed (`cliProfile`); `profile`'s help = exit 0 + its usage on stdout (`cliProfileHelp`); a line outside the grammar = exit 2 + its usage alone (`cliProfileUsage`, `cliProfileUsageLeading`). The lines' texts + the usage text = tested presentation.
+- Subject: `FvdepCore.Workflow.ProfileCheck.plan`
+- Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.ProfileCheck.plan`
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileOrder` (hash 0xe339e254), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_exact`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.ProfileCheck.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (code : UInt32),
+    (FvdepCore.Workflow.ProfileCheck.plan h lim a).Runs evs (some code) ↔
+      FvdepAudit.Workflow.ProfileCheck.Spec.ProfileCheckRun h lim a evs code
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profilePrefix` (hash 0xe21a8c65), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_prefix`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.ProfileCheck.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs),
+    (FvdepCore.Workflow.ProfileCheck.plan h lim a).Runs evs none →
+      ∃ rest code, FvdepAudit.Workflow.ProfileCheck.Spec.ProfileCheckRun h lim a (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileAllowed` (hash 0x96bd68c), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_allowed`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.ProfileCheck.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.ProfileCheck.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs → FvdepAudit.Workflow.ProfileCheck.Spec.ProfileAllowed x.fst
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileLines` (hash 0x7dd37322), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_lines`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.ProfileCheck.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.ProfileCheck.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.checkTargetExact` (hash 0x8415c6c3), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.checkTarget_exact`:
+
+  ```lean
+  ∀ (rs : List FvdepCore.Index.ProfileRow) (r : FvdepCore.Package.ProfileRef),
+    FvdepAudit.Workflow.ProfileCheck.Spec.TargetS rs r
+      (FvdepCore.Workflow.ProfileCheck.checkTarget rs r)
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileVerdict` (hash 0x44333759), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.opOut_exact`:
+
+  ```lean
+  ∀ (subject op : String) (obs : List FvdepCore.Evidence.Obs),
+    FvdepAudit.Workflow.ProfileCheck.Spec.OpOutS subject op obs
+      (FvdepCore.Workflow.ProfileCheck.opOut subject op obs)
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.plainRefsExact` (hash 0x8cd11199), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.plainRefs_exact`:
+
+  ```lean
+  ∀ (ops : List FvdepCore.Index.Registry.ProfileOp),
+    FvdepCore.Workflow.ProfileCheck.plainRefs ops = true ↔
+      FvdepAudit.Workflow.ProfileCheck.Spec.PlainRefsS ops
+  ```
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.requestsBound` (hash 0xe224ab7e), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.requests_exact`:
+
+  ```lean
+  ∀ (sig : FvdepCore.Protocol.Sig) (cap : Nat) (reqs : List (List FvdepCore.Protocol.Val)),
+    FvdepAudit.Workflow.ProfileCheck.Spec.RequestsS sig cap reqs
+      (FvdepCore.Workflow.ProfileCheck.requests sig cap reqs)
+  ```
+- Statement `FvdepLedger.Rows.cliProfile` (hash 0x5717739f), proved by `FvdepCore.Cli.plan_profile`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.ProfileCheck.Args),
+    FvdepCore.Cli.profileArgs args = some a →
+      FvdepCore.Cli.plan args = FvdepCore.Workflow.ProfileCheck.plan FvdepCore.Cli.sha { } a
+  ```
+- Statement `FvdepLedger.Rows.cliProfileArgs` (hash 0x847782be), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_args_eq`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.ProfileCheck.Args),
+    FvdepCore.Cli.profileArgs args = some a ↔ FvdepAudit.Workflow.ProfileCheck.Spec.ProfileLine args a
+  ```
+- Statement `FvdepLedger.Rows.cliProfileUsage` (hash 0x43a417af), proved by `FvdepCore.Cli.run_profile_malformed`:
+
+  ```lean
+  ∀ (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.profileArgs ("profile" :: rest) = none →
+        (FvdepCore.Cli.run ("profile" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("profile" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("profile" :: rest)).stderr = FvdepCore.Workflow.ProfileCheck.usage
+  ```
+- Statement `FvdepLedger.Rows.cliProfileUsageLeading` (hash 0x39de0fe4), proved by `FvdepCore.Cli.run_profile_malformed_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.profileArgs ("--project" :: d :: "profile" :: rest) = none →
+        (FvdepCore.Cli.run ("--project" :: d :: "profile" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("--project" :: d :: "profile" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("--project" :: d :: "profile" :: rest)).stderr =
+              FvdepCore.Workflow.ProfileCheck.usage
+  ```
+- Statement `FvdepLedger.Rows.cliProfileHelp` (hash 0x5bc8edaf), proved by `FvdepCore.Cli.run_profile_help`:
+
+  ```lean
+  FvdepCore.Cli.run ["profile", "--help"] =
+      { stdout := FvdepCore.Workflow.ProfileCheck.usage, stderr := "", exit := 0 } ∧
+    FvdepCore.Cli.run ["help", "profile"] =
+        { stdout := FvdepCore.Workflow.ProfileCheck.usage, stderr := "", exit := 0 } ∧
+      ∀ (d : String),
+        FvdepCore.Cli.run ["--project", d, "profile", "--help"] =
+          { stdout := FvdepCore.Workflow.ProfileCheck.usage, stderr := "", exit := 0 }
+  ```
+- Uninterpreted: none
+- Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects (`FvdepIO.Workflow`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `adapter-step` (the adapter step (U8 C10): the named files' capture (each argv path walked component by component without following a link, S1's caps) + its re-read after the run, the request lines staged, one runner step (bwrap per `adapterArgs`: the project + the usable `PATH` directories read-only — `pathCandidate`'s rule —, tmpfs `/tmp` + `/fvdep/work`, no network; the helper's arguments — `helperArgs`: the `--stdin` + `--stdout-file` bindings, `RLIMIT_FSIZE` = 8 MiB + 1 — + the step's `limits`: the deadline + caps), the replies + the process's end read back from the helper's frame), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven (residue): `oracle-driver` (the evaluation step's driver (U5b W5, V3; `fvdep oracle` + U8 C7's differential arm): `Driver.lean`'s file IO (`requests.txt` read, `/fvdep/work/out/replies.txt` written), the one generated line naming `@S.fn`, type-class resolution choosing W's `Native`/`Answer`/`Serve` instances for the spec's argument + result types (the bodies of `answer` + those instances, the dictionaries supplied: `ServeClaims`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the snapshot's view)
+
+## `FvdepCore.Oracle.SampleRead`
+
+- Contract: U10 C6
+- Claim: The sample step's output reads as records exactly when it is the count line of some s from 1 to 4096 + s + w records, each W1's arguments line of values of the signature's types + W2's result line of a reply the result type admits, every line LF-terminated, nothing after the last record (`sampleReadExact`); the refusal texts = tested presentation.
+- Subject: `FvdepCore.Oracle.SampleRead.read`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.SampleReadClaims.sampleReadExact` (hash 0x29526995), proved by `FvdepAudit.Oracle.SampleRead.Proof.read_exact`:
+
+  ```lean
+  ∀ (sig : FvdepCore.Protocol.Sig) (w : Nat) (b : ByteArray)
+    (rs : List (List FvdepCore.Protocol.Val × FvdepCore.Protocol.Reply)),
+    FvdepCore.Oracle.SampleRead.read sig w b = Except.ok rs ↔
+      ∃ s,
+        1 ≤ s ∧
+          s ≤ 4096 ∧
+            rs.length = s + w ∧
+              (∀ (r : List FvdepCore.Protocol.Val × FvdepCore.Protocol.Reply),
+                  r ∈ rs → FvdepAudit.Oracle.SampleRead.Spec.RecordOk sig r) ∧
+                b.data.toList =
+                    FvdepAudit.Oracle.Spec.framed (FvdepAudit.Oracle.SampleRead.Spec.outLines s rs) ∧
+                  ∀ (l : List UInt8), l ∈ FvdepAudit.Oracle.SampleRead.Spec.outLines s rs → ¬10 ∈ l
+  ```
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Sample`
+
+- Contract: U10 C6
+- Claim: The sample step's text = the canonical decimal of the sample count + LF, then per input of the samples ++ the witnesses in order its W1 arguments line + LF + the model's served line (`malformed` where none) + LF (`emitExact`).
+- Subject: `FvdepCore.Oracle.Sample.emit`
+- Path: none (run inside a sandbox step)
+- Statement `FvdepLedger.Rows.SampleClaims.emitExact` (hash 0x39c89f54), proved by `FvdepAudit.Oracle.Sample.Proof.emit_exact`:
+
+  ```lean
+  ∀ {X F : Type} [inst : FvdepCore.Oracle.Sample.Args X] [inst_1 : FvdepCore.Oracle.Wire.Serve F]
+    (f : F) (xs ws : List X),
+    FvdepCore.Oracle.Sample.emit f xs ws =
+      String.ofList (FvdepAudit.Oracle.Wire.Spec.dec xs.length) ++ "\n" ++
+        String.join
+          (List.map
+            (fun x =>
+              FvdepAudit.Oracle.Wire.Spec.argsLayout (FvdepCore.Oracle.Sample.Args.vals x) ++ "\n" ++
+                  (FvdepCore.Oracle.Wire.Serve.call f (FvdepCore.Oracle.Sample.Args.vals x)).getD
+                    "malformed" ++
+                "\n")
+            (xs ++ ws))
+  ```
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Sample`
+
+- Contract: U10 C6
+- Claim: A unary model's input = its one value (`argsOne`).
+- Subject: `FvdepCore.Oracle.Sample.oneArg`
+- Path: none (run inside a sandbox step)
+- Statement `FvdepLedger.Rows.SampleClaims.argsOne` (hash 0x2ed2e574), proved by `FvdepAudit.Oracle.Sample.Proof.args_one`:
+
+  ```lean
+  ∀ {α : Type} [inst : FvdepCore.Oracle.Wire.Native α] (x : α),
+    FvdepCore.Oracle.Sample.Args.vals x = [FvdepCore.Oracle.Wire.Native.toVal x]
+  ```
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
+- Unproven (residue): none
+
+## `FvdepCore.Oracle.Sample`
+
+- Contract: U10 C6
+- Claim: A binary model's input = its pair's two components, in order (`argsPair`).
+- Subject: `FvdepCore.Oracle.Sample.pairArgs`
+- Path: none (run inside a sandbox step)
+- Statement `FvdepLedger.Rows.SampleClaims.argsPair` (hash 0x8423ae58), proved by `FvdepAudit.Oracle.Sample.Proof.args_pair`:
+
+  ```lean
+  ∀ {α β : Type} [inst : FvdepCore.Oracle.Wire.Native α] [inst_1 : FvdepCore.Oracle.Wire.Native β]
+    (x : α × β),
+    FvdepCore.Oracle.Sample.Args.vals x =
+      [FvdepCore.Oracle.Wire.Native.toVal x.fst, FvdepCore.Oracle.Wire.Native.toVal x.snd]
+  ```
+- Uninterpreted: none
+- Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven (residue): none
 
 ## `FvdepCore.Workflow.Adapter`

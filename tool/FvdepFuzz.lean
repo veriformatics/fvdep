@@ -8,3 +8,4 @@ import FvdepFuzz.Lock
 import FvdepFuzz.Manifest
 import FvdepFuzz.Observe
 import FvdepFuzz.Profile
+import FvdepFuzz.Sample

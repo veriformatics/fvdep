@@ -183,6 +183,16 @@ case_ "brief unknown option" 2 stderr "$brief_line" brief --frobnicate
 case_ "brief without a target" 2 stderr "$brief_line" brief
 case_ "brief with two targets" 2 stderr "$brief_line" brief base64.encode base64.decode
 case_ "brief two --project options" 2 stderr "$brief_line" --project a brief x --project b
+# `fvdep profile` (contract U10 C5 + A3): its help + the usage refusals of a line outside the grammar
+profile_line='Usage: fvdep profile <profile>[@<version>] --check [--project <dir>]'
+case_ "profile --help" 0 stdout "$profile_line" profile --help
+case_ "help profile" 0 stdout "$profile_line" help profile
+case_ "--project <dir> profile --help" 0 stdout "$profile_line" --project x profile --help
+case_ "profile without --check" 2 stderr "$profile_line" profile npm:a@1
+case_ "profile with -- and no adapter" 2 stderr "$profile_line" profile npm:a@1 --check --
+case_ "profile malformed target" 2 stderr "$profile_line" profile 'npm:p@1#A' --check
+case_ "profile two --project options" 2 stderr "$profile_line" \
+    --project a profile npm:a@1 --check --project b
 
 # A leading `--project <dir>` before a command that takes none = fvdep's usage refusal (interface §1)
 case_ "--project <dir> before trust" 2 stderr "$usage_line" --project x trust

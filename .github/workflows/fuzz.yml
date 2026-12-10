@@ -39,6 +39,7 @@ jobs:
           - profile-record
           - observe-decode
           - protocol-reply
+          - sample-read
           - sha256
           - sys-actions
           - c-shim

@@ -7,6 +7,7 @@ import FvdepCore.Workflow.BuildLib
 import FvdepCore.Workflow.Check
 import FvdepCore.Workflow.Init
 import FvdepCore.Workflow.Lock
+import FvdepCore.Workflow.ProfileCheck
 import FvdepCore.Workflow.Report
 import FvdepCore.Workflow.Status
 import FvdepIO.Sha256
@@ -40,6 +41,8 @@ def usage : String :=
     "  lock              Check every module of the project, then write fvdep.lock.\n" ++
     "  oracle <id>@<version>\n" ++
     "                    Answer adapter protocol requests with a library spec.\n" ++
+    "  profile <profile> --check -- <adapter>\n" ++
+    "                    Check a package profile's model against the package.\n" ++
     "  show <target>     Show one library operation or one package profile.\n" ++
     "  status            Show whether each module of the project is delivered.\n" ++
     "  trust             Show what fvdep trusts, and why.\n\n" ++
@@ -78,6 +81,7 @@ def commandUsage : String → Option (String × Bool)
   | "show" => some (Workflow.Report.showUsage, true)
   | "brief" => some (Workflow.Report.briefUsage, true)
   | "build-lib" => some (Workflow.BuildLib.usage, false)
+  | "profile" => some (Workflow.ProfileCheck.usage, true)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -350,6 +354,34 @@ def buildLibArgs : List String → Option Workflow.BuildLib.Args
   | ["build-lib", "--out", d, s] => buildLibOut s d
   | _ => none
 
+/-- U10 C5's tokens after the command: before `--` (or the line's end) one target (no leading
+`--`), one `--check`, at most one command-local `--project <dir>`, any order; `--` + ≥ 1 token
+= the adapter's argv, verbatim. -/
+def profileToks :
+    List String →
+      Option String → Bool → Option String → Option (String × Option String × Option (List String))
+  | [], some t, true, p => some (t, p, none)
+  | "--" :: argv, some t, true, p => if argv.isEmpty then none else some (t, p, some argv)
+  | "--check" :: rest, t, false, p => profileToks rest t true p
+  | "--project" :: d :: rest, t, c, none => profileToks rest t c (some d)
+  | x :: rest, none, c, p => if x.startsWith "--" then none else profileToks rest (some x) c p
+  | _, _, _, _ => none
+
+/-- A well-formed `fvdep profile` line (contract U10 C5): `profile` + its tokens, or a leading
+`--project <dir>` + `profile` + tokens holding no command-local `--project`; the target = C1's
+`ProfileRef`. -/
+def profileArgs : List String → Option Workflow.ProfileCheck.Args
+  | "profile" :: rest =>
+    (profileToks rest none false none).bind fun x =>
+      (Package.ProfileRef.parse x.1).map fun r => { target := r, project := x.2.1, argv := x.2.2 }
+  | "--project" :: d :: "profile" :: rest =>
+    (profileToks rest none false none).bind fun x =>
+      if x.2.1.isSome then none
+      else
+        (Package.ProfileRef.parse x.1).map fun r =>
+          { target := r, project := some d, argv := x.2.2 }
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
@@ -394,7 +426,10 @@ def plan (args : List String) : Plan UInt32 :=
                     | none =>
                       match buildLibArgs args with
                       | some a => Workflow.BuildLib.plan sha {} a
-                      | none => emit (run args)
+                      | none =>
+                        match profileArgs args with
+                        | some a => Workflow.ProfileCheck.plan sha {} a
+                        | none => emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
@@ -410,7 +445,8 @@ def PlanArgs (args : List String) : Prop :=
     (statusArgs args).isSome ∨
     (initArgs args).isSome ∨
     (listArgs args).isSome ∨
-    (showArgs args).isSome ∨ (briefArgs args).isSome ∨ (buildLibArgs args).isSome
+    (showArgs args).isSome ∨
+    (briefArgs args).isSome ∨ (buildLibArgs args).isSome ∨ (profileArgs args).isSome
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -997,6 +1033,75 @@ theorem run_buildLib_help :
     run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
       run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩ := ⟨rfl, rfl⟩
 
+/-- A well-formed `fvdep profile` line runs the profile check plan with SHA-256 hex digests + T's
+default limits (contract U10 C5). -/
+theorem plan_profile (args : List String) (a : Workflow.ProfileCheck.Args)
+    (h : profileArgs args = some a) : plan args = Workflow.ProfileCheck.plan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [briefArgs]
+  have hbl : buildLibArgs args = none := by
+    unfold profileArgs at h
+    split at h <;> simp_all [buildLibArgs]
+  unfold plan
+  split
+  · simp [profileArgs] at h
+  · simp [profileArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, h]
+
+/-- A `profile` line outside the grammar (`profileArgs`), `profile --help` aside: exit 2,
+`profile`'s usage on stderr, stdout empty. -/
+theorem run_profile_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : profileArgs ("profile" :: rest) = none) :
+    (run ("profile" :: rest)).exit = 2 ∧
+      (run ("profile" :: rest)).stdout = "" ∧
+      (run ("profile" :: rest)).stderr = Workflow.ProfileCheck.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U10 C5 + U8 A3: a leading-`--project` `profile` line outside the grammar, `--help` aside:
+exit 2, `profile`'s usage on stderr, stdout empty. -/
+theorem run_profile_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : profileArgs ("--project" :: d :: "profile" :: rest) = none) :
+    (run ("--project" :: d :: "profile" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "profile" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "profile" :: rest)).stderr = Workflow.ProfileCheck.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U10 C5 + interface §1: `profile`'s help (`profile --help`, `help profile`, a leading
+`--project <dir>` before `profile --help`) = exit 0, `profile`'s usage on stdout, stderr empty. -/
+theorem run_profile_help :
+    run ["profile", "--help"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩ ∧
+      run ["help", "profile"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩ ∧
+      ∀ d : String,
+        run ["--project", d, "profile", "--help"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -1034,7 +1139,10 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                     | none =>
                       match hbl : buildLibArgs args with
                       | some _ => exact absurd (by simp [PlanArgs, hbl]) h
-                      | none => simp only
+                      | none =>
+                        match hp : profileArgs args with
+                        | some _ => exact absurd (by simp [PlanArgs, hp]) h
+                        | none => simp only
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines
