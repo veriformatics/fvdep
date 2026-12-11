@@ -2,8 +2,9 @@
 # Probes tools/vflab-run + tools/vflab-reclaim.sh from the desktop on the real host (contract U1
 # R1–R6): the command's exit status comes back unchanged; a command ended by a signal, an OOM kill
 # or the timeout never exits 0; arguments stay literal; the remote workspace path maps back to
-# this worktree on both streams; the workspace holds exactly the worktree's file set; reclaim
-# removes an orphaned fvdep workspace + keeps this one. Prints PROBE lines; exit = failures.
+# this worktree on both streams; the workspace holds exactly the worktree's file set; each unit's
+# /tmp is its own; reclaim removes an orphaned fvdep workspace + keeps this one. Prints PROBE
+# lines; exit = failures.
 set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -107,15 +108,26 @@ ln -s probe-exec.sh "$root/probe-link"
 rc=$?
 rm -f "$root/probe-exec.sh" "$root/probe-link"
 check exec-bit-symlink "rc $rc, want 0" test "$rc" -eq 0
-# The command's stdout comes back alone, even when the sync prints a notice (a remote directory
-# rsync cannot delete because the excluded `.lake/` inside it stays): `tools/ledger-doc.sh` +
-# `tools/update-index.sh` take a run's stdout as the file they write.
-"$run" bash -c 'mkdir -p probe-stale-dir/.lake && printf kept >probe-stale-dir/.lake/kept' \
-    >/dev/null 2>&1
-out="$("$run" printf only 2>/dev/null)"
+# A `.lake/` cache persists in a directory of the worktree's file set alone (rsync's perishable
+# filter): a remote directory outside the set (a run's leftover, e.g. an interrupted suite's
+# fixture) goes at the next sync, its `.lake/` included, with no notice on either stream — the
+# command's stdout comes back alone (`tools/ledger-doc.sh` + `tools/update-index.sh` write it as their
+# file). Unfixed, rsync keeps the stale directory + prints `cannot delete non-empty directory`.
+"$run" bash -c 'mkdir -p probe-stale-dir/.lake tests/.lake && printf kept >probe-stale-dir/.lake/kept &&
+    printf kept >tests/.lake/probe-kept' >/dev/null 2>&1
+errf="$(mktemp)"
+out="$("$run" printf only 2>"$errf")"
 rc=$?
-"$run" rm -rf probe-stale-dir >/dev/null 2>&1
-check sync-stdout "rc $rc, stdout \"$out\"" test "$rc" -eq 0 -a "$out" = only
+err="$(grep -v '^vflab-run: ' "$errf")"
+rm -f "$errf"
+check sync-stdout "rc $rc, stdout \"$out\", stderr \"$err\", want 0 + only + none" \
+    test "$rc" -eq 0 -a "$out" = only -a -z "$err"
+# shellcheck disable=SC2016
+"$run" bash -c 'r=0; test ! -e probe-stale-dir || r=3; test -e tests/.lake/probe-kept || r=4
+    rm -rf probe-stale-dir tests/.lake; exit $r' >/dev/null 2>&1
+rc=$?
+check sync-perishable "rc $rc, want 0 (the stale directory gone, a listed directory's .lake/ kept)" \
+    test "$rc" -eq 0
 
 # Runs of one worktree serialize: two 3 s runs take ≥ 6 s together.
 start=$SECONDS
@@ -186,6 +198,28 @@ check core-limit "rc $rc, want 0" test "$rc" -eq 0
     >/dev/null 2>&1
 rc=$?
 check orphan-reaped "rc $rc, want 0" test "$rc" -eq 0
+# Each unit's /tmp = a tmpfs of its own (TemporaryFileSystem: size = the unit's MemoryMax, 1 Mi
+# inodes): the host's /tmp (one tmpfs, a per-user quota shared by every session of the login)
+# shows the job none of its files + keeps none of the job's after the unit, a normal exit or a
+# SIGKILL alike. Unfixed, a host file shows (exit 3, 4) + the killed job's file stays on the host.
+tag="fvdep-probe-tmp-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+ssh -o BatchMode=yes "$host" "touch /tmp/$tag.host"
+# shellcheck disable=SC2016
+out="$(FVDEP_VFLAB_MEMORY=512M "$run" bash -c 'test -z "$(ls -A /tmp)" || exit 3
+    test ! -e "/tmp/$1.host" || exit 4
+    touch "/tmp/$1.exit" || exit 5
+    df -B1 --output=size,itotal /tmp | tail -1 | tr -s " " | sed "s/^ //"' vflab-run-probe "$tag" \
+    2>/dev/null)"
+rc=$?
+check private-tmp "rc $rc, stdout \"$out\", want 0 + \"536870912 1048576\"" \
+    test "$rc" -eq 0 -a "$out" = "536870912 1048576"
+# shellcheck disable=SC2016
+out="$("$run" bash -c 'touch "/tmp/$1.kill" && echo wrote && kill -KILL $$' vflab-run-probe "$tag" \
+    2>/dev/null)"
+rc=$?
+left="$(ssh -o BatchMode=yes "$host" "cd /tmp && ls -d $tag.exit $tag.kill 2>/dev/null; rm -f $tag.host $tag.exit $tag.kill")"
+check private-tmp-left "killed rc $rc, stdout \"$out\", left on the host [$left], want nonzero + wrote + none" \
+    test "$rc" -ne 0 -a "$out" = wrote -a -z "$left"
 mkdir -p "$root/.scratch"
 nopid="$root/.scratch/probe-vflab-run-nopidns"
 grep -v -- '--property=PrivatePIDs=yes' "$run" >"$nopid"

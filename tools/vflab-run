@@ -4,8 +4,9 @@
 # Workspace ~/gate/ws/fvdep-<worktree>-<8 hex of sha256(worktree path)>: before each run, inside
 # the unit + under the workspace lock, it becomes a git repository at this worktree's HEAD (fetched
 # from a per-run bundle of the full history uploaded beside it; never fvapi's shared repository)
-# holding exactly the worktree's tracked + untracked-unignored files; every `.lake/` + `.tools/`
-# persist as caches, `.gate/` as the gate's step ledger. Lock, sync + command share one systemd
+# holding exactly the worktree's tracked + untracked-unignored files; the `.lake/` of each
+# directory in that file set + the root `.tools/` persist as caches, `.gate/` as the gate's step
+# ledger (a remote directory outside the set goes with its `.lake/`: rsync's perishable filter). Lock, sync + command share one systemd
 # unit, so a dropped connection cannot free the workspace while the command runs; a workspace
 # recorded for another worktree path is refused. The slice must already exist with its caps
 # (fvapi's bootstrap): systemd would otherwise create an empty one on demand.
@@ -19,6 +20,11 @@
 # exec wrapper sets it before bash starts, else 125): an orphan reparents to it + is reaped, so a run
 # accumulates no zombie (each one = a task of the shared slice). LimitCORE=1: a crash (a planted abort, a Lean panic) never
 # reaches vflab's `core_pattern` pipe (apport, as root): the kernel skips the pipe at exactly 1.
+# TemporaryFileSystem=/tmp: the job's /tmp = a tmpfs of its own (size = the unit's MemoryMax, 1 Mi
+# inodes, mode 1777), gone with the unit however it ends. vflab's /tmp is one tmpfs with a per-user
+# quota shared by every session of the login: there an aborted run's temp files outlived it (their
+# pages still charged to the slice) + a later gate met EDQUOT. Tmpfs pages count against the
+# writer's MemoryMax either way.
 # Output streams live, the remote workspace path mapped back to this worktree; the unit's
 # accounting (result, runtime, CPU time, memory peak) closes stderr as one `vflab-run:` line.
 # Usage: tools/vflab-run <command> [args…]   FVDEP_VFLAB = ssh target (default vflab);
@@ -95,7 +101,9 @@ ssh "${ssh_opts[@]}" "$host" "[ -e /etc/systemd/system/$slice ] && systemctl is-
     fail_setup "$slice missing, inactive or capped at or below MemoryMax $memory, or bundle upload failed"
 
 # Runs inside the unit, under the workspace lock: sync from the tar stream on stdin, then the
-# command with stdin from /dev/null. Exit 125 before the command = sync refused or failed. The
+# command with stdin from /dev/null. Exit 125 before the command = sync refused or failed. A
+# `.lake/` stays in a directory of the incoming set alone (`-p` = perishable: rsync ignores the rule
+# in a directory it deletes, so a run's leftover directory never blocks the sync). The
 # sync's own output goes to stderr: stdout carries the command's alone (rsync prints `cannot
 # delete non-empty directory` there for a remote directory whose excluded `.lake/` stays, and
 # `tools/ledger-doc.sh` + `tools/update-index.sh` write a run's stdout as their file).
@@ -118,7 +126,7 @@ git -C "$ws" fetch -q "$bundle" HEAD || fail "fetch from the run bundle failed"
 git -C "$ws" reset -q --hard FETCH_HEAD || fail "reset failed"
 rm -rf "$ws/.incoming" && mkdir "$ws/.incoming" || fail "staging failed"
 tar -C "$ws/.incoming" -xf - || fail "file stream truncated"
-rsync -a --delete --exclude=/.git/ --exclude=.lake/ --exclude=/.tools/ --exclude=/.gate/ \
+rsync -a --delete --exclude=/.git/ --filter="-p .lake/" --exclude=/.tools/ --exclude=/.gate/ \
     --exclude=/.incoming/ "$ws/.incoming/" "$ws/" >&2 || fail "file sync failed"
 rm -rf "$ws/.incoming"
 cd "$ws" || fail "workspace missing"
@@ -150,6 +158,7 @@ remote="sudo systemd-run --uid=$remote_uid --gid=$remote_gid --slice=$slice \
     --property=TimeoutStartSec=$timeout --property=TimeoutStopSec=30 \
     --property=MemoryMax=$memory --property=MemorySwapMax=0 --property=IgnoreSIGPIPE=no \
     --property=PrivatePIDs=yes --property=LimitCORE=1 \
+    --property=TemporaryFileSystem=/tmp:mode=1777,nosuid,nodev,size=$memory,nr_inodes=1m \
     $(quote "--setenv=HOME=$remote_home" \
         "--setenv=PATH=$remote_home/.elan/bin:$ws/.tools/bin:$remote_home/.local/node/bin:/usr/local/bin:/usr/bin:/bin") \
     -- $(quote /usr/bin/flock "$ws.lock" /usr/bin/python3 -I -c "$reaper" /bin/bash -c "$inner" vflab-run \
