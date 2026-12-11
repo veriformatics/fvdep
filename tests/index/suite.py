@@ -124,13 +124,16 @@ class Context:
         settings.pop("FVDEP_INDEX_FAULT_PID", None)
         with self.lock:
             self.calls += 1
+        # 1,800 s = a hang's bound, never a performance claim (the contract bounds no command total;
+        # the workflow + acceptance harnesses likewise): the earlier 240 s fired on an honest
+        # `fvdep index` under the full gate's load (558f44b's run 1, C2.identity.*'s shared call).
         try:
             with self.slots:
                 return subprocess.run([self.dev if dev else self.binary, *args], cwd=root,
                                       env=settings, input=b"", capture_output=True,
-                                      timeout=240, check=False)
+                                      timeout=1800, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise Blocked("timeout: product call exceeded 240s; no credit") from exc
+            raise Blocked("timeout: product call exceeded 1800s; no credit") from exc
 
     def build_fixture(self, lib: Any) -> bytes | None:
         if not self.preflight:
