@@ -113,8 +113,10 @@ def registryS : List Name :=
 /-- The library's root modules. -/
 def rootsS : List String := ["Fvdep", "FvdepPreview"]
 
-/-- B4: the module a `private` declaration's name encodes (Lean's `mkPrivateNameCore`:
-`_private.<M>.0.<n>`, `n` free of numeric components → `M`); any other name = none. -/
+/-- B4: the module a user-named `private` declaration's name encodes (Lean's `mkPrivateNameCore`:
+`_private.<M>.0.<n>`, `n`'s components strings → `M`): a name `<p>.0.<s>` — `<s>` zero or more
+string components, `<p>` rooted at `_private` with another component — decodes to `<p>` without that
+root; any other name = none (a generated private name ending in a macro scope included). -/
 def privateS : Name → Option Name
   | .num p 0 =>
     if p.getRoot == `_private && p != `_private then some (p.replacePrefix `_private .anonymous)
@@ -122,10 +124,10 @@ def privateS : Name → Option Name
   | .str p _ => privateS p
   | _ => none
 
-/-- B4: the module a registry constant's name suggests, given the closure's library modules `es`
-(a private name → its encoded module, `privateS`; `<M>.entry` with `M` among `es` → `M`; any
-other name by its first component: `FvdepPreview` → the preview registry module (U10 R4; U6 I2's
-ownership), else the root registry module). -/
+/-- B4: the module a registry constant's name suggests, given the closure's library modules `es` (a
+private name → its encoded module, `privateS`; `<M>.entry` with `M` among `es` → `M`; any other name
+by its first component: `FvdepPreview` → the preview registry module (U10 R4), else the root
+registry module — the registry module a public read-through helper must be declared in). -/
 def guessS (es : List Name) (n : Name) : Name :=
   match privateS n with
   | some m => m

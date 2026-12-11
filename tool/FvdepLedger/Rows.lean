@@ -6799,7 +6799,7 @@ def admitPlanRow : Row :=
       "A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the " ++
         "destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's " ++
         "phase-1 projection, the fills + view, the registry constants' roots, e1a + the " ++
-        "provisional read (B4's module guess: a private name → its encoded module, " ++
+        "provisional read (B4's module guess: a user-named private name → its encoded module, " ++
         "`<M>.entry` → `M` for a module `M` of the closure, else the first component's " ++
         "registry module), the candidate roots + their " ++
         "grammar + roots, e1, the observation, " ++

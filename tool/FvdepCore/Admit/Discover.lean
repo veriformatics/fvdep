@@ -8,11 +8,12 @@ import FvdepCore.Oracle.Driver
 modules + projections + digest; candidate discovery over e1a (the four root registry constants'
 export, + the preview list's when its module is present: a provisional registry read — no module of
 origin is known before the observation step, so each constant's module is guessed from its name
-(`guessedModule`: a private name's encoded module, `<M>.entry` in `M` for a module `M` of the
-closure, a first component `FvdepPreview` in the preview registry module, every other constant in
-the root registry module) — under B5's per-walk countdown, then the candidate roots e1 exports,
-each with the entry naming it); B5's candidate index over Facts₁ + its history against the base;
-U10 B1's profile roots, Σ's algebra + profile entry files, I4's admission cap. Pure. -/
+(`guessedModule`: a user-named private name's encoded module, `<M>.entry` in `M` for a module `M` of
+the closure, a first component `FvdepPreview` in the preview registry module, every other constant
+in the root registry module) — under B5's per-walk countdown, setting the candidate roots e1 exports
+(each with the entry naming it) + the observation questions); B5's candidate index over Facts₁ + its
+history against the base; U10 B1's profile roots, Σ's algebra + profile entry files, I4's admission
+cap. Pure. -/
 
 namespace FvdepCore.Admit
 
@@ -82,14 +83,21 @@ def modFactsOf (ms : List (String × String × ByteArray)) (mods : List (String 
 
 /-! ## B4: candidate discovery -/
 
-/-- The registry module a name's first component selects (U10 R4; U6 I2's ownership):
-`FvdepPreview` → the preview registry module, any other → the root registry module. -/
+/-- The registry module a name's first component selects (U10 R4): `FvdepPreview` → the preview
+registry module, any other → the root registry module — the registry module a public read-through
+helper must be declared in (C2). -/
 def registryGuess (n : Name) : Name :=
   if n.getRoot == `FvdepPreview then previewModule else rootModule
 
-/-- The module inside a `private` declaration's name: Lean spells a private `n` of module `M` as
-`_private.<M>.0.<n>` (`mkPrivateNameCore`; `n` holds no numeric component), so the walk drops
-`n`'s components down to the `0` and reads `M` off the rest; any other name = none. -/
+/-- The module inside a user-named `private` declaration's name: Lean spells a private `n` of module
+`M` as `_private.<M>.0.<n>` (`mkPrivateNameCore`; `n`'s components strings), so the walk drops the
+trailing string components down to a numeric `0` and returns the rest past its `_private` root.
+Domain, stated: a name `<p>.0.<s>` — `<s>` zero or more string components, `<p>` rooted at
+`_private` with another component — decodes to `<p>` without that root, every other name = none:
+Lean's encoding gives `M`; a numeric component inside `<p>` (no module carries one) decodes to a
+name no module has; a generated private name ending in a macro scope (a numeric component after the
+`0`: `deriving BEq`'s fresh matcher) = none, so it takes `guessedModule`'s other rules. A guess
+refuses at most (`guessedModule`). -/
 def privateModule? : Name → Option Name
   | .str p _ => privateModule? p
   | .num p 0 =>
@@ -99,16 +107,22 @@ def privateModule? : Name → Option Name
 
 /-- The module a name suggests, given the phase-1 closure's library modules `ms`: a private name →
 its encoded module (`privateModule?`), `<M>.entry` with `M` among `ms` → `M`, every other name →
-`registryGuess`. The guess only selects candidate roots, so it is conservative: a wrong guess can
-only refuse — this read's form refusal, or B5's check that the authoritative read over the
-observed modules of origin equals this one (`candidateIndex`) — never admit. It matches the
-observed module on the classes the admission controls pin: a public name under U6 I2's ownership
-(its first component = its module's), a private name (Lean's encoding), an entry `<M>.entry` of a
-closure module. Known residual: a registry helper named `<M>.entry` for a closure module `M` is
-taken for `M`'s entry, so this read refuses it where `fvdep index` reads the helper (kept over
-entry-file modules alone, which turned a misplaced entry module's V1 reason into this read's form
-refusal). A library both reads refuse can stop here naming another constant than `fvdep index`
-names (the first this read cannot open). -/
+`registryGuess` (the registry module a public read-through helper must be declared in: C2). The
+provisional read takes each constant's module from this guess; its result selects e1's candidate
+roots + the observation questions, so a guess can change the work or stop admission earlier (this
+read's countdown or form refusal) — never admit: B5 accepts only when the authoritative read over
+the observed modules of origin succeeds + equals this read in all five lists (`candidateIndex`), and
+builds the candidate index from that read. The guess agrees with the observed module on the readable
+forms the admission controls pin — a helper declared in its registry module, a user-named private
+helper (Lean's encoding), a closure module's `<M>.entry` declared in `M` — and can differ elsewhere
+without a refusal (`Fvdep.Registry.notices`, declared in `Fvdep.Registry.Notices`, is guessed into
+`Fvdep.Registry`: both reads open a top-level list without an origin test). Known residual: a list
+helper named `<M>.entry` for a closure module `M` other than the registry module its list reads
+through is guessed into `M` (a possible collision in the read's lookup), so this read can refuse it
+where `fvdep index` reads the helper (kept over entry-file modules alone, which turned a misplaced
+entry module's V1 reason into this read's form refusal). A library both reads refuse can stop here
+naming another constant than `fvdep index` names (this read's form refusal names the constant whose
+body it cannot decode, which can be one it opened). -/
 def guessedModule (ms : List Name) (n : Name) : Name :=
   match privateModule? n with
   | some m => m
