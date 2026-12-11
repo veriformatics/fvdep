@@ -8,25 +8,15 @@ import FvdepCore.Lifecycle.Feed
 node's syntax + the relational clauses: B2, the compat edge, B3), the order of relational refusals,
 every field's general JSON type, A2's projection of an index + the transport locator. Shared with
 the code (data): the index spec's `statusText`, `areaText`, `withoutFinalLF`; `strComps` (through
-`PlainName`). -/
+`PlainName`); the index spec's `idText`, `kindText`, `IdWF` (U11 B1). -/
 
 namespace FvdepAudit.Lifecycle.Spec
 
 open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Lifecycle FvdepAudit.Doc.Spec
 open FvdepCore.Index (Status Area EntryId IndexFile)
-open FvdepAudit.Index.Spec (statusText areaText)
+open FvdepAudit.Index.Spec (statusText areaText idText kindText IdWF)
 
 /-! ## Layout (A1: members in key order) -/
-
-/-- B1: an id's printed text. -/
-def idText : EntryId → String
-  | .operation m => toString m
-  | .profile p => p
-
-/-- B1: an id's class, as `kind` spells it. -/
-def kindText : EntryId → String
-  | .operation _ => "operation"
-  | .profile _ => "profile"
 
 def optVersionLayout : Option EntryVersion → Value
   | some v => .str (toString v)
@@ -71,12 +61,6 @@ def feedLayout (f : Feed) : Value :=
       ("toolchain", .str f.toolchain)]
 
 /-! ## Each node (what the D5 walk judges) -/
-
-/-- B1: an id fits its class — an operation id's spelling within the document bound, a profile id
-under U10 P2 (it holds `:`; no operation id does). -/
-def IdWF : EntryId → Prop
-  | .operation m => SpellingFits (toString m)
-  | .profile p => FvdepAudit.Package.Grammar.Spec.PackageIdText p
 
 def NoticeNodeWF (n : Notice) : Prop :=
   IdWF n.id ∧
@@ -226,15 +210,14 @@ def lifecycleKinds : List (List String × List JKind) :=
 /-! ## A2: the projection of an index -/
 
 /-- A2 written apart: the feed of index `i` under the locator `loc` — the index's toolchain; each
-notice (operation class) with its version, reason + replacement; each operation's (id, version) with
-its compat edge's version + status + `loc`'s locator for that row; each profile row's (area, id,
-version) (none for schema 1); each removed record (operation class) without its digest — every list
+notice (its typed id, U11 B1) with its version, reason + replacement; each operation's (id, version)
+with its compat edge's version + status + `loc`'s locator for that row; each profile row's (area,
+id, version) (none for schema 1); each removed record (its typed id) without its digest — every list
 in the index's order. -/
 def LifecycleS (i : IndexFile) (loc : ModuleId → EntryVersion → Option String) (f : Feed) : Prop :=
   f.toolchain = i.toolchain ∧
     f.notices.length = i.notices.length ∧
-    (∀ x ∈ f.notices.zip i.notices,
-      x.1 = ⟨.operation x.2.id, x.2.version, x.2.reason, x.2.replacement⟩) ∧
+    (∀ x ∈ f.notices.zip i.notices, x.1 = ⟨x.2.id, x.2.version, x.2.reason, x.2.replacement⟩) ∧
     f.operations.length = i.operations.length ∧
     (∀ x ∈ f.operations.zip i.operations,
       x.1 =
@@ -243,8 +226,7 @@ def LifecycleS (i : IndexFile) (loc : ModuleId → EntryVersion → Option Strin
     f.profiles.length = (i.profiles.getD []).length ∧
     (∀ x ∈ f.profiles.zip (i.profiles.getD []), x.1 = ⟨x.2.area, x.2.id, x.2.version⟩) ∧
     f.removed.length = i.removed.length ∧
-    ∀ x ∈ f.removed.zip i.removed,
-      x.1 = ⟨.operation x.2.id, x.2.version, x.2.lastCommit, x.2.toolchain⟩
+    ∀ x ∈ f.removed.zip i.removed, x.1 = ⟨x.2.id, x.2.version, x.2.lastCommit, x.2.toolchain⟩
 
 /-- A2 written apart: the transport locator of (m, v) under the statuses `rs` — the first status
 row whose entry has (m, v)'s id + version texts: the compat theorem C5 counts there (`counted`),

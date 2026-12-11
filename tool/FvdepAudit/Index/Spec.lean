@@ -2,10 +2,12 @@ import FvdepAudit.Doc.Spec
 import FvdepCore.Index.Doc
 
 /-! `index.json` schemas 1 + 2 written apart from the shipped schema data (contracts
-`docs/contracts/U4-library.md` C6 + C8, `U10-profiles.md` I3 + I4): an index record's layout (schema
-1 without `profiles`, schema 2 with), its well-formedness (each node's syntax + the relational
-clauses: C3 V8 + V9, U10 I3's per profile row), the order of relational refusals, and every field's
-general JSON type. Shared with the code (data): `capitalized` (R3's `<Eco>`), `vPart`, `join`. -/
+`docs/contracts/U4-library.md` C6 + C8, `U10-profiles.md` I3 + I4, `U11-updates.md` B1–B4): an
+index record's layout (schema 1 without `profiles`, operation ids alone; schema 2 with, a notice's
+or removed record's id of either class), its well-formedness (each node's syntax + the relational
+clauses: C3 V8 + V9 per id class, U10 I3's per profile row), the order of relational refusals, and
+every field's general JSON type. Shared with the code (data): `capitalized` (R3's `<Eco>`), `vPart`,
+`join`. -/
 
 namespace FvdepAudit.Index.Spec
 
@@ -42,14 +44,24 @@ def replacementLayout : Option EntryVersion → Value
   | some v => .str (toString v)
   | none => .null
 
+/-- U11 B1: an id's printed text. -/
+def idText : EntryId → String
+  | .operation m => toString m
+  | .profile p => p
+
+/-- B1: an id's class, as `kind` spells it. -/
+def kindText : EntryId → String
+  | .operation _ => "operation"
+  | .profile _ => "profile"
+
 def noticeLayout (n : Notice) : Value :=
   .obj
-    [("id", .str (toString n.id)), ("reason", .str n.reason),
+    [("id", .str (idText n.id)), ("reason", .str n.reason),
       ("replacement", replacementLayout n.replacement), ("version", .str (toString n.version))]
 
 def removedLayout (r : Removed) : Value :=
   .obj
-    [("digest", .str r.digest), ("id", .str (toString r.id)), ("kind", .str "operation"),
+    [("digest", .str r.digest), ("id", .str (idText r.id)), ("kind", .str (kindText r.id)),
       ("last_commit", .str (toString r.lastCommit)), ("toolchain", .str r.toolchain),
       ("version", .str (toString r.version))]
 
@@ -128,14 +140,22 @@ def OpsAscend : List Operation → Prop
       OpsAscend (b :: rest)
   | _ => True
 
+/-- U11 B1: an id fits its class — an operation id's spelling within the document bound, a profile
+id under U10 P2 (it holds `:`; no operation id does). -/
+def IdWF : EntryId → Prop
+  | .operation m => SpellingFits (toString m)
+  | .profile p => FvdepAudit.Package.Grammar.Spec.PackageIdText p
+
+/-- C6 (schema 1): an operation id. -/
+def OpId (id : EntryId) : Prop := ∃ m, id = .operation m
+
 def NoticeNodeWF (n : Notice) : Prop :=
-  SpellingFits (toString n.id) ∧
+  IdWF n.id ∧
     SpellingFits (toString n.version) ∧
     TextFits 65536 n.reason ∧ ∀ v, n.replacement = some v → SpellingFits (toString v)
 
 def RemovedNodeWF (r : Removed) : Prop :=
-  SpellingFits (toString r.id) ∧
-    SpellingFits (toString r.version) ∧ DigestText r.digest ∧ TextFits 1024 r.toolchain
+  IdWF r.id ∧ SpellingFits (toString r.version) ∧ DigestText r.digest ∧ TextFits 1024 r.toolchain
 
 open FvdepAudit.Package.Grammar.Spec in
 /-- U10 I3: a claim status: a plain claim name + C6's axioms rule. -/
@@ -193,23 +213,30 @@ def IndexNodeWF (i : IndexFile) : Prop :=
     OpsAscend i.operations ∧
     (∀ n ∈ i.notices, NoticeNodeWF n) ∧
     (∀ r ∈ i.removed, RemovedNodeWF r) ∧
-    ∀ ps, i.profiles = some ps → (∀ r ∈ ps, ProfileRowWF r) ∧ RowsAscend ps
+    (∀ ps, i.profiles = some ps → (∀ r ∈ ps, ProfileRowWF r) ∧ RowsAscend ps) ∧
+    (i.profiles = none → (∀ n ∈ i.notices, OpId n.id) ∧ ∀ r ∈ i.removed, OpId r.id)
 
 /-! ## Relational clauses (C3 V8 + V9 over the document) -/
 
-/-- An (id, version) the index lists as an operation or a removed record. -/
-def Listed (i : IndexFile) (m : ModuleId) (v : EntryVersion) : Prop :=
-  (∃ o ∈ i.operations, o.id = m ∧ o.version = v) ∨ ∃ r ∈ i.removed, r.id = m ∧ r.version = v
+/-- U11 B2: (id, version) listed by a row of its class — an operation, or a profile row of either
+area (schema 1 lists none). -/
+def Listed (i : IndexFile) : EntryId → EntryVersion → Prop
+  | .operation m, v => ∃ o ∈ i.operations, o.id = m ∧ o.version = v
+  | .profile p, v => ∃ r ∈ i.profiles.getD [], r.id = p ∧ r.version = v
 
-/-- V8: the notice names a listed or removed entry; a replacement = another listed or removed
-version of the same id. -/
+/-- B2: listed, or a removed record of the same id (its class included). -/
+def Known (i : IndexFile) (id : EntryId) (v : EntryVersion) : Prop :=
+  Listed i id v ∨ ∃ r ∈ i.removed, r.id = id ∧ r.version = v
+
+/-- V8 (B2): the notice names a listed or removed entry of its class; a replacement = another
+listed or removed version of the same id. -/
 def NoticeRel (i : IndexFile) (n : Notice) : Prop :=
-  Listed i n.id n.version ∧ ∀ v, n.replacement = some v → v ≠ n.version ∧ Listed i n.id v
+  Known i n.id n.version ∧ ∀ v, n.replacement = some v → v ≠ n.version ∧ Known i n.id v
 
-/-- V9: a removed record is no operation, no earlier record has its id + version, and a notice
-names it. -/
+/-- V9 (B3): a removed record is listed by no row of its class, no earlier record has its (id,
+version), and a notice names it. -/
 def RemovedRel (i : IndexFile) (earlier : List Removed) (r : Removed) : Prop :=
-  (¬∃ o ∈ i.operations, o.id = r.id ∧ o.version = r.version) ∧
+  ¬Listed i r.id r.version ∧
     (¬∃ e ∈ earlier, e.id = r.id ∧ e.version = r.version) ∧
     ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version
 
@@ -278,15 +305,14 @@ def CurrentRel (ps : List ProfileRow) (r : ProfileRow) : Prop :=
 def RowRel (i : IndexFile) (ps : List ProfileRow) (r : ProfileRow) : Prop :=
   ModuleRel r ∧ CountRel ps r ∧ ContractsRel i r ∧ UncoveredRel r ∧ ClaimsRel r ∧ CurrentRel ps r
 
-/-- C6 `IndexWellFormed` (+ U10 I3): every node + every relational clause. -/
+/-- C6 `IndexWellFormed` (+ U10 I3, U11 B2 + B3): every node + every relational clause. -/
 def IndexWF (i : IndexFile) : Prop :=
   IndexNodeWF i ∧
     (∀ n ∈ i.notices, NoticeRel i n) ∧
     (∀ ps, i.profiles = some ps → ∀ r ∈ ps, RowRel i ps r) ∧
     ((i.removed.map fun r => (r.id, r.version)).Nodup ∧
       ∀ r ∈ i.removed,
-        (¬∃ o ∈ i.operations, o.id = r.id ∧ o.version = r.version) ∧
-          ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version)
+        ¬Listed i r.id r.version ∧ ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version)
 
 open Classical in
 /-- Every failing notice in order (its position + layout). -/
@@ -349,6 +375,16 @@ def removedKinds (p : List String) : List (List String × List JKind) :=
   [(p, [.obj]), (p ++ ["digest"], [.str]), (p ++ ["id"], [.str]), (p ++ ["kind"], [.str]),
     (p ++ ["last_commit"], [.str]), (p ++ ["toolchain"], [.str]), (p ++ ["version"], [.str])]
 
+/-- U11 B1 + B4: schema 2's removed record — its discriminator `kind` (a string), then each
+variant's fields under `@<kind>` (`id` read by the variant's grammar). -/
+def removedKinds2 (p : List String) : List (List String × List JKind) :=
+  (p, [.obj]) ::
+    (p ++ ["kind"], [.str]) ::
+    ["operation", "profile"].flatMap fun k =>
+      [(p ++ ["@" ++ k, "digest"], [.str]), (p ++ ["@" ++ k, "id"], [.str]),
+        (p ++ ["@" ++ k, "last_commit"], [.str]), (p ++ ["@" ++ k, "toolchain"], [.str]),
+        (p ++ ["@" ++ k, "version"], [.str])]
+
 /-- C6: the index root, its discriminator `schema` (an integer), then its members in key order. -/
 def indexKinds : List (List String × List JKind) :=
   [([], [.obj]), (["schema"], [.int]), (["notices"], [.arr])] ++ noticeKinds ["notices", "0"] ++
@@ -409,8 +445,8 @@ def indexKinds2 : List (List String × List JKind) :=
     profileRowKinds ["profiles", "0"] ++
     profileRowKinds ["profiles", "*"] ++
     [(["removed"], [.arr])] ++
-    removedKinds ["removed", "0"] ++
-    removedKinds ["removed", "*"] ++
+    removedKinds2 ["removed", "0"] ++
+    removedKinds2 ["removed", "*"] ++
     [(["toolchain"], [.str])]
 
 /-! ## Bytes (C6: canonical JSON + LF) -/

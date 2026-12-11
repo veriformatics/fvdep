@@ -2,83 +2,19 @@ import FvdepAudit.Index.Proof.Nodes
 import FvdepAudit.Lifecycle.Spec
 
 /-! The feed's nodes against their schema data (contract U11 A1, B1): each layout of a well-formed
-node has no violation, and a value with none is such a layout; a profile id never parses as an
-operation id (the B1 classes are disjoint). -/
+node has no violation, and a value with none is such a layout (the id lemmas: the index's). -/
 
 namespace FvdepAudit.Lifecycle.Proof
 
 open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Lifecycle
 open FvdepCore.Index (Status Area EntryId labelTy)
 open FvdepAudit.Doc.Spec FvdepAudit.Doc.Proof FvdepAudit.Lifecycle.Spec
-open FvdepAudit.Index.Spec (statusText areaText)
+open FvdepAudit.Index.Spec (statusText areaText idText kindText IdWF)
 open FvdepAudit.Index.Proof (keys_of_mem module_ok version_ok label_ok elems_ok_of elems_inv_of
-  status_mem)
+  status_mem entryId_ok entryId_of_ok kind_mem)
 open FvdepAudit.Json.Spec (keysAscend keysAscendMembers keysAscendList)
 
-/-! ## B1: the two id classes are disjoint -/
-
-theorem sym_char_ne_colon : ∀ s : Sym, s.char ≠ ':' := by decide
-
-theorem seg_colon_free (g : Seg) : ':' ∉ g.chars := by
-  intro hm
-  simp only [Seg.chars, List.mem_cons, List.mem_map] at hm
-  rcases hm with h | ⟨s, _, h⟩
-  · exact sym_char_ne_colon _ h.symm
-  · exact sym_char_ne_colon s h
-
-theorem module_colon_free (m : ModuleId) : ':' ∉ m.chars := by
-  intro hm
-  unfold ModuleId.chars at hm
-  rcases List.mem_append.mp hm with h | h
-  · exact seg_colon_free _ h
-  · rcases List.mem_cons.mp h with h | h
-    · exact absurd h (by decide)
-    · refine join_free '_' ':' (by decide) _ ?_ h
-      intro p hp
-      obtain ⟨g, _, rfl⟩ := List.mem_map.mp hp
-      exact seg_colon_free g
-
-/-- B1: a profile id (U10 P2: it holds `:`) never parses as an operation id. -/
-theorem parse_package_none {p : String} (h : FvdepAudit.Package.Grammar.Spec.PackageIdText p) :
-    ModuleId.parse p = none := by
-  cases hm : ModuleId.parse p with
-  | none => rfl
-  | some m =>
-    exfalso
-    obtain ⟨-, e, eco, scope, pkg, ver, var, hs, -⟩ := h
-    have hmem : ':' ∈ p.toList := by
-      rw [hs]
-      simp
-    rw [← ModuleId.toString_parse hm] at hmem
-    change ':' ∈ (String.ofList m.chars).toList at hmem
-    rw [String.toList_ofList] at hmem
-    exact module_colon_free m hmem
-
-/-- B1: the extraction reads a well-formed id back. -/
-theorem entryIdOf_text {id : EntryId} (h : IdWF id) : entryIdOf (idText id) = id := by
-  cases id with
-  | operation m => simp [entryIdOf, idText, ModuleId.parse_toString]
-  | profile q => simp [entryIdOf, idText, parse_package_none h]
-
-/-! ## Ids, notices -/
-
-theorem entryId_ok {tag : String} {p : List PathSeg} {id : EntryId} (h : IdWF id) :
-    violations tag (.scalar [.str] .entryId) p (.str (idText id)) = [] := by
-  have hr : ruleHolds .entryId (.str (idText id)) := by
-    cases id with
-    | operation m => exact ⟨toString m, rfl, .inl ⟨m, rfl, h⟩⟩
-    | profile q => exact ⟨q, rfl, .inr h⟩
-  simp [violations, resolveSpec, leafSpec, kindOf, hr]
-
-theorem entryId_of_ok {tag : String} {p : List PathSeg} {v : Value}
-    (h : violations tag (.scalar [.str] .entryId) p v = []) :
-    ∃ id, IdWF id ∧ v = .str (idText id) := by
-  have hr := scalar_ok (t := .scalar [.str] .entryId) rfl h
-  simp only [ruleHolds, EntryIdText] at hr
-  obtain ⟨s, rfl, hs⟩ := hr
-  rcases hs with ⟨m, rfl, hm⟩ | hq
-  · exact ⟨.operation m, hm, rfl⟩
-  · exact ⟨.profile s, hq, rfl⟩
+/-! ## Notices -/
 
 theorem notice_layout_ok {tag : String} {p : List PathSeg} (n : Notice) (h : NoticeNodeWF n) :
     violations tag noticeTy p (noticeLayout n) = [] := by
@@ -255,13 +191,6 @@ theorem profile_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAs
   exact ⟨⟨a, q, x⟩, ⟨hq, hx⟩, rfl⟩
 
 /-! ## Removed records (B1: `kind` discriminates the id's grammar) -/
-
-theorem kind_mem (id : EntryId) : kindText id ∈ ["operation", "profile"] := by
-  cases id
-  · show "operation" ∈ ["operation", "profile"]
-    decide
-  · show "profile" ∈ ["operation", "profile"]
-    decide
 
 theorem removed_layout_ok {tag : String} {p : List PathSeg} (r : Removed) (h : RemovedNodeWF r) :
     violations tag removedTy p (removedLayout r) = [] := by

@@ -50,7 +50,7 @@ def entryWith {α : Type} (h : ByteArray → String) (c : Ctx) (files : List (St
   let v := e.decl.version
   match FvdepCore.Oracle.rowOf c.index m v with
   | none =>
-    if c.index.removed.any fun r => r.id == m && r.version == v then
+    if c.index.removed.any fun r => r.id == .operation m && r.version == v then
       stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}")
     else stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}")
   | some o =>
@@ -101,7 +101,7 @@ def diffInputs (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Man
   match e.decl.adapter, FvdepCore.Oracle.rowOf c.index m v with
   | none, _ => .pure (.stop (internalStop "the manifest entry"))
   | some _, none =>
-    if c.index.removed.any fun r => r.id == m && r.version == v then
+    if c.index.removed.any fun r => r.id == .operation m && r.version == v then
       .pure (.stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}"))
     else .pure (.stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}"))
   | some argv, some o =>

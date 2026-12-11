@@ -580,15 +580,15 @@ theorem index2_layout_ok (i : IndexFile) (ps : List ProfileRow) (h : IndexNodeWF
   rcases i with ⟨tc, ops, ns, rs, ps'⟩
   simp only at hp
   subst hp
-  obtain ⟨ht, hops, hasc, hns, hrs, hpro⟩ := h
+  obtain ⟨ht, hops, hasc, hns, hrs, hpro, -⟩ := h
   obtain ⟨hrows, hrasc⟩ := hpro ps rfl
   have e1 :
-    violations "" (.arr [.arr] noticeTy noticeTy .any) [.key "notices"]
+    violations "" (.arr [.arr] noticeTy2 noticeTy2 .any) [.key "notices"]
         (.arr (ns.map noticeLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec,
-      elems_ok_of noticeTy noticeLayout NoticeNodeWF (fun _ _ n hn => notice_layout_ok n hn) "" _ 0
-          ns hns]
+      elems_ok_of noticeTy2 noticeLayout NoticeNodeWF (fun _ _ n hn => notice2_layout_ok n hn) "" _
+          0 ns hns]
   have e2 :
     violations "" (.arr [.arr] operationTy operationTy .idVersion) [.key "operations"]
         (.arr (ops.map operationLayout)) =
@@ -604,18 +604,18 @@ theorem index2_layout_ok (i : IndexFile) (ps : List ProfileRow) (h : IndexNodeWF
       elems_ok_of profileRowTy profileRowLayout ProfileRowWF
           (fun _ _ r hr => profileRow_layout_ok r hr) "" _ 0 ps hrows]
   have e4 :
-    violations "" (.arr [.arr] removedTy removedTy .any) [.key "removed"]
+    violations "" (.arr [.arr] removedTy2 removedTy2 .any) [.key "removed"]
         (.arr (rs.map removedLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec,
-      elems_ok_of removedTy removedLayout RemovedNodeWF (fun _ _ r hr => removed_layout_ok r hr) ""
-          _ 0 rs hrs]
+      elems_ok_of removedTy2 removedLayout RemovedNodeWF (fun _ _ r hr => removed2_layout_ok r hr)
+          "" _ 0 rs hrs]
   have hmv :
     memberViolations ""
-        [("notices", .arr [.arr] noticeTy noticeTy .any),
+        [("notices", .arr [.arr] noticeTy2 noticeTy2 .any),
           ("operations", .arr [.arr] operationTy operationTy .idVersion),
           ("profiles", .arr [.arr] profileRowTy profileRowTy .idVersion),
-          ("removed", .arr [.arr] removedTy removedTy .any), ("toolchain", labelTy)]
+          ("removed", .arr [.arr] removedTy2 removedTy2 .any), ("toolchain", labelTy)]
         []
         [("notices", .arr (ns.map noticeLayout)), ("operations", .arr (ops.map operationLayout)),
           ("profiles", .arr (ps.map profileRowLayout)), ("removed", .arr (rs.map removedLayout)),
@@ -658,10 +658,10 @@ theorem index2_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" i
   have k4 := keys_of_mem hkm (k := "removed") (v := a4) (by simp)
   simp [memberViolations, List.lookup] at hmem
   obtain ⟨g1, g2, g3, g4, g6⟩ := hmem
-  obtain ⟨xs1, rfl, hel1, -⟩ := viol_arr (t := .arr [.arr] noticeTy noticeTy .any) rfl g1
+  obtain ⟨xs1, rfl, hel1, -⟩ := viol_arr (t := .arr [.arr] noticeTy2 noticeTy2 .any) rfl g1
   obtain ⟨ns, rfl, hns⟩ :=
-    elems_inv_of noticeTy noticeLayout NoticeNodeWF (fun _ _ v hk h => notice_of_ok hk h) _ _ 0 xs1
-      (by simpa [keysAscend] using k1) hel1
+    elems_inv_of noticeTy2 noticeLayout NoticeNodeWF (fun _ _ v hk h => notice2_of_ok hk h) _ _ 0
+      xs1 (by simpa [keysAscend] using k1) hel1
   obtain ⟨xs2, rfl, hel2, hord2⟩ :=
     viol_arr (t := .arr [.arr] operationTy operationTy .idVersion) rfl g2
   obtain ⟨ops, rfl, hops⟩ :=
@@ -674,14 +674,14 @@ theorem index2_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" i
     elems_inv_of profileRowTy profileRowLayout ProfileRowWF
       (fun _ _ v hk h => profileRow_of_ok hk h) _ _ 0 xs3 (by simpa [keysAscend] using k3) hel3
   have hrasc := (rows_misorders_iff _ 1 ps).mp (by simpa [orderSpec] using hord3)
-  obtain ⟨xs4, rfl, hel4, -⟩ := viol_arr (t := .arr [.arr] removedTy removedTy .any) rfl g4
+  obtain ⟨xs4, rfl, hel4, -⟩ := viol_arr (t := .arr [.arr] removedTy2 removedTy2 .any) rfl g4
   obtain ⟨rs, rfl, hrs⟩ :=
-    elems_inv_of removedTy removedLayout RemovedNodeWF (fun _ _ v hk h => removed_of_ok hk h) _ _ 0
-      xs4 (by simpa [keysAscend] using k4) hel4
+    elems_inv_of removedTy2 removedLayout RemovedNodeWF (fun _ _ v hk h => removed2_of_ok hk h) _ _
+      0 xs4 (by simpa [keysAscend] using k4) hel4
   have c6 := scalar_ok (t := labelTy) rfl g6
   simp only [ruleHolds] at c6
   obtain ⟨tc, rfl, ht⟩ := c6
-  refine ⟨⟨tc, ops, ns, rs, some ps⟩, ⟨ht, hops, hasc, hns, hrs, ?_⟩, by simp, rfl⟩
+  refine ⟨⟨tc, ops, ns, rs, some ps⟩, ⟨ht, hops, hasc, hns, hrs, ?_, by simp⟩, by simp, rfl⟩
   intro ps' hp
   simp only [Option.some.injEq] at hp
   subst hp

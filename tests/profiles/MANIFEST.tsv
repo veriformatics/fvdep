@@ -129,8 +129,8 @@ schema.deviation-says-control	P10 I3	refuse bad_value at /profiles/0/operations/
 schema.deviation-says-over-1024	P10 I3	refuse bad_value at /profiles/0/operations/0/deviations/0/says
 schema.text-1024	P10 I3	accept; canonical output byte-identical to the document oracle
 schema.property.generated-roundtrip	P2 P3 I3 I4	24 generated valid documents canonicalize exactly
-schema.profile-notice	I5 U4 V8	refuse bad_value at /notices/0/*
-schema.profile-removed	I5 U4 V9	refuse bad_value at /removed/0/kind
+schema.profile-notice	I5 U4 V8 U11 B1 B2	accept; canonical output byte-identical to the document oracle
+schema.profile-removed	I5 U4 V9 U11 B1	refuse bad_value at /removed/0/id
 history.migration	I5 U4 C7	schema transition preserves identities; migration
 history.migration-operation	I5 U4 C7	schema transition preserves identities; migration-operation
 history.digest	I5 U4 C7	schema transition preserves identities; digest

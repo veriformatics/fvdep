@@ -12,13 +12,13 @@ namespace FvdepAudit.Lifecycle.Proof
 
 open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Lifecycle
 open FvdepCore.Index (Status Area EntryId IndexFile IndexError statusOf areaOf versionAt moduleAt
-  arrAt dropFinalLF)
+  arrAt dropFinalLF entryIdOf)
 open FvdepCore.Index.Registry (Entry)
 open FvdepCore.Index.Statuses (EntryStatus locator)
 open FvdepAudit.Doc.Spec FvdepAudit.Doc.Proof FvdepAudit.Lifecycle.Spec
-open FvdepAudit.Index.Spec (statusText areaText withoutFinalLF)
+open FvdepAudit.Index.Spec (statusText areaText withoutFinalLF idText kindText IdWF)
 open FvdepAudit.Index.Proof (statusOf_text area_extract map_extract first_none_iff dropFinalLF_eq
-  dropFinalLF_push)
+  dropFinalLF_push map_extract_on entryIdOf_text idText_entryIdOf idText_fits)
 open FvdepAudit.Json.Spec (keysAscend keysAscendMembers keysAscendList)
 
 /-! ## Encoding = the layout -/
@@ -49,13 +49,6 @@ theorem feed_encode (f : Feed) : f.toJson = feedLayout f := by
   simp only [Feed.toJson, feedLayout, h1, h2, h3, h4]
 
 /-! ## Extraction inverts the layout (a notice: under its id's class) -/
-
-theorem map_extract_on {α : Type} (lay : α → Value) (ext : Value → α) (P : α → Prop)
-    (h : ∀ x, P x → ext (lay x) = x) : ∀ xs : List α, (∀ x ∈ xs, P x) → (xs.map lay).map ext = xs
-  | [], _ => rfl
-  | x :: xs, hx => by
-    simp only [List.map_cons, h x (hx x (by simp)),
-      map_extract_on lay ext P h xs fun y hy => hx y (by simp [hy])]
 
 theorem notice_extract (n : Notice) (h : IdWF n.id) : noticeOfValue (noticeLayout n) = n := by
   rcases n with ⟨id, x, r, rep⟩
@@ -332,17 +325,6 @@ theorem notice_extract' (n : Notice) :
   cases rep <;>
     simp [noticeOfValue, noticeLayout, optVersionLayout, membersOf, member?, textOf, textOpt,
       versionAt, EntryVersion.parse_toString]
-
-theorem idText_entryIdOf (s : String) : idText (entryIdOf s) = s := by
-  unfold entryIdOf
-  cases h : ModuleId.parse s with
-  | none => rfl
-  | some m => exact ModuleId.toString_parse h
-
-theorem idText_fits {id : EntryId} (h : IdWF id) : SpellingFits (idText id) := by
-  cases id with
-  | operation m => exact h
-  | profile q => exact Nat.le_trans h.1 (by decide)
 
 theorem feed_extract_parts (f : Feed) :
     feedOfValue (feedLayout f) =

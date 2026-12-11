@@ -2,8 +2,9 @@ import FvdepAudit.Index.Proof.Profiles
 import FvdepAudit.Index.Proof.Valid
 import FvdepAudit.Json.Proof.Corollaries
 
-/-! `index.json` (contract U4 C6 + C8): extraction inverts the layout, the relational check = its
-written-apart violation list, and the document + byte claims. -/
+/-! `index.json` (contracts U4 C6 + C8, U11 B1–B4): extraction inverts the layout (a notice: under
+its id's class), the relational check = its written-apart violation list, the walk + the relations
+give every node's well-formedness, and the document + byte claims. -/
 
 namespace FvdepAudit.Index.Proof
 
@@ -11,7 +12,7 @@ open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Index
 open FvdepAudit.Doc.Spec FvdepAudit.Doc.Proof FvdepAudit.Index.Spec
 open FvdepAudit.Json.Spec (keysAscend keysAscendMembers keysAscendList)
 
-/-! ## Extraction inverts the layout (every record, no premise) -/
+/-! ## Extraction inverts the layout (every record but a notice: no premise) -/
 
 theorem strsAt_names (xs : List String) : strsAt (some (namesLayout xs)) = xs := by
   simp [strsAt, namesLayout, strsOf_map]
@@ -42,16 +43,47 @@ theorem operation_extract (o : Operation) : operationOfValue (operationLayout o)
     ModuleId.parse_toString, EntryVersion.parse_toString,
     map_extract obligationLayout obligationOfValue obligation_extract, compat_extract]
 
-theorem notice_extract (n : Notice) : noticeOfValue (noticeLayout n) = n := by
-  rcases n with ⟨m, x, r, rep⟩
+theorem map_extract_on {α : Type} (lay : α → Value) (ext : Value → α) (P : α → Prop)
+    (h : ∀ x, P x → ext (lay x) = x) : ∀ xs : List α, (∀ x ∈ xs, P x) → (xs.map lay).map ext = xs
+  | [], _ => rfl
+  | x :: xs, hx => by
+    simp only [List.map_cons, h x (hx x (by simp)),
+      map_extract_on lay ext P h xs fun y hy => hx y (by simp [hy])]
+
+/-- U11 B1: a notice's id is read back by its grammar, so a well-formed id alone returns. -/
+theorem notice_extract (n : Notice) (h : IdWF n.id) : noticeOfValue (noticeLayout n) = n := by
+  rcases n with ⟨id, x, r, rep⟩
+  have hid : entryIdOf (idText id) = id := entryIdOf_text h
   cases rep <;>
     simp [noticeOfValue, noticeLayout, replacementLayout, membersOf, member?, textOf, textOpt,
-      moduleAt, versionAt, ModuleId.parse_toString, EntryVersion.parse_toString]
+      versionAt, EntryVersion.parse_toString, hid]
 
+/-- Unconditional extraction: a notice's id read back by its grammar (`entryIdOf`), every other
+part exactly. -/
+theorem notice_extract' (n : Notice) :
+    noticeOfValue (noticeLayout n) = { n with id := entryIdOf (idText n.id) } := by
+  rcases n with ⟨id, x, r, rep⟩
+  cases rep <;>
+    simp [noticeOfValue, noticeLayout, replacementLayout, membersOf, member?, textOf, textOpt,
+      versionAt, EntryVersion.parse_toString]
+
+theorem idText_entryIdOf (s : String) : idText (entryIdOf s) = s := by
+  unfold entryIdOf
+  cases h : ModuleId.parse s with
+  | none => rfl
+  | some m => exact ModuleId.toString_parse h
+
+theorem idText_fits {id : EntryId} (h : IdWF id) : SpellingFits (idText id) := by
+  cases id with
+  | operation m => exact h
+  | profile q => exact Nat.le_trans h.1 (by decide)
+
+/-- B1: `kind` selects the id's grammar, so a removed record returns whatever its id. -/
 theorem removed_extract (r : Removed) : removedOfValue (removedLayout r) = r := by
-  rcases r with ⟨m, x, d, c, t⟩
-  simp [removedOfValue, removedLayout, membersOf, member?, textOf, moduleAt, versionAt,
-    ModuleId.parse_toString, EntryVersion.parse_toString, Commit.parse_toString]
+  rcases r with ⟨id, x, d, c, t⟩
+  cases id <;>
+    simp [removedOfValue, removedLayout, idText, kindText, membersOf, member?, textOf, moduleAt,
+      versionAt, ModuleId.parse_toString, EntryVersion.parse_toString, Commit.parse_toString]
 
 theorem claim_extract (c : ClaimStatus) : claimOfValue (some (claimLayout c)) = c := by
   rcases c with ⟨n, s, axs⟩
@@ -81,31 +113,63 @@ theorem row_extract (r : ProfileRow) : profileRowOfValue (profileRowLayout r) = 
     versionAt, EntryVersion.parse_toString, strsAt_names,
     map_extract opRowLayout opRowOfValue opRow_extract]
 
-theorem index_extract (i : IndexFile) : indexOfValue (indexLayout i) = i := by
+theorem index_extract (i : IndexFile) (h : ∀ n ∈ i.notices, IdWF n.id) :
+    indexOfValue (indexLayout i) = i := by
   rcases i with ⟨tc, ops, ns, rs, ps⟩
   cases ps <;>
     simp [indexOfValue, indexLayout, membersOf, member?, textOf, arrAt,
       map_extract operationLayout operationOfValue operation_extract,
-      map_extract noticeLayout noticeOfValue notice_extract,
+      map_extract_on noticeLayout noticeOfValue (fun n => IdWF n.id) notice_extract ns h,
       map_extract removedLayout removedOfValue removed_extract,
       map_extract profileRowLayout profileRowOfValue row_extract]
 
-theorem layout_injective {i i' : IndexFile} (h : indexLayout i = indexLayout i') : i = i' := by
-  rw [← index_extract i, h, index_extract]
+theorem index_extract_parts (i : IndexFile) :
+    indexOfValue (indexLayout i) =
+      ⟨i.toolchain, i.operations, (i.notices.map noticeLayout).map noticeOfValue, i.removed,
+        i.profiles⟩ := by
+  rcases i with ⟨tc, ops, ns, rs, ps⟩
+  cases ps <;>
+    simp [indexOfValue, indexLayout, membersOf, member?, textOf, arrAt,
+      map_extract operationLayout operationOfValue operation_extract,
+      map_extract removedLayout removedOfValue removed_extract,
+      map_extract profileRowLayout profileRowOfValue row_extract]
+
+theorem node_ids {i : IndexFile} (h : IndexNodeWF i) : ∀ n ∈ i.notices, IdWF n.id := fun n hn =>
+  (h.2.2.2.1 n hn).1
+
+/-- Two well-formed node trees with one layout are one index. -/
+theorem layout_injective {i i' : IndexFile} (hi : IndexNodeWF i) (hi' : IndexNodeWF i')
+    (h : indexLayout i = indexLayout i') : i = i' := by
+  rw [← index_extract i (node_ids hi), h, index_extract i' (node_ids hi')]
+
+theorem notice_encode (n : Notice) : n.toJson = noticeLayout n := by
+  rcases n with ⟨id, x, r, rep⟩
+  cases id <;> cases rep <;> rfl
+
+theorem removed_encode (r : Removed) : r.toJson = removedLayout r := by
+  rcases r with ⟨id, x, d, c, t⟩
+  cases id <;> rfl
 
 /-! ## The relational clauses -/
 
-theorem mem_known (i : IndexFile) (m : ModuleId) (v : EntryVersion) :
-    (m, v) ∈ known i ↔ Listed i m v := by
-  simp only [known, List.mem_append, List.mem_map, Prod.mk.injEq, Listed]
+theorem listedIn_iff (i : IndexFile) (id : EntryId) (v : EntryVersion) :
+    listedIn i id v = true ↔ Listed i id v := by cases id <;> simp [listedIn, Listed]
+
+theorem knownIn_iff (i : IndexFile) (id : EntryId) (v : EntryVersion) :
+    knownIn i id v = true ↔ Known i id v := by simp [knownIn, Known, listedIn_iff]
+
+theorem listedIn_false (i : IndexFile) (id : EntryId) (v : EntryVersion) :
+    listedIn i id v = false ↔ ¬Listed i id v := by
+  rw [← listedIn_iff]
+  cases listedIn i id v <;> simp
 
 theorem noticeOk_iff (i : IndexFile) (n : Notice) : noticeOk i n = true ↔ NoticeRel i n := by
-  rcases n with ⟨m, x, r, rep⟩
-  cases rep <;> simp [noticeOk, NoticeRel, mem_known]
+  rcases n with ⟨id, x, r, rep⟩
+  cases rep <;> simp [noticeOk, NoticeRel, knownIn_iff]
 
 theorem removedOk_iff (i : IndexFile) (earlier : List Removed) (r : Removed) :
     removedOk i earlier r = true ↔ RemovedRel i earlier r := by
-  simp [removedOk, RemovedRel, and_assoc]
+  simp [removedOk, RemovedRel, listedIn_false, and_assoc]
 
 theorem firstNotice_eq (i : IndexFile) :
     ∀ (k : Nat) (ns : List Notice), firstNotice i k ns = (noticeViolations i k ns).head?
@@ -117,8 +181,7 @@ theorem firstNotice_eq (i : IndexFile) :
         cases hh : noticeOk i n
         · rfl
         · exact absurd ((noticeOk_iff i n).mp hh) h
-      simp [firstNotice, noticeViolations, h', h]
-      rfl
+      simp [firstNotice, noticeViolations, h', h, notice_encode]
 
 theorem firstRemoved_eq (i : IndexFile) :
     ∀ (k : Nat) (earlier rs : List Removed),
@@ -132,8 +195,7 @@ theorem firstRemoved_eq (i : IndexFile) :
         cases hh : removedOk i earlier r
         · rfl
         · exact absurd ((removedOk_iff i earlier r).mp hh) h
-      simp [firstRemoved, removedViolations, h', h]
-      rfl
+      simp [firstRemoved, removedViolations, h', h, removed_encode]
 
 /-! ## U10 I3: a profile row's relational clauses (under its node well-formedness) -/
 
@@ -355,19 +417,26 @@ theorem profiles_nil_iff (i : IndexFile) (ps : List ProfileRow) :
     · simp [profileViolations, h, profiles_nil_iff i ps (k + 1) rs]
     · simp [profileViolations, h]
 
-/-- The relational check = the head of its written-apart violation list, on a well-formed node
-tree (a profile row's module + id are read by their node grammars). -/
-theorem relational_eq (i : IndexFile) (hn : IndexNodeWF i) :
+theorem rows_wf {i : IndexFile} (hn : IndexNodeWF i) :
+    ∀ r ∈ i.profiles.getD [], ProfileRowWF r := by
+  intro r hr
+  cases hp : i.profiles with
+  | none => simp [hp] at hr
+  | some ps =>
+    rw [hp] at hr
+    exact (hn.2.2.2.2.2.1 ps hp).1 r hr
+
+/-- The relational check = the head of its written-apart violation list, given well-formed profile
+rows (a row's module + id are read by their node grammars). -/
+theorem relational_eq_rows (i : IndexFile) (hw : ∀ r ∈ i.profiles.getD [], ProfileRowWF r) :
     relational i = (relationViolations i).head? := by
-  have hw : ∀ r ∈ i.profiles.getD [], ProfileRowWF r := by
-    intro r hr
-    cases hp : i.profiles with
-    | none => simp [hp] at hr
-    | some ps =>
-      rw [hp] at hr
-      exact (hn.2.2.2.2.2 ps hp).1 r hr
   simp only [relational, relationViolations, orElse_eq, head?_append', firstNotice_eq,
     firstRemoved_eq, firstProfile_eq i _ 0 _ hw, Option.or_assoc]
+
+/-- The relational check = the head of its written-apart violation list, on a well-formed node
+tree. -/
+theorem relational_eq (i : IndexFile) (hn : IndexNodeWF i) :
+    relational i = (relationViolations i).head? := relational_eq_rows i (rows_wf hn)
 
 theorem notices_nil_iff (i : IndexFile) :
     ∀ (k : Nat) (ns : List Notice), noticeViolations i k ns = [] ↔ ∀ n ∈ ns, NoticeRel i n
@@ -381,8 +450,7 @@ theorem removed_nil_iff (i : IndexFile) :
     ∀ (k : Nat) (earlier rs : List Removed),
       removedViolations i k earlier rs = [] ↔
         (∀ r ∈ rs,
-            (¬∃ o ∈ i.operations, o.id = r.id ∧ o.version = r.version) ∧
-              ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version) ∧
+            ¬Listed i r.id r.version ∧ ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version) ∧
           (rs.map fun r => (r.id, r.version)).Nodup ∧
           ∀ r ∈ rs, ¬∃ e ∈ earlier, e.id = r.id ∧ e.version = r.version
   | _, _, [] => by simp [removedViolations]
@@ -428,8 +496,7 @@ theorem relations_nil_iff (i : IndexFile) :
         (∀ ps, i.profiles = some ps → ∀ r ∈ ps, RowRel i ps r) ∧
         ((i.removed.map fun r => (r.id, r.version)).Nodup ∧
           ∀ r ∈ i.removed,
-            (¬∃ o ∈ i.operations, o.id = r.id ∧ o.version = r.version) ∧
-              ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version) := by
+            ¬Listed i r.id r.version ∧ ∃ n ∈ i.notices, n.id = r.id ∧ n.version = r.version) := by
   simp only [relationViolations, List.append_eq_nil_iff, notices_nil_iff, removed_nil_iff,
     profiles_nil_iff]
   have hp :
@@ -443,9 +510,109 @@ theorem relations_nil_iff (i : IndexFile) :
   · rintro ⟨hn, hpr, hnd, hall⟩
     exact ⟨⟨hn, hpr⟩, hall, hnd, by simp⟩
 
+/-! ## The walk + the relations give every node (U11 B1) -/
+
+/-- A walk-accepted layout's profile rows are well formed (rows extract exactly). -/
+theorem rows_wf_of_walk {i : IndexFile}
+    (hw : violations "" (indexTyOf (indexLayout i)) [] (indexLayout i) = []) :
+    ∀ r ∈ i.profiles.getD [], ProfileRowWF r := by
+  obtain ⟨i', hi', he⟩ := index_of_sel (index_keys i) hw
+  have hx := congrArg indexOfValue he
+  rw [index_extract_parts, index_extract_parts] at hx
+  simp only [IndexFile.mk.injEq] at hx
+  rw [hx.2.2.2.2]
+  exact rows_wf hi'
+
+/-- B1 under the walk + the relations: every node of `i` is well formed — a notice's profile id is
+listed or removed as a profile, whose grammar the walk checked; under schema 1 no notice can name a
+profile (none is listed or removed there), so every id is an operation's; an operation id's
+spelling fits the document bound as the walk's text does. -/
+theorem node_wf_of {i : IndexFile}
+    (hw : violations "" (indexTyOf (indexLayout i)) [] (indexLayout i) = [])
+    (hr : relationViolations i = []) : IndexNodeWF i := by
+  obtain ⟨i', hi', he⟩ := index_of_sel (index_keys i) hw
+  have hrows := rows_wf hi'
+  obtain ⟨ht, hops, hasc, hns, hrs, hpro, hone⟩ := hi'
+  have hx := congrArg indexOfValue he
+  rw [index_extract_parts, index_extract_parts] at hx
+  simp only [IndexFile.mk.injEq] at hx
+  obtain ⟨htc, hops', hnot, hrs', hps'⟩ := hx
+  obtain ⟨hnrel, -, -⟩ := (relations_nil_iff i).mp hr
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [htc]
+    exact ht
+  · rw [hops']
+    exact hops
+  · rw [hops']
+    exact hasc
+  · intro n hn
+    have hmem :
+      noticeOfValue (noticeLayout n) ∈ (i'.notices.map noticeLayout).map noticeOfValue := by
+      rw [← hnot]
+      exact List.mem_map_of_mem (List.mem_map_of_mem hn)
+    obtain ⟨v', hv', hv'e⟩ := List.mem_map.mp hmem
+    obtain ⟨n', hn', rfl⟩ := List.mem_map.mp hv'
+    rw [notice_extract', notice_extract'] at hv'e
+    obtain ⟨hid', hver', hreason', hrep'⟩ := hns n' hn'
+    have hrel := hnrel n hn
+    rcases n with ⟨id, x, r, rep⟩
+    rcases n' with ⟨id', x', r', rep'⟩
+    simp only [Notice.mk.injEq] at hv'e
+    obtain ⟨hide, rfl, rfl, rfl⟩ := hv'e
+    refine ⟨?_, hver', hreason', hrep'⟩
+    cases id with
+    | operation m =>
+      have he1 := congrArg idText hide
+      rw [idText_entryIdOf, idText_entryIdOf] at he1
+      have he2 := idText_fits hid'
+      rw [he1] at he2
+      exact he2
+    | profile q =>
+      obtain ⟨hk, -⟩ := hrel
+      rcases hk with ⟨pr, hpr, hpid, -⟩ | ⟨rr, hrr, hrid, -⟩
+      · rw [hps'] at hpr
+        show FvdepAudit.Package.Grammar.Spec.PackageIdText q
+        rw [← hpid]
+        exact (hrows pr hpr).2.2.1
+      · rw [hrs'] at hrr
+        have he3 := (hrs rr hrr).1
+        rw [hrid] at he3
+        exact he3
+  · rw [hrs']
+    exact hrs
+  · rw [hps']
+    exact hpro
+  · intro hp
+    have hp' : i'.profiles = none := by
+      rw [← hps']
+      exact hp
+    obtain ⟨-, hro'⟩ := hone hp'
+    have hro : ∀ r ∈ i.removed, OpId r.id := by
+      rw [hrs']
+      exact hro'
+    refine ⟨?_, hro⟩
+    intro n hn
+    obtain ⟨hk, -⟩ := hnrel n hn
+    cases hid : n.id with
+    | operation m => exact ⟨m, rfl⟩
+    | profile q =>
+      exfalso
+      rw [hid] at hk
+      rcases hk with ⟨pr, hpr, -, -⟩ | ⟨rr, hrr, hrid, -⟩
+      · rw [hp] at hpr
+        simp at hpr
+      · obtain ⟨m', hm'⟩ := hro rr hrr
+        rw [hm'] at hrid
+        cases hrid
+
 /-! ## The document claims -/
 
-theorem index_encode (i : IndexFile) : i.toJson = indexLayout i := rfl
+theorem index_encode (i : IndexFile) : i.toJson = indexLayout i := by
+  have h1 : Notice.toJson = noticeLayout := funext notice_encode
+  have h2 : Removed.toJson = removedLayout := funext removed_encode
+  unfold IndexFile.toJson
+  rw [h1, h2]
+  rfl
 
 theorem first_none_iff (t : Ty) (v : Value) :
     firstViolation t v = none ↔ violations "" t [] v = [] := by
@@ -477,12 +644,12 @@ theorem index_ok (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile)
     exact absurd hvi (by simp)
   | nil =>
     obtain ⟨i0, hi0, rfl⟩ := index_of_sel hv.2.2.2 hvi
-    simp only [List.head?_nil, index_extract, relational_eq i0 hi0]
+    simp only [List.head?_nil, index_extract i0 (node_ids hi0), relational_eq i0 hi0]
     cases hr : (relationViolations i0).head? with
     | some e =>
       simp only [reduceCtorEq, false_iff, not_and]
       intro hwf he
-      obtain rfl := layout_injective he
+      obtain rfl := layout_injective hi0 hwf.1 he
       rw [((index_wf_iff i0).mp hwf).2] at hr
       exact absurd hr (by simp)
     | none =>
@@ -491,8 +658,8 @@ theorem index_ok (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile)
       constructor
       · rintro rfl
         exact ⟨(index_wf_iff i0).mpr ⟨hi0, hnil⟩, rfl⟩
-      · rintro ⟨-, he⟩
-        exact layout_injective he
+      · rintro ⟨hwf, he⟩
+        exact layout_injective hi0 hwf.1 he
 
 /-- C8: `IndexFile.ofJson` refuses with the walk's first violation, else (the value then the
 layout of a well-formed node tree) the first relational violation. -/
@@ -511,8 +678,8 @@ theorem index_error (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (e : DocErro
       and_false, exists_false, or_false]
   | nil =>
     obtain ⟨i0, hi0, rfl⟩ := index_of_sel hv.2.2.2 hvi
-    simp only [List.head?_nil, index_extract, relational_eq i0 hi0, reduceCtorEq, false_or,
-      true_and]
+    simp only [List.head?_nil, index_extract i0 (node_ids hi0), relational_eq i0 hi0, reduceCtorEq,
+      false_or, true_and]
     constructor
     · intro h
       refine ⟨i0, hi0, rfl, ?_⟩
@@ -521,8 +688,8 @@ theorem index_error (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (e : DocErro
       | some e' =>
         simp only [hr, Except.error.injEq] at h
         rw [h]
-    · rintro ⟨i, -, he, hr⟩
-      obtain rfl := layout_injective he
+    · rintro ⟨i, hi, he, hr⟩
+      obtain rfl := layout_injective hi0 hi he
       simp [hr]
 
 /-- C8 `IndexWellFormed` as a check. -/
@@ -532,10 +699,9 @@ theorem index_check (i : IndexFile) : i.wellFormed = true ↔ IndexWF i := by
   simp only [Bool.and_eq_true, Option.isNone_iff_eq_none, List.head?_eq_none_iff]
   constructor
   · rintro ⟨h1, h2⟩
-    obtain ⟨i', hi', he⟩ := index_of_sel (index_keys i) h1
-    obtain rfl := layout_injective he
-    rw [relational_eq _ hi'] at h2
-    exact ⟨hi', List.head?_eq_none_iff.mp h2⟩
+    rw [relational_eq_rows i (rows_wf_of_walk h1)] at h2
+    have hrel := List.head?_eq_none_iff.mp h2
+    exact ⟨node_wf_of h1 hrel, hrel⟩
   · rintro ⟨hn, hrel⟩
     refine ⟨index_layout_sel i hn, ?_⟩
     rw [relational_eq i hn, hrel]
@@ -613,9 +779,7 @@ theorem encode_index_error (i : IndexFile) (e : DocError) :
   cases hv : violations "" (indexTyOf (indexLayout i)) [] (indexLayout i) with
   | cons e' es => simp
   | nil =>
-    obtain ⟨i', hi', he⟩ := index_of_sel (index_keys i) hv
-    obtain rfl := layout_injective he
-    rw [relational_eq _ hi']
+    rw [relational_eq_rows i (rows_wf_of_walk hv)]
     cases (relationViolations _).head? <;> simp
 
 /-- decode ∘ encode = id on well-formed indexes. -/

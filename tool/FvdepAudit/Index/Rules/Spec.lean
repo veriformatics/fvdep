@@ -185,10 +185,21 @@ def entryRows (F : Facts) (l : Lists) (i : Nat) (e : Entry) : List Row :=
       leastRow (fun m => ImportReach F e.module m ∧ ∀ x, modFacts? F m = some x → x.file = none)
         fun m => (s, .notRegularFile m (modulePath m))]
 
-/-- V8: a listed or removed (id, version). -/
+/-- U11 B1: an id's class — `operation` when it parses as a module id, else `profile`. -/
+def ClassOf (id : String) : Kind :=
+  match ModuleId.parse id with
+  | some _ => .operation
+  | none => .profile
+
+/-- V8 + V9 (U11 B2, B3): (id, version) listed by a row of the id's class — an operation entry, or
+a profile entry of either area. -/
+def ListedAs (l : Lists) (id version : String) : Prop :=
+  ClassOf id = .operation ∧ (∃ e ∈ l.entries, e.id = id ∧ e.version = version) ∨
+    ClassOf id = .profile ∧ ∃ p ∈ l.profiles ++ l.previews, p.id = id ∧ p.version = version
+
+/-- V8 (U11 B2): a listed (by a row of its class) or removed (id, version). -/
 def Known (l : Lists) (id version : String) : Prop :=
-  (∃ e ∈ l.entries, e.id = id ∧ e.version = version) ∨
-    ∃ r ∈ l.removed, r.id = id ∧ r.version = version
+  ListedAs l id version ∨ ∃ r ∈ l.removed, r.id = id ∧ r.version = version
 
 /-- V8: 1 to 65,536 UTF-8 bytes without a Unicode `Cc` character. -/
 def ReasonText (s : String) : Prop :=
@@ -206,11 +217,14 @@ def noticeRows (l : Lists) (n : Notice) : List Row :=
 def LowerHex (s : String) (n : Nat) : Prop :=
   s.length = n ∧ ∀ c ∈ s.toList, '0' ≤ c ∧ c ≤ '9' ∨ 'a' ≤ c ∧ c ≤ 'f'
 
+/-- V9 (U11 B3): listed by no row of its class, recorded once, its kind = its id's class, then its
+fields + a notice. -/
 def removedRows (l : Lists) (k : Nat) (r : Removed) : List Row :=
   let s := subject r.id r.version
-  [row (¬∃ e ∈ l.entries, e.id = r.id ∧ e.version = r.version) (s, .removedListed),
+  [row (¬ListedAs l r.id r.version) (s, .removedListed),
     row (∀ x ∈ l.removed.take k, ¬(x.id = r.id ∧ x.version = r.version)) (s, .removedTwice),
-    row (r.kind = .operation) (s, .removedKind), row (LowerHex r.digest 64) (s, .removedDigest),
+    row (r.kind = ClassOf r.id) (s, .removedKind (ClassOf r.id)),
+    row (LowerHex r.digest 64) (s, .removedDigest),
     row (Commit.parse r.lastCommit ≠ none) (s, .removedLastCommit),
     row (r.toolchain ≠ "") (s, .removedToolchain),
     row (∃ n ∈ l.notices, n.id = r.id ∧ n.version = r.version) (s, .removedUnnamed)]

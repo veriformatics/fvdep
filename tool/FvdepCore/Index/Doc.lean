@@ -1,10 +1,11 @@
 import FvdepCore.Doc
 
 /-! `index.json` schemas 1 + 2 (contracts `docs/contracts/U4-library.md` C6, `U10-profiles.md`
-I3 + I4): the index record, its canonical JSON, the D5 schema data (`indexTy` = schema 1,
-`indexTy2` = schema 2 with `profiles`, `indexTyOf` selecting by the `schema` member), the
-relational clauses (C3 V8 + V9, U10 I3's per profile row), `encodeIndex` (refuses an out-of-domain
-value, never clips) + `decodeIndex`. -/
+I3 + I4, `U11-updates.md` B): the index record, its canonical JSON, the D5 schema data (`indexTy` =
+schema 1, operation ids alone; `indexTy2` = schema 2 with `profiles` + typed notice and removed ids,
+`indexTyOf` selecting by the `schema` member), the relational clauses (C3 V8 + V9 per id class,
+U10 I3's per profile row), `encodeIndex` (refuses an out-of-domain value, never clips) +
+`decodeIndex`. -/
 
 namespace FvdepCore.Index
 
@@ -45,32 +46,6 @@ structure Operation where
   compat : Option Compat
   deriving DecidableEq, Repr
 
-structure Notice where
-  id : ModuleId
-  version : EntryVersion
-  reason : String
-  replacement : Option EntryVersion
-  deriving DecidableEq, Repr
-
-/-- A removed-entry record (kind `operation`: no profile leaves the index before U11). -/
-structure Removed where
-  id : ModuleId
-  version : EntryVersion
-  digest : String
-  lastCommit : Commit
-  toolchain : String
-  deriving DecidableEq
-
-/-- U10 I3: a profile entry's area. -/
-inductive Area where
-  | published
-  | preview
-  deriving DecidableEq, Repr
-
-def Area.text : Area → String
-  | .published => "published"
-  | .preview => "preview"
-
 /-- U11 B1: a notice's or removed record's id — an operation id or a profile id (U10 P2: it holds
 `:`, so the grammars are disjoint); a lookup never coerces one class into the other. -/
 inductive EntryId where
@@ -86,6 +61,32 @@ def EntryId.text : EntryId → String
 def EntryId.kind : EntryId → String
   | .operation _ => "operation"
   | .profile _ => "profile"
+
+structure Notice where
+  id : EntryId
+  version : EntryVersion
+  reason : String
+  replacement : Option EntryVersion
+  deriving DecidableEq, Repr
+
+/-- A removed-entry record; its `kind` = its id's class (U11 B1). -/
+structure Removed where
+  id : EntryId
+  version : EntryVersion
+  digest : String
+  lastCommit : Commit
+  toolchain : String
+  deriving DecidableEq
+
+/-- U10 I3: a profile entry's area. -/
+inductive Area where
+  | published
+  | preview
+  deriving DecidableEq, Repr
+
+def Area.text : Area → String
+  | .published => "published"
+  | .preview => "preview"
 
 /-- U10 I3: a claim's status (C6's obligation rule); `claim` = its constant's full name. -/
 structure ClaimStatus where
@@ -173,6 +174,22 @@ def removedTy : Ty :=
       ("kind", .scalar [.str] (.oneOf ["operation"])), ("last_commit", .scalar [.str] .commit),
       ("toolchain", labelTy), ("version", .scalar [.str] .version)]
 
+/-- U11 B4: schema 2's notice — its id an operation id or a profile id (B1). -/
+def noticeTy2 : Ty :=
+  .obj none
+    [("id", .scalar [.str] .entryId), ("reason", .scalar [.str] .reason),
+      ("replacement", .scalar [.null, .str] .versionOrNull), ("version", .scalar [.str] .version)]
+
+/-- U11 B1 + B4: schema 2's removed record — `kind` discriminates the id's grammar (judged first:
+D5 (a)). -/
+def removedTy2 : Ty :=
+  .obj (some (.str "kind" ["operation", "profile"]))
+    [("digest", .scalar [.str] .digest),
+      ("id",
+        .byTag [("operation", .scalar [.str] .moduleId), ("profile", .scalar [.str] .packageId)]),
+      ("last_commit", .scalar [.str] .commit), ("toolchain", labelTy),
+      ("version", .scalar [.str] .version)]
+
 /-- C6: the index root; `schema` = 1 is its discriminator. -/
 def indexTy : Ty :=
   .obj (some (.int "schema" 1))
@@ -221,10 +238,10 @@ def profileRowTy : Ty :=
 (id, version) across both areas). -/
 def indexTy2 : Ty :=
   .obj (some (.int "schema" 2))
-    [("notices", .arr [.arr] noticeTy noticeTy .any),
+    [("notices", .arr [.arr] noticeTy2 noticeTy2 .any),
       ("operations", .arr [.arr] operationTy operationTy .idVersion),
       ("profiles", .arr [.arr] profileRowTy profileRowTy .idVersion),
-      ("removed", .arr [.arr] removedTy removedTy .any), ("toolchain", labelTy)]
+      ("removed", .arr [.arr] removedTy2 removedTy2 .any), ("toolchain", labelTy)]
 
 /-- U10 I4: the schema a document's `schema` member selects (2 → `indexTy2`; anything else, a
 missing member included, is judged by schema 1's discriminator). -/
@@ -259,7 +276,7 @@ def Operation.toJson (o : Operation) : Value :=
 
 def Notice.toJson (n : Notice) : Value :=
   .obj
-    [("id", .str (toString n.id)), ("reason", .str n.reason),
+    [("id", .str n.id.text), ("reason", .str n.reason),
       ("replacement",
         match n.replacement with
         | some v => .str (toString v)
@@ -268,7 +285,7 @@ def Notice.toJson (n : Notice) : Value :=
 
 def Removed.toJson (r : Removed) : Value :=
   .obj
-    [("digest", .str r.digest), ("id", .str (toString r.id)), ("kind", .str "operation"),
+    [("digest", .str r.digest), ("id", .str r.id.text), ("kind", .str r.id.kind),
       ("last_commit", .str (toString r.lastCommit)), ("toolchain", .str r.toolchain),
       ("version", .str (toString r.version))]
 
@@ -352,16 +369,25 @@ def operationOfValue (v : Value) : Operation :=
       | _ => []
     compat := compatOfValue (member? ms "compat") }
 
+/-- B1: a notice's id by its grammar (an operation id holds no `:`, a profile id does). -/
+def entryIdOf (s : String) : EntryId :=
+  match ModuleId.parse s with
+  | some m => .operation m
+  | none => .profile s
+
 def noticeOfValue (v : Value) : Notice :=
   let ms := membersOf (some v)
-  { id := moduleAt (member? ms "id")
+  { id := entryIdOf (textOf (member? ms "id"))
     version := versionAt (member? ms "version")
     reason := textOf (member? ms "reason")
     replacement := (textOpt (member? ms "replacement")).bind EntryVersion.parse }
 
+/-- B1: a removed record's id read under its `kind`. -/
 def removedOfValue (v : Value) : Removed :=
   let ms := membersOf (some v)
-  { id := moduleAt (member? ms "id")
+  { id :=
+      if textOf (member? ms "kind") == "profile" then .profile (textOf (member? ms "id"))
+      else .operation (moduleAt (member? ms "id"))
     version := versionAt (member? ms "version")
     digest := textOf (member? ms "digest")
     lastCommit := (Commit.parse (textOf (member? ms "last_commit"))).getD defaultCommit
@@ -433,21 +459,28 @@ def indexOfValue (v : Value) : IndexFile :=
 
 /-! ## Relational clauses (C3 V8 + V9 over the document) -/
 
-/-- The (id, version) pairs the index lists as operations or removed records. -/
-def known (i : IndexFile) : List (ModuleId × EntryVersion) :=
-  i.operations.map (fun o => (o.id, o.version)) ++ i.removed.map fun r => (r.id, r.version)
+/-- U11 B2: (id, version) listed by a row of its class — an operation, or a profile row of either
+area (schema 1 holds none). -/
+def listedIn (i : IndexFile) : EntryId → EntryVersion → Bool
+  | .operation m, v => i.operations.any fun o => o.id == m && o.version == v
+  | .profile p, v => (i.profiles.getD []).any fun r => r.id == p && r.version == v
 
-/-- V8: a notice names a listed or removed entry; its replacement, another version of that id. -/
+/-- B2: listed, or a removed record of its class. -/
+def knownIn (i : IndexFile) (id : EntryId) (v : EntryVersion) : Bool :=
+  listedIn i id v || i.removed.any fun r => r.id == id && r.version == v
+
+/-- V8 (B2): a notice names a listed or removed entry of its class; its replacement, another listed
+or removed version of that id. -/
 def noticeOk (i : IndexFile) (n : Notice) : Bool :=
-  (known i).contains (n.id, n.version) &&
+  knownIn i n.id n.version &&
     match n.replacement with
-    | some v => v != n.version && (known i).contains (n.id, v)
+    | some v => v != n.version && knownIn i n.id v
     | none => true
 
-/-- V9: a removed record is not listed, not recorded earlier, and some notice names it. -/
+/-- V9 (B3): a removed record is listed by no row of its class, not recorded earlier, and some
+notice names it. -/
 def removedOk (i : IndexFile) (earlier : List Removed) (r : Removed) : Bool :=
-  !(i.operations.any fun o => o.id == r.id && o.version == r.version) &&
-    !(earlier.any fun e => e.id == r.id && e.version == r.version) &&
+  !listedIn i r.id r.version && !(earlier.any fun e => e.id == r.id && e.version == r.version) &&
     i.notices.any fun n => n.id == r.id && n.version == r.version
 
 def firstNotice (i : IndexFile) : Nat → List Notice → Option DocError

@@ -9,7 +9,7 @@ namespace FvdepCore.Lifecycle
 
 open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc
 open FvdepCore.Index (Status Area EntryId IndexFile IndexError labelTy statusOf areaOf versionAt
-  moduleAt arrAt dropFinalLF)
+  moduleAt arrAt dropFinalLF entryIdOf)
 
 /-- A1: a notice of an operation or a profile entry. -/
 structure Notice where
@@ -136,12 +136,6 @@ def Feed.toJson (f : Feed) : Value :=
       ("toolchain", .str f.toolchain)]
 
 /-! ## Extraction (total: a value the walk accepts never reaches a fallback) -/
-
-/-- B1: a notice's id by its grammar (an operation id holds no `:`, a profile id does). -/
-def entryIdOf (s : String) : EntryId :=
-  match ModuleId.parse s with
-  | some m => .operation m
-  | none => .profile s
 
 def noticeOfValue (v : Value) : Notice :=
   let ms := membersOf (some v)
@@ -284,11 +278,11 @@ def decodeLifecycle (b : ByteArray) : Except IndexError Feed :=
 its digest, its toolchain. -/
 def lifecycleOf (i : IndexFile) (loc : ModuleId → EntryVersion → Option String) : Feed :=
   { toolchain := i.toolchain
-    notices := i.notices.map fun n => ⟨.operation n.id, n.version, n.reason, n.replacement⟩
+    notices := i.notices.map fun n => ⟨n.id, n.version, n.reason, n.replacement⟩
     operations :=
       i.operations.map fun o =>
         ⟨o.id, o.version, o.compat.map fun c => ⟨c.version, c.status, loc o.id o.version⟩⟩
     profiles := (i.profiles.getD []).map fun r => ⟨r.area, r.id, r.version⟩
-    removed := i.removed.map fun r => ⟨.operation r.id, r.version, r.lastCommit, r.toolchain⟩ }
+    removed := i.removed.map fun r => ⟨r.id, r.version, r.lastCommit, r.toolchain⟩ }
 
 end FvdepCore.Lifecycle

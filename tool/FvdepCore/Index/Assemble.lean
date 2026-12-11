@@ -48,13 +48,9 @@ def noticeValue (n : Registry.Notice) : Value :=
         | none => .null),
       ("version", .str n.version)]
 
-def kindText : Registry.Kind → String
-  | .operation => "operation"
-  | .profile => "profile"
-
 def removedValue (r : Registry.Removed) : Value :=
   .obj
-    [("digest", .str r.digest), ("id", .str r.id), ("kind", .str (kindText r.kind)),
+    [("digest", .str r.digest), ("id", .str r.id), ("kind", .str r.kind.text),
       ("last_commit", .str r.lastCommit), ("toolchain", .str r.toolchain),
       ("version", .str r.version)]
 

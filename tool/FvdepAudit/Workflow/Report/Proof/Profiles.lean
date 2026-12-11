@@ -3,7 +3,8 @@ import FvdepAudit.Workflow.Report.Proof.Rows
 /-! U10 C2 + C3's selections (contract `docs/contracts/U10-profiles.md` C2, C3): over the decoded
 index's profile rows — strictly ascending by (id, version) (`RowsAscend`, which `decodeIndex`
 guarantees) — `currentRows` = `CurrentS` (claim `listProfiles`) + `profileShown` = `ShownS` (claim
-`showProfiles`). -/
+`showProfiles`); U11 B7: `profileFind` = `FoundS` + `profileNotices` = `NoticesS` (claim
+`showProfilesRemoved`). -/
 
 namespace FvdepAudit.Workflow.Report.Proof
 
@@ -12,7 +13,8 @@ open FvdepAudit.Workflow.Report.Spec
 open FvdepAudit.Index.Spec (RowsAscend)
 open FvdepAudit.Doc.Spec (IdVersionBefore VersionBefore)
 open FvdepAudit.Index.Statuses.Proof (str_lt_irrefl str_lt_trans)
-open FvdepCore.Workflow.Report (currentIn idsOf currentRows profileShown)
+open FvdepCore.Workflow.Report (currentIn idsOf currentRows profileShown profileFind profileNotices
+  latestStep latestRemoved newer)
 
 /-- Two rows in (id, version) order. -/
 def Before (x y : ProfileRow) : Prop :=
@@ -312,7 +314,7 @@ theorem profiles_before (b : ByteArray) (i : IndexFile)
   have hwf := ((FvdepAudit.Index.Proof.index_bytes_ok b i).mp hd).2.1.2.2.2.2.2
   cases hp : i.profiles with
   | none => exact List.Pairwise.nil
-  | some ps => exact ascend_pairwise (hwf ps hp).2
+  | some ps => exact ascend_pairwise (hwf.1 ps hp).2
 
 /-- U10 C2 `listProfiles`: over the index `decodeIndex` returns, `currentRows` = U10 P4 + C2
 written apart (`CurrentS`). -/
@@ -342,5 +344,216 @@ theorem shown_exact (b : ByteArray) (i : IndexFile) (r : FvdepCore.Package.Profi
       congr 1
     rw [hf]
     exact current_exact true _ (hpw.filter _)
+
+/-! ## U11 B7: a profile target's lookup over rows + removed records, its notices -/
+
+theorem le_of_not_before {x y : EntryVersion} (h : ¬VersionBefore x y) : y.le x := by
+  obtain ⟨a, b, c⟩ := x
+  obtain ⟨d, e, f⟩ := y
+  unfold VersionBefore at h
+  unfold EntryVersion.le
+  simp only at *
+  omega
+
+theorem newer_true {a b : EntryVersion} (h : newer a b = true) : a.le b := by
+  unfold newer at h
+  cases hc : EntryVersion.cmp a b with
+  | lt => exact le_of_before ((FvdepAudit.Doc.Proof.cmp_lt_iff a b).mp hc)
+  | eq =>
+    rw [hc] at h
+    exact absurd h (by decide)
+  | gt =>
+    rw [hc] at h
+    exact absurd h (by decide)
+
+theorem newer_false {a b : EntryVersion} (h : newer a b = false) : b.le a := by
+  unfold newer at h
+  cases hc : EntryVersion.cmp a b with
+  | lt =>
+    rw [hc] at h
+    exact absurd h (by decide)
+  | eq
+  | gt =>
+    exact
+      le_of_not_before fun hb => by
+        rw [(FvdepAudit.Doc.Proof.cmp_lt_iff a b).mpr hb] at hc
+        cases hc
+
+theorem latestStep_none {m : EntryId} {acc : Option Removed} {r : Removed}
+    (h : latestStep m acc r = none) : acc = none ∧ r.id ≠ m := by
+  unfold latestStep at h
+  split at h
+  · cases acc with
+    | none =>
+      simp only at h
+      cases h
+    | some a =>
+      simp only at h
+      split at h <;> cases h
+  · rename_i hb
+    exact ⟨h, fun e => hb (by simp [e])⟩
+
+theorem latestStep_some {m : EntryId} {acc : Option Removed} {r y : Removed}
+    (h : latestStep m acc r = some y) : y = r ∧ r.id = m ∨ acc = some y := by
+  unfold latestStep at h
+  split at h
+  · rename_i hb
+    have hr : r.id = m := by simpa using hb
+    cases acc with
+    | none =>
+      simp only at h
+      cases h
+      exact .inl ⟨rfl, hr⟩
+    | some a =>
+      simp only at h
+      split at h
+      · cases h
+        exact .inl ⟨rfl, hr⟩
+      · cases h
+        exact .inr rfl
+  · exact .inr h
+
+theorem latestStep_ge (m : EntryId) (a r : Removed) :
+    ∃ b, latestStep m (some a) r = some b ∧ a.version.le b.version := by
+  unfold latestStep
+  split
+  · simp only
+    split
+    · rename_i hn
+      exact ⟨r, rfl, newer_true hn⟩
+    · exact ⟨a, rfl, le_refl' _⟩
+  · exact ⟨a, rfl, le_refl' _⟩
+
+theorem latestStep_self {m : EntryId} (acc : Option Removed) {r : Removed} (hr : r.id = m) :
+    ∃ b, latestStep m acc r = some b ∧ r.version.le b.version := by
+  unfold latestStep
+  split
+  · cases acc with
+    | none => exact ⟨r, rfl, le_refl' _⟩
+    | some a =>
+      simp only
+      split
+      · exact ⟨r, rfl, le_refl' _⟩
+      · rename_i hn
+        exact ⟨a, rfl, newer_false (by simpa using hn)⟩
+  · rename_i hb
+    exact (hb (by simp [hr])).elim
+
+/-- `latestRemoved`'s fold: from an accumulator holding a record of `m` (or none), the result is
+`none` only when the accumulator is + no record of `rs` is `m`'s; a result is `m`'s, the
+accumulator's or a record of `rs`, at least as new as the accumulator + every record of `m` in
+`rs`. -/
+theorem latest_fold (m : EntryId) :
+    ∀ (rs : List Removed) (acc : Option Removed),
+      (∀ a, acc = some a → a.id = m) →
+        (rs.foldl (latestStep m) acc = none → acc = none ∧ ∀ z ∈ rs, z.id ≠ m) ∧
+          ∀ y,
+            rs.foldl (latestStep m) acc = some y →
+              y.id = m ∧
+                (acc = some y ∨ y ∈ rs) ∧
+                (∀ a, acc = some a → a.version.le y.version) ∧
+                ∀ z ∈ rs, z.id = m → z.version.le y.version
+  | [], acc, h => by
+    refine ⟨fun hn => ⟨hn, by simp⟩, fun y hy => ?_⟩
+    simp only [List.foldl_nil] at hy
+    subst hy
+    refine ⟨h y rfl, .inl rfl, fun a ha => ?_, by simp⟩
+    cases ha
+    exact le_refl' _
+  | r :: rs, acc, h => by
+    simp only [List.foldl_cons]
+    have hs : ∀ a, latestStep m acc r = some a → a.id = m := by
+      intro a ha
+      rcases latestStep_some ha with ⟨rfl, hr⟩ | ha
+      · exact hr
+      · exact h a ha
+    obtain ⟨ih1, ih2⟩ := latest_fold m rs (latestStep m acc r) hs
+    refine ⟨fun hn => ?_, fun y hy => ?_⟩
+    · obtain ⟨hn1, hn2⟩ := ih1 hn
+      have hst := latestStep_none hn1
+      refine ⟨hst.1, fun z hz => ?_⟩
+      rw [List.mem_cons] at hz
+      rcases hz with rfl | hz
+      · exact hst.2
+      · exact hn2 z hz
+    · obtain ⟨hy1, hy2, hy3, hy4⟩ := ih2 y hy
+      refine ⟨hy1, ?_, ?_, ?_⟩
+      · rcases hy2 with hy2 | hy2
+        · rcases latestStep_some hy2 with ⟨rfl, _⟩ | hy2
+          · exact .inr (List.mem_cons_self ..)
+          · exact .inl hy2
+        · exact .inr (List.mem_cons_of_mem _ hy2)
+      · intro a ha
+        subst ha
+        obtain ⟨b, hb, hab⟩ := latestStep_ge m a r
+        exact EntryVersion.le_trans _ _ _ hab (hy3 b hb)
+      · intro z hz hzm
+        rw [List.mem_cons] at hz
+        rcases hz with rfl | hz
+        · obtain ⟨b, hb, hzb⟩ := latestStep_self acc hzm
+          exact EntryVersion.le_trans _ _ _ hzb (hy3 b hb)
+        · exact hy4 z hz hzm
+
+theorem latestRemoved_some {m : EntryId} {rs : List Removed} {y : Removed}
+    (h : latestRemoved m rs = some y) :
+    y.id = m ∧ y ∈ rs ∧ ∀ z ∈ rs, z.id = m → z.version.le y.version := by
+  obtain ⟨-, h2⟩ := latest_fold m rs none fun _ ha => by cases ha
+  obtain ⟨hid, hmem, -, hmax⟩ := h2 y h
+  exact ⟨hid, hmem.resolve_left (by simp), hmax⟩
+
+theorem latestRemoved_none {m : EntryId} {rs : List Removed} (h : latestRemoved m rs = none) :
+    ∀ z ∈ rs, z.id ≠ m := ((latest_fold m rs none fun _ ha => by cases ha).1 h).2
+
+/-- U11 B7 `showProfilesRemoved`: over the index `decodeIndex` returns, `profileFind` = B7 written
+apart (`FoundS`) + each entry's notices = `NoticesS`. -/
+theorem found_exact (b : ByteArray) (i : IndexFile) (r : FvdepCore.Package.ProfileRef)
+    (hd : FvdepCore.Index.decodeIndex b = .ok i) :
+    FoundS i r (profileFind i r) ∧
+      ∀ (id : String) (v : EntryVersion), NoticesS i id v (profileNotices i id v) := by
+  refine ⟨?_, fun id v => ?_⟩
+  · have hs := shown_exact b i r hd
+    unfold profileFind
+    cases hx : profileShown (i.profiles.getD []) r with
+    | cons x xs =>
+      rw [hx] at hs
+      show (x :: xs) ≠ [] ∧ ShownS (i.profiles.getD []) r (x :: xs)
+      exact ⟨List.cons_ne_nil x xs, hs⟩
+    | nil =>
+      rw [hx] at hs
+      obtain ⟨id, v⟩ := r
+      cases v with
+      | some v =>
+        simp only
+        split
+        · rename_i y hf
+          have hp := List.find?_some hf
+          simp only [Bool.and_eq_true, beq_iff_eq] at hp
+          show
+            ShownS (i.profiles.getD []) ⟨id, some v⟩ [] ∧
+              y ∈ i.removed ∧ y.id = .profile id ∧ y.version = v
+          exact ⟨hs, List.mem_of_find?_eq_some hf, hp.1, hp.2⟩
+        · rename_i hf
+          show
+            ShownS (i.profiles.getD []) ⟨id, some v⟩ [] ∧
+              ∀ y ∈ i.removed, y.id = .profile id → y.version ≠ v
+          refine ⟨hs, fun y hy hid hv => ?_⟩
+          have := List.find?_eq_none.mp hf y hy
+          simp [hid, hv] at this
+      | none =>
+        simp only
+        split
+        · rename_i y hl
+          obtain ⟨hid, hmem, hmax⟩ := latestRemoved_some hl
+          show
+            ShownS (i.profiles.getD []) ⟨id, none⟩ [] ∧
+              y ∈ i.removed ∧
+              y.id = .profile id ∧ ∀ z ∈ i.removed, z.id = .profile id → z.version.le y.version
+          exact ⟨hs, hmem, hid, hmax⟩
+        · rename_i hl
+          show
+            ShownS (i.profiles.getD []) ⟨id, none⟩ [] ∧ ∀ z ∈ i.removed, z.id = .profile id → False
+          exact ⟨hs, fun z hz hid => latestRemoved_none hl z hz hid⟩
+  · unfold NoticesS profileNotices
+    congr 1
 
 end FvdepAudit.Workflow.Report.Proof

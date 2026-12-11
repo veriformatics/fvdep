@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # U11's blind suite (tester-14; contract docs/contracts/U11-updates.md Q1): tests/updates/run.py over
-# its merged groups (U11-B: `feed.`; each later unit adds the groups it turns green). Its proof cases
+# its merged groups (U11-B: `feed.`; U11-C: `profile.` + `history.profile-`; each later unit adds the
+# groups it turns green). Its proof cases
 # run fvdep-step ⇒ run.py refuses a host PID namespace (tools/pidns-check.sh). FVDEP_UPDATES_CASE = a
 # substring of the case ids (merged or not); FVDEP_UPDATES_JOBS = cases at once (1–4, default 4).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-merged=(feed.)
+merged=(feed. profile. history.profile-)
 args=(--fvdep tool/.lake/build/bin/fvdep --dev tool/.lake/build/bin/fvdep-dev
     --jobs "${FVDEP_UPDATES_JOBS:-4}")
 if [[ -n "${FVDEP_UPDATES_CASE:-}" ]]; then

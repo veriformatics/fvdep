@@ -513,7 +513,7 @@ def entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
   let v := e.decl.version
   match FvdepCore.Oracle.rowOf c.index m v with
   | none =>
-    if c.index.removed.any fun r => r.id == m && r.version == v then
+    if c.index.removed.any fun r => r.id == .operation m && r.version == v then
       .pure (.stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}"))
     else .pure (.stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}"))
   | some o =>
@@ -647,7 +647,7 @@ def entryDiff (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
   match e.decl.adapter, FvdepCore.Oracle.rowOf c.index m v with
   | none, _ => .pure (internalOut "the manifest entry")
   | some _, none =>
-    if c.index.removed.any fun r => r.id == m && r.version == v then
+    if c.index.removed.any fun r => r.id == .operation m && r.version == v then
       .pure (.stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}"))
     else .pure (.stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}"))
   | some argv, some o =>
@@ -718,9 +718,13 @@ def resultOf : ModOut → Result
   | .refused r _ => .verdict .notProven [r]
   | .judged _ r _ _ => r
 
-/-- P8's status snapshot = the pinned snapshot's notices (U11 adds the fetched one). -/
+/-- P8's status snapshot = the pinned snapshot's operation notices (U11 B1: operation-typed; U11-D
+adds the fetched ones). -/
 def statusOf (i : IndexFile) : Snapshot :=
-  ⟨i.notices.map fun n => ⟨n.id, n.version, n.reason, n.replacement⟩⟩
+  ⟨i.notices.filterMap fun n =>
+      match n.id with
+      | .operation m => some ⟨m, n.version, n.reason, n.replacement⟩
+      | .profile _ => none⟩
 
 /-- U2 P3: a judged module's fresh receipt (PROVEN with its exports; MATCHED = U8-E), checked at
 `t`. -/

@@ -409,6 +409,24 @@ def v2render (t : String) : String :=
   | .error e => e.render
   | .ok _ => "accepted"
 
+/-- `v2text 2 v2module` with `notices` + `removed` (JSON array texts) in place of its empty ones. -/
+def v2with (notices removed : String) : String :=
+  ((v2text 2 v2module).replace "{\"notices\":[]" ("{\"notices\":" ++ notices)).replace
+    "\"removed\":[]" ("\"removed\":" ++ removed)
+
+/-- U11 B1: one removed record of `id` at 0.9.0 with `kind` (a JSON array text). -/
+def removedArr (id kind : String) : String :=
+  "[{\"digest\":\"" ++ String.ofList (List.replicate 64 'd') ++ "\",\"id\":\"" ++ id ++
+    "\",\"kind\":\"" ++
+    kind ++
+    "\",\"last_commit\":\"" ++
+    String.ofList (List.replicate 40 'e') ++
+    "\",\"toolchain\":\"t\",\"version\":\"0.9.0\"}]"
+
+/-- U11 B1: one notice of `id` at `v` (a JSON array text). -/
+def noticeArr (id : String) (v : String := "0.9.0") : String :=
+  "[{\"id\":\"" ++ id ++ "\",\"reason\":\"r\",\"replacement\":null,\"version\":\"" ++ v ++ "\"}]"
+
 def cases : List (String × (Unit → Bool)) :=
   [("index: proven + descending axioms → the descent first (C9: elements, order, then status)",
       fun _ =>
@@ -434,6 +452,39 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       v2render (v2text 3 v2module) == "/schema bad_value 3" &&
         (v2render (v2text 1 v2module)).startsWith "/profiles unknown_field"),
+    ("index: U11 B1 — a profile notice + a removed profile record decode + re-encode " ++
+        "byte-identical (schema 2)",
+      fun _ =>
+      let t := v2with (noticeArr "npm:fixture@1.0.0") (removedArr "npm:fixture@1.0.0" "profile")
+      match decodeIndex t.toUTF8 with
+      | .ok i =>
+        i.removed.map (·.id) == [.profile "npm:fixture@1.0.0"] &&
+          i.notices.map (·.id) == [.profile "npm:fixture@1.0.0"] &&
+          match encodeIndex i with
+          | .ok b => b == t.toUTF8
+          | .error _ => false
+      | .error _ => false),
+    ("index: U11 B1 — the kind selects the id's grammar; schema 1 = operation ids alone; V8 + " ++
+        "V9 per class",
+      fun _ =>
+      let s1 (notices removed : String) : String :=
+        "{\"notices\":" ++ notices ++ ",\"operations\":[],\"removed\":" ++ removed ++
+          ",\"schema\":1,\"toolchain\":\"t\"}\n"
+      (v2render
+              (v2with (noticeArr "npm:fixture@1.0.0")
+                (removedArr "npm:fixture@1.0.0" "operation"))).startsWith
+          "/removed/0/id bad_value" &&
+        (v2render (v2with (noticeArr "a.b") (removedArr "a.b" "profile"))).startsWith
+          "/removed/0/id bad_value" &&
+        (v2render (s1 (noticeArr "npm:fixture@1.0.0" "1.0.0") "[]")).startsWith
+          "/notices/0/id bad_value" &&
+        (v2render (s1 (noticeArr "a.b") (removedArr "a.b" "profile"))).startsWith
+          "/removed/0/kind bad_value" &&
+        (v2render (v2with (noticeArr "npm:fixture@1.0.0" "9.9.9") "[]")).startsWith "/notices/0" &&
+        (v2render
+              (v2with (noticeArr "npm:fixture@1.0.0" "1.0.0")
+                (removedArr "npm:fixture@1.0.0" "profile"))).startsWith
+          "/removed/0"),
     ("index: a module of another ecosystem → the row's relational refusal (I3, R3)", fun _ =>
       (v2render (v2text 2 "Fvdep.Registry.Profiles.Crates.Fixture.V1_0_0")).startsWith
         "/profiles/0 bad_value"),
@@ -898,6 +949,25 @@ def cases : List (String × (Unit → Bool)) :=
       validate (facts [])
           { lists [entry] with notices := [⟨"base64.encode", "9.9.9", "r", none⟩] } ==
         some ("base64.encode@9.9.9", .noticeNamesNothing)),
+    ("rules: U11 B2 + B3 — a removed record's kind = its id's class; a notice may name it", fun _ =>
+      let rp : Removed :=
+        ⟨"npm:x@1", "1.0.0", .operation, String.ofList (List.replicate 64 'a'), "t",
+          String.ofList (List.replicate 40 'b')⟩
+      let l :=
+        { lists [entry] with
+          notices := [⟨"npm:x@1", "1.0.0", "r", none⟩], removed := [rp] }
+      (validate (facts []) l).map render ==
+          some "Library error: npm:x@1@1.0.0: the removed record must have kind profile." &&
+        validate (facts []) { l with removed := [{ rp with kind := .profile }] } == none &&
+        validate (facts [])
+            { lists [entry] with
+              notices := [⟨"base64.encode", "9.9.9", "r", none⟩]
+              removed :=
+                [{ rp with
+                    id := "base64.encode"
+                    version := "9.9.9"
+                    kind := .profile }] } ==
+          some ("base64.encode@9.9.9", .removedKind .operation)),
     ("rules: V4 — an obligation declared in S outside S's namespace → not a Prop definition in S",
       fun _ =>
       let p :=
@@ -1745,9 +1815,15 @@ def op (digest : Char := '1') : Operation :=
   ⟨Doc.mid "base64.encode", Doc.ver, Doc.d64 digest, [], none⟩
 
 def rec' (last : Char) (toolchain : String := tcA) (digest : Char := '1') : Removed :=
-  ⟨Doc.mid "base64.encode", Doc.ver, Doc.d64 digest, commitOf last, toolchain⟩
+  ⟨.operation (Doc.mid "base64.encode"), Doc.ver, Doc.d64 digest, commitOf last, toolchain⟩
 
-def notice (reason : String := "r") : Notice := ⟨Doc.mid "base64.encode", Doc.ver, reason, none⟩
+def notice (reason : String := "r") : Notice :=
+  ⟨.operation (Doc.mid "base64.encode"), Doc.ver, reason, none⟩
+
+/-- U11 B5: a removed record of profile `npm:x@1` at `v`. -/
+def prec (last : Char) (toolchain : String := tcA) (digest : Char := '1')
+    (v : EntryVersion := Doc.ver) : Removed :=
+  ⟨.profile "npm:x@1", v, Doc.d64 digest, commitOf last, toolchain⟩
 
 def idx (ops : List Operation) (toolchain : String := tcA) (removed : List Removed := [])
     (notices : List Notice := []) : IndexFile := ⟨toolchain, ops, notices, removed, none⟩
@@ -1830,6 +1906,46 @@ def cases : List (String × (Unit → Bool)) :=
       lines (some l) (base 'b' l) [base 'c' l, base 'd' r] ==
         [s!"history: {sha 'b'}: the parents' notices diverge: rebase to linearize",
           s!"history: {sha 'd'}: the notices do not extend this commit's"]),
+    ("history: B5 — a profile removal: digest, same toolchain, the witness's lastCommit + " ++
+        "toolchain",
+      fun _ =>
+      let w (r : Removed) (t : String) : IndexFile :=
+        ⟨t, [op], [⟨.profile "npm:x@1", Doc.ver, "r", none⟩], [r], some []⟩
+      let h := base 'b' (idx2 [prow])
+      let pre := s!"history: {sha 'b'}: published profile npm:x@1@1.0.0"
+      lines (some (w (prec 'b' tcB '3') tcB)) h == [pre ++ " changed its digest"] &&
+        lines (some (w (prec 'b') tcA)) h == [pre ++ " was removed without a toolchain change"] &&
+        lines (some (w (prec 'b') tcB)) h == [] &&
+        lines (some (w (prec 'e') tcB)) h ==
+          [pre ++ s!": the removal names lastCommit {sha 'e'}, expected {sha 'b'}"] &&
+        lines (some (w (prec 'b' tcB) tcB)) h ==
+          [pre ++ s!": the removal names toolchain {tcB}, expected {tcA}"]),
+    ("history: B5 — a removed record no decoded baseline lists or holds → one line under HEAD's " ++
+        "first parent (HEAD without one), after every baseline's; none when none decodes",
+      fun _ =>
+      let v9 : EntryVersion := ⟨9, 9, 9⟩
+      let orr : Removed :=
+        ⟨.operation (Doc.mid "base64.encode"), v9, Doc.d64 '1', commitOf 'b', tcB⟩
+      let w : IndexFile := ⟨tcB, [op], [], [prec 'b' tcA '1' v9, orr], some [prow]⟩
+      let msg (c : Char) : List String :=
+        [s!"history: {sha c}: profile npm:x@1@9.9.9: the removal names no listed entry",
+          s!"history: {sha c}: base64.encode@9.9.9: the removal names no listed entry"]
+      lines (some w) (base 'b' (idx2 [prow])) [base 'c' (idx2 [prow])] == msg 'c' &&
+        lines (some w) (base 'b' (idx2 [prow])) == msg 'b' &&
+        (history (.ok (some w)) ⟨sha 'b', none⟩ []).map Line.render == []),
+    ("history: B5 — a removed record every baseline holds + none lists → no line (held = seen)",
+      fun _ =>
+      let w := idx [] tcB [rec' 'e'] [notice]
+      lines (some w) (base 'b' w) [base 'c' w] == []),
+    ("history: B5's lines name their entry for admission's C7 refusals (lineSubject)", fun _ =>
+      let opId : EntryId := .operation (Doc.mid "base64.encode")
+      FvdepCore.Admit.lineSubject (.profileSameToolchain "c" .published "npm:x@1" Doc.ver) ==
+          "npm:x@1@1.0.0" &&
+        FvdepCore.Admit.lineSubject (.profileToolchain "c" .preview "npm:x@1" Doc.ver "a" "b") ==
+          "npm:x@1@1.0.0" &&
+        FvdepCore.Admit.lineSubject (.noWitness "c" (.profile "npm:x@1") Doc.ver) ==
+          "npm:x@1@1.0.0" &&
+        FvdepCore.Admit.lineSubject (.noWitness "c" opId Doc.ver) == subj),
     ("history: an undecodable baseline → its line alone; an undecodable working index → alone",
       fun _ =>
       (history (.ok (some (idx [op]))) ⟨sha 'b', some (.error "malformed")⟩ []).map Line.render ==
@@ -6136,7 +6252,7 @@ def cases : List (String × (Unit → Bool)) :=
           (first old).any (fun m => m.lock == some (.outOfDate [.policy])) &&
           (first noEntry).any (fun m => m.lock == some .noEntry) &&
           noEntry.disagreement == some (.missing Core.modId)
-      let n : FvdepCore.Index.Notice := ⟨Core.modId, ⟨1, 0, 0⟩, "bad", none⟩
+      let n : FvdepCore.Index.Notice := ⟨.operation Core.modId, ⟨1, 0, 0⟩, "bad", none⟩
       let retReq := one (ctxOf .required none [n]) proven
       let retDev := one (ctxOf .development none [n]) proven
       let okRet :=
@@ -7060,8 +7176,9 @@ def removedSnap : Option Oracle.Snap :=
   | some m, some v, some c =>
     match
       Index.encodeIndex
-        ⟨Index.Command.toolchain, ListT.ops, [⟨m, v, "gone", none⟩],
-          [⟨m, v, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩], none⟩ with
+        ⟨Index.Command.toolchain, ListT.ops, [⟨.operation m, v, "gone", none⟩],
+          [⟨.operation m, v, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩],
+          none⟩ with
     | .ok idx => some (CheckT.snapOf idx)
     | .error _ => none
   | _, _, _ => none
@@ -7078,8 +7195,10 @@ def shownCase : Bool :=
         [⟨"bits", .proven, []⟩, ⟨"length", .«open», []⟩, ⟨"extra", .trusts, ["Foo.ax", "Bar.ax"]⟩],
         some ⟨v0, .proven, []⟩⟩
     let i : Index.IndexFile :=
-      ⟨Index.Command.toolchain, [o], [⟨m, v1, "bad", some v0⟩, ⟨m, v0, "old", none⟩],
-        [⟨m, v0, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩], none⟩
+      ⟨Index.Command.toolchain, [o],
+        [⟨.operation m, v1, "bad", some v0⟩, ⟨.operation m, v0, "old", none⟩],
+        [⟨.operation m, v0, String.ofList (List.replicate 64 'b'), c, Index.Command.toolchain⟩],
+        none⟩
     let ds :=
       decls ++
         [⟨`Spec.encode, .defn, [], arrow (listOf (ty `UInt8)) (listOf (ty `Char)), none⟩,
@@ -7247,7 +7366,8 @@ def shown (abi : Bool) : Option (Index.IndexFile × Workflow.Report.Shown) := do
     ShowT.decls ++
       [⟨spec, .defn, [],
           ShowT.arrow (ShowT.listOf (ShowT.ty `UInt8)) (ShowT.listOf (ShowT.ty `Char)), none⟩]
-  return (⟨Index.Command.toolchain, [o], [⟨m, v, "bad", none⟩, ⟨m, w, "old", none⟩], [], none⟩,
+  return (⟨Index.Command.toolchain, [o],
+        [⟨.operation m, v, "bad", none⟩, ⟨.operation m, w, "old", none⟩], [], none⟩,
       ⟨o, spec, if abi then some shape else none, ds⟩)
 
 /-- The `n` lines after `label`'s line. -/
@@ -8034,6 +8154,42 @@ def showRun (target : String) : List String × Option UInt32 :=
   | some s => ShowT.showRun target (.ok s)
   | none => ([], none)
 
+/-- U11 B7: `rows` + a retraction of `npm:a@1@1.0.0`, `npm:a@1@0.9.0` removed + `npm:z@1`'s every
+version (1.0.0, 1.1.0) removed, each removal with its notice. -/
+def snap3 : Option Oracle.Snap := do
+  let c ← Ids.Commit.parse CheckT.pin
+  let v (s : String) : Ids.EntryVersion := (Ids.EntryVersion.parse s).getD ⟨0, 0, 0⟩
+  let rm (id ver : String) : Removed := ⟨.profile id, v ver, hex 'f', c, Index.Command.toolchain⟩
+  let nt (id ver reason : String) (rep : Option String) : Notice :=
+    ⟨.profile id, v ver, reason, rep.map v⟩
+  let i : IndexFile :=
+    ⟨Index.Command.toolchain, ListT.ops,
+      [nt "npm:a@1" "1.0.0" "superseded" (some "1.2.0"), nt "npm:a@1" "0.9.0" "gone" none,
+        nt "npm:z@1" "1.0.0" "old" none, nt "npm:z@1" "1.1.0" "older" none],
+      [rm "npm:a@1" "0.9.0", rm "npm:z@1" "1.0.0", rm "npm:z@1" "1.1.0"], some rows⟩
+  match Index.encodeIndex i with
+  | .ok idx =>
+    some (CheckT.snapOf idx)
+  | .error _ =>
+    none
+
+def showRun3 (target : String) : List String × Option UInt32 :=
+  match snap3 with
+  | some s => ShowT.showRun target (.ok s)
+  | none => ([], none)
+
+/-- One stdout write of `ls` (each LF-ended), exit 0. -/
+def out0 (ls : List String) : List String × Option UInt32 :=
+  (["out:" ++ String.join (ls.map (· ++ "\n"))], some 0)
+
+/-- U11 B7: a removed profile version's lines (`snap3`'s record + its notice). -/
+def removedLs (id v reason : String) : List String :=
+  [s!"{id}@{v} (removed)",
+    "  removed: digest " ++ hex 'f' ++ ", toolchain " ++ Index.Command.toolchain ++
+      ", last commit " ++
+      CheckT.pin,
+    s!"  notice: retracted ({reason}); no replacement"]
+
 def entryLines (id v area op : String) (uncovered : String) : List String :=
   let vp := "V" ++ "_".intercalate (v.splitOn ".")
   let pname := if id == "npm:a@1" then "A" else "B"
@@ -8120,6 +8276,27 @@ def cases : List (String × (Unit → Bool)) :=
             some 2) &&
         showRun "npm:b@1" ==
           (["err:unknown target npm:b@1: the library snapshot " ++ CheckT.pin ++
+                " does not list it\n"],
+            some 2)),
+    ("show (U11 B7): an entry's notices after its not covered line; a removed version = its " ++
+        "record + notices, exit 0; the current entries keep U10 C3's lines",
+      fun _ =>
+      showRun3 "npm:a@1@1.0.0" ==
+          out0
+            (entryLines "npm:a@1" "1.0.0" "published" "encode" "decode" ++
+              ["  notice: retracted (superseded); replacement 1.2.0"]) &&
+        showRun3 "npm:a@1@0.9.0" == out0 (removedLs "npm:a@1" "0.9.0" "gone") &&
+        showRun3 "npm:a@1" ==
+          out0
+            (entryLines "npm:a@1" "1.2.0" "published" "encode" "decode" ++
+              entryLines "npm:a@1" "1.1.0" "preview" "decode" "encode")),
+    ("show (U11 B7): an id whose versions are all removed = its latest removed record; a " ++
+        "version neither listed nor removed = the unknown-target line, exit 2",
+      fun _ =>
+      showRun3 "npm:z@1" == out0 (removedLs "npm:z@1" "1.1.0" "older") &&
+        showRun3 "npm:z@1@1.0.0" == out0 (removedLs "npm:z@1" "1.0.0" "old") &&
+        showRun3 "npm:z@1@2.0.0" ==
+          (["err:unknown target npm:z@1@2.0.0: the library snapshot " ++ CheckT.pin ++
                 " does not list it\n"],
             some 2)),
     ("show (U10 C3): the lines — options, notes, a deviation + its witness, a trusts status",
@@ -10891,7 +11068,7 @@ def cases : List (String × (Unit → Bool)) :=
             [⟨mod "base64.encode", ver "1.0.0", String.ofList (List.replicate 64 'a'), [], none⟩,
               ⟨mod "base64.encode", ver "1.1.0", String.ofList (List.replicate 64 'b'), [],
                 some ⟨ver "1.0.0", .trusts, ["Z.ax"]⟩⟩]
-          notices := [⟨mod "base64.encode", ver "1.0.0", "superseded", none⟩]
+          notices := [⟨.operation (mod "base64.encode"), ver "1.0.0", "superseded", none⟩]
           removed := []
           profiles := some [] }
       let at11 (m : ModuleId) (v : EntryVersion) : Option String :=

@@ -1,8 +1,10 @@
 import FvdepAudit.Doc.Proof.Receipt
 import FvdepAudit.Index.Spec
 
-/-! The index's nodes against their schema data (contract U4 C6): each layout of a well-formed node
-has no violation, and a value with none is such a layout (names, statuses, obligations). -/
+/-! The index's nodes against their schema data (contracts U4 C6, U11 B1 + B4): each layout of a
+well-formed node has no violation, and a value with none is such a layout (names, statuses,
+obligations, notices + removed records per schema); a profile id never parses as an operation id
+(the B1 classes are disjoint). -/
 
 namespace FvdepAudit.Index.Proof
 
@@ -329,10 +331,77 @@ theorem label_ok {tag : String} {p : List PathSeg} {t : String} (h : TextFits 10
     violations tag labelTy p (.str t) = [] := by
   simp [violations, labelTy, resolveSpec, leafSpec, kindOf, ruleHolds, h]
 
-theorem notice_layout_ok {tag : String} {p : List PathSeg} (n : Notice) (h : NoticeNodeWF n) :
-    violations tag noticeTy p (noticeLayout n) = [] := by
-  rcases n with ⟨m, x, r, rep⟩
+/-! ## B1: the two id classes are disjoint -/
+
+theorem sym_char_ne_colon : ∀ s : Sym, s.char ≠ ':' := by decide
+
+theorem seg_colon_free (g : Seg) : ':' ∉ g.chars := by
+  intro hm
+  simp only [Seg.chars, List.mem_cons, List.mem_map] at hm
+  rcases hm with h | ⟨s, _, h⟩
+  · exact sym_char_ne_colon _ h.symm
+  · exact sym_char_ne_colon s h
+
+theorem module_colon_free (m : ModuleId) : ':' ∉ m.chars := by
+  intro hm
+  unfold ModuleId.chars at hm
+  rcases List.mem_append.mp hm with h | h
+  · exact seg_colon_free _ h
+  · rcases List.mem_cons.mp h with h | h
+    · exact absurd h (by decide)
+    · refine join_free '_' ':' (by decide) _ ?_ h
+      intro p hp
+      obtain ⟨g, _, rfl⟩ := List.mem_map.mp hp
+      exact seg_colon_free g
+
+/-- B1: a profile id (U10 P2: it holds `:`) never parses as an operation id. -/
+theorem parse_package_none {p : String} (h : FvdepAudit.Package.Grammar.Spec.PackageIdText p) :
+    ModuleId.parse p = none := by
+  cases hm : ModuleId.parse p with
+  | none => rfl
+  | some m =>
+    exfalso
+    obtain ⟨-, e, eco, scope, pkg, ver, var, hs, -⟩ := h
+    have hmem : ':' ∈ p.toList := by
+      rw [hs]
+      simp
+    rw [← ModuleId.toString_parse hm] at hmem
+    change ':' ∈ (String.ofList m.chars).toList at hmem
+    rw [String.toList_ofList] at hmem
+    exact module_colon_free m hmem
+
+/-- B1: the extraction reads a well-formed id back. -/
+theorem entryIdOf_text {id : EntryId} (h : IdWF id) : entryIdOf (idText id) = id := by
+  cases id with
+  | operation m => simp [entryIdOf, idText, ModuleId.parse_toString]
+  | profile q => simp [entryIdOf, idText, parse_package_none h]
+
+theorem entryId_ok {tag : String} {p : List PathSeg} {id : EntryId} (h : IdWF id) :
+    violations tag (.scalar [.str] .entryId) p (.str (idText id)) = [] := by
+  have hr : ruleHolds .entryId (.str (idText id)) := by
+    cases id with
+    | operation m => exact ⟨toString m, rfl, .inl ⟨m, rfl, h⟩⟩
+    | profile q => exact ⟨q, rfl, .inr h⟩
+  simp [violations, resolveSpec, leafSpec, kindOf, hr]
+
+theorem entryId_of_ok {tag : String} {p : List PathSeg} {v : Value}
+    (h : violations tag (.scalar [.str] .entryId) p v = []) :
+    ∃ id, IdWF id ∧ v = .str (idText id) := by
+  have hr := scalar_ok (t := .scalar [.str] .entryId) rfl h
+  simp only [ruleHolds, EntryIdText] at hr
+  obtain ⟨s, rfl, hs⟩ := hr
+  rcases hs with ⟨m, rfl, hm⟩ | hq
+  · exact ⟨.operation m, hm, rfl⟩
+  · exact ⟨.profile s, hq, rfl⟩
+
+/-! ## Notices + removed records, schema 1 (C6: operation ids alone) -/
+
+theorem notice_layout_ok {tag : String} {p : List PathSeg} (n : Notice) (h : NoticeNodeWF n)
+    (ho : OpId n.id) : violations tag noticeTy p (noticeLayout n) = [] := by
+  rcases n with ⟨id, x, r, rep⟩
+  obtain ⟨m, rfl⟩ := ho
   obtain ⟨hm, hx, hr, hrep⟩ := h
+  have hm' : SpellingFits (toString m) := hm
   have e2 : violations tag (.scalar [.str] .reason) (p ++ [.key "reason"]) (.str r) = [] := by
     simp [violations, resolveSpec, leafSpec, kindOf, ruleHolds, hr]
   have e3 :
@@ -354,11 +423,13 @@ theorem notice_layout_ok {tag : String} {p : List PathSeg} (n : Notice) (h : Not
         [("id", .str (toString m)), ("reason", .str r), ("replacement", replacementLayout rep),
           ("version", .str (toString x))] =
       [] := by
-    simp [memberViolations, List.lookup, module_ok hm, e2, e3, version_ok hx]
-  simp [violations, noticeTy, resolveSpec, noticeLayout, discSpec, unknownSpec, missingSpec, hmv]
+    simp [memberViolations, List.lookup, module_ok hm', e2, e3, version_ok hx]
+  simp [violations, noticeTy, resolveSpec, noticeLayout, idText, discSpec, unknownSpec, missingSpec,
+    hmv]
 
 theorem notice_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAscend v = true)
-    (h : violations tag noticeTy p v = []) : ∃ n, NoticeNodeWF n ∧ v = noticeLayout n := by
+    (h : violations tag noticeTy p v = []) :
+    ∃ n, (NoticeNodeWF n ∧ OpId n.id) ∧ v = noticeLayout n := by
   obtain ⟨ms, rfl, hkeys, hmem, -⟩ := obj_plain hk (by decide) h
   obtain ⟨a1, r1, rfl, h1⟩ := map_fst_cons hkeys
   obtain ⟨a2, r2, rfl, h2⟩ := map_fst_cons h1
@@ -379,13 +450,15 @@ theorem notice_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAsc
   simp only [ruleHolds] at c4
   obtain ⟨x, rfl, hx⟩ := c4
   rcases c3 with rfl | ⟨y, rfl, hy⟩
-  · exact ⟨⟨m, x, r, none⟩, ⟨hm, hx, hr, by simp⟩, rfl⟩
-  · exact ⟨⟨m, x, r, some y⟩, ⟨hm, hx, hr, by simpa using hy⟩, rfl⟩
+  · exact ⟨⟨.operation m, x, r, none⟩, ⟨⟨hm, hx, hr, by simp⟩, m, rfl⟩, rfl⟩
+  · exact ⟨⟨.operation m, x, r, some y⟩, ⟨⟨hm, hx, hr, by simpa using hy⟩, m, rfl⟩, rfl⟩
 
-theorem removed_layout_ok {tag : String} {p : List PathSeg} (r : Removed) (h : RemovedNodeWF r) :
-    violations tag removedTy p (removedLayout r) = [] := by
-  rcases r with ⟨m, x, d, c, t⟩
+theorem removed_layout_ok {tag : String} {p : List PathSeg} (r : Removed) (h : RemovedNodeWF r)
+    (ho : OpId r.id) : violations tag removedTy p (removedLayout r) = [] := by
+  rcases r with ⟨id, x, d, c, t⟩
+  obtain ⟨m, rfl⟩ := ho
   obtain ⟨hm, hx, hd, ht⟩ := h
+  have hm' : SpellingFits (toString m) := hm
   have e3 :
     violations tag (.scalar [.str] (.oneOf ["operation"])) (p ++ [.key "kind"]) (.str "operation") =
       [] := by
@@ -405,12 +478,14 @@ theorem removed_layout_ok {tag : String} {p : List PathSeg} (r : Removed) (h : R
           ("last_commit", .str (toString c)), ("toolchain", .str t),
           ("version", .str (toString x))] =
       [] := by
-    simp [memberViolations, List.lookup, digest_ok hd, module_ok hm, e3, e4, label_ok ht,
+    simp [memberViolations, List.lookup, digest_ok hd, module_ok hm', e3, e4, label_ok ht,
       version_ok hx]
-  simp [violations, removedTy, resolveSpec, removedLayout, discSpec, unknownSpec, missingSpec, hmv]
+  simp [violations, removedTy, resolveSpec, removedLayout, idText, kindText, discSpec, unknownSpec,
+    missingSpec, hmv]
 
 theorem removed_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAscend v = true)
-    (h : violations tag removedTy p v = []) : ∃ r, RemovedNodeWF r ∧ v = removedLayout r := by
+    (h : violations tag removedTy p v = []) :
+    ∃ r, (RemovedNodeWF r ∧ OpId r.id) ∧ v = removedLayout r := by
   obtain ⟨ms, rfl, hkeys, hmem, -⟩ := obj_plain hk (by decide) h
   obtain ⟨a1, r1, rfl, h1⟩ := map_fst_cons hkeys
   obtain ⟨a2, r2, rfl, h2⟩ := map_fst_cons h1
@@ -439,7 +514,162 @@ theorem removed_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAs
   have c6 := scalar_ok (t := .scalar [.str] .version) rfl g6
   simp only [ruleHolds] at c6
   obtain ⟨x, rfl, hx⟩ := c6
-  exact ⟨⟨m, x, d, c, t⟩, ⟨hm, hx, hd, ht⟩, rfl⟩
+  exact ⟨⟨.operation m, x, d, c, t⟩, ⟨⟨hm, hx, hd, ht⟩, m, rfl⟩, rfl⟩
+
+/-! ## Notices + removed records, schema 2 (U11 B1 + B4: an id of either class) -/
+
+theorem notice2_layout_ok {tag : String} {p : List PathSeg} (n : Notice) (h : NoticeNodeWF n) :
+    violations tag noticeTy2 p (noticeLayout n) = [] := by
+  rcases n with ⟨id, x, r, rep⟩
+  obtain ⟨hid, hx, hr, hrep⟩ := h
+  have e2 : violations tag (.scalar [.str] .reason) (p ++ [.key "reason"]) (.str r) = [] := by
+    simp [violations, resolveSpec, leafSpec, kindOf, ruleHolds, hr]
+  have e3 :
+    violations tag (.scalar [.null, .str] .versionOrNull) (p ++ [.key "replacement"])
+        (replacementLayout rep) =
+      [] := by
+    cases rep with
+    | none => simp [violations, resolveSpec, leafSpec, kindOf, ruleHolds, replacementLayout]
+    | some
+      y =>
+      have hy : ruleHolds .versionOrNull (.str (toString y)) := .inr ⟨y, rfl, hrep y rfl⟩
+      simp [violations, resolveSpec, leafSpec, kindOf, replacementLayout, hy]
+  have hmv :
+    memberViolations tag
+        [("id", .scalar [.str] .entryId), ("reason", .scalar [.str] .reason),
+          ("replacement", .scalar [.null, .str] .versionOrNull),
+          ("version", .scalar [.str] .version)]
+        p
+        [("id", .str (idText id)), ("reason", .str r), ("replacement", replacementLayout rep),
+          ("version", .str (toString x))] =
+      [] := by
+    simp [memberViolations, List.lookup, entryId_ok hid, e2, e3, version_ok hx]
+  simp [violations, noticeTy2, resolveSpec, noticeLayout, discSpec, unknownSpec, missingSpec, hmv]
+
+theorem notice2_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAscend v = true)
+    (h : violations tag noticeTy2 p v = []) : ∃ n, NoticeNodeWF n ∧ v = noticeLayout n := by
+  obtain ⟨ms, rfl, hkeys, hmem, -⟩ := obj_plain hk (by decide) h
+  obtain ⟨a1, r1, rfl, h1⟩ := map_fst_cons hkeys
+  obtain ⟨a2, r2, rfl, h2⟩ := map_fst_cons h1
+  obtain ⟨a3, r3, rfl, h3⟩ := map_fst_cons h2
+  obtain ⟨a4, r4, rfl, h4⟩ := map_fst_cons h3
+  obtain rfl : r4 = [] := List.map_eq_nil_iff.mp h4
+  simp [memberViolations, List.lookup] at hmem
+  obtain ⟨g1, g2, g3, g4⟩ := hmem
+  obtain ⟨id, hid, rfl⟩ := entryId_of_ok g1
+  have c2 := scalar_ok (t := .scalar [.str] .reason) rfl g2
+  simp only [ruleHolds] at c2
+  obtain ⟨r, rfl, hr⟩ := c2
+  have c3 := scalar_ok (t := .scalar [.null, .str] .versionOrNull) rfl g3
+  simp only [ruleHolds] at c3
+  have c4 := scalar_ok (t := .scalar [.str] .version) rfl g4
+  simp only [ruleHolds] at c4
+  obtain ⟨x, rfl, hx⟩ := c4
+  rcases c3 with rfl | ⟨y, rfl, hy⟩
+  · exact ⟨⟨id, x, r, none⟩, ⟨hid, hx, hr, by simp⟩, rfl⟩
+  · exact ⟨⟨id, x, r, some y⟩, ⟨hid, hx, hr, by simpa using hy⟩, rfl⟩
+
+theorem kind_mem (id : EntryId) : kindText id ∈ ["operation", "profile"] := by
+  cases id
+  · show "operation" ∈ ["operation", "profile"]
+    decide
+  · show "profile" ∈ ["operation", "profile"]
+    decide
+
+theorem removed2_layout_ok {tag : String} {p : List PathSeg} (r : Removed) (h : RemovedNodeWF r) :
+    violations tag removedTy2 p (removedLayout r) = [] := by
+  rcases r with ⟨id, x, d, c, t⟩
+  obtain ⟨hid, hx, hd, ht⟩ := h
+  have e1 :
+    violations (kindText id)
+        (.byTag [("operation", .scalar [.str] .moduleId), ("profile", .scalar [.str] .packageId)])
+        (p ++ [.key "id"]) (.str (idText id)) =
+      [] := by
+    cases id with
+    | operation m =>
+      have hr : ruleHolds .moduleId (.str (toString m)) := ⟨m, rfl, hid⟩
+      simp [violations, resolveSpec, List.lookup, leafSpec, kindOf, kindText, idText, hr]
+    | profile q =>
+      have hr : ruleHolds .packageId (.str q) := ⟨q, rfl, hid⟩
+      simp [violations, resolveSpec, List.lookup, leafSpec, kindOf, kindText, idText, hr]
+  have e2 :
+    violations (kindText id) (.scalar [.str] .commit) (p ++ [.key "last_commit"])
+        (.str (toString c)) =
+      [] := by
+    have hc : ruleHolds .commit (.str (toString c)) := ⟨c, rfl⟩
+    simp [violations, resolveSpec, leafSpec, kindOf, hc]
+  have hmv :
+    memberViolations (kindText id)
+        [("digest", .scalar [.str] .digest),
+          ("id",
+            .byTag
+              [("operation", .scalar [.str] .moduleId), ("profile", .scalar [.str] .packageId)]),
+          ("last_commit", .scalar [.str] .commit), ("toolchain", labelTy),
+          ("version", .scalar [.str] .version)]
+        p
+        [("digest", .str d), ("id", .str (idText id)), ("kind", .str (kindText id)),
+          ("last_commit", .str (toString c)), ("toolchain", .str t),
+          ("version", .str (toString x))] =
+      [] := by
+    simp [memberViolations, List.lookup, digest_ok hd, e1, e2, label_ok ht, version_ok hx]
+  simp [violations, removedTy2, resolveSpec, removedLayout, discSpec, List.lookup, kind_mem id,
+    unknownSpec, missingSpec, hmv]
+
+theorem removed2_of_ok {tag : String} {p : List PathSeg} {v : Value} (hk : keysAscend v = true)
+    (h : violations tag removedTy2 p v = []) : ∃ r, RemovedNodeWF r ∧ v = removedLayout r := by
+  obtain ⟨ms, rfl, st, extra, hd, hunk, hmiss, hmem⟩ := viol_obj (t := removedTy2) rfl h
+  obtain ⟨hst, hstm, rfl⟩ := disc_ok_str hd
+  obtain ⟨hasc, -⟩ := keysAscend_obj hk
+  have hkeys : ms.map (·.1) = ["digest", "id", "kind", "last_commit", "toolchain", "version"] := by
+    refine obj_keys ?_ hunk hmiss _ (by decide) ?_ hasc
+    · intro k hk'
+      simp only [List.mem_singleton] at hk'
+      subst hk'
+      simp [hst]
+    · intro k
+      simp only [List.map, List.mem_cons, List.mem_append, List.mem_nil_iff, or_false]
+      constructor <;> intro hk' <;> rcases hk' with h' | h' | h' | h' | h' | h' <;> subst h' <;>
+        simp
+  clear hunk hmiss hd hasc
+  obtain ⟨a1, r1, rfl, h1⟩ := map_fst_cons hkeys
+  obtain ⟨a2, r2, rfl, h2⟩ := map_fst_cons h1
+  obtain ⟨a3, r3, rfl, h3⟩ := map_fst_cons h2
+  obtain ⟨a4, r4, rfl, h4⟩ := map_fst_cons h3
+  obtain ⟨a5, r5, rfl, h5⟩ := map_fst_cons h4
+  obtain ⟨a6, r6, rfl, h6⟩ := map_fst_cons h5
+  obtain rfl : r6 = [] := List.map_eq_nil_iff.mp h6
+  simp [List.lookup] at hst
+  subst hst
+  simp [memberViolations, List.lookup] at hmem
+  obtain ⟨g1, g2, g4, g5, g6⟩ := hmem
+  have c1 := scalar_ok (t := .scalar [.str] .digest) rfl g1
+  simp only [ruleHolds] at c1
+  obtain ⟨d, rfl, hd⟩ := c1
+  have c4 := scalar_ok (t := .scalar [.str] .commit) rfl g4
+  simp only [ruleHolds] at c4
+  obtain ⟨c, rfl⟩ := c4
+  have c5 := scalar_ok (t := labelTy) rfl g5
+  simp only [ruleHolds] at c5
+  obtain ⟨t, rfl, ht⟩ := c5
+  have c6 := scalar_ok (t := .scalar [.str] .version) rfl g6
+  simp only [ruleHolds] at c6
+  obtain ⟨x, rfl, hx⟩ := c6
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at hstm
+  rcases hstm with rfl | rfl
+  · have c2 :=
+      scalar_ok (tag := "operation") (t :=
+        .byTag [("operation", .scalar [.str] .moduleId), ("profile", .scalar [.str] .packageId)])
+        rfl g2
+    simp only [ruleHolds] at c2
+    obtain ⟨m, rfl, hm⟩ := c2
+    exact ⟨⟨.operation m, x, d, c, t⟩, ⟨hm, hx, hd, ht⟩, rfl⟩
+  · have c2 :=
+      scalar_ok (tag := "profile") (t :=
+        .byTag [("operation", .scalar [.str] .moduleId), ("profile", .scalar [.str] .packageId)])
+        rfl g2
+    simp only [ruleHolds] at c2
+    obtain ⟨q, rfl, hq⟩ := c2
+    exact ⟨⟨.profile q, x, d, c, t⟩, ⟨hq, hx, hd, ht⟩, rfl⟩
 
 /-! ## Arrays of operations, notices, removed records -/
 
@@ -496,14 +726,15 @@ theorem index_layout_ok (i : IndexFile) (h : IndexNodeWF i) (hp : i.profiles = n
   rcases i with ⟨tc, ops, ns, rs, ps⟩
   simp only at hp
   subst hp
-  obtain ⟨ht, hops, hasc, hns, hrs, -⟩ := h
+  obtain ⟨ht, hops, hasc, hns, hrs, -, h1⟩ := h
+  obtain ⟨hno, hro⟩ := h1 rfl
   have e1 :
     violations "" (.arr [.arr] noticeTy noticeTy .any) [.key "notices"]
         (.arr (ns.map noticeLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec,
-      elems_ok_of noticeTy noticeLayout NoticeNodeWF (fun _ _ n hn => notice_layout_ok n hn) "" _ 0
-          ns hns]
+      elems_ok_of noticeTy noticeLayout (fun n => NoticeNodeWF n ∧ OpId n.id)
+          (fun _ _ n hn => notice_layout_ok n hn.1 hn.2) "" _ 0 ns fun n hn => ⟨hns n hn, hno n hn⟩]
   have e2 :
     violations "" (.arr [.arr] operationTy operationTy .idVersion) [.key "operations"]
         (.arr (ops.map operationLayout)) =
@@ -516,8 +747,9 @@ theorem index_layout_ok (i : IndexFile) (h : IndexNodeWF i) (hp : i.profiles = n
         (.arr (rs.map removedLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec,
-      elems_ok_of removedTy removedLayout RemovedNodeWF (fun _ _ r hr => removed_layout_ok r hr) ""
-          _ 0 rs hrs]
+      elems_ok_of removedTy removedLayout (fun r => RemovedNodeWF r ∧ OpId r.id)
+          (fun _ _ r hr => removed_layout_ok r hr.1 hr.2) "" _ 0 rs fun r hr =>
+          ⟨hrs r hr, hro r hr⟩]
   have hmv :
     memberViolations ""
         [("notices", .arr [.arr] noticeTy noticeTy .any),
@@ -563,8 +795,8 @@ theorem index_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" in
   obtain ⟨g1, g2, g3, g5⟩ := hmem
   obtain ⟨xs1, rfl, hel1, -⟩ := viol_arr (t := .arr [.arr] noticeTy noticeTy .any) rfl g1
   obtain ⟨ns, rfl, hns⟩ :=
-    elems_inv_of noticeTy noticeLayout NoticeNodeWF (fun _ _ v hk h => notice_of_ok hk h) _ _ 0 xs1
-      (by simpa [keysAscend] using k1) hel1
+    elems_inv_of noticeTy noticeLayout (fun n => NoticeNodeWF n ∧ OpId n.id)
+      (fun _ _ v hk h => notice_of_ok hk h) _ _ 0 xs1 (by simpa [keysAscend] using k1) hel1
   obtain ⟨xs2, rfl, hel2, hord2⟩ :=
     viol_arr (t := .arr [.arr] operationTy operationTy .idVersion) rfl g2
   obtain ⟨ops, rfl, hops⟩ :=
@@ -573,11 +805,15 @@ theorem index_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" in
   have hasc := (misorders_iff _ 1 ops).mp (by simpa [orderSpec] using hord2)
   obtain ⟨xs3, rfl, hel3, -⟩ := viol_arr (t := .arr [.arr] removedTy removedTy .any) rfl g3
   obtain ⟨rs, rfl, hrs⟩ :=
-    elems_inv_of removedTy removedLayout RemovedNodeWF (fun _ _ v hk h => removed_of_ok hk h) _ _ 0
-      xs3 (by simpa [keysAscend] using k3) hel3
+    elems_inv_of removedTy removedLayout (fun r => RemovedNodeWF r ∧ OpId r.id)
+      (fun _ _ v hk h => removed_of_ok hk h) _ _ 0 xs3 (by simpa [keysAscend] using k3) hel3
   have c5 := scalar_ok (t := labelTy) rfl g5
   simp only [ruleHolds] at c5
   obtain ⟨tc, rfl, ht⟩ := c5
-  exact ⟨⟨tc, ops, ns, rs, none⟩, ⟨ht, hops, hasc, hns, hrs, by simp⟩, rfl, rfl⟩
+  exact
+    ⟨⟨tc, ops, ns, rs, none⟩,
+      ⟨ht, hops, hasc, fun n hn => (hns n hn).1, fun r hr => (hrs r hr).1, by simp, fun _ =>
+        ⟨fun n hn => (hns n hn).2, fun r hr => (hrs r hr).2⟩⟩,
+      rfl, rfl⟩
 
 end FvdepAudit.Index.Proof

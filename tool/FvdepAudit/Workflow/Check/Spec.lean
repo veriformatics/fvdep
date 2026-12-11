@@ -453,7 +453,7 @@ def ProofRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
       o =
         .stop
           (infraS .schema
-            (if c.index.removed.any fun r => r.id == m && r.version == v then
+            (if c.index.removed.any fun r => r.id == .operation m && r.version == v then
               s!"{s} was removed from library commit {c.mf.library}"
             else s!"{s} is no operation of library commit {c.mf.library}"))
   | some row =>
@@ -609,7 +609,7 @@ def DiffRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
       o =
         .stop
           (infraS .schema
-            (if c.index.removed.any fun r => r.id == m && r.version == v then
+            (if c.index.removed.any fun r => r.id == .operation m && r.version == v then
               s!"{s} was removed from library commit {c.mf.library}"
             else s!"{s} is no operation of library commit {c.mf.library}"))
   | some argv, some row =>
@@ -796,9 +796,13 @@ def resultS : ModOut → Result
   | .refused r _ => .verdict .notProven [r]
   | .judged _ r _ _ => r
 
-/-- P8's status snapshot before any fetch: the pinned snapshot's notices. -/
+/-- P8's status snapshot before any fetch: the pinned snapshot's operation notices (U11 B1: a
+profile notice never enters `Status.Snapshot`). -/
 def statusS (i : IndexFile) : Snapshot :=
-  ⟨i.notices.map fun n => ⟨n.id, n.version, n.reason, n.replacement⟩⟩
+  ⟨i.notices.filterMap fun n =>
+      match n.id with
+      | .operation m => some ⟨m, n.version, n.reason, n.replacement⟩
+      | .profile _ => none⟩
 
 /-- U2 P3: a judged module's fresh receipt (its key's request, the pin, `v1`, the saved policy,
 the clock's `t`). -/

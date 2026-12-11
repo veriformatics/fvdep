@@ -532,6 +532,11 @@ inductive Kind where
   | profile
   deriving DecidableEq, Repr
 
+/-- A removed record's `kind` text (C6). -/
+def Kind.text : Kind → String
+  | .operation => "operation"
+  | .profile => "profile"
+
 structure Removed where
   id : String
   version : String

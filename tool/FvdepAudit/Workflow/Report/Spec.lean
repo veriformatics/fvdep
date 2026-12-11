@@ -9,8 +9,9 @@ continued by the command's own relation; `ListRun` = `list`'s (R2's writes over 
 + `currentRows`, their faithfulness = `RowsS` + `CurrentS`: claims `listRows` + `listProfiles`).
 Shared with the shipped code: `check`'s Q readers + their claims (`projectS`, `manifestTextS`,
 `manifestOfS`, `libraryOfS`, `snapStopS`), `rows`, `currentRows`, `profileShown` (claim
-`showProfiles`), the lines (`Row.line`, `profileLine`, `profileLines`: tested presentation), the
-envelopes (their layouts: `listResults`), `jsonLine`. -/
+`showProfiles`), `profileFind` + `profileNotices` (U11 B7: claim `showProfilesRemoved`), the
+lines (`Row.line`, `profileLine`, `profileLines`, `profileEntryLines`, `removedProfileLines`:
+tested presentation), the envelopes (their layouts: `listResults`), `jsonLine`. -/
 
 namespace FvdepAudit.Workflow.Report.Spec
 
@@ -129,6 +130,34 @@ def ShownS (rs : List ProfileRow) (r : ProfileRef) (xs : List ProfileRow) : Prop
   match r.version with
   | some v => xs = rs.filter fun x => decide (x.id = r.id ∧ x.version = v)
   | none => CurrentS true (rs.filter fun x => decide (x.id = r.id)) xs
+
+/-- U11 B7 written apart: what `show` prints for the profile target `r` over the index `i` — the
+entries `ShownS` selects when it selects any; else a removed record of the profile id `r.id`: the
+given version's, or (no version) one that no removed record of the id exceeds in version (U2 I2);
+else nothing (B1: an operation's removed record never answers a profile target). -/
+def FoundS (i : FvdepCore.Index.IndexFile) (r : ProfileRef) :
+    FvdepCore.Workflow.Report.ProfileFound → Prop
+  | .rows xs => xs ≠ [] ∧ ShownS (i.profiles.getD []) r xs
+  | .removed x =>
+    ShownS (i.profiles.getD []) r [] ∧
+      x ∈ i.removed ∧
+      x.id = .profile r.id ∧
+      match r.version with
+      | some v => x.version = v
+      | none => ∀ y ∈ i.removed, y.id = .profile r.id → y.version.le x.version
+  | .unknown =>
+    ShownS (i.profiles.getD []) r [] ∧
+      ∀ y ∈ i.removed,
+        y.id = .profile r.id →
+          match r.version with
+          | some v => y.version ≠ v
+          | none => False
+
+/-- U11 B7 written apart: the notices `show` prints for profile entry (`id`, `v`) — every notice of
+that profile id + version, registry order. -/
+def NoticesS (i : FvdepCore.Index.IndexFile) (id : String) (v : Ids.EntryVersion)
+    (ns : List FvdepCore.Index.Notice) : Prop :=
+  ns = i.notices.filter fun n => decide (n.id = .profile id ∧ n.version = v)
 
 /-- An area's text written apart (interface §6). -/
 def areaS : Area → String
@@ -349,19 +378,23 @@ def ShowServedRun (h : ByteArray → String) (lim : Limits) (t : FvdepCore.Workf
     ContRel := fun c i s evs code =>
   match t with
   | .profile r =>
-    match FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r with
-    | [] =>
+    match FvdepCore.Workflow.Report.profileFind i r with
+    | .unknown =>
       TextStopped (.plain .usage s!"unknown target {r}: the library snapshot {c} does not list it")
         evs code
-    | xs =>
-      evs = [(.out (Out (xs.flatMap FvdepCore.Workflow.Report.profileLines)), .done)] ∧ code = 0
+    | .removed x =>
+      evs = [(.out (Out (FvdepCore.Workflow.Report.removedProfileLines i r.id x)), .done)] ∧
+        code = 0
+    | .rows xs =>
+      evs = [(.out (Out (xs.flatMap (FvdepCore.Workflow.Report.profileEntryLines i))), .done)] ∧
+        code = 0
   | .op m v =>
     match FvdepCore.Workflow.Report.find i m v with
     | .unknown =>
       TextStopped (FvdepCore.Workflow.Report.unknownStop (FvdepCore.Workflow.Report.refText m v) c)
         evs code
     | .removed r =>
-      evs = [(.out (Out (FvdepCore.Workflow.Report.removedLines i r)), .done)] ∧ code = 0
+      evs = [(.out (Out (FvdepCore.Workflow.Report.removedLines i m r)), .done)] ∧ code = 0
     | .active o =>
       ResolveRun h lim TextStopped
         (fun x evs2 code2 =>

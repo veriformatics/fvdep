@@ -101,6 +101,19 @@ theorem operation_fit (o : Operation) (h : OperationWF o) :
     strings_map obligationLayout ObligationWF obligation_fit o.obligations hobs, digest_size hd,
     spelling_size hm, spelling_size hv]
 
+/-- U11 B1: an id's printed text within the J1 string bound. -/
+theorem id_size {id : EntryId} (h : IdWF id) : (idText id).utf8ByteSize ≤ maxStringBytes := by
+  cases id with
+  | operation m => exact spelling_size h
+  | profile q => exact Nat.le_trans h.1 (by decide)
+
+theorem kind_size (id : EntryId) : (kindText id).utf8ByteSize ≤ maxStringBytes := by
+  cases id
+  · show ("operation" : String).utf8ByteSize ≤ maxStringBytes
+    decide
+  · show ("profile" : String).utf8ByteSize ≤ maxStringBytes
+    decide
+
 theorem notice_ints (n : Notice) : intsFit (noticeLayout n) = true := by
   rcases n with ⟨m, x, r, rep⟩
   cases rep <;> simp [noticeLayout, replacementLayout, intsFit, intsFitMembers]
@@ -114,14 +127,14 @@ theorem notice_depth (n : Notice) : depth (noticeLayout n) ≤ 1 := by
   cases rep <;> simp [noticeLayout, replacementLayout, depth, depthMembers]
 
 theorem notice_fit (n : Notice) (h : NoticeNodeWF n) : stringsFit (noticeLayout n) = true := by
-  rcases n with ⟨m, x, r, rep⟩
-  obtain ⟨hm, hx, hr, hrep⟩ := h
+  rcases n with ⟨id, x, r, rep⟩
+  obtain ⟨hid, hx, hr, hrep⟩ := h
   cases rep with
   | none =>
-    simp +decide [noticeLayout, replacementLayout, stringsFit, stringsFitMembers, spelling_size hm,
+    simp +decide [noticeLayout, replacementLayout, stringsFit, stringsFitMembers, id_size hid,
       spelling_size hx, text_size hr (by decide)]
   | some y =>
-    simp +decide [noticeLayout, replacementLayout, stringsFit, stringsFitMembers, spelling_size hm,
+    simp +decide [noticeLayout, replacementLayout, stringsFit, stringsFitMembers, id_size hid,
       spelling_size hx, text_size hr (by decide), spelling_size (hrep y rfl)]
 
 theorem removed_ints (r : Removed) : intsFit (removedLayout r) = true := by
@@ -134,9 +147,9 @@ theorem removed_depth (r : Removed) : depth (removedLayout r) ≤ 1 := by
   simp [removedLayout, depth, depthMembers]
 
 theorem removed_fit (r : Removed) (h : RemovedNodeWF r) : stringsFit (removedLayout r) = true := by
-  obtain ⟨hm, hx, hd, ht⟩ := h
-  simp +decide [removedLayout, stringsFit, stringsFitMembers, spelling_size hm, spelling_size hx,
-    digest_size hd, text_size ht (by decide), commit_size]
+  obtain ⟨hid, hx, hd, ht⟩ := h
+  simp +decide [removedLayout, stringsFit, stringsFitMembers, id_size hid, kind_size,
+    spelling_size hx, digest_size hd, text_size ht (by decide), commit_size]
 
 /-! ## U10 I3: profile rows -/
 
@@ -251,7 +264,7 @@ theorem index_keys (i : IndexFile) : keysAscend (indexLayout i) = true := by
 theorem index_valid_layout (i : IndexFile) (h : IndexNodeWF i) :
     FvdepAudit.Json.Spec.Valid (indexLayout i) := by
   rcases i with ⟨tc, ops, ns, rs, ps⟩
-  obtain ⟨ht, hops, -, hns, hrs, hpro⟩ := h
+  obtain ⟨ht, hops, -, hns, hrs, hpro, -⟩ := h
   refine ⟨?_, ?_, ?_, index_keys _⟩
   · cases ps <;>
       simp [indexLayout, intsFit, intsFitMembers, ints_map noticeLayout notice_ints,

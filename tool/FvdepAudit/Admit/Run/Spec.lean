@@ -345,12 +345,14 @@ def candidateS (k : Nat) (h : ByteArray → String) (tc : String) (o : Observed)
                     (.refused "library"
                       ("the index would pass 1 MiB (" ++ toString b.size ++ " bytes)"))
 
-/-- C7's line → the entry it names (`library` for the lines naming none; U10 I5's profile line → its
-profile). -/
+/-- C7's line → the entry it names (`library` for the lines naming none; U10 I5's + U11 B5's profile
+lines → their profile; B5's no-witness line → its id). -/
 def subjectS : History.Line → String
   | .changedDigest _ i v | .vanished _ i v | .sameToolchain _ i v | .lastCommit _ i v _ _ |
     .recordToolchain _ i v _ _ => toString i ++ "@" ++ toString v
-  | .profileChanged _ _ i v | .profileVanished _ _ i v => i ++ "@" ++ toString v
+  | .profileChanged _ _ i v | .profileVanished _ _ i v | .profileSameToolchain _ _ i v |
+    .profileLastCommit _ _ i v _ _ | .profileToolchain _ _ i v _ _ => i ++ "@" ++ toString v
+  | .noWitness _ i v => FvdepAudit.Index.Spec.idText i ++ "@" ++ toString v
   | _ => "library"
 
 /-! ## The global stage (B1 → B5): its run, ending in the stop or the context -/

@@ -300,6 +300,7 @@ theorem showServed_ev (h : ByteArray → String) (lim : Limits) (t : Target) :
   · split at hr
     · exact textStopped_ev _ _ _ hr
     · exact out0_ev _ _ _ hr
+    · exact out0_ev _ _ _ hr
   · split at hr
     · exact textStopped_ev _ _ _ hr
     · exact out0_ev _ _ _ hr

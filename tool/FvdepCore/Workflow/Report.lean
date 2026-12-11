@@ -279,17 +279,18 @@ def latestOp (m : Ids.ModuleId) (ops : List FvdepCore.Index.Operation) :
       else acc)
     none
 
-/-- The latest removed record of `m`. -/
-def latestRemoved (m : Ids.ModuleId) (rs : List FvdepCore.Index.Removed) :
-    Option FvdepCore.Index.Removed :=
-  rs.foldl
-    (fun acc r =>
-      if r.id == m then
-        match acc with
-        | some a => if newer a.version r.version then some r else some a
-        | none => some r
-      else acc)
-    none
+/-- One step of `latestRemoved`: a record of `m` replaces the accumulator when newer. -/
+def latestStep (m : FvdepCore.Index.EntryId) (acc : Option FvdepCore.Index.Removed)
+    (r : FvdepCore.Index.Removed) : Option FvdepCore.Index.Removed :=
+  if r.id == m then
+    match acc with
+    | some a => if newer a.version r.version then some r else some a
+    | none => some r
+  else acc
+
+/-- The latest removed record of `m` (either class: U11 B1). -/
+def latestRemoved (m : FvdepCore.Index.EntryId) (rs : List FvdepCore.Index.Removed) :
+    Option FvdepCore.Index.Removed := rs.foldl (latestStep m) none
 
 /-- R3: a given version = its operation row, else its removed record; no version = the latest
 operation, else the latest removed record. -/
@@ -298,14 +299,14 @@ def find (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) : Option Ids.EntryVe
     match i.operations.find? fun o => o.id == m && o.version == v with
     | some o => .active o
     | none =>
-      match i.removed.find? fun r => r.id == m && r.version == v with
+      match i.removed.find? fun r => r.id == .operation m && r.version == v with
       | some r => .removed r
       | none => .unknown
   | none =>
     match latestOp m i.operations with
     | some o => .active o
     | none =>
-      match latestRemoved m i.removed with
+      match latestRemoved (.operation m) i.removed with
       | some r => .removed r
       | none => .unknown
 
@@ -503,7 +504,7 @@ def versionsLine (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) : String :=
   "versions: " ++
     String.intercalate ", "
       ((i.operations.filter (·.id == m)).map (fun o => toString o.version) ++
-        (i.removed.filter (·.id == m)).map fun r => s!"{r.version} (removed)")
+        (i.removed.filter (·.id == .operation m)).map fun r => s!"{r.version} (removed)")
 
 /-- A constant's line: its name + its type's text, or that the type is outside the printer. -/
 def constLine (label : String) (ds : List Export.Decl) (n : Lean.Name) : String :=
@@ -519,14 +520,16 @@ def shownLines (i : FvdepCore.Index.IndexFile) (x : Shown) : List String :=
     x.op.obligations.map (fun b => s!"obligation {b.name}: {statusText b}") ++
     (x.op.compat.map fun cp =>
         s!"compat: equals {cp.version} ({statusText ⟨"", cp.status, cp.axioms⟩})").toList ++
-    (i.notices.filter fun n => n.id == x.op.id && n.version == x.op.version).map noticeText
+    (i.notices.filter fun n => n.id == .operation x.op.id && n.version == x.op.version).map
+      noticeText
 
-/-- R3's lines for a removed record. -/
-def removedLines (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Index.Removed) : List String :=
-  [s!"{r.id}@{r.version} (removed)",
+/-- R3's lines for a removed record of operation `m`. -/
+def removedLines (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (r : FvdepCore.Index.Removed) :
+    List String :=
+  [s!"{m}@{r.version} (removed)",
       s!"removed: digest {r.digest}, toolchain {r.toolchain}, last commit {r.lastCommit}",
-      versionsLine i r.id] ++
-    (i.notices.filter fun n => n.id == r.id && n.version == r.version).map noticeText
+      versionsLine i m] ++
+    (i.notices.filter fun n => n.id == .operation m && n.version == r.version).map noticeText
 
 /-! ### U10 C3: a profile target -/
 
@@ -566,6 +569,42 @@ def profileLines (x : FvdepCore.Index.ProfileRow) : List String :=
     ["  not covered: " ++
         if x.uncovered.isEmpty then "none" else String.intercalate ", " x.uncovered]
 
+/-- U11 B7: what `show` prints for a profile target — entries (U10 C3's), a removed record, or
+nothing. -/
+inductive ProfileFound where
+  | rows (xs : List FvdepCore.Index.ProfileRow)
+  | removed (r : FvdepCore.Index.Removed)
+  | unknown
+
+/-- U10 C3 + U11 B7: the entries `profileShown` selects; none → a given version's removed record,
+else (no version) the id's latest removed record; none of them → unknown. -/
+def profileFind (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef) : ProfileFound :=
+  match profileShown (i.profiles.getD []) r with
+  | [] =>
+    match
+      (match r.version with
+      | some v => i.removed.find? fun x => x.id == .profile r.id && x.version == v
+      | none => latestRemoved (.profile r.id) i.removed) with
+    | some x => .removed x
+    | none => .unknown
+  | xs => .rows xs
+
+/-- U11 B7: the notices of profile entry (id, version), registry order. -/
+def profileNotices (i : FvdepCore.Index.IndexFile) (id : String) (v : Ids.EntryVersion) :
+    List FvdepCore.Index.Notice := i.notices.filter fun n => n.id == .profile id && n.version == v
+
+/-- U11 B7: an entry's lines, then its notices (after its `not covered` line). -/
+def profileEntryLines (i : FvdepCore.Index.IndexFile) (x : FvdepCore.Index.ProfileRow) :
+    List String :=
+  profileLines x ++ (profileNotices i x.id x.version).map fun n => "  " ++ noticeText n
+
+/-- U11 B7: a removed profile version's lines: its identity, its record, its notices. -/
+def removedProfileLines (i : FvdepCore.Index.IndexFile) (p : String) (r : FvdepCore.Index.Removed) :
+    List String :=
+  [s!"{p}@{r.version} (removed)",
+      s!"  removed: digest {r.digest}, toolchain {r.toolchain}, last commit {r.lastCommit}"] ++
+    (profileNotices i p r.version).map fun n => "  " ++ noticeText n
+
 /-- A target absent from the snapshot (R3: `usage`). -/
 def unknownStop (ref : String) (c : Ids.Commit) : Stop :=
   .plain .usage s!"{ref} is no operation of library commit {c}"
@@ -578,14 +617,15 @@ def showServed (h : ByteArray → String) (lim : Limits) (t : Target) (c : Ids.C
     (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
   match t with
   | .profile r =>
-    match profileShown (i.profiles.getD []) r with
-    | [] =>
+    match profileFind i r with
+    | .unknown =>
       textStop (.plain .usage s!"unknown target {r}: the library snapshot {c} does not list it")
-    | xs => .step (.out (lines (xs.flatMap profileLines))) fun _ => .pure 0
+    | .removed x => .step (.out (lines (removedProfileLines i r.id x))) fun _ => .pure 0
+    | .rows xs => .step (.out (lines (xs.flatMap (profileEntryLines i)))) fun _ => .pure 0
   | .op m v =>
     match find i m v with
     | .unknown => textStop (unknownStop (refText m v) c)
-    | .removed r => .step (.out (lines (removedLines i r))) fun _ => .pure 0
+    | .removed r => .step (.out (lines (removedLines i m r))) fun _ => .pure 0
     | .active o =>
       resolve h lim textStop (fun x => .step (.out (lines (shownLines i x))) fun _ => .pure 0) c i s
         o
@@ -691,7 +731,7 @@ def briefLines (i : FvdepCore.Index.IndexFile) (x : Shown) : List String :=
       briefEntry o shape names.1 names.2
   [s!"{o.id}@{o.version}", constLine "spec" x.decls x.spec] ++
     (x.abi.map fun a => constLine "abi" x.decls a.2).toList ++
-    (i.notices.filter fun n => n.id == o.id && n.version == o.version).map noticeText ++
+    (i.notices.filter fun n => n.id == .operation o.id && n.version == o.version).map noticeText ++
     [""] ++
     briefSteps s!"{o.id}@{o.version}" (toString o.id) names.1 names.2 ++
     [""] ++
@@ -702,8 +742,8 @@ def briefLines (i : FvdepCore.Index.IndexFile) (x : Shown) : List String :=
 /-- R4: a removed version names its record + the fix. -/
 def removedBriefStop (r : FvdepCore.Index.Removed) : Stop :=
   .plain .usage
-    (s!"{r.id}@{r.version} was removed from the library (last commit {r.lastCommit}). " ++
-      s!"Run fvdep show {r.id} to see its versions.")
+    (s!"{r.id.text}@{r.version} was removed from the library (last commit {r.lastCommit}). " ++
+      s!"Run fvdep show {r.id.text} to see its versions.")
 
 /-- R4 after R1: the lookup (an unknown target = R3's line, a removed one = its stop), then the
 resolution + the lines (stdout, exit 0). -/

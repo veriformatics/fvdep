@@ -93,8 +93,18 @@ theorem holdsOk_iff (M m : Name) : holdsOk M m = true ↔ HoldsOk M m := by
 theorem importOk_iff (i : Name) : importOk i = true ↔ ImportOk i := by
   simp [importOk, ImportOk, or_assoc]
 
+theorem classOf_eq (id : String) : classOf id = ClassOf id := by
+  unfold classOf ClassOf
+  cases ModuleId.parse id <;> rfl
+
+theorem listedAs_iff (l : Lists) (id version : String) :
+    listedAs l id version = true ↔ ListedAs l id version := by
+  unfold listedAs ListedAs
+  rw [classOf_eq]
+  cases ClassOf id <;> simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq] <;> simp
+
 theorem known_iff (l : Lists) (id version : String) :
-    known l id version = true ↔ Known l id version := by simp [known, Known]
+    known l id version = true ↔ Known l id version := by simp [known, Known, listedAs_iff]
 
 theorem isText_iff (s : String) : FvdepCore.Doc.isText 65536 s = true ↔ ReasonText s := by
   simp [FvdepCore.Doc.isText, FvdepCore.Doc.isControl, ReasonText, and_assoc]
@@ -308,9 +318,9 @@ theorem notice_corr (l : Lists) (n : Notice) :
 
 theorem removed_corr (l : Lists) (k : Nat) (r : Removed) :
     Corr ((removedChecks l k r).map (·.map (subject r.id r.version, ·))) (removedRows l k r) := by
-  simp only [removedChecks, removedRows, List.map_cons, List.map_nil]
+  simp only [removedChecks, removedRows, List.map_cons, List.map_nil, classOf_eq]
   refine
-    .cons (rowOk_fail _ _ (by simp))
+    .cons (rowOk_fail _ _ (notTrue_iff (listedAs_iff l _ _)))
       (.cons (rowOk_fail _ _ (by simp))
         (.cons (rowOk_fail _ _ (by simp))
           (.cons (rowOk_fail _ _ (isDigest_iff _))

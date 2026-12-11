@@ -254,12 +254,12 @@ def register(suite: Any) -> None:
 
     doc = deepcopy(base)
     doc["notices"] = [{"id": f.ID, "version": f.VERSION, "reason": "fixture", "replacement": None}]
-    document_refusal("profile-notice", "I5 U4 V8", doc, "/notices/0/*")
+    roundtrip("profile-notice", "I5 U4 V8 U11 B1 B2", doc)
     doc = f.index([])
     doc["removed"] = [{"id": "trial.retired", "version": f.VERSION, "kind": "profile", "digest": "a" * 64,
                        "last_commit": "b" * 40, "toolchain": f.TOOLCHAIN}]
     doc["notices"] = [{"id": "trial.retired", "version": f.VERSION, "reason": "fixture", "replacement": None}]
-    document_refusal("profile-removed", "I5 U4 V9", doc, "/removed/0/kind")
+    document_refusal("profile-removed", "I5 U4 V9 U11 B1", doc, "/removed/0/id")
 
     # U4 C7 + I5: history preserves every identity, including parents and area.
     def history(ctx: Any, scenario: str) -> None:

@@ -366,7 +366,7 @@ inductive Violation where
   | noticeReason
   | removedListed
   | removedTwice
-  | removedKind
+  | removedKind (k : Kind)
   | removedDigest
   | removedLastCommit
   | removedToolchain
@@ -449,7 +449,7 @@ def Violation.reason : Violation → String
   | .noticeReason => "the notice reason must be 1 to 65536 UTF-8 bytes without control characters"
   | .removedListed => "the removed record is still listed"
   | .removedTwice => "the removed record is recorded twice"
-  | .removedKind => "the removed record must have kind operation"
+  | .removedKind k => s!"the removed record must have kind {k.text}"
   | .removedDigest => "the removed digest must be 64 lowercase hex digits"
   | .removedLastCommit => "the removed lastCommit must be 40 lowercase hex digits"
   | .removedToolchain => "the removed toolchain must not be empty"
@@ -592,10 +592,20 @@ def entryChecks (F : Facts) (l : Lists) (i : Nat) (e : Entry) : List (Option Vio
       (least (cl.flatMap (badImports F))).map .closureImports,
       (least (cl.filter fun m => !regularFile F m)).map fun m => .notRegularFile m (modulePath m)]
 
-/-- V8: a listed or removed (id, version). -/
+/-- U11 B1: a registry id's class — an operation id when it parses as one, else a profile id (the
+index's `entryIdOf` rule). -/
+def classOf (id : String) : Kind := if (ModuleId.parse id).isSome then .operation else .profile
+
+/-- U11 B2 + B3: (id, version) listed by a row of the id's class — an operation entry, or a profile
+entry of either area. -/
+def listedAs (l : Lists) (id version : String) : Bool :=
+  match classOf id with
+  | .operation => l.entries.any fun e => e.id == id && e.version == version
+  | .profile => (l.profiles ++ l.previews).any fun p => p.id == id && p.version == version
+
+/-- V8 (U11 B2): a listed (by a row of its class) or removed (id, version). -/
 def known (l : Lists) (id version : String) : Bool :=
-  l.entries.any (fun e => e.id == id && e.version == version) ||
-    l.removed.any fun r => r.id == id && r.version == version
+  listedAs l id version || l.removed.any fun r => r.id == id && r.version == version
 
 def noticeChecks (l : Lists) (n : Notice) : List (Option Violation) :=
   [fail (known l n.id n.version) .noticeNamesNothing,
@@ -604,11 +614,13 @@ def noticeChecks (l : Lists) (n : Notice) : List (Option Violation) :=
     | none => none),
     fail (FvdepCore.Doc.isText 65536 n.reason) .noticeReason]
 
-/-- V9 (record `k` of `removed`). -/
+/-- V9 (U11 B3; record `k` of `removed`): listed by no row of its class, recorded once, its kind =
+its id's class, then its fields + a notice. -/
 def removedChecks (l : Lists) (k : Nat) (r : Removed) : List (Option Violation) :=
-  [fail (!l.entries.any fun e => e.id == r.id && e.version == r.version) .removedListed,
+  [fail (!listedAs l r.id r.version) .removedListed,
     fail (!(l.removed.take k).any fun x => x.id == r.id && x.version == r.version) .removedTwice,
-    fail (r.kind == .operation) .removedKind, fail (FvdepCore.Doc.isDigest r.digest) .removedDigest,
+    fail (r.kind == classOf r.id) (.removedKind (classOf r.id)),
+    fail (FvdepCore.Doc.isDigest r.digest) .removedDigest,
     fail (Commit.parse r.lastCommit).isSome .removedLastCommit,
     fail (!r.toolchain.isEmpty) .removedToolchain,
     fail (l.notices.any fun n => n.id == r.id && n.version == r.version) .removedUnnamed]

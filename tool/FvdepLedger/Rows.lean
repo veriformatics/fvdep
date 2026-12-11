@@ -2646,8 +2646,9 @@ open FvdepAudit.Workflow.Check.Spec (Evs)
 a malformed target = `usage` before any read; R1's snapshot (`SelectRun`); then the lookup (an
 active operation = T1, K2's discovery + E2's coherence, the view, E3's export of the registry entry,
 the spec export, then its lines; a removed record = its lines; an unknown operation target = its
-`usage` stop; a profile target = U10 C3's entries from `index.json` alone, then their lines, none =
-the unknown-target `usage` stop), each stop = its line, exit 2. -/
+`usage` stop; a profile target = U10 C3's entries from `index.json` alone, then their lines (each
+with its notices: U11 B7), else its removed record + notices (B7), none = the unknown-target
+`usage` stop), each stop = its line, exit 2. -/
 def showOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (code : UInt32),
     Plan.Runs (FvdepCore.Workflow.Report.showPlan h lim a) evs (some code) ↔
@@ -2673,6 +2674,17 @@ def showProfiles : Prop :=
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef),
     FvdepCore.Index.decodeIndex b = .ok i →
       ShownS (i.profiles.getD []) r (FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r)
+
+/-- U11 B7 `showProfilesRemoved`: over the index `decodeIndex` returns, `profileFind` = B7 written
+apart (`FoundS`: the entries `ShownS` selects, else the profile id's removed record — the given
+version's, or (no version) one no removed record of the id exceeds —, else nothing) + each
+entry's notices = `NoticesS` (every notice of that profile id + version, registry order). -/
+def showProfilesRemoved : Prop :=
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef),
+    FvdepCore.Index.decodeIndex b = .ok i →
+      FoundS i r (FvdepCore.Workflow.Report.profileFind i r) ∧
+        ∀ (id : String) (v : FvdepCore.Ids.EntryVersion),
+          NoticesS i id v (FvdepCore.Workflow.Report.profileNotices i id v)
 
 /-- Interface §1's line rule for `fvdep show`: every text write of every run (`out` + `err`) =
 lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
@@ -3239,9 +3251,10 @@ open FvdepCore.Index FvdepCore.Index.History FvdepAudit.Index.History.Spec
 /-- U4 C7 + C9 + C8 `HistoryExact`: `history` returns exactly the violations written apart, in C9's
 order — the parents' divergence, then HEAD's lines, then each parent's (per baseline: its operations
 in index order, ≤ 1 line each by C9's check order with C7's first-removal witness rule, then its
-profile rows (U10 I5: keyed by (area, id, version) across schemas 1 + 2, a changed digest or a
-vanished row), then its removed records' + notices' extension; an undecodable index = its one
-line). -/
+profile rows (U10 I5 + U11 B5: keyed by (area, id, version) across schemas 1 + 2, a changed digest,
+a vanished row, a removal without a toolchain change or the first removal's witness), then its
+removed records' + notices' extension), then (U11 B5) each working-tree removed record no decoded
+baseline lists or holds; an undecodable index = its one line). -/
 def historyExact : Prop :=
   ∀ (work : Except String (Option IndexFile)) (head : Baseline) (parents : List Baseline),
     history work head parents = HistorySpec work head parents
@@ -5848,7 +5861,8 @@ def indexDecodeRow : Row :=
       "`index.json` schemas 1 + 2 (the `schema` member selects the schema data): on a J1-valid " ++
         "value the D5 walk accepts exactly the layouts of indexes whose nodes are well formed; " ++
         "`IndexFile.ofJson` accepts exactly the layouts of well-formed indexes (the relational " ++
-        "clauses V8 + V9 + U10 I3's per profile row included) and refuses with the " ++
+        "clauses V8 + V9 + U10 I3's per profile row included; U11 B1: notices + removed " ++
+        "records carry typed ids, schema 1 operation ids alone) and refuses with the " ++
         "walk's first violation, else the first relational one; `decodeIndex` = J's decode of " ++
         "the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the " ++
         "bytes J decodes to a well-formed index's layout, a text refusal is J's, a document " ++
@@ -5952,7 +5966,7 @@ def lifecycleProjectionRow : Row :=
     contract := "U11 A2 + A7"
     claim :=
       "`lifecycleOf` = A2's projection written apart: the index's toolchain; its notices " ++
-        "(operation class) with version, reason + replacement; each operation's (id, version) " ++
+        "(typed ids) with version, reason + replacement; each operation's (id, version) " ++
         "+ compat edge's version + status + the locator's text for that row; each profile " ++
         "row's (area, id, version); each removed record without its digest — every list in " ++
         "the index's order."
@@ -6107,7 +6121,8 @@ def validateRow : Row :=
       "Entry rules: `validate` accepts exactly the registries for which every row of C9's " ++
         "order holds — each listed entry's own file observed; per entry (in `modules` order) " ++
         "V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted " ++
-        "entry files; V8 notices; V9 removed records; U10's P0 (a profile listed), each " ++
+        "entry files; V8 notices + V9 removed records, each by its id's class (U11 B2 + B3); " ++
+        "U10's P0 (a profile listed), each " ++
         "published profile's P1–P10, then each preview's (each rule's clauses in order, " ++
         "offenders in record order), the unlisted profile entry files (U4's V10 retired at " ++
         "U10-C3) — the rows written apart (shared with the code: the lookups, the naming " ++
@@ -6281,8 +6296,11 @@ def historyRow : Row :=
         "parents' divergence, then HEAD's lines, then each parent's: per baseline its " ++
         "operations in index order (≤ 1 line each: changed digest, vanished, removed without a " ++
         "toolchain change, the first removal's witness — lastCommit + toolchain), its profile " ++
-        "rows in index order (U10 I5, keyed by (area, id, version): changed digest, vanished), " ++
-        "then its removed records' + notices' extension; an undecodable index = its one line."
+        "rows in index order (U10 I5 + U11 B5, keyed by (area, id, version): changed digest, " ++
+        "vanished, removed without a toolchain change, the first removal's witness), then its " ++
+        "removed records' + notices' extension; then each working-tree removed record no " ++
+        "decoded baseline lists or holds (U11 B5: no witness); an undecodable index = its one " ++
+        "line."
     claims := [(``HistoryClaims.historyExact, ``FvdepAudit.Index.History.Proof.history_exact)]
     subject := ``FvdepCore.Index.History.history
     path := []
@@ -8636,9 +8654,12 @@ def showPlanRow : Row :=
         "malformed target = usage before any read; the lookup — an active operation = T1, K2's " ++
         "discovery + E2's coherence, the view, E3's export of the registry entry, the spec " ++
         "export, its lines; a removed record = its lines; an unknown target = its usage stop; " ++
-        "a profile target = U10 C3's entries from index.json alone, then their lines, none = " ++
-        "the unknown-target stop), U10 C3's entries = C3 written apart (`showProfiles`: a " ++
+        "a profile target = U10 C3's entries from index.json alone, then their lines (each " ++
+        "with its notices: U11 B7), else its removed record + notices (B7), none = the " ++
+        "unknown-target stop), U10 C3's entries = C3 written apart (`showProfiles`: a " ++
         "version = that entry, none = the current published entry, then the current preview), " ++
+        "B7's lookup over rows + removed records + each entry's notices written apart " ++
+        "(`showProfilesRemoved`), " ++
         "an interrupted run a prefix of one (`showPrefix`); every effect = R1's, " ++
         "T1 without kernel pins, the discovery, the view, an export or an output " ++
         "(`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); " ++
@@ -8656,6 +8677,7 @@ def showPlanRow : Row :=
         (``ShowPlanClaims.showAllowed, ``FvdepAudit.Workflow.Report.Proof.show_allowed),
         (``ShowPlanClaims.showLines, ``FvdepAudit.Workflow.Report.Proof.show_lines),
         (``ShowPlanClaims.showProfiles, ``FvdepAudit.Workflow.Report.Proof.shown_exact),
+        (``ShowPlanClaims.showProfilesRemoved, ``FvdepAudit.Workflow.Report.Proof.found_exact),
         (``cliShow, ``Cli.plan_show),
         (``cliShowArgs, ``FvdepAudit.Workflow.Report.Proof.show_args_eq),
         (``cliShowUsage, ``Cli.run_show_malformed),

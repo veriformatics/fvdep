@@ -8,23 +8,11 @@ namespace FvdepAudit.Lifecycle.Proof
 open FvdepCore.Json (Value)
 open FvdepCore.Ids FvdepCore.Doc FvdepCore.Lifecycle FvdepAudit.Doc.Spec FvdepAudit.Lifecycle.Spec
 open FvdepCore.Index (Status Area EntryId)
-open FvdepAudit.Index.Spec (statusText areaText)
+open FvdepAudit.Index.Spec (statusText areaText idText kindText IdWF)
 open FvdepAudit.Json.Spec
 open FvdepAudit.Doc.Proof (commit_size spelling_size)
 open FvdepAudit.Index.Proof (ints_map keys_map depth_map strings_map text_size status_size
-  plain_size area_size)
-
-theorem id_size {id : EntryId} (h : IdWF id) : (idText id).utf8ByteSize ≤ maxStringBytes := by
-  cases id with
-  | operation m => exact spelling_size h
-  | profile q => exact Nat.le_trans h.1 (by decide)
-
-theorem kind_size (id : EntryId) : (kindText id).utf8ByteSize ≤ maxStringBytes := by
-  cases id
-  · show ("operation" : String).utf8ByteSize ≤ maxStringBytes
-    decide
-  · show ("profile" : String).utf8ByteSize ≤ maxStringBytes
-    decide
+  plain_size area_size id_size kind_size)
 
 theorem notice_ints (n : Notice) : intsFit (noticeLayout n) = true := by
   rcases n with ⟨id, x, r, rep⟩

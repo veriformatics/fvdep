@@ -49,7 +49,7 @@ def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × Byte
       o =
         .stop
           (infraS .schema
-            (if c.index.removed.any fun r => r.id == m && r.version == v then
+            (if c.index.removed.any fun r => r.id == .operation m && r.version == v then
               s!"{s} was removed from library commit {c.mf.library}"
             else s!"{s} is no operation of library commit {c.mf.library}"))
   | some row =>
@@ -105,7 +105,7 @@ def DiffInputsRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.
       o =
         .stop
           (infraS .schema
-            (if c.index.removed.any fun r => r.id == m && r.version == v then
+            (if c.index.removed.any fun r => r.id == .operation m && r.version == v then
               s!"{s} was removed from library commit {c.mf.library}"
             else s!"{s} is no operation of library commit {c.mf.library}"))
   | some argv, some row =>
