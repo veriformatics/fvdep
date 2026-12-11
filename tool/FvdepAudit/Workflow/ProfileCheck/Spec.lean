@@ -78,18 +78,28 @@ def PlainRefsS (ops : List FvdepCore.Index.Registry.ProfileOp) : Prop :=
 def ReadsBack (sig : Protocol.Sig) (xs : List Protocol.Val) : Prop :=
   Protocol.decodeRequest sig (Workflow.Adapter.requestBytes sig xs) = .ok xs
 
-/-- C5's request check: accepted = every record's request line reads back + the batch
-(`Differential.batch`: each request line + LF, in order) within `cap`; refused = the first record
-whose line does not read back (its 1-based rank), else the batch past `cap`. -/
+/-- The adapter's request stream, written apart from `Differential.batch` + `requestBytes`: each
+record's request = §8's object (`args` = its values' layouts `valSpec`, then `op`) as J's canonical
+text (`canonical`: no whitespace, every control character escaped, so no raw LF), then LF (byte
+10), in record order — every record, a repeat included (no deduplication). -/
+def StreamS (sig : Protocol.Sig) (reqs : List (List Protocol.Val)) : List UInt8 :=
+  reqs.flatMap fun xs =>
+    FvdepAudit.Json.Spec.canonical
+        (.obj [("args", .arr (xs.map FvdepAudit.Protocol.Spec.valSpec)), ("op", .str sig.op)]) ++
+      [10]
+
+/-- C5's request check: accepted = every record's request line reads back + the stream's bytes
+(`StreamS`) within `cap`; refused = the first record whose line does not read back (its 1-based
+rank), else the stream past `cap`. -/
 def RequestsS (sig : Protocol.Sig) (cap : Nat) (reqs : List (List Protocol.Val))
     (r : Except ProfileCheck.ReqFault ByteArray) : Prop :=
   match r with
-  | .ok b => (∀ xs ∈ reqs, ReadsBack sig xs) ∧ b = Differential.batch sig reqs ∧ b.size ≤ cap
+  | .ok b => (∀ xs ∈ reqs, ReadsBack sig xs) ∧ b.data.toList = StreamS sig reqs ∧ b.size ≤ cap
   | .error (.outside k) =>
     ∃ xs,
       reqs[k - 1]? = some xs ∧
         1 ≤ k ∧ ¬ReadsBack sig xs ∧ ∀ j < k - 1, ∀ ys, reqs[j]? = some ys → ReadsBack sig ys
-  | .error .over => (∀ xs ∈ reqs, ReadsBack sig xs) ∧ cap < (Differential.batch sig reqs).size
+  | .error .over => (∀ xs ∈ reqs, ReadsBack sig xs) ∧ cap < (StreamS sig reqs).length
 
 /-! ## The run -/
 
@@ -183,7 +193,10 @@ def ModelsRun (lim : Limits) (t : FvdepCore.Oracle.Target) (c : String) (M : Lea
       | .error w =>
         TextStopped (.plain .schema (FvdepCore.Oracle.Command.profileWhyLine t c lim.decodeNodes w))
           evs code
-      | .ok parts => LoopRun lim t.text M view dir argv 0 {} (ops.zip parts) evs code
+      | .ok parts =>
+        -- The run's start, spelled here (the code's `Acc` defaults are not read): no mismatch line,
+        -- no comparison counted, no adapter step asked.
+        LoopRun lim t.text M view dir argv 0 ⟨[], 0, false⟩ (ops.zip parts) evs code
 
 /-- C4's E3 after the entry's export: the entry (= the row), the plain references, then one export
 of the models. -/
@@ -217,15 +230,16 @@ def EntryRun (lim : Limits) (t : FvdepCore.Oracle.Target) (x : ProfileRow) (c : 
                 s!"{t.text}'s entry names a samples or witness constant outside P6's plain names"))
             evs code
 
-/-- C4's chain after the target: K2's discovery of [M, W's version module] (index 0) + E2's
-coherence, T1 without kernel pins, the view (same roots, index 0), E3's export of `M.entry`. -/
+/-- C4's chain after the target: K2's discovery of [M, W's version module
+`Fvdep.Semver.Version.V1_0_0`, spelled here] (index 0) + E2's coherence, T1 without kernel pins,
+the view (same roots, index 0), E3's export of `M.entry`. -/
 def ChainRun (h : ByteArray → String) (lim : Limits) (x : ProfileRow) (s : FvdepCore.Oracle.Snap)
     (i : FvdepCore.Index.IndexFile) (dir : String) (argv : List String) (evs : Evs)
     (code : UInt32) : Prop :=
   let t : FvdepCore.Oracle.Target := .profile x.id x.version
   let M := FvdepCore.Oracle.nameOf x.module
   let MT := FvdepCore.Oracle.Command.dotted M
-  let roots := [MT, FvdepCore.Oracle.Command.versionModule]
+  let roots := [MT, "Fvdep.Semver.Version.V1_0_0"]
   Asked (.closure 0 s.tree roots) Workflow.Response.closure evs fun y rest =>
     match y with
     | .error why => TextStopped (.infra .io s!"{t.text}: the library: {why}") rest code
@@ -289,8 +303,9 @@ def ProfileAllowed (e : FvdepCore.Eff) : Prop :=
 /-! ## The command line -/
 
 /-- C5's tokens after the command, read from (target, check seen, project) to the result: before
-`--` one target (no leading `--`), one `--check`, at most one `--project <dir>`, any order; the
-line's end = no argv; `--` + ≥ 1 token = the argv, verbatim. -/
+`--` one target (no leading `--`), one `--check`, at most one `--project <dir>` (`<dir>` ≠ `--`: the
+first standalone `--` = the separator), any order; the line's end = no argv; `--` + ≥ 1 token =
+the argv, verbatim. -/
 inductive ProfileTokens :
     Option String →
       Bool → Option String → List String → String × Option String × Option (List String) → Prop
@@ -305,7 +320,8 @@ inductive ProfileTokens :
   |
   project (t : Option String) (c : Bool) (d : String) (rest : List String)
     (r : String × Option String × Option (List String)) :
-    ProfileTokens t c (some d) rest r → ProfileTokens t c none ("--project" :: d :: rest) r
+    d ≠ "--" →
+      ProfileTokens t c (some d) rest r → ProfileTokens t c none ("--project" :: d :: rest) r
   |
   target (c : Bool) (p : Option String) (x : String) (rest : List String)
     (r : String × Option String × Option (List String)) :

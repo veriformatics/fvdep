@@ -710,6 +710,26 @@ theorem indexTyOf_cases (v : Value) : indexTyOf v = indexTy ∨ indexTyOf v = in
     · simp
   · simp
 
+/-- U10 I4: the selector = `SchemaTwo` (written apart): schema 2 exactly for a root object whose
+`schema` member is the integer 2, schema 1's discriminator for every other value. -/
+theorem indexTyOf_exact (v : Value) :
+    (SchemaTwo v → indexTyOf v = indexTy2) ∧ (¬SchemaTwo v → indexTyOf v = indexTy) := by
+  cases v with
+  | obj ms =>
+    simp only [SchemaTwo, indexTyOf, member_eq]
+    cases hl : ms.lookup "schema" with
+    | none => simp
+    | some x =>
+      cases x with
+      | int n =>
+        by_cases hn : n = 2
+        · subst hn
+          simp
+        · have hne : (Value.int n) ≠ Value.int 2 := fun e => hn (Value.int.inj e)
+          simp [hn, hne]
+      | _ => simp
+  | _ => simp [SchemaTwo, indexTyOf]
+
 /-- `IndexSchemaExact`'s hard half under the selected schema. -/
 theorem index_of_sel {v : Value} (hk : keysAscend v = true)
     (h : violations "" (indexTyOf v) [] v = []) : ∃ i, IndexNodeWF i ∧ v = indexLayout i := by

@@ -9,7 +9,9 @@ namespace FvdepAudit.Package.Statement.Spec
 
 open Lean FvdepCore.Index.Registry
 
-/-- No loose bound variable at depth `d` or above, no free or meta variable. -/
+/-- No loose bound variable at depth `d` or above, no free or expression metavariable (levels
+unread: no producer holds a level metavariable — the export's level records have none, and the
+kernel refuses a declaration holding metavariables). -/
 def Closed : Expr → Nat → Prop
   | .bvar i, d => i < d
   | .fvar _, _ => False
@@ -56,6 +58,20 @@ def curriedS (xs : List Expr) (y : Expr) (f : Name) : Expr :=
   match xs with
   | [x1, x2] => appS (.const ``Fvdep.Profile.V1_0_0.uncurry2 []) [x1, x2, y, .const f []]
   | _ => .const f []
+
+/-- P7's role constants + their required types over A2's types (`X` = `prodS xs`, `A` = `prodS as`),
+written apart: domain `X → Bool`, input `X → Option A`, output `B → Y`, samples `List X`; per
+deviation (record order) guard `X → Bool`, behaviour `X → Y`, witness `X`. -/
+def rolesS (xs : List Expr) (y : Expr) (as : List Expr) (b : Expr) (o : ProfileOp) :
+    List (Name × String × Expr) :=
+  let X := prodS xs
+  let arr (a c : Expr) : Expr := .forallE .anonymous a c .default
+  [(o.domain, "domain", arr X (.const ``Bool [])),
+      (o.input, "input", arr X (.app (.const ``Option [.zero]) (prodS as))),
+      (o.output, "output", arr b y), (o.samples, "samples", .app (.const ``List [.zero]) X)] ++
+    o.deviations.flatMap fun d =>
+      [(d.guard, "guard", arr X (.const ``Bool [])), (d.behaviour, "behaviour", arr X y),
+        (d.witness, "witness", X)]
 
 /-- `@Deviation X Y`. -/
 def devTyS (x y : Expr) : Expr := appS (.const ``Fvdep.Profile.V1_0_0.Deviation []) [x, y]

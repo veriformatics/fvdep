@@ -355,15 +355,16 @@ def buildLibArgs : List String → Option Workflow.BuildLib.Args
   | _ => none
 
 /-- U10 C5's tokens after the command: before `--` (or the line's end) one target (no leading
-`--`), one `--check`, at most one command-local `--project <dir>`, any order; `--` + ≥ 1 token
-= the adapter's argv, verbatim. -/
+`--`), one `--check`, at most one command-local `--project <dir>` (`<dir>` ≠ `--`: the first
+standalone `--` = the separator), any order; `--` + ≥ 1 token = the adapter's argv, verbatim. -/
 def profileToks :
     List String →
       Option String → Bool → Option String → Option (String × Option String × Option (List String))
   | [], some t, true, p => some (t, p, none)
   | "--" :: argv, some t, true, p => if argv.isEmpty then none else some (t, p, some argv)
   | "--check" :: rest, t, false, p => profileToks rest t true p
-  | "--project" :: d :: rest, t, c, none => profileToks rest t c (some d)
+  | "--project" :: d :: rest, t, c, none =>
+    if d == "--" then none else profileToks rest t c (some d)
   | x :: rest, none, c, p => if x.startsWith "--" then none else profileToks rest (some x) c p
   | _, _, _, _ => none
 
@@ -389,9 +390,9 @@ check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock` (co
 T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits), a
 well-formed `fvdep init` (contract U8 I1, T's default limits), a well-formed `fvdep list` (contract
 U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's default limits), a
-well-formed `fvdep brief` (contract U8 R4, T's default limits) + a well-formed `fvdep build-lib`
-(contract U9 B1, SHA-256, T's default limits) = their own plans, every other command line = its
-outcome. -/
+well-formed `fvdep brief` (contract U8 R4, T's default limits), a well-formed `fvdep build-lib`
+(contract U9 B1, SHA-256, T's default limits) + a well-formed `fvdep profile … --check` (contract
+U10 C5, SHA-256, T's default limits) = their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -434,7 +435,8 @@ def plan (args : List String) : Plan UInt32 :=
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
-`fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`. -/
+`fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`, a well-formed `fvdep
+profile … --check`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨

@@ -1,3 +1,5 @@
+import FvdepAudit.Json.Proof.Print
+import FvdepAudit.Protocol.Proof.Val
 import FvdepAudit.Workflow.ProfileCheck.Spec
 
 /-! The pure parts of `fvdep profile … --check` (contract `docs/contracts/U10-profiles.md` C1, C5,
@@ -164,6 +166,41 @@ theorem firstOutside_some (sig : Protocol.Sig) :
       intro i hi
       omega
 
+/-- A request line's bytes = §8's object as J's canonical text over the values' claimed layouts
+(`print_exact`, `val_layout`). -/
+theorem requestBytes_data (sig : Protocol.Sig) (xs : List Protocol.Val) :
+    (Workflow.Adapter.requestBytes sig xs).data.toList =
+      FvdepAudit.Json.Spec.canonical
+        (.obj [("args", .arr (xs.map FvdepAudit.Protocol.Spec.valSpec)), ("op", .str sig.op)]) := by
+  have h : ∀ x ∈ xs, Protocol.encodeVal x = FvdepAudit.Protocol.Spec.valSpec x := fun x _ =>
+    FvdepAudit.Protocol.Proof.val_layout x
+  unfold Workflow.Adapter.requestBytes
+  rw [FvdepAudit.Json.Proof.print_exact, List.map_congr_left h]
+
+/-- `Differential.batch`'s fold from any accumulator: the accumulator's bytes, then the stream. -/
+theorem batch_foldl (sig : Protocol.Sig) :
+    ∀ (reqs : List (List Protocol.Val)) (acc : ByteArray),
+      (reqs.foldl (fun acc xs => (acc ++ Workflow.Adapter.requestBytes sig xs).push 0x0A)
+            acc).data.toList =
+        acc.data.toList ++ StreamS sig reqs
+  | [], acc => by simp [StreamS]
+  | xs :: rest, acc => by
+    rw [List.foldl_cons, batch_foldl sig rest]
+    simp [StreamS, ByteArray.push, Array.toList_push, List.flatMap_cons, requestBytes_data]
+
+/-- The batch's bytes = the stream written apart (`StreamS`). -/
+theorem batch_data (sig : Protocol.Sig) (reqs : List (List Protocol.Val)) :
+    (Differential.batch sig reqs).data.toList = StreamS sig reqs := by
+  have h := batch_foldl sig reqs .empty
+  simpa [Differential.batch] using h
+
+theorem batch_size (sig : Protocol.Sig) (reqs : List (List Protocol.Val)) :
+    (Differential.batch sig reqs).size = (StreamS sig reqs).length := by
+  rw [← batch_data]
+  generalize Differential.batch sig reqs = b
+  rw [Array.length_toList]
+  rfl
+
 /-- C5 (`requestsBound`): `requests` = `RequestsS`. -/
 theorem requests_exact (sig : Protocol.Sig) (cap : Nat) (reqs : List (List Protocol.Val)) :
     RequestsS sig cap reqs (ProfileCheck.requests sig cap reqs) := by
@@ -177,8 +214,10 @@ theorem requests_exact (sig : Protocol.Sig) (cap : Nat) (reqs : List (List Proto
     simp only
     by_cases hc : cap < (Differential.batch sig reqs).size
     · simp only [hc, ↓reduceIte]
-      exact ⟨hall, hc⟩
+      exact
+        ⟨hall, by
+          rw [← batch_size]; exact hc⟩
     · simp only [hc, ↓reduceIte]
-      exact ⟨hall, rfl, by omega⟩
+      exact ⟨hall, batch_data sig reqs, by omega⟩
 
 end FvdepAudit.Workflow.ProfileCheck.Proof

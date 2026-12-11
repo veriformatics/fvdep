@@ -8675,6 +8675,9 @@ def cases : List (String × (Unit → Bool)) :=
         ok ["--project", "d", "profile", "npm:a@1", "--check", "--", "--check"] &&
         !ok ["profile", "npm:a@1"] &&
         !ok ["profile", "npm:a@1", "--check", "--"] &&
+        !ok ["profile", "npm:a@1", "--check", "--project", "--"] &&
+        !ok ["profile", "npm:a@1", "--check", "--project", "--", "--", "x"] &&
+        ok ["profile", "npm:a@1", "--check", "--project", "./--", "--", "x"] &&
         !ok ["profile", "npm:a@1", "--check", "--check"] &&
         !ok ["--project", "d", "profile", "npm:a@1", "--check", "--project", "e"] &&
         !ok ["profile", "npm:p@1#A", "--check"] &&

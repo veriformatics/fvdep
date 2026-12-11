@@ -220,9 +220,10 @@ offenders in record order. Shared with the code: the algebra pin (`algebraText`,
 `algebraModule`), the area + subject spellings (`areaLib`, `areaList`, `algebraSubject`), naming
 data (`strComps`, `pOf`, `capitalized`, `ecoOf`, `vPart`, `profilePath`, `opConsts`,
 `entryConsts`, `codeConsts`, `textFields`), the lookups (`libDeclIn?`, `contractOf?`,
-`specType?`, `modelType?`, `claimValue?`) + S (`specArity`, `arrows`, `shape?`, `roles`,
-`built?`: pinned by `PackageStatementClaims`); the grammars = U10's texts written apart
-(`FvdepAudit.Package.Grammar.Spec`, `FvdepAudit.Doc.Spec`). -/
+`specType?`, `modelType?`, `claimValue?`) + S (`specArity`, `arrows`, `shape?`, `roles` —
+`rolesExact` pins it — + `built?`, the observation-to-`build` wrapper: the two types' lookup, then
+`build`, whose totality + outputs `PackageStatementClaims` pin); the grammars = U10's texts written
+apart (`FvdepAudit.Package.Grammar.Spec`, `FvdepAudit.Doc.Spec`). -/
 
 /-- Passes when every item's row passes; a refusal = what the first failing item's row reports. -/
 def firstRow {α : Type} (xs : List α) (r : α → Row) : Row :=
@@ -346,6 +347,12 @@ def PlainName (n : Name) : Prop :=
       (∀ c ∈ cs, FvdepAudit.Package.Grammar.Spec.CompText c.toList) ∧
       (".".intercalate cs).utf8ByteSize ≤ 1024
 
+/-- P6 + P9: the two libraries a profile entry's walk crosses (U10 P9), written apart. -/
+def profileLibsS : List Name := [`Fvdep, `FvdepPreview]
+
+/-- C3 V3's flags in C9's order, written apart (P6's flag rows, flag-major). -/
+def flagsS : List Flag := [.partial, .unsafe, .implementedBy, .extern, .opaque, .noncomputable]
+
 /-- P6 (entry `e`'s closure over both libraries). -/
 def p6Rows (F : Facts) (l : Lists) (e : ProfileEntry) : List Row :=
   let s := subject e.id e.version
@@ -355,36 +362,36 @@ def p6Rows (F : Facts) (l : Lists) (e : ProfileEntry) : List Row :=
         (fun c =>
           row
             (∃ d,
-              libDeclIn? F profileLibs c.2.1 = some d ∧
-                d.kind = .defn ∧ ImportReachIn F profileLibs e.module d.module)
+              libDeclIn? F profileLibsS c.2.1 = some d ∧
+                d.kind = .defn ∧ ImportReachIn F profileLibsS e.module d.module)
             (s, .notInClosure c.1 c.2.1)),
       firstRow cs
         (fun c =>
-          row (∀ d, libDeclIn? F profileLibs c.2.1 = some d → d.levelParams = [])
+          row (∀ d, libDeclIn? F profileLibsS c.2.1 = some d → d.levelParams = [])
             (s, .hasLevels c.1 c.2.1)),
       firstRow cs
         (fun c =>
-          row (∀ d, libDeclIn? F profileLibs c.2.1 = some d → Closed d.type 0)
+          row (∀ d, libDeclIn? F profileLibsS c.2.1 = some d → Closed d.type 0)
             (s, .typeNotClosed c.1 c.2.1)),
       firstRow cs
         (fun c =>
           row
             (c.2.2 = true →
-              ∀ d, libDeclIn? F profileLibs c.2.1 = some d → erase d.type = .sort .zero)
+              ∀ d, libDeclIn? F profileLibsS c.2.1 = some d → erase d.type = .sort .zero)
             (s, .claimNotProp c.1 c.2.1)),
       dupRow (cs.filter (·.2.2)) (·.2.1) fun c => (s, .claimTwice c.1 c.2.1)] ++
     e.operations.flatMap
       (fun o =>
-        Flag.all.map fun fl =>
+        flagsS.map fun fl =>
           leastRow
             (fun c =>
-              (ConstReachIn F profileLibs (codeConsts o) c ∧ libDeclIn? F profileLibs c ≠ none) ∧
-                ∃ d, libDeclIn? F profileLibs c = some d ∧ HasFlag F d fl)
+              (ConstReachIn F profileLibsS (codeConsts o) c ∧ libDeclIn? F profileLibsS c ≠ none) ∧
+                ∃ d, libDeclIn? F profileLibsS c = some d ∧ HasFlag F d fl)
             fun c => (s, .opFlagged o.name c fl)) ++
     [firstRow e.operations fun o =>
         optRow (contractOf? l o.contract) fun x =>
           optRow (libDecl? F x.spec) fun d =>
-            row (ImportReachIn F profileLibs e.module d.module)
+            row (ImportReachIn F profileLibsS e.module d.module)
               (s, .specNotImported o.name x.spec e.module)]
 
 /-- P7. -/
@@ -403,7 +410,7 @@ def p7Rows (F : Facts) (l : Lists) (e : ProfileEntry) : List Row :=
       (fun o =>
         optRow (shape? F l o) fun sh =>
           firstRow (roles sh o) fun r =>
-            row (∀ d, libDeclIn? F profileLibs r.1 = some d → erase d.type = erase r.2.2)
+            row (∀ d, libDeclIn? F profileLibsS r.1 = some d → erase d.type = erase r.2.2)
               (s, .roleType o.name r.1 r.2.1)),
     firstRow e.operations fun o =>
       optRow (modelType? F o) fun mt =>
@@ -435,7 +442,7 @@ def ProfileImportOk (i : Name) : Prop :=
 /-- P9 (V7's texts + C4's file check over the walk through both libraries). -/
 def p9Rows (F : Facts) (pre : Bool) (e : ProfileEntry) : List Row :=
   let s := subject e.id e.version
-  let cl (m : Name) := ImportReachIn F profileLibs e.module m
+  let cl (m : Name) := ImportReachIn F profileLibsS e.module m
   [leastRow (fun m => cl m ∧ ¬ProfileHoldsOk pre e.module m) fun m => (s, .closureHolds m),
     leastRow (fun i => ∃ m x, cl m ∧ modFacts? F m = some x ∧ i ∈ x.imports ∧ ¬ProfileImportOk i)
       fun i => (s, .closureImports i),

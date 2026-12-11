@@ -8,9 +8,11 @@ the protocol signature); a profile entry's row, I1's coherence, E3's projection 
 (`EntrySame`) + the operations' partitions (`PartOk`). Shared with the shipped code: the
 claimed C2 decoder + record extraction (`decode`, `moduleForm`, `entryOf`), C4's entry frame
 (`entryFrame`), `sigOf`, `trimText`, the module naming (`entryModule`, `leanModule`), the discovery
-→ facts reading (`nameOf`, `factsOf`: claim `factsOfExact` against `factsOfS`); U10: I1's frame
-(`profileFrame`) + closure (`closureIn`), R4's profile form + extraction (`profileForm`,
-`profileOf`), P6's names (`isPlainName`, `nameText`), I3's contract text (`contractText`). -/
+→ facts reading (`nameOf`, `factsOf`: claim `factsOfExact` against `factsOfS`); U10: I1's closure
+(`closureIn`) + its files (`closureFilesIn`: claims `closureFilesInExact` +
+`closureFilesInDistinct`; the frame's tag spelled here), R4's profile form + extraction
+(`profileForm`, `profileOf`), P6's names (`isPlainName`, `nameText`), I3's contract text
+(`contractText`). -/
 
 namespace FvdepAudit.Oracle.Resolve.Spec
 
@@ -137,11 +139,17 @@ def ProfileListed (i : IndexFile) (p : String) (v : EntryVersion) (r : ProfileRo
 
 /-- U10 C4's E2 (I1): every module of `M`'s closure over `Fvdep` + `FvdepPreview` among the
 discovered modules, `index.json`'s toolchain = the tree's `lean-toolchain` trimmed, the row's digest
-= `h` of I1's frame of that closure over the discovery. -/
+= `h` of I1's frame of that closure over the discovery, spelled here: H3's tag `fvdep/entry/1` over
+the closure's files (`closureFilesIn`: its own claims `closureFilesInExact` +
+`closureFilesInDistinct`) through both libraries. -/
 def ProfileCoherent (h : ByteArray → String) (tc : String) (i : IndexFile) (r : ProfileRow)
     (M : Name) (srcs : List Src) : Prop :=
   (∀ n ∈ closureIn (factsOf srcs) [`Fvdep, `FvdepPreview] M, ∃ s ∈ srcs, nameOf s.module = n) ∧
-    i.toolchain = trimText tc ∧ r.digest = h (profileFrame (factsOf srcs) M)
+    i.toolchain = trimText tc ∧
+    r.digest =
+      h
+        (FvdepCore.Hash.frame "fvdep/entry/1"
+          (Statuses.closureFilesIn (factsOf srcs) [`Fvdep, `FvdepPreview] M))
 
 /-- Two lists of one length, related pairwise. -/
 def Pairwise2 {α β : Type} (R : α → β → Prop) (as : List α) (bs : List β) : Prop :=
@@ -199,6 +207,13 @@ def ProfileEntryOk (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.
     (e : ProfileEntry) : Prop :=
   ∃ payload, ProfileDecoded budget M ds payload ∧ e = profileOf (.entry M payload) ∧ EntrySame r e
 
+/-- U10 C4's E5: the budget refusal — `<M>.entry` (its first declaration) a definition with a value
+whose expanded size passes the budget. -/
+def ProfileEntryOver (budget : Nat) (M : Name) (ds : List Export.Decl) : Prop :=
+  ∃ d val,
+    ds.find? (fun x => x.name == .str M "entry") = some d ∧
+      d.kind = .defn ∧ d.value = some val ∧ budget < size val []
+
 /-- U10 C4: an operation's partition from the models' export: the model's first declaration a
 definition whose type `sigOf` reads as the signature's arguments + result, the signature named by
 the operation, the step applying the model, its messages naming the operation. -/
@@ -208,5 +223,28 @@ def PartOk (ds : List Export.Decl) (o : ProfileOp) (p : Part) : Prop :=
       d.kind = .defn ∧
       Protocol.sigOf d.type = some (p.sig.args, p.sig.result) ∧
       p.sig.op = o.name ∧ p.fn = o.model ∧ p.stage = "evaluate " ++ o.name
+
+/-- First occurrences, written apart from `modelRoots`: a name kept iff it is not among the names
+already seen (`seen` + the kept ones before it), in order. -/
+def firstOccS (seen : List Name) : List Name → List Name
+  | [] => []
+  | n :: ns => if n ∈ seen then firstOccS seen ns else n :: firstOccS (n :: seen) ns
+
+/-- U10 C4: an operation's partition refused — its model absent from the models' export, not a
+definition, or of a type `sigOf` cannot read — each naming the model. -/
+def PartRefused (ds : List Export.Decl) (o : ProfileOp) (w : ProfileWhy) : Prop :=
+  (ds.find? (fun x => x.name == o.model) = none ∧
+      w = .why (.inconsistent s!"export 2 declares no {o.model}")) ∨
+    (∃ d,
+      ds.find? (fun x => x.name == o.model) = some d ∧
+        d.kind ≠ .defn ∧ w = .why (.inconsistent s!"{o.model} is not a definition")) ∨
+    ∃ d,
+      ds.find? (fun x => x.name == o.model) = some d ∧
+        d.kind = .defn ∧ Protocol.sigOf d.type = none ∧ w = .cannotServe o.model
+
+/-- U10 C4: the partitions refused = the first operation (record order) whose partition is refused,
+every earlier operation's partition built. -/
+def PartsRefused (ds : List Export.Decl) (ops : List ProfileOp) (w : ProfileWhy) : Prop :=
+  ∃ pre o post parts, ops = pre ++ o :: post ∧ Pairwise2 (PartOk ds) pre parts ∧ PartRefused ds o w
 
 end FvdepAudit.Oracle.Resolve.Spec

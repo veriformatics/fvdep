@@ -27,9 +27,10 @@ theorem pt_check (t : Option String) (p : Option String) (rest : List String) :
     Cli.profileToks ("--check" :: rest) t false p = Cli.profileToks rest t true p := by
   simp [Cli.profileToks]
 
-theorem pt_project (t : Option String) (c : Bool) (d : String) (rest : List String) :
+theorem pt_project (t : Option String) (c : Bool) (d : String) (rest : List String)
+    (hd : d ≠ "--") :
     Cli.profileToks ("--project" :: d :: rest) t c none = Cli.profileToks rest t c (some d) := by
-  simp [Cli.profileToks]
+  simp [Cli.profileToks, hd]
 
 /-- Every derivation is the parser's answer. -/
 theorem profileToks_sound {t : Option String} {c : Bool} {p : Option String} {rest : List String}
@@ -39,7 +40,7 @@ theorem profileToks_sound {t : Option String} {c : Bool} {p : Option String} {re
   | done => simp [Cli.profileToks]
   | argv t p a as => simp [Cli.profileToks]
   | check t p rest r _ ih => rw [pt_check, ih]
-  | project t c d rest r _ ih => rw [pt_project, ih]
+  | project t c d rest r hd _ ih => rw [pt_project t c d rest hd, ih]
   | target c p x rest r hx _ ih => rw [pt_target rest c p hx, ih]
 
 /-- Every parser answer has its derivation. -/
@@ -77,8 +78,11 @@ theorem profileToks_complete :
         · obtain ⟨rfl, hr, rfl⟩ := hp
           match hm : rest, hr, h with
           | d :: rest', _, h =>
-            rw [pt_project] at h
-            exact .project t c d rest' r (profileToks_complete rest' t c (some d) r h)
+            by_cases hd : d = "--"
+            · subst hd
+              simp [Cli.profileToks] at h
+            · rw [pt_project t c d rest' hd] at h
+              exact .project t c d rest' r hd (profileToks_complete rest' t c (some d) r h)
         · cases t with
           | none =>
             by_cases hs : x.startsWith "--" = true

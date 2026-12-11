@@ -20,8 +20,8 @@ verdicts). Shared with the shipped code: the claimed functions (`readTables`, `w
 (= `stages` past its two reads: `stagesSound` + `stagesComplete`),
 `result`, `statementDigest`, `frame`, `render` (`admitResults`)), the data adapters (`factsWith`,
 `viewOf`, `e1Names`, `proofsName`, `reroot`), the grammar + presentation (C1's `sigmaModules`,
-`plainName`, `dotted`, `rootAt`, `escapeControls`, the U4/U6 refusal renderings), the effect
-vocabulary. -/
+`isPlainName` (U10 P6), `dotted`, `rootAt`, `escapeControls`, the U4/U6 refusal renderings), the
+effect vocabulary. -/
 
 namespace FvdepAudit.Admit.Run.Spec
 
@@ -113,11 +113,20 @@ def registryS : List Name :=
 /-- The library's root modules. -/
 def rootsS : List String := ["Fvdep", "FvdepPreview"]
 
-/-- B4: the module a registry constant's name suggests (`<M>.entry` → `M`, a name under the preview
-registry module → that module (U10 R4), else the root registry module). -/
-def guessS : Name → Name
-  | .str m "entry" => m
-  | n => if (`FvdepPreview.Registry).isPrefixOf n then `FvdepPreview.Registry else `Fvdep.Registry
+/-- B4: the module a registry constant's name suggests, given the closure's library modules `es`
+(`<M>.entry` with `M` among `es` → `M`; any other name by its first component: `FvdepPreview` →
+the preview registry module (U10 R4; U6 I2's ownership), else the root registry module). -/
+def guessS (es : List Name) (n : Name) : Name :=
+  match n with
+  | .str m "entry" =>
+    if es.contains m then m
+    else if n.getRoot == `FvdepPreview then `FvdepPreview.Registry else `Fvdep.Registry
+  | _ => if n.getRoot == `FvdepPreview then `FvdepPreview.Registry else `Fvdep.Registry
+
+/-- B4: e1a's declarations as provisional facts (`factsWith`, shared: the export's tables read as
+declarations) in the guessed modules + the closure's library modules. -/
+def provisionalS (t : Tables) (mods : List ModFacts) : Facts :=
+  { factsWith (guessS (mods.map (·.name))) t with modules := mods }
 
 /-- U10 B1: the preview list constant, when the phase-1 closure holds its module. -/
 def previewS (fmods : List (String × List String)) : List Name :=
@@ -264,9 +273,9 @@ def treeSize : Expr → Nat
   | .mdata _ b | .proj _ _ b => treeSize b + 1
   | _ => 1
 
-/-- B5's countdown over the declarations: the first library declaration (first component exactly
-`Fvdep`) whose type or definition value passes `k` nodes (a theorem's or an opaque's value is never
-counted: C3 walks definition values alone). -/
+/-- B5's countdown over the declarations: the first library declaration (its module's first
+component exactly `Fvdep` or `FvdepPreview`: U10 R4) whose type or definition value passes `k` nodes
+(a theorem's or an opaque's value is never counted: C3 walks definition values alone). -/
 def largeS (k : Nat) (F : Facts) : Option Name :=
   (F.decls.find? fun d =>
         (d.module.getRoot == `Fvdep || d.module.getRoot == `FvdepPreview) &&
@@ -435,8 +444,7 @@ def ExportedA (x : Plan.Run) (view : String) (fmods : List (String × List Strin
             (ioMsg
               ("the registry export is unreadable: line " ++ toString f.line ++ ": " ++ f.reason))))
     | .ok ta =>
-      match
-        readS x.lim.decodeNodes { factsWith guessS ta with modules := modFactsS x.mods fmods } with
+      match readS x.lim.decodeNodes (provisionalS ta (modFactsS x.mods fmods)) with
       | .error rf => Ends evs r (.error (.refused [refusedMsg "library" (readMsg rf)]))
       | .ok prov =>
         match badS 0 (cands1S prov fmods) with

@@ -186,6 +186,17 @@ def preview_listed(lib: fx.Library) -> None:
     lib.preview_registry([module])
 
 
+def misplaced_entry(lib: fx.Library) -> None:
+    # U10 close (round 2's guess): an entry declared in a module of the closure outside the
+    # entry-file forms keeps V1's reason in admission, as `fvdep index` names it — B4's guess takes
+    # `<M>.entry` as `M`'s for every module of the phase-1 closure.
+    module = "Fvdep.Registry.Base64.Encode.Extra.V1_0_0"
+    lib.entry(module=module)
+    lib.proofs(entry=module)
+    (lib.root / (E.replace(".", "/") + ".lean")).unlink()
+    lib.registry([module])
+
+
 # id → (the library's change, exit code, stdout EREs in order); expectations = the contract's
 # texts (B6, B7, C9 via B5), pinned after one observed run matched each template.
 CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
@@ -200,6 +211,8 @@ CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
     "forged": (forged, 1, [esc(f"REFUSED {ENC}: kernel lean rejected the proof"), "  detail: .+"]),
     "zero-statement": (zero_statement, 1, [esc(f"REFUSED {ENC}: no statement to prove")]),
     "v5a": (v5a, 1, [esc(f"REFUSED {ENC}: {S} is not imported by the entry module {E}")]),
+    "misplaced-entry": (misplaced_entry, 1, [esc(f"REFUSED {ENC}: the entry is declared in "
+                                                 f"Fvdep.Registry.Base64.Encode.Extra.V1_0_0, not {E}")]),
     "budget": (budget, 1, [esc("REFUSED library: Fvdep.Registry.modules passes its decode budget "
                                "of 1000000 nodes")]),
     "c6-after-rules": (c6_after_rules, 1, [esc("REFUSED library: The index is outside schema 2: "
@@ -263,6 +276,58 @@ def preview_cause(root: Path) -> None:
 
 CAUSE_1, CAUSE_2 = CAUSE.claims()
 
+
+def preview_helper(root: Path) -> None:
+    # U10 close (reviewer-41 X1): the preview list read through a helper its own module declares
+    # under another name (`FvdepPreview.Lists`, not `FvdepPreview.Registry`; U6 I2's ownership
+    # wants the first component alone) = `fvdep index`'s reading (contract R4: that module's helper
+    # constants); admission's provisional read must not refuse it by the helper's name.
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    p = lib.add(pf.Profile(area="preview", proof_kinds=["good"]))
+    lib.finish(preview_expr="FvdepPreview.Lists.chunk",
+               preview_helpers=("end FvdepPreview.Registry\n\n"
+                                f"def FvdepPreview.Lists.chunk : List {pf.TYPES}.Profile := [{p.entry}.entry]\n\n"
+                                "namespace FvdepPreview.Registry"))
+
+
+def preview_helper_unowned(root: Path) -> None:
+    # The guess's premise: a helper whose first component is not its module's = U6 I2's ownership
+    # refusal at the barrier, before any registry read.
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    p = lib.add(pf.Profile(area="preview", proof_kinds=["good"]))
+    lib.finish(preview_expr="PackageLists.chunk",
+               preview_helpers=("end FvdepPreview.Registry\n\n"
+                                f"def PackageLists.chunk : List {pf.TYPES}.Profile := [{p.entry}.entry]\n\n"
+                                "namespace FvdepPreview.Registry"))
+
+
+def preview_helper_entry(root: Path) -> None:
+    # U10 close round 2 (reviewer-45 41-X1): a helper of the preview registry module named
+    # `<X>.entry` with no module `X` = that module's list helper, as `fvdep index` reads it;
+    # admission's provisional read must not take it for the entry of a module `X`.
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    p = lib.add(pf.Profile(area="preview", proof_kinds=["good"]))
+    lib.finish(preview_expr="FvdepPreview.Lists.entry",
+               preview_helpers=("end FvdepPreview.Registry\n\n"
+                                f"def FvdepPreview.Lists.entry : List {pf.TYPES}.Profile := [{p.entry}.entry]\n\n"
+                                "namespace FvdepPreview.Registry"))
+
+
+def preview_helper_elsewhere(root: Path) -> None:
+    # A helper another module declares (owned there) = C2's form refusal: the preview list reads
+    # through `FvdepPreview.Registry`'s own helpers alone.
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    p = lib.add(pf.Profile(area="preview", proof_kinds=["good"]))
+    lib.finish(preview_expr="FvdepPreview.Helpers.chunk")
+    helpers = "FvdepPreview.Helpers"
+    pf.write(root, helpers, pf.imports([pf.TYPES, p.entry]) +
+             f"\ndef FvdepPreview.Helpers.chunk : List {pf.TYPES}.Profile := [{p.entry}.entry]\n")
+    path = root / pf.module_path("FvdepPreview.Registry")
+    path.write_text(f"import {helpers}\n" + path.read_text())
+
+
+HELPER = f"{pf.ID}@{pf.VERSION}"
+
 # id → a library built from tester-13's profile fixtures at the given root (in place of the index
 # suite's), its exit code + stdout EREs.
 BUILDERS: dict[str, tuple[Callable[[Path], None], int, list[str]]] = {
@@ -276,6 +341,14 @@ BUILDERS: dict[str, tuple[Callable[[Path], None], int, list[str]]] = {
                                          esc(f"  detail: {CAUSE_1}: not judged: {CAUSE_2} failed"),
                                          esc(f"  detail: {CAUSE_2}: the proof {CAUSE.proof_module}.proof1 "
                                              "is not a theorem")]),
+    "preview-helper": (preview_helper, 0, [esc("ADMITTED trial.step@1.0.0"),
+                                           esc(f"PREVIEW {HELPER}: every claim proven")]),
+    "preview-helper-entry": (preview_helper_entry, 0, [esc("ADMITTED trial.step@1.0.0"),
+                                                       esc(f"PREVIEW {HELPER}: every claim proven")]),
+    "preview-helper-unowned": (preview_helper_unowned, 1, [
+        esc("REFUSED library: FvdepPreview.Registry 7:4 ownership PackageLists.chunk")]),
+    "preview-helper-elsewhere": (preview_helper_elsewhere, 1, [
+        esc("REFUSED library: the registry uses a form fvdep cannot read: FvdepPreview.Registry.profiles")]),
 }
 
 # id → an ERE some nonblank stderr line must match (a warning beside the results).

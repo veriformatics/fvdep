@@ -26,6 +26,18 @@ theorem registry_forms :
       profileForm = profileFormSpec ∧
       operationForm = operationFormSpec ∧ deviationForm = deviationFormSpec := forms_eq
 
+theorem payload_eq : Val.payload = payloadS := by
+  funext v
+  cases v <;> rfl
+
+/-- U10 R4: the certificate's lists = `certificateS` (written apart). -/
+theorem registry_certificate_select (r : RawLists) : certificate r = certificateS r := by
+  obtain ⟨hm, hn, hr, _, hp, _, _⟩ := forms_eq
+  unfold certificate certificateS
+  rw [hm, hn, hr, hp, payload_eq]
+  rcases r with ⟨ms, ps, pv, ns, rs⟩
+  cases pv <;> rfl
+
 theorem registry_reencode (F : Facts) (reg : Name) (f : Form) (vs : List Val) (env : List Expr)
     (p : List Name) (hp : Plain f) (hv : ∀ v ∈ vs, Fits f v) :
     decode F reg (.list f) (listLiteral f vs) env p = .ok (listVal vs) :=

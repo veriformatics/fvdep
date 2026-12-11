@@ -84,16 +84,19 @@ def residues : List (String × String) :=
       "The filesystem operations of fvdep's local library store: fetched snapshots, locks and " ++
         "the recorded head. Tests check them."),
     ("oracle-driver",
-      "The generated program that evaluates a spec or a profile's model in the sandbox for " ++
-        "fvdep oracle, fvdep profile --check and the differential checks of fvdep check and " ++
-        "fvdep lock. Lean compiles and runs it; its answers are development evidence, not proof."),
+      "The generated programs that evaluate a spec or a profile's model in the sandbox: one " ++
+        "answers the requests of fvdep oracle and of the differential checks of fvdep check and " ++
+        "fvdep lock; the other writes the sample inputs and model results of fvdep profile " ++
+        "--check. Lean compiles and runs them; their answers are development evidence, not " ++
+        "proof."),
     ("observe-driver",
       "The generated program that reads facts about a library from Lean's environment in the " ++
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
     ("workflow-io",
-      "The layer that turns each planned step of fvdep check, fvdep lock and fvdep status into " ++
-        "real file, sandbox and process operations, the writer lock included. The proofs cover " ++
-        "the plan; tests check these operations."),
+      "The layer that turns each planned step of the project commands (fvdep init, check, " ++
+        "lock, status, list, show, brief, build-lib and profile --check) into real file, " ++
+        "sandbox and process operations, the writer lock included. The proofs cover the plan; " ++
+        "tests check these operations."),
     ("lock-receipts",
       "The receipts in fvdep.lock. fvdep status trusts that fvdep lock wrote them after a " ++
         "passing check. The file format does not show where a receipt came from. fvdep check " ++

@@ -76,6 +76,25 @@ def valueIdxS : FvdepCore.Judge.Entry → Option Nat
   | .defn _ _ _ _ _ _ v | .thm _ _ _ _ v | .opaque _ _ _ _ _ v => some v
   | _ => none
 
+/-- B4a's wire kind as the facts' declaration kind, written apart (reviewer-41 F6a: `DKind.toDecl`
+is pinned to this table by claim `kindTable`). -/
+def declKindS : DKind → DeclKind
+  | .defn => .defn
+  | .thm => .thm
+  | .axiom => .axiom
+  | .opaque => .opaque
+  | .quot => .quot
+  | .induct => .induct
+  | .ctor => .ctor
+  | .recursor => .recursor
+
+/-- B4a's wire safety as the facts' safety mark, written apart (claim `safetyTable` pins
+`DSafety.toDecl` to it). -/
+def safetyS : DSafety → Registry.Safety
+  | .safe => .safe
+  | .unsafe => .unsafe
+  | .partial => .partial
+
 /-- B5: the declaration e1's constant `n` (record `e`, type `ty`, universe parameters `lps`) + its
 answer `x` make — the answer's origin, kind, safety + marks with e1's type, value + parameters. -/
 def mainS (t : Tables) (n : Name) (e : FvdepCore.Judge.Entry) (x : NameAnswer) (ty : Expr)

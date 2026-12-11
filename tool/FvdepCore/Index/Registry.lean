@@ -60,7 +60,10 @@ module of the libraries `Fvdep`, `FvdepPreview` + `FvdepProofs`, every
 `Fvdep/Registry/<Dep>/<Op>/V*.lean` on disk, the type of each entry's ABI application (key (shape,
 spec); `none` = ill-typed: V5) + the kernel's verdict on each compat pair's spec types (key (spec,
 compat spec): V6); U10 P1 + P0: every `.lean` path under `Fvdep/Registry/Profiles/` +
-`FvdepPreview/Registry/Profiles/` on disk (links included) + the algebra file's bytes (a regular
+`FvdepPreview/Registry/Profiles/` among the snapshot's sources (the `.lean` files C1's walk reaches:
+within 64 path components, each real directory walked once, a link followed to a regular file; a
+dangling link or special file is no source: it never reaches the build) + the algebra file's bytes
+(a regular
 file at `Fvdep/Profile/V1_0_0.lean`, loaded or not; empty = no regular file there; `none` = not
 observed: admission's facts until U10-D, a load refusal). -/
 structure Facts where
@@ -677,8 +680,8 @@ def removedName : Name := `Fvdep.Registry.removed
 /-- The preview list (U10 R3 + R4). -/
 def previewProfilesName : Name := `FvdepPreview.Registry.profiles
 
-/-- U10 R4: the library holds the preview registry module (else the preview list is empty: older
-trees + fixtures stay readable). -/
+/-- U10 R4: the library holds the preview registry module (else the preview list is empty: a tree
+or fixture without the module passes this read; every other rule still applies). -/
 def previewPresent (F : Facts) : Bool := F.modules.any (·.name == previewModule)
 
 /-- A definition's value (a registry list or proof registry constant). -/

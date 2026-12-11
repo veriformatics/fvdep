@@ -262,12 +262,29 @@ theorem mem_carriersIn (F : Facts) (libs roots : List Name) (fl : Flag) (c : Nam
     rw [hd]
     exact (hasFlag_iff F d fl).mpr hf
 
+/-- U10 P7: `roles` = `rolesS` (written apart) on a shape of one or two arguments. -/
+theorem roles_eq (s : FvdepCore.Package.Statement.Shape) (o : ProfileOp)
+    (hx : s.xs.length = 1 ∨ s.xs.length = 2) (ha : s.as.length = 1 ∨ s.as.length = 2) :
+    roles s o = FvdepAudit.Package.Statement.Spec.rolesS s.xs s.y s.as s.b o := by
+  simp only [roles, FvdepAudit.Package.Statement.Spec.rolesS, FvdepCore.Package.Statement.domainTy,
+    FvdepCore.Package.Statement.inputTy, FvdepCore.Package.Statement.outputTy,
+    FvdepCore.Package.Statement.samplesTy, FvdepCore.Package.Statement.guardTy,
+    FvdepCore.Package.Statement.behaviourTy, FvdepCore.Package.Statement.witnessTy,
+    FvdepCore.Package.Statement.arrow, FvdepCore.Package.Statement.boolTy,
+    FvdepCore.Package.Statement.Shape.x, FvdepCore.Package.Statement.Shape.a,
+    FvdepAudit.Package.Statement.Proof.prodOf_eq hx,
+    FvdepAudit.Package.Statement.Proof.prodOf_eq ha]
+
+theorem profileLibsS_eq : profileLibsS = profileLibs := rfl
+
+theorem flagsS_eq : flagsS = Flag.all := rfl
+
 theorem p6_corr (F : Facts) (l : Lists) (e : ProfileEntry) :
     Corr
       ((p6Checks F l (closureIn F profileLibs e.module) e).map (·.map (subject e.id e.version, ·)))
       (p6Rows F l e) := by
-  simp only [p6Checks, p6Rows, List.map_append, List.map_cons, List.map_nil, List.map_flatMap,
-    List.map_map]
+  simp only [p6Checks, p6Rows, profileLibsS_eq, flagsS_eq, List.map_append, List.map_cons,
+    List.map_nil, List.map_flatMap, List.map_map]
   refine Corr.append (Corr.append ?_ ?_) ?_
   · refine
       .cons (rowOk_findSome _ _ _ _ fun c _ => rowOk_fail _ _ (isPlainName_iff _))
@@ -298,7 +315,7 @@ theorem p6_corr (F : Facts) (l : Lists) (e : ProfileEntry) :
 
 theorem p7_corr (F : Facts) (l : Lists) (e : ProfileEntry) :
     Corr ((p7Checks F l e).map (·.map (subject e.id e.version, ·))) (p7Rows F l e) := by
-  simp only [p7Checks, p7Rows, List.map_cons, List.map_nil]
+  simp only [p7Checks, p7Rows, profileLibsS_eq, List.map_cons, List.map_nil]
   refine .cons ?_ (.cons ?_ (.cons ?_ (.cons ?_ .nil)))
   · exact rowOk_findSome _ _ _ _ fun o _ => rowOk_opt _ _ _ _ fun p _ => rowOk_fail _ _ Iff.rfl
   · exact
@@ -340,7 +357,7 @@ theorem p9_corr (F : Facts) (pre : Bool) (e : ProfileEntry) :
       ((p9Checks F pre (closureIn F profileLibs e.module) e).map
         (·.map (subject e.id e.version, ·)))
       (p9Rows F pre e) := by
-  simp only [p9Checks, p9Rows, List.map_cons, List.map_nil]
+  simp only [p9Checks, p9Rows, profileLibsS_eq, List.map_cons, List.map_nil]
   refine .cons ?_ (.cons ?_ (.cons ?_ .nil))
   · rw [Option.map_map]
     exact

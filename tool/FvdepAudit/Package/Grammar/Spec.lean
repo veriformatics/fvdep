@@ -9,6 +9,14 @@ namespace FvdepAudit.Package.Grammar.Spec
 
 open FvdepCore.Ids
 
+/-- A name's string components, written apart (`none`: a numeric component): the spelling every
+printed library name takes (I3's `nameText`, the steps' `dotted`, C4's `modulePath` pinned to it).
+-/
+def compsS : Lean.Name → Option (List String)
+  | .anonymous => some []
+  | .str p s => (compsS p).map fun cs => cs ++ [s]
+  | .num _ _ => none
+
 def Lower (c : Char) : Prop := 'a' ≤ c ∧ c ≤ 'z'
 
 def Upper (c : Char) : Prop := 'A' ≤ c ∧ c ≤ 'Z'

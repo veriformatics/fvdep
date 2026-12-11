@@ -419,4 +419,10 @@ def indexKinds2 : List (List String × List JKind) :=
 def withoutFinalLF (b : ByteArray) : ByteArray :=
   if b.data.toList.getLast? = some 0x0A then ⟨b.data.toList.dropLast.toArray⟩ else b
 
+/-- U10 I4's selector, written apart: a root object whose `schema` member (the first of that key, as
+`List.lookup` reads it) is the integer 2 = schema 2; any other value = schema 1's discriminator. -/
+def SchemaTwo : Value → Prop
+  | .obj ms => ms.lookup "schema" = some (.int 2)
+  | _ => False
+
 end FvdepAudit.Index.Spec

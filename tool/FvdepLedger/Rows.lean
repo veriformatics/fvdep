@@ -40,6 +40,7 @@ import FvdepAudit.Oracle.Resolve.Proof
 import FvdepAudit.Oracle.Sample.Proof
 import FvdepAudit.Oracle.SampleRead.Proof
 import FvdepAudit.Oracle.Wire.Serve
+import FvdepAudit.Package.Grammar.Spelling
 import FvdepAudit.Package.Target.Proof
 import FvdepAudit.Phase.Proof
 import FvdepAudit.Profile.Barrier.Proof
@@ -100,9 +101,9 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show`, `brief` +
-`build-lib` run as their own plans) performs exactly the outcome's outputs, then exits with its
-code. -/
+`Cli.PlanArgs` routes — `index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`,
+`show`, `brief`, `build-lib` + `profile` — run as their own plans) performs exactly the outcome's
+outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -111,8 +112,8 @@ def cliPlanComplete : Prop :=
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
 /-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (`index`, `oracle`,
-`admit`, `check`, `lock`, `status`, `init`, `list`, `show`, `brief` + `build-lib` run as their
-own plans) performs a prefix of the outcome's outputs. -/
+`admit`, `check`, `lock`, `status`, `init`, `list`, `show`, `brief`, `build-lib` + `profile`
+run as their own plans) performs a prefix of the outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -1501,6 +1502,11 @@ open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Index FvdepAudit.Doc.S
 /-- U4 C6: an index's JSON is exactly its layout, written apart. -/
 def indexEncodeExact : Prop := ∀ (i : IndexFile), i.toJson = indexLayout i
 
+/-- U10 I4: the schema selector = `SchemaTwo` (written apart): schema 2 exactly for a root object
+whose `schema` member is the integer 2, schema 1's discriminator for every other value. -/
+def indexSelectorExact : Prop :=
+  ∀ (v : Value), (SchemaTwo v → indexTyOf v = indexTy2) ∧ (¬SchemaTwo v → indexTyOf v = indexTy)
+
 /-- U4 C6 + C8 (U10 I4: under the schema the value's `schema` member selects): on a J1-valid value
 the D5 walk finds no violation exactly when the value is the layout of an index whose every node is
 well formed. -/
@@ -1537,7 +1543,8 @@ def indexCheck : Prop := ∀ (i : IndexFile), i.wellFormed = true ↔ IndexWF i
 def indexKindsExact : Prop :=
   kindTable "" [] indexTy = indexKinds ∧ kindTable "" [] indexTy2 = indexKinds2
 
-/-- U4 C6: `encodeIndex` refuses an index outside schema 1, else returns its canonical text + LF. -/
+/-- U4 C6 + U10 I4: `encodeIndex` refuses an index outside its schema (1 without profiles, 2 with),
+else returns its canonical text + LF. -/
 def indexEncodeBytes : Prop :=
   ∀ (i : IndexFile) (b : ByteArray),
     encodeIndex i = .ok b ↔ IndexWF i ∧ b = (print (indexLayout i)).push 0x0A
@@ -1586,6 +1593,12 @@ namespace FvdepLedger.Rows.PackageGrammarClaims
 
 open FvdepAudit.Package.Grammar.Spec
 
+/-- U10 I3: `nameText` on a name of string components = those components (`compsS`, written
+apart) joined by `.`. -/
+def nameTextPlain : Prop :=
+  ∀ (n : Lean.Name) (cs : List String),
+    compsS n = some cs → FvdepCore.Package.Grammar.nameText n = ".".intercalate cs
+
 /-- U10 P2: `isPackageId` decides the profile id grammar, written apart. -/
 def packageIdExact : Prop :=
   ∀ (s : String), FvdepCore.Package.Grammar.isPackageId s = true ↔ PackageIdText s
@@ -1605,7 +1618,8 @@ def plainNameExact : Prop :=
 def runtimeExact : Prop :=
   ∀ (s : String), FvdepCore.Package.Grammar.isRuntime s = true ↔ RuntimeText s
 
-/-- U10 P10: `isOption` decides `<key>=<value>`. -/
+/-- U10 P10: `isOption` decides `<key>=<value>`'s syntax + sizes (P10's `Cc` exclusion = its
+callers': `validate`'s P10 row + I3's `ProfileRowWF`). -/
 def optionExact : Prop := ∀ (s : String), FvdepCore.Package.Grammar.isOption s = true ↔ OptionText s
 
 /-- U10 P10: an option's key = the characters before its first `=`. -/
@@ -1678,6 +1692,11 @@ def registryReencodeExact : Prop :=
   ∀ (F : Facts) (reg : Name) (f : Form) (vs : List Val) (env : List Expr) (p : List Name)
     (_hp : Plain f) (_hv : ∀ v ∈ vs, Fits f v),
     decode F reg (.list f) (listLiteral f vs) env p = .ok (listVal vs)
+
+/-- U10 R4 + U4 C-registry: the certificate's lists = `certificateS` (written apart): `modules` +
+the root `profiles` (entry annotations dropped), the preview `profiles` exactly when its module is
+observed, `notices`, `removed`, each with its constant + element form. -/
+def registryCertificateSelect : Prop := ∀ (r : RawLists), certificate r = certificateS r
 
 /-- U4 C2 + C8 `ReencodeExact` (the certificate; U10 R4): every list `certificate` writes back —
 `modules`' + both profile lists' records (entry annotations dropped; the preview list when its
@@ -1782,12 +1801,18 @@ def questionsAsked : Prop :=
           (certificate r).map (fun x => (x.1, some (listLiteral x.2.1 x.2.2))) ∧
         q.records = recordTypesS
 
+/-- B4a's wire kind table: `DKind.toDecl` = `declKindS` (written apart) on every kind. -/
+def kindTable : Prop := ∀ (k : DKind), k.toDecl = declKindS k
+
+/-- B4a's wire safety table: `DSafety.toDecl` = `safetyS` (written apart) on every mark. -/
+def safetyTable : Prop := ∀ (s : DSafety), s.toDecl = safetyS s
+
 /-- U7 B5 `joinExact` (reviewer-26 J11 + J11-2): on answers of the request's length, a successful
 join holds, for each e1 constant at its position, the declaration its own answer makes with e1's
-type + value (`mainS`) and the companion it names (`compS`) — every real row before any synthetic
-companion, a companion an e1 row already declares dropped (`withCompanionsS`) —, the modules +
-entry files as given, no axiom list, and each ABI, compat, record + certificate answer paired with
-its own question by position. -/
+type, value + universe parameters (`mainS`) and the companion it names (`compS`) — every real row
+before any synthetic companion, a companion an e1 row already declares dropped
+(`withCompanionsS`) —, the modules + entry files as given, no axiom list, and each ABI, compat,
+record + certificate answer paired with its own question by position. -/
 def joinExact : Prop :=
   ∀ (t : Tables) (q : Questions) (a : Answers) (mods : List ModFacts) (files : List String)
     (o : Observed) (_hlen : a.names.length = (constsS t).length)
@@ -2473,9 +2498,10 @@ def listRows : Prop :=
       RowsS i.operations (FvdepCore.Workflow.Report.rows i.operations)
 
 /-- U10 C2 `listProfiles`: over the index `decodeIndex` returns, `currentRows` = U10 P4 + C2 written
-apart (`CurrentS`: each selected row its id + area's latest version, listing ≥ 1 operation, a
-preview only under `--previews`; every such row selected; ids ascending, the published entry before
-the preview of one id). -/
+apart (`CurrentS`: each selected row its id + area's latest version, shown only when that latest
+version lists an operation — never an earlier one —, a preview only under `--previews`; every such
+row selected; ids ascending, the published entry before the preview of one id); each row's text line
+= `profileLine`, shared tested presentation. -/
 def listProfiles : Prop :=
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (previews : Bool),
     FvdepCore.Index.decodeIndex b = .ok i →
@@ -2660,7 +2686,8 @@ def plainRefsExact : Prop :=
   ∀ ops : List FvdepCore.Index.Registry.ProfileOp,
     ProfileCheck.plainRefs ops = true ↔ PlainRefsS ops
 
-/-- U10 C5 `requestsBound`: the request check = C5 written apart (`RequestsS`). -/
+/-- U10 C5 `requestsBound`: the request check = C5 written apart (`RequestsS` over `StreamS`: each
+record's §8 object as J's canonical text + LF). -/
 def requestsBound : Prop :=
   ∀ (sig : Protocol.Sig) (cap : Nat) (reqs : List (List Protocol.Val)),
     RequestsS sig cap reqs (ProfileCheck.requests sig cap reqs)
@@ -2748,8 +2775,11 @@ open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Evidence Fvde
 phase 1, B5, one proof build, each target — the operation entries, the published profiles, the
 previews —, the results), each stop's lines + exit, no fill/view/compile before the barrier
 accepts, no phase 2 before B5 passes, an entry's kernels only after its statements' S/G/A, the
-first failure deciding; a preview's claim proven ⇔ mapped ∧ its S/G/A passed ∧ every mapped
-claim's passed ∧ the kernels accepted (`PreExported2`, `PreKerneled`, `resultsS`). -/
+first failure deciding an operation or published-profile entry; a preview's mapped claims each
+through S → G → A (none ending the preview), K once iff at least one claim is mapped and every
+mapped claim passed, a claim proven ⇔ mapped ∧ its S/G/A passed ∧ every mapped claim's passed ∧
+the kernels accepted (`PreExported2`, `PreKerneled`, `resultsS`). Shared with the plan by name:
+B4's provisional facts (`factsWith`: e1a's tables as declarations). -/
 def admitOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (dir : String) (rev : Option String)
     (evs : Evs) (code : UInt32),
@@ -2809,7 +2839,9 @@ def admitLines : Prop :=
 `ms`), the barrier + the fills read exactly Σ's phase-1 projection and the proof build exactly its
 phase-2 projection, byte for byte (with `sigmaPreserves`: those bytes = the captured ones; one
 capture per run = `admitOrder` + `admitPrefix`; C4's digest inputs = U4's `closureFiles` over the
-join's facts — reviewer-27 A19). -/
+join's facts for an operation entry, I1's `closureFilesIn` over `Fvdep` + `FvdepPreview` for a
+profile — their files, the algebra's bytes + the digests: `admitOrder`'s `withFilesS` +
+`profileDigestS`, not this claim — reviewer-27 A19). -/
 def frozenShared : Prop :=
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
     (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -2864,8 +2896,9 @@ def firstBadNameExact : Prop :=
 def mappingExact : Prop :=
   ∀ (k : Nat) (F : Facts) (P : Name) (ss : List Stmt), mapping k F P ss = mappingS k F P ss
 
-/-- U7 B7: every statement's S → G → A in order; the first that stops (no kernel phase) ends the
-entry — the first result + the kernel gating; that the later statements' stages never run = the
+/-- U7 B7 (an operation or published-profile entry; a preview's claims = `admitOrder`'s
+`PreExported2`): every statement's S → G → A in order; the first that stops (no kernel phase) ends
+the entry — the first result + the kernel gating; that the later statements' stages never run = the
 code's recursion (reviewed — reviewer-27 A10). -/
 def preAllExact : Prop :=
   ∀ (f : Request → Pre) (items : List Admit.Item),
@@ -2881,7 +2914,8 @@ def verdictExact : Prop :=
     (ks : List (Kernel × KResult)) (extra : List Obs) (lines : List String),
     verdict s d1 d2 k pre ks extra lines = outcomeS s k d1 d2 pre ks extra lines
 
-/-- U7 B7: after K, the first statement not PROVEN decides, else ADMITTED (`verdictsS`). -/
+/-- U7 B7 (an operation or published-profile entry): after K, the first statement not PROVEN
+decides, else ADMITTED (`verdictsS`). -/
 def judgedExact : Prop :=
   ∀ (s : String) (d1 d2 : Digest) (ps : List (Option ChallengeKey × Pre))
     (ks : List (Kernel × KResult)) (lines : List String),
@@ -2903,7 +2937,8 @@ def sigmaPreserves : Prop :=
 
 /-- U10 B1: the profiles' candidate roots = per listed profile (published, then preview) each
 operation's record constants + its contract's spec with the profile naming them, then P0's
-constants under P0's subject (`profileRootsS`). -/
+constants under P0's subject (`profileRootsS`; the inventory of P0's constants = the shared pinned
+literal `algebraConsts`: this claim proves the assembly + order around it, not its contents). -/
 def profileRootsExact : Prop := ∀ (r : RawLists), profileRoots r = profileRootsS r
 
 /-- U10 B2 (ii): a preview's map under the countdown, then each claim's theorem — an unmapped claim
@@ -2911,6 +2946,12 @@ allowed, two pairs or a shared theorem = mapped twice (`preMappingS`). -/
 def previewMappingExact : Prop :=
   ∀ (k : Nat) (F : Facts) (P : Name) (cs : List Name),
     previewMapping k F P cs = preMappingS k F P cs
+
+/-- U10 B1: a published profile's carrier = `carrierS` (written apart: id `profile.p`, the SHA-256
+hex of `<area>:<profile>@<version>`, the entry's version, its claims as obligations — `claimsS` —,
+no ABI shape, no compat). -/
+def carrierExact : Prop :=
+  ∀ (h : ByteArray → String) (pre : Bool) (pe : ProfileEntry), carrier h pre pe = carrierS h pre pe
 
 /-- U10 B1 `profileKey`: a profile claim's challenge key = the carrier's (id `profile.p` + the
 SHA-256 hex of `<area>:<profile>@<version>`, the entry's version: `carrierS`) with the entry's own
@@ -2986,6 +3027,14 @@ def witnessBuild : Prop :=
         ws.length = o.deviations.length ∧
         ∀ i d, o.deviations[i]? = some d → ws[i]? = some (WitnessS xs y as b o spec i d)
 
+/-- U10 P7: each role constant's required type = `rolesS` (written apart) on a shape of one or two
+arguments (`roles`' list = the P7 row's input). -/
+def rolesExact : Prop :=
+  ∀ (s : FvdepCore.Package.Statement.Shape) (o : ProfileOp),
+    (s.xs.length = 1 ∨ s.xs.length = 2) →
+      (s.as.length = 1 ∨ s.as.length = 2) →
+      FvdepCore.Index.Rules.roles s o = rolesS s.xs s.y s.as s.b o
+
 /-- U10 S1 `buildTotal`: the statements are built exactly when P7's arity clauses hold. -/
 def buildTotal : Prop :=
   ∀ (o : ProfileOp) (spec : Name) (mt st : Expr),
@@ -2997,6 +3046,22 @@ namespace FvdepLedger.Rows.StatusesClaims
 
 open Lean FvdepCore.Index.Registry FvdepCore.Index.Rules FvdepCore.Index.Statuses
 open FvdepAudit.Index.Rules.Spec FvdepAudit.Index.Statuses.Spec
+
+/-- U10 R3: a profile entry's proof registry name = its module's string components (`compsS`,
+written apart) with the first replaced by `FvdepProofs` (a preview's: `FvdepProofs`, `Preview`),
+then `proofs` — the registry I2's obligation rule reads per area. -/
+def profileProofsNameExact : Prop :=
+  ∀ (pre : Bool) (M : Name) (r : String) (cs : List String),
+    FvdepAudit.Package.Grammar.Spec.compsS M = some (r :: cs) →
+      FvdepAudit.Package.Grammar.Spec.compsS (profileProofsName pre M) =
+        some ((if pre then ["FvdepProofs", "Preview"] else ["FvdepProofs"]) ++ cs ++ ["proofs"])
+
+/-- U4 C4 + U10 I1: the file path of a module of string components = those components (`compsS`,
+written apart) joined by `/` + `.lean`. -/
+def modulePathPlain : Prop :=
+  ∀ (m : Name) (cs : List String),
+    FvdepAudit.Package.Grammar.Spec.compsS m = some cs →
+      modulePath m = "/".intercalate cs ++ ".lean"
 
 /-- U4 C5 + C9 + C8 `StatusExact`: after `validate` accepted the lists, `statuses` returns exactly
 the entries' statuses written apart (`StatusesSpec`: per entry in `modules` order, each obligation's
@@ -3010,7 +3075,8 @@ def statusesExact : Prop :=
 (`ProfileStatusesSpec`: the published list, then the previews; per operation its claims in R2's
 statement order judged by C5's obligation rule under the area's proof registry, C9's `claim`
 warnings in that order, then a mapped compat theorem's `ignored`); with no such statuses (a claim's
-theorem without an observed axiom list) it refuses. -/
+theorem without an observed axiom list) it refuses — the theorem + profile the refusal names = a
+tested diagnostic (Decisions U4 C-registry's C9 ruling). -/
 def profileStatusesExact : Prop :=
   ∀ (F : Facts) (ax : List (Name × List Name)) (l : Lists)
     (ps : List (ProfileEntry × Bool × ProfileStatus)),
@@ -3053,7 +3119,9 @@ open FvdepCore.Index.Assemble FvdepAudit.Index.Assemble.Spec
 exactly the index value + warnings written apart (`AssembleSpec`: the entries' statuses, the
 operations = those entries strictly ascending in C6's (id, version) order with their digests `h` of
 the H3 `fvdep/entry/1` frame, notices + removed records in registry order, the trimmed toolchain,
-C9's warnings in `modules` order); with no such statuses it refuses. -/
+C9's warnings in `modules` order, then U10 I2's profile warnings; schema 2's `profiles` rows: U10
+I3's `ProfileRowV`, their names spelled by `nameText` = `nameTextPlain`'s join); with no such
+statuses it refuses. -/
 def assembleExact : Prop :=
   ∀ (F : Facts) (ax : List (Name × List Name)) (l : Lists) (raw : String) (h : ByteArray → String)
     (_h : validate F l = none) (v : Value) (ws : List Warning),
@@ -3068,7 +3136,9 @@ open FvdepCore.Index FvdepCore.Index.History FvdepAudit.Index.History.Spec
 /-- U4 C7 + C9 + C8 `HistoryExact`: `history` returns exactly the violations written apart, in C9's
 order — the parents' divergence, then HEAD's lines, then each parent's (per baseline: its operations
 in index order, ≤ 1 line each by C9's check order with C7's first-removal witness rule, then its
-removed records' + notices' extension; an undecodable index = its one line). -/
+profile rows (U10 I5: keyed by (area, id, version) across schemas 1 + 2, a changed digest or a
+vanished row), then its removed records' + notices' extension; an undecodable index = its one
+line). -/
 def historyExact : Prop :=
   ∀ (work : Except String (Option IndexFile)) (head : Baseline) (parents : List Baseline),
     history work head parents = HistorySpec work head parents
@@ -4194,8 +4264,9 @@ def profileCoherenceExact : Prop :=
     (srcs : List Src), profileCoherence h tc i r M srcs = none ↔ ProfileCoherent h tc i r M srcs
 
 /-- U10 C4's E3: the projection check holds exactly when the decoded entry's represented fields =
-the row's (`EntrySame`, written apart: the entry module, the identity texts, every operation's
-fields + deviations in order, `uncovered`; each name plain + spelled as the row's). -/
+the row's (`EntrySame`, written apart: the entry module's spelling — the module itself comes from
+the row's locator —, the identity texts, every operation's fields + deviations in order,
+`uncovered`; each name from the payload plain + spelled as the row's). -/
 def sameEntryExact : Prop :=
   ∀ (r : ProfileRow) (e : ProfileEntry), sameEntry r e = true ↔ EntrySame r e
 
@@ -4205,6 +4276,12 @@ with a value within the budget that C2 reads (`profileForm`, no read-through fac
 def profileEntryExact : Prop :=
   ∀ (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl) (e : ProfileEntry),
     profileEntry budget r M ds = .ok e ↔ ProfileEntryOk budget r M ds e
+
+/-- U10 C4's E5: the budget refusal exactly when `<M>.entry` is a definition with a value whose
+expanded size passes the budget (`ProfileEntryOver`, written apart). -/
+def profileEntryBudget : Prop :=
+  ∀ (budget : Nat) (r : ProfileRow) (M : Name) (ds : List Export.Decl),
+    profileEntry budget r M ds = .error (.why .budget) ↔ ProfileEntryOver budget M ds
 
 /-- U10 C4's E3: the incoherence refusal exactly when the entry decodes to a record whose projection
 differs from the row. -/
@@ -4220,10 +4297,17 @@ def modelPartsExact : Prop :=
   ∀ (ds : List Export.Decl) (ops : List ProfileOp) (parts : List Part),
     modelParts ds ops = .ok parts ↔ Pairwise2 (PartOk ds) ops parts
 
-/-- U10 C4: the models export's roots = every operation's model, each once. -/
+/-- U10 C4: the partitions' refusal exactly when the first operation (record order) whose model is
+absent from the models' export, no definition, or of a type `sigOf` cannot read refuses, naming its
+model, every earlier operation's partition built (`PartsRefused`, written apart). -/
+def modelPartsRefused : Prop :=
+  ∀ (ds : List Export.Decl) (ops : List ProfileOp) (w : ProfileWhy),
+    modelParts ds ops = .error w ↔ PartsRefused ds ops w
+
+/-- U10 C4: the models export's roots = every operation's model at its first occurrence, in record
+order (`firstOccS`, written apart). -/
 def modelRootsExact : Prop :=
-  ∀ (ops : List ProfileOp),
-    (modelRoots ops).Nodup ∧ ∀ n, n ∈ modelRoots ops ↔ ∃ o ∈ ops, o.model = n
+  ∀ (ops : List ProfileOp), modelRoots ops = firstOccS [] (ops.map (·.model))
 
 end FvdepLedger.Rows.ResolveClaims
 
@@ -4231,6 +4315,15 @@ namespace FvdepLedger.Rows.OracleRunClaims
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Index FvdepCore.Protocol FvdepCore.Oracle
 open FvdepCore.Oracle.Command FvdepAudit.Oracle.Command.Spec
+
+/-- U10 C4 + C5: the steps' spelling of a name of string components (each module + root parameter)
+= those components (`compsS`, written apart) joined by `.`: the shipped `dotted` (the workflow
+relations, `ProfileCheckRun` included, read it directly) + `OracleRun`'s copy. -/
+def dottedPlain : Prop :=
+  ∀ (n : Name) (cs : List String),
+    FvdepAudit.Package.Grammar.Spec.compsS n = some cs →
+      FvdepCore.Oracle.Command.dotted n = ".".intercalate cs ∧
+        FvdepAudit.Oracle.Command.Spec.dotted n = ".".intercalate cs
 
 /-- U5b O3 `oracleExact`: a completed run of `fvdep oracle` = exactly a run written apart
 (`OracleRun`): every stage's effect + parameters in E1's order, each refusal = its line on stderr +
@@ -4282,8 +4375,9 @@ open FvdepCore FvdepAudit.Index.Command.Spec
 /-- U4 C1 + C9 + C8 `IndexExact`: a completed run of `fvdep index [--check]` = exactly a run written
 apart (`IndexRun`): the presence probe, the toolchain, the observations + the registry's judgment in
 C9's order (build, load, registry form, certificate, entry rules), the replay, statuses + warnings +
-the schema, then `--check`'s read + comparison or the replace of `index.json` by the decided bytes,
-then the result line; each refusal = its messages on stderr + exit 2. -/
+the schema, U10 I4's 1 MiB cap on the encoded bytes (final LF included, both modes), then
+`--check`'s read + comparison or the replace of `index.json` by the decided bytes, then the result
+line (`<n>` entries = operations + profile rows); each refusal = its messages on stderr + exit 2. -/
 def indexExact : Prop :=
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (Eff × Response)) (code : UInt32),
     Plan.Runs (Index.Command.plan h check) evs (some code) ↔ IndexRun h check evs code
@@ -4865,7 +4959,10 @@ def residue : List Residue :=
       boundary := [] },
     { id := "oracle-driver"
       what :=
-        "the evaluation step's driver (U5b W5, V3; `fvdep oracle` + U8 C7's differential arm): " ++
+        "the evaluation step's driver (U5b W5, V3; `fvdep oracle` + U8 C7's differential arm) + " ++
+          "U10 C6's sample driver (`sampleText`: `Sample.emit` over the model, samples + " ++
+          "witnesses, the `Args` instance its signature picks; `fvdep profile … --check`'s " ++
+          "sample step): " ++
           "`Driver.lean`'s file IO (`requests.txt` " ++
           "read, `/fvdep/work/out/replies.txt` written), the one generated line naming `@S.fn`, " ++
           "type-class resolution choosing W's `Native`/`Answer`/`Serve` instances for the " ++
@@ -4898,14 +4995,15 @@ def residue : List Residue :=
       boundary := [] },
     { id := "workflow-io"
       what :=
-        "`fvdep check`'s, `fvdep lock`'s + `fvdep status`'s workflow effects " ++
-          "(`FvdepIO.Workflow`): each effect → " ++
-          "its IO — the " ++
-          "cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, " ++
-          "K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer " ++
-          "lock's guard, the replace in the guarded directory, a differential module's view, " ++
-          "exports + the oracle's evaluation step (C7) — under per-module run namespaces; the " ++
-          "adapter step + its frame = residue `adapter-step`"
+        "the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, " ++
+          "`lock`, `status`, `list`, `show`, `brief`, `build-lib` + `profile --check`): each " ++
+          "effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's " ++
+          "rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, " ++
+          "the clock, the writer lock's guard, the replace in the guarded directory, a " ++
+          "differential module's view, exports + the oracle's evaluation step (C7), " ++
+          "`build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile " ++
+          "--check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step " ++
+          "+ its frame = residue `adapter-step`"
       reason :=
         "an IO primitive has no Lean semantics to prove against; the plan's decisions over " ++
           "the answers are the claims (`checkOrder` … `checkResults`, `lockOrder` … " ++
@@ -5650,9 +5748,12 @@ def indexDecodeRow : Row :=
         "the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the " ++
         "bytes J decodes to a well-formed index's layout, a text refusal is J's, a document " ++
         "refusal is that value's first violation; a well-formed index's canonical bytes decode " ++
-        "back to it."
+        "back to it; the selector = `SchemaTwo` written apart (`indexSelectorExact`). Shared " ++
+        "with the spec (data): U2 I4's reference printer (an operation row's `contract` " ++
+        "text), `capitalized`, `vPart` + `join` (I3's module form)."
     claims :=
       [(``IndexClaims.indexSchemaExact, ``FvdepAudit.Index.Proof.index_schema_exact),
+        (``IndexClaims.indexSelectorExact, ``FvdepAudit.Index.Proof.indexTyOf_exact),
         (``IndexClaims.indexDecodeOk, ``FvdepAudit.Index.Proof.index_ok),
         (``IndexClaims.indexDecodeError, ``FvdepAudit.Index.Proof.index_error),
         (``IndexClaims.indexBytesEncode, ``FvdepAudit.Index.Proof.index_bytes_encode),
@@ -5673,7 +5774,9 @@ def indexEncodeRow : Row :=
         "first violation of its layout (the walk's, else the first relational one), else " ++
         "returns its canonical text + LF; an index's JSON is exactly its C6 / I3 layout; a " ++
         "well-formed index's JSON is J1-valid; `IndexFile.wellFormed` decides " ++
-        "`IndexWellFormed`; each field's general type in both schemas' data = C6's + I3's."
+        "`IndexWellFormed`; each field's general type in both schemas' data = C6's + I3's. " ++
+        "Shared with the spec (data), as in the decode row: U2 I4's reference printer (an " ++
+        "operation row's `contract` text), `capitalized`, `vPart` + `join` (I3's module form)."
     claims :=
       [(``IndexClaims.indexEncodeBytes, ``FvdepAudit.Index.Proof.encode_index_iff),
         (``IndexClaims.indexEncodeError, ``FvdepAudit.Index.Proof.encode_index_error),
@@ -5695,8 +5798,13 @@ def packageGrammarRow : Row :=
     claim :=
       "Each package-profile text check decides its grammar written apart: `isPackageId` = P2's " ++
         "id, `isOpName` + `isDevName` = P5's names, `isPlainText` = P6's plain name, " ++
-        "`isRuntime`, `isOption` + `isArtifact` = P10's identity texts (`keyOf` = an option's " ++
-        "key), `isProfileModule` = R3's entry-module form; `isComp` = T3's component check."
+        "`isRuntime` + `isArtifact` = P10's identity texts, `isOption` = an option text's " ++
+        "syntax + sizes (P10's `Cc` refusal = its callers': the P10 rule + I3's row check; " ++
+        "`keyOf` = an option's key), `isProfileModule` = R3's entry-module form alone (P1's " ++
+        "ecosystem + version components = the rule's); `isComp` = T3's component check; " ++
+        "`nameText` on a name of string components = them joined by `.` (I3's spelling). " ++
+        "Shared with the spec (data): `join` (separator-joined parts) + `vPart` (an entry " ++
+        "version's `V<x>_<y>_<z>`)."
     claims :=
       [(``PackageGrammarClaims.packageIdExact, ``FvdepAudit.Package.Grammar.Proof.isPackageId_iff),
         (``PackageGrammarClaims.opNameExact, ``FvdepAudit.Package.Grammar.Proof.isOpName_iff),
@@ -5708,7 +5816,9 @@ def packageGrammarRow : Row :=
         (``PackageGrammarClaims.artifactExact, ``FvdepAudit.Package.Grammar.Proof.isArtifact_iff),
         (``PackageGrammarClaims.profileModuleExact,
           ``FvdepAudit.Package.Grammar.Proof.isProfileModule_iff),
-        (``PackageGrammarClaims.componentSame, ``FvdepAudit.Package.Grammar.Proof.isComp_eq)]
+        (``PackageGrammarClaims.componentSame, ``FvdepAudit.Package.Grammar.Proof.isComp_eq),
+        (``PackageGrammarClaims.nameTextPlain,
+          ``FvdepAudit.Package.Grammar.Spelling.nameText_plain)]
     subject := ``FvdepCore.Package.Grammar.isPackageId
     path := []
     noCaller := "support"
@@ -5739,8 +5849,9 @@ def registryReadRow : Row :=
         "registry module constants, `<M>.entry` references, `List.nil`/`List.cons`/the standard " ++
         "`++`, constructor applications over string + name literals, `Option`, enumerations); " ++
         "`readRaw` then `Lists.ofRaw` (as `fvdep index`'s `judge` calls them) return exactly " ++
-        "the records the four list constants denote; the shipped record forms = the registry " ++
-        "types' field order."
+        "the records the four required list constants denote + the preview list's when its " ++
+        "module is observed (U10 R4: five constants then); the shipped record forms = the " ++
+        "registry types' field order."
     claims :=
       [(``RegistryClaims.registryDecodeExact, ``FvdepAudit.Registry.Proof.registry_decode),
         (``RegistryClaims.registryReadExact, ``FvdepAudit.Registry.Proof.registry_read),
@@ -5785,12 +5896,16 @@ def registryCertificateRow : Row :=
   { component := `FvdepCore.Index.Registry
     contract := "U4 C2 + C8"
     claim :=
-      "`certificate` (the lists C-command's kernel check compares with the registry constants: " ++
-        "`modules`' records with their entry annotations dropped, `profiles` while empty, " ++
-        "`notices`, `removed`) writes values whose literals decode back to exactly those values."
+      "`certificate` (the lists C-command's kernel check compares with the registry constants) " ++
+        "= `modules`' + the root `profiles`' records with their entry annotations dropped, the " ++
+        "preview `profiles`' exactly when its module is observed, `notices`, `removed` " ++
+        "(`registryCertificateSelect`, written apart), each written as values whose literals " ++
+        "decode back to exactly those values (`registryCertificateExact`)."
     claims :=
       [(``RegistryClaims.registryCertificateExact,
-          ``FvdepAudit.Registry.Proof.registry_certificate)]
+          ``FvdepAudit.Registry.Proof.registry_certificate),
+        (``RegistryClaims.registryCertificateSelect,
+          ``FvdepAudit.Registry.Proof.registry_certificate_select)]
     subject := ``FvdepCore.Index.Registry.certificate
     path := []
     noCaller := "support"
@@ -5867,11 +5982,15 @@ def packageStatementRow : Row :=
         "(`buildTotal`), each as A2's form written apart — the algebra's constants applied to " ++
         "X, Y, A, B, the adapters, the model + the contract (`@uncurry2` for two arguments), " ++
         "the deviations as a list literal in record order, a witness's earlier deviations as " ++
-        "its `before` (`exactBuild`, `witnessBuild`)."
+        "its `before` (`exactBuild`, `witnessBuild`); P7's role types = `rolesS` written apart " ++
+        "(`rolesExact`); P8 compares each claim with `build` over the observed spec + model " ++
+        "types through `built?` (shared code: the two types' lookup, then `build`; after P6 + " ++
+        "P7 both are observed + of arity 1 or 2, so `build`'s statements exist: `buildTotal`)."
     claims :=
       [(``PackageStatementClaims.exactBuild, ``FvdepAudit.Package.Statement.Proof.exactBuild),
         (``PackageStatementClaims.witnessBuild, ``FvdepAudit.Package.Statement.Proof.witnessBuild),
-        (``PackageStatementClaims.buildTotal, ``FvdepAudit.Package.Statement.Proof.buildTotal)]
+        (``PackageStatementClaims.buildTotal, ``FvdepAudit.Package.Statement.Proof.buildTotal),
+        (``PackageStatementClaims.rolesExact, ``FvdepAudit.Index.Rules.Proof.roles_eq)]
     subject := ``FvdepCore.Package.Statement.build
     path := []
     noCaller := "support"
@@ -5904,10 +6023,15 @@ def profileStatusesRow : Row :=
         "statuses (the published list, then the previews; per operation its exact claim, then " ++
         "its deviations' witness claims, each by C5's obligation rule under the area's proof " ++
         "registry) + C9's warnings in that order, written apart; with no such statuses (a " ++
-        "claim's theorem without an observed axiom list) it refuses."
+        "claim's theorem without an observed axiom list) it refuses (the theorem + profile it " ++
+        "names = a tested diagnostic: Decisions U4 C-registry's C9 ruling); the area's registry " ++
+        "name = the module's components, the first replaced by `FvdepProofs` (a preview's: " ++
+        "`FvdepProofs.Preview`), then `proofs` (`profileProofsNameExact`)."
     claims :=
       [(``StatusesClaims.profileStatusesExact,
-          ``FvdepAudit.Index.Statuses.Proof.profileStatuses_exact)]
+          ``FvdepAudit.Index.Statuses.Proof.profileStatuses_exact),
+        (``StatusesClaims.profileProofsNameExact,
+          ``FvdepAudit.Package.Grammar.Spelling.profileProofsName_comps)]
     subject := ``FvdepCore.Index.Statuses.profileStatuses
     path := []
     noCaller := "support"
@@ -5923,7 +6047,8 @@ def closureFilesRow : Row :=
         "`FvdepPreview`) " ++
         "holds exactly the closure modules' (canonical path, observed bytes); its paths are " ++
         "distinct when every closure module is plain (string components without `/`), the " ++
-        "frame's path premise."
+        "frame's path premise; a canonical path = the module's string components joined by " ++
+        "`/` + `.lean` (`modulePathPlain`)."
     claims :=
       [(``StatusesClaims.closureFilesExact, ``FvdepAudit.Index.Statuses.Proof.closureFiles_exact),
         (``StatusesClaims.closureFilesDistinct,
@@ -5931,7 +6056,8 @@ def closureFilesRow : Row :=
         (``StatusesClaims.closureFilesInExact,
           ``FvdepAudit.Index.Statuses.Proof.closureFilesIn_exact),
         (``StatusesClaims.closureFilesInDistinct,
-          ``FvdepAudit.Index.Statuses.Proof.closureFilesIn_distinct)]
+          ``FvdepAudit.Index.Statuses.Proof.closureFilesIn_distinct),
+        (``StatusesClaims.modulePathPlain, ``FvdepAudit.Package.Grammar.Spelling.modulePath_plain)]
     subject := ``FvdepCore.Index.Statuses.closureFilesIn
     path := []
     noCaller := "support"
@@ -6634,8 +6760,8 @@ def observeAskRow : Row :=
     claim :=
       "`questionsOf` over e1's names: a request always exists — each constant of e1 (none " ++
         "else), each entry's (ABI shape, spec), each compat entry's (spec, the first listed " ++
-        "target's spec), each certificate literal as a table denoting it + the three record " ++
-        "types (`questionsAsked`)."
+        "target's spec), each certificate literal as a table denoting it + the six record " ++
+        "types (U10 R4; `questionsAsked`)."
     claims := [(``ObserveClaims.questionsAsked, ``FvdepAudit.Admit.Observe.Join.questions_asked)]
     subject := ``FvdepCore.Admit.questionsOf
     path := []
@@ -6649,11 +6775,16 @@ def observeJoinRow : Row :=
     contract := "U7 Part B B5"
     claim :=
       "`observed`: each e1 constant's declaration from its own positional answer (origin, " ++
-        "kind, safety, marks) + e1's type + value, then the companions answers name that no e1 " ++
-        "row declares (real rows first: a first-name lookup meets them), the modules + entry " ++
-        "files as given, each ABI, compat, record + certificate answer with its own question " ++
-        "(`joinExact`)."
-    claims := [(``ObserveClaims.joinExact, ``FvdepAudit.Admit.Observe.Join.observed_exact)]
+        "kind, safety, marks) + e1's type, value + universe parameters, then the companions " ++
+        "answers name that no e1 row declares (real rows first: " ++
+        "a first-name lookup meets them), " ++
+        "the modules + entry files as given, each ABI, compat, record + certificate answer with " ++
+        "its own question (`joinExact`); the wire's kind + safety tables = the facts' " ++
+        "(`kindTable`, `safetyTable`)."
+    claims :=
+      [(``ObserveClaims.joinExact, ``FvdepAudit.Admit.Observe.Join.observed_exact),
+        (``ObserveClaims.kindTable, ``FvdepAudit.Admit.Observe.Join.kind_table),
+        (``ObserveClaims.safetyTable, ``FvdepAudit.Admit.Observe.Join.safety_table)]
     subject := ``FvdepCore.Admit.observed
     path := []
     noCaller := "support"
@@ -6668,21 +6799,25 @@ def admitPlanRow : Row :=
       "A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the " ++
         "destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's " ++
         "phase-1 projection, the fills + view, the registry constants' roots, e1a + the " ++
-        "provisional read, the candidate roots + their grammar + roots, e1, the observation, " ++
+        "provisional read (B4's module guess: `<M>.entry` → `M` for a module `M` of the " ++
+        "closure, else the first component's registry module), the candidate roots + their " ++
+        "grammar + roots, e1, the observation, " ++
         "B5 (the join + Σ's algebra + profile files, the countdowns, the certificate, C3 + U10 " ++
         "P, C4 + C6, U10 I4's cap, C7 against the base), one proof build, each target in order " ++
         "— the operation entries, the published profiles (U7's path over the carrier), the " ++
-        "previews (U10 B2: an emptied one's line; else every mapped claim's S → G → A, K once " ++
-        "iff all passed: a claim proven ⇔ mapped ∧ S/G/A passed ∧ every mapped claim passed ∧ " ++
-        "the kernels accepted) — until an infrastructure outcome, the results; each stop = its " ++
+        "previews (U10 B2: an emptied one's line; else, after a successful map + export, every " ++
+        "mapped claim's S → G → A, K once iff at least one claim is mapped and every mapped " ++
+        "claim passed: a claim proven ⇔ mapped ∧ S/G/A passed ∧ every mapped claim passed ∧ the " ++
+        "kernels accepted) — until an infrastructure outcome, the results; each stop = its " ++
         "lines + exit (`admitOrder`); an " ++
         "interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart " ++
         "(`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan " ++
         "with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit " ++
         "--help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's " ++
         "effects = admission effects + output writes, no project file (`admitNoWrite`), each " ++
-        "write whole lines (`admitLines`), each consumer of Σ reading its projection " ++
-        "(`frozenShared`). K5's memo lives in the interpreter (a hit starts no process)."
+        "write whole lines (`admitLines`), the barrier, the fills + the proof build each " ++
+        "reading its projection of Σ (`frozenShared`; the profile files, the algebra bytes + " ++
+        "the digests: `admitOrder`). K5's memo lives in the interpreter (a hit starts no process)."
     claims :=
       [(``AdmitClaims.admitOrder, ``FvdepAudit.Admit.Run.Proof.admit_exact),
         (``AdmitClaims.admitPrefix, ``FvdepAudit.Admit.Run.Proof.admit_prefix),
@@ -6789,13 +6924,17 @@ def admitEntryRow : Row :=
     claim :=
       "P_E's map under the countdown, then each statement's theorem in order (`mappingExact`); " ++
         "a preview's map, an unmapped claim allowed (`previewMappingExact`); every " ++
-        "statement's S → G → A first, the first stop ending the entry (`preAllExact`); a " ++
-        "statement's outcome = U2 E5 under its key over E6's observations (`verdictExact`); " ++
-        "after K the first statement not PROVEN decides (`judgedExact`); a profile claim's " ++
-        "key = the carrier's with the entry's own C4 digest (`profileKeyExact`)."
+        "statement's S → G → A first, the first stop ending an operation or published entry " ++
+        "(`preAllExact`; a preview's mapped claims each pass through S → G → A, none ending it: " ++
+        "`admitOrder`); a statement's outcome = U2 E5 under its key over E6's observations " ++
+        "(`verdictExact`); after K, for an operation or published entry, the first statement " ++
+        "not PROVEN decides (`judgedExact`); a " ++
+        "published profile's carrier (`carrierExact`) + a profile claim's key = the carrier's " ++
+        "with the entry's own C4 digest (`profileKeyExact`)."
     claims :=
       [(``AdmitStageClaims.mappingExact, ``FvdepAudit.Admit.Run.Proof.mapping_eq),
         (``AdmitStageClaims.previewMappingExact, ``FvdepAudit.Admit.Run.Proof.previewMapping_eq),
+        (``AdmitStageClaims.carrierExact, ``FvdepAudit.Admit.Run.Proof.carrier_eq),
         (``AdmitStageClaims.profileKeyExact, ``FvdepAudit.Admit.Run.Proof.profileKey_eq),
         (``AdmitStageClaims.preAllExact, ``FvdepAudit.Admit.Run.Proof.preAll_eq),
         (``AdmitStageClaims.verdictExact, ``FvdepAudit.Admit.Run.Proof.verdict_eq),
@@ -7675,14 +7814,17 @@ def oracleProfileEntryRow : Row :=
       "The entry stage yields the record exactly when `<M>.entry` is a definition with a " ++
         "value within the budget that C2 reads (`profileForm`, no read-through facts) as a " ++
         "record whose projection = the row: the entry " ++
-        "module, the identity texts, every operation's fields + deviations in order, " ++
-        "`uncovered`, each name plain + spelled as the row's (statuses + axioms aside); the " ++
-        "incoherence refusal exactly when the projection differs."
+        "module's spelling (the module itself = the row's locator, never decoded from the " ++
+        "payload), the identity texts, every operation's fields + deviations in order, " ++
+        "`uncovered`, each represented payload name plain + spelled as the row's (statuses + " ++
+        "axioms aside); the incoherence refusal exactly when the projection differs; the budget " ++
+        "refusal exactly when the entry value's expanded size passes the budget."
     claims :=
       [(``ResolveClaims.sameEntryExact, ``FvdepAudit.Oracle.Resolve.Proof.sameEntry_iff),
         (``ResolveClaims.profileEntryExact, ``FvdepAudit.Oracle.Resolve.Proof.profileEntry_exact),
         (``ResolveClaims.profileEntryIncoherent,
-          ``FvdepAudit.Oracle.Resolve.Proof.profileEntry_incoherent)]
+          ``FvdepAudit.Oracle.Resolve.Proof.profileEntry_incoherent),
+        (``ResolveClaims.profileEntryBudget, ``FvdepAudit.Oracle.Resolve.Proof.profileEntry_budget)]
     subject := ``FvdepCore.Oracle.profileEntry
     path := []
     noCaller := "support"
@@ -7696,8 +7838,11 @@ def oracleModelsRow : Row :=
     claim :=
       "Each operation's partition (record order) = its model, a definition of the models' " ++
         "export whose type `sigOf` reads (`op` = the operation's name), applied by the step; " ++
-        "the first failing operation refuses."
-    claims := [(``ResolveClaims.modelPartsExact, ``FvdepAudit.Oracle.Resolve.Proof.modelParts_ok)]
+        "the first failing operation refuses, naming its model + its class (absent, no " ++
+        "definition, a type `sigOf` cannot read)."
+    claims :=
+      [(``ResolveClaims.modelPartsExact, ``FvdepAudit.Oracle.Resolve.Proof.modelParts_ok),
+        (``ResolveClaims.modelPartsRefused, ``FvdepAudit.Oracle.Resolve.Proof.modelParts_error)]
     subject := ``FvdepCore.Oracle.modelParts
     path := []
     noCaller := "support"
@@ -7708,7 +7853,9 @@ def oracleModelsRow : Row :=
 def oracleModelRootsRow : Row :=
   { component := `FvdepCore.Oracle.Resolve
     contract := "U10 C4"
-    claim := "The models export's roots = every operation's model, each once."
+    claim :=
+      "The models export's roots = every operation's model at its first occurrence, in record " ++
+        "order."
     claims :=
       [(``ResolveClaims.modelRootsExact, ``FvdepAudit.Oracle.Resolve.Proof.modelRoots_exact)]
     subject := ``FvdepCore.Oracle.modelRoots
@@ -7767,7 +7914,8 @@ def oracleCommandRow : Row :=
         "passing one names it), one evaluation per partition with a valid request (record " ++
         "order), each partition's replies read + charged before the next step, the replies " ++
         "merged by position, then one stdout write; each refusal = its line on stderr + exit 2, " ++
-        "no effect after it; " ++
+        "no effect after it; every module + root parameter of a name of string components = " ++
+        "them joined by `.` (`dottedPlain`); " ++
         "an interrupted run = a prefix of one; no project file written, none read through the " ++
         "generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); " ++
         "every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); " ++
@@ -7782,7 +7930,8 @@ def oracleCommandRow : Row :=
         (``OracleRunClaims.oracleLines, ``FvdepAudit.Oracle.Command.Proof.oracle_lines),
         (``cliOracle, ``Cli.plan_oracle), (``cliOracleArgs, ``Cli.oracleArgs_eq),
         (``cliOracleUsage, ``Cli.run_oracle_malformed),
-        (``cliOracleUsageLeading, ``Cli.run_oracle_malformed_leading)]
+        (``cliOracleUsageLeading, ``Cli.run_oracle_malformed_leading),
+        (``OracleRunClaims.dottedPlain, ``FvdepAudit.Package.Grammar.Spelling.dotted_plain)]
     subject := ``FvdepCore.Oracle.Command.plan
     path := [``main, ``Cli.plan, ``FvdepCore.Oracle.Command.plan]
     noCaller := ""
@@ -7796,15 +7945,34 @@ def oracleDriverRow : Row :=
   { component := `FvdepCore.Oracle.Driver
     contract := "U5b W0, W5, V3, Q4; U10 C4"
     claim :=
-      "The driver = the entry module + version imports, `Protocol/Types.lean` + " ++
+      "The evaluation driver = the entry module + version imports, `Protocol/Types.lean` + " ++
         "`Oracle/Wire.lean` after their import lines as fvdep was built (embedded; `lake " ++
         "test` checks the bytes), then a `main` answering each `requests.txt` line by " ++
         "`answer (@f)` into `/fvdep/work/out/replies.txt` (`f` = an operation's spec `S.fn`; " ++
-        "U10 C4: a profile operation's model). U10 C6's sample driver (`sampleText`) = the " ++
-        "same layout + `Oracle/Sample.lean`, its `main` writing `Sample.emit (@model) " ++
-        "(@samples) [(@w…)]`."
+        "U10 C4: a profile operation's model), run by `fvdep oracle` + U8 C7's differential " ++
+        "arm; the program + the toolchain's evaluation = residue `oracle-driver` (U10 C6's " ++
+        "sample driver: its own row)."
     claims := []
     subject := ``FvdepCore.Oracle.Driver.driverText
+    path := []
+    noCaller := "support"
+    residue := ["runtime"]
+    unproven := ["oracle-driver"] }
+
+/-- U10 C6: the sample step's source (residue `oracle-driver`). -/
+def sampleDriverRow : Row :=
+  { component := `FvdepCore.Oracle.Driver
+    contract := "U10 C6"
+    claim :=
+      "The sample driver (run by `fvdep profile … --check`'s sample step) = the entry module " ++
+        "+ version imports, `Protocol/Types.lean`, `Oracle/Wire.lean` + `Oracle/Sample.lean` " ++
+        "after their import lines as fvdep was built (embedded; `lake test` checks the bytes), " ++
+        "then a `main` that reads no request: it writes `Sample.emit (@model) (@samples) " ++
+        "[(@w…)]` (the witnesses in record order, through the `Args` instance the model's " ++
+        "signature picks) whole to `/fvdep/work/out/replies.txt`; the program + the " ++
+        "toolchain's evaluation = residue `oracle-driver`."
+    claims := []
+    subject := ``FvdepCore.Oracle.Driver.sampleText
     path := []
     noCaller := "support"
     residue := ["runtime"]
@@ -7824,7 +7992,8 @@ def profileCheckPlanRow : Row :=
         "prefix of one (`profilePrefix`); C1's single entry = C1 written apart " ++
         "(`checkTargetExact`); one operation's fold = C5 written apart (`profileVerdict`: " ++
         "positions counted, the first mismatch's line, the first infrastructure observation); " ++
-        "the plain-name guard (`plainRefsExact`) + the request check (`requestsBound`) exact; " ++
+        "the plain-name guard (`plainRefsExact`) + the request check (`requestsBound`: the " ++
+        "stream = each record's §8 object as J's canonical text + LF, written apart) exact; " ++
         "every effect = R1's, T1 without pins, the discovery, the view, an export, a sample " ++
         "step, an adapter step or a text write (`profileAllowed`); every text write = whole " ++
         "LF-ended lines with no raw Cc (`profileLines`); the `profile` grammar exact " ++
@@ -8230,7 +8399,8 @@ def listPlanRow : Row :=
       "`fvdep list` as a pure effect plan: R1's snapshot then R2's writes exact (`listOrder`: " ++
         "no project = the library source's head, a project = its pin after Q3's manifest read, " ++
         "a refusal = Q1's stop; L's notice first; Q5's toolchain + index.json; the rows' lines " ++
-        "| the envelope), an interrupted run a prefix of one (`listPrefix`); every effect = the " ++
+        "(a profile row's = `profileLine`: shared, tested presentation) | the envelope), an " ++
+        "interrupted run a prefix of one (`listPrefix`); every effect = the " ++
         "project, the read of fvdep.toml, Lake's parse, the snapshot or an output " ++
         "(`listAllowed`: no writer lock, capture, build or replace); every text write = whole " ++
         "LF-ended lines with no raw Cc (`listLines`); the rows over the decoded index = per id " ++
@@ -8241,8 +8411,9 @@ def listPlanRow : Row :=
         "help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit " ++
         "2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`); U10 C2's current " ++
         "profile entries over the decoded index = P4 + C2 written apart (`listProfiles`: per id " ++
-        "its latest published entry, with --previews its latest preview, each listing >= 1 " ++
-        "operation, ids ascending; a schema-1 index lists none)."
+        "its latest published entry, with --previews its latest preview, each shown only when " ++
+        "it lists an operation (never an earlier one), ids ascending; a schema-1 index lists " ++
+        "none)."
     claims :=
       [(``ListPlanClaims.listOrder, ``FvdepAudit.Workflow.Report.Proof.list_exact),
         (``ListPlanClaims.listPrefix, ``FvdepAudit.Workflow.Report.Proof.list_prefix),
@@ -8941,15 +9112,15 @@ def ledger : Ledger :=
         phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow, oracleEntryRow,
         oracleSigRow, oracleProfileRowRow, oracleProfileCoherenceRow, oracleProfileEntryRow,
         oracleModelsRow, oracleModelRootsRow, oracleDispatchRow, oracleInterleaveRow,
-        oracleCommandRow, oracleDriverRow, oracleEffectsRow, toolsRow, manifestTreeRow,
-        libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow, initPlanRow,
-        listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
-        sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
-        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
-        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow, toolsRow,
+        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow,
+        initPlanRow, listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow,
+        sampleEmitRow, sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow,
+        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
+        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

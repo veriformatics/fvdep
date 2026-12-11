@@ -579,7 +579,7 @@ theorem dropFinalLF_push (b : ByteArray) : dropFinalLF (b.push 0x0A) = b := by
   unfold withoutFinalLF
   simp [ByteArray.push, List.getLast?_append, List.dropLast_append_of_ne_nil]
 
-/-- Encoding refuses an index outside schema 1, else gives its canonical text + LF. -/
+/-- Encoding refuses an index outside its schema (1 or 2), else gives its canonical text + LF. -/
 theorem encode_index_iff (i : IndexFile) (b : ByteArray) :
     encodeIndex i = .ok b ↔ IndexWF i ∧ b = (print (indexLayout i)).push 0x0A := by
   have hc := index_check i

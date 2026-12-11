@@ -5,10 +5,12 @@ import FvdepCore.Manifest
 import FvdepCore.Oracle.Driver
 
 /-! U7 Part B B2 + B4 + B5 (contract `docs/contracts/U7-judge.md`), phase 1's pure stages: Σ's
-modules + projections + digest; candidate discovery over e1a (the four registry constants' export:
-a provisional registry read — no module of origin is known before the observation step, so each
-constant's module is guessed from its name, `<M>.entry` in `M`, every other constant in the registry
-module — under B5's per-walk countdown, then the candidate roots e1 exports, each with the entry
+modules + projections + digest; candidate discovery over e1a (the four root registry constants'
+export, + the preview list's when its module is present: a provisional registry read — no module of
+origin is known before the observation step, so each constant's module is guessed from its name,
+`<M>.entry` in `M`, a first component `FvdepPreview` in the preview registry module, every other
+constant in the root registry module — under B5's per-walk countdown, then the candidate roots e1
+exports, each with the entry
 naming it); B5's candidate index over Facts₁ + its history against the base; U10 B1's profile roots,
 Σ's algebra + profile entry files, I4's admission cap. Pure. -/
 
@@ -80,11 +82,24 @@ def modFactsOf (ms : List (String × String × ByteArray)) (mods : List (String 
 
 /-! ## B4: candidate discovery -/
 
-/-- The module a name suggests: `<M>.entry` → `M`, a name under the preview registry module → that
-module (U10 R4), every other name → the root registry module. -/
-def guessedModule : Name → Name
-  | .str m "entry" => m
-  | n => if previewModule.isPrefixOf n then previewModule else rootModule
+/-- The registry module a name's first component selects (U10 R4; U6 I2's ownership):
+`FvdepPreview` → the preview registry module, any other → the root registry module. -/
+def registryGuess (n : Name) : Name :=
+  if n.getRoot == `FvdepPreview then previewModule else rootModule
+
+/-- The module a name suggests, given the phase-1 closure's library modules `ms`: `<M>.entry` with
+`M` among `ms` → `M`, every other name → `registryGuess`. Exact for every constant C2 reads
+through in a library `fvdep index` accepts but one form: U6 I2's ownership gives each library
+declaration its module's first component; a list reads through its own registry module's helpers
+alone (another module's constant = C2's form refusal); an entry C2 reads lies in a module of the
+closure (its registry imports it). The one form: a registry helper named `<M>.entry` for a module
+`M` of the closure is taken for `M`'s entry, so this read refuses it where `fvdep index` reads the
+helper — kept over entry-file modules alone, which turned a misplaced entry module's V1 reason into
+this read's form refusal. The authoritative read decides every case (B5). -/
+def guessedModule (ms : List Name) (n : Name) : Name :=
+  match n with
+  | .str m "entry" => if ms.contains m then m else registryGuess n
+  | _ => registryGuess n
 
 /-- An export's declarations as facts, each in module `mod n` (types + values from the tables). -/
 def factsWith (mod : Name → Name) (t : Tables) : Facts :=
@@ -107,10 +122,10 @@ def factsWith (mod : Name → Name) (t : Tables) : Facts :=
     abiType := []
     specDefeq := [] }
 
-/-- e1a's declarations as provisional facts: the guessed modules + the phase-1 closure's library
-modules (the preview list's presence: U10 R4). -/
+/-- e1a's declarations as provisional facts: the guessed modules (over `mods`' names) + the phase-1
+closure's library modules (the preview list's presence: U10 R4). -/
 def provisionalFacts (t : Tables) (mods : List ModFacts) : Facts :=
-  { factsWith guessedModule t with modules := mods }
+  { factsWith (guessedModule (mods.map (·.name))) t with modules := mods }
 
 /-- Why a registry read stopped: a form C2 cannot read, or a list past its decode budget. -/
 inductive ReadFail where

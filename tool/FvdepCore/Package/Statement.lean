@@ -10,7 +10,8 @@ namespace FvdepCore.Package.Statement
 
 open Lean FvdepCore.Index.Registry FvdepCore.Package.Algebra
 
-/-- No loose bound variable at depth `d` or above, no free or meta variable. -/
+/-- No loose bound variable at depth `d` or above, no free variable or expression metavariable
+(levels unread: no producer holds a level metavariable). -/
 def closedAt : Expr → Nat → Bool
   | .bvar i, d => decide (i < d)
   | .fvar _, _ => false

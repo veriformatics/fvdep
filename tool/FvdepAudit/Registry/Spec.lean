@@ -401,4 +401,22 @@ def ProofsAt (F : Facts) (c : Name) (pr : Proofs) : Prop :=
       d.kind = .defn ∧
       d.value = some e ∧ Denotes F `Fvdep.Registry proofsFormSpec e [] [c] (proofsVal pr)
 
+/-- An entry reference's record, its annotation dropped (written apart from `Val.payload`). -/
+def payloadS : Val → Val
+  | .entry _ v => v
+  | v => v
+
+/-- U10 R4 + U4 C-registry: the certificate's selection, written apart — the root `modules` +
+`profiles` lists' records (entry annotations dropped), the preview `profiles` list's records exactly
+when its module is observed (`previews = some`), `notices`, `removed`, in that order, each with its
+list constant + element form. -/
+def certificateS (r : RawLists) : List (Name × Form × List Val) :=
+  [(`Fvdep.Registry.modules, moduleFormSpec, r.modules.map payloadS),
+      (`Fvdep.Registry.profiles, profileFormSpec, r.profiles.map payloadS)] ++
+    (match r.previews with
+    | some vs => [(`FvdepPreview.Registry.profiles, profileFormSpec, vs.map payloadS)]
+    | none => []) ++
+    [(`Fvdep.Registry.notices, noticeFormSpec, r.notices),
+      (`Fvdep.Registry.removed, removedFormSpec, r.removed)]
+
 end FvdepAudit.Registry.Spec

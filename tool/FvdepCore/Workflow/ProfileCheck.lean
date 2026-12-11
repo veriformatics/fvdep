@@ -8,7 +8,8 @@ C5 + C6): R1's snapshot (`select`), C1's single-entry resolution (`checkTarget`)
 no-adapter stops, then C4's E2 + T1 + the view + E3 + the models' export, then per operation (record
 order) C6's sample step + its reader, the requests' bounds, U8-E's contained adapter step over the
 same inputs + `pair`; the result = `verdict` over every operation's observations. Text only: no
-write, no writer lock, no receipt (development evidence). -/
+project file written, no writer lock, no receipt (development evidence) — fvdep's own cache + step
+files aside (the snapshot's store, the views, the steps' run directories). -/
 
 namespace FvdepCore.Workflow.ProfileCheck
 
@@ -303,7 +304,8 @@ def usage : String :=
     "witness of each deviation. Then it sends the same inputs to the adapter, which\n" ++
     "runs the package, and compares the replies with the model's.\n\n" ++
     "The result is development evidence, not a proof. It trusts the adapter and the\n" ++
-    "package's runtime. fvdep writes no file.\n\n" ++
+    "package's runtime. fvdep writes no receipt and does not change your project\n" ++
+    "files; it can write its cache and temporary files.\n\n" ++
     "Without a version, it checks the current published entry, else the current\n" ++
     "preview. The adapter speaks adapter protocol v1 on its standard input and\n" ++
     "output. It runs contained, in <dir> when you give --project, else in the\n" ++

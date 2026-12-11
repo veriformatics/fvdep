@@ -183,8 +183,7 @@ theorem runs_onExportA (x : Plan.Run) (view : String) (fmods : List (String × L
       rfl
     | ok ta =>
       simp only [budgetedRaw_eq, provisionalFacts_eq, modFactsOf_eq]
-      cases
-        readS x.lim.decodeNodes { factsWith guessS ta with modules := modFactsS x.mods fmods } with
+      cases readS x.lim.decodeNodes (provisionalS ta (modFactsS x.mods fmods)) with
       | error rf =>
         cases rf with
         | form c =>

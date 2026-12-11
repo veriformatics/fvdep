@@ -190,6 +190,7 @@ case_ "help profile" 0 stdout "$profile_line" help profile
 case_ "--project <dir> profile --help" 0 stdout "$profile_line" --project x profile --help
 case_ "profile without --check" 2 stderr "$profile_line" profile npm:a@1
 case_ "profile with -- and no adapter" 2 stderr "$profile_line" profile npm:a@1 --check --
+case_ "profile --project before --" 2 stderr "$profile_line" profile npm:a@1 --check --project -- -- x
 case_ "profile malformed target" 2 stderr "$profile_line" profile 'npm:p@1#A' --check
 case_ "profile two --project options" 2 stderr "$profile_line" \
     --project a profile npm:a@1 --check --project b

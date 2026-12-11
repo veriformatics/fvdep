@@ -267,8 +267,8 @@ theorem certificate_tables (r : RawLists) :
 /-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10; reviewer-27 A1-2): a request always
 exists; it asks about each constant of e1 in the reader's order (the join's positions: answer `i`
 belongs to constant `i`), none else, each entry's (ABI shape, spec), each compat entry's (spec, the
-first listed target's spec), each certificate literal (its table denotes that literal) + the three
-record types. -/
+first listed target's spec), each certificate literal (its table denotes that literal) + the six
+record types (U10 R4). -/
 theorem e1Names_consts (t : Tables) : e1Names t = (constsS t).map Prod.fst := by
   unfold e1Names constsS
   rw [List.map_filterMap]
@@ -402,10 +402,10 @@ theorem mapM_zip_ok {α β γ : Type} (f : α × β → Except String γ) :
 
 /-- U7 B5 `joinExact` (reviewer-26 J11 + J11-2): on answers of the request's length, a successful
 join holds, for each e1 constant at its position, the declaration its own answer makes with e1's
-type + value (`mainS`) and the companion it names (`compS`) — every real row before any synthetic
-companion, a companion an e1 row already declares dropped (`withCompanionsS`) —, the modules +
-entry files as given, no axiom list, and each ABI, compat, record + certificate answer paired with
-its own question by position. -/
+type, value + universe parameters (`mainS`) and the companion it names (`compS`) — every real row
+before any synthetic companion, a companion an e1 row already declares dropped
+(`withCompanionsS`) —, the modules + entry files as given, no axiom list, and each ABI, compat,
+record + certificate answer paired with its own question by position. -/
 theorem observed_exact (t : Tables) (q : Questions) (a : Answers) (mods : List ModFacts)
     (files : List String) (o : Observed) (hlen : a.names.length = (constsS t).length)
     (h : observed t q a mods files = .ok o) :
@@ -441,5 +441,11 @@ theorem observed_exact (t : Tables) (q : Questions) (a : Answers) (mods : List M
     obtain ⟨p, hp, hj⟩ := hall i (n, e) y hi hy
     obtain ⟨x, ty, lps, rfl, hk, hty, hlps, rfl⟩ := (joinOne_ok t n e y p).mp hj
     exact ⟨x, ty, lps, ⟨hi, hy, hk, hty, hlps⟩, hp⟩
+
+/-- B4a's wire kind table = `declKindS` (written apart). -/
+theorem kind_table (k : DKind) : k.toDecl = declKindS k := by cases k <;> rfl
+
+/-- B4a's wire safety table = `safetyS` (written apart). -/
+theorem safety_table (s : DSafety) : s.toDecl = safetyS s := by cases s <;> rfl
 
 end FvdepAudit.Admit.Observe.Join

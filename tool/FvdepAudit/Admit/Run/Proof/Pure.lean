@@ -115,12 +115,12 @@ theorem sigmaDigest_eq (h : ByteArray → String) (s : Sigma) : sigmaDigest h s 
 /-! ## B4 -/
 
 theorem guessedModule_eq : guessedModule = guessS := by
-  funext n
+  funext es n
   rfl
 
 theorem provisionalFacts_eq (t : Tables) (mods : List ModFacts) :
-    provisionalFacts t mods = { factsWith guessS t with modules := mods } := by
-  unfold provisionalFacts
+    provisionalFacts t mods = provisionalS t mods := by
+  unfold provisionalFacts provisionalS
   rw [guessedModule_eq]
 
 theorem find_overBudget (k : Nat) (F : Facts) (cs : List (Name × Name)) :
