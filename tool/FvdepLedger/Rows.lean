@@ -4266,7 +4266,7 @@ def profileCoherenceExact : Prop :=
 /-- U10 C4's E3: the projection check holds exactly when the decoded entry's represented fields =
 the row's (`EntrySame`, written apart: the entry module's spelling — the module itself comes from
 the row's locator —, the identity texts, every operation's fields + deviations in order,
-`uncovered`; each name from the payload plain + spelled as the row's). -/
+`uncovered`; each represented payload name plain + spelled as the row's). -/
 def sameEntryExact : Prop :=
   ∀ (r : ProfileRow) (e : ProfileEntry), sameEntry r e = true ↔ EntrySame r e
 
@@ -6799,8 +6799,9 @@ def admitPlanRow : Row :=
       "A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the " ++
         "destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's " ++
         "phase-1 projection, the fills + view, the registry constants' roots, e1a + the " ++
-        "provisional read (B4's module guess: `<M>.entry` → `M` for a module `M` of the " ++
-        "closure, else the first component's registry module), the candidate roots + their " ++
+        "provisional read (B4's module guess: a private name → its encoded module, " ++
+        "`<M>.entry` → `M` for a module `M` of the closure, else the first component's " ++
+        "registry module), the candidate roots + their " ++
         "grammar + roots, e1, the observation, " ++
         "B5 (the join + Σ's algebra + profile files, the countdowns, the certificate, C3 + U10 " ++
         "P, C4 + C6, U10 I4's cap, C7 against the base), one proof build, each target in order " ++

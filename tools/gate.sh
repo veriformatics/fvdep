@@ -89,7 +89,7 @@ stage() {
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
 # these shards. Five run shards split the run phase by measured CI time, each holding one
 # memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9, admit 9,
-# acceptance-library 7, coverage 5; two of them in one shard run one after the other) + a keyed
+# acceptance-library 7, coverage 8; two of them in one shard run one after the other) + a keyed
 # stage (its marks upload);
 # `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` + the launch profiles'
 # `profile-check` (their own runner, the pinned trees: no run shard passes 40 min); `probes` runs after
@@ -489,9 +489,9 @@ profile_witness() {
         bash tests/profile/witness.sh
 }
 
-# U10's blind suite (tester-13, contract U10 T): tests/profiles/suite.sh = run.py over its merged groups
-# (U10-C1: the schema-2 document through `fvdep-dev index decode`); FVDEP_PROFILES_CASE narrows (no
-# mark).
+# U10's blind suite (tester-13, contract U10 T): tests/profiles/suite.sh = run.py over its
+# merged groups + its merged case ids (suite.sh: whole groups merged, single cases exact);
+# FVDEP_PROFILES_CASE narrows (no mark).
 profiles_suite() {
     suite profiles-suite "$(stage_key profiles-suite)" "${FVDEP_PROFILES_CASE:-}" \
         bash tests/profiles/suite.sh

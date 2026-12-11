@@ -10,7 +10,8 @@ the census agrees with the rows, each measured archive's digest = its row's arti
 (tools/trees.lock: profile-node, profile-rust, base64-js, semver, base64-crate, cpython) are installed by
 tools/fetch-tools.sh; the Rust harness is built here into .gate/profile-check/bin (on PATH).
 Usage: bash tests/profile-check/run.sh [--entry <p>@<v>] (--entry: that entry's run alone — a narrowed
-run vouches for nothing; every check before the runs still runs).
+run vouches for nothing; every check before the runs still runs; an --entry naming no listed entry
+fails).
 """
 
 from __future__ import annotations
@@ -152,6 +153,8 @@ def main() -> int:
     rows = {f"{r['id']}@{r['version']}": r for r in json.loads((ROOT / "index.json").read_text())["profiles"]
             if r["operations"]}
     listed = entries()
+    if args.entry is not None and args.entry not in listed:
+        fail(f"--entry {args.entry} names no entry of tests/profile-check/entries.tsv")
     for key in sorted(rows.keys() - listed.keys()):
         fail(f"{key} is not listed in tests/profile-check/entries.tsv")
     for key in sorted(listed.keys() - rows.keys()):

@@ -313,6 +313,20 @@ def preview_helper_entry(root: Path) -> None:
                                 "namespace FvdepPreview.Registry"))
 
 
+def preview_helper_private(root: Path) -> None:
+    # U10 close round 3 (reviewer-47 G1): a `private` helper of the preview registry module (U6
+    # admits the modifier; I2's ownership reads the written name) exports as
+    # `_private.FvdepPreview.Registry.0.FvdepPreview.Lists.chunk`, the declaring module inside its
+    # name; `fvdep index` reads it as that module's helper, so admission's provisional read must too.
+    lib = pf.Library(root, REPO, REPO, keys=("step",))
+    p = lib.add(pf.Profile(area="preview", proof_kinds=["good"]))
+    lib.finish(preview_expr="FvdepPreview.Lists.chunk",
+               preview_helpers=("end FvdepPreview.Registry\n\n"
+                                f"private def FvdepPreview.Lists.chunk : List {pf.TYPES}.Profile := "
+                                f"[{p.entry}.entry]\n\n"
+                                "namespace FvdepPreview.Registry"))
+
+
 def preview_helper_elsewhere(root: Path) -> None:
     # A helper another module declares (owned there) = C2's form refusal: the preview list reads
     # through `FvdepPreview.Registry`'s own helpers alone.
@@ -345,6 +359,8 @@ BUILDERS: dict[str, tuple[Callable[[Path], None], int, list[str]]] = {
                                            esc(f"PREVIEW {HELPER}: every claim proven")]),
     "preview-helper-entry": (preview_helper_entry, 0, [esc("ADMITTED trial.step@1.0.0"),
                                                        esc(f"PREVIEW {HELPER}: every claim proven")]),
+    "preview-helper-private": (preview_helper_private, 0, [esc("ADMITTED trial.step@1.0.0"),
+                                                           esc(f"PREVIEW {HELPER}: every claim proven")]),
     "preview-helper-unowned": (preview_helper_unowned, 1, [
         esc("REFUSED library: FvdepPreview.Registry 7:4 ownership PackageLists.chunk")]),
     "preview-helper-elsewhere": (preview_helper_elsewhere, 1, [

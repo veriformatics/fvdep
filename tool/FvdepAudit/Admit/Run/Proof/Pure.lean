@@ -114,8 +114,17 @@ theorem sigmaDigest_eq (h : ByteArray → String) (s : Sigma) : sigmaDigest h s 
 
 /-! ## B4 -/
 
+theorem privateModule_eq : privateModule? = privateS := by
+  funext n
+  induction n with
+  | anonymous => rfl
+  | str _ _ ih => exact ih
+  | num _ k _ => cases k <;> rfl
+
 theorem guessedModule_eq : guessedModule = guessS := by
   funext es n
+  unfold guessedModule guessS
+  rw [privateModule_eq]
   rfl
 
 theorem provisionalFacts_eq (t : Tables) (mods : List ModFacts) :

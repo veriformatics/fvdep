@@ -113,15 +113,28 @@ def registryS : List Name :=
 /-- The library's root modules. -/
 def rootsS : List String := ["Fvdep", "FvdepPreview"]
 
+/-- B4: the module a `private` declaration's name encodes (Lean's `mkPrivateNameCore`:
+`_private.<M>.0.<n>`, `n` free of numeric components → `M`); any other name = none. -/
+def privateS : Name → Option Name
+  | .num p 0 =>
+    if p.getRoot == `_private && p != `_private then some (p.replacePrefix `_private .anonymous)
+    else none
+  | .str p _ => privateS p
+  | _ => none
+
 /-- B4: the module a registry constant's name suggests, given the closure's library modules `es`
-(`<M>.entry` with `M` among `es` → `M`; any other name by its first component: `FvdepPreview` →
-the preview registry module (U10 R4; U6 I2's ownership), else the root registry module). -/
+(a private name → its encoded module, `privateS`; `<M>.entry` with `M` among `es` → `M`; any
+other name by its first component: `FvdepPreview` → the preview registry module (U10 R4; U6 I2's
+ownership), else the root registry module). -/
 def guessS (es : List Name) (n : Name) : Name :=
-  match n with
-  | .str m "entry" =>
-    if es.contains m then m
-    else if n.getRoot == `FvdepPreview then `FvdepPreview.Registry else `Fvdep.Registry
-  | _ => if n.getRoot == `FvdepPreview then `FvdepPreview.Registry else `Fvdep.Registry
+  match privateS n with
+  | some m => m
+  | none =>
+    match n with
+    | .str m "entry" =>
+      if es.contains m then m
+      else if n.getRoot == `FvdepPreview then `FvdepPreview.Registry else `Fvdep.Registry
+    | _ => if n.getRoot == `FvdepPreview then `FvdepPreview.Registry else `Fvdep.Registry
 
 /-- B4: e1a's declarations as provisional facts (`factsWith`, shared: the export's tables read as
 declarations) in the guessed modules + the closure's library modules. -/

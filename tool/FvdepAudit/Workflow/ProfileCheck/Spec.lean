@@ -80,8 +80,9 @@ def ReadsBack (sig : Protocol.Sig) (xs : List Protocol.Val) : Prop :=
 
 /-- The adapter's request stream, written apart from `Differential.batch` + `requestBytes`: each
 record's request = §8's object (`args` = its values' layouts `valSpec`, then `op`) as J's canonical
-text (`canonical`: no whitespace, every control character escaped, so no raw LF), then LF (byte
-10), in record order — every record, a repeat included (no deduplication). -/
+text (`canonical`: no formatting whitespace, each C0 control + DEL inside a string escaped — J4;
+C1 controls stay raw UTF-8 —, so no raw LF), then LF (byte 10), in record order — every record,
+a repeat included (no deduplication). -/
 def StreamS (sig : Protocol.Sig) (reqs : List (List Protocol.Val)) : List UInt8 :=
   reqs.flatMap fun xs =>
     FvdepAudit.Json.Spec.canonical
