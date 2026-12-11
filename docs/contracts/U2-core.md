@@ -1,5 +1,7 @@
 # U2 Pure core + coverage ledger — contract (agent-read)
 
+Amended by U11 (`docs/contracts/U11-updates.md`): P6–P9 read the command's effective status snapshot (U11 S1: the lifecycle record's observed notices ++ the pinned snapshot's); X2's files += `lifecycle-v1.json` for `fvdep index` (U11 A3).
+
 Sources: `.agent/spec.md` Decisions (Self-verification + its scope, Conformance method, Verification profile, Proof policy, Public interface, Data formats, Lifecycle, Domains), `docs/interface.md` §2–§6, `docs/library.md` Naming, `.claude/rules/tiers.md` + `tests.md`. U2 = the pure decision core later units call + the gate that binds every claim about fvdep's own code to a checked theorem about the executed function on its shipped call path. Commands using the core land in U8; persistence primitives (durable replace, fsync FFI, fault injection), codecs + key digests in U3; observation producers (sandbox, phases, kernels) in U5–U7.
 
 Tiers: **kernel** = every predicate below. I/E/P/X = proof targets: each a closed theorem about the shipped function, its own property test (`.claude/rules/tests.md`); every definition + theorem → one statement-faithfulness review (astra) before credit. L = gate predicates: a blind `tester` fixture suite (L9) + MAIN's probes. **residue (tested)** = the interpreter's effect → primitive mapping (X6): the U1 K2 smoke cases.

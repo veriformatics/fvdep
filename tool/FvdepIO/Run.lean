@@ -5,18 +5,18 @@ import FvdepIO.Workflow
 
 /-! The interpreter (contract `docs/contracts/U2-core.md` X6; ledger residue `interpreter`): each
 effect → its IO primitive. Tested, never proved: the U1 K2 smoke cases cover the output mapping;
-`fvdep index`'s observation effects + `index.json`'s read/replace = `FvdepIO.Index` (residue
-`lean-env`; F2 for the file). -/
+`fvdep index`'s observation effects + the read/replace of `index.json` + `lifecycle-v1.json` =
+`FvdepIO.Index` (residue `lean-env`; F2 for the files). -/
 
 namespace FvdepIO
 
 open FvdepCore
 
-/-- One effect against the real streams, the working directory's `index.json`, the library
-observations + the oracle's (`FvdepIO.Oracle`), the workflow's (`FvdepIO.Workflow`): a project file
-is read by U8 Q2's `file` effect, U2's generic `read` answers an error for it; a `replace` of
-`fvdep.lock` or `fvdep.toml` = U3 F2 in the guarded project directory (W1), `index.json`'s = U4's
-route in the working directory. -/
+/-- One effect against the real streams, the working directory's `index.json` +
+`lifecycle-v1.json`, the library observations + the oracle's (`FvdepIO.Oracle`), the workflow's
+(`FvdepIO.Workflow`): a project file is read by U8 Q2's `file` effect, U2's generic `read` answers
+an error for it; a `replace` of `fvdep.lock` or `fvdep.toml` = U3 F2 in the guarded project
+directory (W1), `index.json`'s + `lifecycle-v1.json`'s = U4's route in the working directory. -/
 def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Admit.State)
     (ws : IO.Ref Workflow.State) : Eff → IO Response
   | .out s => do
@@ -29,9 +29,11 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
     h.putStr s
     h.flush
     pure .done
-  | .read .index => Index.readIndex
+  | .read .index => Index.readNamed "index.json"
+  | .read .lifecycle => Index.readNamed "lifecycle-v1.json"
   | .read _ => pure (.read (.error "file reads of the project files arrive with U8"))
-  | .replace .index b => Index.replaceIndex b
+  | .replace .index b => Index.replaceNamed "index.json" b
+  | .replace .lifecycle b => Index.replaceNamed "lifecycle-v1.json" b
   | .replace f b => Workflow.replaceIn ws f b
   | .probe => Index.probe
   | .libraryFacts => Index.libraryFacts st

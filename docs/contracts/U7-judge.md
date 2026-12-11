@@ -1,5 +1,7 @@
 # U7 — judge + verification profile v1 (contract; agent-read) — part A, the judge
 
+Amended by U11 (`docs/contracts/U11-updates.md`): B·C7 (`admit --base` reuses the extended history: profile removals, U11 B5).
+
 Requirement: Decisions "Conformance method" (4)–(9), "Verification profile", "Self-verification scope", U2 E1–E7 (U7 produces the `statement`, `graph`, `axioms`, `kernel` observations E5 judges), the U6 ruling (a reached derived `partial` helper refuses). Part A = the judge for one consumer module; part B (U7-A2) = library admission, `fvdep admit`, `fvdep trust` + T3's claim, written once part A runs. Review: consultant-15 round 1 (18 rows: 1 accept, 16 amend, 1 reject = the R3 soundness blocker); MAIN's rulings `.scratch/u7/rulings-c15.md`; round 2 on v2 (6 closed, 9 open, 3 new gaps: `.scratch/consultant-15/verdicts-r2.md`) — every open row + new gap fixed after the bound by MAIN in this v3; drafts `.scratch/u7/contract-draft-v{1,2}.md`.
 
 Inputs: `.scratch/researcher-17/table.md` (kernel CLIs, exit codes, a measured matrix, pins), `.scratch/researcher-18/table.md` (canaries, known defects on the exact pins), `.scratch/researcher-8/table.md`, `.scratch/u7/notes.md` (incl. the vflab spike), Lean 4.35.0's comparator (`Lake/Check/{Compare,Axioms,Util}.lean`, `Lake/CLI/Check.lean`).

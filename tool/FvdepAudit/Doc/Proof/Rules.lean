@@ -137,10 +137,59 @@ theorem contractRef_iff (s : String) :
     exact ⟨⟨_, ModuleRef.parse_toString _, rfl⟩, hb⟩
 
 open FvdepAudit.Package.Grammar.Proof in
+/-- U11 A1: the entry-id check decides `EntryIdText`. -/
+theorem isEntryId_iff (s : String) : isEntryId s = true ↔ EntryIdText s := by
+  unfold isEntryId EntryIdText
+  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, isPackageId_iff]
+  constructor
+  · rintro (⟨h, hb⟩ | h)
+    · obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp h
+      exact
+        Or.inl
+          ⟨m, (ModuleId.toString_parse hm).symm, by
+            rw [ModuleId.toString_parse hm]; exact hb⟩
+    · exact Or.inr h
+  · rintro (⟨m, rfl, hb⟩ | h)
+    · exact Or.inl ⟨by simp [ModuleId.parse_toString], hb⟩
+    · exact Or.inr h
+
+open FvdepAudit.Package.Grammar.Proof in
+theorem locatorOk_iff (t : Value) :
+    locatorOk t = true ↔
+      t = .null ∨ ∃ s, t = .str s ∧ FvdepAudit.Package.Grammar.Spec.PlainNameText s := by
+  cases t <;> simp [locatorOk, isPlainText_iff]
+
+/-- U11 A1: the lifecycle compat check decides `FeedCompatValue` on an object. -/
+theorem feedCompatOk_iff (ms : List (String × Value)) :
+    feedCompatOk ms = true ↔ FeedCompatValue (.obj ms) := by
+  unfold FeedCompatValue
+  constructor
+  · intro h
+    unfold feedCompatOk at h
+    split at h
+    · rename_i st t ver
+      simp only [Bool.and_eq_true, List.contains_iff_mem, locatorOk_iff, decide_eq_true_eq] at h
+      obtain ⟨⟨⟨hst, ht⟩, hv⟩, hb⟩ := h
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp hv
+      refine ⟨st, t, x, ?_, hst, ht, ?_⟩
+      · rw [EntryVersion.toString_parse hx]
+      · unfold SpellingFits
+        rw [EntryVersion.toString_parse hx]
+        exact hb
+    · simp at h
+  · rintro ⟨st, t, x, h, hst, ht, hx⟩
+    simp only [Value.obj.injEq] at h
+    subst h
+    simp only [feedCompatOk, Bool.and_eq_true, List.contains_iff_mem, locatorOk_iff,
+      EntryVersion.parse_toString, Option.isSome_some, decide_eq_true_eq]
+    exact ⟨⟨⟨hst, ht⟩, trivial⟩, hx⟩
+
+open FvdepAudit.Package.Grammar.Proof in
 theorem check_iff (r : Rule) (v : Value) : r.check v = true ↔ ruleHolds r v := by
   cases r <;> cases v <;>
     simp [Rule.check, ruleHolds, isPackageId_iff, isArtifact_iff, isRuntime_iff, isOption_iff,
-      isOpName_iff, isDevName_iff, isPlainText_iff, isProfileModule_iff]
+      isOpName_iff, isDevName_iff, isPlainText_iff, isProfileModule_iff, isEntryId_iff,
+      feedCompatOk_iff, FeedCompatValue]
   · constructor
     · intro h
       obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h

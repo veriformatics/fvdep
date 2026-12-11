@@ -191,6 +191,25 @@ def compatOk : List (String × Value) → Bool
     | none => false
   | _ => false
 
+/-- U11 A1: a lifecycle notice's or removed record's id — an operation id (U2 `ModuleId`, within the
+document bound) or a profile id (U10 P2: it holds `:`, so the two grammars are disjoint). -/
+def isEntryId (s : String) : Bool :=
+  (ModuleId.parse s).isSome && s.utf8ByteSize ≤ 65536 || Package.Grammar.isPackageId s
+
+/-- U11 A1: a transport locator — null, or a plain name (U10 P6). -/
+def locatorOk : Value → Bool
+  | .null => true
+  | .str s => Package.Grammar.isPlainText s
+  | _ => false
+
+/-- U11 A1: a lifecycle compat edge's members — exactly `status` (C5's three), `theorem` (the
+transport locator), `version` (canonical). -/
+def feedCompatOk : List (String × Value) → Bool
+  | [("status", .str st), ("theorem", t), ("version", .str ver)] =>
+    ["open", "proven", "trusts"].contains st && locatorOk t && (EntryVersion.parse ver).isSome &&
+      ver.utf8ByteSize ≤ 65536
+  | _ => false
+
 /-! ## D5 schema syntax + walk -/
 
 /-- A JSON value's kind (D5: a field's general type = a list of kinds). -/
@@ -248,6 +267,10 @@ inductive Rule where
   | profileModule
   /-- A text of 1 to `cap` UTF-8 bytes without a Unicode `Cc` character. -/
   | text (cap : Nat)
+  /-- U11 A1: an operation id or a profile id. -/
+  | entryId
+  /-- U11 A1: a lifecycle compat edge (null or its object). -/
+  | feedCompat
   deriving DecidableEq, Repr
 
 def Rule.check : Rule → Value → Bool
@@ -277,6 +300,9 @@ def Rule.check : Rule → Value → Bool
   | .contractRef, .str s => (ModuleRef.parse s).any (·.version.isSome) && s.utf8ByteSize ≤ 65536
   | .profileModule, .str s => Package.Grammar.isProfileModule s
   | .text cap, .str s => isText cap s
+  | .entryId, .str s => isEntryId s
+  | .feedCompat, .null => true
+  | .feedCompat, .obj ms => feedCompatOk ms
   | _, _ => false
 
 /-- An object's discriminator (D5 (a)): its key + the values it accepts; a string discriminator

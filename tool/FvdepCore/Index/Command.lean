@@ -1,12 +1,14 @@
 import FvdepCore.Index.Assemble
+import FvdepCore.Lifecycle.Feed
 import FvdepCore.Plan
 
 /-! `fvdep index [--check]` as a plan (contracts `docs/contracts/U4-library.md` C1 + C9,
-`docs/contracts/U10-profiles.md` I4): the observation effects (`probe`, `libraryFacts`, `replay`)
-answer; the pure stages decide in C9's order — library presence, toolchain, build, load, registry
-form, certificate, entry rules, replay, statuses + warnings, schema (2), the 1 MiB cap — and only
-then is `index.json` read (`--check`) or replaced. Every message leaves through `line` (interface
-§1's line rule). -/
+`docs/contracts/U10-profiles.md` I4, `docs/contracts/U11-updates.md` A3): the observation effects
+(`probe`, `libraryFacts`, `replay`) answer; the pure stages decide in C9's order — library
+presence, toolchain, build, load, registry form, certificate, entry rules, replay, statuses +
+warnings, schema (2), the 1 MiB cap, then the lifecycle feed (A2's projection, schema 1, its 1 MiB
+cap) — and only then are `index.json` + `lifecycle-v1.json` read in that order (`--check`) or
+replaced in that order. Every message leaves through `line` (interface §1's line rule). -/
 
 namespace FvdepCore.Index.Command
 
@@ -44,6 +46,17 @@ def indexCap : Nat := 1048576
 
 /-- U10 I4: the refusal of an encoded index over the cap (`n` = its bytes, final LF included). -/
 def capLine (n : Nat) : String := s!"The index would pass 1 MiB ({n} bytes)."
+
+/-- U11 A3: the feed's refusal outside schema 1 (unreached from a well-formed index: a capacity or
+registry fault, never a clipped document). -/
+def feedSchemaLine (e : DocError) : String :=
+  s!"The lifecycle feed is outside schema 1: {e.render}."
+
+/-- U11 A1 + A3: the feed's byte cap (every old client reads it under that cap). -/
+def feedCap : Nat := 1048576
+
+/-- U11 A3: the feed over its cap (a capacity stop: nothing written). -/
+def feedCapLine : String := "The lifecycle feed would pass 1 MiB."
 
 def internal (what : String) : String := s!"internal: {what} got another effect's response"
 
@@ -106,10 +119,21 @@ def replayStage : Response → Option String
   | .replay (.error r) => some s!"Could not run the kernel replay: {r}."
   | _ => some (internal "the kernel replay")
 
-/-- C9 after replay: statuses + warnings, then the schema, then I4's cap — the warnings + the
-refusal, or the warnings + the canonical bytes + the entry count (operations + profiles). -/
+/-- U11 A3, after the index's cap: the feed — A2's projection of the decided index, each locator
+from the same statuses (C5's counted theorems) — its schema, then its cap. -/
+def feedStage (o : Observed) (l : Lists) (i : IndexFile) : Except String ByteArray :=
+  match statuses o.facts o.axioms l with
+  | .error f => .error (render f)
+  | .ok rs =>
+    match Lifecycle.encodeLifecycle (Lifecycle.lifecycleOf i (locator rs)) with
+    | .error e => .error (feedSchemaLine e)
+    | .ok b => if b.size ≤ feedCap then .ok b else .error feedCapLine
+
+/-- C9 after replay: statuses + warnings, then the schema, then I4's cap, then the feed (U11 A3) —
+the warnings + the refusal, or the warnings + both canonical byte strings + the entry count
+(operations + profiles): both documents decided before any file effect. -/
 def indexStage (h : ByteArray → String) (tc : String) (o : Observed) (l : Lists) :
-    Except (List String × String) (List String × ByteArray × Nat) :=
+    Except (List String × String) (List String × ByteArray × ByteArray × Nat) :=
   match assemble o.facts o.axioms l tc h with
   | .error f => .error ([], render f)
   | .ok (v, ws) =>
@@ -120,7 +144,10 @@ def indexStage (h : ByteArray → String) (tc : String) (o : Observed) (l : List
       | .error e => .error (ws.map Warning.render, schemaLine e)
       | .ok b =>
         if b.size ≤ indexCap then
-          .ok (ws.map Warning.render, b, i.operations.length + (i.profiles.getD []).length)
+          match feedStage o l i with
+          | .error m => .error (ws.map Warning.render, m)
+          | .ok fb =>
+            .ok (ws.map Warning.render, b, fb, i.operations.length + (i.profiles.getD []).length)
         else .error (ws.map Warning.render, capLine b.size)
 
 /-- Stderr lines (when any), then the exit code. -/
@@ -134,23 +161,42 @@ def current : String := "index.json is current"
 
 def differs : String := "index.json differs from the library"
 
-/-- `--check`: the committed bytes against the decided ones (absent = differs). -/
-def compare (bytes : ByteArray) : Response → Plan UInt32
-  | .read (.ok (some b)) => if b.data = bytes.data then say current 0 else say differs 1
+def feedDiffers : String := "lifecycle-v1.json differs from the library"
+
+/-- U11 A3 `--check`, the second file: the committed feed against the decided bytes (absent =
+differs). -/
+def compareFeed (feed : ByteArray) : Response → Plan UInt32
+  | .read (.ok (some b)) => if b.data = feed.data then say current 0 else say feedDiffers 1
+  | .read (.ok none) => say feedDiffers 1
+  | .read (.error r) => stop [s!"Could not read lifecycle-v1.json: {r}."] 2
+  | _ => stop [internal "the feed read"] 2
+
+/-- `--check`: `index.json` first (absent or different = differs, the feed then unread), then the
+feed (U11 A3). -/
+def compare (bytes feed : ByteArray) : Response → Plan UInt32
+  | .read (.ok (some b)) =>
+    if b.data = bytes.data then .step (.read .lifecycle) (compareFeed feed) else say differs 1
   | .read (.ok none) => say differs 1
   | .read (.error r) => stop [s!"Could not read index.json: {r}."] 2
   | _ => stop [internal "the index read"] 2
 
-/-- The replace's outcome (C1: a failure = `commit_io`). -/
-def written (n : Nat) : Response → Plan UInt32
+/-- U11 A3: the feed replace's outcome (a failure leaves `index.json` new: a later run repairs). -/
+def writtenFeed (n : Nat) : Response → Plan UInt32
   | .replace (.ok ()) => say s!"Wrote index.json ({n} entries)" 0
+  | .replace (.error r) => stop [s!"Could not finish writing lifecycle-v1.json: {r}."] 2
+  | _ => stop [internal "the feed replace"] 2
+
+/-- The index replace's outcome (C1: a failure = `commit_io`), then the feed's replace (U11 A3). -/
+def written (feed : ByteArray) (n : Nat) : Response → Plan UInt32
+  | .replace (.ok ()) => .step (.replace .lifecycle feed) (writtenFeed n)
   | .replace (.error r) => stop [s!"Could not finish writing index.json: {r}."] 2
   | _ => stop [internal "the index replace"] 2
 
-/-- After the decision: the warnings, then the one file effect. -/
-def finish (check : Bool) (ws : List String) (b : ByteArray) (n : Nat) : Plan UInt32 :=
+/-- After the decision: the warnings, then the file effects (U11 A3: the index, then the feed). -/
+def finish (check : Bool) (ws : List String) (b feed : ByteArray) (n : Nat) : Plan UInt32 :=
   let act : Plan UInt32 :=
-    if check then .step (.read .index) (compare b) else .step (.replace .index b) (written n)
+    if check then .step (.read .index) (compare b feed)
+    else .step (.replace .index b) (written feed n)
   if ws.isEmpty then act else .step (.err (lines ws)) fun _ => act
 
 /-- After the replay: the index stages, then the decision. -/
@@ -161,7 +207,7 @@ def onReplay (h : ByteArray → String) (check : Bool) (tc : String) (o : Observ
   | none =>
     match indexStage h tc o l with
     | .error (ws, m) => stop (ws ++ [m]) 2
-    | .ok (ws, b, n) => finish check ws b n
+    | .ok (ws, b, fb, n) => finish check ws b fb n
 
 /-- After the observation: the registry's judgment, then the replay. -/
 def onFacts (h : ByteArray → String) (check : Bool) (tc : String) (r : Response) : Plan UInt32 :=

@@ -45,14 +45,14 @@ theorem index_prefix (h : ByteArray → String) (check : Bool) (evs : List (Eff 
   obtain ⟨rest, code, hc⟩ := runs_extends hr
   exact ⟨rest, code, (index_exact h check _ code).mp hc⟩
 
-/-- U4 C1: every run, completed or interrupted, reads `index.json` alone + only with `--check`, and
-replaces `index.json` alone + only without it. -/
+/-- U4 C1 + U11 A3: every run, completed or interrupted, reads `index.json` + `lifecycle-v1.json`
+alone + only with `--check`, and replaces them alone + only without it (their order: `IndexRun`). -/
 theorem index_files (h : ByteArray → String) (check : Bool) (evs : List (Eff × Response))
     (r : Option UInt32) :
     Plan.Runs (Index.Command.plan h check) evs r →
       ∀ x ∈ evs,
-        (∀ f, x.1 = .read f → f = .index ∧ check = true) ∧
-          ∀ f b, x.1 = .replace f b → f = .index ∧ check = false := by
+        (∀ f, x.1 = .read f → (f = .index ∨ f = .lifecycle) ∧ check = true) ∧
+          ∀ f b, x.1 = .replace f b → (f = .index ∨ f = .lifecycle) ∧ check = false := by
   intro hr x hx
   have hs := every_runs hr (every_plan h check) x hx
   exact ⟨hs.1, hs.2.1⟩

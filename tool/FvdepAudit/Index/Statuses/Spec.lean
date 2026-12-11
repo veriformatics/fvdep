@@ -111,7 +111,8 @@ inductive CompatJudged (F : Facts) (ax : List (Name × List Name)) (T : Expr) (n
     p.compat = some t → Judged F ax t (CompatOk T new old) r → CompatJudged F ax T new old (.ok p) r
 
 /-- C5 + C9 for a validated entry `e`: its obligations' outcomes in entry order, its compat edge
-(T = its spec's declared type, `old` = the compat version's listed spec), its warnings in C9's order
+(T = its spec's declared type, `old` = the compat version's listed spec), the compat theorem C5
+counts (U11 A2: a mapped theorem whose outcome names no cause), its warnings in C9's order
 (obligations, compat, a mapped compat theorem with no compat declared). -/
 def EntrySpec (F : Facts) (ax : List (Name × List Name)) (l : Lists) (e : Entry) (s : EntryStatus) :
     Prop :=
@@ -129,6 +130,9 @@ def EntrySpec (F : Facts) (ax : List (Name × List Name)) (l : Lists) (e : Entry
                     listedAt? l e.id c = some old ∧
                     CompatJudged F ax d.type e.spec old.spec pr r ∧ edge = some (c, r)) ∧
               s.compat = edge.map (fun x => (x.1, x.2.1, x.2.2.1)) ∧
+              (∀ t,
+                s.counted = some t ↔
+                  (∃ c st a, edge = some (c, st, a, none)) ∧ ∃ p, pr = .ok p ∧ p.compat = some t) ∧
               ∃ ignored : List Warning,
                 (e.compat = none ∧
                       (∃ p t,

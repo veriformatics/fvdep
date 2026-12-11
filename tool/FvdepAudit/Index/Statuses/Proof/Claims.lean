@@ -311,6 +311,21 @@ theorem ignoredWarnings_iff (e : Entry) (pr : Except Why Proofs) (ignored : List
       | none => simp [hp, eq_comm]
       | some t => simp [hp, eq_comm]
 
+/-- U11 A2: `countedOf` = the theorem of an edge outcome without a cause. -/
+theorem countedOf_iff (edge : Option (String × Status × List String × Option Why))
+    (pr : Except Why Proofs) (t : Name) :
+    countedOf edge pr = some t ↔
+      (∃ c st a, edge = some (c, st, a, none)) ∧ ∃ p, pr = .ok p ∧ p.compat = some t := by
+  unfold countedOf
+  rcases edge with _ | ⟨c, st, a, w⟩
+  · simp
+  · cases w with
+    | some w' => simp
+    | none =>
+      cases pr with
+      | error w' => simp
+      | ok p => simp
+
 theorem entryStatus_iff (F : Facts) (ax : List (Name × List Name)) (l : Lists) (e : Entry)
     (hc : CompatResolved F l e) (s : EntryStatus) :
     entryStatus F ax l e = .ok s ↔ EntrySpec F ax l e s := by
@@ -329,18 +344,21 @@ theorem entryStatus_iff (F : Facts) (ax : List (Name × List Name)) (l : Lists) 
         obtain ⟨hl, hall⟩ := (outcomes_iff F ax _ e.obligations rs).mp hos
         exact
           ⟨proofRegistry F e, proofRegistry_spec F e, rs, hl, hall, rfl, edge,
-            (compatEdge_iff F ax l e _ hc edge).mp hed, rfl, ignoredWarnings e (proofRegistry F e),
+            (compatEdge_iff F ax l e _ hc edge).mp hed, rfl, fun t =>
+            countedOf_iff edge (proofRegistry F e) t, ignoredWarnings e (proofRegistry F e),
             (ignoredWarnings_iff e _ _).mp rfl, rfl⟩
-  · rintro ⟨pr, hpr, rs, hl, hall, hobl, edge, hedge, hcompat, ignored, hign, hwarn⟩
+  · rintro ⟨pr, hpr, rs, hl, hall, hobl, edge, hedge, hcompat, hcount, ignored, hign, hwarn⟩
     have e₁ := registryOf_unique hpr (proofRegistry_spec F e)
     subst e₁
     have hos := (outcomes_iff F ax _ e.obligations rs).mpr ⟨hl, hall⟩
     have hed := (compatEdge_iff F ax l e _ hc edge).mpr hedge
     have hi := (ignoredWarnings_iff e _ ignored).mpr hign
     simp only [hos, hed, Except.ok.injEq]
-    obtain ⟨o, c, w⟩ := s
-    dsimp only at hobl hcompat hwarn
-    subst hobl hcompat hwarn
+    have hk : s.counted = countedOf edge (proofRegistry F e) :=
+      Option.ext fun t => (hcount t).trans (countedOf_iff edge _ t).symm
+    obtain ⟨o, c, w, k⟩ := s
+    dsimp only at hobl hcompat hwarn hk
+    subst hobl hcompat hwarn hk
     simp only [warningsOf, hi]
 
 /-! ## Every entry of a validated registry -/

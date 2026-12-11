@@ -2,13 +2,16 @@ import FvdepAudit.Index.Assemble.Spec
 import FvdepCore.Index.Command
 
 /-! `fvdep index [--check]` written apart (contracts `docs/contracts/U4-library.md` C1 + C9,
-`docs/contracts/U10-profiles.md` I4): a complete run as a relation over the observation answers,
-stage by stage in C9's order — library presence, toolchain (`Trimmed`), build, load, registry form,
-certificate, entry rules, replay, statuses + warnings, schema (2), the 1 MiB cap — then the one file
-effect. Messages + record fields are written here
-from C9 + A2. Shared with the shipped code: the claimed functions (`readRaw`, `Lists.ofRaw`,
-`certificate`, `validate`, `assemble`, `IndexFile.ofJson`, `encodeIndex`), the tested presentation
-(`escapeControls`, `render`, `Warning.render`, `DocError.render`), the effect vocabulary. -/
+`docs/contracts/U10-profiles.md` I4, `docs/contracts/U11-updates.md` A3): a complete run as a
+relation over the observation answers, stage by stage in C9's order — library presence, toolchain
+(`Trimmed`), build, load, registry form, certificate, entry rules, replay, statuses + warnings,
+schema (2), the 1 MiB cap, then the lifecycle feed (A2's projection, schema 1, its 1 MiB cap) — then
+the file effects: `--check` reads `index.json`, then (when equal) `lifecycle-v1.json`; without it,
+`index.json` is replaced, then `lifecycle-v1.json`. Messages + record fields are written here from
+C9 + A2 + A3. Shared with the shipped code: the claimed functions (`readRaw`, `Lists.ofRaw`,
+`certificate`, `validate`, `assemble`, `IndexFile.ofJson`, `encodeIndex`, `statuses`, `locator`,
+`lifecycleOf`, `encodeLifecycle`), the tested presentation (`escapeControls`, `render`,
+`Warning.render`, `DocError.render`), the effect vocabulary. -/
 
 namespace FvdepAudit.Index.Command.Spec
 
@@ -85,11 +88,25 @@ def schemaMsg (e : DocError) : String := s!"The index is outside schema 2: {e.re
 /-- U10 I4: the encoded index (final LF included) over 1 MiB. -/
 def capMsg (n : Nat) : String := s!"The index would pass 1 MiB ({n} bytes)."
 
+def feedSchemaMsg (e : DocError) : String := s!"The lifecycle feed is outside schema 1: {e.render}."
+
+/-- U11 A3, after the index's cap: A2's projection of the decided index `i`, each locator taken from
+the statuses C5 decided (`statuses`' counted theorems, through `locator`), encoded under schema 1,
+within 1 MiB (1,048,576 bytes, final LF included) — or the refusal. -/
+def Fed (o : Observed) (l : Lists) (i : IndexFile) (j : Except String ByteArray) : Prop :=
+  match statuses o.facts o.axioms l with
+  | .error f => j = .error (render f)
+  | .ok rs =>
+    match Lifecycle.encodeLifecycle (Lifecycle.lifecycleOf i (locator rs)) with
+    | .error e => j = .error (feedSchemaMsg e)
+    | .ok fb =>
+      if fb.size ≤ 1048576 then j = .ok fb else j = .error "The lifecycle feed would pass 1 MiB."
+
 /-- C9 after replay: statuses + warnings (`assemble`), then the schema (`IndexFile.ofJson`), then
-the canonical bytes (`encodeIndex`) within I4's 1 MiB (1,048,576 bytes) + the entry count
-(operations + profile rows) — or the warnings + the refusal. -/
+the canonical bytes (`encodeIndex`) within I4's 1 MiB (1,048,576 bytes), then the feed (`Fed`) —
+both documents + the entry count (operations + profile rows), or the warnings + the refusal. -/
 def Indexed (h : ByteArray → String) (raw : String) (o : Observed) (l : Lists)
-    (j : Except (List String × String) (List String × ByteArray × Nat)) : Prop :=
+    (j : Except (List String × String) (List String × ByteArray × ByteArray × Nat)) : Prop :=
   match assemble o.facts o.axioms l raw h with
   | .error f => j = .error ([], render f)
   | .ok (v, ws) =>
@@ -100,34 +117,64 @@ def Indexed (h : ByteArray → String) (raw : String) (o : Observed) (l : Lists)
       | .error e => j = .error (ws.map Warning.render, schemaMsg e)
       | .ok b =>
         if b.size ≤ 1048576 then
-          j = .ok (ws.map Warning.render, b, i.operations.length + (i.profiles.getD []).length)
+          ∃ jf,
+            Fed o l i jf ∧
+              match jf with
+              | .error m => j = .error (ws.map Warning.render, m)
+              | .ok fb =>
+                j =
+                  .ok
+                    (ws.map Warning.render, b, fb,
+                      i.operations.length + (i.profiles.getD []).length)
         else j = .error (ws.map Warning.render, capMsg b.size)
 
-/-- `--check`'s result: the committed bytes against the decided ones (absent = differs). -/
-def Compared (b : ByteArray) (rr : Except String (Option ByteArray)) (evs : List (Eff × Response))
-    (code : UInt32) : Prop :=
+/-- U11 A3 `--check`, the second file: the committed feed against the decided bytes (absent =
+differs). -/
+def ComparedFeed (fb : ByteArray) (rr : Except String (Option ByteArray))
+    (evs : List (Eff × Response)) (code : UInt32) : Prop :=
   match rr with
   | .ok (some c) =>
-    if c.data = b.data then Said "index.json is current" 0 evs code
+    if c.data = fb.data then Said "index.json is current" 0 evs code
+    else Said "lifecycle-v1.json differs from the library" 1 evs code
+  | .ok none => Said "lifecycle-v1.json differs from the library" 1 evs code
+  | .error r => Refused [s!"Could not read lifecycle-v1.json: {r}."] evs code
+
+/-- `--check`'s result: the committed `index.json` against the decided bytes (absent or different =
+differs, the feed unread), then the feed (U11 A3). -/
+def Compared (b fb : ByteArray) (rr : Except String (Option ByteArray))
+    (evs : List (Eff × Response)) (code : UInt32) : Prop :=
+  match rr with
+  | .ok (some c) =>
+    if c.data = b.data then
+      ∃ rr' post, evs = (.read .lifecycle, .read rr') :: post ∧ ComparedFeed fb rr' post code
     else Said "index.json differs from the library" 1 evs code
   | .ok none => Said "index.json differs from the library" 1 evs code
   | .error r => Refused [s!"Could not read index.json: {r}."] evs code
 
-/-- The replace's result (`n` = the entry count). -/
-def Wrote (n : Nat) (rr : Except String Unit) (evs : List (Eff × Response)) (code : UInt32) :
+/-- U11 A3: the feed replace's result (`n` = the entry count; a failure leaves `index.json` new). -/
+def WroteFeed (n : Nat) (rr : Except String Unit) (evs : List (Eff × Response)) (code : UInt32) :
     Prop :=
   match rr with
   | .ok () => Said s!"Wrote index.json ({n} entries)" 0 evs code
+  | .error r => Refused [s!"Could not finish writing lifecycle-v1.json: {r}."] evs code
+
+/-- The index replace's result, then (when it succeeded) the feed's replace (U11 A3). -/
+def Wrote (fb : ByteArray) (n : Nat) (rr : Except String Unit) (evs : List (Eff × Response))
+    (code : UInt32) : Prop :=
+  match rr with
+  | .ok () =>
+    ∃ rr' post, evs = (.replace .lifecycle fb, .replace rr') :: post ∧ WroteFeed n rr' post code
   | .error r => Refused [s!"Could not finish writing index.json: {r}."] evs code
 
-/-- After the decision: the warnings (when any) on stderr, then the one file effect — `--check`
-reads `index.json` + compares, else `index.json` is replaced by the decided bytes. -/
-def Decided (check : Bool) (ws : List String) (b : ByteArray) (n : Nat)
+/-- After the decision: the warnings (when any) on stderr, then the file effects — `--check` reads
+`index.json` (then the feed) + compares, else `index.json` is replaced by the decided bytes, then
+the feed. -/
+def Decided (check : Bool) (ws : List String) (b fb : ByteArray) (n : Nat)
     (evs : List (Eff × Response)) (code : UInt32) : Prop :=
   ∃ rest,
     evs = (if ws = [] then [] else [(.err (Out ws), .done)]) ++ rest ∧
-      if check then ∃ rr post, rest = (.read .index, .read rr) :: post ∧ Compared b rr post code
-      else ∃ rr post, rest = (.replace .index b, .replace rr) :: post ∧ Wrote n rr post code
+      if check then ∃ rr post, rest = (.read .index, .read rr) :: post ∧ Compared b fb rr post code
+      else ∃ rr post, rest = (.replace .index b, .replace rr) :: post ∧ Wrote fb n rr post code
 
 /-- C9 replay, then the index stages + the decision. -/
 def Replayed (h : ByteArray → String) (check : Bool) (raw : String) (o : Observed) (l : Lists)
@@ -142,7 +189,7 @@ def Replayed (h : ByteArray → String) (check : Bool) (raw : String) (o : Obser
           Indexed h raw o l j ∧
             match j with
             | .error (ws, m) => Refused (ws ++ [m]) rest code
-            | .ok (ws, b, n) => Decided check ws b n rest code
+            | .ok (ws, b, fb, n) => Decided check ws b fb n rest code
 
 /-- C9 build → load → registry form → certificate → entry rules, then the replay. -/
 def Built (h : ByteArray → String) (check : Bool) (raw : String) (evs : List (Eff × Response))

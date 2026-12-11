@@ -826,6 +826,15 @@ plant_profiles_case() {
 probe profiles-suite plant_profiles_case "FAIL schema.duplicate-key" \
     env FVDEP_PROFILES_CASE=schema.duplicate-key bash -c 'source tools/gate.sh; profiles_suite'
 
+# updates-suite: a merged feed case expecting another result line fails, named (one case: one small
+# fixture library's index build).
+plant_updates_case() {
+    sed -i 's#\.code(0)\.stdout("index\.json is current")#.code(0).stdout("index.json is old")#' \
+        tests/updates/cases_feed.py
+}
+probe updates-suite plant_updates_case "FAIL feed.check-current" \
+    env FVDEP_UPDATES_CASE=feed.check-current bash -c 'source tools/gate.sh; updates_suite'
+
 # clib-suite: the no-project case expecting another line fails, named (one case, no build).
 plant_clib_case() {
     sed -i "s/^NO_PROJECT = 'No fvdep.toml found/NO_PROJECT = 'No fvdep.toml here/" tests/clib/run.py
@@ -1302,6 +1311,9 @@ index' _ "$scratch/index.lock"
 }
 plant_index_drift() { printf ' ' >>index.json; }
 probe index-drift plant_index_drift "index.json differs from the library" index_stage
+# U11 A6: the committed feed one byte off.
+plant_index_lifecycle() { printf ' ' >>lifecycle-v1.json; }
+probe index-lifecycle plant_index_lifecycle "lifecycle-v1.json differs from the library" index_stage
 plant_index_forged() {
     cat >FvdepProofs/Probe.lean <<'EOF'
 import Lean

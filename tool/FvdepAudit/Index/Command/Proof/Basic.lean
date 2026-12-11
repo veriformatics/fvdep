@@ -189,8 +189,23 @@ theorem judged_iff (o : Observed) (j : Except String Lists) :
         refine .inr ⟨hall, ?_⟩
         cases hval : validate o.facts (Lists.ofRaw r) <;> simp_all
 
+theorem fed_iff (o : Observed) (l : Lists) (i : IndexFile) (j : Except String ByteArray) :
+    Fed o l i j ↔ j = feedStage o l i := by
+  unfold Fed feedStage
+  cases statuses o.facts o.axioms l with
+  | error f => exact Iff.rfl
+  | ok rs =>
+    simp only
+    cases Lifecycle.encodeLifecycle (Lifecycle.lifecycleOf i (locator rs)) with
+    | error e => exact Iff.rfl
+    | ok fb =>
+      by_cases hc : fb.size ≤ 1048576
+      · simp only [feedCap, hc, ↓reduceIte]
+      · simp only [feedCap, hc, ↓reduceIte]
+        rfl
+
 theorem indexed_iff (h : ByteArray → String) (raw : String) (o : Observed) (l : Lists)
-    (j : Except (List String × String) (List String × ByteArray × Nat)) :
+    (j : Except (List String × String) (List String × ByteArray × ByteArray × Nat)) :
     Indexed h raw o l j ↔ j = indexStage h raw o l := by
   unfold Indexed indexStage
   cases assemble o.facts o.axioms l raw h with
@@ -206,15 +221,40 @@ theorem indexed_iff (h : ByteArray → String) (raw : String) (o : Observed) (l 
       | error e => exact Iff.rfl
       | ok b =>
         by_cases hc : b.size ≤ 1048576
-        · simp only [indexCap, hc, ↓reduceIte]
+        · simp only [indexCap, hc, ↓reduceIte, fed_iff, exists_eq_left]
+          cases feedStage o l i with
+          | error m => exact Iff.rfl
+          | ok fb => exact Iff.rfl
         · simp only [indexCap, hc, ↓reduceIte]
           rfl
 
 /-! ## The stages -/
 
-theorem runs_compare (b : ByteArray) (evs : List (Eff × Response)) (code : UInt32) :
-    Plan.Runs (.step (.read .index) (Index.Command.compare b)) evs (some code) ↔
-      ∃ rr post, evs = (.read .index, .read rr) :: post ∧ Compared b rr post code := by
+theorem runs_compareFeed (fb : ByteArray) (evs : List (Eff × Response)) (code : UInt32) :
+    Plan.Runs (.step (.read .lifecycle) (compareFeed fb)) evs (some code) ↔
+      ∃ rr post, evs = (.read .lifecycle, .read rr) :: post ∧ ComparedFeed fb rr post code := by
+  rw [runs_fit (fits_read .lifecycle)]
+  refine exists_congr fun rr => exists_congr fun post => and_congr_right fun _ => ?_
+  cases rr with
+  | error r => exact runs_stop _ (List.cons_ne_nil _ _) post code
+  | ok x =>
+    cases x with
+    | none => exact runs_say _ _ post code
+    | some
+      c =>
+      show
+        Plan.Runs (if c.data = fb.data then say current 0 else say feedDiffers 1) post (some code) ↔
+          if c.data = fb.data then Said "index.json is current" 0 post code
+          else Said "lifecycle-v1.json differs from the library" 1 post code
+      by_cases hc : c.data = fb.data
+      · rw [ite_eq_left hc, ite_eq_left hc]
+        exact runs_say _ _ post code
+      · rw [ite_eq_right hc, ite_eq_right hc]
+        exact runs_say _ _ post code
+
+theorem runs_compare (b fb : ByteArray) (evs : List (Eff × Response)) (code : UInt32) :
+    Plan.Runs (.step (.read .index) (Index.Command.compare b fb)) evs (some code) ↔
+      ∃ rr post, evs = (.read .index, .read rr) :: post ∧ Compared b fb rr post code := by
   rw [runs_fit (fits_read .index)]
   refine exists_congr fun rr => exists_congr fun post => and_congr_right fun _ => ?_
   cases rr with
@@ -225,39 +265,56 @@ theorem runs_compare (b : ByteArray) (evs : List (Eff × Response)) (code : UInt
     | some
       c =>
       show
-        Plan.Runs (if c.data = b.data then say current 0 else say differs 1) post (some code) ↔
-          if c.data = b.data then Said "index.json is current" 0 post code
+        Plan.Runs
+            (if c.data = b.data then Plan.step (.read .lifecycle) (compareFeed fb)
+            else say differs 1)
+            post (some code) ↔
+          if c.data = b.data then
+            ∃ rr' post',
+              post = (.read .lifecycle, .read rr') :: post' ∧ ComparedFeed fb rr' post' code
           else Said "index.json differs from the library" 1 post code
       by_cases hc : c.data = b.data
       · rw [ite_eq_left hc, ite_eq_left hc]
-        exact runs_say _ _ post code
+        exact runs_compareFeed fb post code
       · rw [ite_eq_right hc, ite_eq_right hc]
         exact runs_say _ _ post code
 
-theorem runs_written (b : ByteArray) (n : Nat) (evs : List (Eff × Response)) (code : UInt32) :
-    Plan.Runs (.step (.replace .index b) (written n)) evs (some code) ↔
-      ∃ rr post, evs = (.replace .index b, .replace rr) :: post ∧ Wrote n rr post code := by
-  rw [runs_fit (fits_replace .index b)]
+theorem runs_writtenFeed (fb : ByteArray) (n : Nat) (evs : List (Eff × Response)) (code : UInt32) :
+    Plan.Runs (.step (.replace .lifecycle fb) (writtenFeed n)) evs (some code) ↔
+      ∃ rr post,
+        evs = (.replace .lifecycle fb, .replace rr) :: post ∧ WroteFeed n rr post code := by
+  rw [runs_fit (fits_replace .lifecycle fb)]
   refine exists_congr fun rr => exists_congr fun post => and_congr_right fun _ => ?_
   cases rr with
   | error r => exact runs_stop _ (List.cons_ne_nil _ _) post code
   | ok u => exact runs_say _ _ post code
 
-theorem runs_finish (check : Bool) (ws : List String) (b : ByteArray) (n : Nat)
+theorem runs_written (b fb : ByteArray) (n : Nat) (evs : List (Eff × Response)) (code : UInt32) :
+    Plan.Runs (.step (.replace .index b) (written fb n)) evs (some code) ↔
+      ∃ rr post, evs = (.replace .index b, .replace rr) :: post ∧ Wrote fb n rr post code := by
+  rw [runs_fit (fits_replace .index b)]
+  refine exists_congr fun rr => exists_congr fun post => and_congr_right fun _ => ?_
+  cases rr with
+  | error r => exact runs_stop _ (List.cons_ne_nil _ _) post code
+  | ok u => exact runs_writtenFeed fb n post code
+
+theorem runs_finish (check : Bool) (ws : List String) (b fb : ByteArray) (n : Nat)
     (evs : List (Eff × Response)) (code : UInt32) :
-    Plan.Runs (finish check ws b n) evs (some code) ↔ Decided check ws b n evs code := by
+    Plan.Runs (finish check ws b fb n) evs (some code) ↔ Decided check ws b fb n evs code := by
   have hact :
     ∀ rest,
       Plan.Runs
-          (if check then .step (.read .index) (Index.Command.compare b)
-          else .step (.replace .index b) (written n))
+          (if check then .step (.read .index) (Index.Command.compare b fb)
+          else .step (.replace .index b) (written fb n))
           rest (some code) ↔
-        if check then ∃ rr post, rest = (.read .index, .read rr) :: post ∧ Compared b rr post code
-        else ∃ rr post, rest = (.replace .index b, .replace rr) :: post ∧ Wrote n rr post code := by
+        if check then
+          ∃ rr post, rest = (.read .index, .read rr) :: post ∧ Compared b fb rr post code
+        else
+          ∃ rr post, rest = (.replace .index b, .replace rr) :: post ∧ Wrote fb n rr post code := by
     intro rest
     cases check
-    · exact runs_written b n rest code
-    · exact runs_compare b rest code
+    · exact runs_written b fb n rest code
+    · exact runs_compare b fb rest code
   unfold finish Decided
   cases ws with
   | nil =>
@@ -293,8 +350,8 @@ theorem runs_onReplay (h : ByteArray → String) (check : Bool) (tc : String) (o
         obtain ⟨ws, m⟩ := p
         exact runs_stop _ (by simp) rest code
       | ok p =>
-        obtain ⟨ws, b, n⟩ := p
-        exact runs_finish check ws b n rest code
+        obtain ⟨ws, b, fb, n⟩ := p
+        exact runs_finish check ws b fb n rest code
 
 theorem runs_onFacts (h : ByteArray → String) (check : Bool) (tc : String)
     (evs : List (Eff × Response)) (code : UInt32) :
@@ -421,12 +478,24 @@ theorem every_runs {α : Type} {P : Eff → Prop} {p : Plan α} {evs : List (Eff
     · exact hp.1
     · exact ih (hp.2 resp) x hx
 
-/-- What every effect of `fvdep index` meets: `index.json` alone is read (with `--check`) or
-replaced (without it); each output write = one or more messages, each on its own line. -/
+/-- What every effect of `fvdep index` meets: `index.json` + `lifecycle-v1.json` alone are read
+(with `--check`) or replaced (without it); each output write = one or more messages, each on its own
+line. -/
 def Safe (check : Bool) (e : Eff) : Prop :=
-  (∀ f, e = .read f → f = .index ∧ check = true) ∧
-    (∀ f b, e = .replace f b → f = .index ∧ check = false) ∧
+  (∀ f, e = .read f → (f = .index ∨ f = .lifecycle) ∧ check = true) ∧
+    (∀ f b, e = .replace f b → (f = .index ∨ f = .lifecycle) ∧ check = false) ∧
     ∀ s, (e = .out s ∨ e = .err s) → ∃ ms, ms ≠ [] ∧ s = lines ms
+
+theorem safe_read (f : ProjectFile) (hf : f = .index ∨ f = .lifecycle) : Safe true (.read f) :=
+  ⟨fun _ h => by
+    cases h
+    exact ⟨hf, rfl⟩, (fun _ _ h => by cases h), fun _ hs => by rcases hs with h | h <;> cases h⟩
+
+theorem safe_replace (f : ProjectFile) (b : ByteArray) (hf : f = .index ∨ f = .lifecycle) :
+    Safe false (.replace f b) :=
+  ⟨(fun _ h => by cases h), fun _ _ h => by
+    cases h
+    exact ⟨hf, rfl⟩, fun _ hs => by rcases hs with h | h <;> cases h⟩
 
 theorem safe_observe (check : Bool) (e : Eff) (he : e = .probe ∨ e = .libraryFacts ∨ e = .replay) :
     Safe check e := by
@@ -457,41 +526,49 @@ theorem every_say (check : Bool) (m : String) (c : UInt32) : Every (Safe check) 
         · cases h⟩,
       fun _ => trivial⟩
 
-theorem every_compare (check : Bool) (b : ByteArray) (r : Response) :
-    Every (Safe check) (Index.Command.compare b r) := by
-  unfold Index.Command.compare
+theorem every_compareFeed (fb : ByteArray) (r : Response) :
+    Every (Safe true) (compareFeed fb r) := by
+  unfold compareFeed
   split <;> (try split) <;>
     first
-    | exact every_say check _ _
-    | exact every_stop check _ (List.cons_ne_nil _ _) 2
+    | exact every_say true _ _
+    | exact every_stop true _ (List.cons_ne_nil _ _) 2
 
-theorem every_written (check : Bool) (n : Nat) (r : Response) :
-    Every (Safe check) (written n r) := by
-  unfold written
+theorem every_compare (b fb : ByteArray) (r : Response) :
+    Every (Safe true) (Index.Command.compare b fb r) := by
+  unfold Index.Command.compare
+  split
+  · split
+    · exact every_step.mpr ⟨safe_read .lifecycle (.inr rfl), fun r => every_compareFeed fb r⟩
+    · exact every_say true _ _
+  · exact every_say true _ _
+  · exact every_stop true _ (List.cons_ne_nil _ _) 2
+  · exact every_stop true _ (List.cons_ne_nil _ _) 2
+
+theorem every_writtenFeed (n : Nat) (r : Response) : Every (Safe false) (writtenFeed n r) := by
+  unfold writtenFeed
   split <;>
     first
-    | exact every_say check _ _
-    | exact every_stop check _ (List.cons_ne_nil _ _) 2
+    | exact every_say false _ _
+    | exact every_stop false _ (List.cons_ne_nil _ _) 2
 
-theorem every_finish (check : Bool) (ws : List String) (b : ByteArray) (n : Nat) :
-    Every (Safe check) (finish check ws b n) := by
+theorem every_written (fb : ByteArray) (n : Nat) (r : Response) :
+    Every (Safe false) (written fb n r) := by
+  unfold written
+  split
+  · exact every_step.mpr ⟨safe_replace .lifecycle fb (.inr rfl), fun r => every_writtenFeed n r⟩
+  · exact every_stop false _ (List.cons_ne_nil _ _) 2
+  · exact every_stop false _ (List.cons_ne_nil _ _) 2
+
+theorem every_finish (check : Bool) (ws : List String) (b fb : ByteArray) (n : Nat) :
+    Every (Safe check) (finish check ws b fb n) := by
   have hact :
     Every (Safe check)
-      (if check then Plan.step (.read .index) (Index.Command.compare b)
-      else .step (.replace .index b) (written n)) := by
+      (if check then Plan.step (.read .index) (Index.Command.compare b fb)
+      else .step (.replace .index b) (written fb n)) := by
     cases check
-    · refine
-        every_step.mpr ⟨⟨(fun _ h => by cases h), fun f b' h => ?_, fun s hs => ?_⟩, fun r => ?_⟩
-      · cases h
-        exact ⟨rfl, rfl⟩
-      · rcases hs with h | h <;> cases h
-      · exact every_written false n r
-    · refine
-        every_step.mpr ⟨⟨fun f h => ?_, (fun _ _ h => by cases h), fun s hs => ?_⟩, fun r => ?_⟩
-      · cases h
-        exact ⟨rfl, rfl⟩
-      · rcases hs with h | h <;> cases h
-      · exact every_compare true b r
+    · exact every_step.mpr ⟨safe_replace .index b (.inl rfl), fun r => every_written fb n r⟩
+    · exact every_step.mpr ⟨safe_read .index (.inl rfl), fun r => every_compare b fb r⟩
   unfold finish
   cases ws with
   | nil => exact hact
@@ -504,7 +581,7 @@ theorem every_onReplay (h : ByteArray → String) (check : Bool) (tc : String) (
   · exact every_stop check _ (List.cons_ne_nil _ _) 2
   · split
     · exact every_stop check _ (by simp) 2
-    · exact every_finish check _ _ _
+    · exact every_finish check _ _ _ _
 
 theorem every_onFacts (h : ByteArray → String) (check : Bool) (tc : String) (r : Response) :
     Every (Safe check) (onFacts h check tc r) := by

@@ -181,13 +181,22 @@ def compatEdge (F : Facts) (ax : List (Name × List Name)) (l : Lists) (e : Entr
     (compatOutcome F ax T e.spec old pr).map fun r => some (c, r)
 
 /-- An entry's statuses: per obligation (entry order) its name, status + axioms; its compat edge
-(version, status, axioms); C9's warnings in order (obligations, compat, an ignored compat
-theorem). -/
+(version, status, axioms); C9's warnings in order (obligations, compat, an ignored compat theorem);
+the compat theorem C5 counts (U11 A2: the transport locator's source). -/
 structure EntryStatus where
   obligations : List (Name × Status × List String)
   compat : Option (String × Status × List String)
   warnings : List Warning
+  counted : Option Name
   deriving DecidableEq, Repr
+
+/-- U11 A2: the compat theorem C5 counts for the edge — a mapped theorem whose outcome has no
+cause (C9 names none); else none. -/
+def countedOf (edge : Option (String × Status × List String × Option Why))
+    (pr : Except Why Proofs) : Option Name :=
+  match edge, pr with
+  | some (_, _, _, none), .ok p => p.compat
+  | _, _ => none
 
 /-- C9: a mapped compat theorem of an entry that declares no compat. -/
 def ignoredWarnings (e : Entry) (pr : Except Why Proofs) : List Warning :=
@@ -212,7 +221,8 @@ def entryStatus (F : Facts) (ax : List (Name × List Name)) (l : Lists) (e : Ent
     .ok {
         obligations := (e.obligations.zip rs).map fun x => (x.1, x.2.1, x.2.2.1)
         compat := edge.map fun x => (x.1, x.2.1, x.2.2.1)
-        warnings := warningsOf e pr rs edge }
+        warnings := warningsOf e pr rs edge
+        counted := countedOf edge pr }
   | .error t, _ => .error t
   | _, .error t => .error t
 
@@ -227,6 +237,14 @@ where go : List Entry → Except Found (List (Entry × EntryStatus))
       | .ok s, .ok rest => .ok ((e, s) :: rest)
       | .error t, _ => .error (subject e.id e.version, .unobserved s!"axiom list of {t}")
       | _, .error f => .error f
+
+/-- U11 A2: the transport locator of (m, v) — the first status row of that (id, version): its
+counted compat theorem when plain (U10 P6), spelled by its string components joined by `.`; else
+none. -/
+def locator (rs : List (Entry × EntryStatus)) (m : ModuleId) (v : EntryVersion) : Option String :=
+  (rs.find? fun x => x.1.id == toString m && x.1.version == toString v).bind fun x =>
+    x.2.counted.bind fun t =>
+      if Package.Grammar.isPlainName t then some (Package.Grammar.nameText t) else none
 
 /-! ## U10 I2: a profile entry's claim statuses -/
 

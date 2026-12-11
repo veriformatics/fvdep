@@ -101,6 +101,20 @@ def StatusAxioms (st : String) (ns : List String) : Prop :=
   st = "proven" ∧ ns = [] ∨
     st = "open" ∧ (ns = [] ∨ "sorryAx" ∈ ns) ∨ st = "trusts" ∧ ns ≠ [] ∧ "sorryAx" ∉ ns
 
+/-- U11 A1: an operation id (U2) within the document bound, or a profile id (U10 P2). -/
+def EntryIdText (s : String) : Prop :=
+  (∃ m : ModuleId, s = toString m ∧ SpellingFits (toString m)) ∨
+    FvdepAudit.Package.Grammar.Spec.PackageIdText s
+
+/-- U11 A1: a lifecycle compat edge object — exactly `status` (one of C5's three), `theorem` (null
+or a plain name: the transport locator), `version` (canonical, within the document bound). -/
+def FeedCompatValue (v : Value) : Prop :=
+  ∃ (st : String) (t : Value) (x : EntryVersion),
+    v = .obj [("status", .str st), ("theorem", t), ("version", .str (toString x))] ∧
+      st ∈ ["open", "proven", "trusts"] ∧
+      (t = .null ∨ ∃ s, t = .str s ∧ FvdepAudit.Package.Grammar.Spec.PlainNameText s) ∧
+      SpellingFits (toString x)
+
 /-- The meaning of each scalar rule (D2 syntax, enumerations, the evidence kind's nullness). -/
 def ruleHolds : Rule → Value → Prop
   | .null, v => v = .null
@@ -139,6 +153,8 @@ def ruleHolds : Rule → Value → Prop
         SpellingFits (toString (ModuleRef.mk m (some x)))
   | .profileModule, v => ∃ s, v = .str s ∧ FvdepAudit.Package.Grammar.Spec.ProfileModuleText s
   | .text cap, v => ∃ s, v = .str s ∧ TextFits cap s
+  | .entryId, v => ∃ s, v = .str s ∧ EntryIdText s
+  | .feedCompat, v => v = .null ∨ FeedCompatValue v
 
 /-! ## D5 refusal walk: every violation, in order -/
 

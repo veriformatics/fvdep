@@ -1,0 +1,205 @@
+id	clause	expectation
+diff.branch	D1 D2 D3 T2	real sibling versions resolve separately; list their own constants/types/obligations
+diff.malformed	D1 D3	malformed ids/versions stop before library work
+diff.pin-membership-first	D1 D3	head has version, project's old pin does not; reject second before resolving first
+diff.removed	D1 D2 D3 B5	removed endpoint uses labels and historical metadata, active endpoint its own spec
+diff.same-version	D1 D3	same version pair exact usage, no library fetch
+feed.check-current	A3 A5 A7	--check compares both documents when current; byte-identical
+feed.check-drift	A3 A6 A7	one extra feed byte fails the lifecycle check; no write
+feed.check-missing	A3 A5 A7	missing lifecycle companion exits 1, without creating it
+feed.check-order	A3 A7	if both drift, check reports index first and leaves both untouched
+feed.check-read-fault	A3 A7	existing unreadable companion is I/O failure, not a diff
+feed.generate	A1 A2 A3 A5 A7	index generates canonical lifecycle projection with known compat locators and count
+feed.replace-second-fault	A3 A7	index replace precedes feed replace; failed second leaves new index, no success line
+fetch.bad-head-after	A4 L4 F3 F4	a received malformed head is never fallback success; previous record unchanged
+fetch.blob-executable	F1	a regular executable-mode lifecycle blob is accepted
+fetch.blob-gitlink	F1 F3 F4	gitlink at lifecycle filename refused without reading submodule
+fetch.blob-link	F1 F3 F4	symlink at lifecycle filename refused, not dereferenced
+fetch.blob-size-over	A1 F1 F3	blob one byte above 1 MiB refused instead of decoded
+fetch.blob-tree	F1 F3 F4	tree at lifecycle filename refused
+fetch.doc-compat-missing-locator-field	A1 A4 A7 F1 F3	feed reader rejects compat-missing-locator-field; record absent
+fetch.doc-compat-name	A1 A4 A7 F1 F3	feed reader rejects compat-name; record absent
+fetch.doc-compat-name-over	A1 A4 A7 F1 F3	feed reader rejects compat-name-over; record absent
+fetch.doc-compat-status	A1 A4 A7 F1 F3	feed reader rejects compat-status; record absent
+fetch.doc-compat-target-absent	A1 A4 A7 F1 F3	feed reader rejects compat-target-absent; record absent
+fetch.doc-compat-target-forward	A1 A4 A7 F1 F3	feed reader rejects compat-target-forward; record absent
+fetch.doc-compat-target-removed	A1 A4 B6 F1 F3	feed reader rejects compat-target-removed; record absent
+fetch.doc-compat-target-self	A1 A4 A7 F1 F3	feed reader rejects compat-target-self; record absent
+fetch.doc-depth	A1 A4 A7 F1 F3	outside JSON depth profile refused
+fetch.doc-duplicate-key	A4 A7 F1 F3	duplicate JSON key refused before schema walk
+fetch.doc-missing-field	A1 A4 A7 F1 F3	feed reader rejects missing-field; record absent
+fetch.doc-not-array	A1 A4 A7 F1 F3	feed reader rejects not-array; record absent
+fetch.doc-notice-absent-version	A1 A4 A7 F1 F3	feed reader rejects notice-absent-version; record absent
+fetch.doc-notice-id	A1 A4 A7 F1 F3	feed reader rejects notice-id; record absent
+fetch.doc-notice-other-id	A1 A4 A7 F1 F3	feed reader rejects notice-other-id; record absent
+fetch.doc-notice-reason-control	A1 A4 A7 F1 F3	feed reader rejects notice-reason-control; record absent
+fetch.doc-notice-reason-empty	A1 A4 A7 F1 F3	feed reader rejects notice-reason-empty; record absent
+fetch.doc-notice-reason-over	A1 A4 A7 F1 F3	feed reader rejects notice-reason-over; record absent
+fetch.doc-notice-replacement-absent	A1 A4 A7 F1 F3	feed reader rejects notice-replacement-absent; record absent
+fetch.doc-notice-replacement-self	A1 A4 A7 F1 F3	feed reader rejects notice-replacement-self; record absent
+fetch.doc-notice-replacement-type	A1 A4 A7 F1 F3	feed reader rejects notice-replacement-type; record absent
+fetch.doc-notice-version	A1 A4 A7 F1 F3	feed reader rejects notice-version; record absent
+fetch.doc-operation-duplicate	A1 A4 A7 F1 F3	feed reader rejects operation-duplicate; record absent
+fetch.doc-operation-id	A1 A4 A7 F1 F3	feed reader rejects operation-id; record absent
+fetch.doc-operation-order	A1 A4 A7 F1 F3	feed reader rejects operation-order; record absent
+fetch.doc-operation-version	A1 A4 A7 F1 F3	feed reader rejects operation-version; record absent
+fetch.doc-profile-area	A1 A4 A7 F1 F3	feed reader rejects profile-area; record absent
+fetch.doc-profile-duplicate	A1 A4 A7 F1 F3	feed reader rejects profile-duplicate; record absent
+fetch.doc-profile-id	A1 A4 A7 F1 F3	feed reader rejects profile-id; record absent
+fetch.doc-profile-order	A1 A4 A7 F1 F3	feed reader rejects profile-order; record absent
+fetch.doc-profile-version	A1 A4 A7 F1 F3	feed reader rejects profile-version; record absent
+fetch.doc-reason-limit	A1 A4 F1	UTF-8 notice reason exactly 65536 bytes accepted
+fetch.doc-relational-order	A4 A7 F1 F3	first relational violation belongs to notices before operation edge
+fetch.doc-removed-commit	A1 A4 B3 F1 F3	feed reader rejects removed-commit; record absent
+fetch.doc-removed-digest-field	A1 A4 B3 F1 F3	feed reader rejects removed-digest-field; record absent
+fetch.doc-removed-duplicate	A1 A4 B3 F1 F3	feed reader rejects removed-duplicate; record absent
+fetch.doc-removed-kind	A1 A4 B1 B3 F1 F3	feed reader rejects removed-kind; record absent
+fetch.doc-removed-listed-operation	A1 A4 B3 F1 F3	feed reader rejects removed-listed-operation; record absent
+fetch.doc-removed-listed-profile	A1 A4 B3 F1 F3	feed reader rejects removed-listed-profile; record absent
+fetch.doc-removed-missing-notice	A1 A4 B3 F1 F3	feed reader rejects removed-missing-notice; record absent
+fetch.doc-removed-toolchain-empty	A1 A4 B3 F1 F3	feed reader rejects removed-toolchain-empty; record absent
+fetch.doc-removed-valid	A1 A4 B1 B2 B3 F1	retired operation/profile both valid with notices; replacement may name removed version
+fetch.doc-schema	A1 A4 A7 F1 F3	feed reader rejects schema; record absent
+fetch.doc-schema-type	A1 A4 A7 F1 F3	feed reader rejects schema-type; record absent
+fetch.doc-size-limit	A1 A4 F1	feed whose listed byte size is exactly 1 MiB accepted
+fetch.doc-toolchain-control	A1 A4 A7 F1 F3	feed reader rejects toolchain-control; record absent
+fetch.doc-toolchain-empty	A1 A4 A7 F1 F3	feed reader rejects toolchain-empty; record absent
+fetch.doc-toolchain-over	A1 A4 A7 F1 F3	feed reader rejects toolchain-over; record absent
+fetch.doc-unknown-field	A1 A4 A7 F1 F3	feed reader rejects unknown-field; record absent
+fetch.doc-valid	A1 A4 A7 F1 F2	valid feed alone with profile areas and proven edge; noncanonical spelling accepted
+fetch.doc-walk-before-relations	A4 A7 F1 F3	schema walk violation precedes relational notice violation
+fetch.feed-only	L1 L2 L5 L6 L7 F1 F2 F4	fetch needs neither index nor tree/toolchain; writes only lifecycle metadata
+fetch.help	F2 F4	fetch help exits 0 without source/cache effects
+fetch.no-feed	F1 F3 F4	missing named blob has exact commit-specific reason
+fetch.no-main	F1 F3 F4	source with no main ref fails before any lifecycle record
+fetch.observed-prefix-property	L2 L4 L5 L6 L7 F2 F4 S4	generated feed changes append unique notices in first-observation order, including rollback
+fetch.offline-after	L4 L5 L6 F3 F4	failed refresh retains exactly previous record and fetch time
+fetch.offline-never	F3 F4 L6	unreachable source, no record: failure says never
+fetch.record-cap	L2 L3 L4 L5 L7 F2 F3	previous valid record exactly 4 MiB; another notice over cap keeps all previous bytes
+fetch.record-commit	L2 L3 L5 L7 F2 F3	damaged lifecycle record (commit) refused before acquisition, byte-identical
+fetch.record-directory	L3 L5 L7 F2 F3	a directory record is damaged, not never fetched
+fetch.record-document-invalid	L2 L3 L5 L7 F2 F3	damaged lifecycle record (document-invalid) refused before acquisition, byte-identical
+fetch.record-fifo	L3 L5 L7 F2 F3	a fifo record is damaged, not never fetched
+fetch.record-link	L3 L5 L7 F2 F3	a link record is damaged, not never fetched
+fetch.record-malformed	L3 L5 L7 F2 F3	a malformed record is damaged, not never fetched
+fetch.record-noncanonical	L3 L5 L7 F2 F3	a noncanonical record is damaged, not never fetched
+fetch.record-observed-duplicate	L2 L3 L5 L7 F2 F3	damaged lifecycle record (observed-duplicate) refused before acquisition, byte-identical
+fetch.record-observed-invalid-notice	L2 L3 L5 L7 F2 F3	damaged lifecycle record (observed-invalid-notice) refused before acquisition, byte-identical
+fetch.record-observed-missing-current	L2 L3 L5 L7 F2 F3	damaged lifecycle record (observed-missing-current) refused before acquisition, byte-identical
+fetch.record-oversize	L3 L5 L7 F2 F3	a oversize record is damaged, not never fetched
+fetch.record-schema	L2 L3 L5 L7 F2 F3	damaged lifecycle record (schema) refused before acquisition, byte-identical
+fetch.record-source	L2 L3 L5 L7 F2 F3	damaged lifecycle record (source) refused before acquisition, byte-identical
+fetch.record-unknown-field	L2 L3 L5 L7 F2 F3	damaged lifecycle record (unknown-field) refused before acquisition, byte-identical
+fetch.record-utc	L2 L3 L5 L7 F2 F3	damaged lifecycle record (utc) refused before acquisition, byte-identical
+fetch.replace-after-fault	L4 L5 F2 F3 F4	lifecycle after-rename fault exits io, never claims successful fetch
+fetch.replace-before-fault	L4 L5 F2 F3 F4	lifecycle before-rename fault exits io, never claims successful fetch
+fetch.source-isolation	L1 L2 L4 L5 L7	distinct library sources retain separate observed notices
+fetch.store-v1-ignored	L1 L7	v1-only cached pin cannot serve offline after store layout migration
+fetch.store-v1-refetch	L1 L7	source reachable with only v1 cache materializes fresh v2 pin including feed
+fetch.usage-json	F2 F4 P1	fetch json outside grammar; no cache/project effects
+fetch.usage-leading-project	F2 F4 P1	fetch leading-project outside grammar; no cache/project effects
+fetch.usage-operand	F2 F4 P1	fetch operand outside grammar; no cache/project effects
+fetch.usage-project	F2 F4 P1	fetch project outside grammar; no cache/project effects
+history.profile-digest	B5 M2	history rejects profile removal with digest
+history.profile-last-commit	B5 M2	history rejects profile removal with last-commit
+history.profile-migration	B5 M2	profile removal with exact prior digest, commit, toolchain and notice on toolchain change
+history.profile-no-witness	B5 M2	history rejects profile removal with no-witness
+history.profile-notice-prefix	B5 M2	history rejects profile removal with notice-prefix
+history.profile-old-toolchain	B5 M2	history rejects profile removal with old-toolchain
+history.profile-record-prefix	B5 M2	history rejects profile removal with record-prefix
+history.profile-same-toolchain	B5 M2	history rejects profile removal with same-toolchain
+outdated.cache-at-fvdep.lock	O1 P1	cache below fvdep.lock refused without writing project files
+outdated.cache-at-fvdep.toml	O1 P1	cache below fvdep.toml refused without writing project files
+outdated.cache-inside	O1 P1	cache beside manifest under project allowed for metadata-only outdated
+outdated.cached-equal	O1 O2 O3 O4 O5 O6 L6 M1	failed refresh keeps recorded rows/time; equality is cached_equal, never up to date
+outdated.classification	O1 O2 O4 O6 T2	all row classifications; numeric order, siblings via common ancestor, open edge and rollback below pin
+outdated.classification-property	O2 O6 T2	generated forests: classification iff endpoints connected by proven edges; latest excludes notices
+outdated.double-failure	O1 O4 O5 O6	failed refresh then malformed pin: stderr order, earliest JSON error and no fabricated rows
+outdated.double-failure-record	O1 O4 O5 L6	failed refresh plus malformed pin preserves prior recorded commit/time, no rows
+outdated.invalid-pin-feed	O1 O5 O6	fresh head succeeded, but invalid pinned companion means schema stop, no rows
+outdated.legacy-pin-fallback	O1 O2 O4 O5 M1	no successful refresh; pre-U11 pin without feed uses index projection, reports never fetched
+outdated.old-client	O1 O2 O4 O5 M1 F1	new head's schema-3 index, foreign Lean and missing registry cannot block valid lifecycle feed
+outdated.pin-metadata-only	O1 O6	foreign pinned toolchain and unsupported pinned index allowed with valid pinned lifecycle
+outdated.pin-notices	S1 S4 O1 O2 O4	pin-scoped notice survives omission in head; fetched first notice wins for same version
+outdated.profile-notice-isolated	B1 S1 O2	profile retraction does not count as operation retraction
+outdated.record-damaged	L3 O1 O5	damaged prior record stops before rows and refresh
+outdated.text-lines	O2 O3 O6 L6	text report distinguishes same behaviour, unproven compatibility, no version, and retraction
+outdated.unservable-pin	O1 O5	fresh lifecycle from feed-only source cannot substitute for unservable project's code pin
+profile.index-dependent	B6	registry cannot keep profile depending on an unlisted removed contract
+profile.index-notices	A2 B1 B2 B4	index reads actual profile notices, retains registry order and preview replacement
+profile.index-removed	A2 B1 B2 B3 B4	index reads actual removed profile record and notice; feed drops digest
+profile.schema-notice-replacement-absent	B1 B2 B3 B4	schema 2 refuses notice-replacement-absent at /notices/0
+profile.schema-notice-replacement-self	B1 B2 B3 B4	schema 2 refuses notice-replacement-self at /notices/0
+profile.schema-notice-unlisted	B1 B2 B3 B4	schema 2 refuses notice-unlisted at /notices/0
+profile.schema-removed-bad-commit	B1 B2 B3 B4	schema 2 refuses removed-bad-commit at /removed/0
+profile.schema-removed-bad-digest	B1 B2 B3 B4	schema 2 refuses removed-bad-digest at /removed/0
+profile.schema-removed-duplicate	B1 B2 B3 B4	schema 2 refuses removed-duplicate at /removed
+profile.schema-removed-historical-listed	B1 B2 B3 B4	schema 2 refuses removed-historical-listed at /removed/0
+profile.schema-removed-toolchain-empty	B1 B2 B3 B4	schema 2 refuses removed-toolchain-empty at /removed/0
+profile.schema-removed-without-notice	B1 B2 B3 B4	schema 2 refuses removed-without-notice at /removed/0
+profile.schema-removed-wrong-kind	B1 B2 B3 B4	schema 2 refuses removed-wrong-kind at /removed/0
+profile.schema1-operation-only	B4	pre-U11 schema 1 still accepts operation-only shape, rejects profile notice
+profile.schema2-notice	B1 B2 B4	schema 2 permits notices for both profile areas and cross-area replacement
+profile.schema2-removed	B1 B2 B3 B4	schema 2 profile removal + operation removal retain typed ids and digests
+profile.show-notices	B2 B7	show both active profile areas: notices after each not-covered line, registry order
+profile.show-removed	B3 B7	explicit retired profile entry prints its historical record + notices without export
+profile.show-removed-latest	B7	bare profile with every version removed selects numeric latest record, not earlier
+project.buildlib-duplicate	P1	build-lib with two project options is usage before output/cache
+project.buildlib-relative-out	P1 T6	caller-relative --out remains caller-relative with --project, real delivered ABI
+project.outdated-options	O1 P1	both project placements select same project, duplicates usage with no effect
+project.upgrade-duplicate	P1 U1	two project options => usage before guard/cache
+status.fetched-development	S1 S2 S5 M3	fetched notice under development: status and fresh lock accepted but not delivered
+status.fetched-required	L6 S1 S2 S5 M1 M3	valid lock + newer head retraction: proof stays PROVEN, status/lock refused, build-lib refuses under required
+status.pin-development	S1 S2 S5 M3 P1	pinned notice (never fetched) with development receipt: status 0 not delivered, ABI build refusal
+status.pin-notice-not-durable	S1 S4 S5 M3	unfetched notice from a pinned commit is not durable after manual clean pin edit
+status.reason-precedence	S1 S3 S5 M3	no-entry, older profile, changed proof and manifest/lock disagreement each outrank retraction without a build
+status.record-damaged	L3 S1 S2 S3 S5	damaged lifecycle preflight outranks missing source and disagreement for all judging commands
+status.schema3-pin-refused	M1 S1 U1	same-toolchain code pin with unsupported index: check and upgrade schema refusal, no writes
+status.simulated-toolchain-migration	B3 B5 B7 M2 U5	fake old toolchain pin refused; edited pin reports removed operation; profile history remains visible
+status.snapshot-once	S1 S2 S5	fetch completed during a running check cannot alter that check's earlier status snapshot
+status.test-evidence-before-retraction	S1 S5 M3	differential receipt stays test evidence only even when lifecycle retracts it
+transport.abi-build	T4 T5 T6 T7 T8 T10	valid ABI transport locks, no-build status delivered, build-lib rebuilt phase1 equals receipt
+transport.abi-incompatible-proof	T5 T7 T8	a function-shaped original proof cannot establish target ABI statement
+transport.branch-proof	T2 T3 T4 T5 T6 T8 T10	real branch-to-branch proof; original names, no-build status, module set order and descriptor staleness
+transport.descriptor-coherence-before-chain	T2 T3 T4 T10	coherence-before-chain descriptor refusal before barrier or any build
+transport.descriptor-feed-absent	T2 T3 T4 T10	feed-absent descriptor refusal before barrier or any build
+transport.descriptor-incoherent	T2 T3 T4 T10	incoherent descriptor refusal before barrier or any build
+transport.descriptor-missing-locator	T2 T3 T4 T10	missing-locator descriptor refusal before barrier or any build
+transport.descriptor-missing-proof-import	T2 T3 T4 T10	missing-proof-import descriptor refusal before barrier or any build
+transport.descriptor-no-chain	T2 T3 T4 T10	no-chain descriptor refusal before barrier or any build
+transport.descriptor-nonplain-name	T3 T10	transport rejects nonplain proof constant before barrier
+transport.descriptor-origin-before-feed	T2 T3 T4 T10	origin-before-feed descriptor refusal before barrier or any build
+transport.descriptor-origin-unlisted	T2 T3 T4 T10	origin-unlisted descriptor refusal before barrier or any build
+transport.descriptor-quoted-locator	T2 T3 T4 T10	quoted-locator descriptor refusal before barrier or any build
+transport.explicit-open	T3 T5 T6 T8	explicit proof_for over open edge is judged and refused, not accepted by metadata
+transport.explicit-trusts	T3 T5 T6 T8	explicit proof_for over trusts edge is judged and refused, not accepted by metadata
+transport.manifest-differential	T1 T10	invalid proof_for (differential) is schema refusal before source capture
+transport.manifest-equal	T1 T10	invalid proof_for (equal) is schema refusal before source capture
+transport.manifest-malformed	T1 T10	invalid proof_for (malformed) is schema refusal before source capture
+transport.manifest-wrong-type	T1 T10	invalid proof_for (wrong-type) is schema refusal before source capture
+upgrade.absent-module	U1 U2 U3 U4	target id must be a manifest module, before library read and writes
+upgrade.busy	U1 U2 P1	guard is acquired before reading manifest/library; an existing writer exits busy
+upgrade.commit-fvdep.lock-before-fault	U1 U2 U3 U4	fvdep.lock before rename: acknowledged wrote/library fields and old/new pair
+upgrade.commit-fvdep.toml-after-fault	U1 U2 U3 U4	fvdep.toml after rename: acknowledged wrote/library fields and old/new pair
+upgrade.commit-fvdep.toml-before-fault	U1 U2 U3 U4	fvdep.toml before rename: acknowledged wrote/library fields and old/new pair
+upgrade.current-broken-proof	U1 U2 U3 M3	already-at-current version still rechecks broken proof and preserves previous lock bytes
+upgrade.current-version	U1 U2 U3 U4	default target already in pin; still rechecks adapter and rewrites lock only, never moves pin
+upgrade.default-pin-move	T5 T6 T7 T9 U1 U2 U3 U4	default picks numeric latest unretracted compat target; moves exactly refreshed pin and rechecks all modules
+upgrade.differential	T1 T9 U1 U3 U4 P1	differential upgrade under development uses no proof_for; project options in both placements
+upgrade.explicit-pinned-offline	T9 U1 U2 U3 U4	explicit target in pin performs no refresh and works offline through real transport
+upgrade.explicit-retracted-development	S1 U1 U2 U3 M3	explicit retracted target in development accepts proof but status not delivered
+upgrade.explicit-retracted-required	S1 U1 U2 M3	explicit retracted target checked but required policy refuses, preserving both files
+upgrade.explicit-unlisted	U1 U2 U4	explicit unlisted target names the refreshed commit; no build
+upgrade.final-pin-notice	S1 U1 U2 U3 M3	target listed in head feed but final pin's own notice still bars required policy
+upgrade.head-index-disagreement	U1 U2 U3 U4	target exists in feed but not head index: schema stop, no build
+upgrade.head-race	F2 U1 U3 U4	local source head advances after acquired main ref; pin moves to exactly first acquired commit
+upgrade.head-toolchain	U1 U2 U5 M2	new target moves to a foreign toolchain head only to refuse before building
+upgrade.no-transport-no-chain	T9 U1 U2	automatic upgrade to no-chain edge/path falls back to direct check, not metadata proof
+upgrade.no-transport-open	T9 U1 U2	automatic upgrade to open edge/path falls back to direct check, not metadata proof
+upgrade.no-transport-trusts	T9 U1 U2	automatic upgrade to trusts edge/path falls back to direct check, not metadata proof
+upgrade.no-transport-unrenderable	T9 U1 U2	automatic upgrade to unrenderable edge/path falls back to direct check, not metadata proof
+upgrade.no-unretracted	U1 U2 U4 M3	default target absent after excluding retractions; no build or project writes
+upgrade.non-target-broken	U1 U2 U3 U4	non-target proof failure prevents pair commit despite target PROVEN
+upgrade.origin-lineage	T2 T4 T5 T9 T10 U1 U3	successive upgrades retain ORIGINAL proof_for, return to original drops it
+upgrade.original-pin-retraction	S1 U1 U2 U3 U4	original pin's retracted non-target remains a policy refusal after pin move
+upgrade.refresh-required	F3 U1 U2	default upgrade cannot use cached lifecycle when refresh fails

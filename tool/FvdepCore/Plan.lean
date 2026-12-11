@@ -543,11 +543,12 @@ end FvdepCore.Workflow
 namespace FvdepCore
 
 /-- The project files fvdep writes (Decisions `Data formats`; `index` = a library working copy's
-`index.json`, contract U4 C1). -/
+`index.json`, contract U4 C1; `lifecycle` = its `lifecycle-v1.json`, U11 A3). -/
 inductive ProjectFile where
   | lock
   | manifest
   | index
+  | lifecycle
   deriving DecidableEq, Repr
 
 /-- One effect. Output writes have no failure response: a failed write of fvdep's own output

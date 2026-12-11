@@ -415,21 +415,22 @@ def replay (st : IO.Ref State) : IO Response := do
   catch e =>
     return .replay (.error s!"{e}")
 
-/-- `index.json`'s bytes (F2 `readFile`), `none` = absent. -/
-def readIndex : IO Response := do
+/-- A library file's bytes here (`index.json`, U11's `lifecycle-v1.json`; F2 `readFile`),
+`none` = absent. -/
+def readNamed (name : String) : IO Response := do
   try
-    return .read (← readHere "index.json" Sys.Model.readCap)
+    return .read (← readHere name Sys.Model.readCap)
   catch e =>
     return .read (.error s!"{e}")
 
-/-- F2 `replace` of `index.json` (temp, fsync, rename, directory fsync). -/
-def replaceIndex (b : ByteArray) : IO Response := do
+/-- F2 `replace` of a library file here (temp, fsync, rename, directory fsync). -/
+def replaceNamed (name : String) (b : ByteArray) : IO Response := do
   try
-    match Sys.Path.ofString? ".", Sys.Name.ofString? "index.json" with
+    match Sys.Path.ofString? ".", Sys.Name.ofString? name with
     | some d, some n =>
       return .replace ((← Sys.replace d n b).mapError Sys.SysError.reason)
     | _, _ =>
-      return .replace (.error "internal: index.json is no file name")
+      return .replace (.error s!"internal: {name} is no file name")
   catch e =>
     return .replace (.error s!"{e}")
 

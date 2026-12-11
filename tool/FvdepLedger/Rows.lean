@@ -30,6 +30,7 @@ import FvdepAudit.Judge.Statement.Proof
 import FvdepAudit.Judge.Template.Proof
 import FvdepAudit.Library.Proof.Batch
 import FvdepAudit.Library.Proof.Plan
+import FvdepAudit.Lifecycle.Proof.Claims
 import FvdepAudit.Manifest.Proof.Denote
 import FvdepAudit.Manifest.Proof.Lake
 import FvdepAudit.Manifest.Proof.Text
@@ -1588,6 +1589,108 @@ def indexBytesText : Prop :=
     decodeIndex b = .error (.text j) ↔ decode (withoutFinalLF b) = .error j
 
 end FvdepLedger.Rows.IndexClaims
+
+namespace FvdepLedger.Rows.LifecycleClaims
+
+open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Lifecycle FvdepAudit.Doc.Spec
+  FvdepAudit.Lifecycle.Spec
+open FvdepCore.Index (IndexFile)
+open FvdepCore.Index.Registry (Entry)
+open FvdepCore.Index.Statuses (EntryStatus locator)
+open FvdepAudit.Index.Spec (withoutFinalLF)
+
+/-- U11 A1: a feed's JSON is exactly its layout, written apart. -/
+def lifecycleEncodeExact : Prop := ∀ (f : Feed), f.toJson = feedLayout f
+
+/-- U11 A1 + A7 `LifecycleSchemaExact`: on a J1-valid value the D5 walk finds no violation exactly
+when the value is the layout of a feed whose every node is well formed. -/
+def lifecycleSchemaExact : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
+    firstViolation lifecycleTy v = none ↔ ∃ f, FeedNodeWF f ∧ v = feedLayout f
+
+/-- U11 A4: on a J1-valid value, `Feed.ofJson` accepts exactly the layouts of well-formed feeds
+(nodes + relational clauses), returning that feed. -/
+def lifecycleDecodeOk : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (f : Feed),
+    Feed.ofJson v = .ok f ↔ LifecycleWF f ∧ v = feedLayout f
+
+/-- U11 A4: `Feed.ofJson` refuses with the walk's first violation, else the first relational
+violation (notices, operations, removed records, in order). -/
+def lifecycleDecodeError : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (e : DocError),
+    Feed.ofJson v = .error e ↔
+      firstViolation lifecycleTy v = some e ∨
+        ∃ f,
+          FeedNodeWF f ∧
+            firstViolation lifecycleTy v = none ∧
+            v = feedLayout f ∧ (relationViolations f).head? = some e
+
+/-- U11 A1: a well-formed feed's JSON is a J1-valid value. -/
+def lifecycleValid : Prop := ∀ (f : Feed) (_h : LifecycleWF f), FvdepAudit.Json.Spec.Valid f.toJson
+
+/-- U11 A1: `Feed.wellFormed` decides `LifecycleWellFormed`. -/
+def lifecycleCheck : Prop := ∀ (f : Feed), f.wellFormed = true ↔ LifecycleWF f
+
+/-- U11 A7 `LifecycleKindsExact`: each feed field's general type in the schema data = A1's, written
+apart. -/
+def lifecycleKindsExact : Prop := kindTable "" [] lifecycleTy = lifecycleKinds
+
+/-- U11 A1 + A3: `encodeLifecycle` refuses a feed outside schema 1, else returns its canonical text
++ LF. -/
+def lifecycleEncodeBytes : Prop :=
+  ∀ (f : Feed) (b : ByteArray),
+    encodeLifecycle f = .ok b ↔ LifecycleWF f ∧ b = (print (feedLayout f)).push 0x0A
+
+/-- U11 A1 + A4: `encodeLifecycle` refuses with the first violation of the feed's layout: the
+walk's, else the first relational one. -/
+def lifecycleEncodeError : Prop :=
+  ∀ (f : Feed) (e : DocError),
+    encodeLifecycle f = .error e ↔
+      firstViolation lifecycleTy (feedLayout f) = some e ∨
+        firstViolation lifecycleTy (feedLayout f) = none ∧ (relationViolations f).head? = some e
+
+/-- U11 A7 `lifecycleBytes`: a well-formed feed's bytes decode back to it. -/
+def lifecycleBytesEncode : Prop :=
+  ∀ (f : Feed) (_h : LifecycleWF f), decodeLifecycle ((print (feedLayout f)).push 0x0A) = .ok f
+
+/-- U11 A4 + A7: `decodeLifecycle` accepts exactly the bytes whose text (one final LF removed) J
+decodes to the layout of a well-formed feed, returning that feed. -/
+def lifecycleBytesOk : Prop :=
+  ∀ (b : ByteArray) (f : Feed),
+    decodeLifecycle b = .ok f ↔ decode (withoutFinalLF b) = .ok (feedLayout f) ∧ LifecycleWF f
+
+/-- U11 A4 + A7: a document refusal of `decodeLifecycle` = the first violation of the value J
+decodes from the bytes (one final LF removed): the walk's, else the first relational one. -/
+def lifecycleBytesDoc : Prop :=
+  ∀ (b : ByteArray) (e : DocError),
+    decodeLifecycle b = .error (.doc e) ↔
+      ∃ v,
+        decode (withoutFinalLF b) = .ok v ∧
+          (firstViolation lifecycleTy v = some e ∨
+            ∃ f,
+              FeedNodeWF f ∧
+                firstViolation lifecycleTy v = none ∧
+                v = feedLayout f ∧ (relationViolations f).head? = some e)
+
+/-- U11 A4 + A7: a text refusal of `decodeLifecycle` = J's refusal of the bytes (one final LF
+removed). -/
+def lifecycleBytesText : Prop :=
+  ∀ (b : ByteArray) (j : DecodeError),
+    decodeLifecycle b = .error (.text j) ↔ decode (withoutFinalLF b) = .error j
+
+/-- U11 A2 + A7 `lifecycleExact`: `lifecycleOf` = the projection written apart (`LifecycleS`). -/
+def lifecycleExact : Prop :=
+  ∀ (i : IndexFile) (loc : ModuleId → EntryVersion → Option String) (f : Feed),
+    lifecycleOf i loc = f ↔ LifecycleS i loc f
+
+/-- U11 A2 + A7 `lifecycleLocator`: the transport locator = the first status row of (m, v): the
+compat theorem C5 counts there (`statuses`' `counted`, the same decision that sets the edge's
+status), when plain (U10 P6), spelled by its string components joined by `.`; none otherwise. -/
+def lifecycleLocator : Prop :=
+  ∀ (rs : List (Entry × EntryStatus)) (m : ModuleId) (v : EntryVersion) (s : String),
+    locator rs m v = some s ↔ LocatorS rs m v s
+
+end FvdepLedger.Rows.LifecycleClaims
 
 namespace FvdepLedger.Rows.PackageGrammarClaims
 
@@ -4372,12 +4475,14 @@ namespace FvdepLedger.Rows.CommandClaims
 
 open FvdepCore FvdepAudit.Index.Command.Spec
 
-/-- U4 C1 + C9 + C8 `IndexExact`: a completed run of `fvdep index [--check]` = exactly a run written
-apart (`IndexRun`): the presence probe, the toolchain, the observations + the registry's judgment in
-C9's order (build, load, registry form, certificate, entry rules), the replay, statuses + warnings +
-the schema, U10 I4's 1 MiB cap on the encoded bytes (final LF included, both modes), then
-`--check`'s read + comparison or the replace of `index.json` by the decided bytes, then the result
-line (`<n>` entries = operations + profile rows); each refusal = its messages on stderr + exit 2. -/
+/-- U4 C1 + C9 + C8 `IndexExact` (+ U11 A3): a completed run of `fvdep index [--check]` = exactly a
+run written apart (`IndexRun`): the presence probe, the toolchain, the observations + the registry's
+judgment in C9's order (build, load, registry form, certificate, entry rules), the replay, the
+statuses, warnings + the schema, U10 I4's 1 MiB cap on the encoded bytes (final LF included, both
+modes), then the lifecycle feed (A2's projection, schema 1, its 1 MiB cap), then `--check`'s
+reads + comparisons (`index.json` first, the feed only when it is equal) or the replaces of
+`index.json`, then `lifecycle-v1.json`, by the decided bytes, then the result line (`<n>`
+entries = operations + profile rows); each refusal = its messages on stderr + exit 2. -/
 def indexExact : Prop :=
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (Eff × Response)) (code : UInt32),
     Plan.Runs (Index.Command.plan h check) evs (some code) ↔ IndexRun h check evs code
@@ -4389,14 +4494,14 @@ def indexPrefix : Prop :=
     Plan.Runs (Index.Command.plan h check) evs none →
       ∃ rest code, IndexRun h check (evs ++ rest) code
 
-/-- U4 C1: every run, completed or interrupted, reads `index.json` alone + only with `--check`, and
-replaces `index.json` alone + only without it. -/
+/-- U4 C1 + U11 A3: every run, completed or interrupted, reads `index.json` + `lifecycle-v1.json`
+alone + only with `--check`, and replaces them alone + only without it (their order: `IndexRun`). -/
 def indexFiles : Prop :=
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (Eff × Response)) (r : Option UInt32),
     Plan.Runs (Index.Command.plan h check) evs r →
       ∀ x ∈ evs,
-        (∀ f, x.1 = .read f → f = .index ∧ check = true) ∧
-          ∀ f b, x.1 = .replace f b → f = .index ∧ check = false
+        (∀ f, x.1 = .read f → (f = .index ∨ f = .lifecycle) ∧ check = true) ∧
+          ∀ f b, x.1 = .replace f b → (f = .index ∨ f = .lifecycle) ∧ check = false
 
 /-- Interface §1's line rule for `fvdep index`: every output write of every run = one or more
 lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
@@ -5790,6 +5895,89 @@ def indexEncodeRow : Row :=
     residue := []
     unproven := [] }
 
+def lifecycleDecodeRow : Row :=
+  { component := `FvdepCore.Lifecycle.Feed
+    contract := "U11 A1 + A4 + A7; Decisions Lifecycle + profile evolution"
+    claim :=
+      "`lifecycle-v1.json` schema 1: on a J1-valid value the D5 walk accepts exactly the " ++
+        "layouts of feeds whose nodes are well formed (B1: a removed record's `kind` selects " ++
+        "its id's grammar; a notice's id = an operation id or a profile id); `Feed.ofJson` " ++
+        "accepts exactly the layouts of well-formed feeds (B2's notices, A1's compat edges, " ++
+        "B3's removed records) and refuses with the walk's first violation, else the first " ++
+        "relational one in member order; `decodeLifecycle` = J's decode of the bytes with one " ++
+        "final LF removed, then `Feed.ofJson`: it accepts exactly the bytes J decodes to a " ++
+        "well-formed feed's layout, a text refusal is J's, a document refusal is that value's " ++
+        "first violation; a well-formed feed's canonical bytes decode back to it."
+    claims :=
+      [(``LifecycleClaims.lifecycleSchemaExact,
+          ``FvdepAudit.Lifecycle.Proof.lifecycle_schema_exact),
+        (``LifecycleClaims.lifecycleDecodeOk, ``FvdepAudit.Lifecycle.Proof.lifecycle_ok),
+        (``LifecycleClaims.lifecycleDecodeError, ``FvdepAudit.Lifecycle.Proof.lifecycle_error),
+        (``LifecycleClaims.lifecycleBytesEncode,
+          ``FvdepAudit.Lifecycle.Proof.lifecycle_bytes_encode),
+        (``LifecycleClaims.lifecycleBytesOk, ``FvdepAudit.Lifecycle.Proof.lifecycle_bytes_ok),
+        (``LifecycleClaims.lifecycleBytesDoc, ``FvdepAudit.Lifecycle.Proof.lifecycle_bytes_doc),
+        (``LifecycleClaims.lifecycleBytesText, ``FvdepAudit.Lifecycle.Proof.lifecycle_bytes_text)]
+    subject := ``FvdepCore.Lifecycle.decodeLifecycle
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
+def lifecycleEncodeRow : Row :=
+  { component := `FvdepCore.Lifecycle.Feed
+    contract := "U11 A1 + A3 + A7"
+    claim :=
+      "`encodeLifecycle` refuses a feed outside schema 1 with the first violation of its " ++
+        "layout (the walk's, else the first relational one), else returns its canonical text + " ++
+        "LF; a feed's JSON is exactly its A1 layout; a well-formed feed's JSON is J1-valid; " ++
+        "`Feed.wellFormed` decides `LifecycleWellFormed`; each field's general type in the " ++
+        "schema data = A1's."
+    claims :=
+      [(``LifecycleClaims.lifecycleEncodeBytes, ``FvdepAudit.Lifecycle.Proof.encode_lifecycle_iff),
+        (``LifecycleClaims.lifecycleEncodeError,
+          ``FvdepAudit.Lifecycle.Proof.encode_lifecycle_error),
+        (``LifecycleClaims.lifecycleEncodeExact, ``FvdepAudit.Lifecycle.Proof.feed_encode),
+        (``LifecycleClaims.lifecycleValid, ``FvdepAudit.Lifecycle.Proof.lifecycle_valid),
+        (``LifecycleClaims.lifecycleCheck, ``FvdepAudit.Lifecycle.Proof.lifecycle_check),
+        (``LifecycleClaims.lifecycleKindsExact, ``FvdepAudit.Lifecycle.Proof.lifecycle_kinds)]
+    subject := ``FvdepCore.Lifecycle.encodeLifecycle
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+def lifecycleProjectionRow : Row :=
+  { component := `FvdepCore.Lifecycle.Feed
+    contract := "U11 A2 + A7"
+    claim :=
+      "`lifecycleOf` = A2's projection written apart: the index's toolchain; its notices " ++
+        "(operation class) with version, reason + replacement; each operation's (id, version) " ++
+        "+ compat edge's version + status + the locator's text for that row; each profile " ++
+        "row's (area, id, version); each removed record without its digest — every list in " ++
+        "the index's order."
+    claims := [(``LifecycleClaims.lifecycleExact, ``FvdepAudit.Lifecycle.Proof.lifecycle_exact)]
+    subject := ``FvdepCore.Lifecycle.lifecycleOf
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+def lifecycleLocatorRow : Row :=
+  { component := `FvdepCore.Index.Statuses
+    contract := "U11 A1 + A2 + A7"
+    claim :=
+      "The transport locator of (id, version) = the first status row of that (id, version): " ++
+        "the compat theorem C5 counts there (`statuses`' `counted`: the decision that sets the " ++
+        "edge's status), when it is a plain name (U10 P6), spelled by its string components " ++
+        "joined by `.`; none otherwise."
+    claims := [(``LifecycleClaims.lifecycleLocator, ``FvdepAudit.Lifecycle.Proof.locator_iff)]
+    subject := ``FvdepCore.Index.Statuses.locator
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U10 P2 + P5 + P6 + P10 + R3: the package-profile text grammars (the schema-2 index document's
 rules). -/
 def packageGrammarRow : Row :=
@@ -6005,7 +6193,8 @@ def statusesRow : Row :=
         "obligation statuses + axioms (C5's first failing condition → open with no axioms + its " ++
         "warning; else proven, trusts or open from the observed axioms outside the standard " ++
         "three, strictly ascending), its compat edge, and C9's warnings in order, written " ++
-        "apart; " ++
+        "apart; each entry's counted compat theorem (U11 A2: a mapped theorem whose " ++
+        "outcome names no cause, the transport locator's source); " ++
         "with no such statuses (a counted theorem without an observed axiom list) it refuses."
     claims := [(``StatusesClaims.statusesExact, ``FvdepAudit.Index.Statuses.Proof.statuses_exact)]
     subject := ``FvdepCore.Index.Statuses.statuses
@@ -6103,18 +6292,20 @@ def historyRow : Row :=
 
 def indexCommandRow : Row :=
   { component := `FvdepCore.Index.Command
-    contract := "U4 C1 + C9 + C8; docs/interface.md §1"
+    contract := "U4 C1 + C9 + C8; U11 A3; docs/interface.md §1"
     claim :=
       "`fvdep index [--check]`: a completed run of the plan = exactly a run written apart — " ++
         "C9's stages in order (library presence, toolchain, build, load, registry form, " ++
         "certificate, entry rules, replay, statuses + warnings, schema 2, U10 I4's 1 MiB " ++
-        "cap), each refusal its " ++
-        "messages on stderr + exit 2, then `--check`'s read + comparison (`index.json is " ++
-        "current` 0, `differs` 1) or the replace of `index.json` by the decided bytes; an " ++
-        "interrupted run = a prefix of a completed one; every run reads `index.json` alone + " ++
-        "only with `--check`, replaces it alone + only without; every output write = whole " ++
-        "lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs this " ++
-        "plan with SHA-256 hex digests."
+        "cap), then U11 A3's lifecycle feed (A2's projection, its locators from the same " ++
+        "statuses, schema 1, its 1 MiB cap), each refusal its messages on stderr + exit 2, " ++
+        "then `--check`'s reads + comparisons (`index.json` first, `lifecycle-v1.json` only " ++
+        "when it is equal; `index.json is current` 0, each `differs` line 1) or the " ++
+        "replaces of `index.json`, then `lifecycle-v1.json`, by the decided bytes; an " ++
+        "interrupted run = a prefix of a completed one; every run reads these two files alone " ++
+        "+ only with `--check`, replaces them alone + only without; every output write = " ++
+        "whole lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs " ++
+        "this plan with SHA-256 hex digests."
     claims :=
       [(``CommandClaims.indexExact, ``FvdepAudit.Index.Command.Proof.index_exact),
         (``CommandClaims.indexPrefix, ``FvdepAudit.Index.Command.Proof.index_prefix),
@@ -9090,6 +9281,7 @@ def ledger : Ledger :=
         manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
         sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
         sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
+        lifecycleDecodeRow, lifecycleEncodeRow, lifecycleProjectionRow, lifecycleLocatorRow,
         packageGrammarRow, profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
         registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
         statusesRow, profileStatusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow,

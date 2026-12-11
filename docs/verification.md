@@ -1788,6 +1788,174 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Lifecycle.Feed`
+
+- Contract: U11 A1 + A4 + A7; Decisions Lifecycle + profile evolution
+- Claim: `lifecycle-v1.json` schema 1: on a J1-valid value the D5 walk accepts exactly the layouts of feeds whose nodes are well formed (B1: a removed record's `kind` selects its id's grammar; a notice's id = an operation id or a profile id); `Feed.ofJson` accepts exactly the layouts of well-formed feeds (B2's notices, A1's compat edges, B3's removed records) and refuses with the walk's first violation, else the first relational one in member order; `decodeLifecycle` = J's decode of the bytes with one final LF removed, then `Feed.ofJson`: it accepts exactly the bytes J decodes to a well-formed feed's layout, a text refusal is J's, a document refusal is that value's first violation; a well-formed feed's canonical bytes decode back to it.
+- Subject: `FvdepCore.Lifecycle.decodeLifecycle`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleSchemaExact` (hash 0x3d78717c), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_schema_exact`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy v = none ↔
+        ∃ f, FvdepAudit.Lifecycle.Spec.FeedNodeWF f ∧ v = FvdepAudit.Lifecycle.Spec.feedLayout f)
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleDecodeOk` (hash 0xdaeb5aa0), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_ok`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      ∀ (f : FvdepCore.Lifecycle.Feed),
+        FvdepCore.Lifecycle.Feed.ofJson v = Except.ok f ↔
+          FvdepAudit.Lifecycle.Spec.LifecycleWF f ∧ v = FvdepAudit.Lifecycle.Spec.feedLayout f
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleDecodeError` (hash 0xb54cfc6c), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_error`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      ∀ (e : FvdepCore.Doc.DocError),
+        FvdepCore.Lifecycle.Feed.ofJson v = Except.error e ↔
+          FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy v = some e ∨
+            ∃ f,
+              FvdepAudit.Lifecycle.Spec.FeedNodeWF f ∧
+                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy v = none ∧
+                  v = FvdepAudit.Lifecycle.Spec.feedLayout f ∧
+                    (FvdepAudit.Lifecycle.Spec.relationViolations f).head? = some e
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesEncode` (hash 0xc0fee38d), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_encode`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed),
+    FvdepAudit.Lifecycle.Spec.LifecycleWF f →
+      FvdepCore.Lifecycle.decodeLifecycle
+          ((FvdepCore.Json.print (FvdepAudit.Lifecycle.Spec.feedLayout f)).push 10) =
+        Except.ok f
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesOk` (hash 0x8125a174), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_ok`:
+
+  ```lean
+  ∀ (b : ByteArray) (f : FvdepCore.Lifecycle.Feed),
+    FvdepCore.Lifecycle.decodeLifecycle b = Except.ok f ↔
+      FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) =
+          Except.ok (FvdepAudit.Lifecycle.Spec.feedLayout f) ∧
+        FvdepAudit.Lifecycle.Spec.LifecycleWF f
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesDoc` (hash 0x92e37697), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_doc`:
+
+  ```lean
+  ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
+    FvdepCore.Lifecycle.decodeLifecycle b = Except.error (FvdepCore.Index.IndexError.doc e) ↔
+      ∃ v,
+        FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.ok v ∧
+          (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy v = some e ∨
+            ∃ f,
+              FvdepAudit.Lifecycle.Spec.FeedNodeWF f ∧
+                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy v = none ∧
+                  v = FvdepAudit.Lifecycle.Spec.feedLayout f ∧
+                    (FvdepAudit.Lifecycle.Spec.relationViolations f).head? = some e)
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesText` (hash 0xafe686a3), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_text`:
+
+  ```lean
+  ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
+    FvdepCore.Lifecycle.decodeLifecycle b = Except.error (FvdepCore.Index.IndexError.text j) ↔
+      FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.error j
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Feed`
+
+- Contract: U11 A1 + A3 + A7
+- Claim: `encodeLifecycle` refuses a feed outside schema 1 with the first violation of its layout (the walk's, else the first relational one), else returns its canonical text + LF; a feed's JSON is exactly its A1 layout; a well-formed feed's JSON is J1-valid; `Feed.wellFormed` decides `LifecycleWellFormed`; each field's general type in the schema data = A1's.
+- Subject: `FvdepCore.Lifecycle.encodeLifecycle`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeBytes` (hash 0xf06b4128), proved by `FvdepAudit.Lifecycle.Proof.encode_lifecycle_iff`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed) (b : ByteArray),
+    FvdepCore.Lifecycle.encodeLifecycle f = Except.ok b ↔
+      FvdepAudit.Lifecycle.Spec.LifecycleWF f ∧
+        b = (FvdepCore.Json.print (FvdepAudit.Lifecycle.Spec.feedLayout f)).push 10
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeError` (hash 0x6a305790), proved by `FvdepAudit.Lifecycle.Proof.encode_lifecycle_error`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed) (e : FvdepCore.Doc.DocError),
+    FvdepCore.Lifecycle.encodeLifecycle f = Except.error e ↔
+      FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy
+            (FvdepAudit.Lifecycle.Spec.feedLayout f) =
+          some e ∨
+        FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy
+              (FvdepAudit.Lifecycle.Spec.feedLayout f) =
+            none ∧
+          (FvdepAudit.Lifecycle.Spec.relationViolations f).head? = some e
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeExact` (hash 0x1ab57239), proved by `FvdepAudit.Lifecycle.Proof.feed_encode`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed), f.toJson = FvdepAudit.Lifecycle.Spec.feedLayout f
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleValid` (hash 0x78589d7f), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_valid`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed),
+    FvdepAudit.Lifecycle.Spec.LifecycleWF f → FvdepAudit.Json.Spec.Valid f.toJson
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleCheck` (hash 0x139fd3c4), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_check`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed), f.wellFormed = true ↔ FvdepAudit.Lifecycle.Spec.LifecycleWF f
+  ```
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleKindsExact` (hash 0x80efdc8f), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_kinds`:
+
+  ```lean
+  FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Lifecycle.lifecycleTy =
+    FvdepAudit.Lifecycle.Spec.lifecycleKinds
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Feed`
+
+- Contract: U11 A2 + A7
+- Claim: `lifecycleOf` = A2's projection written apart: the index's toolchain; its notices (operation class) with version, reason + replacement; each operation's (id, version) + compat edge's version + status + the locator's text for that row; each profile row's (area, id, version); each removed record without its digest — every list in the index's order.
+- Subject: `FvdepCore.Lifecycle.lifecycleOf`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleExact` (hash 0x6ad5f829), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_exact`:
+
+  ```lean
+  ∀ (i : FvdepCore.Index.IndexFile)
+    (loc : FvdepCore.Ids.ModuleId → FvdepCore.Ids.EntryVersion → Option String)
+    (f : FvdepCore.Lifecycle.Feed),
+    FvdepCore.Lifecycle.lifecycleOf i loc = f ↔ FvdepAudit.Lifecycle.Spec.LifecycleS i loc f
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Index.Statuses`
+
+- Contract: U11 A1 + A2 + A7
+- Claim: The transport locator of (id, version) = the first status row of that (id, version): the compat theorem C5 counts there (`statuses`' `counted`: the decision that sets the edge's status), when it is a plain name (U10 P6), spelled by its string components joined by `.`; none otherwise.
+- Subject: `FvdepCore.Index.Statuses.locator`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleLocator` (hash 0x7e6be79e), proved by `FvdepAudit.Lifecycle.Proof.locator_iff`:
+
+  ```lean
+  ∀ (rs : List (FvdepCore.Index.Registry.Entry × FvdepCore.Index.Statuses.EntryStatus))
+    (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion) (s : String),
+    FvdepCore.Index.Statuses.locator rs m v = some s ↔ FvdepAudit.Lifecycle.Spec.LocatorS rs m v s
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## `FvdepCore.Package.Grammar`
 
 - Contract: U10 P2 + P5 + P6 + P10 + R3 + I3
@@ -2121,7 +2289,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Index.Statuses`
 
 - Contract: U4 C5 + C9 + C8
-- Claim: Statuses: after `validate` accepted the lists, `statuses` returns exactly each entry's obligation statuses + axioms (C5's first failing condition → open with no axioms + its warning; else proven, trusts or open from the observed axioms outside the standard three, strictly ascending), its compat edge, and C9's warnings in order, written apart; with no such statuses (a counted theorem without an observed axiom list) it refuses.
+- Claim: Statuses: after `validate` accepted the lists, `statuses` returns exactly each entry's obligation statuses + axioms (C5's first failing condition → open with no axioms + its warning; else proven, trusts or open from the observed axioms outside the standard three, strictly ascending), its compat edge, and C9's warnings in order, written apart; each entry's counted compat theorem (U11 A2: a mapped theorem whose outcome names no cause, the transport locator's source); with no such statuses (a counted theorem without an observed axiom list) it refuses.
 - Subject: `FvdepCore.Index.Statuses.statuses`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.StatusesClaims.statusesExact` (hash 0x63499049), proved by `FvdepAudit.Index.Statuses.Proof.statuses_exact`:
@@ -2263,8 +2431,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 
 ## `FvdepCore.Index.Command`
 
-- Contract: U4 C1 + C9 + C8; docs/interface.md §1
-- Claim: `fvdep index [--check]`: a completed run of the plan = exactly a run written apart — C9's stages in order (library presence, toolchain, build, load, registry form, certificate, entry rules, replay, statuses + warnings, schema 2, U10 I4's 1 MiB cap), each refusal its messages on stderr + exit 2, then `--check`'s read + comparison (`index.json is current` 0, `differs` 1) or the replace of `index.json` by the decided bytes; an interrupted run = a prefix of a completed one; every run reads `index.json` alone + only with `--check`, replaces it alone + only without; every output write = whole lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs this plan with SHA-256 hex digests.
+- Contract: U4 C1 + C9 + C8; U11 A3; docs/interface.md §1
+- Claim: `fvdep index [--check]`: a completed run of the plan = exactly a run written apart — C9's stages in order (library presence, toolchain, build, load, registry form, certificate, entry rules, replay, statuses + warnings, schema 2, U10 I4's 1 MiB cap), then U11 A3's lifecycle feed (A2's projection, its locators from the same statuses, schema 1, its 1 MiB cap), each refusal its messages on stderr + exit 2, then `--check`'s reads + comparisons (`index.json` first, `lifecycle-v1.json` only when it is equal; `index.json is current` 0, each `differs` line 1) or the replaces of `index.json`, then `lifecycle-v1.json`, by the decided bytes; an interrupted run = a prefix of a completed one; every run reads these two files alone + only with `--check`, replaces them alone + only without; every output write = whole lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs this plan with SHA-256 hex digests.
 - Subject: `FvdepCore.Index.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Index.Command.plan`
 - Statement `FvdepLedger.Rows.CommandClaims.indexExact` (hash 0xe04e9906), proved by `FvdepAudit.Index.Command.Proof.index_exact`:
@@ -2282,7 +2450,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Index.Command.plan h check).Runs evs none →
       ∃ rest code, FvdepAudit.Index.Command.Spec.IndexRun h check (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.CommandClaims.indexFiles` (hash 0x1c51a962), proved by `FvdepAudit.Index.Command.Proof.index_files`:
+- Statement `FvdepLedger.Rows.CommandClaims.indexFiles` (hash 0xcfe1bc69), proved by `FvdepAudit.Index.Command.Proof.index_files`:
 
   ```lean
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -2291,9 +2459,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs →
           (∀ (f : FvdepCore.ProjectFile),
-              x.fst = FvdepCore.Eff.read f → f = FvdepCore.ProjectFile.index ∧ check = true) ∧
+              x.fst = FvdepCore.Eff.read f →
+                (f = FvdepCore.ProjectFile.index ∨ f = FvdepCore.ProjectFile.lifecycle) ∧
+                  check = true) ∧
             ∀ (f : FvdepCore.ProjectFile) (b : ByteArray),
-              x.fst = FvdepCore.Eff.replace f b → f = FvdepCore.ProjectFile.index ∧ check = false
+              x.fst = FvdepCore.Eff.replace f b →
+                (f = FvdepCore.ProjectFile.index ∨ f = FvdepCore.ProjectFile.lifecycle) ∧
+                  check = false
   ```
 - Statement `FvdepLedger.Rows.CommandClaims.indexLines` (hash 0xc03dd8ba), proved by `FvdepAudit.Index.Command.Proof.index_lines`:
 

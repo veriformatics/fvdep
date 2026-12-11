@@ -71,6 +71,22 @@ def Area.text : Area → String
   | .published => "published"
   | .preview => "preview"
 
+/-- U11 B1: a notice's or removed record's id — an operation id or a profile id (U10 P2: it holds
+`:`, so the grammars are disjoint); a lookup never coerces one class into the other. -/
+inductive EntryId where
+  | operation (m : ModuleId)
+  | profile (p : String)
+  deriving DecidableEq, Repr
+
+def EntryId.text : EntryId → String
+  | .operation m => toString m
+  | .profile p => p
+
+/-- B1: the id's class, as the `kind` member spells it. -/
+def EntryId.kind : EntryId → String
+  | .operation _ => "operation"
+  | .profile _ => "profile"
+
 /-- U10 I3: a claim's status (C6's obligation rule); `claim` = its constant's full name. -/
 structure ClaimStatus where
   claim : String

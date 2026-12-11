@@ -717,6 +717,7 @@ def fileName : ProjectFile → String
   | .lock => "fvdep.lock"
   | .manifest => "fvdep.toml"
   | .index => "index.json"
+  | .lifecycle => "lifecycle-v1.json"
 
 /-- Every effect of a run of `commitFiles fs` is one of its replaces, in order. -/
 theorem commitFiles_prefix (fs : List (ProjectFile × ByteArray)) (evs : List (Eff × Response))

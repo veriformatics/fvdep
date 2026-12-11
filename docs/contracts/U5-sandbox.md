@@ -1,5 +1,7 @@
 # U5 Sandbox + phases — contract (agent-read; T toolchain + recipes + limits, R runner, S project snapshot, K library build cache, P phases + exports, B failure bundle, D dev driver, G isolation tests, L ledger + records)
 
+Amended by U11 (`docs/contracts/U11-updates.md`): K2 + P5 unchanged — proof transport lists the selected `FvdepProofs` sources in phase 2's listed set, so `importClass`'s first match classes them `listed`, never `library` (U11 T6).
+
 Sources: `.agent/spec.md` Decisions (Conformance method (3) (5) (7) (8), Verification profile, Data formats, Library layout + identity, Self-verification scope, Accepted risks, U5 rulings); `docs/interface.md` §1 (`FVDEP_CACHE`, toolchain refusal, line rule) §2 (exit 2) §4 (reasons) §6 (codes); U2 E1–E5 (`RequestKey`, `ChallengeKey`, `Obs`, `Observation`, attribution); U3 H (frames, `Tag`, `FvdepIO.Hash.digest`), F (persistence); U4 C1 (the index build), C4. Review: consultant-10 rounds 1–2 (design half: 19 rows, then 13 closed + 7 folded in) + advisor (isolation half), folded in.
 
 U5 = the machinery that builds a consumer's Lean in isolation + the exports the judge (U7) reads. U6 (implementation profile) runs before phase 1; U7 (statement, graph, axioms, kernels) reads the exports + owns their production export roots + qualifies the numeric limits; U5b's oracle is K's first shipped caller; U8 wires `check`; U9 reconstructs phase 1 for `build-lib`. A U5 `built` = a build observation, never a PROVEN or delivery label.

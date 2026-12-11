@@ -115,6 +115,7 @@ oracle-suite oracle
 profile-suite accept
 profile-witness accept
 profiles-suite lean
+updates-suite lean
 acceptance  accept
 acceptance-library accept
 judge-suite suites
@@ -150,12 +151,12 @@ tree-clean  lean suites accept proof oracle probes checks bindings
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite coverage sandbox-suite profiles-suite clib oracle-suite judge-suite sys-suite profile-suite'
-GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4'
+GATE_FIRST='workflow-suite acceptance acceptance-library index-suite admit clib-suite coverage sandbox-suite profiles-suite clib oracle-suite judge-suite updates-suite sys-suite profile-suite'
+GATE_WEIGHTS='index-suite=9 acceptance-library=7 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -284,9 +285,11 @@ ledger_suite() {
 }
 
 # Shipped code the codec + manifest drivers build (the tool requires the root library by path).
+# U11 A6: the committed lifecycle feed rides with the library tree (every suite reading the library
+# reads it).
 shipped_closure() {
     closure_key "$@" tool/FvdepCore tool/FvdepCore.lean tool/FvdepIO tool/FvdepIO.lean c \
-        vendor/hacl-star 'Fvdep*'
+        vendor/hacl-star 'Fvdep*' lifecycle-v1.json
 }
 
 # The blind codec suite (tester-3; U3 J, H, D + S5): tests/codec/run.sh = the J/H/D cases through
@@ -497,6 +500,13 @@ profiles_suite() {
         bash tests/profiles/suite.sh
 }
 
+# U11's blind suite (tester-14, contract U11 Q1): tests/updates/suite.sh = run.py over its merged
+# groups (suite.sh); FVDEP_UPDATES_CASE narrows (no mark).
+updates_suite() {
+    suite updates-suite "$(stage_key updates-suite)" "${FVDEP_UPDATES_CASE:-}" \
+        bash tests/updates/suite.sh
+}
+
 # The blind acceptance suite (tester-1; Intent + Decisions + interface): the cases merged into the
 # gate (MANIFEST status `merged`) through the built `fvdep`, two stages by memory class — the cases
 # that build or admit a library (run.py LIBRARY_BUILDS: ≈ 3 GB each) = `acceptance-library`, every
@@ -515,14 +525,15 @@ acceptance_library() {
         ${FVDEP_ACCEPTANCE_LIBRARY_CASE:+-k "$FVDEP_ACCEPTANCE_LIBRARY_CASE"}
 }
 
-# C7: the committed index.json = the bytes `fvdep index` makes of the library sources (a fresh
-# snapshot build, its observations + the kernel replay; `--check` never writes); verdict reused like
-# the suites'. Drift after a library change → regenerate: bash tools/update-index.sh (desktop).
-index_key() { shipped_closure index.json tool/Main.lean; }
+# C7 + U11 A3: the committed index.json + lifecycle-v1.json = the bytes `fvdep index` makes of the
+# library sources (a fresh snapshot build, its observations + the kernel replay; `--check` never
+# writes); verdict reused like the suites'. Drift after a library change → regenerate:
+# bash tools/update-index.sh (desktop).
+index_key() { shipped_closure index.json lifecycle-v1.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite acceptance acceptance-library judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -547,6 +558,7 @@ stage_key() { # NAME
     oracle-suite) sandbox_closure tests/oracle tool/Main.lean ;;
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
     profiles-suite) sandbox_closure tests/profiles tool/Main.lean tool/ParseMain.lean ;;
+    updates-suite) sandbox_closure tests/updates tool/Main.lean tool/ParseMain.lean ;;
     acceptance | acceptance-library) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
