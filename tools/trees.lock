@@ -8,7 +8,7 @@
 # prefix).
 # Re-pin: bash tools/pin-tree.sh NAME VERSION.
 node 26.14.0 linux-x86_64 9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1 https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz
-pnpm 12.25.1 linux-x86_64 390495e98adbed7ff00d8c2828d68ee39ad0b5bd95490e1e1be745e5fdbb7723 https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-linux-x64.tar.gz
+pnpm 12.27.0 linux-x86_64 390495e98adbed7ff00d8c2828d68ee39ad0b5bd95490e1e1be745e5fdbb7723 https://github.com/pnpm/pnpm/releases/download/v12.25.1/pnpm-linux-x64.tar.gz
 rust 1.100.1 linux-x86_64 e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e https://static.rust-lang.org/dist/2026-11-27/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.xz
 rust 1.100.1 linux-x86_64 f0a81f7ea2e3238e85fadb3b9f5bc03111ed368697a04dd350567f6ed836d638 https://static.rust-lang.org/dist/2026-11-27/cargo-1.100.1-x86_64-unknown-linux-gnu.tar.xz
 rust 1.100.1 linux-x86_64 27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1 https://static.rust-lang.org/dist/2026-11-27/rust-std-1.100.1-x86_64-unknown-linux-gnu.tar.xz
