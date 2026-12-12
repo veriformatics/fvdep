@@ -10,6 +10,7 @@ namespace FvdepAudit.Workflow.Fetch.Proof
 open FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepCore.Lifecycle
 open FvdepAudit.Workflow.Check.Spec (Evs Asked)
 open FvdepAudit.Workflow.Fetch.Spec
+open FvdepCore.Workflow.Fetch (Refreshed failedLine)
 open FvdepAudit.Workflow.Check.Proof (runs_ask fits_workflow fit_clock fit_store fits_file)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_stop runs_say)
 
@@ -29,8 +30,7 @@ theorem fit_recordPut (d : String) (b : ByteArray) (r : Workflow.Response) :
 
 /-! The stages. -/
 
-theorem runs_release (id : StoreId) (x : Except Stop Record) (evs : Evs)
-    (res : Except Stop Record) :
+theorem runs_release (id : StoreId) (x : Refreshed) (evs : Evs) (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.release id x) evs (some res) ↔
       Unlocked id.dir evs res x := by
   unfold FvdepCore.Workflow.Fetch.release Unlocked
@@ -49,7 +49,7 @@ theorem runs_release (id : StoreId) (x : Except Stop Record) (evs : Evs)
           (fits_workflow _ _).mpr ⟨_, rfl, (fit_storeUnlock _ _).mpr ⟨u, rfl⟩⟩, .done _⟩
 
 theorem runs_onClock (id : StoreId) (prev : Option Record) (doc : Feed) (c : Ids.Commit)
-    (t : String) (evs : Evs) (res : Except Stop Record) :
+    (t : String) (evs : Evs) (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.onClock id prev doc c t) evs (some res) ↔
       ClockRun id prev doc c t evs res := by
   unfold FvdepCore.Workflow.Fetch.onClock ClockRun
@@ -78,7 +78,7 @@ theorem runs_onClock (id : StoreId) (prev : Option Record) (doc : Feed) (c : Ids
     | error why => exact runs_release id _ rest res
 
 theorem runs_onFeed (id : StoreId) (prev : Option Record) (x : Except String (String × ByteArray))
-    (evs : Evs) (res : Except Stop Record) :
+    (evs : Evs) (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.onFeed id prev x) evs (some res) ↔
       FedRun id prev x evs res := by
   unfold FedRun
@@ -99,7 +99,7 @@ theorem runs_onFeed (id : StoreId) (prev : Option Record) (x : Except String (St
             evs res _ fun t rest => runs_onClock id prev doc c t rest res
 
 theorem runs_feedStep (id : StoreId) (lim : FvdepCore.Library.Limits) (prev : Option Record)
-    (evs : Evs) (res : Except Stop Record) :
+    (evs : Evs) (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.feedStep id lim prev) evs (some res) ↔
       FeedRun id lim prev evs res := by
   unfold FvdepCore.Workflow.Fetch.feedStep FeedRun
@@ -108,7 +108,7 @@ theorem runs_feedStep (id : StoreId) (lim : FvdepCore.Library.Limits) (prev : Op
       (fun _ => rfl) _ _ evs res _ fun x rest => runs_onFeed id prev x rest res
 
 theorem runs_onRecord (id : StoreId) (lim : FvdepCore.Library.Limits)
-    (o : FvdepCore.Project.FileObs) (evs : Evs) (res : Except Stop Record) :
+    (o : FvdepCore.Project.FileObs) (evs : Evs) (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.onRecord id lim (.file o)) evs (some res) ↔
       RecordRun id lim o evs res := by
   unfold RecordRun
@@ -119,7 +119,7 @@ theorem runs_onRecord (id : StoreId) (lim : FvdepCore.Library.Limits)
   | valid r => exact runs_feedStep id lim (some r) evs res
 
 theorem runs_onStore (lim : FvdepCore.Library.Limits) (x : Except String StoreId) (evs : Evs)
-    (res : Except Stop Record) :
+    (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.onStore lim x) evs (some res) ↔ StoreRun lim x evs res := by
   unfold StoreRun
   cases x with
@@ -149,7 +149,7 @@ theorem runs_onStore (lim : FvdepCore.Library.Limits) (x : Except String StoreId
 
 /-- U11 F4 `refreshExact`: a completed run of `refresh` = exactly `RefreshRun` — the acquired
 commit + blob, the clock's answer + the prior record bound to L4's outcome, or to F3's failure. -/
-theorem refresh_exact (lim : FvdepCore.Library.Limits) (evs : Evs) (res : Except Stop Record) :
+theorem refresh_exact (lim : FvdepCore.Library.Limits) (evs : Evs) (res : Refreshed) :
     Plan.Runs (FvdepCore.Workflow.Fetch.refresh lim) evs (some res) ↔ RefreshRun lim evs res := by
   unfold FvdepCore.Workflow.Fetch.refresh RefreshRun
   exact
@@ -167,7 +167,8 @@ theorem fetch_exact (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs) (code : 
         exists_congr fun res => and_congr_right fun _ => and_congr (refresh_exact _ _ _) ?_
   cases res with
   | ok r => exact runs_say _ 0 evs₂ code
-  | error st => exact runs_stop [st.line] (List.cons_ne_nil _ _) evs₂ code
+  | failed why prev => exact runs_stop [failedLine why prev] (List.cons_ne_nil _ _) evs₂ code
+  | stop st => exact runs_stop [st.line] (List.cons_ne_nil _ _) evs₂ code
 
 /-- U11 F4 `fetchPrefix`: an interrupted run of `fvdep fetch` = a prefix of a complete one. -/
 theorem fetch_prefix (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs)

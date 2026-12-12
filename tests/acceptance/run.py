@@ -23,8 +23,11 @@ from harness import CASES, SEED, SEED_ENV, Context  # noqa: E402 — isolated mo
 SEED_MIN = 4  # fewer selected cases run cold (one case alone = the unseeded path)
 # The cases that build or admit a library (≈ 3 GB each): gate stage `acceptance-library`; every other = `acceptance`.
 # Start order = this order: the admissions are the longest single cases (the pool's makespan).
-LIBRARY_BUILDS = ("library.admit-", "library.index-", "library.identity-", "library.latest-numeric-version",
-                  "library.project-snapshot", "updates.observed-retraction-persists")
+LIBRARY_BUILDS = ("library.admit-", "updates.retraction.", "library.index-", "library.identity-",
+                  "library.latest-numeric-version", "library.project-snapshot",
+                  "updates.observed-retraction-persists", "updates.development-retracted-proof",
+                  "updates.status-test-evidence-before-retraction", "updates.outdated.",
+                  "updates.fetch-failed-keeps-last-time")
 LAUNCH = ("base64.encode", "base64.decode", "base64.encode_url", "base64.decode_url", "semver.parse", "semver.compare")
 
 

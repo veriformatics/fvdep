@@ -10,6 +10,7 @@ namespace FvdepAudit.Workflow.Fetch.Proof
 
 open FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepCore.Lifecycle
 open FvdepAudit.Workflow.Fetch.Spec
+open FvdepCore.Workflow.Fetch (Refreshed)
 open FvdepAudit.Workflow.Check.Spec (Evs)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -38,8 +39,8 @@ theorem fev_quiet {e : FvdepCore.Eff} (r : FvdepCore.Response) (ha : FetchAllowe
   · exact absurd hs (ho s)
   · exact absurd hs (he s)
 
-theorem unlocked_ev {dir : String} {evs : Evs} {res v : Except Stop Record}
-    (h : Unlocked dir evs res v) : ∀ x ∈ evs, FEv x := by
+theorem unlocked_ev {dir : String} {evs : Evs} {res v : Refreshed} (h : Unlocked dir evs res v) :
+    ∀ x ∈ evs, FEv x := by
   obtain ⟨u, rfl, -⟩ := h
   intro x hx
   rw [List.mem_singleton] at hx
@@ -47,8 +48,7 @@ theorem unlocked_ev {dir : String} {evs : Evs} {res v : Except Stop Record}
   exact fev_quiet _ (by simp [FetchAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
 
 theorem clockRun_ev {id : StoreId} {prev : Option Record} {doc : Feed} {c : Ids.Commit} {t : String}
-    {evs : Evs} {res : Except Stop Record} (h : ClockRun id prev doc c t evs res) :
-    ∀ x ∈ evs, FEv x := by
+    {evs : Evs} {res : Refreshed} (h : ClockRun id prev doc c t evs res) : ∀ x ∈ evs, FEv x := by
   unfold ClockRun at h
   rcases h with ⟨-, h⟩ | ⟨-, h⟩
   · exact unlocked_ev h
@@ -65,7 +65,7 @@ theorem clockRun_ev {id : StoreId} {prev : Option Record} {doc : Feed} {c : Ids.
         · exact unlocked_ev h x hx
 
 theorem fedRun_ev {id : StoreId} {prev : Option Record} {x : Except String (String × ByteArray)}
-    {evs : Evs} {res : Except Stop Record} (h : FedRun id prev x evs res) : ∀ y ∈ evs, FEv y := by
+    {evs : Evs} {res : Refreshed} (h : FedRun id prev x evs res) : ∀ y ∈ evs, FEv y := by
   unfold FedRun at h
   split at h
   · exact unlocked_ev h
@@ -81,8 +81,7 @@ theorem fedRun_ev {id : StoreId} {prev : Option Record} {x : Except String (Stri
         · exact clockRun_ev h y hy
 
 theorem feedRun_ev {id : StoreId} {lim : FvdepCore.Library.Limits} {prev : Option Record}
-    {evs : Evs} {res : Except Stop Record} (h : FeedRun id lim prev evs res) :
-    ∀ y ∈ evs, FEv y := by
+    {evs : Evs} {res : Refreshed} (h : FeedRun id lim prev evs res) : ∀ y ∈ evs, FEv y := by
   obtain ⟨x, rest, rfl, h⟩ := h
   intro y hy
   rw [List.mem_cons] at hy
@@ -91,7 +90,7 @@ theorem feedRun_ev {id : StoreId} {lim : FvdepCore.Library.Limits} {prev : Optio
   · exact fedRun_ev h y hy
 
 theorem recordRun_ev {id : StoreId} {lim : FvdepCore.Library.Limits} {o : FvdepCore.Project.FileObs}
-    {evs : Evs} {res : Except Stop Record} (h : RecordRun id lim o evs res) : ∀ y ∈ evs, FEv y := by
+    {evs : Evs} {res : Refreshed} (h : RecordRun id lim o evs res) : ∀ y ∈ evs, FEv y := by
   unfold RecordRun at h
   split at h
   · exact unlocked_ev h
@@ -99,7 +98,7 @@ theorem recordRun_ev {id : StoreId} {lim : FvdepCore.Library.Limits} {o : FvdepC
   · exact feedRun_ev h
 
 theorem lockRun_ev {id : StoreId} {lim : FvdepCore.Library.Limits} {l : LockObs} {evs : Evs}
-    {res : Except Stop Record} (h : LockRun id lim l evs res) : ∀ y ∈ evs, FEv y := by
+    {res : Refreshed} (h : LockRun id lim l evs res) : ∀ y ∈ evs, FEv y := by
   unfold LockRun at h
   split at h
   · obtain ⟨o, rest, rfl, h⟩ := h
@@ -116,7 +115,7 @@ theorem lockRun_ev {id : StoreId} {lim : FvdepCore.Library.Limits} {l : LockObs}
     cases hy
 
 theorem storeRun_ev {lim : FvdepCore.Library.Limits} {x : Except String StoreId} {evs : Evs}
-    {res : Except Stop Record} (h : StoreRun lim x evs res) : ∀ y ∈ evs, FEv y := by
+    {res : Refreshed} (h : StoreRun lim x evs res) : ∀ y ∈ evs, FEv y := by
   unfold StoreRun at h
   split at h
   · obtain ⟨rfl, -⟩ := h
@@ -129,7 +128,7 @@ theorem storeRun_ev {lim : FvdepCore.Library.Limits} {x : Except String StoreId}
     · exact fev_quiet _ (by simp [FetchAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
     · exact lockRun_ev h y hy
 
-theorem refreshRun_ev {lim : FvdepCore.Library.Limits} {evs : Evs} {res : Except Stop Record}
+theorem refreshRun_ev {lim : FvdepCore.Library.Limits} {evs : Evs} {res : Refreshed}
     (h : RefreshRun lim evs res) : ∀ y ∈ evs, FEv y := by
   obtain ⟨x, rest, rfl, h⟩ := h
   intro y hy
@@ -151,7 +150,12 @@ theorem fetchRun_ev {lim : FvdepCore.Workflow.Check.Limits} {evs : Evs} {code : 
       rw [List.mem_singleton] at hy
       subst hy
       exact fev_out _ _
-    | error st =>
+    | failed why prev =>
+      obtain ⟨rfl, -⟩ := h2
+      rw [List.mem_singleton] at hy
+      subst hy
+      exact fev_err _ _
+    | stop st =>
       obtain ⟨rfl, -⟩ := h2
       rw [List.mem_singleton] at hy
       subst hy

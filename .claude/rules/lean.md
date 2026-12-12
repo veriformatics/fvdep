@@ -12,6 +12,7 @@ paths:
 - Structure literals: every field exactly at the first field's column — left of it → `unexpected identifier; expected '}'`; right of it → the field name reads as an argument of the previous field's value (`unexpected token ':='; expected '}'`) ⇒ one field per line after `{ x with` / `{`, all at one column, or an anonymous constructor `⟨…⟩`.
 - `section`, `scoped`, `local`, `at`, `export`, `partial` = keywords: never variable/field/hypothesis/constructor names.
 - `if` on a mixed Bool/Prop condition can fail Decidable synthesis ⇒ Bool operators (`&&`, `||`, `!`, `!=`); membership in a Bool context ⇒ `xs.contains x`.
+- An `if` whose condition `simp` reduced to a Bool literal stays as `if false = true then …` under `↓reduceIte` alone ⇒ `simp only [h, Bool.false_eq_true, ↓reduceIte]`.
 - `if` guards do not reduce reliably under `rw [if_pos]`/`split` ⇒ `rcases` the head + `cases` the stream, then `simp_all [def, Bind.bind, Except.bind]`; `if_pos`/`if_neg` are deprecated (errors here) ⇒ state the reduced form by defeq or use `ite_eq_left`/`ite_eq_right`.
 - Recursion inside a tactic proof: `match` on the decreasing argument (tactic `match`), not `rcases`/`cases`, or `termination_by` loses the equation.
 - `return` inside `let x ← match …` arms exits the enclosing `do`; `let some x := e | alt` is do-notation only.

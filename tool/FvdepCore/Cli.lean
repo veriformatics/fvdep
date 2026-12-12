@@ -8,6 +8,7 @@ import FvdepCore.Workflow.Check
 import FvdepCore.Workflow.Fetch
 import FvdepCore.Workflow.Init
 import FvdepCore.Workflow.Lock
+import FvdepCore.Workflow.Outdated
 import FvdepCore.Workflow.ProfileCheck
 import FvdepCore.Workflow.Report
 import FvdepCore.Workflow.Status
@@ -43,6 +44,7 @@ def usage : String :=
     "  lock              Check every module of the project, then write fvdep.lock.\n" ++
     "  oracle <id>@<version>\n" ++
     "                    Answer adapter protocol requests with a library spec.\n" ++
+    "  outdated          Show the newer versions of the project's modules.\n" ++
     "  profile <profile> --check -- <adapter>\n" ++
     "                    Check a package profile's model against the package.\n" ++
     "  show <target>     Show one library operation or one package profile.\n" ++
@@ -85,6 +87,7 @@ def commandUsage : String → Option (String × Bool)
   | "brief" => some (Workflow.Report.briefUsage, true)
   | "build-lib" => some (Workflow.BuildLib.usage, false)
   | "profile" => some (Workflow.ProfileCheck.usage, true)
+  | "outdated" => some (Workflow.Outdated.usage, true)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -386,6 +389,24 @@ def profileArgs : List String → Option Workflow.ProfileCheck.Args
           { target := r, project := some d, argv := x.2.2 }
   | _ => none
 
+/-- O1's tokens after `outdated`, read from `a`: `--json` once, one command-local `--project <dir>`
+(U8 A3); anything else = `none`. -/
+def outdatedToks : List String → Workflow.Outdated.Args → Option Workflow.Outdated.Args
+  | [], a => some a
+  | "--json" :: rest, a => if a.json then none else outdatedToks rest { a with json := true }
+  | "--project" :: d :: rest, a =>
+    if a.project.isSome then none else outdatedToks rest { a with project := some d }
+  | _, _ => none
+
+/-- A well-formed `fvdep outdated` line (contract U11 O1 + U8 A3): `outdated` + its tokens, or a
+leading `--project <dir>` + `outdated` + tokens without a second `--project`. -/
+def outdatedArgs : List String → Option Workflow.Outdated.Args
+  | "outdated" :: rest => outdatedToks rest {}
+  | "--project" :: d :: "outdated" :: rest =>
+    (outdatedToks rest {}).bind fun a =>
+      if a.project.isSome then none else some { a with project := some d }
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
@@ -394,8 +415,10 @@ T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's defa
 well-formed `fvdep init` (contract U8 I1, T's default limits), a well-formed `fvdep list` (contract
 U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's default limits), a
 well-formed `fvdep brief` (contract U8 R4, T's default limits), a well-formed `fvdep build-lib`
-(contract U9 B1, SHA-256, T's default limits) + a well-formed `fvdep profile … --check` (contract
-U10 C5, SHA-256, T's default limits) = their own plans, every other command line = its outcome. -/
+(contract U9 B1, SHA-256, T's default limits), a well-formed `fvdep profile … --check` (contract
+U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract U11 O1, T's default
+limits) + `fvdep fetch` (contract U11 F) = their own plans, every other command line = its
+outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -434,7 +457,10 @@ def plan (args : List String) : Plan UInt32 :=
                         match profileArgs args with
                         | some a => Workflow.ProfileCheck.plan sha {} a
                         | none =>
-                          if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
+                          match outdatedArgs args with
+                          | some a => Workflow.Outdated.plan {} a
+                          | none =>
+                            if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
@@ -453,7 +479,8 @@ def PlanArgs (args : List String) : Prop :=
     (listArgs args).isSome ∨
     (showArgs args).isSome ∨
     (briefArgs args).isSome ∨
-    (buildLibArgs args).isSome ∨ (profileArgs args).isSome ∨ args = ["fetch"]
+    (buildLibArgs args).isSome ∨
+    (profileArgs args).isSome ∨ (outdatedArgs args).isSome ∨ args = ["fetch"]
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -1122,8 +1149,9 @@ theorem plan_fetch : plan ["fetch"] = Workflow.Fetch.plan {} := by
   have hb : briefArgs ["fetch"] = none := by simp [briefArgs]
   have hbl : buildLibArgs ["fetch"] = none := by simp [buildLibArgs]
   have hp : profileArgs ["fetch"] = none := by simp [profileArgs]
+  have hod : outdatedArgs ["fetch"] = none := by simp [outdatedArgs]
   unfold plan
-  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp]
+  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod]
 
 /-- A `fetch` line other than `fetch` + `fetch --help`: exit 2, `fetch`'s usage on stderr, stdout
 empty (contract U11 F: no option; its plan performs that outcome: `plan_complete`). -/
@@ -1146,6 +1174,77 @@ stdout, stderr empty. -/
 theorem run_fetch_help :
     run ["fetch", "--help"] = ⟨Workflow.Fetch.usage, "", 0⟩ ∧
       run ["help", "fetch"] = ⟨Workflow.Fetch.usage, "", 0⟩ := ⟨rfl, rfl⟩
+
+/-- A well-formed `fvdep outdated` line runs the outdated plan with T's default limits (contract U11
+O1). -/
+theorem plan_outdated (args : List String) (a : Workflow.Outdated.Args)
+    (h : outdatedArgs args = some a) : plan args = Workflow.Outdated.plan {} a := by
+  have ho : oracleArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [briefArgs]
+  have hbl : buildLibArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [buildLibArgs]
+  have hp : profileArgs args = none := by
+    unfold outdatedArgs at h
+    split at h <;> simp_all [profileArgs]
+  unfold plan
+  split
+  · simp [outdatedArgs] at h
+  · simp [outdatedArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, h]
+
+/-- An `outdated` line outside the grammar (`outdatedArgs`), `outdated --help` aside: exit 2,
+`outdated`'s usage on stderr, stdout empty. -/
+theorem run_outdated_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : outdatedArgs ("outdated" :: rest) = none) :
+    (run ("outdated" :: rest)).exit = 2 ∧
+      (run ("outdated" :: rest)).stdout = "" ∧
+      (run ("outdated" :: rest)).stderr = Workflow.Outdated.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U11 O1 + U8 A3: a leading-`--project` `outdated` line outside the grammar, `--help` aside:
+exit 2, `outdated`'s usage on stderr, stdout empty. -/
+theorem run_outdated_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : outdatedArgs ("--project" :: d :: "outdated" :: rest) = none) :
+    (run ("--project" :: d :: "outdated" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "outdated" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "outdated" :: rest)).stderr = Workflow.Outdated.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U11 O1 + interface §1: `outdated`'s help (`outdated --help`, `help outdated`, a leading
+`--project <dir>` before `outdated --help`) = exit 0, `outdated`'s usage on stdout, stderr empty. -/
+theorem run_outdated_help :
+    run ["outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
+      run ["help", "outdated"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
 
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
@@ -1187,10 +1286,13 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                       | none =>
                         match hp : profileArgs args with
                         | some _ => exact absurd (by simp [PlanArgs, hp]) h
-                        |
-                        none =>
-                          have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
-                          simp [hf]
+                        | none =>
+                          match hod : outdatedArgs args with
+                          | some _ => exact absurd (by simp [PlanArgs, hod]) h
+                          |
+                          none =>
+                            have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
+                            simp [hf]
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

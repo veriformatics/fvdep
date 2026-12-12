@@ -6237,11 +6237,11 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep fetch` as a pure effect plan: a completed run = `FetchRun` exactly (`fetchOrder`: `refresh` — the source's store, its lock, L3's prior record under the lock (damaged = `io`, before any network), F1's feed (a failure or a document outside schema 1 = `Fetch failed: …` naming the record's last successful fetch, `fetch_failed`), the clock (not D2's UTC = `io`, nothing written), L4's transition + cap, the replace, the unlock after every outcome once the lock is held (`refreshExact`) — then the `Fetched library status at …` line after the acknowledged replace alone, or the stop's line), an interrupted run a prefix of one (`fetchPrefix`); every effect = the store, its lock + release, the feed, the record's read + replace, the clock or an output (`fetchAllowed`: no project read, writer lock, snapshot, capture or build); every text write = whole LF-ended lines with no raw Cc (`fetchLines`); the line `fetch` alone runs it, its usage + help (`cliFetch`, `cliFetchUsage`, `cliFetchLeading`, `cliFetchHelp`). The store's other writers are fvdep processes under the same lock (L5): a process outside fvdep writing the store is outside the model.
 - Subject: `FvdepCore.Workflow.Fetch.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Fetch.plan`
-- Statement `FvdepLedger.Rows.FetchPlanClaims.refreshExact` (hash 0x770faf4b), proved by `FvdepAudit.Workflow.Fetch.Proof.refresh_exact`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.refreshExact` (hash 0x81eb3963), proved by `FvdepAudit.Workflow.Fetch.Proof.refresh_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Library.Limits) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
-    (res : Except FvdepCore.Workflow.Stop FvdepCore.Lifecycle.Record),
+    (res : FvdepCore.Workflow.Fetch.Refreshed),
     FvdepCore.Plan.Runs (FvdepCore.Workflow.Fetch.refresh lim) evs (some res) ↔
       FvdepAudit.Workflow.Fetch.Spec.RefreshRun lim evs res
   ```
@@ -6316,6 +6316,152 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```
 - Uninterpreted: none
 - Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, `lock`, `status`, `list`, `show`, `brief`, `build-lib`, `profile --check` + `fetch`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7), `build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile --check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader; U11 L1–L5: the v2 store, its lock as the effects `storeLock` + `storeUnlock` (a lock still held at the run's end released by the interpreter), `lifecycle.json`'s F2 replace), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven (residue): none
+
+## `FvdepCore.Workflow.Outdated`
+
+- Contract: U11 O1–O6, J1, J2
+- Claim: `fvdep outdated` as a pure effect plan: O1's order exact (`outdatedOrder`: Q1's project, Q3's manifest (no lock, no Lake pin), U8 I1's narrowed W1 before the fetch, F2's `refresh` (`refreshExact`), the pin's tree + its `lifecycle-v1.json` (absent = its `index.json`'s projection; outside its schema or over 1 MiB = `schema`), the view (the record after the refresh, else the pin's metadata), S1's snapshot (the record's observed notices, the pin's, the view's), one row per manifest module (`outdatedRows`), the lines or the envelope; F3's failure = its line on stderr first, then the rows from the prior record, exit 2; a stop after the refresh keeps the record's head + F3's reason: O5), an interrupted run a prefix of one (`outdatedPrefix`); every effect = `fetch`'s, the project, `fvdep.toml`'s read + Lake's parse, W1's destinations, the pin's snapshot + its `lifecycle-v1.json` or an output (`outdatedAllowed`: no writer lock, project write, capture, step or build); every text write = whole LF-ended lines with no raw Cc (`outdatedLines`); the `--json` envelope + a stop's = J2's layouts written apart whenever well-formed, else `internal` (`outdatedResults`); the `outdated` grammar exact (`cliOutdatedArgs`) + a well-formed line routed to this plan with T's default limits (`cliOutdated`); its help (`cliOutdatedHelp`); a line outside the grammar = exit 2 + its usage alone (`cliOutdatedUsage`, `cliOutdatedUsageLeading`).
+- Subject: `FvdepCore.Workflow.Outdated.plan`
+- Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Outdated.plan`
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedOrder` (hash 0x455147f), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_exact`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs) (code : UInt32),
+    (FvdepCore.Workflow.Outdated.plan lim a).Runs evs (some code) ↔
+      FvdepAudit.Workflow.Outdated.Spec.OutdatedRun lim a evs code
+  ```
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedPrefix` (hash 0xa5362567), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_prefix`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs),
+    (FvdepCore.Workflow.Outdated.plan lim a).Runs evs none →
+      ∃ rest code, FvdepAudit.Workflow.Outdated.Spec.OutdatedRun lim a (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedAllowed` (hash 0xbe3f7d6c), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_allowed`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs) (r : Option UInt32),
+    (FvdepCore.Workflow.Outdated.plan lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs → FvdepAudit.Workflow.Outdated.Spec.OutdatedAllowed x.fst
+  ```
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedLines` (hash 0x43ded69d), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_lines`:
+
+  ```lean
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
+    (evs : FvdepAudit.Workflow.Check.Spec.Evs) (r : Option UInt32),
+    (FvdepCore.Workflow.Outdated.plan lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedResults` (hash 0x3efd95be), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_results`:
+
+  ```lean
+  (∀ (rec : Option FvdepCore.Lifecycle.Record) (why : Option String)
+      (head : FvdepCore.Workflow.Check.StatusHead) (rows : List FvdepCore.Workflow.Outdated.Row),
+      FvdepAudit.Workflow.Outdated.Spec.CheckedS
+        (FvdepAudit.Workflow.Outdated.Spec.rowsEnvelopeS rec why head rows)
+        (FvdepCore.Workflow.Outdated.checked
+          (FvdepCore.Workflow.Outdated.rowsEnvelope rec why head rows))) ∧
+    ∀ (rec : Option FvdepCore.Lifecycle.Record) (why : Option String) (st : FvdepCore.Workflow.Stop),
+      FvdepAudit.Workflow.Outdated.Spec.CheckedS
+        (FvdepAudit.Workflow.Outdated.Spec.stopEnvelopeS rec why st)
+        (FvdepCore.Workflow.Outdated.checked (FvdepCore.Workflow.Outdated.stopEnvelope rec why st))
+  ```
+- Statement `FvdepLedger.Rows.cliOutdated` (hash 0x7402e5f4), proved by `FvdepCore.Cli.plan_outdated`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Outdated.Args),
+    FvdepCore.Cli.outdatedArgs args = some a →
+      FvdepCore.Cli.plan args = FvdepCore.Workflow.Outdated.plan { } a
+  ```
+- Statement `FvdepLedger.Rows.cliOutdatedArgs` (hash 0x2265eea5), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_args_eq`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Outdated.Args),
+    FvdepCore.Cli.outdatedArgs args = some a ↔ FvdepAudit.Workflow.Outdated.Spec.OutdatedLine args a
+  ```
+- Statement `FvdepLedger.Rows.cliOutdatedUsage` (hash 0xe4d91433), proved by `FvdepCore.Cli.run_outdated_malformed`:
+
+  ```lean
+  ∀ (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.outdatedArgs ("outdated" :: rest) = none →
+        (FvdepCore.Cli.run ("outdated" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("outdated" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("outdated" :: rest)).stderr = FvdepCore.Workflow.Outdated.usage
+  ```
+- Statement `FvdepLedger.Rows.cliOutdatedUsageLeading` (hash 0x17b6195a), proved by `FvdepCore.Cli.run_outdated_malformed_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.outdatedArgs ("--project" :: d :: "outdated" :: rest) = none →
+        (FvdepCore.Cli.run ("--project" :: d :: "outdated" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("--project" :: d :: "outdated" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("--project" :: d :: "outdated" :: rest)).stderr =
+              FvdepCore.Workflow.Outdated.usage
+  ```
+- Statement `FvdepLedger.Rows.cliOutdatedHelp` (hash 0x33adcf0a), proved by `FvdepCore.Cli.run_outdated_help`:
+
+  ```lean
+  FvdepCore.Cli.run ["outdated", "--help"] =
+      { stdout := FvdepCore.Workflow.Outdated.usage, stderr := "", exit := 0 } ∧
+    FvdepCore.Cli.run ["help", "outdated"] =
+        { stdout := FvdepCore.Workflow.Outdated.usage, stderr := "", exit := 0 } ∧
+      ∀ (d : String),
+        FvdepCore.Cli.run ["--project", d, "outdated", "--help"] =
+          { stdout := FvdepCore.Workflow.Outdated.usage, stderr := "", exit := 0 }
+  ```
+- Uninterpreted: none
+- Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, `lock`, `status`, `list`, `show`, `brief`, `build-lib`, `profile --check` + `fetch`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7), `build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile --check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader; U11 L1–L5: the v2 store, its lock as the effects `storeLock` + `storeUnlock` (a lock still held at the run's end released by the interpreter), `lifecycle.json`'s F2 replace), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven (residue): none
+
+## `FvdepCore.Workflow.Outdated`
+
+- Contract: U11 O2 + T2
+- Claim: A manifest module's `outdated` row = O2's row written apart (`RowS`): the latest candidate in U2's order (a version the view lists for the id that P8 over S1's snapshot leaves unretracted; none = no unretracted version), its classification against the pinned version (equal = `up_to_date` after a successful refresh, `cached_equal` after a failed one; else T2's relation over the view's compat edges of the id: `classifyExact`), P8's retraction of the pinned version.
+- Subject: `FvdepCore.Workflow.Outdated.outdatedRow`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedRows` (hash 0x88adeb21), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_rows`:
+
+  ```lean
+  ∀ (v : FvdepCore.Lifecycle.Feed) (s : FvdepCore.Status.Snapshot) (fresh : Bool)
+    (m : FvdepCore.Ids.ModuleId) (p : FvdepCore.Ids.EntryVersion)
+    (r : FvdepCore.Workflow.Outdated.Row),
+    FvdepCore.Workflow.Outdated.outdatedRow v s fresh m p = r ↔
+      FvdepAudit.Workflow.Outdated.Spec.RowS v s fresh m p r
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Classify`
+
+- Contract: U11 T2 + O2 + D2
+- Claim: Two versions of one operation id: `same` exactly when a path of proven steps joins them (a step = a version's first row naming a listed older version through a `proven` compat edge, taken in either direction), else `notStated` for one major version, else `major` (`classifyExact`; `root`'s climb ends: each step lowers the count of listed versions below).
+- Subject: `FvdepCore.Lifecycle.classify`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.ClassifyClaims.classifyExact` (hash 0xf9cf060c), proved by `FvdepAudit.Lifecycle.Classify.Proof.classify_exact`:
+
+  ```lean
+  ∀ (ns : List FvdepCore.Lifecycle.Node) (u v : FvdepCore.Ids.EntryVersion)
+    (r : FvdepCore.Lifecycle.Relation),
+    FvdepCore.Lifecycle.classify ns u v = r ↔ FvdepAudit.Lifecycle.Classify.Spec.ClassS ns u v r
+  ```
+- Uninterpreted: none
+- Residue: none
 - Unproven (residue): none
 
 ## `FvdepCore.Workflow.Report`

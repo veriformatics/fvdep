@@ -61,12 +61,15 @@ import FvdepAudit.Workflow.BuildLib.Proof.Trace
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
-import FvdepAudit.Workflow.Fetch.Proof.Trace
 import FvdepAudit.Workflow.Init.Proof.Cli
 import FvdepAudit.Workflow.Init.Proof.Trace
 import FvdepAudit.Workflow.Lock.Proof.Cli
 import FvdepAudit.Workflow.Lock.Proof.Results
 import FvdepAudit.Workflow.Lock.Proof.Trace
+import FvdepAudit.Workflow.Outdated.Proof.Cli
+import FvdepAudit.Workflow.Outdated.Proof.Results
+import FvdepAudit.Workflow.Outdated.Proof.Row
+import FvdepAudit.Workflow.Outdated.Proof.Trace
 import FvdepAudit.Workflow.ProfileCheck.Proof.Cli
 import FvdepAudit.Workflow.ProfileCheck.Proof.Parts
 import FvdepAudit.Workflow.ProfileCheck.Proof.Trace
@@ -459,6 +462,48 @@ on stdout, stderr empty. -/
 def cliFetchHelp : Prop :=
   Cli.run ["fetch", "--help"] = ⟨Workflow.Fetch.usage, "", 0⟩ ∧
     Cli.run ["help", "fetch"] = ⟨Workflow.Fetch.usage, "", 0⟩
+
+/-- U11 O1 + U8 A3: a well-formed `outdated` line = the grammar written apart (`OutdatedLine`:
+`outdated` + its tokens — `--json` once, one command-local `--project <dir>` — or a leading
+`--project <dir>` + `outdated` + tokens without a second one). -/
+def cliOutdatedArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Outdated.Args),
+    Cli.outdatedArgs args = some a ↔ FvdepAudit.Workflow.Outdated.Spec.OutdatedLine args a
+
+/-- U11 O1: a well-formed `fvdep outdated` line (`--json` included) runs the outdated plan with
+T's default limits. -/
+def cliOutdated : Prop :=
+  ∀ (args : List String) (a : Workflow.Outdated.Args),
+    Cli.outdatedArgs args = some a → Cli.plan args = Workflow.Outdated.plan {} a
+
+/-- U11 O1: an `outdated` line outside the grammar (`cliOutdatedArgs`), `outdated --help` aside =
+exit 2, `outdated`'s usage on stderr, stdout empty (its plan performs that outcome:
+`cliPlanComplete`). -/
+def cliOutdatedUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.outdatedArgs ("outdated" :: rest) = none →
+      (Cli.run ("outdated" :: rest)).exit = 2 ∧
+        (Cli.run ("outdated" :: rest)).stdout = "" ∧
+        (Cli.run ("outdated" :: rest)).stderr = Workflow.Outdated.usage
+
+/-- U11 O1 + U8 A3: a leading-`--project` `outdated` line outside the grammar, `--help` aside:
+exit 2, `outdated`'s usage on stderr, stdout empty. -/
+def cliOutdatedUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.outdatedArgs ("--project" :: d :: "outdated" :: rest) = none →
+      (Cli.run ("--project" :: d :: "outdated" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "outdated" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "outdated" :: rest)).stderr = Workflow.Outdated.usage
+
+/-- U11 O1 + interface §1: `outdated`'s help (`outdated --help`, `help outdated`, a leading
+`--project <dir>` before `outdated --help`) = exit 0, `outdated`'s usage on stdout, stderr
+empty. -/
+def cliOutdatedHelp : Prop :=
+  Cli.run ["outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
+    Cli.run ["help", "outdated"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩
 
 /-- U8 R2 + A3: a well-formed `list` line = the grammar written apart (`ListLine`: `list` + its
 tokens — `--previews` once, `--json` once, one command-local `--project <dir>` — or a leading
@@ -2624,10 +2669,10 @@ open FvdepAudit.Workflow.Check.Spec (Evs)
 network), F1's feed (a failure or a document outside schema 1 = `Fetch failed: …` naming the prior
 record's last fetch, `fetch_failed`), the clock (not D2's UTC = `io`, nothing written), L4's
 transition (the cap = `io`, the old record kept), the replace (a fault = `io`), the unlock after
-every outcome once the lock is held: the new record or the stop, bound to the acquired commit +
-blob, the clock's answer + the prior record. -/
+every outcome once the lock is held: the new record, F3's failure (its reason + the prior record) or
+the stop, bound to the acquired commit + blob, the clock's answer + the prior record. -/
 def refreshExact : Prop :=
-  ∀ (lim : FvdepCore.Library.Limits) (evs : Evs) (res : Except Stop Record),
+  ∀ (lim : FvdepCore.Library.Limits) (evs : Evs) (res : FvdepCore.Workflow.Fetch.Refreshed),
     Plan.Runs (FvdepCore.Workflow.Fetch.refresh lim) evs (some res) ↔ RefreshRun lim evs res
 
 /-- U11 F4 `fetchOrder`: a completed run of `fvdep fetch` = exactly a run written apart
@@ -2663,6 +2708,95 @@ def fetchLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.FetchPlanClaims
+
+namespace FvdepLedger.Rows.ClassifyClaims
+
+open FvdepCore.Ids FvdepCore.Lifecycle
+
+/-- U11 T2 `classifyExact`: `classify` = T2's relation written apart (`ClassS`): two versions joined
+by a path of proven steps — a version's first row naming a listed older version through a
+`proven` compat edge, in either direction — = `same`; else one major version = `notStated`; else
+`major`. -/
+def classifyExact : Prop :=
+  ∀ (ns : List Node) (u v : EntryVersion) (r : Relation),
+    classify ns u v = r ↔ FvdepAudit.Lifecycle.Classify.Spec.ClassS ns u v r
+
+end FvdepLedger.Rows.ClassifyClaims
+
+namespace FvdepLedger.Rows.OutdatedPlanClaims
+
+open FvdepCore FvdepCore.Ids FvdepCore.Status FvdepCore.Workflow FvdepCore.Lifecycle
+  FvdepAudit.Workflow.Outdated.Spec
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U11 O2 `outdatedRows`: a manifest module's row = O2's row written apart (`RowS`): the latest
+candidate in U2's order (a version the view lists for the id that P8 over the snapshot leaves
+unretracted; none = no unretracted version) + its classification against the pinned version (equal
+= `upToDate` after a successful refresh, `cachedEqual` after a failed one; else T2's relation over
+the view's compat edges of the id), P8's retraction of the pinned version. -/
+def outdatedRows : Prop :=
+  ∀ (v : Feed) (s : Snapshot) (fresh : Bool) (m : ModuleId) (p : EntryVersion)
+    (r : FvdepCore.Workflow.Outdated.Row),
+    FvdepCore.Workflow.Outdated.outdatedRow v s fresh m p = r ↔ RowS v s fresh m p r
+
+/-- U11 O1 `outdatedOrder`: a completed run of `fvdep outdated` = exactly a run written apart
+(`OutdatedRun`): Q1's project, Q3's manifest (no lock, no Lake pin), U8 I1's narrowed W1 before the
+fetch, F2's `refresh`, the pin's tree + its `lifecycle-v1.json` (absent = its `index.json`'s
+projection), the view (the record after the refresh, else the pin's metadata), S1's snapshot, one
+row per manifest module, the lines or the envelope; F3's failure = its line on stderr first, then
+the rows from the prior record, exit 2; a stop after the refresh keeps the record's head + F3's
+reason (O5). -/
+def outdatedOrder : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Outdated.plan lim a) evs (some code) ↔ OutdatedRun lim a evs code
+
+/-- U11 O1 `outdatedPrefix`: an interrupted run of `fvdep outdated` = a prefix of a complete
+one. -/
+def outdatedPrefix : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Outdated.plan lim a) evs none),
+    ∃ rest code, OutdatedRun lim a (evs ++ rest) code
+
+/-- U11 O6 `outdatedAllowed`: every effect of every run of `fvdep outdated`, completed or
+interrupted, is one `OutdatedAllowed` names — `fetch`'s, the project, `fvdep.toml`'s read + Lake's
+parse, W1's destinations, the pin's snapshot + its `lifecycle-v1.json`, an output: no writer lock,
+project write, capture, step or build. -/
+def outdatedAllowed : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Outdated.plan lim a) evs r → ∀ x ∈ evs, OutdatedAllowed x.1
+
+/-- Interface §1's line rule for `fvdep outdated`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def outdatedLines : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Outdated.plan lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U11 O4 + O5 `outdatedResults`: the rows' envelope + a stop's = J2's layout written apart
+(`rowsEnvelopeS`: exit 0 after a successful refresh, else F3's `fetch_failed` with its line, one
+object per row, the status head + F3's reason; `stopEnvelopeS`: the earliest cause, no rows, the
+record's head + F3's reason) whenever that layout is well-formed, else fvdep's `internal` fault
+(exit 2, no rows, no trusted base, the status kept: `CheckedS`); either way well-formed. -/
+def outdatedResults : Prop :=
+  (∀ (rec : Option FvdepCore.Lifecycle.Record) (why : Option String)
+      (head : FvdepCore.Workflow.Check.StatusHead) (rows : List FvdepCore.Workflow.Outdated.Row),
+      CheckedS (rowsEnvelopeS rec why head rows)
+        (FvdepCore.Workflow.Outdated.checked
+          (FvdepCore.Workflow.Outdated.rowsEnvelope rec why head rows))) ∧
+    ∀ (rec : Option FvdepCore.Lifecycle.Record) (why : Option String)
+      (st : FvdepCore.Workflow.Stop),
+      CheckedS (stopEnvelopeS rec why st)
+        (FvdepCore.Workflow.Outdated.checked (FvdepCore.Workflow.Outdated.stopEnvelope rec why st))
+
+end FvdepLedger.Rows.OutdatedPlanClaims
 
 namespace FvdepLedger.Rows.BuildLibPlanClaims
 
@@ -8970,6 +9104,87 @@ def fetchPlanRow : Row :=
         "os"]
     unproven := [] }
 
+/-- U11 O1–O6: `fvdep outdated` as a pure effect plan. -/
+def outdatedPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Outdated
+    contract := "U11 O1–O6, J1, J2"
+    claim :=
+      "`fvdep outdated` as a pure effect plan: O1's order exact (`outdatedOrder`: Q1's " ++
+        "project, Q3's manifest (no lock, no Lake pin), U8 I1's narrowed W1 before the fetch, " ++
+        "F2's `refresh` (`refreshExact`), the pin's tree + its `lifecycle-v1.json` (absent = " ++
+        "its `index.json`'s projection; outside its schema or over 1 MiB = `schema`), the view " ++
+        "(the record after the refresh, else the pin's metadata), S1's snapshot (the record's " ++
+        "observed notices, the pin's, the view's), one row per manifest module " ++
+        "(`outdatedRows`), the lines or the envelope; F3's failure = its line on stderr first, " ++
+        "then the rows from the prior record, exit 2; a stop after the refresh keeps the " ++
+        "record's head + F3's reason: O5), an interrupted run a prefix of one " ++
+        "(`outdatedPrefix`); every effect = `fetch`'s, the project, `fvdep.toml`'s read + " ++
+        "Lake's parse, W1's destinations, the pin's snapshot + its `lifecycle-v1.json` or an " ++
+        "output (`outdatedAllowed`: no writer lock, project write, capture, step or build); " ++
+        "every text write = whole LF-ended lines with no raw Cc (`outdatedLines`); the " ++
+        "`--json` envelope + a stop's = J2's layouts written apart whenever well-formed, else " ++
+        "`internal` (`outdatedResults`); the `outdated` grammar exact (`cliOutdatedArgs`) + a " ++
+        "well-formed line routed to this plan with T's default limits (`cliOutdated`); its " ++
+        "help (`cliOutdatedHelp`); a line outside the grammar = exit 2 + its usage alone " ++
+        "(`cliOutdatedUsage`, `cliOutdatedUsageLeading`)."
+    claims :=
+      [(``OutdatedPlanClaims.outdatedOrder, ``FvdepAudit.Workflow.Outdated.Proof.outdated_exact),
+        (``OutdatedPlanClaims.outdatedPrefix, ``FvdepAudit.Workflow.Outdated.Proof.outdated_prefix),
+        (``OutdatedPlanClaims.outdatedAllowed,
+          ``FvdepAudit.Workflow.Outdated.Proof.outdated_allowed),
+        (``OutdatedPlanClaims.outdatedLines, ``FvdepAudit.Workflow.Outdated.Proof.outdated_lines),
+        (``OutdatedPlanClaims.outdatedResults,
+          ``FvdepAudit.Workflow.Outdated.Proof.outdated_results),
+        (``cliOutdated, ``Cli.plan_outdated),
+        (``cliOutdatedArgs, ``FvdepAudit.Workflow.Outdated.Proof.outdated_args_eq),
+        (``cliOutdatedUsage, ``Cli.run_outdated_malformed),
+        (``cliOutdatedUsageLeading, ``Cli.run_outdated_malformed_leading),
+        (``cliOutdatedHelp, ``Cli.run_outdated_help)]
+    subject := ``FvdepCore.Workflow.Outdated.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Outdated.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
+/-- U11 O2: one manifest module's `outdated` row. -/
+def outdatedRowRow : Row :=
+  { component := `FvdepCore.Workflow.Outdated
+    contract := "U11 O2 + T2"
+    claim :=
+      "A manifest module's `outdated` row = O2's row written apart (`RowS`): the latest " ++
+        "candidate in U2's order (a version the view lists for the id that P8 over S1's " ++
+        "snapshot leaves unretracted; none = no unretracted version), its classification " ++
+        "against the pinned version (equal = `up_to_date` after a successful refresh, " ++
+        "`cached_equal` after a failed one; else T2's relation over the view's compat edges " ++
+        "of the id: `classifyExact`), P8's retraction of the pinned version."
+    claims :=
+      [(``OutdatedPlanClaims.outdatedRows, ``FvdepAudit.Workflow.Outdated.Proof.outdated_rows)]
+    subject := ``FvdepCore.Workflow.Outdated.outdatedRow
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 T2: the relation between two versions of one operation id. -/
+def classifyRow : Row :=
+  { component := `FvdepCore.Lifecycle.Classify
+    contract := "U11 T2 + O2 + D2"
+    claim :=
+      "Two versions of one operation id: `same` exactly when a path of proven steps joins " ++
+        "them (a step = a version's first row naming a listed older version through a " ++
+        "`proven` compat edge, taken in either direction), else `notStated` for one major " ++
+        "version, else `major` (`classifyExact`; `root`'s climb ends: each step lowers the " ++
+        "count of listed versions below)."
+    claims :=
+      [(``ClassifyClaims.classifyExact, ``FvdepAudit.Lifecycle.Classify.Proof.classify_exact)]
+    subject := ``FvdepCore.Lifecycle.classify
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U8 R1 + R2: `fvdep list` as a pure effect plan. -/
 def listPlanRow : Row :=
   { component := `FvdepCore.Workflow.Report
@@ -9700,14 +9915,14 @@ def ledger : Ledger :=
         oracleProfileEntryRow, oracleModelsRow, oracleModelRootsRow, oracleDispatchRow,
         oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow,
         toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
-        statusPlanRow, initPlanRow, fetchPlanRow, listPlanRow, showPlanRow, briefPlanRow,
-        profileCheckPlanRow, sampleReadRow, sampleEmitRow, sampleOneArgRow, samplePairArgsRow,
-        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
-        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
-        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
-        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
-        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow, buildLibPlanRow]
+        statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow, classifyRow,
+        listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
+        sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
+        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
+        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
+        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
+        parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
+        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

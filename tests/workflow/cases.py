@@ -1015,6 +1015,179 @@ def case_retract_fetched(ctx: Ctx) -> None:
     assert snapshot(proj) == before, "a judging command changed the project"
 
 
+OLD_TOOLCHAIN = "leanprover/lean4:v4.34.0"
+
+
+def abi_modules(ctx: Ctx, name: str, pin: str, ids: list[str]) -> Path:
+    """A project holding examples/launch's abi entries of `ids` alone, pinned to `pin`."""
+    proj = project(ctx.base, name, pin, "fvdep-abi.toml")
+    head, *entries = (proj / "fvdep.toml").read_text().split("\n[modules.")
+    keep = [e for e in entries if e.split("]", 1)[0].strip('"') in ids]
+    (proj / "fvdep.toml").write_text(head + "".join("\n[modules." + e for e in keep))
+    return proj
+
+
+def old_client_head(lib: Path, reason: str) -> str:
+    """M1's newer head on `lib`: index.json outside this fvdep's schemas ("schema":3), another
+    toolchain release, no Fvdep/Registry.lean (L4's root policy broken) + a valid feed retracting
+    base64.encode@1.0.0 (the feed's toolchain the other release too)."""
+    feed = json.loads((lib / "lifecycle-v1.json").read_text())
+    feed["notices"] = feed["notices"] + [{"id": "base64.encode", "reason": reason, "replacement": None,
+                                          "version": "1.0.0"}]
+    feed["toolchain"] = OLD_TOOLCHAIN
+    (lib / "lifecycle-v1.json").write_bytes(canon(feed))
+    (lib / "index.json").write_bytes(canon({"schema": 3}))
+    (lib / "lean-toolchain").write_text(OLD_TOOLCHAIN + "\n")
+    (lib / "Fvdep/Registry.lean").unlink()
+    git("add", "-A", cwd=lib)
+    git("commit", "-qm", "a head another client wrote", cwd=lib)
+    return git("rev-parse", "HEAD", cwd=lib)
+
+
+def record_of(env: dict[str, str], commit: str) -> dict:
+    """The store record (lifecycle.json) under env's cache whose head is `commit`."""
+    found = [json.loads(p.read_text()) for p in (Path(env["FVDEP_CACHE"]) / "library/v2").glob("*/lifecycle.json")]
+    hits = [r for r in found if r["commit"] == commit]
+    assert len(hits) == 1, (commit, len(hits))
+    return hits[0]
+
+
+def case_fetch(ctx: Ctx) -> None:
+    """M1's fetch (U11 F1, L4): a newer head another client wrote (index.json "schema":3, another
+    toolchain, no registry module) + a valid feed → `fvdep fetch` exit 0 outside any project, no step
+    launched; the record = that head + the feed + its retraction observed."""
+    lib, env = lib_clone(ctx, "fetch-lib")
+    reason = "fetched from another client's head"
+    head = old_client_head(lib, reason)
+    benv, log = bwrap_logger(ctx.base, "fetch")
+    away = ctx.base / "fetch-away"
+    away.mkdir()
+    res = run([str(BIN), "fetch"], away, env | benv)
+    prefix = f"Fetched library status at {head} ("
+    assert res.returncode == 0 and res.stdout.startswith(prefix), (res.returncode, res.stdout, res.stderr)
+    assert not log.exists(), "fetch launched a step"
+    rec = record_of(env, head)
+    assert res.stdout == f"{prefix}{rec['fetched']})\n", (res.stdout, rec["fetched"])
+    assert rec["document"]["toolchain"] == OLD_TOOLCHAIN, rec["document"]["toolchain"]
+    want = {"id": "base64.encode", "reason": reason, "replacement": None, "version": "1.0.0"}
+    assert want in rec["observed"] and want in rec["document"]["notices"], rec
+
+
+def outdated_lines(decode: str, want: str, status: str) -> list[str]:
+    return [f"base64.decode  1.0.0  {decode}", "base64.encode  1.0.0  no unretracted version",
+            f"  not delivered: {want}", status]
+
+
+def case_outdated(ctx: Ctx) -> None:
+    """M1 (U11 O1-O6, S1): a module locked at the old pin; a newer head another client wrote + a valid
+    feed retracting base64.encode@1.0.0 → `fetch` 0; `outdated` (no step launched): base64.decode up
+    to date, base64.encode no unretracted version + its retraction line, the refresh's head; `status`
+    + `check` at the old pin report the retraction; the source unreachable → `outdated` keeps the
+    recorded time + the retraction, base64.decode `cached_equal` (never up to date), exit 2, the
+    record untouched; the projects byte-identical."""
+    lib, env = lib_clone(ctx, "outdated-lib")
+    locked = abi_module(ctx, "outdated-locked", ctx.pin)
+    res = run([str(BIN), "lock"], locked, env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    reason = "retired by a newer client"
+    want = f"retracted ({reason}); no replacement"
+    head = old_client_head(lib, reason)
+    fe = run([str(BIN), "fetch"], ctx.base, env)
+    assert fe.returncode == 0 and fe.stdout.startswith(f"Fetched library status at {head} ("), fe.stdout
+    proj = abi_modules(ctx, "outdated", ctx.pin, ["base64.decode", "base64.encode"])
+    before, locked_before = snapshot(proj), snapshot(locked)
+    benv, log = bwrap_logger(ctx.base, "outdated")
+    out = run([str(BIN), "outdated"], proj, env | benv)
+    rec = record_of(env, head)
+    line = f"Status as of {rec['fetched']} ({head})"
+    assert out.returncode == 0, (out.returncode, out.stdout, out.stderr)
+    assert out.stdout.splitlines() == outdated_lines("up to date", want, line), out.stdout
+    js = run([str(BIN), "outdated", "--json"], proj, env | benv)
+    doc = json.loads(js.stdout)
+    rec = record_of(env, head)
+    rows = [{"compat": "up_to_date", "latest": "1.0.0", "module": "base64.decode", "pinned": "1.0.0", "retracted": None},
+            {"compat": "none", "latest": None, "module": "base64.encode", "pinned": "1.0.0",
+             "retracted": {"reason": reason, "replacement": None}}]
+    assert js.returncode == 0 and doc["exit"] == 0 and doc["error"] is None, doc
+    assert doc["result"] == {"modules": rows}, doc
+    assert doc["status"] == {"commit": head, "fetched": rec["fetched"], "fetch_error": None}, doc
+    line = f"Status as of {rec['fetched']} ({head})"
+    st = run([str(BIN), "status"], locked, env)
+    assert st.returncode == 1, (st.returncode, st.stdout, st.stderr)
+    assert st.stdout.splitlines() == [f"NOT DELIVERED {RETRACT_REF}: {want}", line], st.stdout
+    ck = run([str(BIN), "check"], locked, env)
+    lines = ck.stdout.splitlines()
+    assert ck.returncode == 1, (ck.returncode, ck.stdout, ck.stderr)
+    assert lines[:2] == [f"PROVEN {RETRACT_REF} Launch.Base64Abi.encode", f"  not delivered: {want}"], lines
+    assert lines[-1] == line, lines
+    raw = [p.read_bytes() for p in (Path(env["FVDEP_CACHE"]) / "library/v2").glob("*/lifecycle.json")
+           if json.loads(p.read_text())["commit"] == head]
+    lib.rename(ctx.base / "outdated-lib-gone")
+    off = run([str(BIN), "outdated"], proj, env | benv)
+    assert off.returncode == 2, (off.returncode, off.stdout, off.stderr)
+    assert off.stderr.startswith("Fetch failed: "), off.stderr
+    assert off.stderr.endswith(f". Last successful fetch: {rec['fetched']}.\n"), off.stderr
+    cached = "no newer version in the last recorded status (fetch failed)"
+    assert off.stdout.splitlines() == outdated_lines(cached, want, line), off.stdout
+    jo = run([str(BIN), "outdated", "--json"], proj, env | benv)
+    doc = json.loads(jo.stdout)
+    rows[0]["compat"] = "cached_equal"
+    assert jo.returncode == 2 and doc["exit"] == 2 and doc["error"]["code"] == "fetch_failed", doc
+    assert doc["result"] == {"modules": rows}, doc
+    assert doc["status"]["commit"] == head and doc["status"]["fetched"] == rec["fetched"], doc
+    assert doc["status"]["fetch_error"], doc
+    after = [p.read_bytes() for p in (Path(env["FVDEP_CACHE"]) / "library/v2").glob("*/lifecycle.json")
+             if json.loads(p.read_text())["commit"] == head]
+    assert after == raw and len(raw) == 1, "a failed refresh changed the record"
+    assert not log.exists(), "outdated launched a step"
+    assert snapshot(proj) == before and snapshot(locked) == locked_before, "a command changed a project"
+
+
+def case_outdated_legacy(ctx: Ctx) -> None:
+    """M1's projection (U11 O1, O5): a pre-U11 pin (no lifecycle-v1.json), never fetched, its source
+    unreachable once `list` published the pin → `outdated` reads the pin's index.json: base64.decode
+    `cached_equal`, fetch_failed, the pin never fetched, exit 2."""
+    lib, env = lib_clone(ctx, "legacy-lib")
+    (lib / "lifecycle-v1.json").unlink()
+    git("add", "-A", cwd=lib)
+    git("commit", "-qm", "a library before U11", cwd=lib)
+    pin = git("rev-parse", "HEAD", cwd=lib)
+    proj = abi_modules(ctx, "legacy", pin, ["base64.decode"])
+    ls = run([str(BIN), "list"], proj, env)
+    assert ls.returncode == 0, (ls.returncode, ls.stdout, ls.stderr)
+    lib.rename(ctx.base / "legacy-lib-gone")
+    js = run([str(BIN), "outdated", "--json"], proj, env)
+    doc = json.loads(js.stdout)
+    assert js.returncode == 2 and doc["exit"] == 2 and doc["error"]["code"] == "fetch_failed", (js.stderr, doc)
+    assert doc["status"]["commit"] == pin and doc["status"]["fetched"] is None and doc["status"]["fetch_error"], doc
+    row = {"compat": "cached_equal", "latest": "1.0.0", "module": "base64.decode", "pinned": "1.0.0", "retracted": None}
+    assert doc["result"] == {"modules": [row]}, doc
+    text = run([str(BIN), "outdated"], proj, env)
+    assert text.returncode == 2 and text.stderr.endswith("Last successful fetch: never.\n"), text.stderr
+    assert text.stdout.splitlines() == [
+        "base64.decode  1.0.0  no newer version in the last recorded status (fetch failed)",
+        f"Status as of library commit {pin} (never fetched)"], text.stdout
+
+
+def case_schema3(ctx: Ctx) -> None:
+    """M1's same-toolchain schema stop (U8 Q5): a pin whose index.json says "schema":3 under this
+    toolchain with a valid code root → `check` exit 2 `schema` (no toolchain or root refusal), text
+    + --json, the project byte-identical."""
+    lib, env = lib_clone(ctx, "schema3-lib")
+    (lib / "index.json").write_bytes(canon({"schema": 3}))
+    git("add", "-A", cwd=lib)
+    git("commit", "-qm", "an index outside this fvdep's schemas", cwd=lib)
+    pin = git("rev-parse", "HEAD", cwd=lib)
+    proj = abi_module(ctx, "schema3", pin)
+    before = snapshot(proj)
+    res = run([str(BIN), "check"], proj, env)
+    want = f"infra schema: the library snapshot {pin} holds an index.json outside schemas 1 and 2: "
+    assert res.returncode == 2 and res.stderr.startswith(want), (res.returncode, res.stdout, res.stderr)
+    doc = json.loads(run([str(BIN), "check", "--json"], proj, env).stdout)
+    assert doc["exit"] == 2 and doc["error"]["code"] == "schema", doc
+    assert snapshot(proj) == before, "check changed the project"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
@@ -1026,7 +1199,9 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.mismatch.line": case_mismatch_line, "W.init.cache": case_init_cache,
          "W.clib.c4": case_clib_c4, "W.clib.elf": case_clib_elf, "W.clib.host": case_clib_host,
          "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out,
-         "W.retract.pin": case_retract_pin, "W.retract.fetched": case_retract_fetched}
+         "W.retract.pin": case_retract_pin, "W.retract.fetched": case_retract_fetched,
+         "W.fetch": case_fetch, "W.outdated": case_outdated, "W.outdated.legacy": case_outdated_legacy,
+         "W.schema3": case_schema3}
 
 
 def main() -> int:
