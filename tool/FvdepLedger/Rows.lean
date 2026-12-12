@@ -32,6 +32,7 @@ import FvdepAudit.Library.Proof.Batch
 import FvdepAudit.Library.Proof.Feed
 import FvdepAudit.Library.Proof.Plan
 import FvdepAudit.Lifecycle.Record.Proof.Transition
+import FvdepAudit.Lifecycle.Transport.Proof
 import FvdepAudit.Manifest.Proof.Denote
 import FvdepAudit.Manifest.Proof.Lake
 import FvdepAudit.Manifest.Proof.Text
@@ -2757,6 +2758,81 @@ def classifyExact : Prop :=
     classify ns u v = r ↔ FvdepAudit.Lifecycle.Classify.Spec.ClassS ns u v r
 
 end FvdepLedger.Rows.ClassifyClaims
+
+namespace FvdepLedger.Rows.TransportClaims
+
+open FvdepCore.Ids FvdepAudit.Lifecycle.Transport.Spec
+
+/-- U11 T2 `pathExact`: `transportPath` = the unique simple path of an id's compat forest written
+apart (`PathS`: both versions listed; a walk along forest edges — a version's first row naming a
+listed older version as its compat version, any status — `up` from a version to its parent, `down`
+from a parent to its child, visiting no version twice); none exactly when no such path exists. -/
+def pathExact : Prop :=
+  ∀ (ns : List FvdepCore.Lifecycle.Node) (u v : EntryVersion) (ss : List FvdepCore.Lifecycle.Step),
+    FvdepCore.Lifecycle.transportPath ns u v = some ss ↔ PathS ns u v ss
+
+/-- U11 T3 `descriptorExact` (its first stop): `proof_for`'s version passes T3's origin check
+exactly when it is an operation of the pinned snapshot's `index.json`. -/
+def originExact : Prop :=
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : Commit) (m : ModuleId) (u : EntryVersion),
+    FvdepCore.Lifecycle.originStop i pin m u = none ↔ ∃ o ∈ i.operations, o.id = m ∧ o.version = u
+
+/-- U11 T3 `descriptorExact` (soundness): a descriptor T3 accepts comes from the pinned tree's
+`lifecycle-v1.json`, decoded, + is one it supports (`DescOkS`: coherent with `index.json` — the
+toolchain + each operation's id, version, compat version + status in order —, the steps = the
+simple path from `proof_for`'s version to the entry's version, each step's compat locator, every
+manifest name plain, the id + both versions, the proof modules sorted by name bytes). The stops'
+texts + order = tested presentation (`lake test` TransportT; tester-14's
+`transport.descriptor-*`). -/
+def descriptorSound : Prop :=
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : Commit) (tree : String) (e : FvdepCore.Manifest.Entry)
+    (u : EntryVersion) (o : FvdepCore.Project.FileObs) (d : FvdepCore.Lifecycle.Descriptor),
+    FvdepCore.Lifecycle.descriptorOf i pin tree e u o = .ok d →
+      ∃ b f, o = .bytes b ∧ FvdepCore.Lifecycle.decodeLifecycle b = .ok f ∧ DescOkS i e u f d
+
+/-- U11 T3 `descriptorExact` (completeness): whenever the decoded feed + the manifest entry
+support a descriptor (`DescOkS`), T3 accepts one. -/
+def descriptorComplete : Prop :=
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : Commit) (tree : String) (e : FvdepCore.Manifest.Entry)
+    (u : EntryVersion) (b : ByteArray) (f : FvdepCore.Lifecycle.Feed)
+    (d : FvdepCore.Lifecycle.Descriptor),
+    FvdepCore.Lifecycle.decodeLifecycle b = .ok f →
+      DescOkS i e u f d → ∃ d', FvdepCore.Lifecycle.descriptorOf i pin tree e u (.bytes b) = .ok d'
+
+/-- U11 T3 + T4 `descriptorExact` (bytes): a descriptor's canonical bytes = U3 J4's text of its
+layout written apart (`descLayoutS`: `from`, `id`, `proof_modules`, `recipe`
+`fvdep/transport/1`, `steps` — each `direction`, `theorem`, `version` —, `to`) + LF. -/
+def descriptorBytes : Prop :=
+  ∀ d : FvdepCore.Lifecycle.Descriptor, d.bytes = (FvdepCore.Json.print (descLayoutS d)).push 0x0A
+
+/-- U11 T4 `proofInputsExact` (selection): the library proof sources selected from K2's discovery
+over the steps' registry modules = `SelOkS`'s — complete (each root + each `FvdepProofs` import of a
+discovered `FvdepProofs` module discovered), within S1's caps (each ≤ 1 MiB, together ≤ 16 MiB), the
+`FvdepProofs` sources in discovery order; any other outcome is a stop (its texts: tested). -/
+def selectionExact : Prop :=
+  ∀ (pin : Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
+    (sel : List (String × ByteArray)),
+    FvdepCore.Lifecycle.selection pin roots srcs = .ok sel ↔ SelOkS roots srcs sel
+
+/-- U11 T4 `proofInputsExact` (files): the files `proof_sources`' frame binds — without a transport
+the proof files alone (every earlier receipt's digest unchanged); with one, + the selected library
+proof sources + the descriptor's canonical bytes at `.fvdep/transport`. -/
+def proofFilesExact : Prop :=
+  ∀ (proof : List (String × ByteArray)) (t : FvdepCore.Lifecycle.Transport),
+    FvdepCore.Lifecycle.proofFiles proof none = FvdepCore.Phase.sourceFiles proof ∧
+      FvdepCore.Lifecycle.proofFiles proof (some t) =
+        FvdepCore.Phase.sourceFiles proof ++ FvdepCore.Phase.sourceFiles t.library ++
+          [(".fvdep/transport", (FvdepCore.Json.print (descLayoutS t.descriptor)).push 0x0A)]
+
+/-- U11 T5 `transportSourceExact`: the generated `FvdepTransport.lean` = T5's text written apart
+(`sourceS`: an `import` line per proof module then per registry module, a blank line, the theorem
+`FvdepTransport.proof` stating the target statement over root-qualified names, its term `Eq.trans`
+of the manifest's proof + the steps' terms — `congrArg` of the ABI shape for `abi`). -/
+def transportSourceExact : Prop :=
+  ∀ (d : FvdepCore.Lifecycle.Descriptor) (impl proof spec : String) (abi : Option String),
+    FvdepCore.Lifecycle.transportSource d impl proof spec abi = sourceS d impl proof spec abi
+
+end FvdepLedger.Rows.TransportClaims
 
 namespace FvdepLedger.Rows.OutdatedPlanClaims
 
@@ -9267,6 +9343,106 @@ def classifyRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U11 T2: the compat forest's path between two versions. -/
+def transportPathRow : Row :=
+  { component := `FvdepCore.Lifecycle.Transport
+    contract := "U11 T2"
+    claim :=
+      "The path between two versions of an operation id = the unique simple path of its " ++
+        "compat forest (a version's first row naming a listed older version, any status): " ++
+        "ups from the start to the lowest common ancestor, then downs to the end; none when " ++
+        "either is unlisted or the trees differ (`pathExact`)."
+    claims := [(``TransportClaims.pathExact, ``FvdepAudit.Lifecycle.Transport.Proof.path_exact)]
+    subject := ``FvdepCore.Lifecycle.transportPath
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
+/-- U11 T3: the descriptor's first stop (the origin version listed). -/
+def transportOriginRow : Row :=
+  { component := `FvdepCore.Lifecycle.Transport
+    contract := "U11 T3"
+    claim :=
+      "`proof_for`'s version passes T3's first check exactly when the pinned " ++
+        "snapshot's `index.json` lists it as an operation of the id (`originExact`)."
+    claims := [(``TransportClaims.originExact, ``FvdepAudit.Lifecycle.Transport.Proof.origin_none)]
+    subject := ``FvdepCore.Lifecycle.originStop
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
+/-- U11 T3: the transport descriptor over the pinned feed. -/
+def transportDescriptorRow : Row :=
+  { component := `FvdepCore.Lifecycle.Transport
+    contract := "U11 T3"
+    claim :=
+      "T3 accepts a descriptor exactly when the pinned feed, decoded, supports one: " ++
+        "coherent with `index.json`, the simple path, each step's locator, plain names, the " ++
+        "sorted proof modules (`descriptorSound`, `descriptorComplete`); its bytes = U3 J4's " ++
+        "text of its layout + LF (`descriptorBytes`). The stops' texts: tested."
+    claims :=
+      [(``TransportClaims.descriptorSound, ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_sound),
+        (``TransportClaims.descriptorComplete,
+          ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_complete),
+        (``TransportClaims.descriptorBytes,
+          ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_bytes)]
+    subject := ``FvdepCore.Lifecycle.descriptorOf
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
+/-- U11 T4: the selected library proof sources. -/
+def transportSelectionRow : Row :=
+  { component := `FvdepCore.Lifecycle.Transport
+    contract := "U11 T4"
+    claim :=
+      "The library proof sources a transport binds = the `FvdepProofs` modules K2's " ++
+        "discovery read over the steps' registry modules, complete + within S1's caps, in " ++
+        "discovery order (`selectionExact`)."
+    claims :=
+      [(``TransportClaims.selectionExact, ``FvdepAudit.Lifecycle.Transport.Proof.selection_ok)]
+    subject := ``FvdepCore.Lifecycle.selection
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
+/-- U11 T4: the files `proof_sources` frames. -/
+def transportFilesRow : Row :=
+  { component := `FvdepCore.Lifecycle.Transport
+    contract := "U11 T4; U3 D3"
+    claim :=
+      "`proof_sources`' frame = the proof files alone without a transport (earlier " ++
+        "receipts unchanged), + the selected library proof sources + the descriptor at " ++
+        "`.fvdep/transport` with one (`proofFilesExact`)."
+    claims :=
+      [(``TransportClaims.proofFilesExact, ``FvdepAudit.Lifecycle.Transport.Proof.proof_files)]
+    subject := ``FvdepCore.Lifecycle.proofFiles
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
+/-- U11 T5: the generated transport module. -/
+def transportSourceRow : Row :=
+  { component := `FvdepCore.Lifecycle.Transport
+    contract := "U11 T5"
+    claim :=
+      "`FvdepTransport.lean` = T5's text: the imports, then `FvdepTransport.proof` " ++
+        "stating the target statement over root-qualified names, proved by `Eq.trans` of the " ++
+        "manifest's proof + the steps' compat theorems (`transportSourceExact`)."
+    claims :=
+      [(``TransportClaims.transportSourceExact,
+          ``FvdepAudit.Lifecycle.Transport.Proof.transport_source)]
+    subject := ``FvdepCore.Lifecycle.transportSource
+    path := []
+    noCaller := "U11"
+    residue := []
+    unproven := [] }
+
 /-- U11 D: `fvdep diff` as a pure effect plan. -/
 def diffPlanRow : Row :=
   { component := `FvdepCore.Workflow.Report
@@ -10037,13 +10213,15 @@ def ledger : Ledger :=
         oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow,
         toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
         statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow, classifyRow,
-        diffPlanRow, listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow,
-        sampleEmitRow, sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow,
-        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
-        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        transportPathRow, transportOriginRow, transportDescriptorRow, transportSelectionRow,
+        transportFilesRow, transportSourceRow, diffPlanRow, listPlanRow, showPlanRow, briefPlanRow,
+        profileCheckPlanRow, sampleReadRow, sampleEmitRow, sampleOneArgRow, samplePairArgsRow,
+        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
+        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
+        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
+        clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

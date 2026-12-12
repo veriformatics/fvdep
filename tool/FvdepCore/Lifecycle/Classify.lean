@@ -106,10 +106,9 @@ theorem edge_some {ns : List Node} {w c : EntryVersion} (h : edge ns w = some c)
     · cases h
   · cases h
 
-/-- The climb's measure drops along a proven step. -/
-theorem edge_below {ns : List Node} {w c : EntryVersion} (h : edge ns w = some c) :
-    below ns c < below ns w := by
-  obtain ⟨-, hl, ha⟩ := edge_some h
+/-- The climb's measure drops at a listed version below `w` (any step of the forest). -/
+theorem below_lt {ns : List Node} {w c : EntryVersion} (hl : c.cmp w = .lt)
+    (ha : ns.any (·.version == c) = true) : below ns c < below ns w := by
   obtain ⟨x, hx, hxc⟩ := List.any_eq_true.mp ha
   have hxc' : x.version = c := by simpa using hxc
   unfold below
@@ -120,6 +119,10 @@ theorem edge_below {ns : List Node} {w c : EntryVersion} (h : edge ns w = some c
     exact hl
   · simp only [hxc', beq_eq_false_iff_ne, ne_eq]
     exact cmp_lt_irrefl c
+
+/-- The climb's measure drops along a proven step. -/
+theorem edge_below {ns : List Node} {w c : EntryVersion} (h : edge ns w = some c) :
+    below ns c < below ns w := below_lt (edge_some h).2.1 (edge_some h).2.2
 
 /-- T2: the top of `w`'s proven tree — `w` climbed along proven steps. -/
 def root (ns : List Node) (w : EntryVersion) : EntryVersion :=

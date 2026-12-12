@@ -6464,6 +6464,138 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Lifecycle.Transport`
+
+- Contract: U11 T2
+- Claim: The path between two versions of an operation id = the unique simple path of its compat forest (a version's first row naming a listed older version, any status): ups from the start to the lowest common ancestor, then downs to the end; none when either is unlisted or the trees differ (`pathExact`).
+- Subject: `FvdepCore.Lifecycle.transportPath`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.TransportClaims.pathExact` (hash 0x7509b09), proved by `FvdepAudit.Lifecycle.Transport.Proof.path_exact`:
+
+  ```lean
+  ∀ (ns : List FvdepCore.Lifecycle.Node) (u v : FvdepCore.Ids.EntryVersion)
+    (ss : List FvdepCore.Lifecycle.Step),
+    FvdepCore.Lifecycle.transportPath ns u v = some ss ↔
+      FvdepAudit.Lifecycle.Transport.Spec.PathS ns u v ss
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Transport`
+
+- Contract: U11 T3
+- Claim: `proof_for`'s version passes T3's first check exactly when the pinned snapshot's `index.json` lists it as an operation of the id (`originExact`).
+- Subject: `FvdepCore.Lifecycle.originStop`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.TransportClaims.originExact` (hash 0xed459509), proved by `FvdepAudit.Lifecycle.Transport.Proof.origin_none`:
+
+  ```lean
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (m : FvdepCore.Ids.ModuleId)
+    (u : FvdepCore.Ids.EntryVersion),
+    FvdepCore.Lifecycle.originStop i pin m u = none ↔ ∃ o, o ∈ i.operations ∧ o.id = m ∧ o.version = u
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Transport`
+
+- Contract: U11 T3
+- Claim: T3 accepts a descriptor exactly when the pinned feed, decoded, supports one: coherent with `index.json`, the simple path, each step's locator, plain names, the sorted proof modules (`descriptorSound`, `descriptorComplete`); its bytes = U3 J4's text of its layout + LF (`descriptorBytes`). The stops' texts: tested.
+- Subject: `FvdepCore.Lifecycle.descriptorOf`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorSound` (hash 0x6cd52d68), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_sound`:
+
+  ```lean
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (tree : String)
+    (e : FvdepCore.Manifest.Entry) (u : FvdepCore.Ids.EntryVersion) (o : FvdepCore.Project.FileObs)
+    (d : FvdepCore.Lifecycle.Descriptor),
+    FvdepCore.Lifecycle.descriptorOf i pin tree e u o = Except.ok d →
+      ∃ b f,
+        o = FvdepCore.Project.FileObs.bytes b ∧
+          FvdepCore.Lifecycle.decodeLifecycle b = Except.ok f ∧
+            FvdepAudit.Lifecycle.Transport.Spec.DescOkS i e u f d
+  ```
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorComplete` (hash 0xa3472087), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_complete`:
+
+  ```lean
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (tree : String)
+    (e : FvdepCore.Manifest.Entry) (u : FvdepCore.Ids.EntryVersion) (b : ByteArray)
+    (f : FvdepCore.Lifecycle.Feed) (d : FvdepCore.Lifecycle.Descriptor),
+    FvdepCore.Lifecycle.decodeLifecycle b = Except.ok f →
+      FvdepAudit.Lifecycle.Transport.Spec.DescOkS i e u f d →
+        ∃ d',
+          FvdepCore.Lifecycle.descriptorOf i pin tree e u (FvdepCore.Project.FileObs.bytes b) =
+            Except.ok d'
+  ```
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorBytes` (hash 0x5b59cf8c), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_bytes`:
+
+  ```lean
+  ∀ (d : FvdepCore.Lifecycle.Descriptor),
+    d.bytes = (FvdepCore.Json.print (FvdepAudit.Lifecycle.Transport.Spec.descLayoutS d)).push 10
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Transport`
+
+- Contract: U11 T4
+- Claim: The library proof sources a transport binds = the `FvdepProofs` modules K2's discovery read over the steps' registry modules, complete + within S1's caps, in discovery order (`selectionExact`).
+- Subject: `FvdepCore.Lifecycle.selection`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.TransportClaims.selectionExact` (hash 0x743106f1), proved by `FvdepAudit.Lifecycle.Transport.Proof.selection_ok`:
+
+  ```lean
+  ∀ (pin : FvdepCore.Ids.Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
+    (sel : List (String × ByteArray)),
+    FvdepCore.Lifecycle.selection pin roots srcs = Except.ok sel ↔
+      FvdepAudit.Lifecycle.Transport.Spec.SelOkS roots srcs sel
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Transport`
+
+- Contract: U11 T4; U3 D3
+- Claim: `proof_sources`' frame = the proof files alone without a transport (earlier receipts unchanged), + the selected library proof sources + the descriptor at `.fvdep/transport` with one (`proofFilesExact`).
+- Subject: `FvdepCore.Lifecycle.proofFiles`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.TransportClaims.proofFilesExact` (hash 0xcaf4dbe3), proved by `FvdepAudit.Lifecycle.Transport.Proof.proof_files`:
+
+  ```lean
+  ∀ (proof : List (String × ByteArray)) (t : FvdepCore.Lifecycle.Transport),
+    FvdepCore.Lifecycle.proofFiles proof none = FvdepCore.Phase.sourceFiles proof ∧
+      FvdepCore.Lifecycle.proofFiles proof (some t) =
+        FvdepCore.Phase.sourceFiles proof ++ FvdepCore.Phase.sourceFiles t.library ++
+          [(".fvdep/transport",
+              (FvdepCore.Json.print
+                    (FvdepAudit.Lifecycle.Transport.Spec.descLayoutS t.descriptor)).push
+                10)]
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Lifecycle.Transport`
+
+- Contract: U11 T5
+- Claim: `FvdepTransport.lean` = T5's text: the imports, then `FvdepTransport.proof` stating the target statement over root-qualified names, proved by `Eq.trans` of the manifest's proof + the steps' compat theorems (`transportSourceExact`).
+- Subject: `FvdepCore.Lifecycle.transportSource`
+- Path: none yet (wired by U11)
+- Statement `FvdepLedger.Rows.TransportClaims.transportSourceExact` (hash 0x2c484989), proved by `FvdepAudit.Lifecycle.Transport.Proof.transport_source`:
+
+  ```lean
+  ∀ (d : FvdepCore.Lifecycle.Descriptor) (impl proof spec : String) (abi : Option String),
+    FvdepCore.Lifecycle.transportSource d impl proof spec abi =
+      FvdepAudit.Lifecycle.Transport.Spec.sourceS d impl proof spec abi
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## `FvdepCore.Workflow.Report`
 
 - Contract: U11 D1–D3; U8 R1, R3
