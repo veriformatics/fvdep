@@ -42,6 +42,10 @@ if [[ -z "$fmt" ]]; then
     fi
     fmt="$root/tools/lean-fmt/.lake/packages/lean-fmt/.lake/build/bin/lean-fmt"
 fi
+# lean-fmt stops a file's child after LEAN_FMT_CHILD_TIMEOUT_MS (default 600 s) = an infrastructure
+# failure, rc 1: tool/Tests.lean (one 12.5k-line module) took 523 s alone (`format --check`) + passed
+# 600 s under the full gate's load ⇒ 1,800 s; the bound still stops a hung child.
+export LEAN_FMT_CHILD_TIMEOUT_MS=1800000
 for pkg in . tool; do
     (cd "$pkg" && "$fmt" format --check && "$fmt" check) || rc=1
 done
