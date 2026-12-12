@@ -39,17 +39,17 @@ theorem line_text (k : String) (v : Tree) :
 
 theorem entryLines_eq {e : Entry} (hw : EntryWF e) :
     (membersText (entryMembers e)).toList = entryLines e := by
-  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm⟩ := e
+  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm, pf⟩ := e
   obtain ⟨_, _, hk⟩ := hw
   cases kind with
   | proof =>
-    obtain ⟨hsh, ⟨i, rfl, _⟩, ⟨x, rfl, _⟩, rfl, _, _, _⟩ := hk
+    obtain ⟨hsh, ⟨i, rfl, _⟩, ⟨x, rfl, _⟩, rfl, _, _, _, _⟩ := hk
     obtain ⟨sh, rfl⟩ := Option.ne_none_iff_exists'.mp hsh
-    cases sh <;>
+    cases sh <;> cases pf <;>
       simp [membersText, entryMembers, entryLines, lineSpec, tomlValue_str, tomlValue_strs,
         shapeText, shapeWord]
   | differential =>
-    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, _⟩, rfl, rfl⟩ := hk
+    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, _⟩, rfl, rfl, rfl⟩ := hk
     simp [membersText, entryMembers, entryLines, lineSpec, tomlValue_str, tomlValue_strs]
 
 theorem printText_eq {m : ManifestFile} (hw : WellFormed m) :

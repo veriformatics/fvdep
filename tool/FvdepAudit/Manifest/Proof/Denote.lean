@@ -109,27 +109,43 @@ theorem text_split (m : ManifestFile) :
   simp [canonicalText, secTextsOf, List.flatMap_def]
 
 theorem keyvals_entry {e : Entry} (hw : EntryWF e) : Keyvals (entryLines e) (entryMembers e) := by
-  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm⟩ := e
+  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm, pf⟩ := e
   obtain ⟨_, _, hk⟩ := hw
   cases kind with
   | proof =>
-    obtain ⟨hsh, ⟨i, rfl, _⟩, ⟨x, rfl, _⟩, rfl, _, _, _⟩ := hk
+    obtain ⟨hsh, ⟨i, rfl, _⟩, ⟨x, rfl, _⟩, rfl, _, _, _, _⟩ := hk
     obtain ⟨sh, rfl⟩ := Option.ne_none_iff_exists'.mp hsh
-    refine
-      ⟨[lineSpec "version" (quoted (toString version)), lineSpec "shape" (quoted (shapeText sh)),
-          lineSpec "impl_modules" (arraySpecText im), lineSpec "proof_modules" (arraySpecText pm),
-          lineSpec "impl" (quoted i), lineSpec "proof" (quoted x)],
-        ?_, ?_⟩
-    · cases sh <;> simp [entryLines, shapeWord, shapeText]
-    · simp only [entryMembers]
-      refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
-      refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
-      refine Forall2.cons (keyval_arr (unquoted_of (by simp) (by simp [Letter])) _) ?_
-      refine Forall2.cons (keyval_arr (unquoted_of (by simp) (by simp [Letter])) _) ?_
-      refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
-      exact Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) Forall2.nil
+    rcases pf with _ | u
+    · refine
+        ⟨[lineSpec "version" (quoted (toString version)), lineSpec "shape" (quoted (shapeText sh)),
+            lineSpec "impl_modules" (arraySpecText im), lineSpec "proof_modules" (arraySpecText pm),
+            lineSpec "impl" (quoted i), lineSpec "proof" (quoted x)],
+          ?_, ?_⟩
+      · cases sh <;> simp [entryLines, shapeWord, shapeText]
+      · simp only [entryMembers]
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_arr (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_arr (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        exact Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) Forall2.nil
+    · refine
+        ⟨[lineSpec "version" (quoted (toString version)), lineSpec "shape" (quoted (shapeText sh)),
+            lineSpec "impl_modules" (arraySpecText im), lineSpec "proof_modules" (arraySpecText pm),
+            lineSpec "impl" (quoted i), lineSpec "proof" (quoted x),
+            lineSpec "proof_for" (quoted (toString u))],
+          ?_, ?_⟩
+      · cases sh <;> simp [entryLines, shapeWord, shapeText]
+      · simp only [entryMembers]
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_arr (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_arr (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        refine Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) ?_
+        exact Forall2.cons (keyval_str (unquoted_of (by simp) (by simp [Letter])) _) Forall2.nil
   | differential =>
-    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, _⟩, rfl, rfl⟩ := hk
+    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, _⟩, rfl, rfl, rfl⟩ := hk
     refine
       ⟨[lineSpec "version" (quoted (toString version)), lineSpec "evidence" (quoted "differential"),
           lineSpec "adapter" (arraySpecText argv)],

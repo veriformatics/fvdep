@@ -40,8 +40,12 @@ theorem runs_entryInputs (h : ByteArray → String) (c : Ctx) (files : List (Str
   | some row =>
     simp only
     refine
+      FvdepAudit.Workflow.Check.Proof.runs_transportWith c i e _ _ _
+        (fun st rest => rest = [] ∧ o = .stop st) _ evs o (fun st rest => runs_pure_in _ rest o)
+        fun tr evs0 => ?_
+    refine
       runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
-        (fun _ => rfl) _ _ evs o _ fun cl rest => ?_
+        (fun _ => rfl) _ _ evs0 o _ fun cl rest => ?_
     cases cl with
     | error why => simp only [runs_pure_in, infra_eq]
     | ok srcs =>

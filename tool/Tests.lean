@@ -2091,6 +2091,11 @@ def diffEntry : Entry :=
 
 def sample : ManifestFile := ⟨commit, .development, [diffEntry, proofEntry]⟩
 
+/-- U11 T1: `proofEntry` whose proof proves 1.1.0's statement. -/
+def forEntry : Entry := { proofEntry with proofFor := some ⟨1, 1, 0⟩ }
+
+def forSample : ManifestFile := ⟨commit, .required, [forEntry]⟩
+
 def sampleText : String :=
   "schema = 1\n\n[library]\ncommit = \"" ++ lib ++ "\"\n\n[policy]\nproof = \"development\"\n\n" ++
     "[modules.\"base64.decode\"]\nversion = \"1.2.3\"\nevidence = \"differential\"\n" ++
@@ -2180,7 +2185,33 @@ def cases : List (String × (Unit → Bool)) :=
         keyPath [.key ""] == "\"\""),
     ("manifest: a Lake message's C1 + C0 controls render escaped (interface §1 line rule)", fun _ =>
       (ReadError.parse (.syntax 1 0 "bad \u0085\u009b\x1b token")).detail ==
-        "syntax at 1:1: bad \\u0085\\u009B\\u001B token")]
+        "syntax at 1:1: bad \\u0085\\u009B\\u001B token"),
+    ("manifest: proof_for (U11 T1) printed after proof; validate (toTree m) = m; reads back",
+      fun _ =>
+      let text := String.fromUTF8! (printManifest forSample)
+      text.endsWith "proof = \"Proof.encode_eq\"\nproof_for = \"1.1.0\"\n" &&
+        acceptsAs (toTree forSample) forSample &&
+        acceptsAs
+          (root [("modules", .tbl [("base64.encode", .tbl ((entryMembers forEntry).reverse))])])
+          forSample),
+    ("manifest: proof_for rules: kind, spelling, equal to version after the overlap, " ++
+        "forbidden in a differential entry (U11 T1)",
+      fun _ =>
+      let entry (ms : List (String × Tree)) := root [("modules", .tbl [("base64.encode", .tbl ms)])]
+      let p := [FvdepCore.Json.PathSeg.key "modules", .key "base64.encode"]
+      let withPf (v : Tree) := entryMembers proofEntry ++ [("proof_for", v)]
+      refusedAs (entry (withPf (.str "1.0.0"))) ⟨p ++ [.key "proof_for"], .equalsVersion⟩ &&
+        refusedAs (entry (withPf (.str "01.0.0"))) ⟨p ++ [.key "proof_for"], .badValue⟩ &&
+        refusedAs (entry (withPf (.int 1))) ⟨p ++ [.key "proof_for"], .wrongType .string⟩ &&
+        refusedAs
+          (entry
+            ((withPf (.str "1.0.0")).map fun m =>
+              if m.1 == "proof_modules" then (m.1, .arr [.str "Impl"]) else m))
+          ⟨p, .inBothLists "Impl"⟩ &&
+        refusedAs (entry (entryMembers diffEntry ++ [("proof_for", .str "1.0.0")]))
+          ⟨p ++ [.key "proof_for"], .forbiddenField⟩ &&
+        (ManifestError.mk (p ++ [.key "proof_for"]) .equalsVersion).detail ==
+          "modules.\"base64.encode\".proof_for equals_version")]
 
 /-- Through Lake's parser (IO). -/
 def ioCases : List (String × IO Bool) :=
@@ -2199,7 +2230,13 @@ def ioCases : List (String × IO Bool) :=
     ("manifest: a BOM refuses before Lake runs", do
       return match ← readManifest (bytes [0xEF, 0xBB, 0xBF, 0x61]) with
         | .error (.text .bom) => true
-        | _ => false)]
+        | _ => false),
+    ("manifest: proof_for reads back through Lake's parser (U11 T1)", do
+      match ← readManifest (printManifest forSample) with
+      | .ok m =>
+        return m == forSample
+      | .error _ =>
+        return false)]
 
 end Manifest
 
@@ -6061,7 +6098,7 @@ def declOf (kind : FvdepCore.Evidence.Kind) : FvdepCore.Evidence.Decl :=
 snapshot's notices. -/
 def ctxOf (policy : FvdepCore.Status.Policy) (lock : Option FvdepCore.Status.Lock)
     (notices : List FvdepCore.Index.Notice := []) : Ctx :=
-  let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
+  let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"], none⟩
   { dir := "/p"
     mf := ⟨Core.commit, policy, [e]⟩
     lock
@@ -6206,7 +6243,7 @@ def cases : List (String × (Unit → Bool)) :=
         "D2's UTC) = the internal fallback, the pin as its status; a D3 receipt passes " ++
         "(U8 J2, reviewer-30 M2)",
       fun _ =>
-      let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
+      let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"], none⟩
       let proven : ModOut := .judged vkey (.verdict .proven []) [] (some (hexOf 'd', hexOf 'e'))
       let bad := envelope (report (ctxOf .required none) "" [(e, proven)])
       let good := envelope (report (ctxOf .required none) "2026-12-01T00:00:00Z" [(e, proven)])
@@ -6222,7 +6259,7 @@ def cases : List (String × (Unit → Bool)) :=
         "an exit-2 module with negatives (block + cause) + without (cause alone), P5's " ++
         "disagreement (U8 C8, C11, J2)",
       fun _ =>
-      let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"]⟩
+      let e : FvdepCore.Manifest.Entry := ⟨Core.decl, ["Impl"], ["Proof"], none⟩
       let t := "2026-12-01T00:00:00Z"
       let proven : ModOut := .judged vkey (.verdict .proven []) [] (some (hexOf 'd', hexOf 'e'))
       let common (p : FvdepCore.Status.Policy) (ts : String) : FvdepCore.Status.Common :=
@@ -6470,7 +6507,7 @@ def hex (c : Char) : String := String.ofList (List.replicate 64 c)
 /-- A PROVEN outcome of module `m` with well-formed digests. -/
 def provenOut (m : FvdepCore.Ids.ModuleId) : FvdepCore.Manifest.Entry × ModOut :=
   let d : FvdepCore.Evidence.Decl := { Core.decl with module := m }
-  (⟨d, ["Impl"], ["Proof"]⟩,
+  (⟨d, ["Impl"], ["Proof"], none⟩,
     .judged
       ⟨⟨d, hex 'a', some (hex 'b'), some (hex 'c'), none⟩, Core.commit, Core.profile, "statement"⟩
       (.verdict .proven []) [] (some (hex 'd', hex 'e')))
@@ -7849,6 +7886,107 @@ def cases : List (String × (Unit → Bool)) :=
 
 end TransportT
 
+/-! ## U11 T3 + T4: the transport stage (`transportWith`) + T5's `transported` -/
+
+namespace TransportStageT
+
+open FvdepCore FvdepCore.Ids FvdepCore.Workflow.Check FvdepCore.Lifecycle TransportT
+
+/-- A run's effects + its value, each effect answered by `answer` (fuel-bounded). -/
+def trace {α : Type} (answer : Eff → Response) : Nat → Plan α → List Eff × Option α
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let (es, r) := trace answer n (k (answer e))
+    (e :: es, r)
+
+def ctx : Ctx :=
+  { dir := "/p"
+    mf := ⟨cm, .required, []⟩
+    lock := none
+    snap := ⟨pin, "/t", none, .empty, .empty⟩
+    index := idx
+    entries := [] }
+
+/-- The feed read answers `fo`; the discovery answers `cl`. -/
+def answer (fo : FvdepCore.Project.FileObs) (cl : Except String (List FvdepCore.Oracle.Src)) :
+    Eff → Response
+  | .file _ _ _ => .file fo
+  | .workflow (.closure _ _ _) => .workflow (.closure cl)
+  | _ => .done
+
+/-- The stage over one entry: its effects + its outcome (the transport's selected modules + its
+descriptor's bytes, none, or the stop's code + detail). -/
+def stage (e : FvdepCore.Manifest.Entry) (fo : FvdepCore.Project.FileObs)
+    (cl : Except String (List FvdepCore.Oracle.Src)) : List String × String :=
+  let (es, r) :=
+    trace (answer fo cl) 8
+      (transportWith ctx 3 e "s" (fun st => .pure (Except.error st)) fun tr => .pure (.ok tr))
+  (es.map fun
+      | .file d n c => s!"file {d} {n} {c}"
+      | .workflow (.closure i t rs) => s!"closure {i} {t} {rs}"
+      | _ => "other",
+    match r with
+    | some (.ok none) => "none"
+    | some (.ok (some t)) =>
+      ", ".intercalate (t.library.map (·.1)) ++ " | " ++ String.fromUTF8! t.descriptor.bytes
+    | some (.error st) => st.code.spelling ++ ": " ++ st.detail
+    | none => "fuel")
+
+def forE (v u : String) : FvdepCore.Manifest.Entry := { entry v with proofFor := some (ver u) }
+
+def found2 : List FvdepCore.Oracle.Src := found ++ [src (reg "1.2.0") b1 []]
+
+def feedRead : String := s!"file /t lifecycle-v1.json {FvdepCore.Index.Command.feedCap}"
+
+def cases : List (String × (Unit → Bool)) :=
+  [("transport stage: no proof_for = no effect, no transport", fun _ =>
+      stage (entry "1.2.0") .absent (.ok []) == ([], "none")),
+    ("transport stage: an unlisted origin stops before any effect", fun _ =>
+      stage (forE "1.2.0" "9.0.0") (.bytes (bytesOf feed)) (.ok found2) ==
+        ([], s!"schema: base64.encode@9.0.0 is no operation of library commit {cm}")),
+    ("transport stage: the feed's read, then its stop, no discovery", fun _ =>
+      stage (forE "1.2.0" "1.1.0") .absent (.ok found2) ==
+        ([feedRead],
+          s!"schema: library commit {cm} holds no lifecycle-v1.json: proof_for needs it")),
+    ("transport stage: the feed's read + one discovery over the steps' registry modules", fun _ =>
+      stage (forE "1.2.0" "1.1.0") (.bytes (bytesOf feed)) (.ok found2) ==
+        ([feedRead, s!"closure 3 /t {[reg "1.1.0", reg "1.2.0"]}"],
+          ", ".intercalate [reg "1.1.0", helper, reg "1.2.0"] ++ " | " ++
+            String.fromUTF8! (Descriptor.bytes d12))),
+    ("transport stage: a failed discovery = io naming the subject", fun _ =>
+      stage (forE "1.2.0" "1.1.0") (.bytes (bytesOf feed)) (.error "boom") ==
+        ([feedRead, s!"closure 3 /t {[reg "1.1.0", reg "1.2.0"]}"], "io: s: the library: boom")),
+    ("transport stage: the selection's stop after the discovery", fun _ =>
+      (stage (forE "1.2.0" "1.1.0") (.bytes (bytesOf feed)) (.ok found)).2 ==
+        s!"schema: library commit {cm} lacks {reg "1.2.0"}"),
+    ("transported: none = the manifest's proof + no extra source", fun _ =>
+      match
+        transported none "Impl.encode" "Proof.encode_eq" `Fvdep.Base64.Encode.V1_2_0.encode
+          none with
+      | .ok (p, x) => p == "Proof.encode_eq" && x.isEmpty
+      | .error _ => false),
+    ("transported: a transport = FvdepTransport.proof + the library + T5's module", fun _ =>
+      let lib := [(reg "1.1.0", b1)]
+      match
+        transported (some ⟨d12, lib⟩) "Impl.encode" "Proof.encode_eq"
+          `Fvdep.Base64.Encode.V1_2_0.encode none with
+      | .ok (p, x) =>
+        p == "FvdepTransport.proof" && x.map (·.1) == [reg "1.1.0", "FvdepTransport"] &&
+          x.getLast?.map (fun y => y.2.data) == some fnText.toUTF8.data
+      | .error _ => false),
+    ("transported: a spec or shape name that is no plain name = schema", fun _ =>
+      let bad := Lean.Name.mkStr .anonymous "a b"
+      let out (spec : Lean.Name) (shape : Option Lean.Name) : String :=
+        match transported (some ⟨d12, []⟩) "Impl.encode" "Proof.encode_eq" spec shape with
+        | .ok _ => "ok"
+        | .error st => st.code.spelling ++ ": " ++ st.detail
+      out bad none == "schema: «a b» is no plain name: proof_for cannot transport it" &&
+        out `Fvdep.Base64.Encode.V1_2_0.encode (some bad) ==
+          "schema: «a b» is no plain name: proof_for cannot transport it")]
+
+end TransportStageT
+
 /-! ## U8 C7 + C10: the differential arm's pure parts + the adapter's named files -/
 
 namespace DiffT
@@ -8010,7 +8148,7 @@ def cases : List (String × (Unit → Bool)) :=
         "code (U8 C7, C10)",
       fun _ =>
       let c := CheckT.ctxOf .development none
-      let e : FvdepCore.Manifest.Entry := ⟨CheckT.declOf .differential, [], []⟩
+      let e : FvdepCore.Manifest.Entry := ⟨CheckT.declOf .differential, [], [], none⟩
       let stopOf : Check.E → Option FvdepCore.Workflow.Stop
         | .pure (.stop st) => some st
         | _ => none
@@ -11052,7 +11190,7 @@ def entry : FvdepCore.Manifest.Entry :=
         .proof with
       module := (FvdepCore.Ids.ModuleId.parse "base64.encode").getD Core.modId
       shape := some .abi },
-    ["Impl"], ["Proof"]⟩
+    ["Impl"], ["Proof"], none⟩
 
 /-- A delivered job: its receipt's phase-1 export = `hexOf 'd'`; `--out` = `/o`. -/
 def job : FvdepCore.Workflow.BuildLib.Job :=
@@ -12367,7 +12505,8 @@ def main : IO UInt32 := do
                   SnapshotT.cases ++
                   OutdatedT.cases ++
                   DiffCmdT.cases ++
-                  TransportT.cases).filterMap
+                  TransportT.cases ++
+                  TransportStageT.cases).filterMap
               fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←

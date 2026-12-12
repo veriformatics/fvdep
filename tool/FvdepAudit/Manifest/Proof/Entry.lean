@@ -30,7 +30,8 @@ theorem entryCheck_none_iff {p : List PathSeg} {fs : List (String × Tree)} :
             (∀ m ∈ fs, m.1 ∈ entryKeys) ∧
             (∀ m ∈ fs, m.1 ∉ forbiddenKeys kind) ∧
             (∀ k ∈ requiredKeys kind, k ∈ fs.map (·.1)) ∧
-            (∀ m ∈ fs, entryValue p m.1 m.2 = none) ∧ overlap p fs = none := by
+            (∀ m ∈ fs, entryValue p m.1 m.2 = none) ∧
+            overlap p fs = none ∧ sameVersion p fs = none := by
   simp only [entryCheck]
   cases hr : repeatedKey fs with
   | some k =>
@@ -48,16 +49,16 @@ theorem entryCheck_none_iff {p : List PathSeg} {fs : List (String × Tree)} :
       have hkeys : ∀ k, k ∈ (byKey fs).map (·.1) ↔ k ∈ fs.map (·.1) := fun k =>
         ((byKey_perm fs).map (·.1)).mem_iff
       constructor
-      · rintro ⟨h1, h2, h3, h4, h5⟩
+      · rintro ⟨h1, h2, h3, h4, h5, h6⟩
         refine
           ⟨fun m hm => ?_, fun m hm => ?_, fun k hk => (hkeys k).mp (h3 k hk), fun m hm =>
-            h4 m (mem_byKey.mpr hm), h5⟩
+            h4 m (mem_byKey.mpr hm), h5, h6⟩
         · simpa using h1 m (mem_byKey.mpr hm)
         · simpa using h2 m (mem_byKey.mpr hm)
-      · rintro ⟨h1, h2, h3, h4, h5⟩
+      · rintro ⟨h1, h2, h3, h4, h5, h6⟩
         refine
           ⟨fun m hm => ?_, fun m hm => ?_, fun k hk => (hkeys k).mpr (h3 k hk), fun m hm =>
-            h4 m (mem_byKey.mp hm), h5⟩
+            h4 m (mem_byKey.mp hm), h5, h6⟩
         · simpa using h1 m (mem_byKey.mp hm)
         · simpa using h2 m (mem_byKey.mp hm)
 
@@ -101,6 +102,10 @@ theorem entryValue_impl (p : List PathSeg) (w : Tree) :
 
 theorem entryValue_proof (p : List PathSeg) (w : Tree) :
     entryValue p "proof" w = strField isConstName (p ++ [.key "proof"]) w := by simp [entryValue]
+
+theorem entryValue_proofFor (p : List PathSeg) (w : Tree) :
+    entryValue p "proof_for" w = strField isVersion (p ++ [.key "proof_for"]) w := by
+  simp [entryValue]
 
 theorem entryValue_implModules (p : List PathSeg) (w : Tree) :
     entryValue p "impl_modules" w =
@@ -157,12 +162,17 @@ theorem moduleId_of {k : String} (h : isModuleId k = true) :
   obtain ⟨m, rfl, hf⟩ := (isModuleId_iff k).mp h
   exact ⟨m, ModuleId.parse_toString m, rfl, hf⟩
 
+theorem version_toString_inj {u v : EntryVersion} (h : toString u = toString v) : u = v := by
+  have := congrArg EntryVersion.parse h
+  rw [EntryVersion.parse_toString, EntryVersion.parse_toString] at this
+  exact Option.some.inj this
+
 /-- An entry table the check accepts, as its values: a proof entry. -/
 theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String × Tree)}
     (hid : isModuleId k0 = true) (hd : (fs.map (·.1)).Nodup) (hev : fs.lookup "evidence" = none)
     (h1 : ∀ m ∈ fs, m.1 ∈ entryKeys) (h2 : ∀ m ∈ fs, m.1 ∉ forbiddenKeys .proof)
     (h3 : ∀ k ∈ requiredKeys .proof, k ∈ fs.map (·.1)) (h4 : ∀ m ∈ fs, entryValue p m.1 m.2 = none)
-    (h5 : overlap p fs = none) :
+    (h5 : overlap p fs = none) (h6 : sameVersion p fs = none) :
     EntryWF (entryOf k0 (.tbl fs)) ∧ fs.Perm (entryLayout (entryOf k0 (.tbl fs))) := by
   obtain ⟨wv, hwv, hv⟩ := required_value (h3 "version" (by simp [requiredKeys])) h4
   rw [entryValue_version, strField_none_iff] at hv
@@ -183,8 +193,25 @@ theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String �
   obtain ⟨wpm, hwpm, hpm⟩ := required_value (h3 "proof_modules" (by simp [requiredKeys])) h4
   rw [entryValue_proofModules, arrayCheck_none_iff] at hpm
   obtain ⟨pm, rfl, hpmne, hpmok, hpmnd⟩ := hpm
-  have hout : ∀ k, k ∉ requiredKeys .proof → fs.lookup k = none := by
-    intro k hk
+  obtain ⟨pf, hwpf, hpf⟩ :
+    ∃ pf : Option EntryVersion,
+      fs.lookup "proof_for" = pf.map (fun u => .str (toString u)) ∧
+        ∀ u, pf = some u → SpellingFits (toString u) ∧ u ≠ ver :=
+    by
+    cases hw : fs.lookup "proof_for" with
+    | none => exact ⟨none, rfl, fun _ h => nomatch h⟩
+    | some w =>
+      have hw' := h4 ("proof_for", w) (mem_of_lookup hw)
+      rw [entryValue_proofFor, strField_none_iff] at hw'
+      obtain ⟨s, rfl, hs⟩ := hw'
+      obtain ⟨u, rfl, hfit⟩ := (isVersion_iff s).mp hs
+      refine ⟨some u, rfl, fun u' hu => ?_⟩
+      cases hu
+      refine ⟨hfit, fun he => ?_⟩
+      subst he
+      simp [sameVersion, hw, hwv] at h6
+  have hout : ∀ k, k ∉ requiredKeys .proof → k ≠ "proof_for" → fs.lookup k = none := by
+    intro k hk hk'
     apply lookup_none_iff.mpr
     intro hm
     obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hm
@@ -196,29 +223,40 @@ theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String �
     have hf := h2 m hm'
     simp only [entryKeys, forbiddenKeys, requiredKeys, List.mem_cons, List.not_mem_nil, or_false,
       not_or] at he hf hk
-    rcases he with h | h | h | h | h | h | h | h
+    rcases he with h | h | h | h | h | h | h | h | h
     · exact hf h
     · exact hne h
     · exact hk.1 h
     · exact hk.2.1 h
     · exact hk.2.2.1 h
+    · exact hk' h
     · exact hk.2.2.2.1 h
     · exact hk.2.2.2.2.1 h
     · exact hk.2.2.2.2.2 h
-  let L : List (String × Tree) :=
-    [("impl", .str si), ("impl_modules", .arr (im.map .str)), ("proof", .str sp),
-      ("proof_modules", .arr (pm.map .str)), ("shape", .str ssh), ("version", .str (toString ver))]
+  obtain ⟨L, hLdef⟩ :
+    ∃ L : List (String × Tree),
+      L =
+        [("impl", .str si), ("impl_modules", .arr (im.map .str)), ("proof", .str sp)] ++
+          (match pf with
+          | some u => [("proof_for", Tree.str (toString u))]
+          | none => []) ++
+          [("proof_modules", .arr (pm.map .str)), ("shape", .str ssh),
+            ("version", .str (toString ver))] :=
+    ⟨_, rfl⟩
   have hL : ∀ k, fs.lookup k = L.lookup k := by
     intro k
     by_cases hk : k ∈ requiredKeys .proof
     · simp only [requiredKeys, List.mem_cons, List.not_mem_nil, or_false] at hk
-      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp [L, List.lookup, hwi, hwim, hwp, hwpm, hwsh, hwv]
-    · rw [hout k hk]
-      symm
-      apply lookup_none_iff.mpr
-      simpa [L, requiredKeys] using hk
-  have hLd : (L.map (·.1)).Nodup := by simp [L]
+      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> cases pf <;>
+        simp [hLdef, List.lookup, hwi, hwim, hwp, hwpm, hwsh, hwv]
+    · by_cases hk' : k = "proof_for"
+      · subst hk'
+        cases pf <;> simp [hLdef, List.lookup, hwpf]
+      · rw [hout k hk hk']
+        symm
+        apply lookup_none_iff.mpr
+        cases pf <;> simpa [hLdef, requiredKeys, hk'] using hk
+  have hLd : (L.map (·.1)).Nodup := by cases pf <;> simp [hLdef]
   obtain ⟨mid, hmid, hmids, hmidfit⟩ := moduleId_of hid
   have hshape : ssh = "fn" ∨ ssh = "abi" := by simpa using (isShape_iff ssh).mp hssh
   have hE :
@@ -232,10 +270,11 @@ theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String �
             proof := some sp
             adapter := none }
         implModules := im
-        proofModules := pm } := by
+        proofModules := pm
+        proofFor := pf } := by
     rw [entryOf_congr k0 hL]
-    rcases hshape with rfl | rfl <;>
-      simp [entryOf, tableOf, L, List.lookup, strOpt, listOf, strings_map, hmid,
+    rcases hshape with rfl | rfl <;> cases pf <;>
+      simp [hLdef, entryOf, tableOf, List.lookup, strOpt, listOf, strings_map, hmid,
         EntryVersion.parse_toString]
   rw [hE]
   have hpermL : fs.Perm L := perm_of_lookup hd hLd hL
@@ -255,7 +294,8 @@ theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String �
       ⟨by split <;> simp, ⟨si, rfl, (isConstName_iff si).mp hsi⟩,
         ⟨sp, rfl, (isConstName_iff sp).mp hsp⟩, rfl,
         ⟨himne, himnd rfl, fun y hy => (isModuleSyntax_iff y).mp (elemsOk_const.mp himok y hy)⟩,
-        ⟨hpmne, hpmnd rfl, fun y hy => (isModuleName_iff y).mp (elemsOk_const.mp hpmok y hy)⟩, hovl⟩
+        ⟨hpmne, hpmnd rfl, fun y hy => (isModuleName_iff y).mp (elemsOk_const.mp hpmok y hy)⟩, hovl,
+        hpf⟩
   · have :
       entryLayout
           { decl :=
@@ -267,9 +307,10 @@ theorem accept_proof_entry {p : List PathSeg} {k0 : String} {fs : List (String �
                 proof := some sp
                 adapter := none }
             implModules := im
-            proofModules := pm } =
+            proofModules := pm
+            proofFor := pf } =
         L := by
-      rcases hshape with rfl | rfl <;> simp [entryLayout, L, shapeWord]
+      rcases hshape with rfl | rfl <;> cases pf <;> simp [entryLayout, hLdef, shapeWord]
     rw [this]
     exact hpermL
 
@@ -297,14 +338,15 @@ theorem accept_differential_entry {p : List PathSeg} {k0 : String} {fs : List (S
     have hf := h2 m hm'
     simp only [entryKeys, forbiddenKeys, requiredKeys, List.mem_cons, List.not_mem_nil, or_false,
       not_or] at he hf hk
-    rcases he with h | h | h | h | h | h | h | h
+    rcases he with h | h | h | h | h | h | h | h | h
     · exact hk.1 h
     · exact hk.2.1 h
     · exact hf.1 h
     · exact hf.2.1 h
     · exact hf.2.2.1 h
     · exact hf.2.2.2.1 h
-    · exact hf.2.2.2.2 h
+    · exact hf.2.2.2.2.1 h
+    · exact hf.2.2.2.2.2 h
     · exact hk.2.2 h
   let L : List (String × Tree) :=
     [("adapter", .arr (argv.map .str)), ("evidence", .str "differential"),
@@ -331,7 +373,8 @@ theorem accept_differential_entry {p : List PathSeg} {k0 : String} {fs : List (S
             proof := none
             adapter := some argv }
         implModules := []
-        proofModules := [] } := by
+        proofModules := []
+        proofFor := none } := by
     rw [entryOf_congr k0 hL]
     simp [entryOf, tableOf, L, List.lookup, strOpt, listOf, strings_map, hmid,
       EntryVersion.parse_toString]
@@ -341,7 +384,7 @@ theorem accept_differential_entry {p : List PathSeg} {k0 : String} {fs : List (S
       ⟨by
         show SpellingFits (toString mid); rw [hmids]; exact hmidfit, hvfit, ?_⟩
     show _ ∧ _
-    exact ⟨rfl, rfl, rfl, ⟨argv, rfl, (elemsOk_argv hane).mp haok⟩, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, ⟨argv, rfl, (elemsOk_argv hane).mp haok⟩, rfl, rfl, rfl⟩
   · have :
       entryLayout
           { decl :=
@@ -353,7 +396,8 @@ theorem accept_differential_entry {p : List PathSeg} {k0 : String} {fs : List (S
                 proof := none
                 adapter := some argv }
             implModules := []
-            proofModules := [] } =
+            proofModules := []
+            proofFor := none } =
         L := by
       simp [entryLayout, L]
     rw [this]
@@ -363,14 +407,14 @@ theorem accept_differential_entry {p : List PathSeg} {k0 : String} {fs : List (S
 theorem accept_entry {p : List PathSeg} {k0 : String} {fs : List (String × Tree)}
     (hid : isModuleId k0 = true) (h : entryCheck p (.tbl fs) = none) :
     EntryWF (entryOf k0 (.tbl fs)) ∧ fs.Perm (entryLayout (entryOf k0 (.tbl fs))) := by
-  obtain ⟨hd, kind, hk, h1, h2, h3, h4, h5⟩ := entryCheck_none_iff.mp h
+  obtain ⟨hd, kind, hk, h1, h2, h3, h4, h5, h6⟩ := entryCheck_none_iff.mp h
   rcases entryKind_ok_iff.mp hk with ⟨rfl, hev⟩ | ⟨rfl, hev⟩
-  · exact accept_proof_entry hid hd hev h1 h2 h3 h4 h5
+  · exact accept_proof_entry hid hd hev h1 h2 h3 h4 h5 h6
   · exact accept_differential_entry hid hd hev h1 h2 h3 h4
 
 theorem entryLayout_keys_nodup (e : Entry) : ((entryLayout e).map (·.1)).Nodup := by
-  obtain ⟨⟨_, _, _, kind, _, _, _⟩, _, _⟩ := e
-  cases kind <;> simp [entryLayout]
+  obtain ⟨⟨_, _, _, kind, _, _, _⟩, _, _, pf⟩ := e
+  cases kind <;> cases pf <;> simp [entryLayout]
 
 theorem isVersion_toString (v : EntryVersion) (h : SpellingFits (toString v)) :
     isVersion (toString v) = true := (isVersion_iff _).mpr ⟨v, rfl, h⟩
@@ -400,47 +444,62 @@ theorem layout_entry {p : List PathSeg} {e : Entry} {fs : List (String × Tree)}
   have hkeys : ∀ k, k ∈ fs.map (·.1) ↔ k ∈ (entryLayout e).map (·.1) := fun k =>
     (hp.map (·.1)).mem_iff
   rw [entryOf_congr _ hlk]
-  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm⟩ := e
+  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm, pf⟩ := e
   obtain ⟨hmfit, hvfit, hk⟩ := hw
   cases kind with
   | proof =>
-    obtain ⟨hsh, ⟨i, rfl, hi⟩, ⟨x, rfl, hx⟩, rfl, him, hpm, hdis⟩ := hk
+    obtain ⟨hsh, ⟨i, rfl, hi⟩, ⟨x, rfl, hx⟩, rfl, him, hpm, hdis, hpf⟩ := hk
     obtain ⟨sh, rfl⟩ := Option.ne_none_iff_exists'.mp hsh
-    refine ⟨entryCheck_none_iff.mpr ⟨hd, .proof, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+    have hpfv : ∀ u, pf = some u → isVersion (toString u) = true ∧ toString u ≠ toString version :=
+      fun u hu =>
+      ⟨isVersion_toString _ (hpf u hu).1, fun he => (hpf u hu).2 (version_toString_inj he)⟩
+    refine ⟨entryCheck_none_iff.mpr ⟨hd, .proof, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
     · exact
         entryKind_ok_iff.mpr
           (Or.inl
             ⟨rfl, by
-              rw [hlk]; simp [entryLayout, List.lookup]⟩)
-    · exact hall (by simp [entryLayout, entryKeys])
-    · exact hall (by simp [entryLayout, forbiddenKeys])
+              rw [hlk]; cases pf <;> simp [entryLayout, List.lookup]⟩)
+    · exact hall (by cases pf <;> simp [entryLayout, entryKeys])
+    · exact hall (by cases pf <;> simp [entryLayout, forbiddenKeys])
     · intro k hk'
       rw [hkeys]
-      simpa [entryLayout, requiredKeys] using hk'
+      simp only [requiredKeys, List.mem_cons, List.not_mem_nil, or_false] at hk'
+      cases pf <;> rcases hk' with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [entryLayout]
     · apply hall
-      cases sh <;>
-        simp [entryLayout, entryValue_version, entryValue_shape, entryValue_impl, entryValue_proof,
-          entryValue_implModules, entryValue_proofModules, strField, isVersion_toString _ hvfit,
-          (isConstName_iff _).mpr hi, (isConstName_iff _).mpr hx, arrayCheck_implModules him,
-          arrayCheck_modules hpm, shapeWord, isShape]
+      rcases pf with _ | u
+      · cases sh <;>
+          simp [entryLayout, entryValue_version, entryValue_shape, entryValue_impl,
+            entryValue_proof, entryValue_implModules, entryValue_proofModules, strField,
+            isVersion_toString _ hvfit, (isConstName_iff _).mpr hi, (isConstName_iff _).mpr hx,
+            arrayCheck_implModules him, arrayCheck_modules hpm, shapeWord, isShape]
+      · cases sh <;>
+          simp [entryLayout, entryValue_version, entryValue_shape, entryValue_impl,
+            entryValue_proof, entryValue_proofFor, entryValue_implModules, entryValue_proofModules,
+            strField, isVersion_toString _ hvfit, (hpfv u rfl).1, (isConstName_iff _).mpr hi,
+            (isConstName_iff _).mpr hx, arrayCheck_implModules him, arrayCheck_modules hpm,
+            shapeWord, isShape]
     · have hi' : listOf (fs.lookup "impl_modules") = im := by
         rw [hlk]
-        simp [entryLayout, List.lookup, listOf, strings_map]
+        cases pf <;> simp [entryLayout, List.lookup, listOf, strings_map]
       have hp' : listOf (fs.lookup "proof_modules") = pm := by
         rw [hlk]
-        simp [entryLayout, List.lookup, listOf, strings_map]
+        cases pf <;> simp [entryLayout, List.lookup, listOf, strings_map]
       simp only [overlap, hi', hp', Option.map_eq_none_iff, List.find?_eq_none]
       intro y hy
       simpa using hdis y hy
-    · cases sh <;>
+    · rcases pf with _ | u
+      · simp [sameVersion, hlk, entryLayout, List.lookup]
+      · have hne : (toString u == toString version) = false := by simpa using (hpfv u rfl).2
+        simp [sameVersion, hlk, entryLayout, List.lookup, hne]
+    · rcases pf with _ | u <;> cases sh <;>
         simp [entryOf, tableOf, entryLayout, List.lookup, strOpt, listOf, strings_map, entryId,
           ModuleId.parse_toString, EntryVersion.parse_toString, shapeWord]
   | differential =>
-    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, hargv⟩, rfl, rfl⟩ := hk
+    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, hargv⟩, rfl, rfl, rfl⟩ := hk
     have hane : argv ≠ [] := by
       obtain ⟨a, rest, rfl, _⟩ := hargv
       simp
-    refine ⟨entryCheck_none_iff.mpr ⟨hd, .differential, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+    refine ⟨entryCheck_none_iff.mpr ⟨hd, .differential, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
     · exact
         entryKind_ok_iff.mpr
           (Or.inr
@@ -459,6 +518,7 @@ theorem layout_entry {p : List PathSeg} {e : Entry} {fs : List (String × Tree)}
         arrayCheck_none_iff.mpr ⟨argv, rfl, hane, (elemsOk_argv hane).mpr hargv, nofun⟩
       simp [entryLayout, strField, isVersion_toString _ hvfit, ha, entryValue]
     · simp [overlap, hlk, entryLayout, List.lookup, listOf]
+    · simp [sameVersion, hlk, entryLayout, List.lookup]
     · simp [entryOf, tableOf, entryLayout, List.lookup, strOpt, listOf, strings_map, entryId,
         ModuleId.parse_toString, EntryVersion.parse_toString]
 

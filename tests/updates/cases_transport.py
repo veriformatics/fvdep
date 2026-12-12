@@ -23,7 +23,8 @@ for name, value in (("equal", V0), ("malformed", "01.0.0"), ("wrong-type", 1), (
             r = c.call("check", "--json", cwd=pro, env=env).error("check", "schema")
             assert "proof_for" in r["error"]["detail"]
             if label == "equal":
-                assert f"fvdep.toml's {OP}: proof_for equals version" in r["error"]["detail"]
+                # contract U11 T1 (U11-F2's ruling): U3 T3's rule (g), a path + a kind
+                assert f'modules."{OP}".proof_for equals_version' in r["error"]["detail"]
             assert not log.exists()
             unchanged(pro, before)
     invalid_key(name, value)
@@ -92,8 +93,10 @@ def branch(c: Context) -> None:
     project = consumer(c, pin, version="1.2.0", proof_for="1.1.0")
     manifest = read_manifest(project)
     request = manifest["modules"][OP]
-    (project / "Aux.lean").write_text("import Init\n")
-    request["proof_modules"] = ["Proof", "Aux"]
+    # Lean 4.35 refuses the module name `Aux` (a reserved file name on some systems): `Extra` keeps
+    # the case's intent (a second proof module sorting before `Proof`).
+    (project / "Extra.lean").write_text("import Init\n")
+    request["proof_modules"] = ["Proof", "Extra"]
     c.manifest(pin, manifest["modules"], project=project)
     d, m = checked(c, project, command="lock")
     receipt = m["receipt"]
@@ -106,7 +109,7 @@ def branch(c: Context) -> None:
     _, m = status(c, project, 0, env=env)
     assert m["delivered"] and not log.exists()
     # T4/T5 depend on the set alone, not the order of its spelling in TOML.
-    request["proof_modules"] = ["Aux", "Proof"]
+    request["proof_modules"] = ["Extra", "Proof"]
     c.manifest(pin, manifest["modules"], project=project)
     _, m = status(c, project, 0, env=env)
     assert m["delivered"] and not log.exists()
@@ -171,7 +174,9 @@ def nonplain(c: Context) -> None:
     before = project_bytes(project)
     env, log = c.bwrap_log()
     doc = c.call("check", "--json", cwd=project, env=env).error("check", "schema")
-    assert "is no plain name: proof_for cannot transport it" in doc["error"]["detail"], doc["error"]
+    # Q9 (ruled at U11-F1): U3 T3's name grammar = P6's plain names, so the manifest refuses first;
+    # T3's own stop is covered by lake test over a hand-built entry.
+    assert f'modules."{OP}".proof bad_value' in doc["error"]["detail"], doc["error"]
     assert not log.exists()
     unchanged(project, before)
 

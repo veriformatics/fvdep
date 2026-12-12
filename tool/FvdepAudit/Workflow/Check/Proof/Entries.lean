@@ -86,11 +86,94 @@ theorem subjectOf_eq (e : FvdepCore.Manifest.Entry) : subjectOf e = subjectS e :
 theorem projection_eq (files : List (String × ByteArray)) (ms : List String) :
     projection files ms = projS files ms := rfl
 
+/-- U11 T5 + T6 `transportLineage`: the judged theorem + phase 2's extra sources = `transportedS`
+over the transport + the names alone. -/
+theorem transported_eq (tr : Option FvdepCore.Lifecycle.Transport) (implC proofC : String)
+    (spec : Name) (shape : Option Name) :
+    transported tr implC proofC spec shape = transportedS tr implC proofC spec shape := by
+  cases tr with
+  | none => rfl
+  | some t =>
+    simp only [transported, transportedS]
+    cases (spec :: shape.toList).find? fun n => !FvdepCore.Package.Grammar.isPlainName n with
+    | none => rfl
+    | some n => simp only [infra_eq]
+
+/-- U11 T3 + T4: the transport stage's runs = `TransportRun`, for any continuation + stop whose
+runs are known. -/
+theorem runs_transportWith {α : Type} (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (s : String) (stop : Stop → Plan α) (k : Option FvdepCore.Lifecycle.Transport → Plan α)
+    (S : Stop → Evs → Prop) (K : Option FvdepCore.Lifecycle.Transport → Evs → Prop) (evs : Evs)
+    (v : α) (hs : ∀ st rest, Plan.Runs (stop st) rest (some v) ↔ S st rest)
+    (hk : ∀ tr rest, Plan.Runs (k tr) rest (some v) ↔ K tr rest) :
+    Plan.Runs (transportWith c i e s stop k) evs (some v) ↔ TransportRun c i e s evs S K := by
+  unfold transportWith TransportRun
+  cases e.proofFor with
+  | none => exact hk none evs
+  | some u =>
+    simp only
+    cases FvdepCore.Lifecycle.originStop c.index c.mf.library e.decl.module u with
+    | some st => exact hs st evs
+    | none =>
+      simp only
+      rw [runs_fit (fits_file _ _ _)]
+      refine exists_congr fun fo => exists_congr fun rest => and_congr_right fun _ => ?_
+      simp only
+      cases FvdepCore.Lifecycle.descriptorOf c.index c.mf.library c.snap.tree e u fo with
+      | error st => exact hs st rest
+      | ok d =>
+        simp only
+        refine
+          runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
+            (fun _ => rfl) _ _ rest v _ fun cl rest2 => ?_
+        cases cl with
+        | error why => exact hs _ rest2
+        | ok srcs =>
+          simp only
+          cases
+            FvdepCore.Lifecycle.selection c.mf.library
+              (FvdepCore.Lifecycle.registryModules d.id (d.steps.map (·.1))) srcs with
+          | error st => exact hs st rest2
+          | ok lib => exact hk _ rest2
+
+/-- The transport stage's events: the feed's read + one discovery (each meeting `Q` by `hfile` +
+`hcl`), then its stop's or its continuation's. -/
+theorem transport_events {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry} {s : String} {L : Evs}
+    {S : Stop → Evs → Prop} {K : Option FvdepCore.Lifecycle.Transport → Evs → Prop}
+    {Q : FvdepCore.Eff × FvdepCore.Response → Prop} (hr : TransportRun c i e s L S K)
+    (hfile :
+      ∀ fo, Q (.file c.snap.tree "lifecycle-v1.json" FvdepCore.Index.Command.feedCap, .file fo))
+    (hcl : ∀ rs r, Q (.workflow (.closure i c.snap.tree rs), r))
+    (hs : ∀ st rest, S st rest → ∀ x ∈ rest, Q x) (hk : ∀ tr rest, K tr rest → ∀ x ∈ rest, Q x) :
+    ∀ x ∈ L, Q x := by
+  unfold TransportRun at hr
+  split at hr
+  · exact hk none L hr
+  · split at hr
+    · exact hs _ L hr
+    · obtain ⟨fo, rest, rfl, hr⟩ := hr
+      intro x hx
+      rw [List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact hfile fo
+      · split at hr
+        · exact hs _ rest hr x hx
+        · obtain ⟨cl, rest2, rfl, hp⟩ := hr
+          rw [List.mem_cons] at hx
+          rcases hx with rfl | hx
+          · exact hcl _ _
+          · split at hp
+            · exact hs _ rest2 hp x hx
+            · split at hp
+              · exact hs _ rest2 hp x hx
+              · exact hk _ rest2 hp x hx
+
 theorem runs_resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
-    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray)) (spec : Name)
-    (abi : Option (Name × Name)) (evs : Evs) (o : ModOut) :
-    Plan.Runs (resolved h c i e s specClosure implD proofD impl proof spec abi) evs (some o) ↔
-      ResolvedRun h c i e s specClosure implD proofD impl proof spec abi evs o := by
+    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray))
+    (tr : Option FvdepCore.Lifecycle.Transport) (spec : Name) (abi : Option (Name × Name))
+    (evs : Evs) (o : ModOut) :
+    Plan.Runs (resolved h c i e s specClosure implD proofD impl proof tr spec abi) evs (some o) ↔
+      ResolvedRun h c i e s specClosure implD proofD impl proof tr spec abi evs o := by
   unfold resolved ResolvedRun
   cases hI : e.decl.impl with
   | none => simp only [runs_pure_out, internalOut, internalStop_eq]
@@ -117,15 +200,22 @@ theorem runs_resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepC
                   ((if shape = .abi then abi else none).map (·.2)).toList
             · simp only [h2, ↓reduceIte, runs_pure_out, infra_eq]
             · simp only [h2, ↓reduceIte]
-              exact
-                runs_ask _ Workflow.Response.phases? Workflow.Response.phases (fit_phases _ _)
-                  (fun _ => rfl) _ _ evs o _ fun pr rest => runs_onPhases h _ pr rest o
+              rw [transported_eq]
+              cases
+                transportedS tr implC proofC spec
+                  ((if shape = .abi then abi else none).map (·.2)) with
+              | error st => exact runs_pure_out _ evs o
+              | ok pe =>
+                obtain ⟨proofT, extra⟩ := pe
+                exact
+                  runs_ask _ Workflow.Response.phases? Workflow.Response.phases (fit_phases _ _)
+                    (fun _ => rfl) _ _ evs o _ fun pr rest => runs_onPhases h _ pr rest o
 
 theorem runs_onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
-    (impl proof : List (String × ByteArray)) (mods : List Name) (ex : Except Cause ByteArray)
-    (evs : Evs) (o : ModOut) :
-    Plan.Runs (onEntryExport h lim c i e s specClosure implD proofD impl proof mods ex) evs
+    (impl proof : List (String × ByteArray)) (tr : Option FvdepCore.Lifecycle.Transport)
+    (mods : List Name) (ex : Except Cause ByteArray) (evs : Evs) (o : ModOut) :
+    Plan.Runs (onEntryExport h lim c i e s specClosure implD proofD impl proof tr mods ex) evs
         (some o) ↔
       match ex with
       | .error k => evs = [] ∧ o = .stop (infraS (publicS k.code) s!"{s}: {k.detail}")
@@ -141,7 +231,7 @@ theorem runs_onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (
           match FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version mods ds,
             FvdepCore.Oracle.entryAbi lim.decodeNodes e.decl.module e.decl.version mods ds with
           | .ok spec, .ok abi =>
-            ResolvedRun h c i e s specClosure implD proofD impl proof spec abi evs o
+            ResolvedRun h c i e s specClosure implD proofD impl proof tr spec abi evs o
           | .error w, _ => evs = [] ∧ o = .stop (whyS c s w)
           | _, .error w => evs = [] ∧ o = .stop (whyS c s w) := by
   cases ex with
@@ -157,7 +247,8 @@ theorem runs_onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (
       | ok spec =>
         cases FvdepCore.Oracle.entryAbi lim.decodeNodes e.decl.module e.decl.version mods ds with
         | error w => simp only [runs_pure_out, whyStop_eq]
-        | ok abi => exact runs_resolved h c i e s specClosure implD proofD impl proof spec abi evs o
+        | ok abi =>
+          exact runs_resolved h c i e s specClosure implD proofD impl proof tr spec abi evs o
 
 theorem runs_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModOut) :
@@ -171,8 +262,11 @@ theorem runs_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i :
   | some row =>
     simp only
     refine
+      runs_transportWith c i e _ _ _ (fun st rest => rest = [] ∧ o = .stop st) _ evs o
+        (fun st rest => runs_pure_out _ rest o) fun tr evs0 => ?_
+    refine
       runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
-        (fun _ => rfl) _ _ evs o _ fun cl rest => ?_
+        (fun _ => rfl) _ _ evs0 o _ fun cl rest => ?_
     cases cl with
     | error why => simp only [runs_pure_out, infra_eq]
     | ok srcs =>
@@ -213,7 +307,7 @@ theorem runs_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i :
                   exact
                     runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport
                       (fit_leanexport _ _ _ _) (fun _ => rfl) _ _ rest3 o _ fun ex rest4 =>
-                      runs_onEntryExport h lim c i e _ _ _ _ impl proof _ ex rest4 o
+                      runs_onEntryExport h lim c i e _ _ _ _ impl proof tr _ ex rest4 o
 
 /-! ### A differential entry (C7) -/
 

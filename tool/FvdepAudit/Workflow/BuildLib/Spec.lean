@@ -387,9 +387,10 @@ def PinsRun (h : ByteArray → String) (lim : Limits) (j : Job) (evs : Evs) (cod
 /-! ## D2 -/
 
 /-- C3 without a build for the entry (`status`'s `InputsRun` with continuations): the active index
-row, K2's discovery + E2's coherence, the request key over the discovered files + the capture's
-projections, the pin, `v1`'s id → `K` (+ the discovered sources + the implementation's
-projection); a stop → `S`. -/
+row, U11 T's transport stage (`TransportRun`), K2's discovery + E2's coherence, the request key over
+the discovered files + the capture's projections (the proof sources over T4's `proofFiles`), the
+pin, `v1`'s id → `K` (+ the discovered sources + the implementation's projection); a stop → `S`.
+-/
 def FoundRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (S : Stop → Evs → Prop)
     (K : Inputs → List Src → List (String × ByteArray) → Evs → Prop) (evs : Evs) : Prop :=
@@ -405,37 +406,38 @@ def FoundRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteA
         else s!"{s} is no operation of library commit {c.mf.library}"))
       evs
   | some row =>
-    let M := FvdepCore.Index.Rules.entryModule m v
-    Asked (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure evs
-      fun cl rest =>
-      match cl with
-      | .error why => S (infraS .io s!"{s}: the library: {why}") rest
-      | .ok srcs =>
-        match
-          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
-            c.index row M srcs with
-        | some why =>
-          S (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}") rest
-        | none =>
-          match projS files e.implModules, projS files e.proofModules with
-          | some impl, some proof =>
-            K
-              ⟨⟨e.decl,
-                  h
-                    (FvdepCore.Hash.frame "fvdep/spec-closure/1"
-                      (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs) M)),
-                  some
-                    (h
-                      (FvdepCore.Hash.frame "fvdep/impl-sources/1"
-                        (FvdepCore.Phase.sourceFiles impl))),
-                  some
-                    (h
-                      (FvdepCore.Hash.frame "fvdep/proof-sources/1"
-                        (FvdepCore.Phase.sourceFiles proof))),
-                  none⟩,
-                c.mf.library, FvdepCore.Judge.v1.id⟩
-              srcs impl rest
-          | _, _ => S (infraS .io s!"{s}: a module the capture lacks") rest
+    FvdepAudit.Workflow.Check.Spec.TransportRun c i e s evs S fun tr evs0 =>
+      let M := FvdepCore.Index.Rules.entryModule m v
+      Asked (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure
+        evs0 fun cl rest =>
+        match cl with
+        | .error why => S (infraS .io s!"{s}: the library: {why}") rest
+        | .ok srcs =>
+          match
+            FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+              c.index row M srcs with
+          | some why =>
+            S (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}") rest
+          | none =>
+            match projS files e.implModules, projS files e.proofModules with
+            | some impl, some proof =>
+              K
+                ⟨⟨e.decl,
+                    h
+                      (FvdepCore.Hash.frame "fvdep/spec-closure/1"
+                        (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs) M)),
+                    some
+                      (h
+                        (FvdepCore.Hash.frame "fvdep/impl-sources/1"
+                          (FvdepCore.Phase.sourceFiles impl))),
+                    some
+                      (h
+                        (FvdepCore.Hash.frame "fvdep/proof-sources/1"
+                          (FvdepCore.Lifecycle.proofFiles proof tr))),
+                    none⟩,
+                  c.mf.library, FvdepCore.Judge.v1.id⟩
+                srcs impl rest
+            | _, _ => S (infraS .io s!"{s}: a module the capture lacks") rest
 
 /-- D2: `status`'s judgment of the module alone — no lock (`no lock entry`), P5's disagreement, an
 older receipt (no source read), one capture of its sources (all-or-nothing) + C3's inputs + U2

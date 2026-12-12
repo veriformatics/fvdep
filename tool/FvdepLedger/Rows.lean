@@ -2234,13 +2234,27 @@ def checkBarrierFirst : Prop :=
     Plan.Runs (Check.plan h lim a) evs r →
       ∀ pre x post, evs = pre ++ x :: post → ∀ i, EntryLater i x.1 → ∃ y ∈ pre, BarrierOk h y i
 
+/-- U11 T5 + T6 `transportLineage`: the theorem phase 2's judge checks + its extra sources are a
+function of the transport (its descriptor + selected library proof sources) + the manifest's + E3's
+names alone — written apart (`transportedS`): none = the manifest's proof + no extra source; a
+transport = `FvdepTransport.proof` + the selected sources + `FvdepTransport` (T5's text), or
+`schema` naming the first of spec_v + the ABI shape in use that is no plain name. The request, S0's
+template + the key built around it: `checkOrder`'s `ResolvedRun`. -/
+def transportLineage : Prop :=
+  ∀ (tr : Option FvdepCore.Lifecycle.Transport) (implC proofC : String) (spec : Lean.Name)
+    (shape : Option Lean.Name),
+    FvdepCore.Workflow.Check.transported tr implC proofC spec shape =
+      FvdepAudit.Workflow.Check.Spec.transportedS tr implC proofC spec shape
+
 /-- U8 C2 + C3 `captureLineage` (reviewer-29 R7): in every run of `fvdep check`, completed or
 interrupted, the capture is issued at most once; and either no event is a barrier or a phases
 request, or the run splits after its preflight (`PreflightRun` over the run's own answers, reaching
 the context `c`) such that entry `i`'s barrier checks exactly `c`'s `i`-th requested entry's
 implementation projection of the capture under the request printed from that projection's names +
 digests, `c`'s library rows, the profile limits + T1's fingerprint (its fields: `requestLayout`),
-and its phases request compiles that same projection + builds the entry's proof projection. The
+and its phases request compiles that same projection + builds the entry's proof projection, first,
+alone without a `proof_for` (U11 T6: a transport adds the selected library proof sources + the
+generated module after it: `checkOrder`'s `TransportRun` + `ResolvedRun`). The
 key's digests (H3's frames over the same projections) + the exports (the phases' attributed
 digests): `checkOrder`'s `ProofRun`; the report's receipt = U2 P3 over that key (`checkResults`,
 R8). -/
@@ -2273,7 +2287,9 @@ def captureLineage : Prop :=
                       ∃ e,
                         c.entries[i]? = some e ∧
                           projS c.files e.implModules = some q.impl ∧
-                          projS c.files e.proofModules = some q.proof)
+                          ∃ p,
+                            projS c.files e.proofModules = some p ∧
+                              p <+: q.proof ∧ (e.proofFor = none → q.proof = p))
 
 /-- U6 P5a (reviewer-29 R7.2): the request the barrier's bytes print, field by field against its
 layout written apart — the library rows + the batch modules each a permutation of the given ones
@@ -9355,7 +9371,7 @@ def transportPathRow : Row :=
     claims := [(``TransportClaims.pathExact, ``FvdepAudit.Lifecycle.Transport.Proof.path_exact)]
     subject := ``FvdepCore.Lifecycle.transportPath
     path := []
-    noCaller := "U11"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -9369,7 +9385,7 @@ def transportOriginRow : Row :=
     claims := [(``TransportClaims.originExact, ``FvdepAudit.Lifecycle.Transport.Proof.origin_none)]
     subject := ``FvdepCore.Lifecycle.originStop
     path := []
-    noCaller := "U11"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -9390,7 +9406,7 @@ def transportDescriptorRow : Row :=
           ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_bytes)]
     subject := ``FvdepCore.Lifecycle.descriptorOf
     path := []
-    noCaller := "U11"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -9406,7 +9422,7 @@ def transportSelectionRow : Row :=
       [(``TransportClaims.selectionExact, ``FvdepAudit.Lifecycle.Transport.Proof.selection_ok)]
     subject := ``FvdepCore.Lifecycle.selection
     path := []
-    noCaller := "U11"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -9422,7 +9438,7 @@ def transportFilesRow : Row :=
       [(``TransportClaims.proofFilesExact, ``FvdepAudit.Lifecycle.Transport.Proof.proof_files)]
     subject := ``FvdepCore.Lifecycle.proofFiles
     path := []
-    noCaller := "U11"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -9439,7 +9455,24 @@ def transportSourceRow : Row :=
           ``FvdepAudit.Lifecycle.Transport.Proof.transport_source)]
     subject := ``FvdepCore.Lifecycle.transportSource
     path := []
-    noCaller := "U11"
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 T5 + T6: the theorem phase 2's judge checks + its extra sources. -/
+def transportedRow : Row :=
+  { component := `FvdepCore.Workflow.Check
+    contract := "U11 T5, T6, T8"
+    claim :=
+      "With a transport, phase 2 judges `FvdepTransport.proof` over the manifest's proof " ++
+        "modules + the selected library proof sources + `FvdepTransport` (T5's text over the " ++
+        "descriptor + the manifest's + E3's names; a spec or ABI shape name that is no plain " ++
+        "name = `schema`); without one, the manifest's proof + no extra source " ++
+        "(`transportLineage`; the request, template + key around it: `checkOrder`)."
+    claims := [(``CheckClaims.transportLineage, ``FvdepAudit.Workflow.Check.Proof.transported_eq)]
+    subject := ``FvdepCore.Workflow.Check.transported
+    path := []
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -10214,14 +10247,14 @@ def ledger : Ledger :=
         toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
         statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow, classifyRow,
         transportPathRow, transportOriginRow, transportDescriptorRow, transportSelectionRow,
-        transportFilesRow, transportSourceRow, diffPlanRow, listPlanRow, showPlanRow, briefPlanRow,
-        profileCheckPlanRow, sampleReadRow, sampleEmitRow, sampleOneArgRow, samplePairArgsRow,
-        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
-        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
-        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
-        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
-        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow, buildLibPlanRow]
+        transportFilesRow, transportSourceRow, transportedRow, diffPlanRow, listPlanRow,
+        showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
+        sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
+        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
+        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
+        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
+        parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
+        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

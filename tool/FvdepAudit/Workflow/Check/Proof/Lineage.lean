@@ -31,7 +31,10 @@ abbrev LinE (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     ∀ i' q,
       ef = .workflow (.phases i' q) →
         i' = i ∧
-          projS c.files e.implModules = some q.impl ∧ projS c.files e.proofModules = some q.proof
+          projS c.files e.implModules = some q.impl ∧
+          ∃ p,
+            projS c.files e.proofModules = some p ∧
+              p <+: q.proof ∧ (e.proofFor = none → q.proof = p)
 
 /-- An event after a preflight that reached `c`, as the claim reads it. -/
 abbrev Lin (h : ByteArray → String) (lim : Limits) (c : Ctx) (ef : FvdepCore.Eff) : Prop :=
@@ -48,12 +51,19 @@ abbrev Lin (h : ByteArray → String) (lim : Limits) (c : Ctx) (ef : FvdepCore.E
       ef = .workflow (.phases i q) →
         ∃ e,
           c.entries[i]? = some e ∧
-            projS c.files e.implModules = some q.impl ∧ projS c.files e.proofModules = some q.proof
+            projS c.files e.implModules = some q.impl ∧
+            ∃ p,
+              projS c.files e.proofModules = some p ∧
+                p <+: q.proof ∧ (e.proofFor = none → q.proof = p)
 
-/-- A phases request of ordinal `i` carrying `impl` + `proof`; never a barrier. -/
-abbrev ResLin (i : Nat) (impl proof : List (String × ByteArray)) (ef : FvdepCore.Eff) : Prop :=
+/-- A phases request of ordinal `i` carrying `impl` + `proof` followed by extra sources, none
+without a transport; never a barrier. -/
+abbrev ResLin (i : Nat) (impl proof : List (String × ByteArray))
+    (tr : Option FvdepCore.Lifecycle.Transport) (ef : FvdepCore.Eff) : Prop :=
   (∀ i' rb fs, ef ≠ .workflow (.barrier i' rb fs)) ∧
-    ∀ i' q, ef = .workflow (.phases i' q) → i' = i ∧ q.impl = impl ∧ q.proof = proof
+    ∀ i' q,
+      ef = .workflow (.phases i' q) →
+        i' = i ∧ q.impl = impl ∧ ∃ x, q.proof = proof ++ x ∧ (tr = none → x = [])
 
 theorem nil_elim {Q P : Prop} {x : FvdepCore.Eff × FvdepCore.Response} {L : Evs} (hx : x ∈ L)
     (h : L = [] ∧ P) : Q := by
@@ -220,32 +230,75 @@ theorem judge_noBP {h : ByteArray → String} {key : ChallengeKey} {jr : FvdepCo
     · exact fun x hx => nil_elim hx hr
     · exact fun x hx => nil_elim hx hr
 
-/-- A phases request answered, then `JudgeRun`: the request's ordinal + files; no barrier. -/
+/-- A phases request answered, then `JudgeRun`: the request's ordinal + files (its proof files =
+`proof` + `extra`, none without a transport); no barrier. -/
 theorem res_asked {h : ByteArray → String} {key : ChallengeKey} {jr : FvdepCore.Judge.Request}
     {i : Nat} {s : String} {req : Workflow.PhaseReq} {L : Evs} {o : ModOut}
+    {proof extra : List (String × ByteArray)} {tr : Option FvdepCore.Lifecycle.Transport}
+    (hq : req.proof = proof ++ extra) (hx : tr = none → extra = [])
     (hr :
       Asked (.phases i req) Workflow.Response.phases L fun pr rest =>
         JudgeRun h key jr i s pr rest o) :
-    ∀ x ∈ L, ResLin i req.impl req.proof x.1 :=
-  asked_all (Q := ResLin i req.impl req.proof) hr
+    ∀ x ∈ L, ResLin i req.impl proof tr x.1 :=
+  asked_all (Q := ResLin i req.impl proof tr) hr
     ⟨(fun _ _ _ he => by cases he), fun i' q he => by
       cases he
-      exact ⟨rfl, rfl, rfl⟩⟩
-    fun _ _ hp x hx =>
-    ⟨(judge_noBP hp x hx).1, fun i' q he => absurd he ((judge_noBP hp x hx).2 i' q)⟩
+      exact ⟨rfl, rfl, extra, hq, hx⟩⟩
+    fun _ _ hp x hx' =>
+    ⟨(judge_noBP hp x hx').1, fun i' q he => absurd he ((judge_noBP hp x hx').2 i' q)⟩
 
 theorem resolved_lin {h : ByteArray → String} {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry}
-    {s specClosure implD proofD : String} {impl proof : List (String × ByteArray)} {spec : Name}
-    {abi : Option (Name × Name)} {L : Evs} {o : ModOut}
-    (hr : ResolvedRun h c i e s specClosure implD proofD impl proof spec abi L o) :
-    ∀ x ∈ L, ResLin i impl proof x.1 := by
-  unfold ResolvedRun at hr
-  simp only at hr
-  repeat' split at hr
-  all_goals
-    first
-    | exact fun x hx => nil_elim hx hr
-    | exact res_asked hr
+    {s specClosure implD proofD : String} {impl proof : List (String × ByteArray)}
+    {tr : Option FvdepCore.Lifecycle.Transport} {spec : Name} {abi : Option (Name × Name)} {L : Evs}
+    {o : ModOut} (hr : ResolvedRun h c i e s specClosure implD proofD impl proof tr spec abi L o) :
+    ∀ x ∈ L, ResLin i impl proof tr x.1 := by
+  cases tr with
+  | none =>
+    unfold ResolvedRun at hr
+    simp only [transportedS] at hr
+    repeat' split at hr
+    all_goals
+      first
+      | exact fun x hx => nil_elim hx hr
+      | exact res_asked (extra := []) (by simp) (fun _ => rfl) hr
+  | some t =>
+    unfold ResolvedRun at hr
+    simp only at hr
+    repeat' split at hr
+    all_goals
+      first
+      | exact fun x hx => nil_elim hx hr
+      | exact res_asked (tr := some t) rfl (fun hn => nomatch hn) hr
+
+/-- The transport stage's events: never a barrier or a phases request; its continuation gets none
+exactly when the entry has no `proof_for`. -/
+theorem transport_lin {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry} {s : String} {L : Evs}
+    {S : Stop → Evs → Prop} {K : Option FvdepCore.Lifecycle.Transport → Evs → Prop}
+    {Q : FvdepCore.Eff → Prop} (hr : TransportRun c i e s L S K) (hq : ∀ ef, NoBP ef → Q ef)
+    (hs : ∀ st rest, S st rest → ∀ x ∈ rest, Q x.1)
+    (hk : ∀ tr rest, K tr rest → (tr = none ↔ e.proofFor = none) → ∀ x ∈ rest, Q x.1) :
+    ∀ x ∈ L, Q x.1 := by
+  unfold TransportRun at hr
+  split at hr
+  · rename_i hpf
+    exact hk none L hr ⟨fun _ => hpf, fun _ => rfl⟩
+  · rename_i u hpf
+    split at hr
+    · exact hs _ L hr
+    · obtain ⟨fo, rest, rfl, hr⟩ := hr
+      refine cons_all (hq _ ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩) ?_
+      split at hr
+      · exact hs _ rest hr
+      · refine
+          asked_all (Q := Q) hr (hq _ ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩)
+            fun cl rest2 hp => ?_
+        split at hp
+        · exact hs _ rest2 hp
+        · split at hp
+          · exact hs _ rest2 hp
+          · refine hk _ rest2 hp ⟨(fun hn => nomatch hn), fun hn => ?_⟩
+            rw [hpf] at hn
+            cases hn
 
 theorem proof_lin {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
     {e : FvdepCore.Manifest.Entry} {L : Evs} {o : ModOut} (hr : ProofRun h lim c i e L o) :
@@ -255,7 +308,10 @@ theorem proof_lin {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
   split at hr
   · exact fun x hx => nil_elim hx hr
   · refine
-      asked_all (Q := LinE h lim c i e) hr
+      transport_lin hr (fun ef hn => linE_of hn) (fun st rest hp x hx => nil_elim hx hp)
+        fun tr evs0 hp htr => ?_
+    refine
+      asked_all (Q := LinE h lim c i e) hp
         (linE_of ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩) fun cl rest hp => ?_
     split at hp
     · exact fun x hx => nil_elim hx hp
@@ -296,12 +352,11 @@ theorem proof_lin {h : ByteArray → String} {lim : Limits} {c : Ctx} {i : Nat}
                         · intro x hx
                           have hn := resolved_lin hp x hx
                           refine ⟨fun i' rb fs he => absurd he (hn.1 i' rb fs), fun i' q he => ?_⟩
-                          obtain ⟨h1, h2, h3⟩ := hn.2 i' q he
-                          refine ⟨h1, ?_, ?_⟩
+                          obtain ⟨h1, h2, x', h3, h4⟩ := hn.2 i' q he
+                          refine ⟨h1, ?_, proof, hq, ⟨x', h3.symm⟩, fun hpf => ?_⟩
                           · rw [h2]
                             exact hi
-                          · rw [h3]
-                            exact hq
+                          · rw [h3, h4 (htr.mpr hpf), List.append_nil]
                         · exact fun x hx => nil_elim hx hp
                         · exact fun x hx => nil_elim hx hp
 
@@ -533,7 +588,9 @@ theorem capture_lineage (h : ByteArray → String) (lim : Limits) (a : Args) (ev
                       ∃ e,
                         c.entries[i]? = some e ∧
                           projS c.files e.implModules = some q.impl ∧
-                          projS c.files e.proofModules = some q.proof) := by
+                          ∃ p,
+                            projS c.files e.proofModules = some p ∧
+                              p <+: q.proof ∧ (e.proofFor = none → q.proof = p)) := by
   intro hr
   refine ⟨fun pre x post he d ms hx y hy d' ms' hc => ?_, ?_⟩
   · have hs := (good_at h lim a evs r hr pre x post he).2.2.2.1 d ms hx

@@ -34,10 +34,11 @@ instance (lk : Lock) (e : FvdepCore.Manifest.Entry) : Decidable (needsS lk e) :=
   split <;> infer_instance
 
 /-- C3 without a build for a proof entry (`check`'s `ProofRun` before its barrier): the active
-index row (absent or removed = `schema`), K2's discovery of the entry closure (its failure = `io`),
-E2's coherence (`schema`), the module's projections of the capture (a module the capture lacks =
-`io`), the request key = the declaration + the three H3 digests (the spec closure over the
-discovered files, the implementation + proof sources over the projections), the pin, `v1`'s id. -/
+index row (absent or removed = `schema`), U11 T's transport stage (`TransportRun`: none without
+`proof_for`), K2's discovery of the entry closure (its failure = `io`), E2's coherence (`schema`),
+the module's projections of the capture (a module the capture lacks = `io`), the request key = the
+declaration + the three H3 digests (the spec closure over the discovered files, the implementation
+sources over their projection, the proof sources over T4's `proofFiles`), the pin, `v1`'s id. -/
 def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn) : Prop :=
   let s := subjectS e
@@ -53,41 +54,44 @@ def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × Byte
               s!"{s} was removed from library commit {c.mf.library}"
             else s!"{s} is no operation of library commit {c.mf.library}"))
   | some row =>
-    let M := FvdepCore.Index.Rules.entryModule m v
-    Asked (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure evs
-      fun cl rest =>
-      match cl with
-      | .error why => rest = [] ∧ o = .stop (infraS .io s!"{s}: the library: {why}")
-      | .ok srcs =>
-        match
-          FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
-            c.index row M srcs with
-        | some why =>
-          rest = [] ∧
-            o =
-              .stop (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
-        | none =>
-          match projS files e.implModules, projS files e.proofModules with
-          | some impl, some proof =>
+    FvdepAudit.Workflow.Check.Spec.TransportRun c i e s evs
+      (fun st rest => rest = [] ∧ o = .stop st) fun tr evs0 =>
+      let M := FvdepCore.Index.Rules.entryModule m v
+      Asked (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure
+        evs0 fun cl rest =>
+        match cl with
+        | .error why => rest = [] ∧ o = .stop (infraS .io s!"{s}: the library: {why}")
+        | .ok srcs =>
+          match
+            FvdepCore.Oracle.coherence h (FvdepCore.Index.Command.textOfBytes c.snap.toolchain)
+              c.index row M srcs with
+          | some why =>
             rest = [] ∧
               o =
-                .inputs
-                  ⟨⟨e.decl,
-                      h
-                        (FvdepCore.Hash.frame "fvdep/spec-closure/1"
-                          (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs)
-                            M)),
-                      some
-                        (h
-                          (FvdepCore.Hash.frame "fvdep/impl-sources/1"
-                            (FvdepCore.Phase.sourceFiles impl))),
-                      some
-                        (h
-                          (FvdepCore.Hash.frame "fvdep/proof-sources/1"
-                            (FvdepCore.Phase.sourceFiles proof))),
-                      none⟩,
-                    c.mf.library, FvdepCore.Judge.v1.id⟩
-          | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
+                .stop
+                  (infraS .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
+          | none =>
+            match projS files e.implModules, projS files e.proofModules with
+            | some impl, some proof =>
+              rest = [] ∧
+                o =
+                  .inputs
+                    ⟨⟨e.decl,
+                        h
+                          (FvdepCore.Hash.frame "fvdep/spec-closure/1"
+                            (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs)
+                              M)),
+                        some
+                          (h
+                            (FvdepCore.Hash.frame "fvdep/impl-sources/1"
+                              (FvdepCore.Phase.sourceFiles impl))),
+                        some
+                          (h
+                            (FvdepCore.Hash.frame "fvdep/proof-sources/1"
+                              (FvdepCore.Lifecycle.proofFiles proof tr))),
+                        none⟩,
+                      c.mf.library, FvdepCore.Judge.v1.id⟩
+            | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
 
 /-- C7's inputs without a run for a differential entry: the active index row (absent or removed =
 `schema`), K2's discovery of the entry closure (its failure = `io`), E2's coherence (`schema`),

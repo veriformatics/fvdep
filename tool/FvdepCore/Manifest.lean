@@ -11,11 +11,13 @@ namespace FvdepCore.Manifest
 open FvdepCore.Json FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Doc
 
 /-- T2: one `[modules."<id>"]` entry: its U2 declaration + its module lists (both empty for a
-differential entry). -/
+differential entry) + U11 T1's `proof_for` (the version whose statement `proof` proves; `none` =
+the declaration's version). -/
 structure Entry where
   decl : Decl
   implModules : List String
   proofModules : List String
+  proofFor : Option EntryVersion := none
   deriving DecidableEq, Repr
 
 /-- T2: `fvdep.toml`, typed (entries in ascending id byte order, ids unique). -/
@@ -45,6 +47,7 @@ inductive ErrorKind where
   | badValue
   | duplicateKey (key : String)
   | inBothLists (module : String)
+  | equalsVersion
   deriving DecidableEq, Repr
 
 /-- T3: the first violation in D5's order: the judged member's path (keys + array indices) + kind.
@@ -218,7 +221,8 @@ def tableCheck (key : String) (required : Bool) (ok : String → Bool) (p : List
 
 /-- T3: every key an entry may hold, in byte order. -/
 def entryKeys : List String :=
-  ["adapter", "evidence", "impl", "impl_modules", "proof", "proof_modules", "shape", "version"]
+  ["adapter", "evidence", "impl", "impl_modules", "proof", "proof_for", "proof_modules", "shape",
+    "version"]
 
 /-- T3: an entry kind's required keys, in byte order. -/
 def requiredKeys : Kind → List String
@@ -228,7 +232,7 @@ def requiredKeys : Kind → List String
 /-- T3: the keys only the other entry kind defines. -/
 def forbiddenKeys : Kind → List String
   | .proof => ["adapter"]
-  | .differential => ["impl", "impl_modules", "proof", "proof_modules", "shape"]
+  | .differential => ["impl", "impl_modules", "proof", "proof_for", "proof_modules", "shape"]
 
 /-- T3 (a): the entry's discriminator `evidence` (absent = proof). -/
 def entryKind (p : List PathSeg) (ms : List (String × Tree)) : Except ManifestError Kind :=
@@ -245,6 +249,7 @@ def entryValue (p : List PathSeg) (k : String) (v : Tree) : Option ManifestError
   | "impl" => strField isConstName (p ++ [.key k]) v
   | "impl_modules" => arrayCheck (fun _ => isModuleSyntax) true (p ++ [.key k]) v
   | "proof" => strField isConstName (p ++ [.key k]) v
+  | "proof_for" => strField isVersion (p ++ [.key k]) v
   | "proof_modules" => arrayCheck (fun _ => isModuleName) true (p ++ [.key k]) v
   | "shape" => strField isShape (p ++ [.key k]) v
   | "version" => strField isVersion (p ++ [.key k]) v
@@ -260,6 +265,14 @@ def overlap (p : List PathSeg) (ms : List (String × Tree)) : Option ManifestErr
   let proofs := listOf (ms.lookup "proof_modules")
   ((listOf (ms.lookup "impl_modules")).find? proofs.contains).map fun m => ⟨p, .inBothLists m⟩
 
+/-- U11 T1 = T3 (g): `proof_for` spelling the entry's `version` (both canonical spellings: equal
+texts = equal versions). -/
+def sameVersion (p : List PathSeg) (ms : List (String × Tree)) : Option ManifestError :=
+  match ms.lookup "proof_for", ms.lookup "version" with
+  | some (.str a), some (.str b) =>
+    if a == b then some ⟨p ++ [.key "proof_for"], .equalsVersion⟩ else none
+  | _, _ => none
+
 /-- T3: one `[modules."<id>"]` entry. -/
 def entryCheck (p : List PathSeg) : Tree → Option ManifestError
   | .tbl ms =>
@@ -273,7 +286,8 @@ def entryCheck (p : List PathSeg) : Tree → Option ManifestError
         (firstKey (!entryKeys.contains ·) .unknownField p ss).orElse fun _ =>
           (firstKey (forbiddenKeys kind).contains .forbiddenField p ss).orElse fun _ =>
             (missingKey ss p (requiredKeys kind)).orElse fun _ =>
-              (valuesCheck (entryValue p) ss).orElse fun _ => overlap p ms
+              (valuesCheck (entryValue p) ss).orElse fun _ =>
+                (overlap p ms).orElse fun _ => sameVersion p ms
   | _ => some ⟨p, .wrongType .table⟩
 
 /-- T3: `[modules]` = a map from module ids to entries, judged in key byte order. -/
@@ -349,7 +363,8 @@ def entryOf (k : String) (v : Tree) : Entry :=
           | some (.arr xs) => some (strings xs)
           | _ => none }
     implModules := listOf (ms.lookup "impl_modules")
-    proofModules := listOf (ms.lookup "proof_modules") }
+    proofModules := listOf (ms.lookup "proof_modules")
+    proofFor := (strOpt (ms.lookup "proof_for")).bind EntryVersion.parse }
 
 /-- T2: the manifest an accepted tree denotes. -/
 def extract (t : Tree) : ManifestFile :=
@@ -372,7 +387,7 @@ def validate (t : Tree) : Except ManifestError ManifestFile :=
 /-! ## T4 canonical printer -/
 
 /-- T4: an entry's members in printed order (version, evidence, shape, impl_modules,
-proof_modules, impl, proof, adapter; present ones). -/
+proof_modules, impl, proof, proof_for, adapter; present ones). -/
 def entryMembers (e : Entry) : List (String × Tree) :=
   let d := e.decl
   let strs (xs : List String) : Tree := .arr (xs.map .str)
@@ -391,6 +406,9 @@ def entryMembers (e : Entry) : List (String × Tree) :=
     | none => []) ++
     (match d.proof with
     | some s => [("proof", .str s)]
+    | none => []) ++
+    (match e.proofFor with
+    | some v => [("proof_for", .str (toString v))]
     | none => []) ++
     match d.adapter with
     | some xs => [("adapter", strs xs)]
@@ -486,6 +504,7 @@ def ManifestError.detail (e : ManifestError) : String :=
     | .badValue => "bad_value"
     | .duplicateKey k => "duplicate_key " ++ keyText k
     | .inBothLists m => "in_both_lists " ++ basic m
+    | .equalsVersion => "equals_version"
   if e.path.isEmpty then what else keyPath e.path ++ " " ++ what
 
 /-- The refusal text for a text-stage failure. -/

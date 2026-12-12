@@ -215,7 +215,12 @@ theorem inputs_ev {h : ByteArray → String} {c : Ctx} {files : List (String × 
   · obtain ⟨rfl, -⟩ := hr
     intro x hx
     cases hx
-  · obtain ⟨cl, rest, rfl, hr⟩ := hr
+  · refine
+      FvdepAudit.Workflow.Check.Proof.transport_events hr (fun fo => ev_file _ _ _ _)
+        (fun _ _ => ev_closure _ _ _ _) (fun st rest hp x hx => ?_) fun tr evs0 hp => ?_
+    · rw [hp.1] at hx
+      cases hx
+    obtain ⟨cl, rest, rfl, hr⟩ := hp
     have hrest : rest = [] := by
       split at hr
       · exact hr.1

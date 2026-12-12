@@ -673,7 +673,7 @@ def briefNames (spec : Lean.Name) : String × String :=
 def briefEntry (o : FvdepCore.Index.Operation) (shape : Evidence.Shape) (impl proof : String) :
     List String :=
   let e : Manifest.Entry :=
-    ⟨⟨o.id, o.version, some shape, .proof, some impl, some proof, none⟩, ["Impl"], ["Proof"]⟩
+    ⟨⟨o.id, o.version, some shape, .proof, some impl, some proof, none⟩, ["Impl"], ["Proof"], none⟩
   ("[modules." ++ Manifest.basic (toString o.id) ++ "]") ::
     (Manifest.entryMembers e).map fun m => m.1 ++ " = " ++ Manifest.tomlValue m.2
 

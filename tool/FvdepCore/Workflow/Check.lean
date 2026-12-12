@@ -1,5 +1,6 @@
 import FvdepCore.Admit.Plan
 import FvdepCore.Lifecycle.Record
+import FvdepCore.Lifecycle.Transport
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
 import FvdepCore.Workflow.Differential
@@ -462,12 +463,31 @@ mandatory inventory). -/
 def trustedNames (spec : Name) (abi : Option Name) : List Name :=
   FvdepCore.Judge.mandatory ++ [`Eq, spec] ++ abi.toList
 
+/-- U11 T5 + T6 (C5 amended): with a transport, the theorem the judge checks + phase 2's extra
+sources — spec_v + the ABI shape in use plain (else `schema`), `FvdepTransport.lean` =
+`transportSource` over the descriptor + the manifest's + E3's names, the extra sources = the
+selected library proof sources + it, the theorem = `FvdepTransport.proof`; without one, the
+manifest's proof + no extra source. -/
+def transported (tr : Option FvdepCore.Lifecycle.Transport) (implC proofC : String) (spec : Name)
+    (shape : Option Name) : Except Stop (String × List (String × ByteArray)) :=
+  match tr with
+  | none => .ok (proofC, [])
+  | some t =>
+    match (spec :: shape.toList).find? fun n => !FvdepCore.Package.Grammar.isPlainName n with
+    | some n => .error (.infra .schema s!"{n} is no plain name: proof_for cannot transport it")
+    | none =>
+      let src :=
+        FvdepCore.Lifecycle.transportSource t.descriptor implC proofC
+          (FvdepCore.Package.Grammar.nameText spec) (shape.map FvdepCore.Package.Grammar.nameText)
+      .ok ("FvdepTransport.proof", t.library ++ [("FvdepTransport", src.toUTF8)])
+
 /-- C5 after E3: the shape against the entry's ABI shape (`abi` over none = `schema`; `fn` over one
-= the native equality), the trusted-root naming check, the challenge key (S0's template digest),
+= the native equality), the trusted-root naming check (the manifest's names: U11 T8), the
+transport's theorem + extra sources (`transported`), the challenge key (S0's template digest),
 then C6's phases. -/
 def resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
-    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray)) (spec : Name)
-    (abi : Option (Name × Name)) : E :=
+    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray))
+    (tr : Option FvdepCore.Lifecycle.Transport) (spec : Name) (abi : Option (Name × Name)) : E :=
   match e.decl.impl, e.decl.proof, e.decl.shape with
   | some implC, some proofC, some shape =>
     if shape = .abi ∧ abi = none then .pure (.stop (.infra .schema s!"{s} declares no ABI shape"))
@@ -485,41 +505,44 @@ def resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manif
       else
         if proofN ∈ trusted then named proofC "proof"
         else
-          let jr : FvdepCore.Judge.Request :=
-            { impl := implN
-              spec
-              proof := proofN
-              abi := used.map (·.2) }
-          let tpl : Template :=
-            { shape
-              impl := implC
-              spec := toString spec
-              proof := proofC
-              abi := used.map fun x => toString x.2 }
-          let key : ChallengeKey :=
-            { request :=
-                { decl := e.decl
-                  specClosure
-                  implSources := some implD
-                  proofSources := some proofD
-                  adapter := none }
-              library := c.mf.library
-              profile := FvdepCore.Judge.v1.evidence
-              statement := statementDigest h tpl }
-          let req : Workflow.PhaseReq :=
-            { tree := c.snap.tree
-              impl
-              proof
-              specModule :=
-                FvdepCore.Oracle.Command.dotted
-                  (FvdepCore.Ids.leanModule e.decl.module e.decl.version)
-              spec := toString spec
-              abi := used.map fun x => (FvdepCore.Oracle.Command.dotted x.1, toString x.2)
-              roots1 := (exportRoots1 jr).map toString
-              roots2 := (exportRoots2 jr).map toString
-              trusted := (trustedRoots jr).map toString }
-          ask (.phases i req) Workflow.Response.phases? (.pure (internalOut "the phases"))
-            (onPhases h ⟨s, i, key, jr, req⟩)
+          match transported tr implC proofC spec (used.map (·.2)) with
+          | .error st => .pure (.stop st)
+          | .ok (proofT, extra) =>
+            let jr : FvdepCore.Judge.Request :=
+              { impl := implN
+                spec
+                proof := FvdepCore.Oracle.nameOf proofT
+                abi := used.map (·.2) }
+            let tpl : Template :=
+              { shape
+                impl := implC
+                spec := toString spec
+                proof := proofT
+                abi := used.map fun x => toString x.2 }
+            let key : ChallengeKey :=
+              { request :=
+                  { decl := e.decl
+                    specClosure
+                    implSources := some implD
+                    proofSources := some proofD
+                    adapter := none }
+                library := c.mf.library
+                profile := FvdepCore.Judge.v1.evidence
+                statement := statementDigest h tpl }
+            let req : Workflow.PhaseReq :=
+              { tree := c.snap.tree
+                impl
+                proof := proof ++ extra
+                specModule :=
+                  FvdepCore.Oracle.Command.dotted
+                    (FvdepCore.Ids.leanModule e.decl.module e.decl.version)
+                spec := toString spec
+                abi := used.map fun x => (FvdepCore.Oracle.Command.dotted x.1, toString x.2)
+                roots1 := (exportRoots1 jr).map toString
+                roots2 := (exportRoots2 jr).map toString
+                trusted := (trustedRoots jr).map toString }
+            ask (.phases i req) Workflow.Response.phases? (.pure (internalOut "the phases"))
+              (onPhases h ⟨s, i, key, jr, req⟩)
   | _, _, _ => .pure (internalOut "the manifest entry")
 
 /-- C5's refusal of the snapshot's entry (U5b E3 + E5). -/
@@ -531,7 +554,8 @@ def whyStop (c : Ctx) (s : String) : FvdepCore.Oracle.Why → Stop
 /-- C5 after E3's export: the spec (`entrySpec`) + the ABI shape (`entryAbi`), then `resolved`. -/
 def onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
-    (impl proof : List (String × ByteArray)) (mods : List Name) : Except Cause ByteArray → E
+    (impl proof : List (String × ByteArray)) (tr : Option FvdepCore.Lifecycle.Transport)
+    (mods : List Name) : Except Cause ByteArray → E
   | .ok b =>
     match Export.read Lean.githash Lean.versionString b with
     | .error r =>
@@ -542,7 +566,7 @@ def onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     | .ok ds =>
       match FvdepCore.Oracle.entrySpec lim.decodeNodes e.decl.module e.decl.version mods ds,
         FvdepCore.Oracle.entryAbi lim.decodeNodes e.decl.module e.decl.version mods ds with
-      | .ok spec, .ok abi => resolved h c i e s specClosure implD proofD impl proof spec abi
+      | .ok spec, .ok abi => resolved h c i e s specClosure implD proofD impl proof tr spec abi
       | .error w, _ => .pure (.stop (whyStop c s w))
       | _, .error w => .pure (.stop (whyStop c s w))
   | .error k => .pure (causeOut s k)
@@ -551,27 +575,57 @@ def onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
 `M.entry`. -/
 def afterBarrier (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
-    (impl proof : List (String × ByteArray)) (mods : List Name) : E :=
+    (impl proof : List (String × ByteArray)) (tr : Option FvdepCore.Lifecycle.Transport)
+    (mods : List Name) : E :=
   let M := FvdepCore.Oracle.Command.dotted (entryModule e.decl.module e.decl.version)
   ask (.view i c.snap.tree [M]) Workflow.Response.view? (.pure (internalOut "the library view")) fun
     | .ok view =>
       ask (.leanexport i view [M] [M ++ ".entry"]) Workflow.Response.leanexport?
         (.pure (internalOut "the registry export"))
-        (onEntryExport h lim c i e s specClosure implD proofD impl proof mods)
+        (onEntryExport h lim c i e s specClosure implD proofD impl proof tr mods)
     | .error k => .pure (causeOut s k)
 
 /-- C4: P5b's intake + U6 B3 over the disposition — accepted → C5; refused → NOT PROVEN (no later
 effect for this module); infrastructure → the module's. -/
 def onBarrier (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
-    (impl proof : List (String × ByteArray)) (mods : List Name) (req : FvdepCore.Profile.Request)
-    (rd : String) : Except (Infra × String) ByteArray → E
+    (impl proof : List (String × ByteArray)) (tr : Option FvdepCore.Lifecycle.Transport)
+    (mods : List Name) (req : FvdepCore.Profile.Request) (rd : String) :
+    Except (Infra × String) ByteArray → E
   | .ok b =>
     match FvdepCore.Profile.verdictOf req rd b with
-    | .accepted _ => afterBarrier h lim c i e s specClosure implD proofD impl proof mods
+    | .accepted _ => afterBarrier h lim c i e s specClosure implD proofD impl proof tr mods
     | .refused _ f => .pure (.refused (refusedReason impl f) [refusalCause f])
     | .infra k d => .pure (.stop (.infra (publicOf k) s!"{s}: {d}"))
   | .error (k, d) => .pure (.stop (.infra (publicOf k) s!"{s}: {d}"))
+
+/-- U11 T3 + T4 (C3 amended, after the index row; one stage for `check`, `status` + `build-lib`):
+an entry's transport — none without `proof_for`; else T3's origin, the pinned tree's
+`lifecycle-v1.json` (one Q2 read under the feed cap), the descriptor, K2's discovery over the
+steps' proof registry modules (before the entry closure's: a view reuses the entry closure's
+discovery), T4's selection; a stop to `stop`. -/
+def transportWith {α : Type} (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s : String)
+    (stop : Stop → Plan α) (k : Option FvdepCore.Lifecycle.Transport → Plan α) : Plan α :=
+  match e.proofFor with
+  | none => k none
+  | some u =>
+    match FvdepCore.Lifecycle.originStop c.index c.mf.library e.decl.module u with
+    | some st => stop st
+    | none =>
+      .step (.file c.snap.tree "lifecycle-v1.json" FvdepCore.Index.Command.feedCap) fun
+        | .file obs =>
+          match FvdepCore.Lifecycle.descriptorOf c.index c.mf.library c.snap.tree e u obs with
+          | .error st => stop st
+          | .ok d =>
+            let roots := FvdepCore.Lifecycle.registryModules d.id (d.steps.map (·.1))
+            ask (.closure i c.snap.tree roots) Workflow.Response.closure?
+              (stop (internalStop "the library discovery")) fun
+              | .error why => stop (.infra .io s!"{s}: the library: {why}")
+              | .ok srcs =>
+                match FvdepCore.Lifecycle.selection c.mf.library roots srcs with
+                | .error st => stop st
+                | .ok lib => k (some ⟨d, lib⟩)
+        | _ => stop (internalStop "the lifecycle feed")
 
 /-- C3 → C4 for a proof entry: the active index row (absent, removed), K's discovery of the entry
 closure + E2's coherence (`fvdep/entry/1` = the row's digest), `spec_closure` over the same files,
@@ -588,40 +642,42 @@ def entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
       .pure (.stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}"))
     else .pure (.stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}"))
   | some o =>
-    let M := entryModule m v
-    ask (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure?
-      (.pure (internalOut "the library discovery")) fun
-      | .error why => .pure (.stop (.infra .io s!"{s}: the library: {why}"))
-      | .ok srcs =>
-        match FvdepCore.Oracle.coherence h (textOfBytes c.snap.toolchain) c.index o M srcs with
-        | some why =>
-          .pure
-            (.stop (.infra .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}"))
-        | none =>
-          match projection c.files e.implModules, projection c.files e.proofModules with
-          | some impl, some proof =>
-            let F := FvdepCore.Oracle.factsOf srcs
-            let specClosure :=
-              h
-                (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
-                  (FvdepCore.Index.Statuses.closureFiles F M))
-            let implD :=
-              h
-                (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling
-                  (FvdepCore.Phase.sourceFiles impl))
-            let proofD :=
-              h
-                (FvdepCore.Hash.frame FvdepCore.Hash.Tag.proofSources.spelling
-                  (FvdepCore.Phase.sourceFiles proof))
-            let req :=
-              FvdepCore.Profile.requestOf .consumer c.rows lim.profile
-                (impl.map fun y => (y.1, h y.2)) c.fp
-            let rb := FvdepCore.Json.print req.toJson
-            ask (.barrier i rb impl) Workflow.Response.barrier?
-              (.pure (internalOut "the profile check"))
-              (onBarrier h lim c i e s specClosure implD proofD impl proof
-                (FvdepCore.Index.Rules.closure F M) req (h rb))
-          | _, _ => .pure (.stop (.infra .io s!"{s}: a module the capture lacks"))
+    transportWith c i e s (fun st => .pure (.stop st)) fun tr =>
+      let M := entryModule m v
+      ask (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure?
+        (.pure (internalOut "the library discovery")) fun
+        | .error why => .pure (.stop (.infra .io s!"{s}: the library: {why}"))
+        | .ok srcs =>
+          match FvdepCore.Oracle.coherence h (textOfBytes c.snap.toolchain) c.index o M srcs with
+          | some why =>
+            .pure
+              (.stop
+                (.infra .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}"))
+          | none =>
+            match projection c.files e.implModules, projection c.files e.proofModules with
+            | some impl, some proof =>
+              let F := FvdepCore.Oracle.factsOf srcs
+              let specClosure :=
+                h
+                  (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                    (FvdepCore.Index.Statuses.closureFiles F M))
+              let implD :=
+                h
+                  (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling
+                    (FvdepCore.Phase.sourceFiles impl))
+              let proofD :=
+                h
+                  (FvdepCore.Hash.frame FvdepCore.Hash.Tag.proofSources.spelling
+                    (FvdepCore.Lifecycle.proofFiles proof tr))
+              let req :=
+                FvdepCore.Profile.requestOf .consumer c.rows lim.profile
+                  (impl.map fun y => (y.1, h y.2)) c.fp
+              let rb := FvdepCore.Json.print req.toJson
+              ask (.barrier i rb impl) Workflow.Response.barrier?
+                (.pure (internalOut "the profile check"))
+                (onBarrier h lim c i e s specClosure implD proofD impl proof tr
+                  (FvdepCore.Index.Rules.closure F M) req (h rb))
+            | _, _ => .pure (.stop (.infra .io s!"{s}: a module the capture lacks"))
 
 /-! ### A differential entry (C7, C9, C10; E7) -/
 

@@ -46,7 +46,7 @@ def Good (m : Mon) (e : FvdepCore.Eff) : Prop :=
     (∀ i rb fs, e = .workflow (.barrier i rb fs) → ∃ cs, m.cap = some cs ∧ ∀ y ∈ fs, y ∈ cs) ∧
     ∀ i q,
       e = .workflow (.phases i q) →
-        ∃ cs, m.cap = some cs ∧ (∀ y ∈ q.impl, y ∈ cs) ∧ ∀ y ∈ q.proof, y ∈ cs
+        ∃ cs, m.cap = some cs ∧ (∀ y ∈ q.impl, y ∈ cs) ∧ ∃ p x, q.proof = p ++ x ∧ ∀ y ∈ p, y ∈ cs
 
 /-- Every effect the plan may issue is good in the state its run reached; the value `V`. -/
 def MonV {α : Type} (h : ByteArray → String) (V : Mon → α → Prop) : Mon → Plan α → Prop
@@ -533,14 +533,15 @@ theorem good_later (m : Mon) (i : Nat) (w : Workflow.Eff) (hok : m.ok i)
 
 theorem good_phases (m : Mon) (i : Nat) (q : PhaseReq) (hok : m.ok i)
     (cs : List (String × ByteArray)) (hcap : m.cap = some cs) (hi : ∀ y ∈ q.impl, y ∈ cs)
-    (hp : ∀ y ∈ q.proof, y ∈ cs) : Good m (.workflow (.phases i q)) := by
+    (p x : List (String × ByteArray)) (hq : q.proof = p ++ x) (hp : ∀ y ∈ p, y ∈ cs) :
+    Good m (.workflow (.phases i q)) := by
   refine ⟨.inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ he => by cases he⟩)))), by simp,
     fun j hj => ?_, (fun d ms he => by cases he), (fun j rb fs he => by cases he),
     fun j q' he => ?_⟩
   · rcases hj with ⟨t', rs', he'⟩ | ⟨v', im', rs', he'⟩ | ⟨q', he'⟩ | ⟨e2', d', he'⟩ <;> cases he'
     exact hok
   · cases he
-    exact ⟨cs, hcap, hi, hp⟩
+    exact ⟨cs, hcap, hi, p, x, hq, hp⟩
 
 theorem mon_onPhases (h : ByteArray → String) (j : Job) (pr : Except Cause PhaseOut) (m : Mon)
     (hok : m.ok j.i) : MonV h Vany m (onPhases h j pr) := by
@@ -562,10 +563,11 @@ theorem mon_onPhases (h : ByteArray → String) (j : Job) (pr : Except Cause Pha
     · exact trivial
 
 theorem mon_resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
-    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray)) (spec : Name)
-    (abi : Option (Name × Name)) (m : Mon) (hcap : m.cap = some c.files) (hok : m.ok i)
-    (hi : ∀ y ∈ impl, y ∈ c.files) (hp : ∀ y ∈ proof, y ∈ c.files) :
-    MonV h Vany m (resolved h c i e s specClosure implD proofD impl proof spec abi) := by
+    (s specClosure implD proofD : String) (impl proof : List (String × ByteArray))
+    (tr : Option FvdepCore.Lifecycle.Transport) (spec : Name) (abi : Option (Name × Name)) (m : Mon)
+    (hcap : m.cap = some c.files) (hok : m.ok i) (hi : ∀ y ∈ impl, y ∈ c.files)
+    (hp : ∀ y ∈ proof, y ∈ c.files) :
+    MonV h Vany m (resolved h c i e s specClosure implD proofD impl proof tr spec abi) := by
   unfold resolved
   cases e.decl.impl with
   | none => exact trivial
@@ -581,24 +583,29 @@ theorem mon_resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCo
         · simp only [hc, and_self, ↓reduceIte]
           exact trivial
         · simp only [hc, ↓reduceIte]
-          generalize trustedNames spec ((if shape = .abi then abi else none).map (·.2)) = tr
-          by_cases h1 : FvdepCore.Oracle.nameOf implC ∈ tr
+          generalize trustedNames spec ((if shape = .abi then abi else none).map (·.2)) = tn
+          by_cases h1 : FvdepCore.Oracle.nameOf implC ∈ tn
           · simp only [h1, ↓reduceIte]
             exact trivial
-          · by_cases h2 : FvdepCore.Oracle.nameOf proofC ∈ tr
+          · by_cases h2 : FvdepCore.Oracle.nameOf proofC ∈ tn
             · simp only [h1, h2, ↓reduceIte]
               exact trivial
             · simp only [h1, h2, ↓reduceIte]
-              refine monV_ask h Vany m _ _ _ (fit_phases _ _) (fun _ => rfl) _ _ ?_ fun pr => ?_
-              · exact good_phases m i _ hok c.files hcap hi hp
-              · exact mon_onPhases h _ pr _ (next_ok h m _ _ i hok)
+              cases transported tr implC proofC spec
+                  ((if shape = .abi then abi else none).map (·.2)) with
+              | error st => exact trivial
+              | ok pe =>
+                obtain ⟨proofT, extra⟩ := pe
+                refine monV_ask h Vany m _ _ _ (fit_phases _ _) (fun _ => rfl) _ _ ?_ fun pr => ?_
+                · exact good_phases m i _ hok c.files hcap hi proof extra rfl hp
+                · exact mon_onPhases h _ pr _ (next_ok h m _ _ i hok)
 
 theorem mon_onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
-    (impl proof : List (String × ByteArray)) (mods : List Name) (ex : Except Cause ByteArray)
-    (m : Mon) (hcap : m.cap = some c.files) (hok : m.ok i) (hi : ∀ y ∈ impl, y ∈ c.files)
-    (hp : ∀ y ∈ proof, y ∈ c.files) :
-    MonV h Vany m (onEntryExport h lim c i e s specClosure implD proofD impl proof mods ex) := by
+    (impl proof : List (String × ByteArray)) (tr : Option FvdepCore.Lifecycle.Transport)
+    (mods : List Name) (ex : Except Cause ByteArray) (m : Mon) (hcap : m.cap = some c.files)
+    (hok : m.ok i) (hi : ∀ y ∈ impl, y ∈ c.files) (hp : ∀ y ∈ proof, y ∈ c.files) :
+    MonV h Vany m (onEntryExport h lim c i e s specClosure implD proofD impl proof tr mods ex) := by
   unfold onEntryExport
   cases ex with
   | error k => exact trivial
@@ -607,16 +614,16 @@ theorem mon_onEntryExport (h : ByteArray → String) (lim : Limits) (c : Ctx) (i
     split
     · exact trivial
     · split
-      · exact mon_resolved h c i e s _ _ _ impl proof _ _ m hcap hok hi hp
+      · exact mon_resolved h c i e s _ _ _ impl proof tr _ _ m hcap hok hi hp
       · exact trivial
       · exact trivial
 
 theorem mon_afterBarrier (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (s specClosure implD proofD : String)
-    (impl proof : List (String × ByteArray)) (mods : List Name) (m : Mon)
-    (hcap : m.cap = some c.files) (hok : m.ok i) (hi : ∀ y ∈ impl, y ∈ c.files)
-    (hp : ∀ y ∈ proof, y ∈ c.files) :
-    MonV h Vany m (afterBarrier h lim c i e s specClosure implD proofD impl proof mods) := by
+    (impl proof : List (String × ByteArray)) (tr : Option FvdepCore.Lifecycle.Transport)
+    (mods : List Name) (m : Mon) (hcap : m.cap = some c.files) (hok : m.ok i)
+    (hi : ∀ y ∈ impl, y ∈ c.files) (hp : ∀ y ∈ proof, y ∈ c.files) :
+    MonV h Vany m (afterBarrier h lim c i e s specClosure implD proofD impl proof tr mods) := by
   unfold afterBarrier
   refine monV_ask h Vany m _ _ _ (fit_view _ _ _) (fun _ => rfl) _ _
     (good_later m i _ hok (.inl ⟨_, _, rfl⟩) (fun _ _ he => by cases he)) fun vw => ?_
@@ -626,10 +633,51 @@ theorem mon_afterBarrier (h : ByteArray → String) (lim : Limits) (c : Ctx) (i 
     refine monV_ask h Vany _ _ _ _ (fit_leanexport _ _ _ _) (fun _ => rfl) _ _
       (good_later _ i _ (next_ok h m _ _ i hok) (.inr (.inl ⟨_, _, _, rfl⟩))
         (fun _ _ he => by cases he)) fun ex => ?_
-    refine mon_onEntryExport h lim c i e s specClosure implD proofD impl proof mods ex _ ?_
+    refine mon_onEntryExport h lim c i e s specClosure implD proofD impl proof tr mods ex _ ?_
       (next_ok h _ _ _ i (next_ok h m _ _ i hok)) hi hp
     rw [next_cap _ _ _ _ (by rfl), next_cap _ _ _ _ (by rfl)]
     exact hcap
+
+/-- U11 T3 + T4: the transport stage's effects (the feed's read, one discovery) are good in every
+state + keep the capture; its stop + continuation hold from any state with the same capture. -/
+theorem mon_transportWith {α : Type} (h : ByteArray → String) (V : Mon → α → Prop) (c : Ctx)
+    (i : Nat) (e : FvdepCore.Manifest.Entry) (s : String) (stop : Stop → Plan α)
+    (k : Option FvdepCore.Lifecycle.Transport → Plan α) (m : Mon)
+    (hs : ∀ m' st, m'.cap = m.cap → MonV h V m' (stop st))
+    (hk : ∀ m' tr, m'.cap = m.cap → MonV h V m' (k tr)) :
+    MonV h V m (transportWith c i e s stop k) := by
+  unfold transportWith
+  cases e.proofFor with
+  | none => exact hk m none rfl
+  | some u =>
+    simp only
+    cases FvdepCore.Lifecycle.originStop c.index c.mf.library e.decl.module u with
+    | some st => exact hs m st rfl
+    | none =>
+      simp only
+      refine monV_top h V m _ _ (fits_file _ _ _) _ (good_top m _ (.inr (.inl ⟨_, _, _, rfl⟩)))
+        fun fo => ?_
+      simp only
+      cases FvdepCore.Lifecycle.descriptorOf c.index c.mf.library c.snap.tree e u fo with
+      | error st => exact hs _ st (by rw [next_cap _ _ _ _ (by rfl)])
+      | ok d =>
+        simp only
+        refine monV_ask h V _ _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ ?_ fun cl => ?_
+        · refine good_wf _ _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he)
+            (fun _ he => by cases he) ?_
+          exact notLater_wf _ fun _ => ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he),
+            (fun _ he => by cases he), (fun _ _ he => by cases he)⟩
+        · cases cl with
+          | error why =>
+            exact hs _ _ (by rw [next_cap _ _ _ _ (by rfl), next_cap _ _ _ _ (by rfl)])
+          | ok srcs =>
+            simp only
+            cases FvdepCore.Lifecycle.selection c.mf.library
+                (FvdepCore.Lifecycle.registryModules d.id (d.steps.map (·.1))) srcs with
+            | error st =>
+              exact hs _ st (by rw [next_cap _ _ _ _ (by rfl), next_cap _ _ _ _ (by rfl)])
+            | ok lib =>
+              exact hk _ _ (by rw [next_cap _ _ _ _ (by rfl), next_cap _ _ _ _ (by rfl)])
 
 theorem mon_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (m : Mon) (hcap : m.cap = some c.files) :
@@ -638,7 +686,9 @@ theorem mon_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : 
   simp only
   split
   · split <;> exact trivial
-  · refine monV_ask h Vany m _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ ?_ fun cl => ?_
+  · refine mon_transportWith h Vany c i e _ _ _ m (fun _ _ _ => trivial) fun m tr hm => ?_
+    replace hcap : m.cap = some c.files := hm.trans hcap
+    refine monV_ask h Vany m _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ ?_ fun cl => ?_
     · refine good_wf m _ (fun _ _ he => by cases he) (fun _ _ _ he => by cases he)
         (fun _ he => by cases he) ?_
       exact notLater_wf _ fun _ => ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he),
@@ -677,7 +727,7 @@ theorem mon_entryProof (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : 
               simp only [onBarrier]
               split
               · rename_i r hv
-                refine mon_afterBarrier h lim c i e _ _ _ _ impl proof _ _ ?_ ?_ hsi hsp
+                refine mon_afterBarrier h lim c i e _ _ _ _ impl proof tr _ _ ?_ ?_ hsi hsp
                 · rw [next_cap _ _ _ _ (by rfl)]
                   exact hc1
                 · exact .inr ⟨_, _, b, _, r, rfl, rfl, hv⟩

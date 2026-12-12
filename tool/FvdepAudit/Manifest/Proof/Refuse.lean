@@ -184,6 +184,11 @@ theorem entryValue_eq (p : List PathSeg) (k : String) (v : Tree) :
     rw [entryValue_proofModules]
     simp only [entryValueSpec]
     simp [arrayCheck_eq (fun _ s => isModuleName_iff s)]
+  by_cases h5' : k = "proof_for"
+  · subst h5'
+    rw [entryValue_proofFor]
+    simp only [entryValueSpec]
+    simp [strField_eq isVersion_iff]
   by_cases h6 : k = "shape"
   · subst h6
     rw [entryValue_shape]
@@ -199,7 +204,7 @@ theorem entryValue_eq (p : List PathSeg) (k : String) (v : Tree) :
     unfold entryValue
     split <;> simp_all
   rw [this]
-  simp [entryValueSpec, h1, h2, h3, h4, h5, h6, h7]
+  simp [entryValueSpec, h1, h2, h3, h4, h5, h5', h6, h7]
 
 theorem overlap_eq (p : List PathSeg) (fs : List (String × Tree)) :
     overlap p fs = (overlapSpec p fs).head? := by
@@ -208,6 +213,15 @@ theorem overlap_eq (p : List PathSeg) (fs : List (String × Tree)) :
     rcases o with _ | (_ | _ | _ | xs | _ | _) <;> rfl
   simp only [overlap, overlapSpec, hl, List.head?_map, List.head?_filter]
   congr 2
+
+theorem sameVersion_eq (p : List PathSeg) (fs : List (String × Tree)) :
+    sameVersion p fs = (equalSpec p fs).head? := by
+  unfold sameVersion equalSpec
+  rcases fs.lookup "proof_for" with _ | (a | _ | _ | _ | _ | _) <;>
+    rcases fs.lookup "version" with _ | (b | _ | _ | _ | _ | _) <;>
+    first
+    | rfl
+    | (by_cases h : a = b <;> simp [h])
 
 theorem entryCheck_eq (p : List PathSeg) (v : Tree) : entryCheck p v = (entrySpec p v).head? := by
   cases v with
@@ -230,7 +244,7 @@ theorem entryCheck_eq (p : List PathSeg) (v : Tree) : entryCheck p v = (entrySpe
         rw [hk, hf, hq, firstKey_unknown, firstKey_forbidden, missingKey_eq hd,
           valuesCheck_eq (entryValue p) (fun m => entryValueSpec p m.1 m.2) _
             (fun m _ => entryValue_eq p m.1 m.2),
-          byKey_eq_sorted, overlap_eq]
+          byKey_eq_sorted, overlap_eq, sameVersion_eq]
         simp only [Option.or_assoc]
   | _ => rfl
 

@@ -422,6 +422,35 @@ theorem pins_good (h : ByteArray → String) (lim : Limits) (j : Job) (L : Evs) 
 
 /-! ## D2 -/
 
+/-- U11 T3 + T4: the transport stage's events (the feed's read, one discovery) fit + write nothing
+under `--out`; its stop + continuation keep `Good`. -/
+theorem transport_good {c : Ctx} {i : Nat} {e : FvdepCore.Manifest.Entry} {s : String} {L : Evs}
+    {S : Stop → Evs → Prop} {K : Option FvdepCore.Lifecycle.Transport → Evs → Prop} {m : ModuleId}
+    {code : UInt32} (hr : FvdepAudit.Workflow.Check.Spec.TransportRun c i e s L S K)
+    (hS : ∀ st L, S st L → Good m L code) (hK : ∀ tr L, K tr L → Good m L code) :
+    Good m L code := by
+  unfold FvdepAudit.Workflow.Check.Spec.TransportRun at hr
+  split at hr
+  · exact hK _ _ hr
+  · split at hr
+    · exact hS _ _ hr
+    · obtain ⟨fo, rest, rfl, hr⟩ := hr
+      refine
+        good_cons
+          (bev_quiet _ (by simp [BuildLibAllowed]) (fun _ h => by cases h) (fun _ h => by cases h))
+          (by simp [OutWrite]) ?_
+      split at hr
+      · exact hS _ _ hr
+      · refine
+          good_asked (by simp [BuildLibAllowed]) (by simp [OutWrite]) (fun cl rest2 h1 => ?_) hr
+        cases cl with
+        | error why => exact hS _ _ h1
+        | ok srcs =>
+          simp only at h1
+          split at h1
+          · exact hS _ _ h1
+          · exact hK _ _ h1
+
 theorem found_good (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (S : Stop → Evs → Prop)
     (K : Inputs → List FvdepCore.Oracle.Src → List (String × ByteArray) → Evs → Prop) (m : ModuleId)
@@ -432,7 +461,8 @@ theorem found_good (h : ByteArray → String) (c : Ctx) (files : List (String ×
   dsimp only at hf
   split at hf
   · exact hS _ _ hf
-  · refine good_asked (by simp [BuildLibAllowed]) (by simp [OutWrite]) (fun cl rest h1 => ?_) hf
+  · refine transport_good hf hS fun tr evs0 h0 => ?_
+    refine good_asked (by simp [BuildLibAllowed]) (by simp [OutWrite]) (fun cl rest h1 => ?_) h0
     cases cl with
     | error why => exact hS _ _ h1
     | ok srcs =>

@@ -5651,7 +5651,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Workflow.Check.Spec.EntryLater i x.fst →
               ∃ y, y ∈ pre ∧ FvdepAudit.Workflow.Check.Spec.BarrierOk h y i
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0xf24c13d1), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
+- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0xc59705a5), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5694,8 +5694,10 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                             c.entries[i]? = some e ∧
                               FvdepAudit.Workflow.Check.Spec.projS c.files e.implModules =
                                   some q.impl ∧
-                                FvdepAudit.Workflow.Check.Spec.projS c.files e.proofModules =
-                                  some q.proof)
+                                ∃ p,
+                                  FvdepAudit.Workflow.Check.Spec.projS c.files e.proofModules =
+                                      some p ∧
+                                    p <+: q.proof ∧ (e.proofFor = none → q.proof = p))
   ```
 - Statement `FvdepLedger.Rows.CheckClaims.requestLayout` (hash 0x5b96445b), proved by `FvdepAudit.Workflow.Check.Proof.request_layout`:
 
@@ -6469,7 +6471,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U11 T2
 - Claim: The path between two versions of an operation id = the unique simple path of its compat forest (a version's first row naming a listed older version, any status): ups from the start to the lowest common ancestor, then downs to the end; none when either is unlisted or the trees differ (`pathExact`).
 - Subject: `FvdepCore.Lifecycle.transportPath`
-- Path: none yet (wired by U11)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.TransportClaims.pathExact` (hash 0x7509b09), proved by `FvdepAudit.Lifecycle.Transport.Proof.path_exact`:
 
   ```lean
@@ -6487,7 +6489,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U11 T3
 - Claim: `proof_for`'s version passes T3's first check exactly when the pinned snapshot's `index.json` lists it as an operation of the id (`originExact`).
 - Subject: `FvdepCore.Lifecycle.originStop`
-- Path: none yet (wired by U11)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.TransportClaims.originExact` (hash 0xed459509), proved by `FvdepAudit.Lifecycle.Transport.Proof.origin_none`:
 
   ```lean
@@ -6504,7 +6506,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U11 T3
 - Claim: T3 accepts a descriptor exactly when the pinned feed, decoded, supports one: coherent with `index.json`, the simple path, each step's locator, plain names, the sorted proof modules (`descriptorSound`, `descriptorComplete`); its bytes = U3 J4's text of its layout + LF (`descriptorBytes`). The stops' texts: tested.
 - Subject: `FvdepCore.Lifecycle.descriptorOf`
-- Path: none yet (wired by U11)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.TransportClaims.descriptorSound` (hash 0x6cd52d68), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_sound`:
 
   ```lean
@@ -6544,7 +6546,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U11 T4
 - Claim: The library proof sources a transport binds = the `FvdepProofs` modules K2's discovery read over the steps' registry modules, complete + within S1's caps, in discovery order (`selectionExact`).
 - Subject: `FvdepCore.Lifecycle.selection`
-- Path: none yet (wired by U11)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.TransportClaims.selectionExact` (hash 0x743106f1), proved by `FvdepAudit.Lifecycle.Transport.Proof.selection_ok`:
 
   ```lean
@@ -6562,7 +6564,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U11 T4; U3 D3
 - Claim: `proof_sources`' frame = the proof files alone without a transport (earlier receipts unchanged), + the selected library proof sources + the descriptor at `.fvdep/transport` with one (`proofFilesExact`).
 - Subject: `FvdepCore.Lifecycle.proofFiles`
-- Path: none yet (wired by U11)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.TransportClaims.proofFilesExact` (hash 0xcaf4dbe3), proved by `FvdepAudit.Lifecycle.Transport.Proof.proof_files`:
 
   ```lean
@@ -6584,13 +6586,31 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Contract: U11 T5
 - Claim: `FvdepTransport.lean` = T5's text: the imports, then `FvdepTransport.proof` stating the target statement over root-qualified names, proved by `Eq.trans` of the manifest's proof + the steps' compat theorems (`transportSourceExact`).
 - Subject: `FvdepCore.Lifecycle.transportSource`
-- Path: none yet (wired by U11)
+- Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.TransportClaims.transportSourceExact` (hash 0x2c484989), proved by `FvdepAudit.Lifecycle.Transport.Proof.transport_source`:
 
   ```lean
   ∀ (d : FvdepCore.Lifecycle.Descriptor) (impl proof spec : String) (abi : Option String),
     FvdepCore.Lifecycle.transportSource d impl proof spec abi =
       FvdepAudit.Lifecycle.Transport.Spec.sourceS d impl proof spec abi
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Workflow.Check`
+
+- Contract: U11 T5, T6, T8
+- Claim: With a transport, phase 2 judges `FvdepTransport.proof` over the manifest's proof modules + the selected library proof sources + `FvdepTransport` (T5's text over the descriptor + the manifest's + E3's names; a spec or ABI shape name that is no plain name = `schema`); without one, the manifest's proof + no extra source (`transportLineage`; the request, template + key around it: `checkOrder`).
+- Subject: `FvdepCore.Workflow.Check.transported`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.CheckClaims.transportLineage` (hash 0xf78fb68c), proved by `FvdepAudit.Workflow.Check.Proof.transported_eq`:
+
+  ```lean
+  ∀ (tr : Option FvdepCore.Lifecycle.Transport) (implC proofC : String) (spec : Lean.Name)
+    (shape : Option Lean.Name),
+    FvdepCore.Workflow.Check.transported tr implC proofC spec shape =
+      FvdepAudit.Workflow.Check.Spec.transportedS tr implC proofC spec shape
   ```
 - Uninterpreted: none
 - Residue: none

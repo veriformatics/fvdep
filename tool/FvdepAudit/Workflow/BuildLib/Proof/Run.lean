@@ -444,7 +444,10 @@ theorem runs_entryWith (h : ByteArray → String) (c : Ctx) (files : List (Strin
     split <;> simp only [hs, infra_eq]
   | some row =>
     simp only
-    refine runs_ask _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ evs code _ fun cl rest => ?_
+    refine
+      FvdepAudit.Workflow.Check.Proof.runs_transportWith c i e _ _ _ S _ evs code hs fun tr evs0 =>
+        ?_
+    refine runs_ask _ _ _ (fit_closure _ _ _) (fun _ => rfl) _ _ evs0 code _ fun cl rest => ?_
     cases cl with
     | error why => simp only [hs, infra_eq]
     | ok srcs =>

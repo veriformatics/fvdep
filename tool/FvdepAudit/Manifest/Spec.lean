@@ -126,8 +126,9 @@ def ModuleList (xs : List String) : Prop := xs ≠ [] ∧ xs.Nodup ∧ ∀ x ∈
 
 def entryId (e : Entry) : String := toString e.decl.module
 
-/-- T2 + T3: a proof entry has a shape, both constants + both module lists (disjoint), no adapter;
-a differential entry has the adapter argv (D2) alone. -/
+/-- T2 + T3: a proof entry has a shape, both constants + both module lists (disjoint), no adapter,
++ a `proof_for` (U11 T1) other than its version when present; a differential entry has the adapter
+argv (D2) alone. -/
 def EntryWF (e : Entry) : Prop :=
   let d := e.decl
   SpellingFits (toString d.module) ∧
@@ -139,12 +140,15 @@ def EntryWF (e : Entry) : Prop :=
         (∃ x, d.proof = some x ∧ ConstName x) ∧
         d.adapter = none ∧
         ImplModuleList e.implModules ∧
-        ModuleList e.proofModules ∧ ∀ x ∈ e.implModules, x ∉ e.proofModules
+        ModuleList e.proofModules ∧
+        (∀ x ∈ e.implModules, x ∉ e.proofModules) ∧
+        ∀ u, e.proofFor = some u → SpellingFits (toString u) ∧ u ≠ d.version
     | .differential =>
       d.shape = none ∧
         d.impl = none ∧
         d.proof = none ∧
-        (∃ argv, d.adapter = some argv ∧ Argv argv) ∧ e.implModules = [] ∧ e.proofModules = []
+        (∃ argv, d.adapter = some argv ∧ Argv argv) ∧
+        e.implModules = [] ∧ e.proofModules = [] ∧ e.proofFor = none
 
 /-- T2: every entry well-formed; module ids strictly ascending in byte order. -/
 def WellFormed (m : ManifestFile) : Prop :=
@@ -167,8 +171,12 @@ def entryLayout (e : Entry) : List (String × Tree) :=
   match d.kind with
   | .proof =>
     [("impl", .str (d.impl.getD "")), ("impl_modules", .arr (e.implModules.map .str)),
-      ("proof", .str (d.proof.getD "")), ("proof_modules", .arr (e.proofModules.map .str)),
-      ("shape", .str (shapeWord d.shape)), ("version", .str (toString d.version))]
+        ("proof", .str (d.proof.getD ""))] ++
+      (match e.proofFor with
+      | some u => [("proof_for", .str (toString u))]
+      | none => []) ++
+      [("proof_modules", .arr (e.proofModules.map .str)), ("shape", .str (shapeWord d.shape)),
+        ("version", .str (toString d.version))]
   | .differential =>
     [("adapter", .arr ((d.adapter.getD []).map .str)), ("evidence", .str "differential"),
       ("version", .str (toString d.version))]
@@ -283,8 +291,10 @@ def entryValueSpec (p : List PathSeg) (k : String) (v : Tree) : List ManifestErr
       else
         if k = "proof_modules" then arraySpec (fun _ => ModuleName) true (p ++ [.key k]) v
         else
-          if k = "shape" then strSpec (· ∈ ["fn", "abi"]) (p ++ [.key k]) v
-          else if k = "version" then strSpec VersionText (p ++ [.key k]) v else []
+          if k = "proof_for" then strSpec VersionText (p ++ [.key k]) v
+          else
+            if k = "shape" then strSpec (· ∈ ["fn", "abi"]) (p ++ [.key k]) v
+            else if k = "version" then strSpec VersionText (p ++ [.key k]) v else []
 
 /-- T3 (a): an entry's discriminator `evidence`: absent = proof, "differential" = differential, a
 non-string → `wrong_type` (string), another string → `bad_value`. -/
@@ -297,7 +307,8 @@ def evidenceSpec (p : List PathSeg) (ms : List (String × Tree)) : Except Manife
 
 /-- T3: every key an entry may hold. -/
 def entryKeySet : List String :=
-  ["adapter", "evidence", "impl", "impl_modules", "proof", "proof_modules", "shape", "version"]
+  ["adapter", "evidence", "impl", "impl_modules", "proof", "proof_for", "proof_modules", "shape",
+    "version"]
 
 /-- T3: an entry kind's required keys (byte order). -/
 def requiredFor : Kind → List String
@@ -307,7 +318,7 @@ def requiredFor : Kind → List String
 /-- T3: an entry kind's forbidden keys (those only the other kind defines). -/
 def forbiddenFor : Kind → List String
   | .proof => ["adapter"]
-  | .differential => ["impl", "impl_modules", "proof", "proof_modules", "shape"]
+  | .differential => ["impl", "impl_modules", "proof", "proof_for", "proof_modules", "shape"]
 
 /-- T3 (f): every `impl_modules` element (index order) `proof_modules` also lists. -/
 def overlapSpec (p : List PathSeg) (ms : List (String × Tree)) : List ManifestError :=
@@ -315,9 +326,16 @@ def overlapSpec (p : List PathSeg) (ms : List (String × Tree)) : List ManifestE
         x ∈ stringsSpec (ms.lookup "proof_modules")).map
     fun x => ⟨p, .inBothLists x⟩
 
+/-- U11 T1 = T3 (g): `proof_for` + `version` both strings, the same text. -/
+def equalSpec (p : List PathSeg) (ms : List (String × Tree)) : List ManifestError :=
+  match ms.lookup "proof_for", ms.lookup "version" with
+  | some (.str a), some (.str b) =>
+    if a = b then [⟨p ++ [.key "proof_for"], .equalsVersion⟩] else []
+  | _, _ => []
+
 /-- T3: one `[modules."<id>"]` entry: a table (else `wrong_type`); its repeat alone; its
 discriminator alone; else unknown, forbidden, missing members, member values in key byte order
-(`evidence` judged in (a)), the list overlap. -/
+(`evidence` judged in (a)), the list overlap, `proof_for` equal to `version`. -/
 def entrySpec (p : List PathSeg) : Tree → List ManifestError
   | .tbl ms =>
     match dupSpec p ms with
@@ -329,7 +347,8 @@ def entrySpec (p : List PathSeg) : Tree → List ManifestError
         unknownMembers entryKeySet p ms ++ forbiddenSpec (forbiddenFor kind) p ms ++
           missingMembers (requiredFor kind) p ms ++
           ((sorted ms).flatMap fun m => entryValueSpec p m.1 m.2) ++
-          overlapSpec p ms
+          overlapSpec p ms ++
+          equalSpec p ms
   | _ => [⟨p, .wrongType .table⟩]
 
 /-- T3: `[modules]`: a table (else `wrong_type`); its repeat alone; else per member in key byte
@@ -418,7 +437,7 @@ def arraySpecText (xs : List String) : List Char :=
   '[' :: [',', ' '].intercalate (xs.map quoted) ++ [']']
 
 /-- T4: an entry's lines in the order version, evidence (differential), shape, impl_modules,
-proof_modules, impl, proof, adapter (present ones). -/
+proof_modules, impl, proof, proof_for, adapter (present ones). -/
 def entryLines (e : Entry) : List Char :=
   let d := e.decl
   lineSpec "version" (quoted (toString d.version)) ++
@@ -433,6 +452,9 @@ def entryLines (e : Entry) : List Char :=
     | none => []) ++
     (match d.proof with
     | some x => lineSpec "proof" (quoted x)
+    | none => []) ++
+    (match e.proofFor with
+    | some u => lineSpec "proof_for" (quoted (toString u))
     | none => []) ++
     match d.adapter with
     | some a => lineSpec "adapter" (arraySpecText a)

@@ -37,11 +37,12 @@ inductive ModIn where
   | stop (s : Stop)
 
 /-- C3 for a proof entry, without a build (`check`'s stages before its barrier): the active index
-row, K2's discovery of the entry closure + E2's coherence, `spec_closure` over the same files, the
-module's projection of the capture + its digests (U5 S2); the request key + the pin + the current
-profile = the inputs, handed to `k` with the discovered sources + the implementation's projection
-(`build-lib`, contract U9 R1: one discovery feeds D2's inputs, the barrier + C5); a stop to
-`stop`. -/
+row, U11 T's transport stage (`transportWith`: none without `proof_for`), K2's discovery of the
+entry closure + E2's coherence, `spec_closure` over the same files, the module's projection of the
+capture + its digests (U5 S2; `proof_sources` = U11 T4's `proofFiles`); the request key + the pin +
+the current profile = the inputs, handed to `k` with the discovered sources + the implementation's
+projection (`build-lib`, contract U9 R1: one discovery feeds D2's inputs, the barrier + C5); a stop
+to `stop`. -/
 def entryWith {α : Type} (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray))
     (i : Nat) (e : FvdepCore.Manifest.Entry) (stop : Stop → Plan α)
     (k : Inputs → List FvdepCore.Oracle.Src → List (String × ByteArray) → Plan α) : Plan α :=
@@ -54,35 +55,36 @@ def entryWith {α : Type} (h : ByteArray → String) (c : Ctx) (files : List (St
       stop (.infra .schema s!"{s} was removed from library commit {c.mf.library}")
     else stop (.infra .schema s!"{s} is no operation of library commit {c.mf.library}")
   | some o =>
-    let M := FvdepCore.Index.Rules.entryModule m v
-    ask (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure?
-      (stop (internalStop "the library discovery")) fun
-      | .error why => stop (.infra .io s!"{s}: the library: {why}")
-      | .ok srcs =>
-        match FvdepCore.Oracle.coherence h (textOfBytes c.snap.toolchain) c.index o M srcs with
-        | some why =>
-          stop (.infra .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
-        | none =>
-          match projection files e.implModules, projection files e.proofModules with
-          | some impl, some proof =>
-            let F := FvdepCore.Oracle.factsOf srcs
-            k
-              ⟨⟨e.decl,
-                  h
-                    (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
-                      (FvdepCore.Index.Statuses.closureFiles F M)),
-                  some
-                    (h
-                      (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling
-                        (FvdepCore.Phase.sourceFiles impl))),
-                  some
-                    (h
-                      (FvdepCore.Hash.frame FvdepCore.Hash.Tag.proofSources.spelling
-                        (FvdepCore.Phase.sourceFiles proof))),
-                  none⟩,
-                c.mf.library, profile⟩
-              srcs impl
-          | _, _ => stop (.infra .io s!"{s}: a module the capture lacks")
+    transportWith c i e s stop fun tr =>
+      let M := FvdepCore.Index.Rules.entryModule m v
+      ask (.closure i c.snap.tree [FvdepCore.Oracle.Command.dotted M]) Workflow.Response.closure?
+        (stop (internalStop "the library discovery")) fun
+        | .error why => stop (.infra .io s!"{s}: the library: {why}")
+        | .ok srcs =>
+          match FvdepCore.Oracle.coherence h (textOfBytes c.snap.toolchain) c.index o M srcs with
+          | some why =>
+            stop (.infra .schema s!"{s} is inconsistent in library commit {c.mf.library}: {why}")
+          | none =>
+            match projection files e.implModules, projection files e.proofModules with
+            | some impl, some proof =>
+              let F := FvdepCore.Oracle.factsOf srcs
+              k
+                ⟨⟨e.decl,
+                    h
+                      (FvdepCore.Hash.frame FvdepCore.Hash.Tag.specClosure.spelling
+                        (FvdepCore.Index.Statuses.closureFiles F M)),
+                    some
+                      (h
+                        (FvdepCore.Hash.frame FvdepCore.Hash.Tag.implSources.spelling
+                          (FvdepCore.Phase.sourceFiles impl))),
+                    some
+                      (h
+                        (FvdepCore.Hash.frame FvdepCore.Hash.Tag.proofSources.spelling
+                          (FvdepCore.Lifecycle.proofFiles proof tr))),
+                    none⟩,
+                  c.mf.library, profile⟩
+                srcs impl
+            | _, _ => stop (.infra .io s!"{s}: a module the capture lacks")
 
 /-- C3 for a proof entry, without a build: `entryWith`'s inputs or its stop. -/
 def entryInputs (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)

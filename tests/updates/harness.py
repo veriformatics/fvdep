@@ -214,7 +214,16 @@ class Context:
         directory.mkdir()
         log = self.path("bwrap-log")
         script = directory / "bwrap"
-        script.write_text("#!/bin/sh\nprintf 'launch\\n' >> " + shlex.quote(str(log)) +
-                          "\nexec " + shlex.quote(actual) + ' "$@"\n')
+        # T1's `bwrap --version` probe (U5: bwrap >= 0.8.0) runs before any module of `check` or
+        # `lock`; it launches no sandbox (MAIN's tests/workflow `launches` skips it the same way).
+        script.write_text("#!/bin/sh\n[ \"$*\" = --version ] || printf 'launch\\n' >> " +
+                          shlex.quote(str(log)) + "\nexec " + shlex.quote(actual) + ' "$@"\n')
         script.chmod(0o755)
+        # Controls: the probe alone goes unlogged, any other call is logged (`--help` starts no
+        # sandbox) ⇒ a "no launch" assertion can fail.
+        subprocess.run([str(script), "--version"], capture_output=True, check=False)
+        assert not log.exists(), "bwrap logger: the --version probe was logged"
+        subprocess.run([str(script), "--help"], capture_output=True, check=False)
+        assert log.exists(), "bwrap logger: a call went unlogged"
+        log.unlink()
         return {"PATH": f"{directory}:{self.env['PATH']}"}, log

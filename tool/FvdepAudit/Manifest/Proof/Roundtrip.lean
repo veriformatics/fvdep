@@ -26,23 +26,33 @@ theorem perm_of_keys {ms ns : List (String × Tree)} (hm : (ms.map (·.1)).Nodup
 
 /-- A well-formed entry's printed members = its layout, reordered. -/
 theorem entryMembers_perm {e : Entry} (hw : EntryWF e) : (entryMembers e).Perm (entryLayout e) := by
-  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm⟩ := e
+  obtain ⟨⟨module, version, shape, kind, impl, proof, adapter⟩, im, pm, pf⟩ := e
   obtain ⟨_, _, hk⟩ := hw
   cases kind with
   | proof =>
-    obtain ⟨hsh, ⟨i, rfl, _⟩, ⟨x, rfl, _⟩, rfl, _, _, _⟩ := hk
+    obtain ⟨hsh, ⟨i, rfl, _⟩, ⟨x, rfl, _⟩, rfl, _, _, _, _⟩ := hk
     obtain ⟨sh, rfl⟩ := Option.ne_none_iff_exists'.mp hsh
-    apply
-      perm_of_keys (by simp [entryMembers])
-        (by
-          simp [entryMembers, entryLayout]; decide)
-    intro k hk
-    simp only [entryMembers, List.map_cons, List.map_nil, List.nil_append, List.cons_append,
-      List.mem_cons, List.not_mem_nil, or_false] at hk
-    rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> cases sh <;>
-      simp [entryMembers, entryLayout, List.lookup, shapeText, shapeWord]
+    rcases pf with _ | u
+    · apply
+        perm_of_keys (by simp [entryMembers])
+          (by
+            simp [entryMembers, entryLayout]; decide)
+      intro k hk
+      simp only [entryMembers, List.map_cons, List.map_nil, List.nil_append, List.cons_append,
+        List.mem_cons, List.not_mem_nil, or_false] at hk
+      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl <;> cases sh <;>
+        simp [entryMembers, entryLayout, List.lookup, shapeText, shapeWord]
+    · apply
+        perm_of_keys (by simp [entryMembers])
+          (by
+            simp [entryMembers, entryLayout]; decide)
+      intro k hk
+      simp only [entryMembers, List.map_cons, List.map_nil, List.nil_append, List.cons_append,
+        List.mem_cons, List.not_mem_nil, or_false] at hk
+      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases sh <;>
+        simp [entryMembers, entryLayout, List.lookup, shapeText, shapeWord]
   | differential =>
-    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, _⟩, rfl, rfl⟩ := hk
+    obtain ⟨rfl, rfl, rfl, ⟨argv, rfl, _⟩, rfl, rfl, rfl⟩ := hk
     apply
       perm_of_keys (by simp [entryMembers])
         (by

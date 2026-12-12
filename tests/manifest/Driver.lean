@@ -166,6 +166,7 @@ def manifestErrorJson (e : ManifestError) : J :=
     | .badValue => ("bad_value", .null, .null)
     | .duplicateKey key => ("duplicate_key", .null, .str key)
     | .inBothLists moduleName => ("in_both_lists", .null, .str moduleName)
+    | .equalsVersion => ("equals_version", .null, .null)
   obj [("path", pathJson e.path), ("kind", .str kind), ("expected", expected), ("name", name)]
 
 def validatedJson : Except ManifestError ManifestFile → J
