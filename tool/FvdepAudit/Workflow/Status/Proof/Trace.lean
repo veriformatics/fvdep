@@ -13,8 +13,8 @@ open FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
 open FvdepCore.Workflow.Check (Ctx Limits Got)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Status.Spec
-open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked ServedRun SnapRun DestRun ManifestRunWith
-  PreflightRunWith)
+open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked ServedRun RecordRun LakeRun SnapRun DestRun
+  ManifestRunWith PreflightRunWith)
 open FvdepAudit.Index.Command.Spec (Out)
 
 /-- An event fit for a `status` run: its effect allowed (S1), a text write = escaped lines. -/
@@ -55,6 +55,9 @@ theorem ev_frame (d : String) (a : List String) (r : FvdepCore.Response) :
     SEv (.workflow (.frame d a), r) :=
   ⟨by simp [StatusAllowed], noText (fun _ h => by cases h) (fun _ h => by cases h)⟩
 
+theorem ev_store (r : FvdepCore.Response) : SEv (.workflow .store, r) :=
+  ⟨by simp [StatusAllowed], noText (fun _ h => by cases h) (fun _ h => by cases h)⟩
+
 theorem ev_err (ms : List String) (r : FvdepCore.Response) : SEv (.err (Out ms), r) := by
   refine ⟨by simp [StatusAllowed], fun s hs => ?_⟩
   rcases hs with hs | hs
@@ -80,6 +83,40 @@ variable {Tail : Ctx → Evs → Except Stop Ctx → Prop} (hT : ∀ c L r, Tail
 
 include hT
 
+theorem lake_ev {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : LakeRun Tail c L r) :
+    ∀ x ∈ L, SEv x := by
+  obtain ⟨o, rest, rfl, hr⟩ := hr
+  intro x hx
+  rcases List.mem_cons.mp hx with rfl | hx
+  · exact ev_file _ _ _ _
+  · split at hr
+    · obtain ⟨rest2, rfl, hr⟩ := hr
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact ev_err _ _
+      · exact hT _ _ _ hr x hx
+    · exact hT _ _ _ hr x hx
+
+theorem record_ev {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : RecordRun Tail c L r) :
+    ∀ x ∈ L, SEv x := by
+  unfold RecordRun Asked at hr
+  obtain ⟨sid, rest, rfl, hr⟩ := hr
+  intro x hx
+  rw [List.mem_cons] at hx
+  rcases hx with rfl | hx
+  · exact ev_store _
+  · split at hr
+    · obtain ⟨rfl, -⟩ := hr
+      cases hx
+    · obtain ⟨o, rest2, rfl, hr⟩ := hr
+      rw [List.mem_cons] at hx
+      rcases hx with rfl | hx
+      · exact ev_file _ _ _ _
+      · split at hr
+        · obtain ⟨rfl, -⟩ := hr
+          cases hx
+        · exact lake_ev hT hr x hx
+        · exact lake_ev hT hr x hx
+
 theorem served_ev {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except Stop Ctx}
     (hr : ServedRun Tail g s L r) : ∀ x ∈ L, SEv x := by
   unfold ServedRun at hr
@@ -87,17 +124,7 @@ theorem served_ev {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except St
   · obtain ⟨rfl, -⟩ := hr
     intro x hx
     cases hx
-  · obtain ⟨o, rest, rfl, hr⟩ := hr
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ev_file _ _ _ _
-    · simp only at hr
-      split at hr
-      · obtain ⟨rest2, rfl, hr⟩ := hr
-        rcases List.mem_cons.mp hx with rfl | hx
-        · exact ev_err _ _
-        · exact hT _ _ _ hr x hx
-      · exact hT _ _ _ hr x hx
+  · exact record_ev hT hr
 
 theorem snap_ev {g : Got} {sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap} {L : Evs}
     {r : Except Stop Ctx} (hr : SnapRun Tail g sr L r) : ∀ x ∈ L, SEv x := by

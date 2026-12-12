@@ -24,7 +24,7 @@ SEED_MIN = 4  # fewer selected cases run cold (one case alone = the unseeded pat
 # The cases that build or admit a library (≈ 3 GB each): gate stage `acceptance-library`; every other = `acceptance`.
 # Start order = this order: the admissions are the longest single cases (the pool's makespan).
 LIBRARY_BUILDS = ("library.admit-", "library.index-", "library.identity-", "library.latest-numeric-version",
-                  "library.project-snapshot")
+                  "library.project-snapshot", "updates.observed-retraction-persists")
 LAUNCH = ("base64.encode", "base64.decode", "base64.encode_url", "base64.decode_url", "semver.parse", "semver.compare")
 
 

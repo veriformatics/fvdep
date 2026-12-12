@@ -10,13 +10,10 @@ namespace FvdepAudit.Workflow.Fetch.Proof
 open FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepCore.Lifecycle
 open FvdepAudit.Workflow.Check.Spec (Evs Asked)
 open FvdepAudit.Workflow.Fetch.Spec
-open FvdepAudit.Workflow.Check.Proof (runs_ask fits_workflow fit_clock fits_file)
+open FvdepAudit.Workflow.Check.Proof (runs_ask fits_workflow fit_clock fit_store fits_file)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_stop runs_say)
 
 /-! Each new kind's answers. -/
-
-theorem fit_store (r : Workflow.Response) : Workflow.Fits .store r ↔ ∃ x, r = .store x := by
-  cases r <;> simp [Workflow.Fits]
 
 theorem fit_storeLock (d : String) (s : Nat) (r : Workflow.Response) :
     Workflow.Fits (.storeLock d s) r ↔ ∃ x, r = .storeLock x := by cases r <;> simp [Workflow.Fits]

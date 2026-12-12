@@ -28,7 +28,7 @@ open FvdepCore.CLib
 open FvdepCore.Oracle (Cause Src)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends plainS infraS irregularS projectS manifestTextS
   manifestOfS requestedS lockOfS SnapRun publicS stepS internalS clockStopS subjectS projS whyS
-  captureModsS statusS)
+  captureModsS snapshotS statusHeadS headLineS)
 open FvdepAudit.Workflow.Status.Spec (needsS)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -139,7 +139,7 @@ def builtLinesS (j : Job) (shape root : String) : List String :=
       "or on the loader path",
     "Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), " ++
       "exactly that runtime file, and no Lean code in the process except fvdep C libraries",
-    s!"Status as of library commit {j.c.mf.library} (never fetched)"]
+    headLineS (statusHeadS j.c)]
 
 /-- O2's line while another `build-lib` holds `--out`'s lock. -/
 def busyS (out : String) : String :=
@@ -456,7 +456,7 @@ def DeliveryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : Strin
           | .ok files =>
             FoundRun h c files 0 e (fun st evs => Halted st [] evs code)
               (fun x srcs impl evs =>
-                match statusReason c.mf.manifest lk (statusS c.index) x with
+                match statusReason c.mf.manifest lk (snapshotS c.record c.index) x with
                 | some r => Refused s (notDeliveredS r) [] evs code
                 | none =>
                   match (entriesFor lk e.decl.module).head? with
@@ -535,7 +535,8 @@ def BuildLibRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
 
 /-- B2 (`buildLibAllowed`): an effect kind `fvdep build-lib` may issue (a whitelist of effect
 constructors; their arguments — `--out` + O2's file names — are `BuildLibRun`'s) — the project's
-selection, a project file's read, Lake's parse, the snapshot, W1's destinations, O1's observation,
+selection, a project file's read (+ U11 L3's record read), Lake's parse, the snapshot, W1's
+destinations, the library store (U11 S1), O1's observation,
 the one capture, K2's discovery, T1, P2's native pins + closed view, the rows, U6's barrier, C5's
 view + export, phase 1, the C step, the clock, O2's directory, lock, removal + replaces, an output;
 no phase 2, kernel, adapter, `replace` of a project file or writer lock. -/
@@ -545,6 +546,7 @@ def BuildLibAllowed (e : FvdepCore.Eff) : Prop :=
     (∃ t, e = .parse t) ∨
     (∃ p l, e = .snapshot p l) ∨
     (∃ d, e = .workflow (.dest d)) ∨
+    e = .workflow .store ∨
     (∃ o, e = .workflow (.outDir o)) ∨
     (∃ d ms, e = .workflow (.capture d ms)) ∨
     (∃ i t rs, e = .workflow (.closure i t rs)) ∨

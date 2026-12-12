@@ -12,7 +12,7 @@ open FvdepCore.Workflow.Check (Ctx Limits jsonLine)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Status.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS
-  captureModsS statusS)
+  captureModsS snapshotS statusHeadS)
 open FvdepAudit.Workflow.Check.Proof (runs_ask fit_closure fit_capture fit_frame runs_preflightWith
   lines_eq infra_eq internalStop_eq subjectOf_eq projection_eq captureMods_eq runs_ok publicOf_eq)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then)
@@ -265,11 +265,13 @@ theorem inputsFor_eq (c : Ctx) (e : FvdepCore.Manifest.Entry) (o : ModIn) :
 theorem report_eq (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry × ModIn)) :
     FvdepCore.Workflow.Status.report c lk outs = statusReportS c lk outs := by
   unfold FvdepCore.Workflow.Status.report statusReportS
-  simp only [inputsFor_eq, FvdepAudit.Workflow.Check.Proof.statusOf_eq]
+  simp only [inputsFor_eq, FvdepAudit.Workflow.Check.Proof.status_eq,
+    FvdepAudit.Workflow.Check.Proof.head_eq]
   rfl
 
 /-- The absent lock's report + the disagreement's = their statements. -/
-theorem absent_eq (c : Ctx) : absent c = absentS c := by simp [absent, absentS, List.isEmpty_iff]
+theorem absent_eq (c : Ctx) : absent c = absentS c := by
+  simp [absent, absentS, List.isEmpty_iff, FvdepAudit.Workflow.Check.Proof.head_eq]
 
 theorem disagree_eq (c : Ctx) (ds : List Disagreement) : disagree c ds = disagreeS c ds := rfl
 

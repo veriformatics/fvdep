@@ -112,20 +112,38 @@ theorem capture_noBP {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : CaptureRun 
       · exact fun x hx => nil_elim hx hp
       · exact fun x hx => nil_elim hx hp
 
+theorem lake_noBP {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : LakeRun CaptureRun c L r) :
+    ∀ x ∈ L, NoBP x.1 := by
+  obtain ⟨o, rest, rfl, hr⟩ := hr
+  refine cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩ ?_
+  split at hr
+  · obtain ⟨rest2, rfl, hr⟩ := hr
+    exact
+      cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+        (capture_noBP hr)
+  · exact capture_noBP hr
+
+theorem record_noBP {c : Ctx} {L : Evs} {r : Except Stop Ctx} (hr : RecordRun CaptureRun c L r) :
+    ∀ x ∈ L, NoBP x.1 := by
+  unfold RecordRun at hr
+  refine
+    asked_all (Q := NoBP) hr ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
+      fun sid rest hp => ?_
+  split at hp
+  · exact fun x hx => nil_elim hx hp
+  · obtain ⟨o, rest2, rfl, hp⟩ := hp
+    refine cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩ ?_
+    split at hp
+    · exact fun x hx => nil_elim hx hp
+    · exact lake_noBP hp
+    · exact lake_noBP hp
+
 theorem served_noBP {g : Got} {s : FvdepCore.Oracle.Snap} {L : Evs} {r : Except Stop Ctx}
     (hr : ServedRun CaptureRun g s L r) : ∀ x ∈ L, NoBP x.1 := by
   unfold ServedRun at hr
   split at hr
   · exact fun x hx => nil_elim hx hr
-  · obtain ⟨o, rest, rfl, hr⟩ := hr
-    refine cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩ ?_
-    simp only at hr
-    split at hr
-    · obtain ⟨rest2, rfl, hr⟩ := hr
-      exact
-        cons_all (Q := NoBP) ⟨(fun _ _ _ he => by cases he), (fun _ _ he => by cases he)⟩
-          (capture_noBP hr)
-    · exact capture_noBP hr
+  · exact record_noBP hr
 
 theorem snap_noBP {g : Got} {sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap} {L : Evs}
     {r : Except Stop Ctx} (hr : SnapRun CaptureRun g sr L r) : ∀ x ∈ L, NoBP x.1 := by

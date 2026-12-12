@@ -126,7 +126,7 @@ def built (j : Job) (shape root : String) : Plan UInt32 :=
             "or on the loader path",
           "Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), " ++
             "exactly that runtime file, and no Lean code in the process except fvdep C libraries",
-          s!"Status as of library commit {j.c.mf.library} (never fetched)"]))
+          j.c.head.line]))
     fun _ => .pure 0
 
 /-- O2: `--out` created when absent, its lock held (another holder = `busy`), the old record
@@ -360,7 +360,7 @@ def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
           | .error d => halt (.infra .io d)
           | .ok files =>
             FvdepCore.Workflow.Status.entryWith h c files 0 e (halt ·) fun x srcs impl =>
-              match statusReason c.mf.manifest lk (statusOf c.index) x with
+              match statusReason c.mf.manifest lk c.status x with
               | some r => notBuilt s (notDelivered r)
               | none =>
                 match (entriesFor lk e.decl.module).head? with

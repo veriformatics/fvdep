@@ -138,9 +138,7 @@ def commit (json : Bool) (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest
   if !FvdepCore.Doc.isUtc t then clockStopped json (outs.filterMap fun x => errOf x.1 x.2)
   else
     let r := report { c with lock := none } t outs
-    let rs :=
-      outs.map fun x =>
-        (resultOf x.2, retraction (statusOf c.index) x.1.decl.module x.1.decl.version)
+    let rs := outs.map fun x => (resultOf x.2, retraction c.status x.1.decl.module x.1.decl.version)
     match lockDecision c.mf.policy rs with
     | .refuse _ => finish json r .refused
     | .commit =>

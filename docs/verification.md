@@ -5591,7 +5591,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Check`
 
 - Contract: U8 C1–C11, J1, J2, O2, Q1–Q6, W1
-- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write (`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation; the envelope's bytes = the canonical J text of its D6 layout + LF: `jsonLineExact`), each proof entry's later effects after its barrier accepted (`checkBarrierFirst`; a differential entry's view + exports = effects of their own kind, C7), at most one capture; each barrier or phases request that occurs uses its proof entry's projection, the barrier under the request printed from it (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), a clock answer outside D2's UTC = the clock's stop (O2: `checkOrder`'s `Finished`), the typed report (`checkResults`: each block's + module object's selection, the exit-2 causes, P5's disagreement, the exit; R8; the selections it shares with U2 pinned: `selectionsExact`) + its `--json` envelope (`jsonResults`: always well-formed, J2's layout whenever that layout is + every receipt is within D2 + D3, else `internal` with the pin as the status snapshot); the `check` grammar exact (`cliCheckArgs`) + a well-formed line (`--json` included) routed to this plan with SHA-256 + T's default limits (`cliCheck`); `check`'s help = exit 0 + its usage on stdout (`cliCheckHelp`); a line outside the grammar, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
+- Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write (`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = §1's `escapeControls`, shared tested presentation; the envelope's bytes = the canonical J text of its D6 layout + LF: `jsonLineExact`), each proof entry's later effects after its barrier accepted (`checkBarrierFirst`; a differential entry's view + exports = effects of their own kind, C7), at most one capture; each barrier or phases request that occurs uses its proof entry's projection, the barrier under the request printed from it (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), a clock answer outside D2's UTC = the clock's stop (O2: `checkOrder`'s `Finished`), the typed report (`checkResults`: each block's + module object's selection, the exit-2 causes, P5's disagreement, the exit; R8; the selections it shares with U2 pinned: `selectionsExact`) + its `--json` envelope (`jsonResults`: always well-formed, J2's layout whenever that layout is + every receipt is within D2 + D3, else `internal` with the status head kept: `fallbackS`), the one status snapshot (`snapshotExact`: the record's observed notices, then the pin's; its head; U11 S1 + S2); the `check` grammar exact (`cliCheckArgs`) + a well-formed line (`--json` included) routed to this plan with SHA-256 + T's default limits (`cliCheck`); `check`'s help = exit 0 + its usage on stdout (`cliCheckHelp`); a line outside the grammar, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`).
 - Subject: `FvdepCore.Workflow.Check.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Check.plan`
 - Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
@@ -5745,7 +5745,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (v = FvdepCore.Evidence.Verdict.proven ∨ v = FvdepCore.Evidence.Verdict.matched) ∧
             FvdepAudit.Workflow.Check.Spec.policyS p v ret = []
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.jsonResults` (hash 0xd33042ff), proved by `FvdepAudit.Workflow.Check.Proof.json_results`:
+- Statement `FvdepLedger.Rows.CheckClaims.jsonResults` (hash 0xb2cc1b8b), proved by `FvdepAudit.Workflow.Check.Proof.json_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Check.Report),
@@ -5763,7 +5763,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       FvdepAudit.Workflow.Check.Spec.emptyResultS ∧
                     (FvdepCore.Workflow.Check.envelope r).trusted = [] ∧
                       (FvdepCore.Workflow.Check.envelope r).status =
-                        { commit := some r.pin, fetched := none, fetchError := none })) ∧
+                        FvdepAudit.Workflow.Check.Spec.fallbackS r.head)) ∧
     (∀ (pin : Option FvdepCore.Ids.Commit) (st : FvdepCore.Workflow.Stop),
         FvdepCore.Workflow.Check.stopEnvelope pin st =
             FvdepAudit.Workflow.Check.Spec.stopEnvelopeS pin st ∧
@@ -5773,6 +5773,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (FvdepAudit.Workflow.Check.Spec.envelopeS
                 (FvdepAudit.Workflow.Check.Spec.reportS c t outs)).error.isSome =
           ((FvdepAudit.Workflow.Check.Spec.reportS c t outs).exit == FvdepCore.Status.Exit.failure)
+  ```
+- Statement `FvdepLedger.Rows.CheckClaims.snapshotExact` (hash 0xe6c08b2), proved by `FvdepAudit.Workflow.Check.Proof.snapshot_exact`:
+
+  ```lean
+  (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : FvdepCore.Index.IndexFile),
+      FvdepCore.Workflow.Check.snapshotOf rec i = FvdepAudit.Workflow.Check.Spec.snapshotS rec i) ∧
+    ∀ (c : FvdepCore.Workflow.Check.Ctx),
+      c.status = FvdepAudit.Workflow.Check.Spec.snapshotS c.record c.index ∧
+        c.head = FvdepAudit.Workflow.Check.Spec.statusHeadS c
   ```
 - Statement `FvdepLedger.Rows.cliCheck` (hash 0x3e847924), proved by `FvdepCore.Cli.plan_check`:
 
@@ -5906,7 +5915,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.LockClaims.lockResults` (hash 0xedf62df7), proved by `FvdepAudit.Workflow.Lock.Proof.lock_results`:
+- Statement `FvdepLedger.Rows.LockClaims.lockResults` (hash 0x3bbe2d9e), proved by `FvdepAudit.Workflow.Lock.Proof.lock_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Check.Report) (k : FvdepCore.Workflow.Lock.Commit),
@@ -5926,7 +5935,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                         FvdepAudit.Workflow.Check.Spec.emptyResultS ∧
                       (FvdepCore.Workflow.Lock.envelope r k).trusted = [] ∧
                         (FvdepCore.Workflow.Lock.envelope r k).status =
-                          { commit := some r.pin, fetched := none, fetchError := none })) ∧
+                          FvdepAudit.Workflow.Check.Spec.fallbackS r.head)) ∧
       (∀ (st : FvdepCore.Workflow.Stop),
           FvdepCore.Workflow.Lock.stopEnvelope st = FvdepAudit.Workflow.Lock.Spec.stopEnvelopeLS st ∧
             (FvdepCore.Workflow.Lock.stopEnvelope st).wellFormed = true) ∧
@@ -5993,7 +6002,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.Status`
 
 - Contract: U8 S1–S3, J1, J2, O1
-- Claim: `fvdep status` as a pure effect plan: S1's order exact (`statusOrder`: Q1 through Q6 — `check`'s chain, no capture stage —, then an absent lock = every manifest module `no lock entry`, exit 1 (an empty manifest: 0), U2 P5's disagreement = every module not delivered with it, exit 1, nothing else read, or the one capture of the modules whose receipt names the current verification profile, each such proof module's inputs without a build (`inputsExact`: the index row, K2's discovery + E2's coherence, the H3 digests spelled apart; `factsOfExact`: the discovery read as facts; no source read on an older receipt's behalf), the report = U2 P6's reason + P7's exit over those inputs, then the writes), an interrupted run a prefix of one (`statusPrefix`); every effect = the project, a project file's read, Lake's parse, the snapshot, W1's destinations, the capture, K2's discovery or an output (`statusNoBuild`: a differential module's adapter frame = a read of its named files; no step, view, fill, compile, kernel, adapter run, replace, writer lock or clock); every text write = whole LF-ended lines with no raw Cc (`statusLines`); the `--json` envelope (always well-formed, J2's status layout whenever that layout is) + a stop's envelope = their layouts written apart (`statusResults`); the `status` grammar exact (`cliStatusArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliStatus`); `status`'s help = exit 0 + its usage on stdout (`cliStatusHelp`); a line outside the grammar, `status --help` aside = exit 2 + `status`'s usage alone (`cliStatusUsage`; a leading `--project` likewise, `cliStatusUsageLeading`). A delivery claim rests on the lock's receipts (residue `lock-receipts`: S3).
+- Claim: `fvdep status` as a pure effect plan: S1's order exact (`statusOrder`: Q1 through Q6 — `check`'s chain, no capture stage —, then an absent lock = every manifest module `no lock entry`, exit 1 (an empty manifest: 0), U2 P5's disagreement = every module not delivered with it, exit 1, nothing else read, or the one capture of the modules whose receipt names the current verification profile, each such proof module's inputs without a build (`inputsExact`: the index row, K2's discovery + E2's coherence, the H3 digests spelled apart; `factsOfExact`: the discovery read as facts; no source read on an older receipt's behalf), the report = U2 P6's reason + P7's exit over those inputs, then the writes), an interrupted run a prefix of one (`statusPrefix`); every effect = the project, a file read (a project file or the library store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, W1's destinations, U11 S1's store query, the capture, K2's discovery or an output (`statusNoBuild`: a differential module's adapter frame = a read of its named files; no step, view, fill, compile, kernel, adapter run, replace, writer lock or clock); every text write = whole LF-ended lines with no raw Cc (`statusLines`); the `--json` envelope (always well-formed, J2's status layout whenever that layout is) + a stop's envelope = their layouts written apart (`statusResults`); the `status` grammar exact (`cliStatusArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliStatus`); `status`'s help = exit 0 + its usage on stdout (`cliStatusHelp`); a line outside the grammar, `status --help` aside = exit 2 + `status`'s usage alone (`cliStatusUsage`; a leading `--project` likewise, `cliStatusUsageLeading`). A delivery claim rests on the lock's receipts (residue `lock-receipts`: S3).
 - Subject: `FvdepCore.Workflow.Status.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Status.plan`
 - Statement `FvdepLedger.Rows.StatusPlanClaims.statusOrder` (hash 0x62c297da), proved by `FvdepAudit.Workflow.Status.Proof.status_exact`:
@@ -6039,7 +6048,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.statusResults` (hash 0x5d4a5a5c), proved by `FvdepAudit.Workflow.Status.Proof.status_results`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.statusResults` (hash 0xd226ddec), proved by `FvdepAudit.Workflow.Status.Proof.status_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Status.Report),
@@ -6056,7 +6065,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       FvdepAudit.Workflow.Status.Spec.statusEmptyS ∧
                     (FvdepCore.Workflow.Status.envelope r).trusted = [] ∧
                       (FvdepCore.Workflow.Status.envelope r).status =
-                        { commit := some r.pin, fetched := none, fetchError := none })) ∧
+                        FvdepAudit.Workflow.Check.Spec.fallbackS r.head)) ∧
     ∀ (st : FvdepCore.Workflow.Stop),
       FvdepCore.Workflow.Status.stopEnvelope st =
           FvdepAudit.Workflow.Status.Spec.statusStopEnvelopeS st ∧
@@ -7478,7 +7487,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Workflow.BuildLib`
 
 - Contract: U9 B1, B2, D1, D2, R1–R3, Q4, C3, O1, O2, O5, H2, E
-- Claim: `fvdep build-lib` as a pure effect plan: B2's order exact (`buildLibOrder`: Q1, Q3 + the id's membership, D1, Q4's lock, W1, O1's `--out`, Q5 + Q6, D2 = `status`'s judgment of the module alone over one capture + one discovery, P1, P2, U6's barrier over the captured implementation files, C5, phase 1 alone + its export against the receipt, Q4's result class, R3's lineage over the implementation's + the view's `.c`, Q's binding, C's step + C3's verdict, the clock, the header + the record from their sources, O2's directory, lock, removal + four replaces in `--out` as requested (else `<project>/fvdep-build`) under A2's literal names, the record last, O5's lines incl. S1's host line), an interrupted run a prefix of one (`buildLibPrefix`); every effect's kind = one B2 allows — `status`'s reads, R's build effects, P2's closed view, the clock, O2's effects, an output (`buildLibAllowed`: a constructor whitelist; the destinations + arguments = `buildLibOrder`'s); every O2 effect after the C step answered built + the clock in UTC (`buildLibNoWriteBeforeBuilt`: a refusal or stop before them issues no O2 effect — an existing `--out` keeps its files where O1's paths stay stable + the cache's writes stay inside its resolved root); every text write = whole LF-ended lines with no raw Cc (`buildLibLines`); exit 0 = the record's replace answered + a nonempty stdout write last (its lines = O5's: `buildLibOrder`), 1 = the `NOT BUILT` line last + no O2 effect, 2 = a nonempty stderr write last (`buildLibExit`); the `build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = exit 2 + its usage alone (`cliBuildLibUsage`), a leading `--project` = fvdep's usage (`cliBuildLibLeading`). D2's delivery rests on the lock's receipts (residue `lock-receipts`); the C library rests on the shim + the C build (residues `c-shim`, `c-build`).
+- Claim: `fvdep build-lib` as a pure effect plan: B2's order exact (`buildLibOrder`: Q1, Q3 + the id's membership, D1, Q4's lock, W1, O1's `--out`, Q5 + Q6, D2 = `status`'s judgment of the module alone over one capture + one discovery, P1, P2, U6's barrier over the captured implementation files, C5, phase 1 alone + its export against the receipt, Q4's result class, R3's lineage over the implementation's + the view's `.c`, Q's binding, C's step + C3's verdict, the clock, the header + the record from their sources, O2's directory, lock, removal + four replaces in `--out` as requested (else `<project>/fvdep-build`) under A2's literal names, the record last, O5's lines incl. S1's host line), an interrupted run a prefix of one (`buildLibPrefix`); every effect's kind = one B2 allows — `status`'s reads (U11 S1's store query + record read included), R's build effects, P2's closed view, the clock, O2's effects, an output (`buildLibAllowed`: a constructor whitelist; the destinations + arguments = `buildLibOrder`'s); every O2 effect after the C step answered built + the clock in UTC (`buildLibNoWriteBeforeBuilt`: a refusal or stop before them issues no O2 effect — an existing `--out` keeps its files where O1's paths stay stable + the cache's writes stay inside its resolved root); every text write = whole LF-ended lines with no raw Cc (`buildLibLines`); exit 0 = the record's replace answered + a nonempty stdout write last (its lines = O5's: `buildLibOrder`), 1 = the `NOT BUILT` line last + no O2 effect, 2 = a nonempty stderr write last (`buildLibExit`); the `build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = exit 2 + its usage alone (`cliBuildLibUsage`), a leading `--project` = fvdep's usage (`cliBuildLibLeading`). D2's delivery rests on the lock's receipts (residue `lock-receipts`); the C library rests on the shim + the C build (residues `c-shim`, `c-build`).
 - Subject: `FvdepCore.Workflow.BuildLib.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.BuildLib.plan`
 - Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibOrder` (hash 0xb6ea06d3), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exact`:

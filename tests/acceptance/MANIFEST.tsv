@@ -192,7 +192,7 @@ updates.diff-compat	U11	interface §3; Decisions Module updates	diff reports the
 updates.fetch-before-first-success	U11	interface §3 fetch; Decisions Updates	An unreachable feed reports failure and never instead of claiming up to date	example	merged
 updates.fetch-failed-keeps-last-time	U11	interface §§3/6; Decisions Lifecycle + profile evolution	A failed fetch retains the last successful status snapshot and reports exit 2	example	unmerged
 updates.missing-lifecycle-schema	U11	Decisions Lifecycle + profile evolution (lifecycle-v<N>)	A missing lifecycle-v1 feed is a fetch failure, not an empty status	example	merged
-updates.observed-retraction-persists	U11	Decisions Lifecycle + profile evolution	A feed rollback cannot erase an already observed retraction	example	unmerged
+updates.observed-retraction-persists	U11	Decisions Lifecycle + profile evolution	A feed rollback cannot erase an already observed retraction	example	merged
 updates.outdated.proven-major	U11	Decisions Module updates; interface §§3/6	proven-major compatibility follows the proven relation rather than version labels	example	unmerged
 updates.outdated.unstated-major	U11	Decisions Module updates; interface §§3/6	unstated-major compatibility follows the proven relation rather than version labels	example	unmerged
 updates.outdated.unstated-minor	U11	Decisions Module updates; interface §§3/6	unstated-minor compatibility follows the proven relation rather than version labels	example	unmerged

@@ -281,6 +281,14 @@ theorem good_pre (m : Mon) (w : Workflow.Eff)
       exact ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he), (fun _ he => by cases he),
         (fun _ _ he => by cases he)⟩
 
+/-- U11 S1's store query: good in every state. -/
+theorem good_store (m : Mon) : Good m (.workflow .store) :=
+  good_wf m .store (fun _ _ he => by cases he) (fun _ _ _ he => by cases he)
+    (fun _ he => by cases he)
+    (notLater_wf .store fun _ =>
+      ⟨(fun _ _ he => by cases he), (fun _ _ _ he => by cases he), (fun _ he => by cases he),
+        (fun _ _ he => by cases he)⟩)
+
 theorem mon_onTools (h : ByteArray → String) (c : Ctx) (t : Except Cause String) (m : Mon)
     (hc : m.cap = some c.files) (hs : m.seen = true) : MonV h Vpre m (onTools c t) := by
   cases t with
@@ -342,16 +350,37 @@ theorem mon_onLake (h : ByteArray → String) (c : Ctx) (o : FileObs) (m : Mon)
     exact hs
   | none => exact mon_captureStage h c m hs
 
+theorem mon_lakeStep (h : ByteArray → String) (c : Ctx) (m : Mon) (hs : m.seen = false) :
+    MonV h Vpre m (lakeStep captureStage c) := by
+  unfold lakeStep
+  refine monV_top h Vpre m _ _ (fits_file _ _ _) _ (good_top m _ (.inr (.inl ⟨_, _, _, rfl⟩)))
+    fun o => mon_onLake h _ o _ ?_
+  rw [next_seen _ _ _ _ (by rfl)]
+  exact hs
+
+theorem mon_onRecord (h : ByteArray → String) (c : Ctx) (id : Workflow.StoreId) (o : FileObs)
+    (m : Mon) (hs : m.seen = false) : MonV h Vpre m (onRecord captureStage c id (.file o)) := by
+  simp only [onRecord]
+  cases FvdepCore.Lifecycle.readRecord id.key o with
+  | damaged why => exact mon_pstop h m _
+  | absent => exact mon_lakeStep h c m hs
+  | valid rec => exact mon_lakeStep h _ m hs
+
 theorem mon_served (h : ByteArray → String) (g : Got) (s : Snap) (m : Mon) (hs : m.seen = false) :
     MonV h Vpre m (served captureStage g s) := by
   unfold served
   cases libraryOf s with
   | error st => exact mon_pstop h m st
   | ok i =>
-    refine monV_top h Vpre m _ _ (fits_file _ _ _) _ (good_top m _ (.inr (.inl ⟨_, _, _, rfl⟩)))
-      fun o => mon_onLake h _ o _ ?_
-    rw [next_seen _ _ _ _ (by rfl)]
-    exact hs
+    refine monV_ask h Vpre m _ _ _ fit_store (fun _ => rfl) _ _ (good_store m) fun sid => ?_
+    cases sid with
+    | error why => exact mon_pstop h _ _
+    | ok id =>
+      simp only [onStore]
+      refine monV_top h Vpre _ _ _ (fits_file _ _ _) _ (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩)))
+        fun o => mon_onRecord h _ id o _ ?_
+      rw [next_seen _ _ _ _ (by rfl), next_seen _ _ _ _ (by rfl)]
+      exact hs
 
 /-- The served stage after an output line, in any state the line's write reached. -/
 theorem mon_served_after (h : ByteArray → String) (g : Got) (s : Snap) (m : Mon) (n : String)

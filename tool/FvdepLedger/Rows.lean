@@ -2093,7 +2093,8 @@ open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.
 
 /-- U8 C2–C11 `checkOrder`: a completed run of `fvdep check` = exactly a run written apart
 (`CheckRun`): C2's order (the project, the manifest + the requested ids, the lock, W1's cache
-check, the pinned snapshot + its toolchain + `index.json`, the Lake pin's line, the one capture +
+check, the pinned snapshot + its toolchain + `index.json`, the library source's lifecycle record
+(U11 S1 + S3: the store, L3's read; damaged = `io`), the Lake pin's line, the one capture +
 T1 + K4 + the library's rows for a request holding a proof entry, T1 alone for one holding
 differential entries alone), then each requested entry in manifest order (a proof entry: C3's row +
 discovery + coherence + digests + projection, C4's barrier, C5's view + E3 export + spec + ABI
@@ -2118,9 +2119,10 @@ def checkPrefix : Prop :=
     Plan.Runs (Check.plan h lim a) evs none → ∃ rest code, CheckRun h lim a (evs ++ rest) code
 
 /-- U8 C2 `checkNoWrite`: every effect of every run of `fvdep check`, completed or interrupted, is
-the project's selection, a project file's read, Lake's parse, the snapshot, a workflow effect
-(discovery, the capture, T1 + K4, the rows, the barrier, views, exports, the phases, the kernels,
-the clock — none writes a project file) or an output; no `replace`, no writer lock. -/
+the project's selection, a file read (a project file, or the library store's `lifecycle.json`: U11
+S1), Lake's parse, the snapshot, a workflow effect (U11 S1's store query, discovery, the capture,
+T1 + K4, the rows, the barrier, views, exports, the phases, the kernels, the clock — none writes a
+project file) or an output; no `replace`, no writer lock. -/
 def checkNoWrite : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (Check.plan h lim a) evs r → ∀ x ∈ evs, Allowed x.1
@@ -2229,14 +2231,14 @@ def refusalCode : Prop :=
 apart (`reportS`): each module with a block + object in manifest order — none for an exit-2 module
 without negatives —, its verdict + reasons (U2's result; an infrastructure result's negatives),
 §5's failed policy clauses (`retracted`, `policy_proof_required`: `required` alone), U2 P1's
-policy, P8's retraction from the pinned snapshot's notices, P9's lock state (the lock's first
-entry for the module vs the fresh receipt = U2 P3's `receiptOf` over the module's key, the pin,
-`v1`, the policy + the clock), the exit-2 causes in manifest order, P5's first disagreement over a
-present lock, a PROVEN block, the pin + C11's exit (U2's `checkExit` over the fresh results with
-P8); the text path's exit = the report's; §5's clauses explain U2 P1 (J2): a verdict meets the
-saved policy exactly when it is PROVEN or MATCHED with no failed clause. The text over the report
-(`present`: the lines' wording) = tested presentation; `checkOrder`'s `Finished` writes it (+ the
-envelope) from the report alone. -/
+policy, P8's retraction from the status snapshot (U11 S1: `snapshotS`), P9's lock state (the lock's
+first entry for the module vs the fresh receipt = U2 P3's `receiptOf` over the module's key, the
+pin, `v1`, the policy + the clock), the exit-2 causes in manifest order, P5's first disagreement
+over a present lock, a PROVEN block, the status head (U11 S2: `statusHeadS`) + C11's exit (U2's
+`checkExit` over the fresh results with P8); the text path's exit = the report's; §5's clauses
+explain U2 P1 (J2): a verdict meets the saved policy exactly when it is PROVEN or MATCHED with no
+failed clause. The text over the report (`present`: the lines' wording) = tested presentation;
+`checkOrder`'s `Finished` writes it (+ the envelope) from the report alone. -/
 def checkResults : Prop :=
   (∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
       report c t outs = reportS c t outs) ∧
@@ -2244,18 +2246,29 @@ def checkResults : Prop :=
     ∀ (p : Policy) (v : Verdict) (rs : List Reason) (ret : Option Retraction),
       meets p (.verdict v rs) ret = true ↔ (v = .proven ∨ v = .matched) ∧ policyS p v ret = []
 
+/-- U11 S1 + S2 `snapshotExact`: a judging command's one status snapshot = the one written apart
+(`snapshotS`: the record's observed operation notices — none without a record: never fetched —,
+then the pinned snapshot's, each in order; P8 reads the first match) + its head (`statusHeadS`: the
+record's head commit + fetch time, else the pin) — what P8, P9, the report, `status` + `build-lib`
+read (`checkResults`, `lockResults`, `statusResults`, `BuildLibRun`). -/
+def snapshotExact : Prop :=
+  (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile),
+      snapshotOf rec i = snapshotS rec i) ∧
+    ∀ c : Ctx, c.status = snapshotS c.record c.index ∧ c.head = statusHeadS c
+
 /-- U8 J1 + J2 `jsonResults`: a report's envelope is always well-formed (U3 D6: `error` present
-exactly at exit 2, `result` within J1's profile, no fetch time) + = J2's layout written apart
+exactly at exit 2, `result` within J1's profile, a fetch time in D2's UTC alone) + = J2's layout
+written apart
 (`envelopeS`: `check`, the exit, the first exit-2 cause, the module objects (§6), nothing written,
-no pin move, the pin as the status snapshot, never fetched, the trusted base with a PROVEN block)
-whenever that layout is well-formed + every receipt the report carries is within D2 + D3
-(`ReceiptsWF`, U3's `ReceiptWF`); else fvdep's own fault — `check`, exit 2, the code `internal`,
-the default `result`, no trusted base, the status snapshot = the pin, never fetched, no fetch error
-(its detail's wording = tested presentation; unreached in every tested run: D1 + the manifest's +
-the index's caps bound its strings, the clock's answer is refused outside D2's UTC, the digests =
-SHA-256 hex — no theorem bounds it); a stop's envelope = its layout (`stopEnvelopeS`: exit 2, the
-stop's code + detail, the default `result`) + well-formed; the written-apart report's `error` is
-present exactly when its exit is 2. -/
+no pin move, the status snapshot's head (U11 S2: `headStateS`), the trusted base with a PROVEN
+block) whenever that layout is well-formed + every receipt the report carries is within D2 + D3
+(`ReceiptsWF`, U3's `ReceiptWF`); else fvdep's own fault — `check`, exit 2, the code `internal`, the
+default `result`, no trusted base, the head's state with a UTC fetch time kept (`fallbackS`), no
+fetch error (its detail's wording = tested presentation; unreached in every tested run: D1 + the
+manifest's + the index's caps bound its strings, the clock's answer is refused outside D2's UTC, the
+digests = SHA-256 hex — no theorem bounds it); a stop's envelope = its layout (`stopEnvelopeS`: exit
+2, the stop's code + detail, the default `result`) + well-formed; the written-apart report's `error`
+is present exactly when its exit is 2. -/
 def jsonResults : Prop :=
   (∀ r : Report,
       (envelope r).wellFormed = true ∧
@@ -2265,7 +2278,7 @@ def jsonResults : Prop :=
             (envelope r).exit = .failure ∧
             (envelope r).error.map (·.code) = some .internal ∧
             (envelope r).result = emptyResultS ∧
-            (envelope r).trusted = [] ∧ (envelope r).status = ⟨some r.pin, none, none⟩)) ∧
+            (envelope r).trusted = [] ∧ (envelope r).status = fallbackS r.head)) ∧
     (∀ (pin : Option Commit) (st : Stop),
       stopEnvelope pin st = stopEnvelopeS pin st ∧ (stopEnvelope pin st).wellFormed = true) ∧
     ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
@@ -2423,12 +2436,12 @@ fvdep.lock (<n> modules)`; a stop inside the step = the blocks, the causes + the
 objects; `wrote` = `fvdep.lock` for a commit `.wrote`; a stop inside the step = exit 2 + its code +
 detail) whenever that layout is well-formed + every receipt the report carries is within D2 + D3
 (`ReceiptsWF`), else fvdep's own fault (`lock`, exit 2, `internal`, the default `result`, no trusted
-base, the status snapshot = the pin, never fetched) — over every report + commit outcome; on
-`lock`'s own runs (`LockRun`) the report = `reportS { c with lock := none }` (each module's `lock`
-field null) + a `.wrote` only after an acknowledged replace (`CommitRun`); a stop's envelope = its
-layout (`stopEnvelopeLS`) + well-formed; the guard's stop = its table (`guardStopS`: held = none,
-another writer = `busy` + §2's line, a node that is no regular file or a fault = `io` naming the
-lock file). The blocks' + causes' wording (`present`) = tested presentation. -/
+base, the head's state with a UTC fetch time kept: `fallbackS`) — over every report + commit
+outcome; on `lock`'s own runs (`LockRun`) the report = `reportS { c with lock := none }` (each
+module's `lock` field null) + a `.wrote` only after an acknowledged replace (`CommitRun`); a stop's
+envelope = its layout (`stopEnvelopeLS`) + well-formed; the guard's stop = its table (`guardStopS`:
+held = none, another writer = `busy` + §2's line, a node that is no regular file or a fault = `io`
+naming the lock file). The blocks' + causes' wording (`present`) = tested presentation. -/
 def lockResults : Prop :=
   (∀ (r : Report) (k : FvdepCore.Workflow.Lock.Commit),
       FvdepCore.Workflow.Lock.texts r k = textsS r k) ∧
@@ -2442,7 +2455,7 @@ def lockResults : Prop :=
             (FvdepCore.Workflow.Lock.envelope r k).error.map (·.code) = some .internal ∧
             (FvdepCore.Workflow.Lock.envelope r k).result = emptyResultS ∧
             (FvdepCore.Workflow.Lock.envelope r k).trusted = [] ∧
-            (FvdepCore.Workflow.Lock.envelope r k).status = ⟨some r.pin, none, none⟩)) ∧
+            (FvdepCore.Workflow.Lock.envelope r k).status = fallbackS r.head)) ∧
     (∀ st : Stop,
       FvdepCore.Workflow.Lock.stopEnvelope st = stopEnvelopeLS st ∧
         (FvdepCore.Workflow.Lock.stopEnvelope st).wellFormed = true) ∧
@@ -2454,6 +2467,7 @@ namespace FvdepLedger.Rows.StatusPlanClaims
 
 open Lean FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
   FvdepAudit.Workflow.Status.Spec
+open FvdepAudit.Workflow.Check.Spec (fallbackS)
 open FvdepCore.Workflow.Check (Ctx Limits)
 open FvdepCore.Workflow.Status (ModIn Report)
 open FvdepAudit.Workflow.Check.Spec (Evs)
@@ -2466,11 +2480,11 @@ else read), or the one capture of the modules whose lock receipt names the curre
 profile (none: no capture), each module (an older receipt: no effect; a proof entry: `InputsRun`; a
 differential one: `DiffInputsRun` — C7's row + discovery + coherence + `spec_closure` + the
 adapter frame, no run), the report = U2 P6's reason over each module's
-inputs + the pinned snapshot's notices, U2 P7's exit (2 with an exit-2 cause) (`statusReportS`),
-then the writes (`Finished`: stderr = each exit-2 cause's line; text = the report's lines on stdout
-+ the report's exit, `--json` = the envelope + its exit); a stop before the report (Q1–Q6, the
-capture) = `Stopped`; a module's exit-2 cause = its stderr line, the module absent from stdout +
-`modules`. -/
+inputs + the status snapshot (U11 S1: `snapshotS`), U2 P7's exit (2 with an exit-2 cause)
+(`statusReportS`), then the writes (`Finished`: stderr = each exit-2 cause's line; text = the
+report's lines on stdout + the report's exit, `--json` = the envelope + its exit); a stop before the
+report (Q1–Q6, the capture) = `Stopped`; a module's exit-2 cause = its stderr line, the module
+absent from stdout + `modules`. -/
 def statusOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
     (code : UInt32),
@@ -2483,9 +2497,10 @@ def statusPrefix : Prop :=
     ∃ rest code, StatusRun h lim a (evs ++ rest) code
 
 /-- U8 S1 `statusNoBuild`: every effect of every run of `fvdep status`, completed or interrupted,
-is one `StatusAllowed` names — the project's selection, a project file's read, Lake's parse, the
-snapshot, W1's destinations, the one capture, K2's discovery, an output: no step, view, fill,
-compile, kernel, adapter, `replace`, writer lock or clock. -/
+is one `StatusAllowed` names — the project's selection, a file read (a project file, or the library
+store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, W1's destinations, U11 S1's store
+query, the one capture, K2's discovery, an output: no step, view, fill, compile, kernel, adapter,
+`replace`, writer lock or clock. -/
 def statusNoBuild : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
     (r : Option UInt32),
@@ -2509,11 +2524,11 @@ def statusLines : Prop :=
 /-- U8 J1 + J2 under `status`: the report's envelope is always well-formed + = J2's status layout
 written apart (`statusEnvelopeS`: the first exit-2 cause, P5's first disagreement, each module's
 object — `delivered`, the reason's §6 code: an older profile + changed inputs = `stale_receipt`, a
-retraction = `retracted`, the rest = `not_delivered` —, the pin, never fetched, the trusted base
+retraction = `retracted`, the rest = `not_delivered` —, the status head (U11 S2), the trusted base
 with `lock-receipts` when a module is delivered; each reason's `detail` + the disagreement = D1's
 clip of its composed text) whenever that layout is well-formed, else fvdep's `internal` fault (exit
-2, the default `result`, no trusted base, the pin, never fetched); a stop's envelope = its layout
-(`statusStopEnvelopeS`) + well-formed. The texts (`present`, each reason's wording) = tested
+2, the default `result`, no trusted base, the head kept: `fallbackS`); a stop's envelope = its
+layout (`statusStopEnvelopeS`) + well-formed. The texts (`present`, each reason's wording) = tested
 presentation. -/
 def statusResults : Prop :=
   (∀ r : Report,
@@ -2526,7 +2541,7 @@ def statusResults : Prop :=
             (FvdepCore.Workflow.Status.envelope r).error.map (·.code) = some .internal ∧
             (FvdepCore.Workflow.Status.envelope r).result = statusEmptyS ∧
             (FvdepCore.Workflow.Status.envelope r).trusted = [] ∧
-            (FvdepCore.Workflow.Status.envelope r).status = ⟨some r.pin, none, none⟩)) ∧
+            (FvdepCore.Workflow.Status.envelope r).status = fallbackS r.head)) ∧
     ∀ st : Stop,
       FvdepCore.Workflow.Status.stopEnvelope st = statusStopEnvelopeS st ∧
         (FvdepCore.Workflow.Status.stopEnvelope st).wellFormed = true
@@ -2685,9 +2700,9 @@ def buildLibPrefix : Prop :=
 
 /-- U9 B2 `buildLibAllowed`: every effect of every run of `fvdep build-lib`, completed or
 interrupted, is of a kind `BuildLibAllowed` names (a whitelist of effect constructors: their
-destinations + arguments are `buildLibOrder`'s) — `status`'s reads, R's build effects, P2's closed
-view, the clock, O2's effects, an output: no phase 2, kernel, adapter, `replace` of a project
-file or writer lock. -/
+destinations + arguments are `buildLibOrder`'s) — `status`'s reads (U11 S1's store query + record
+read included), R's build effects, P2's closed view, the clock, O2's effects, an output: no phase
+2, kernel, adapter, `replace` of a project file or writer lock. -/
 def buildLibAllowed : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildLib.Args) (evs : Evs)
     (r : Option UInt32),
@@ -8749,7 +8764,9 @@ def checkPlanRow : Row :=
         "disagreement, the exit; R8; the selections it shares with U2 pinned: " ++
         "`selectionsExact`) + its `--json` envelope (`jsonResults`: always well-formed, J2's " ++
         "layout whenever that layout is + every receipt is within D2 + D3, else `internal` with " ++
-        "the pin as the status snapshot); the `check` grammar exact (`cliCheckArgs`) + a " ++
+        "the status head kept: `fallbackS`), the one status snapshot (`snapshotExact`: the " ++
+        "record's observed notices, then the pin's; its head; U11 S1 + S2); the `check` grammar " ++
+        "exact (`cliCheckArgs`) + a " ++
         "well-formed line (`--json` included) routed to this plan with SHA-256 + T's default " ++
         "limits (`cliCheck`); `check`'s help = exit 0 + its usage on stdout (`cliCheckHelp`); a " ++
         "line outside the grammar, `check --help` aside = exit 2 + `check`'s usage alone " ++
@@ -8765,6 +8782,7 @@ def checkPlanRow : Row :=
         (``CheckClaims.refusalCode, ``FvdepAudit.Workflow.Check.Proof.refusal_code),
         (``CheckClaims.checkResults, ``FvdepAudit.Workflow.Check.Proof.check_results),
         (``CheckClaims.jsonResults, ``FvdepAudit.Workflow.Check.Proof.json_results),
+        (``CheckClaims.snapshotExact, ``FvdepAudit.Workflow.Check.Proof.snapshot_exact),
         (``cliCheck, ``Cli.plan_check),
         (``cliCheckArgs, ``FvdepAudit.Workflow.Check.Proof.check_args_eq),
         (``cliCheckUsage, ``Cli.run_check_malformed),
@@ -8845,8 +8863,9 @@ def statusPlanRow : Row :=
         "H3 digests spelled apart; `factsOfExact`: the discovery read as facts; no source read " ++
         "on an older receipt's behalf), the report = U2 P6's reason + P7's " ++
         "exit over those inputs, then the writes), an interrupted run a prefix of one " ++
-        "(`statusPrefix`); every effect = the project, a project file's read, Lake's parse, " ++
-        "the snapshot, W1's destinations, the capture, K2's discovery or an output " ++
+        "(`statusPrefix`); every effect = the project, a file read (a project file or the " ++
+        "library store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, W1's " ++
+        "destinations, U11 S1's store query, the capture, K2's discovery or an output " ++
         "(`statusNoBuild`: a differential module's adapter frame = a read of its named " ++
         "files; no " ++
         "step, view, fill, compile, kernel, adapter run, replace, writer " ++
@@ -9570,7 +9589,8 @@ def buildLibPlanRow : Row :=
         "sources, O2's directory, lock, removal + four replaces in `--out` as requested (else " ++
         "`<project>/fvdep-build`) under A2's literal names, the record last, O5's lines incl. " ++
         "S1's host line), an interrupted run a prefix of one (`buildLibPrefix`); every effect's " ++
-        "kind = one B2 allows — `status`'s reads, R's build effects, P2's closed view, the " ++
+        "kind = one B2 allows — `status`'s reads (U11 S1's store query + record read " ++
+        "included), R's build effects, P2's closed view, the " ++
         "clock, O2's effects, an output (`buildLibAllowed`: a constructor whitelist; the " ++
         "destinations + arguments = `buildLibOrder`'s); every O2 effect after the C step " ++
         "answered built + the clock in UTC (`buildLibNoWriteBeforeBuilt`: a refusal or stop " ++

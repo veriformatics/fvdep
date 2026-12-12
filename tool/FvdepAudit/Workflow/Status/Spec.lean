@@ -20,7 +20,7 @@ open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workf
 open FvdepCore.Workflow.Check (Ctx Limits jsonLine)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS
-  captureModsS statusS)
+  captureModsS snapshotS statusHeadS headStateS)
 open FvdepAudit.Index.Command.Spec (Out)
 
 /-- S1: the receipt of module `e` names the current verification profile (`v1`'s id). -/
@@ -163,14 +163,17 @@ def inputsS (c : Ctx) (e : FvdepCore.Manifest.Entry) : ModIn → Inputs
   | _ => ⟨⟨e.decl, "", none, none, none⟩, c.mf.library, FvdepCore.Judge.v1.id⟩
 
 /-- S1 + S2's report written apart over agreeing files: each module without an exit-2 cause +
-U2 P6's reason over its inputs (P8 over the pinned snapshot's notices), the exit-2 causes in
-manifest order, delivered = a module without a reason, the pin, U2 P7's exit (2 with a cause). -/
+U2 P6's reason over its inputs (P8 over the status snapshot: `snapshotS`), the exit-2 causes in
+manifest order, delivered = a module without a reason, the head (U11 S2), U2 P7's exit (2 with a
+cause). -/
 def statusReportS (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry × ModIn)) : Report :=
   let ms : List ModStatus :=
     outs.filterMap fun x =>
       match x.2 with
       | .stop _ => none
-      | o => some ⟨x.1.decl, statusReason c.mf.manifest lk (statusS c.index) (inputsS c x.1 o)⟩
+      | o =>
+        some
+          ⟨x.1.decl, statusReason c.mf.manifest lk (snapshotS c.record c.index) (inputsS c x.1 o)⟩
   let errs : List Stop :=
     outs.filterMap fun x =>
       match x.2 with
@@ -180,21 +183,21 @@ def statusReportS (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry �
     errs
     disagreement := none
     delivered := ms.any fun m => m.reason.isNone
-    pin := c.mf.library
+    head := statusHeadS c
     exit :=
       if errs.isEmpty then
-        statusExit c.mf.policy c.mf.manifest lk (statusS c.index)
+        statusExit c.mf.policy c.mf.manifest lk (snapshotS c.record c.index)
           (outs.map fun x => inputsS c x.1 x.2)
       else .failure }
 
 /-- S1's absent lock written apart: every manifest module `noEntry`, exit 1 (none: 0). -/
 def absentS (c : Ctx) : Report :=
-  ⟨c.entries.map fun e => ⟨e.decl, some .noEntry⟩, [], none, false, c.mf.library,
+  ⟨c.entries.map fun e => ⟨e.decl, some .noEntry⟩, [], none, false, statusHeadS c,
     if c.entries = [] then .ok else .negative⟩
 
 /-- S1's disagreement written apart: every module `disagree ds`, P5's first, exit 1. -/
 def disagreeS (c : Ctx) (ds : List Disagreement) : Report :=
-  ⟨c.entries.map fun e => ⟨e.decl, some (.disagree ds)⟩, [], ds.head?, false, c.mf.library,
+  ⟨c.entries.map fun e => ⟨e.decl, some (.disagree ds)⟩, [], ds.head?, false, statusHeadS c,
     .negative⟩
 
 /-- A stop's writes: its line on stderr; `--json` (J1): then its envelope, the last write. -/
@@ -252,7 +255,8 @@ def StatusRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.
 /-! ## The trace claims' vocabulary + C1's command line -/
 
 /-- S1 (`statusNoBuild`): an effect `fvdep status` may issue — the project's selection, a project
-file's read, Lake's parse, the snapshot, W1's destinations, the one capture, K2's discovery, an
+file's read (+ U11 L3's record read), Lake's parse, the snapshot, W1's destinations, the library
+store (U11 S1), the one capture, K2's discovery, an
 output; the adapter frame (C10's named-file reads, effect `frame`); no step, view, fill, compile,
 kernel, adapter run, `replace`, writer lock or clock. -/
 def StatusAllowed (e : FvdepCore.Eff) : Prop :=
@@ -261,6 +265,7 @@ def StatusAllowed (e : FvdepCore.Eff) : Prop :=
     (∃ t, e = .parse t) ∨
     (∃ p l, e = .snapshot p l) ∨
     (∃ d, e = .workflow (.dest d)) ∨
+    e = .workflow .store ∨
     (∃ d ms, e = .workflow (.capture d ms)) ∨
     (∃ i t rs, e = .workflow (.closure i t rs)) ∨
     (∃ d a, e = .workflow (.frame d a)) ∨
@@ -342,7 +347,7 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
             .str (FvdepAudit.Doc.Spec.clipSpec (FvdepCore.Workflow.Check.disagreementText d))
           | none => .null),
         ("modules", .arr (r.modules.map moduleStatusS))]
-    status := ⟨some r.pin, none, none⟩
+    status := headStateS r.head
     trusted :=
       if r.delivered then
         (FvdepCore.Trust.residues.map (·.1)).filter fun x =>

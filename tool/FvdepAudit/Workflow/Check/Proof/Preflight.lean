@@ -74,6 +74,9 @@ theorem fit_kernels (i : Nat) (e2 : ByteArray) (d : String) (r : Workflow.Respon
 theorem fit_clock (r : Workflow.Response) : Workflow.Fits .clock r ↔ ∃ x, r = .clock x := by
   cases r <;> simp [Workflow.Fits]
 
+theorem fit_store (r : Workflow.Response) : Workflow.Fits .store r ↔ ∃ x, r = .store x := by
+  cases r <;> simp [Workflow.Fits]
+
 theorem fits_file (d n : String) (c : Nat) (resp : FvdepCore.Response) :
     FvdepCore.Fits (.file d n c) resp ↔ ∃ r, resp = .file r := by
   cases resp <;> simp [FvdepCore.Fits]
@@ -176,17 +179,42 @@ theorem runs_onLake (c : Ctx) (o : FileObs) (evs : Evs) (r : Except Stop Ctx) :
     simp only [lines_eq, htail]
   | none => exact htail c evs r
 
+theorem runs_lakeStep (c : Ctx) (evs : Evs) (r : Except Stop Ctx) :
+    Plan.Runs (lakeStep tail c) evs (some r) ↔ LakeRun Tail c evs r := by
+  unfold lakeStep LakeRun
+  rw [runs_fit (fits_file _ _ _)]
+  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
+  exact runs_onLake tail Tail htail c o rest r
+
+theorem runs_onRecord (c : Ctx) (id : Workflow.StoreId) (o : FileObs) (evs : Evs)
+    (r : Except Stop Ctx) :
+    Plan.Runs (onRecord tail c id (.file o)) evs (some r) ↔
+      match FvdepCore.Lifecycle.readRecord id.key o with
+      | .damaged why => Ends evs r (.error (infraS .io (FvdepCore.Library.damaged id.source why)))
+      | .absent => LakeRun Tail c evs r
+      | .valid rec => LakeRun Tail { c with record := some rec } evs r := by
+  simp only [onRecord]
+  cases FvdepCore.Lifecycle.readRecord id.key o with
+  | damaged why => simp only [runs_pstop, infra_eq]
+  | absent => exact runs_lakeStep tail Tail htail c evs r
+  | valid rec => exact runs_lakeStep tail Tail htail _ evs r
+
 theorem runs_served (g : Got) (s : Snap) (evs : Evs) (r : Except Stop Ctx) :
     Plan.Runs (served tail g s) evs (some r) ↔ ServedRun Tail g s evs r := by
-  unfold served ServedRun
+  unfold served ServedRun RecordRun
   rw [libraryOf_eq]
   cases libraryOfS s with
   | error st => exact runs_pstop st evs r
   | ok i =>
     simp only
-    rw [runs_fit (fits_file _ _ _)]
-    refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-    exact runs_onLake tail Tail htail _ o rest r
+    refine runs_ask _ _ _ fit_store (fun _ => rfl) _ _ evs r _ fun sid rest => ?_
+    cases sid with
+    | error why => simp only [onStore, runs_pstop, infra_eq]
+    | ok id =>
+      simp only [onStore]
+      rw [runs_fit (fits_file _ _ _)]
+      refine exists_congr fun o => exists_congr fun rest2 => and_congr_right fun _ => ?_
+      exact runs_onRecord tail Tail htail _ id o rest2 r
 
 theorem runs_onSnapshot (g : Got) (sr : Except FvdepCore.Library.Refusal Snap) (evs : Evs)
     (r : Except Stop Ctx) :

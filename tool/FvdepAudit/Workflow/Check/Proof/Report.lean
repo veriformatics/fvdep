@@ -34,12 +34,37 @@ theorem errOf_eq (e : FvdepCore.Manifest.Entry) (o : ModOut) : errOf e o = errS 
     | infra cause ns => simp [errOf, errS, publicCode_eq, subjectOf, subjectS]
     | verdict v rs => rfl
 
-theorem statusOf_eq (i : IndexFile) : Check.statusOf i = statusS i := rfl
+/-- U11 S1: the plan's status snapshot = the one written apart. -/
+theorem snapshotOf_eq (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile) :
+    snapshotOf rec i = snapshotS rec i := by cases rec <;> rfl
+
+theorem status_eq (c : Ctx) : c.status = snapshotS c.record c.index := snapshotOf_eq _ _
+
+theorem head_eq (c : Ctx) : c.head = statusHeadS c := rfl
+
+theorem line_eq (c : Ctx) : c.head.line = headLineS (statusHeadS c) := by
+  rw [head_eq]
+  cases statusHeadS c <;> rfl
+
+theorem state_eq (h : StatusHead) : h.state = headStateS h := by cases h <;> rfl
+
+theorem keptState_utc (s : FvdepCore.Doc.SnapshotState) :
+    (keptState s).fetched.all FvdepCore.Doc.isUtc = true := by
+  rcases s with ⟨c, f, x⟩
+  cases f with
+  | none => rfl
+  | some t => cases h : FvdepCore.Doc.isUtc t <;> simp [keptState, Option.filter, h]
+
+theorem kept_eq (h : StatusHead) : keptState (headStateS h) = fallbackS h := by
+  cases h with
+  | fetched c t =>
+    cases ht : FvdepCore.Doc.isUtc t <;> simp [keptState, headStateS, fallbackS, Option.filter, ht]
+  | pinned p => rfl
 
 theorem modReport_eq (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut) :
     modReport c t e o = modReportS c t e o := by
   unfold modReport modReportS
-  simp only [freshOf_eq, resultOf_eq, statusOf_eq]
+  simp only [freshOf_eq, resultOf_eq, status_eq]
   cases o with
   | stop s => simp [resultS]
   | refused r ds => simp [resultS, detailsS, policyReasons_eq]
@@ -65,9 +90,16 @@ theorem check_results :
           (v = .proven ∨ v = .matched) ∧ policyS p v ret = [] := by
   refine ⟨fun c t outs => ?_, fun _ => rfl, fun p v rs ret => ?_⟩
   · unfold report reportS
-    simp only [modReport_eq, errOf_eq, resultOf_eq, statusOf_eq]
+    simp only [modReport_eq, errOf_eq, resultOf_eq, status_eq, head_eq]
     cases c.lock <;> rfl
   · cases p <;> cases v <;> cases ret <;> simp [meets, policyS]
+
+/-- U11 S1 + S2: the one status snapshot + its head = the ones written apart. -/
+theorem snapshot_exact :
+    (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile),
+        snapshotOf rec i = snapshotS rec i) ∧
+      ∀ c : Ctx, c.status = snapshotS c.record c.index ∧ c.head = statusHeadS c :=
+  ⟨snapshotOf_eq, fun c => ⟨status_eq c, head_eq c⟩⟩
 
 /-! ## J -/
 
@@ -95,10 +127,10 @@ theorem moduleJson_eq (r : ModReport) : r.toJson = moduleS r := by
 theorem emptyResult_fits : FvdepCore.Doc.fits 31 (.obj emptyResult) = true := by decide
 
 theorem envelopeOf_eq (r : Report) : envelopeOf r = envelopeS r := by
-  rcases r with ⟨modules, errs, dis, proven, pin, exit⟩
+  rcases r with ⟨modules, errs, dis, proven, head, exit⟩
   have hm : ModReport.toJson = moduleS := funext moduleJson_eq
   unfold envelopeOf envelopeS
-  rw [hm]
+  rw [hm, state_eq]
   cases errs <;> rfl
 
 theorem checked_wf (e : FvdepCore.Doc.Envelope) (b : Bool) : (checked e b).wellFormed = true := by
@@ -107,7 +139,7 @@ theorem checked_wf (e : FvdepCore.Doc.Envelope) (b : Bool) : (checked e b).wellF
   · rename_i h
     simp only [Bool.and_eq_true] at h
     exact h.1
-  · simp [FvdepCore.Doc.Envelope.wellFormed, emptyResult_fits]
+  · simp [FvdepCore.Doc.Envelope.wellFormed, emptyResult_fits, keptState_utc]
 
 theorem checked_id (e : FvdepCore.Doc.Envelope) (b : Bool) (h : e.wellFormed = true)
     (hb : b = true) : checked e b = e := by simp [checked, h, hb]
@@ -128,7 +160,7 @@ theorem errS_some (e : FvdepCore.Manifest.Entry) (o : ModOut) :
 
 /-- U8 J1 + J2: the report's envelope is always well-formed + = J2's layout whenever that layout
 is + every receipt it carries is within D2 + D3, else fvdep's `internal` fault (exit 2, the
-default `result`, no trusted base, the status snapshot = the pin, never fetched); a stop's envelope
+default `result`, no trusted base, the status snapshot's head kept: `fallbackS`); a stop's envelope
 = its layout + well-formed; the written-apart report's `error` is present exactly when its exit is
 2. -/
 theorem json_results :
@@ -140,7 +172,7 @@ theorem json_results :
               (envelope r).exit = .failure ∧
               (envelope r).error.map (·.code) = some .internal ∧
               (envelope r).result = emptyResultS ∧
-              (envelope r).trusted = [] ∧ (envelope r).status = ⟨some r.pin, none, none⟩)) ∧
+              (envelope r).trusted = [] ∧ (envelope r).status = fallbackS r.head)) ∧
       (∀ (pin : Option Commit) (st : Stop),
         stopEnvelope pin st = stopEnvelopeS pin st ∧ (stopEnvelope pin st).wellFormed = true) ∧
       ∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
@@ -154,13 +186,14 @@ theorem json_results :
     have hf : ((envelopeS r).wellFormed && receiptsOk r) = false := by
       cases hw : (envelopeS r).wellFormed <;> cases hk : receiptsOk r <;> simp_all [receiptsOk_iff]
     simp only [checked, hf, Bool.false_eq_true, ↓reduceIte]
-    simp [envelopeS, emptyResult, emptyResultS]
+    simp [envelopeS, emptyResult, emptyResultS, kept_eq]
   · simp [stopEnvelope, FvdepCore.Doc.Envelope.wellFormed, emptyResult_fits]
   · intro c t outs
     have hiff :
       checkExit c.mf.policy
             (outs.map fun x =>
-              (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version)) =
+              (resultS x.2,
+                retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)) =
           .failure ↔
         ∃ x ∈ outs, (errS x.1 x.2).isSome = true := by
       rw [checkExit_failure]

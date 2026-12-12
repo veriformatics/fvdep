@@ -884,6 +884,137 @@ def case_clib_hooks(ctx: Ctx) -> None:
     host(b, "skew", b["skew"])
 
 
+def canon(doc: dict) -> bytes:
+    return (json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+
+
+def lib_clone(ctx: Ctx, name: str) -> tuple[Path, dict[str, str]]:
+    """A clone of the library repository (its own source, so its own store); HEAD = the pin."""
+    dst = ctx.base / name
+    git("clone", "-q", str(ctx.lib), str(dst), cwd=ctx.base)
+    return dst, ctx.env | {"FVDEP_LIBRARY_URL": str(dst)}
+
+
+def with_notice(lib: Path, name: str, reason: str) -> str:
+    """A commit on `lib` whose `name` (index.json or the feed) adds a retraction of base64.encode@1.0.0."""
+    doc = json.loads((lib / name).read_text())
+    doc["notices"] = doc["notices"] + [{"id": "base64.encode", "reason": reason, "replacement": None,
+                                        "version": "1.0.0"}]
+    (lib / name).write_bytes(canon(doc))
+    git("add", name, cwd=lib)
+    git("commit", "-qm", "retract base64.encode@1.0.0", cwd=lib)
+    return git("rev-parse", "HEAD", cwd=lib)
+
+
+def abi_module(ctx: Ctx, name: str, pin: str) -> Path:
+    """A project holding examples/launch's abi entry of base64.encode alone, pinned to `pin`."""
+    proj = project(ctx.base, name, pin, "fvdep-abi.toml")
+    head, *entries = (proj / "fvdep.toml").read_text().split("\n[modules.")
+    keep = [e for e in entries if e.startswith('"base64.encode"]')]
+    (proj / "fvdep.toml").write_text(head + "".join("\n[modules." + e for e in keep))
+    return proj
+
+
+def set_policy(proj: Path, policy: str) -> None:
+    head, *entries = (proj / "fvdep.toml").read_text().split("\n[modules.")
+    head = re.sub(r'\n*\[policy\]\nproof = "[a-z]+"\n', "\n", head).rstrip("\n")
+    head += f'\n\n[policy]\nproof = "{policy}"\n'
+    (proj / "fvdep.toml").write_text(head + "".join("\n[modules." + e for e in entries))
+
+
+RETRACT_REF = "base64.encode@1.0.0"
+
+
+def build_refused(ctx: Ctx, proj: Path, env: dict[str, str], name: str, want: str) -> None:
+    """`build-lib` refuses the retracted module (D2: not delivered), nothing built at `--out`."""
+    out = ctx.base / name
+    res = run([str(BIN), "build-lib", "base64.encode", "--out", str(out)], proj, env)
+    assert res.returncode == 1, (name, res.returncode, res.stdout, res.stderr)
+    assert res.stdout.splitlines() == [f"NOT BUILT {RETRACT_REF}: not delivered ({want})"], (name, res.stdout)
+    assert not out.exists(), "build-lib wrote its output"
+
+
+def case_retract_pin(ctx: Ctx) -> None:
+    """M3 through the pinned snapshot's notices (never fetched; U11 S1 + S4): `lock` under development
+    accepts the PROVEN module beside its retraction; `status` = not delivered + the retracted reason
+    + the pin's line (required: exit 1, development: exit 0); `build-lib` refuses under both
+    policies; the lock byte-identical."""
+    lib, env = lib_clone(ctx, "retract-pin-lib")
+    reason = "pinned retraction"
+    pin = with_notice(lib, "index.json", reason)
+    proj = abi_module(ctx, "retract-pin", pin)
+    want = f"retracted ({reason}); no replacement"
+    line = f"Status as of library commit {pin} (never fetched)"
+    set_policy(proj, "development")
+    res = run([str(BIN), "lock"], proj, env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    assert f"  not delivered: {want}" in res.stdout.splitlines(), res.stdout
+    lock = (proj / "fvdep.lock").read_bytes()
+    for policy, code in (("development", 0), ("required", 1)):
+        set_policy(proj, policy)
+        st = run([str(BIN), "status"], proj, env)
+        assert st.returncode == code, (policy, st.returncode, st.stdout, st.stderr)
+        assert st.stdout.splitlines() == [f"NOT DELIVERED {RETRACT_REF}: {want}", line], (policy, st.stdout)
+        doc = json.loads(run([str(BIN), "status", "--json"], proj, env).stdout)
+        assert doc["exit"] == code and doc["status"] == {"commit": pin, "fetched": None, "fetch_error": None}, doc
+        assert doc["result"]["modules"][0]["reason"] == {"code": "retracted", "detail": want}, doc
+        build_refused(ctx, proj, env, f"retract-pin-out-{policy}", want)
+    assert (proj / "fvdep.lock").read_bytes() == lock, "status or build-lib changed the lock"
+
+
+def case_retract_fetched(ctx: Ctx) -> None:
+    """M3 through a fetched record (U11 S1 + S2 + L4): a delivered module; `fvdep fetch` records the head
+    feed's retraction → `status` not delivered (required: exit 1) with the fetch's time + head on its
+    line + in the envelope; `check` PROVEN + `not delivered` (required: exit 1; development: exit 0,
+    the policy met); `build-lib` refuses under both policies; a feed rollback keeps the recorded
+    notice (still retracted); the project byte-identical."""
+    lib, env = lib_clone(ctx, "retract-fetched-lib")
+    proj = abi_module(ctx, "retract-fetched", ctx.pin)
+    res = run([str(BIN), "lock"], proj, env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    ok = run([str(BIN), "status"], proj, env)
+    assert ok.returncode == 0, (ok.returncode, ok.stdout, ok.stderr)
+    assert ok.stdout.splitlines()[0] == f"DELIVERED {RETRACT_REF} Launch.Base64Abi.encode", ok.stdout
+    reason = "fetched retraction"
+    want = f"retracted ({reason}); no replacement"
+    head = with_notice(lib, "lifecycle-v1.json", reason)
+    fe = run([str(BIN), "fetch"], proj, env)
+    prefix = f"Fetched library status at {head} ("
+    assert fe.returncode == 0 and fe.stdout.startswith(prefix), (fe.returncode, fe.stdout, fe.stderr)
+    fetched = fe.stdout.strip()[len(prefix):-1]
+    line = f"Status as of {fetched} ({head})"
+    manifest = (proj / "fvdep.toml").read_bytes()
+    before = snapshot(proj)
+    st = run([str(BIN), "status"], proj, env)
+    assert st.returncode == 1, (st.returncode, st.stdout, st.stderr)
+    assert st.stdout.splitlines() == [f"NOT DELIVERED {RETRACT_REF}: {want}", line], st.stdout
+    doc = json.loads(run([str(BIN), "status", "--json"], proj, env).stdout)
+    assert doc["status"] == {"commit": head, "fetched": fetched, "fetch_error": None}, doc
+    assert doc["result"]["modules"][0]["reason"] == {"code": "retracted", "detail": want}, doc
+    ck = run([str(BIN), "check"], proj, env)
+    lines = ck.stdout.splitlines()
+    assert ck.returncode == 1, (ck.returncode, ck.stdout, ck.stderr)
+    assert lines[:2] == [f"PROVEN {RETRACT_REF} Launch.Base64Abi.encode", f"  not delivered: {want}"], lines
+    assert lines[-1] == line, lines
+    build_refused(ctx, proj, env, "retract-fetched-out-required", want)
+    set_policy(proj, "development")
+    dv = json.loads(run([str(BIN), "check", "--json"], proj, env).stdout)
+    [m] = dv["result"]["modules"]
+    assert dv["exit"] == 0 and m["verdict"] == "proven" and m["policy_met"], dv
+    assert m["retracted"] == {"reason": reason, "replacement": None}, m
+    assert dv["status"] == {"commit": head, "fetched": fetched, "fetch_error": None}, dv
+    dst = run([str(BIN), "status"], proj, env)
+    assert dst.returncode == 0 and dst.stdout.splitlines() == [f"NOT DELIVERED {RETRACT_REF}: {want}", line], dst.stdout
+    build_refused(ctx, proj, env, "retract-fetched-out-development", want)
+    (proj / "fvdep.toml").write_bytes(manifest)
+    git("reset", "-q", "--hard", ctx.pin, cwd=lib)
+    back = run([str(BIN), "fetch"], proj, env)
+    assert back.returncode == 0 and back.stdout.startswith(f"Fetched library status at {ctx.pin} ("), back.stdout
+    rb = run([str(BIN), "status"], proj, env)
+    assert rb.returncode == 1 and rb.stdout.splitlines()[0] == f"NOT DELIVERED {RETRACT_REF}: {want}", rb.stdout
+    assert snapshot(proj) == before, "a judging command changed the project"
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
@@ -894,7 +1025,8 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed,
          "W.mismatch.line": case_mismatch_line, "W.init.cache": case_init_cache,
          "W.clib.c4": case_clib_c4, "W.clib.elf": case_clib_elf, "W.clib.host": case_clib_host,
-         "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out}
+         "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out,
+         "W.retract.pin": case_retract_pin, "W.retract.fetched": case_retract_fetched}
 
 
 def main() -> int:

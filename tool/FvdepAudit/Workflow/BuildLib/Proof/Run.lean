@@ -25,7 +25,7 @@ open FvdepAudit.Workflow.Check.Proof (runs_ask runs_ok fits_file fits_project fi
   fits_snapshot fit_dest fit_capture fit_tools fit_rows fit_closure fit_view fit_leanexport
   fit_barrier fit_clock lines_eq infra_eq plain_eq irregular_eq internalStop_eq publicOf_eq
   subjectOf_eq projection_eq captureMods_eq projectDir_eq manifestText_eq manifestOf_eq requested_eq
-  lockOf_eq runs_onSnapshot statusOf_eq whyStop_eq)
+  lockOf_eq runs_onSnapshot status_eq whyStop_eq)
 open FvdepAudit.Workflow.Status.Proof (needs_iff)
 open FvdepAudit.Workflow.Status.Spec (needsS)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_last)
@@ -195,7 +195,7 @@ theorem runs_built (j : Job) (shape root : String) (evs : Evs) (code : UInt32) :
   unfold built
   rw [runs_last (Plan.fits_out _)]
   simp only [lines_eq, builtLinesS, subjectOf_eq, FvdepCore.Workflow.Status.trustedIds,
-    libraryFile_eq, shimId_eq]
+    libraryFile_eq, shimId_eq, FvdepAudit.Workflow.Check.Proof.line_eq]
 
 theorem runs_publish (j : Job) (shape root : String) (header lib helper record : ByteArray)
     (evs : Evs) (code : UInt32) :
@@ -488,9 +488,10 @@ theorem runs_delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out :
           refine
             runs_entryWith h c files 0 e code _ _ _ _ (fun st evs => runs_halt st [] evs code)
               (fun x srcs impl evs => ?_) rest
-          simp only [statusOf_eq]
+          simp only [status_eq]
           cases
-            statusReason c.mf.manifest lk (FvdepAudit.Workflow.Check.Spec.statusS c.index) x with
+            statusReason c.mf.manifest lk
+              (FvdepAudit.Workflow.Check.Spec.snapshotS c.record c.index) x with
           | some r => simp only [runs_notBuilt, notDelivered_eq]
           | none =>
             simp only

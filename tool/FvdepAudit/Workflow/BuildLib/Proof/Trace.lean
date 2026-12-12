@@ -13,7 +13,7 @@ open FvdepCore.Workflow.Check (Ctx Limits Got)
 open FvdepCore.Workflow.BuildLib (Args Job)
 open FvdepCore.CLib
 open FvdepAudit.Workflow.BuildLib.Spec
-open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends SnapRun ServedRun)
+open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends SnapRun ServedRun RecordRun LakeRun)
 open FvdepAudit.Index.Command.Spec (Out)
 
 /-- An event fit for a `build-lib` run: its effect allowed (B2), a text write = escaped lines. -/
@@ -471,6 +471,41 @@ theorem delivery_good (h : ByteArray → String) (lim : Limits) (c : Ctx) (out :
 
 /-! ## Q5 + Q6 -/
 
+theorem lake_good {m : ModuleId} (c : Ctx) (L₁ : Evs) (r : Except Stop Ctx) (L₂ : Evs)
+    (code : UInt32) (hs : LakeRun (fun c evs r => Ends evs r (.ok c)) c L₁ r)
+    (hk : ∀ c, r = .ok c → Good m L₂ code) : Good m (L₁ ++ L₂) code := by
+  obtain ⟨o, rest, rfl, hr⟩ := hs
+  refine
+    good_step (by simp [BuildLibAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
+      (by simp [OutWrite]) ?_
+  split at hr
+  · obtain ⟨rest2, rfl, rfl, rfl⟩ := hr
+    exact good_cons (bev_err _ _) (notWrite_err _) (hk _ rfl)
+  · obtain ⟨rfl, rfl⟩ := hr
+    exact hk _ rfl
+
+theorem record_good {m : ModuleId} (c : Ctx) (L₁ : Evs) (r : Except Stop Ctx) (L₂ : Evs)
+    (code : UInt32) (hs : RecordRun (fun c evs r => Ends evs r (.ok c)) c L₁ r)
+    (hk : ∀ c, r = .ok c → Good m L₂ code) (hst : ∀ st, r = .error st → Good m L₂ code) :
+    Good m (L₁ ++ L₂) code := by
+  unfold RecordRun Asked at hs
+  obtain ⟨sid, rest, rfl, hr⟩ := hs
+  refine
+    good_step (by simp [BuildLibAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
+      (by simp [OutWrite]) ?_
+  split at hr
+  · obtain ⟨rfl, rfl⟩ := hr
+    exact hst _ rfl
+  · obtain ⟨o, rest2, rfl, hr⟩ := hr
+    refine
+      good_step (by simp [BuildLibAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
+        (by simp [OutWrite]) ?_
+    split at hr
+    · obtain ⟨rfl, rfl⟩ := hr
+      exact hst _ rfl
+    · exact lake_good _ _ r L₂ code hr hk
+    · exact lake_good _ _ r L₂ code hr hk
+
 theorem served_good {m : ModuleId} (g : Got) (s : FvdepCore.Oracle.Snap) (L₁ : Evs)
     (r : Except Stop Ctx) (L₂ : Evs) (code : UInt32)
     (hs : ServedRun (fun c evs r => Ends evs r (.ok c)) g s L₁ r)
@@ -480,15 +515,7 @@ theorem served_good {m : ModuleId} (g : Got) (s : FvdepCore.Oracle.Snap) (L₁ :
   split at hs
   · obtain ⟨rfl, rfl⟩ := hs
     exact hst _ rfl
-  · obtain ⟨o, rest, rfl, hr⟩ := hs
-    refine
-      good_step (by simp [BuildLibAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
-        (by simp [OutWrite]) ?_
-    split at hr
-    · obtain ⟨rest2, rfl, rfl, rfl⟩ := hr
-      exact good_cons (bev_err _ _) (notWrite_err _) (hk _ rfl)
-    · obtain ⟨rfl, rfl⟩ := hr
-      exact hk _ rfl
+  · exact record_good _ L₁ r L₂ code hs hk hst
 
 theorem snap_good {m : ModuleId} (g : Got)
     (sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap) (L₁ : Evs) (r : Except Stop Ctx)

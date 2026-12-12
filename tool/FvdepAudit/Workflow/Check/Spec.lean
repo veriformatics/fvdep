@@ -6,7 +6,8 @@ import FvdepCore.Workflow.Check
 Q1–Q6, W1): a complete run as a relation over the observation answers, in C2's order — the project
 (Q1), the manifest (Q3: Q2's read, the text stage, Lake's parse, `validate`), C1's requested ids,
 the lock (Q4), W1's cache check, the pinned snapshot (Q5: its notice, the toolchain, `index.json`),
-the consumer's Lake pin (Q6: its line), the one capture + T1 (+ K4) + the library's rows (none for a
+the library source's lifecycle record (U11 S1 + S3: the store, L3's read; damaged = `io`), the
+consumer's Lake pin (Q6: its line), the one capture + T1 (+ K4) + the library's rows (none for a
 request without a proof entry) — then each requested entry in manifest order (C3: the index row,
 K's discovery + E2's coherence, the digests, the projection; C4: the barrier; C5: the view, E3's
 export + the entry's spec + ABI shape, the shape + trusted-root checks, the key; C6: the phases,
@@ -35,7 +36,10 @@ renderings, `codeWord`, `PublicCode.spelling`, `Trust.residues`, the report's te
 relation's writes (`Stopped`, `Finished`) name the plan's `report`, `envelope` + `stopEnvelope` —
 each equal to its layout written apart below (`reportS`: claim `checkResults`; `envelopeS`,
 `stopEnvelopeS`: claim `jsonResults`) — + `jsonLine` (U3 J4's canonical text of U3 D6's
-`Envelope.toJson`, then LF). -/
+`Envelope.toJson`, then LF). U11 S1–S3 adds the store + L3's record read (`readRecord`: claim
+`recordReadExact`; the damage text `Library.damaged` = tested presentation), the status snapshot
+(`snapshotS`: claim `snapshotExact`) + its head (`statusHeadS`, `headStateS`; J2's fallback keeps a
+UTC fetch time: `isUtc`, U3 D2). -/
 
 namespace FvdepAudit.Workflow.Check.Spec
 
@@ -235,25 +239,46 @@ def CaptureRun (c : Ctx) (evs : Evs) (r : Except Stop Ctx) : Prop :=
         | .error k => Ends rest r (.error (infraS (publicS k.code) k.detail))
         | .ok fp => Ends rest r (.ok { c with fp })
 
-/-- Q5 after the snapshot: the toolchain + `index.json`, Q6's read + line, then `Tail` (`check` +
-`lock`: the capture). -/
+/-- Q6: the consumer's Lake pin read (its line on stderr when Lake's lock pins another commit),
+then `Tail`. -/
+def LakeRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (c : Ctx) (evs : Evs)
+    (r : Except Stop Ctx) : Prop :=
+  ∃ o rest,
+    evs = (.file c.dir "lake-manifest.json" lockBytes, .file o) :: rest ∧
+      match lakeLineS (toString c.mf.library) o with
+      | some l => ∃ rest2, rest = (.err (Out [l]), .done) :: rest2 ∧ Tail c rest2 r
+      | none => Tail c rest r
+
+/-- U11 S1 + S3 after Q5: the library source's store, L3's read of its record (`readRecord`: absent
+= never fetched, damaged = `io` before any module, valid = the context's record), then Q6. -/
+def RecordRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (c : Ctx) (evs : Evs)
+    (r : Except Stop Ctx) : Prop :=
+  Asked .store Workflow.Response.store evs fun sid rest =>
+    match sid with
+    | .error why => Ends rest r (.error (infraS .io why))
+    | .ok id =>
+      ∃ o rest2,
+        rest = (.file id.dir "lifecycle.json" FvdepCore.Lifecycle.recordCap, .file o) :: rest2 ∧
+          match FvdepCore.Lifecycle.readRecord id.key o with
+          | .damaged why =>
+            Ends rest2 r (.error (infraS .io (FvdepCore.Library.damaged id.source why)))
+          | .absent => LakeRun Tail c rest2 r
+          | .valid rec => LakeRun Tail { c with record := some rec } rest2 r
+
+/-- Q5 after the snapshot: the toolchain + `index.json`, U11 S1's record, Q6's read + line, then
+`Tail` (`check` + `lock`: the capture). -/
 def ServedRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (g : Got) (s : Snap) (evs : Evs)
     (r : Except Stop Ctx) : Prop :=
   match libraryOfS s with
   | .error st => Ends evs r (.error st)
   | .ok i =>
-    ∃ o rest,
-      evs = (.file g.dir "lake-manifest.json" lockBytes, .file o) :: rest ∧
-        let c : Ctx :=
-          { dir := g.dir
-            mf := g.mf
-            lock := g.lock
-            snap := s
-            index := i
-            entries := g.entries }
-        match lakeLineS (toString g.mf.library) o with
-        | some l => ∃ rest2, rest = (.err (Out [l]), .done) :: rest2 ∧ Tail c rest2 r
-        | none => Tail c rest r
+    RecordRun Tail
+      { dir := g.dir
+        mf := g.mf
+        lock := g.lock
+        snap := s
+        index := i
+        entries := g.entries } evs r
 
 /-- Q5: L's typed refusal — every `Fetch failed` refusal = `fetch_failed` (its line, L6's text,
 the detail), a store fault = `io` (`infra io: <detail>`). -/
@@ -672,8 +697,8 @@ def LoopRun (h : ByteArray → String) (lim : Limits) (c : Ctx) :
       evs = evs₁ ++ evs₂ ∧
         EntryRun h lim c i e evs₁ o ∧ LoopRun h lim c (i + 1) es evs₂ rest ∧ outs = (e, o) :: rest
 
-/-- C2's stop: its line on stderr, exit 2; `--json` (J1): then its envelope (no status snapshot
-reached: no commit), the last write. -/
+/-- C2's stop: its line on stderr, exit 2; `--json` (J1): then its envelope (no status: a stop
+judges no module, also after U11 S1's read — contract S2), the last write. -/
 def Stopped (json : Bool) (st : Stop) (evs : Evs) : Prop :=
   if json then
     evs = [(.err (Out [st.line]), .done), (.outBytes (jsonLine (stopEnvelope none st)), .done)]
@@ -712,7 +737,7 @@ def errS (e : FvdepCore.Manifest.Entry) : ModOut → Option Stop
 
 /-- O2 + J2: the clock's refusal after the loop — the loop's exit-2 causes `errs` (manifest order),
 then the clock's (`clockStopS`): their lines on stderr, exit 2; `--json` (J1): then the stop
-envelope (no status snapshot reached) of the earliest cause, the last write. -/
+envelope (no status: a stop judges no module) of the earliest cause, the last write. -/
 def ClockStopped (json : Bool) (errs : List Stop) (evs : Evs) : Prop :=
   if json then
     evs =
@@ -755,9 +780,10 @@ def CheckRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (c
 
 /-! ## The trace claims' vocabulary (C2, C3) -/
 
-/-- An effect `fvdep check` may issue: the project's selection, a project file's read, Lake's
-parse, the snapshot, a workflow effect other than the writer lock's guard (K1: `lock`'s alone), an
-output (text lines, `--json`'s envelope bytes). -/
+/-- An effect `fvdep check` may issue: the project's selection, a file read (a project file, or the
+library store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, a workflow effect other than
+the writer lock's guard (K1: `lock`'s alone; U11 S1's store query among them), an output (text
+lines, `--json`'s envelope bytes). -/
 def Allowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d n c, e = .file d n c) ∨
@@ -796,13 +822,44 @@ def resultS : ModOut → Result
   | .refused r _ => .verdict .notProven [r]
   | .judged _ r _ _ => r
 
-/-- P8's status snapshot before any fetch: the pinned snapshot's operation notices (U11 B1: a
-profile notice never enters `Status.Snapshot`). -/
-def statusS (i : IndexFile) : Snapshot :=
-  ⟨i.notices.filterMap fun n =>
-      match n.id with
-      | .operation m => some ⟨m, n.version, n.reason, n.replacement⟩
-      | .profile _ => none⟩
+/-- A notice's operation form (U11 B1: a profile notice never enters `Status.Snapshot`). -/
+def opNoticeS (id : EntryId) (v : EntryVersion) (reason : String) (rep : Option EntryVersion) :
+    Option FvdepCore.Status.Notice :=
+  match id with
+  | .operation m => some ⟨m, v, reason, rep⟩
+  | .profile _ => none
+
+/-- U11 S1 (`snapshotExact`): the command's status snapshot — the record's observed operation
+notices (none without a record: never fetched), then the pinned snapshot's (P8 reads the first
+match). -/
+def snapshotS (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile) : Snapshot :=
+  ⟨(match rec with
+      | some r => r.observed.filterMap fun n => opNoticeS n.id n.version n.reason n.replacement
+      | none => []) ++
+      i.notices.filterMap fun n => opNoticeS n.id n.version n.reason n.replacement⟩
+
+/-- U11 S2: the status snapshot's head — the record's head commit + its fetch time, else the pin
+(never fetched). -/
+def statusHeadS (c : Ctx) : StatusHead :=
+  match c.record with
+  | some r => .fetched r.commit r.fetched
+  | none => .pinned c.mf.library
+
+/-- U11 S2: the head's status line. -/
+def headLineS : StatusHead → String
+  | .fetched c t => s!"Status as of {t} ({c})"
+  | .pinned p => s!"Status as of library commit {p} (never fetched)"
+
+/-- U11 S2 + U3 D6: the head's envelope state (`{commit, fetched, null}`; never fetched =
+`{pin, null, null}`). -/
+def headStateS : StatusHead → FvdepCore.Doc.SnapshotState
+  | .fetched c t => ⟨some c, some t, none⟩
+  | .pinned p => ⟨some p, none, none⟩
+
+/-- J2's layout fallback: the head's state, a fetch time outside D2's UTC (`isUtc`) dropped. -/
+def fallbackS : StatusHead → FvdepCore.Doc.SnapshotState
+  | .fetched c t => ⟨some c, if FvdepCore.Doc.isUtc t then some t else none, none⟩
+  | .pinned p => ⟨some p, none, none⟩
 
 /-- U2 P3: a judged module's fresh receipt (its key's request, the pin, `v1`, the saved policy,
 the clock's `t`). -/
@@ -826,11 +883,11 @@ def detailsS : ModOut → List String
 infrastructure result keeping none); else its U2 result's verdict + reasons (an infrastructure
 result with negatives: NOT PROVEN over a proof entry, MISMATCH over a differential one, its
 negatives as the reasons), §5's failed clauses, U2 P1 over the saved policy, P8's retraction (the
-pinned snapshot's notices), P9's lock state (the lock's first entry for the module vs the fresh
+status snapshot: `snapshotS`), P9's lock state (the lock's first entry for the module vs the fresh
 receipt, when both are present), the fresh receipt, its recorded causes. -/
 def modReportS (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut) :
     Option ModReport :=
-  let ret := retraction (statusS c.index) e.decl.module e.decl.version
+  let ret := retraction (snapshotS c.record c.index) e.decl.module e.decl.version
   let fresh := freshS c t o
   let lk := c.lock.bind fun l => fresh.map fun f => lockState (entriesFor l e.decl.module).head? f
   match resultS o with
@@ -861,7 +918,8 @@ def modReportS (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut
 
 /-- R8: the report written apart — C8's blocks + exit-2 causes in manifest order, P5's first
 disagreement over a present lock, whether a block is PROVEN (the trusted base's line + field), the
-pin (the status snapshot before any fetch), C11's exit (U2 P2/P9 over the fresh results + P8). -/
+status snapshot's head (U11 S2: `statusHeadS`), C11's exit (U2 P2/P9 over the fresh results + P8).
+-/
 def reportS (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) : Report :=
   { modules := outs.filterMap fun x => modReportS c t x.1 x.2
     errs := outs.filterMap fun x => errS x.1 x.2
@@ -871,11 +929,11 @@ def reportS (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × Mod
       | none => none
     proven :=
       (outs.filterMap fun x => modReportS c t x.1 x.2).any fun r => decide (r.verdict = .proven)
-    pin := c.mf.library
+    head := statusHeadS c
     exit :=
       checkExit c.mf.policy
         (outs.map fun x =>
-          (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version)) }
+          (resultS x.2, retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)) }
 
 /-! ## J (`jsonResults`) -/
 
@@ -944,7 +1002,8 @@ def ReceiptsWF (r : Report) : Prop :=
 
 /-- J2: a report's envelope — `check`, the report's exit, the first exit-2 cause (code + detail) as
 `error`, `result` = the module objects in order + nothing written + no pin move, the status
-snapshot = the pin, never fetched, `trusted` = the trusted base's ids with a PROVEN block. -/
+snapshot = its head (U11 S2: `headStateS`), `trusted` = the trusted base's ids with a PROVEN block.
+-/
 def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
   { command := .check
     exit := r.exit
@@ -953,7 +1012,7 @@ def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
       | s :: _ => some ⟨s.code, s.detail⟩
       | [] => none
     result := [("library", .null), ("modules", .arr (r.modules.map moduleS)), ("wrote", .arr [])]
-    status := ⟨some r.pin, none, none⟩
+    status := headStateS r.head
     trusted :=
       if r.proven then
         (FvdepCore.Trust.residues.map (·.1)).filter fun x =>

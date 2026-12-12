@@ -42,7 +42,7 @@ theorem lock_results :
               (FvdepCore.Workflow.Lock.envelope r k).error.map (·.code) = some .internal ∧
               (FvdepCore.Workflow.Lock.envelope r k).result = emptyResultS ∧
               (FvdepCore.Workflow.Lock.envelope r k).trusted = [] ∧
-              (FvdepCore.Workflow.Lock.envelope r k).status = ⟨some r.pin, none, none⟩)) ∧
+              (FvdepCore.Workflow.Lock.envelope r k).status = fallbackS r.head)) ∧
       (∀ st : Stop,
         FvdepCore.Workflow.Lock.stopEnvelope st = stopEnvelopeLS st ∧
           (FvdepCore.Workflow.Lock.stopEnvelope st).wellFormed = true) ∧
@@ -60,7 +60,7 @@ theorem lock_results :
       cases hw : (envelopeLS r k).wellFormed <;> cases hk : receiptsOk r <;>
         simp_all [receiptsOk_iff]
     simp only [checked, hf, Bool.false_eq_true, ↓reduceIte]
-    simp [envelopeLS, emptyResult, emptyResultS]
+    simp [envelopeLS, emptyResult, emptyResultS, FvdepAudit.Workflow.Check.Proof.kept_eq]
   · simp [FvdepCore.Workflow.Lock.stopEnvelope, stopEnvelope, FvdepCore.Doc.Envelope.wellFormed,
       emptyResult_fits]
 

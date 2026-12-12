@@ -164,7 +164,8 @@ theorem commit_events (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.En
     evs = [] ∨
       ∃ recs resp,
         ((outs.map fun x =>
-                  (resultS x.2, retraction (statusS c.index) x.1.decl.module x.1.decl.version)).all
+                  (resultS x.2,
+                    retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)).all
               fun x => meets c.mf.policy x.1 x.2) =
             true ∧
           (outs.mapM fun x => freshS c t x.2) = some recs ∧

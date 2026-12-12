@@ -160,13 +160,14 @@ structure ModStatus where
 
 /-- S1 + S2: the report — each module without an exit-2 cause (manifest order) + its reason, the
 exit-2 causes (manifest order), P5's first disagreement, whether a module is delivered (the
-trusted line + field), the pin, the exit (U2 P7; exit 2 with a cause). -/
+trusted line + field), the status snapshot's head (U11 S2), the exit (U2 P7; exit 2 with a cause).
+-/
 structure Report where
   modules : List ModStatus
   errs : List Stop
   disagreement : Option Disagreement
   delivered : Bool
-  pin : Commit
+  head : StatusHead
   exit : Exit
 
 /-- S1: no lock — every manifest module `no lock entry`, exit 1 (an empty manifest: exit 0). -/
@@ -175,7 +176,7 @@ def absent (c : Ctx) : Report :=
     errs := []
     disagreement := none
     delivered := false
-    pin := c.mf.library
+    head := c.head
     exit := if c.entries.isEmpty then .ok else .negative }
 
 /-- S1: the lock disagrees with the manifest (U2 P5) — every module not delivered with it, exit 1,
@@ -185,7 +186,7 @@ def disagree (c : Ctx) (ds : List Disagreement) : Report :=
     errs := []
     disagreement := ds.head?
     delivered := false
-    pin := c.mf.library
+    head := c.head
     exit := .negative }
 
 /-- S1: the files agree — each module's reason = U2 P6 over its inputs + the pinned snapshot's
@@ -195,7 +196,7 @@ def report (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry × ModIn
     outs.filterMap fun x =>
       match x.2 with
       | .stop _ => none
-      | o => some ⟨x.1.decl, statusReason c.mf.manifest lk (statusOf c.index) (inputsFor c x.1 o)⟩
+      | o => some ⟨x.1.decl, statusReason c.mf.manifest lk c.status (inputsFor c x.1 o)⟩
   let errs :=
     outs.filterMap fun x =>
       match x.2 with
@@ -205,11 +206,10 @@ def report (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry × ModIn
     errs
     disagreement := none
     delivered := ms.any fun m => m.reason.isNone
-    pin := c.mf.library
+    head := c.head
     exit :=
       if errs.isEmpty then
-        statusExit c.mf.policy c.mf.manifest lk (statusOf c.index)
-          (outs.map fun x => inputsFor c x.1 x.2)
+        statusExit c.mf.policy c.mf.manifest lk c.status (outs.map fun x => inputsFor c x.1 x.2)
       else .failure }
 
 /-! ### Text (tested presentation over the report) -/
@@ -247,7 +247,7 @@ def present (r : Report) : List String × List String × UInt32 :=
             s!"fvdep.lock and fvdep.toml disagree ({disagreementText d})").toList
       else r.modules.map line) ++
       (if r.delivered then [s!"Trusted base: {", ".intercalate trustedIds}"] else []) ++
-      [s!"Status as of library commit {r.pin} (never fetched)"],
+      [r.head.line],
     r.errs.map (·.line), r.exit.code)
 
 /-! ### JSON (J2) -/
@@ -292,7 +292,7 @@ def envelopeOf (r : Report) : FvdepCore.Doc.Envelope :=
           | some d => .str (FvdepCore.Doc.clip (disagreementText d))
           | none => .null),
         ("modules", .arr (r.modules.map ModStatus.toJson))]
-    status := ⟨some r.pin, none, none⟩
+    status := r.head.state
     trusted := if r.delivered then trustedIds else [] }
 
 /-- J2's layout check at the producer (status carries no receipt): outside schema 1's layout =
@@ -305,7 +305,7 @@ def envelope (r : Report) : FvdepCore.Doc.Envelope :=
       exit := .failure
       error := some ⟨.internal, "the --json document does not fit schema 1"⟩
       result := emptyResult
-      status := ⟨e.status.commit, none, none⟩
+      status := keptState e.status
       trusted := [] }
 
 /-- J1 + J2: a stop's envelope (no status snapshot reached). -/
