@@ -246,10 +246,26 @@ theorem out0_ev (ms : List String) (evs : Evs) (code : UInt32)
   subst hy
   exact lev_out (fun _ => by simp [ShowAllowed]) _ _
 
-theorem asked_ev {β : Type} {e : Workflow.Eff} {inj : β → Workflow.Response} {L : Evs}
-    {P : β → Evs → Prop} (he : ShowAllowed (.workflow e))
-    (hP : ∀ x rest, P x rest → ∀ y ∈ rest, LEv ShowAllowed y) (h : Asked e inj L P) :
-    ∀ y ∈ L, LEv ShowAllowed y := by
+/-- `A` admits R3's resolution at module index `n` (T1 without kernel pins, the discovery, the
+view, an export) + a stop's stderr line. -/
+structure ResolveFits (A : FvdepCore.Eff → Prop) (n : Nat) : Prop where
+  tools : A (.workflow (.tools false))
+  closure : ∀ t rs, A (.workflow (.closure n t rs))
+  view : ∀ t rs, A (.workflow (.view n t rs))
+  leanexport : ∀ v im rs, A (.workflow (.leanexport n v im rs))
+  err : ∀ s, A (.err s)
+
+theorem textStoppedIn_ev {A : FvdepCore.Eff → Prop} (hA : ∀ s, A (.err s)) :
+    StopFit A TextStopped := by
+  intro st evs code h x hx
+  obtain ⟨rfl, -⟩ := h
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+  subst hx
+  exact lev_err hA _ _
+
+theorem askedIn_ev {A : FvdepCore.Eff → Prop} {β : Type} {e : Workflow.Eff}
+    {inj : β → Workflow.Response} {L : Evs} {P : β → Evs → Prop} (he : A (.workflow e))
+    (hP : ∀ x rest, P x rest → ∀ y ∈ rest, LEv A y) (h : Asked e inj L P) : ∀ y ∈ L, LEv A y := by
   obtain ⟨x, rest, rfl, h⟩ := h
   intro y hy
   rw [List.mem_cons] at hy
@@ -257,40 +273,55 @@ theorem asked_ev {β : Type} {e : Workflow.Eff} {inj : β → Workflow.Response}
   · exact lev_quiet _ he (fun _ h => by cases h) (fun _ h => by cases h)
   · exact hP x rest h y hy
 
+/-- R3's resolution at module index `n`: its events are fit under every `A` admitting them. -/
+theorem resolveRunIn_ev {A : FvdepCore.Eff → Prop} {n : Nat} (hA : ResolveFits A n) {K : ShownRel}
+    (hK : ∀ x evs code, K x evs code → ∀ y ∈ evs, LEv A y) (h : ByteArray → String) (lim : Limits)
+    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (o : FvdepCore.Index.Operation) (L : Evs) (code : UInt32)
+    (hr : ResolveRun h lim n TextStopped K c i s o L code) : ∀ y ∈ L, LEv A y := by
+  refine askedIn_ev hA.tools (fun x rest hx => ?_) hr
+  cases x with
+  | error e => exact textStoppedIn_ev hA.err _ _ _ hx
+  | ok _ =>
+    refine askedIn_ev (hA.closure _ _) (fun y rest2 hy => ?_) hx
+    unfold ClosureRun at hy
+    split at hy
+    · exact textStoppedIn_ev hA.err _ _ _ hy
+    · split at hy
+      · exact textStoppedIn_ev hA.err _ _ _ hy
+      · refine askedIn_ev (hA.view _ _) (fun z rest3 hz => ?_) hy
+        unfold ViewRun at hz
+        split at hz
+        · exact textStoppedIn_ev hA.err _ _ _ hz
+        · refine askedIn_ev (hA.leanexport _ _ _) (fun w rest4 hw => ?_) hz
+          unfold EntryExportRun at hw
+          split at hw
+          · exact textStoppedIn_ev hA.err _ _ _ hw
+          · split at hw
+            · exact textStoppedIn_ev hA.err _ _ _ hw
+            · split at hw
+              · refine askedIn_ev (hA.leanexport _ _ _) (fun u rest5 hu => ?_) hw
+                unfold SpecExportRun at hu
+                split at hu
+                · exact textStoppedIn_ev hA.err _ _ _ hu
+                · split at hu
+                  · exact textStoppedIn_ev hA.err _ _ _ hu
+                  · exact hK _ _ _ hu
+              · exact textStoppedIn_ev hA.err _ _ _ hw
+              · exact textStoppedIn_ev hA.err _ _ _ hw
+
+theorem showResolve : ResolveFits ShowAllowed 0 where
+  tools := by simp [ShowAllowed]
+  closure _ _ := by simp [ShowAllowed]
+  view _ _ := by simp [ShowAllowed]
+  leanexport _ _ _ := by simp [ShowAllowed]
+  err _ := by simp [ShowAllowed]
+
 theorem resolveRun_ev {K : ShownRel} (hK : ShownFit K) (h : ByteArray → String) (lim : Limits)
     (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
     (o : FvdepCore.Index.Operation) (L : Evs) (code : UInt32)
-    (hr : ResolveRun h lim TextStopped K c i s o L code) : ∀ y ∈ L, LEv ShowAllowed y := by
-  refine asked_ev (by simp [ShowAllowed]) (fun x rest hx => ?_) hr
-  cases x with
-  | error e => exact textStopped_ev _ _ _ hx
-  | ok _ =>
-    refine asked_ev (by simp [ShowAllowed]) (fun y rest2 hy => ?_) hx
-    unfold ClosureRun at hy
-    split at hy
-    · exact textStopped_ev _ _ _ hy
-    · split at hy
-      · exact textStopped_ev _ _ _ hy
-      · refine asked_ev (by simp [ShowAllowed]) (fun z rest3 hz => ?_) hy
-        unfold ViewRun at hz
-        split at hz
-        · exact textStopped_ev _ _ _ hz
-        · refine asked_ev (by simp [ShowAllowed]) (fun w rest4 hw => ?_) hz
-          unfold EntryExportRun at hw
-          split at hw
-          · exact textStopped_ev _ _ _ hw
-          · split at hw
-            · exact textStopped_ev _ _ _ hw
-            · split at hw
-              · refine asked_ev (by simp [ShowAllowed]) (fun u rest5 hu => ?_) hw
-                unfold SpecExportRun at hu
-                split at hu
-                · exact textStopped_ev _ _ _ hu
-                · split at hu
-                  · exact textStopped_ev _ _ _ hu
-                  · exact hK _ _ _ hu
-              · exact textStopped_ev _ _ _ hw
-              · exact textStopped_ev _ _ _ hw
+    (hr : ResolveRun h lim 0 TextStopped K c i s o L code) : ∀ y ∈ L, LEv ShowAllowed y :=
+  resolveRunIn_ev showResolve hK h lim c i s o L code hr
 
 theorem showServed_ev (h : ByteArray → String) (lim : Limits) (t : Target) :
     ContFit ShowAllowed (ShowServedRun h lim t) := by

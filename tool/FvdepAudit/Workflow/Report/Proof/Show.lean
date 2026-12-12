@@ -52,12 +52,12 @@ theorem runs_specExport {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32
     | ok ds => exact hK _ evs code
 
 theorem runs_entryExport {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {S : StopRel}
-    {K : ShownRel} (hS : StopOk stop S) (hK : ShownOk k K) (lim : Limits) (c : Ids.Commit)
+    {K : ShownRel} (hS : StopOk stop S) (hK : ShownOk k K) (lim : Limits) (n : Nat) (c : Ids.Commit)
     (ref : String) (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (view : String)
     (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Report.onEntryExport lim stop k c ref o mods view r) evs
+    Plan.Runs (FvdepCore.Workflow.Report.onEntryExport lim n stop k c ref o mods view r) evs
         (some code) ↔
-      EntryExportRun lim S K c ref o mods view r evs code := by
+      EntryExportRun lim n S K c ref o mods view r evs code := by
   unfold FvdepCore.Workflow.Report.onEntryExport EntryExportRun
   cases r with
   | error e =>
@@ -85,11 +85,11 @@ theorem runs_entryExport {stop : Stop → Plan UInt32} {k : Shown → Plan UInt3
               runs_specExport hS hK ref o spec abi x rest code
 
 theorem runs_onView {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {S : StopRel}
-    {K : ShownRel} (hS : StopOk stop S) (hK : ShownOk k K) (lim : Limits) (c : Ids.Commit)
+    {K : ShownRel} (hS : StopOk stop S) (hK : ShownOk k K) (lim : Limits) (n : Nat) (c : Ids.Commit)
     (ref : String) (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (MT : String)
     (r : Except FvdepCore.Oracle.Cause String) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Report.onView lim stop k c ref o mods MT r) evs (some code) ↔
-      ViewRun lim S K c ref o mods MT r evs code := by
+    Plan.Runs (FvdepCore.Workflow.Report.onView lim n stop k c ref o mods MT r) evs (some code) ↔
+      ViewRun lim n S K c ref o mods MT r evs code := by
   unfold FvdepCore.Workflow.Report.onView ViewRun
   cases r with
   | error e =>
@@ -99,15 +99,16 @@ theorem runs_onView {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {S
     exact
       runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport (fit_leanexport _ _ _ _)
         (fun _ => rfl) _ _ evs code _ fun x rest =>
-        runs_entryExport hS hK lim c ref o mods view x rest code
+        runs_entryExport hS hK lim n c ref o mods view x rest code
 
 theorem runs_onClosure {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {S : StopRel}
     {K : ShownRel} (hS : StopOk stop S) (hK : ShownOk k K) (h : ByteArray → String) (lim : Limits)
-    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (n : Nat) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
     (o : FvdepCore.Index.Operation) (ref MT : String)
     (r : Except String (List FvdepCore.Oracle.Src)) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Report.onClosure h lim stop k c i s o ref MT r) evs (some code) ↔
-      ClosureRun h lim S K c i s o ref MT r evs code := by
+    Plan.Runs (FvdepCore.Workflow.Report.onClosure h lim n stop k c i s o ref MT r) evs
+        (some code) ↔
+      ClosureRun h lim n S K c i s o ref MT r evs code := by
   unfold FvdepCore.Workflow.Report.onClosure ClosureRun
   cases r with
   | error why => exact hS _ evs code
@@ -120,14 +121,14 @@ theorem runs_onClosure {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32}
     | none =>
       exact
         runs_ask _ Workflow.Response.view? Workflow.Response.view (fit_view _ _ _) (fun _ => rfl) _
-          _ evs code _ fun x rest => runs_onView hS hK lim c ref o _ MT x rest code
+          _ evs code _ fun x rest => runs_onView hS hK lim n c ref o _ MT x rest code
 
 theorem runs_resolve {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {S : StopRel}
     {K : ShownRel} (hS : StopOk stop S) (hK : ShownOk k K) (h : ByteArray → String) (lim : Limits)
-    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (n : Nat) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
     (o : FvdepCore.Index.Operation) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Report.resolve h lim stop k c i s o) evs (some code) ↔
-      ResolveRun h lim S K c i s o evs code := by
+    Plan.Runs (FvdepCore.Workflow.Report.resolve h lim n stop k c i s o) evs (some code) ↔
+      ResolveRun h lim n S K c i s o evs code := by
   unfold FvdepCore.Workflow.Report.resolve ResolveRun
   refine
     runs_ask _ Workflow.Response.tools? Workflow.Response.tools (fit_tools _) (fun _ => rfl) _ _ evs
@@ -140,7 +141,7 @@ theorem runs_resolve {stop : Stop → Plan UInt32} {k : Shown → Plan UInt32} {
     exact
       runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
         (fun _ => rfl) _ _ rest code _ fun y rest2 =>
-        runs_onClosure hS hK h lim c i s o _ _ y rest2 code
+        runs_onClosure hS hK h lim n c i s o _ _ y rest2 code
 
 theorem runs_out0 (ms : List String) (evs : Evs) (code : UInt32) :
     Plan.Runs (.step (.out (FvdepCore.Index.Command.lines ms)) fun _ => .pure 0) evs (some code) ↔
@@ -173,7 +174,7 @@ theorem runs_showServed (h : ByteArray → String) (lim : Limits) (t : Target) :
     | removed r => exact runs_out0 _ evs code
     | active o =>
       exact
-        runs_resolve runs_textStop (fun x evs2 code2 => runs_out0 _ evs2 code2) h lim c i s o evs
+        runs_resolve runs_textStop (fun x evs2 code2 => runs_out0 _ evs2 code2) h lim 0 c i s o evs
           code
 
 /-- U8 R3: a completed run of `fvdep show` = exactly `ShowRun`. -/

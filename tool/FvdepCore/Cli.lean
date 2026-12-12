@@ -36,6 +36,8 @@ def usage : String :=
     "  brief <id>        Print how to implement one library operation and check it.\n" ++
     "  build-lib <id>    Build the C library of one module of the project.\n" ++
     "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
+    "  diff <id> <from> <to>\n" ++
+    "                    Compare two versions of one library operation.\n" ++
     "  fetch             Record the library's latest versions and retractions.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
@@ -88,6 +90,7 @@ def commandUsage : String → Option (String × Bool)
   | "build-lib" => some (Workflow.BuildLib.usage, false)
   | "profile" => some (Workflow.ProfileCheck.usage, true)
   | "outdated" => some (Workflow.Outdated.usage, true)
+  | "diff" => some (Workflow.Report.diffUsage, false)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -407,6 +410,13 @@ def outdatedArgs : List String → Option Workflow.Outdated.Args
       if a.project.isSome then none else some { a with project := some d }
   | _ => none
 
+/-- A well-formed `fvdep diff` line (contract U11 D1): `diff` + exactly three operands, none
+starting with `--`; no option (interface §1: no `--project`). -/
+def diffArgs : List String → Option Workflow.Report.DiffArgs
+  | ["diff", a, b, c] =>
+    if a.startsWith "--" || b.startsWith "--" || c.startsWith "--" then none else some ⟨a, b, c⟩
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
@@ -417,8 +427,8 @@ U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's
 well-formed `fvdep brief` (contract U8 R4, T's default limits), a well-formed `fvdep build-lib`
 (contract U9 B1, SHA-256, T's default limits), a well-formed `fvdep profile … --check` (contract
 U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract U11 O1, T's default
-limits) + `fvdep fetch` (contract U11 F) = their own plans, every other command line = its
-outcome. -/
+limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default limits) + `fvdep fetch`
+(contract U11 F) = their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -460,7 +470,10 @@ def plan (args : List String) : Plan UInt32 :=
                           match outdatedArgs args with
                           | some a => Workflow.Outdated.plan {} a
                           | none =>
-                            if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
+                            match diffArgs args with
+                            | some a => Workflow.Report.diffPlan sha {} a
+                            | none =>
+                              if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
@@ -480,7 +493,8 @@ def PlanArgs (args : List String) : Prop :=
     (showArgs args).isSome ∨
     (briefArgs args).isSome ∨
     (buildLibArgs args).isSome ∨
-    (profileArgs args).isSome ∨ (outdatedArgs args).isSome ∨ args = ["fetch"]
+    (profileArgs args).isSome ∨
+    (outdatedArgs args).isSome ∨ (diffArgs args).isSome ∨ args = ["fetch"]
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -1150,8 +1164,9 @@ theorem plan_fetch : plan ["fetch"] = Workflow.Fetch.plan {} := by
   have hbl : buildLibArgs ["fetch"] = none := by simp [buildLibArgs]
   have hp : profileArgs ["fetch"] = none := by simp [profileArgs]
   have hod : outdatedArgs ["fetch"] = none := by simp [outdatedArgs]
+  have hdf : diffArgs ["fetch"] = none := by simp [diffArgs]
   unfold plan
-  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod]
+  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf]
 
 /-- A `fetch` line other than `fetch` + `fetch --help`: exit 2, `fetch`'s usage on stderr, stdout
 empty (contract U11 F: no option; its plan performs that outcome: `plan_complete`). -/
@@ -1246,6 +1261,75 @@ theorem run_outdated_help :
       ∀ d : String, run ["--project", d, "outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
+/-- A well-formed `fvdep diff` line runs the diff plan with SHA-256 hex digests + T's default limits
+(contract U11 D1). -/
+theorem plan_diff (args : List String) (a : Workflow.Report.DiffArgs) (h : diffArgs args = some a) :
+    plan args = Workflow.Report.diffPlan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [briefArgs]
+  have hbl : buildLibArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [buildLibArgs]
+  have hp : profileArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [profileArgs]
+  have hod : outdatedArgs args = none := by
+    unfold diffArgs at h
+    split at h <;> simp_all [outdatedArgs]
+  unfold plan
+  split
+  · simp [diffArgs] at h
+  · simp [diffArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, h]
+
+/-- A `diff` line outside the grammar (`diffArgs`), `diff --help` aside: exit 2, `diff`'s usage
+on stderr, stdout empty. -/
+theorem run_diff_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : diffArgs ("diff" :: rest) = none) :
+    (run ("diff" :: rest)).exit = 2 ∧
+      (run ("diff" :: rest)).stdout = "" ∧
+      (run ("diff" :: rest)).stderr = Workflow.Report.diffUsage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U11 D1 + interface §1: a leading `--project <dir>` before `diff` (a command taking none) =
+fvdep's usage refusal: exit 2, fvdep's usage on stderr, stdout empty. -/
+theorem run_diff_leading (d : String) (rest : List String) :
+    run ("--project" :: d :: "diff" :: rest) = usageError := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage]
+
+/-- U11 D1 + interface §1: `diff`'s help (`diff --help`, `help diff`) = exit 0, its usage on
+stdout, stderr empty. -/
+theorem run_diff_help :
+    run ["diff", "--help"] = ⟨Workflow.Report.diffUsage, "", 0⟩ ∧
+      run ["help", "diff"] = ⟨Workflow.Report.diffUsage, "", 0⟩ := ⟨rfl, rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -1289,10 +1373,13 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                         | none =>
                           match hod : outdatedArgs args with
                           | some _ => exact absurd (by simp [PlanArgs, hod]) h
-                          |
-                          none =>
-                            have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
-                            simp [hf]
+                          | none =>
+                            match hdf : diffArgs args with
+                            | some _ => exact absurd (by simp [PlanArgs, hdf]) h
+                            |
+                            none =>
+                              have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
+                              simp [hf]
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

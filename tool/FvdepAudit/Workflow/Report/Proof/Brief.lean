@@ -21,7 +21,8 @@ theorem runs_briefServed (h : ByteArray → String) (lim : Limits) (m : Ids.Modu
   | removed r => exact runs_textStop _ evs code
   | active o =>
     exact
-      runs_resolve runs_textStop (fun x evs2 code2 => runs_out0 _ evs2 code2) h lim c i s o evs code
+      runs_resolve runs_textStop (fun x evs2 code2 => runs_out0 _ evs2 code2) h lim 0 c i s o evs
+        code
 
 /-- U8 R4: a completed run of `fvdep brief` = exactly `BriefRun`. -/
 theorem brief_exact (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)

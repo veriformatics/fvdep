@@ -1012,14 +1012,15 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # no project → §1's line, exit 2; with `--json` that line, then the envelope) + its `lock`,
 # `status`, `init`, `list`, `show` + `brief` cases (contract U8 K1 + S1 + I1 + R2–R4: help, a line
 # outside the grammar → the command's usage, exit 2; `lock` + `status` without a project → §1's
-# line, exit 2).
+# line, exit 2) + its `diff` cases (contract U11 D1: help, a line outside the grammar → diff's
+# usage, then the operands' stops — an id outside U2's grammar, a version not x.y.z, equal versions).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
     [[ -e .planted ]] && version=0.0.0-planted
     cat >fake-fvdep <<PY
 #!/usr/bin/env python3
-import json, os, sys
+import json, os, re, sys
 usage = "Usage: fvdep <command> [<arguments>]\n"
 no_library = 'No fvdep library found here. Run "fvdep index" in a library working copy.\n'
 admit_usage = "Usage: fvdep admit <dir> [--base <rev>]\n"
@@ -1041,6 +1042,8 @@ leading_show = args[:1] == ["--project"] and args[2:3] == ["show"]
 brief_usage = "Usage: fvdep brief <id>[@<version>] [--project <dir>]\n"
 leading_brief = args[:1] == ["--project"] and args[2:3] == ["brief"]
 profile_usage = "Usage: fvdep profile <profile>[@<version>] --check [--project <dir>]\n"
+diff_usage = "Usage: fvdep diff <id> <from> <to>\n"
+version_re = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 leading_profile = args[:1] == ["--project"] and args[2:3] == ["profile"]
 then = None
 if args == ["--version"]:
@@ -1106,6 +1109,19 @@ elif args in (["profile", "--help"], ["help", "profile"]) or (leading_profile an
     fd, text, code = 1, profile_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["profile"] or leading_profile:
     fd, text, code = 2, profile_usage, 2
+elif args in (["diff", "--help"], ["help", "diff"]):
+    fd, text, code = 1, diff_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args[:1] == ["diff"] and (len(args) != 4 or any(a.startswith("--") for a in args[1:])):
+    fd, text, code = 2, diff_usage, 2
+elif args[:1] == ["diff"] and not re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9_]*)+", args[1]):
+    fd, text, code = 2, f"{args[1]} is no operation id\n", 2
+elif args[:1] == ["diff"] and not all(re.fullmatch(version_re, v) for v in args[2:4]):
+    bad = next(v for v in args[2:4] if not re.fullmatch(version_re, v))
+    fd, text, code = 2, f"{bad} is no version of the form x.y.z\n", 2
+elif args[:1] == ["diff"] and args[2] == args[3]:
+    fd, text, code = 2, "fvdep diff compares two different versions.\n", 2
+elif args[:1] == ["diff"]:
+    fd, text, code = 2, "Fetch failed: the fake fetches nothing.\n", 2
 else:
     fd, text, code = 2, usage, 2
 try:

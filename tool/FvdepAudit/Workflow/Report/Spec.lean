@@ -1,3 +1,4 @@
+import FvdepAudit.Lifecycle.Classify.Spec
 import FvdepAudit.Workflow.Check.Spec
 import FvdepCore.Workflow.Report
 
@@ -23,6 +24,7 @@ open FvdepCore.Package (ProfileRef)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked projectS manifestTextS manifestOfS libraryOfS
   snapStopS internalS)
 open FvdepAudit.Index.Command.Spec (Out)
+open FvdepAudit.Lifecycle.Classify.Spec (ClassS)
 
 /-- A command's stop relation. -/
 abbrev StopRel := Stop → Evs → UInt32 → Prop
@@ -302,9 +304,10 @@ def SpecExportRun (S : StopRel) (K : ShownRel) (ref : String) (o : FvdepCore.Ind
       S (.infra .io s!"{ref}: the spec export is unreadable at line {x.line}: {x.reason}") evs code
     | .ok ds => K ⟨o, spec, abi, ds⟩ evs code
 
-/-- R3 after E3's export of `M.entry`: `entrySpec` + `entryAbi`, then the spec export. -/
-def EntryExportRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) (ref : String)
-    (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (view : String)
+/-- R3 after E3's export of `M.entry`: `entrySpec` + `entryAbi`, then the spec export (module
+index `n`). -/
+def EntryExportRun (lim : Limits) (n : Nat) (S : StopRel) (K : ShownRel) (c : Ids.Commit)
+    (ref : String) (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (view : String)
     (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) : Prop :=
   match r with
   | .error e => S (stageStopS ref e) evs code
@@ -318,7 +321,7 @@ def EntryExportRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) 
         FvdepCore.Oracle.entryAbi lim.decodeNodes o.id o.version mods ds with
       | .ok spec, .ok abi =>
         Asked
-          (.leanexport 0 view
+          (.leanexport n view
             (FvdepCore.Oracle.Command.dotted (Ids.leanModule o.id o.version) ::
               (abi.map fun x => FvdepCore.Oracle.Command.dotted x.1).toList)
             (toString spec :: (abi.map fun x => toString x.2).toList))
@@ -327,21 +330,21 @@ def EntryExportRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) 
       | .error w, _ => S (entryWhyS ref c w) evs code
       | _, .error w => S (entryWhyS ref c w) evs code
 
-/-- R3 after the view: E3's export of `M.entry`. -/
-def ViewRun (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit) (ref : String)
+/-- R3 after the view: E3's export of `M.entry` (module index `n`). -/
+def ViewRun (lim : Limits) (n : Nat) (S : StopRel) (K : ShownRel) (c : Ids.Commit) (ref : String)
     (o : FvdepCore.Index.Operation) (mods : List Lean.Name) (MT : String)
     (r : Except FvdepCore.Oracle.Cause String) (evs : Evs) (code : UInt32) : Prop :=
   match r with
   | .error e => S (stageStopS ref e) evs code
   | .ok view =>
-    Asked (.leanexport 0 view [MT] [MT ++ ".entry"]) Workflow.Response.leanexport evs fun x rest =>
-      EntryExportRun lim S K c ref o mods view x rest code
+    Asked (.leanexport n view [MT] [MT ++ ".entry"]) Workflow.Response.leanexport evs fun x rest =>
+      EntryExportRun lim n S K c ref o mods view x rest code
 
-/-- R3 after K2's discovery: E2's coherence, then the view. -/
-def ClosureRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit)
-    (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) (o : FvdepCore.Index.Operation)
-    (ref MT : String) (r : Except String (List FvdepCore.Oracle.Src)) (evs : Evs) (code : UInt32) :
-    Prop :=
+/-- R3 after K2's discovery: E2's coherence, then the view (module index `n`). -/
+def ClosureRun (h : ByteArray → String) (lim : Limits) (n : Nat) (S : StopRel) (K : ShownRel)
+    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (o : FvdepCore.Index.Operation) (ref MT : String)
+    (r : Except String (List FvdepCore.Oracle.Src)) (evs : Evs) (code : UInt32) : Prop :=
   match r with
   | .error why => S (.infra .io s!"{ref}: the library: {why}") evs code
   | .ok srcs =>
@@ -350,26 +353,27 @@ def ClosureRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : Show
         (FvdepCore.Index.Rules.entryModule o.id o.version) srcs with
     | some why => S (.infra .schema s!"{ref} is inconsistent in library commit {c}: {why}") evs code
     | none =>
-      Asked (.view 0 s.tree [MT]) Workflow.Response.view evs fun x rest =>
-        ViewRun lim S K c ref o
+      Asked (.view n s.tree [MT]) Workflow.Response.view evs fun x rest =>
+        ViewRun lim n S K c ref o
           (FvdepCore.Index.Rules.closure (FvdepCore.Oracle.factsOf srcs)
             (FvdepCore.Index.Rules.entryModule o.id o.version))
           MT x rest code
 
 /-- R3 for an active operation: T1 (no kernel pins), K2's discovery of the entry module, E2's
-coherence, the view, E3's export, the spec export (U5b E's resolution, module index 0). -/
-def ResolveRun (h : ByteArray → String) (lim : Limits) (S : StopRel) (K : ShownRel) (c : Ids.Commit)
-    (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) (o : FvdepCore.Index.Operation)
-    (evs : Evs) (code : UInt32) : Prop :=
+coherence, the view, E3's export, the spec export (U5b E's resolution) in the run namespace of
+module index `n`. -/
+def ResolveRun (h : ByteArray → String) (lim : Limits) (n : Nat) (S : StopRel) (K : ShownRel)
+    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (o : FvdepCore.Index.Operation) (evs : Evs) (code : UInt32) : Prop :=
   Asked (.tools false) Workflow.Response.tools evs fun x rest =>
     match x with
     | .error e => S (stageStopS s!"{o.id}@{o.version}" e) rest code
     | .ok _ =>
       Asked
-        (.closure 0 s.tree
+        (.closure n s.tree
           [FvdepCore.Oracle.Command.dotted (FvdepCore.Index.Rules.entryModule o.id o.version)])
         Workflow.Response.closure rest fun y rest2 =>
-        ClosureRun h lim S K c i s o s!"{o.id}@{o.version}"
+        ClosureRun h lim n S K c i s o s!"{o.id}@{o.version}"
           (FvdepCore.Oracle.Command.dotted (FvdepCore.Index.Rules.entryModule o.id o.version)) y
           rest2 code
 
@@ -396,7 +400,7 @@ def ShowServedRun (h : ByteArray → String) (lim : Limits) (t : FvdepCore.Workf
     | .removed r =>
       evs = [(.out (Out (FvdepCore.Workflow.Report.removedLines i m r)), .done)] ∧ code = 0
     | .active o =>
-      ResolveRun h lim TextStopped
+      ResolveRun h lim 0 TextStopped
         (fun x evs2 code2 =>
           evs2 = [(.out (Out (FvdepCore.Workflow.Report.shownLines i x)), .done)] ∧ code2 = 0)
         c i s o evs code
@@ -452,7 +456,7 @@ def BriefServedRun (h : ByteArray → String) (lim : Limits) (m : Ids.ModuleId)
       evs code
   | .removed r => TextStopped (FvdepCore.Workflow.Report.removedBriefStop r) evs code
   | .active o =>
-    ResolveRun h lim TextStopped
+    ResolveRun h lim 0 TextStopped
       (fun x evs2 code2 =>
         evs2 = [(.out (Out (FvdepCore.Workflow.Report.briefLines i x)), .done)] ∧ code2 = 0)
       c i s o evs code
@@ -475,5 +479,98 @@ def BriefLine (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) : 
     ∃ d rest t,
       args = "--project" :: d :: "brief" :: rest ∧
         TargetTokens none none rest (t, none) ∧ a = ⟨t, some d⟩
+
+/-! ## U11 D: `diff` -/
+
+/-- D2's nodes written apart: the index's operation rows of `m` in index order, each version + its
+compat edge (C5's status). -/
+def nodesIndexS (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) :
+    List FvdepCore.Lifecycle.Node :=
+  (i.operations.filter fun o => decide (o.id = m)).map fun o =>
+    ⟨o.version, o.compat.map fun c => (c.version, c.status)⟩
+
+/-- D2's first line written apart: T2's relation `r` between `u` + `v` over the snapshot's index
+(`ClassS`: a path of proven steps = `same`; else one major version = `notStated`; else
+`major`), in O3's words. -/
+def DiffHeadS (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (u v : Ids.EntryVersion)
+    (l : String) : Prop := ∃ r, ClassS (nodesIndexS i m) u v r ∧ l = s!"{m} {u} → {v}: " ++ r.phrase
+
+/-- D2's write: the relation's line (`DiffHeadS`), `u`'s lines, `v`'s lines, then `u`'s notices
++ `v`'s, on stdout, exit 0. -/
+def DiffOutS (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (u v : Ids.EntryVersion)
+    (a b : FvdepCore.Workflow.Report.Side) (evs : Evs) (code : UInt32) : Prop :=
+  ∃ l,
+    DiffHeadS i m u v l ∧
+      evs =
+        [(.out
+              (Out
+                (l ::
+                  (FvdepCore.Workflow.Report.sideLines u a ++
+                    FvdepCore.Workflow.Report.sideLines v b ++
+                    FvdepCore.Workflow.Report.diffNotices i m u ++
+                    FvdepCore.Workflow.Report.diffNotices i m v))),
+            .done)] ∧
+      code = 0
+
+/-- D1: a member version's side, then `K` — an active one = R3's resolution in the run namespace of
+module index `n` (`ResolveRun`), a removed one as is. -/
+def SideRun (h : ByteArray → String) (lim : Limits) (n : Nat) (c : Ids.Commit)
+    (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (K : FvdepCore.Workflow.Report.Side → Evs → UInt32 → Prop) :
+    FvdepCore.Workflow.Report.Member → Evs → UInt32 → Prop
+  | .active o => ResolveRun h lim n TextStopped (fun x => K (.active x)) c i s o
+  | .removed r => K (.removed r)
+
+/-- D1 after R1: both versions' membership (`u` first; an unknown version = R3's unknown `usage`
+line, exit 2) before any resolution, then `u`'s side at module index 0, `v`'s at 1, then D2's
+write. -/
+def DiffServedRun (h : ByteArray → String) (lim : Limits) (m : Ids.ModuleId)
+    (u v : Ids.EntryVersion) : ContRel := fun c i s evs code =>
+  match FvdepCore.Workflow.Report.member i m u, FvdepCore.Workflow.Report.member i m v with
+  | none, _ =>
+    TextStopped
+      (FvdepCore.Workflow.Report.unknownStop (FvdepCore.Workflow.Report.refText m (some u)) c) evs
+      code
+  | some _, none =>
+    TextStopped
+      (FvdepCore.Workflow.Report.unknownStop (FvdepCore.Workflow.Report.refText m (some v)) c) evs
+      code
+  | some a, some b =>
+    SideRun h lim 0 c i s (fun x => SideRun h lim 1 c i s (fun y => DiffOutS i m u v x y) b) a evs
+      code
+
+/-- D1: a complete run of `fvdep diff` — a malformed id or version, or two equal versions =
+`usage` before any read; else R1 (no `--project`: the nearest project's pin, else the head), then
+`DiffServedRun`. -/
+def DiffRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Report.DiffArgs)
+    (evs : Evs) (code : UInt32) : Prop :=
+  match Ids.ModuleId.parse a.id, Ids.EntryVersion.parse a.fromVer,
+    Ids.EntryVersion.parse a.toVer with
+  | none, _, _ => TextStopped (.plain .usage s!"{a.id} is no operation id") evs code
+  | some _, none, _ => TextStopped (FvdepCore.Workflow.Report.versionStop a.fromVer) evs code
+  | some _, some _, none => TextStopped (FvdepCore.Workflow.Report.versionStop a.toVer) evs code
+  | some m, some u, some v =>
+    if u = v then TextStopped (.plain .usage "fvdep diff compares two different versions.") evs code
+    else SelectRun TextStopped (DiffServedRun h lim m u v) lim none evs code
+
+/-- An effect `fvdep diff` may issue = one `show` may, at module index 0 or 1 (each version's
+resolution in its own run namespace). -/
+def DiffAllowed (e : FvdepCore.Eff) : Prop :=
+  (∃ x, e = .project x) ∨
+    (∃ d c, e = .file d "fvdep.toml" c) ∨
+    (∃ t, e = .parse t) ∨
+    (∃ p l, e = .snapshot p l) ∨
+    e = .workflow (.tools false) ∨
+    (∃ n t rs, n ≤ 1 ∧ e = .workflow (.closure n t rs)) ∨
+    (∃ n t rs, n ≤ 1 ∧ e = .workflow (.view n t rs)) ∨
+    (∃ n v im rs, n ≤ 1 ∧ e = .workflow (.leanexport n v im rs)) ∨
+    (∃ s, e = .out s) ∨ ∃ s, e = .err s
+
+/-- D1: a well-formed `diff` line — `diff` + exactly three operands, none starting with `--` (no
+option, `--project` included: interface §1). -/
+def DiffLine (args : List String) (a : FvdepCore.Workflow.Report.DiffArgs) : Prop :=
+  args = ["diff", a.id, a.fromVer, a.toVer] ∧
+    a.id.startsWith "--" = false ∧
+    a.fromVer.startsWith "--" = false ∧ a.toVer.startsWith "--" = false
 
 end FvdepAudit.Workflow.Report.Spec

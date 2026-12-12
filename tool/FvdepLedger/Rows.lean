@@ -74,6 +74,7 @@ import FvdepAudit.Workflow.ProfileCheck.Proof.Cli
 import FvdepAudit.Workflow.ProfileCheck.Proof.Parts
 import FvdepAudit.Workflow.ProfileCheck.Proof.Trace
 import FvdepAudit.Workflow.Report.Proof.Cli
+import FvdepAudit.Workflow.Report.Proof.Diff
 import FvdepAudit.Workflow.Report.Proof.Profiles
 import FvdepAudit.Workflow.Report.Proof.Results
 import FvdepAudit.Workflow.Report.Proof.Trace
@@ -504,6 +505,40 @@ def cliOutdatedHelp : Prop :=
   Cli.run ["outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
     Cli.run ["help", "outdated"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩
+
+/-- U11 D1: a `diff` line of the operand grammar = the grammar written apart (`DiffLine`: `diff` +
+exactly three operands, none starting with `--`; no option, `--project` included); whether the
+operands are an operation id + two versions = D1's first stage (before any read). -/
+def cliDiffArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Report.DiffArgs),
+    Cli.diffArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.DiffLine args a
+
+/-- U11 D1: a `fvdep diff` line of the operand grammar (`cliDiffArgs`: an accepted shape, its
+operands' syntax still unread) runs the diff plan with SHA-256 + T's default limits. -/
+def cliDiff : Prop :=
+  ∀ (args : List String) (a : Workflow.Report.DiffArgs),
+    Cli.diffArgs args = some a → Cli.plan args = Workflow.Report.diffPlan Cli.sha {} a
+
+/-- U11 D1: a `diff` line outside the grammar (`cliDiffArgs`), `diff --help` aside = exit 2,
+`diff`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliDiffUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.diffArgs ("diff" :: rest) = none →
+      (Cli.run ("diff" :: rest)).exit = 2 ∧
+        (Cli.run ("diff" :: rest)).stdout = "" ∧
+        (Cli.run ("diff" :: rest)).stderr = Workflow.Report.diffUsage
+
+/-- U11 D1 + interface §1: a leading `--project <dir>` before `diff` (a command taking no
+project) = fvdep's usage refusal: exit 2, fvdep's usage on stderr, stdout empty. -/
+def cliDiffLeading : Prop :=
+  ∀ (d : String) (rest : List String), Cli.run ("--project" :: d :: "diff" :: rest) = Cli.usageError
+
+/-- U11 D1 + interface §1: `diff`'s help (`diff --help`, `help diff`) = exit 0, `diff`'s usage
+on stdout, stderr empty. -/
+def cliDiffHelp : Prop :=
+  Cli.run ["diff", "--help"] = ⟨Workflow.Report.diffUsage, "", 0⟩ ∧
+    Cli.run ["help", "diff"] = ⟨Workflow.Report.diffUsage, "", 0⟩
 
 /-- U8 R2 + A3: a well-formed `list` line = the grammar written apart (`ListLine`: `list` + its
 tokens — `--previews` once, `--json` once, one command-local `--project <dir>` — or a leading
@@ -2797,6 +2832,53 @@ def outdatedResults : Prop :=
         (FvdepCore.Workflow.Outdated.checked (FvdepCore.Workflow.Outdated.stopEnvelope rec why st))
 
 end FvdepLedger.Rows.OutdatedPlanClaims
+
+namespace FvdepLedger.Rows.DiffPlanClaims
+
+open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.Report.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepCore.Workflow.Report (DiffArgs)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U11 D1 `diffOrder`: a completed run of `fvdep diff` = exactly a run written apart
+(`DiffRun`): a malformed id or version, or two equal versions = `usage` before any read; R1's
+snapshot (`SelectRun`: no project option, so the nearest project's pin, else the head); both
+versions' membership (a listed operation or a removed record of the id; an unknown version = R3's
+unknown line, exit 2) before any resolution; each listed version through R3's resolution in its
+own run namespace (module index 0, then 1: `SideRun` over `ResolveRun`); then one stdout write:
+the relation's line (`DiffHeadS`: T2's relation over the snapshot's index written apart, `ClassS`),
+each version's lines, each version's notices, exit 0. -/
+def diffOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : DiffArgs) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.diffPlan h lim a) evs (some code) ↔
+      DiffRun h lim a evs code
+
+/-- U11 D1 `diffPrefix`: an interrupted run of `fvdep diff` = a prefix of a complete one. -/
+def diffPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : DiffArgs) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Report.diffPlan h lim a) evs none),
+    ∃ rest code, DiffRun h lim a (evs ++ rest) code
+
+/-- U11 D3 `diffAllowed`: every effect of every run of `fvdep diff`, completed or interrupted, is
+one `DiffAllowed` names — `show`'s at module index 0 or 1: no writer lock, capture, barrier,
+phase, kernel, clock or replace. -/
+def diffAllowed : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : DiffArgs) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.diffPlan h lim a) evs r → ∀ x ∈ evs, DiffAllowed x.1
+
+/-- Interface §1's line rule for `fvdep diff`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def diffLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : DiffArgs) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Report.diffPlan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+end FvdepLedger.Rows.DiffPlanClaims
 
 namespace FvdepLedger.Rows.BuildLibPlanClaims
 
@@ -9185,6 +9267,45 @@ def classifyRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U11 D: `fvdep diff` as a pure effect plan. -/
+def diffPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Report
+    contract := "U11 D1–D3; U8 R1, R3"
+    claim :=
+      "`fvdep diff` as a pure effect plan: D1's order exact (`diffOrder`: a malformed id or " ++
+        "version, or two equal versions = usage before any read; R1's snapshot (no project " ++
+        "option: the nearest project's pin, else the head); both versions' membership (a " ++
+        "listed operation or a removed record of the id; an unknown version = R3's unknown " ++
+        "line, exit 2) before any resolution; each listed version through R3's resolution in " ++
+        "its own run namespace (module index 0, then 1); then D2's lines: the relation's line " ++
+        "= T2 over the snapshot's index written apart (`ClassS` over the id's rows: " ++
+        "`classifyExact`), each version's lines, each version's notices), an interrupted run " ++
+        "a prefix of one (`diffPrefix`); every effect = show's at module index 0 or 1 " ++
+        "(`diffAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); " ++
+        "every text write = whole LF-ended lines with no raw Cc (`diffLines`); the `diff` " ++
+        "grammar exact (`cliDiffArgs`) + a line of it routed to this plan (`cliDiff`); its " ++
+        "help (`cliDiffHelp`); a line outside the grammar = exit 2 + `diff`'s usage alone " ++
+        "(`cliDiffUsage`), a leading `--project` = fvdep's usage (`cliDiffLeading`). The " ++
+        "lookup (`find`, `member`) + the lines (the type printer, each version's lines, the " ++
+        "notices) = tested presentation."
+    claims :=
+      [(``DiffPlanClaims.diffOrder, ``FvdepAudit.Workflow.Report.Proof.diff_exact),
+        (``DiffPlanClaims.diffPrefix, ``FvdepAudit.Workflow.Report.Proof.diff_prefix),
+        (``DiffPlanClaims.diffAllowed, ``FvdepAudit.Workflow.Report.Proof.diff_allowed),
+        (``DiffPlanClaims.diffLines, ``FvdepAudit.Workflow.Report.Proof.diff_lines),
+        (``cliDiff, ``Cli.plan_diff),
+        (``cliDiffArgs, ``FvdepAudit.Workflow.Report.Proof.diff_args_eq),
+        (``cliDiffUsage, ``Cli.run_diff_malformed), (``cliDiffLeading, ``Cli.run_diff_leading),
+        (``cliDiffHelp, ``Cli.run_diff_help)]
+    subject := ``FvdepCore.Workflow.Report.diffPlan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Report.diffPlan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U8 R1 + R2: `fvdep list` as a pure effect plan. -/
 def listPlanRow : Row :=
   { component := `FvdepCore.Workflow.Report
@@ -9916,13 +10037,13 @@ def ledger : Ledger :=
         oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow,
         toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
         statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow, classifyRow,
-        listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
-        sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
-        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
-        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        diffPlanRow, listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow,
+        sampleEmitRow, sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow,
+        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
+        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

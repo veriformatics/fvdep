@@ -191,4 +191,28 @@ theorem brief_args_eq (args : List String) (a : FvdepCore.Workflow.Report.Target
     · simp [Cli.briefArgs, targetToks_sound ht]
     · simp [Cli.briefArgs, targetToks_sound ht]
 
+/-! ### `diff`'s grammar -/
+
+/-- U11 D1: `diffArgs` = the grammar written apart. -/
+theorem diff_args_eq (args : List String) (a : FvdepCore.Workflow.Report.DiffArgs) :
+    Cli.diffArgs args = some a ↔ DiffLine args a := by
+  unfold DiffLine
+  constructor
+  · intro h
+    unfold Cli.diffArgs at h
+    split at h
+    · rename_i x y z
+      split at h
+      · cases h
+      · rename_i hc
+        simp only [Option.some.injEq] at h
+        subst h
+        simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
+        exact ⟨rfl, hc.1.1, hc.1.2, hc.2⟩
+    · cases h
+  · obtain ⟨x, y, z⟩ := a
+    rintro ⟨rfl, h1, h2, h3⟩
+    dsimp only at h1 h2 h3
+    simp [Cli.diffArgs, h1, h2, h3]
+
 end FvdepAudit.Workflow.Report.Proof

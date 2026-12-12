@@ -183,6 +183,22 @@ case_ "brief unknown option" 2 stderr "$brief_line" brief --frobnicate
 case_ "brief without a target" 2 stderr "$brief_line" brief
 case_ "brief with two targets" 2 stderr "$brief_line" brief base64.encode base64.decode
 case_ "brief two --project options" 2 stderr "$brief_line" --project a brief x --project b
+# `fvdep diff` (contract U11 D1): its help, the usage refusals of a line outside the grammar + the
+# operands' usage stops before any read (well-formed operands fetch the library source's head
+# outside a project: no such case here)
+diff_line='Usage: fvdep diff <id> <from> <to>'
+case_ "diff --help" 0 stdout "$diff_line" diff --help
+case_ "help diff" 0 stdout "$diff_line" help diff
+case_ "diff with two operands" 2 stderr "$diff_line" diff base64.encode 1.0.0
+case_ "diff with an option" 2 stderr "$diff_line" diff base64.encode 1.0.0 --json
+case_ "diff --project after the operands" 2 stderr "$diff_line" \
+    diff base64.encode 1.0.0 1.1.0 --project x
+case_ "--project <dir> before diff" 2 stderr "$usage_line" --project x diff base64.encode 1.0.0 1.1.0
+case_ "diff malformed id" 2 stderr "bad is no operation id" diff bad 1.0.0 1.1.0
+case_ "diff malformed version" 2 stderr "1.1 is no version of the form x.y.z" \
+    diff base64.encode 1.0.0 1.1
+case_ "diff equal versions" 2 stderr "fvdep diff compares two different versions." \
+    diff base64.encode 1.0.0 1.0.0
 # `fvdep profile` (contract U10 C5 + A3): its help + the usage refusals of a line outside the grammar
 profile_line='Usage: fvdep profile <profile>[@<version>] --check [--project <dir>]'
 case_ "profile --help" 0 stdout "$profile_line" profile --help

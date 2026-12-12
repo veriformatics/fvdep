@@ -27,7 +27,7 @@ LIBRARY_BUILDS = ("library.admit-", "updates.retraction.", "library.index-", "li
                   "library.latest-numeric-version", "library.project-snapshot",
                   "updates.observed-retraction-persists", "updates.development-retracted-proof",
                   "updates.status-test-evidence-before-retraction", "updates.outdated.",
-                  "updates.fetch-failed-keeps-last-time")
+                  "updates.fetch-failed-keeps-last-time", "updates.diff-compat")
 LAUNCH = ("base64.encode", "base64.decode", "base64.encode_url", "base64.decode_url", "semver.parse", "semver.compare")
 
 

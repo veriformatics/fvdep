@@ -152,4 +152,10 @@ def nodesOf (f : Feed) (m : ModuleId) : List Node :=
   (f.operations.filter (·.id == m)).map fun o =>
     ⟨o.version, o.compat.map fun c => (c.version, c.status)⟩
 
+/-- D2: an id's nodes in an index — its operation rows in index order, each version + compat
+edge. -/
+def nodesOfIndex (i : FvdepCore.Index.IndexFile) (m : ModuleId) : List Node :=
+  (i.operations.filter (·.id == m)).map fun o =>
+    ⟨o.version, o.compat.map fun c => (c.version, c.status)⟩
+
 end FvdepCore.Lifecycle
