@@ -11117,6 +11117,230 @@ def cases : List (String × (Unit → Bool)) :=
 
 end LifecycleT
 
+/-! ## U11 L2–L4: the lifecycle record (contract `docs/contracts/U11-updates.md` L)
+
+The codec + its relations, L3's read + L4's transition are claimed (`RecordClaims`); these cases
+pin the reasons' texts + the canonical bytes through the compiled code. -/
+
+namespace RecordT
+
+open FvdepCore FvdepCore.Ids FvdepCore.Lifecycle LifecycleT
+
+def key : String := String.ofList (List.replicate 64 'b')
+
+def other : String := String.ofList (List.replicate 64 'c')
+
+def c1 : Commit :=
+  (Commit.parse (String.ofList (List.replicate 40 'c'))).getD FvdepCore.Doc.defaultCommit
+
+def t0 : String := "2026-12-11T10:00:00Z"
+
+/-- `rich`'s first notice. -/
+def n1 : Notice := ⟨.operation (mod "base64.encode"), ver "1.0.0", "superseded", some (ver "1.1.0")⟩
+
+/-- A retraction a later head no longer lists. -/
+def gone : Notice := ⟨.operation (mod "base64.decode"), ver "0.8.0", "withdrawn", none⟩
+
+/-- The record after a first fetch of `rich`. -/
+def first : Record := afterFetch key none rich c1 t0
+
+/-- A record's canonical bytes (empty when refused). -/
+def bytesOf (r : Record) : ByteArray :=
+  match encodeRecord r with
+  | .ok b => b
+  | .error _ => .empty
+
+/-- The encoder's refusal, rendered (`ok` = accepted). -/
+def refusal (r : Record) : String :=
+  match encodeRecord r with
+  | .ok _ => "ok"
+  | .error e => e.render
+
+/-- `first`'s text with its `source` member moved first: J reads it, fvdep never writes it. -/
+def reordered : ByteArray :=
+  let cs := (FvdepCore.Index.Command.textOfBytes (bytesOf first)).toList
+  let tail := (",\"source\":\"" ++ key ++ "\"}\n").toList
+  let mid := (cs.drop 1).take (cs.length - 1 - tail.length)
+  let head := "{\"source\":\"".toList ++ key.toList ++ "\",".toList
+  (String.ofList (head ++ mid ++ "}\n".toList)).toUTF8
+
+def cases : List (String × (Unit → Bool)) :=
+  [("record: a first fetch observes the feed's notices in order; its bytes read back (L2, L4)",
+      fun _ =>
+      first.observed == rich.notices &&
+        readRecord key (.bytes (bytesOf first)) == .valid first),
+    ("record: the canonical text — members in key order, schema 1, final LF (L2)", fun _ =>
+      let r := afterFetch key none ⟨"t", [], [], [], []⟩ c1 t0
+      FvdepCore.Index.Command.textOfBytes (bytesOf r) ==
+        "{\"commit\":\"" ++ toString c1 ++ "\",\"document\":{\"notices\":[],\"operations\":[]," ++
+          "\"profiles\":[],\"removed\":[],\"schema\":1,\"toolchain\":\"t\"},\"fetched\":\"" ++ t0 ++
+          "\",\"observed\":[],\"schema\":1,\"source\":\"" ++ key ++ "\"}\n"),
+    ("record: later fetches keep every observed notice + add new ones once, in order (L4)",
+      fun _ =>
+      let prev := { first with observed := gone :: first.observed }
+      let n4 : Notice :=
+        ⟨.operation (mod "base64.encode"), ver "1.1.0", "superseded", some (ver "1.2.0")⟩
+      let rich2 := { rich with notices := rich.notices ++ [n4] }
+      let next := afterFetch key (some prev) rich c1 t0
+      let next2 := afterFetch key (some next) rich2 c1 t0
+      next.observed == gone :: rich.notices &&
+        next2.observed == gone :: (rich.notices ++ [n4]) &&
+        (afterFetch key (some next2) rich2 c1 t0).observed == next2.observed &&
+        readRecord key (.bytes (bytesOf next2)) == .valid next2),
+    ("record: relational refusals — an observed notice repeated, invalid alone or in the wrong " ++
+        "class; a document notice not observed (L2)",
+      fun _ =>
+      let add (n : Notice) : String := refusal { first with observed := first.observed ++ [n] }
+      add n1 == "/observed/3 bad_value object" &&
+        add { n1 with replacement := some (ver "1.0.0") } == "/observed/3 bad_value object" &&
+        add { n1 with id := .profile "base64.encode" } == "/observed/3 bad_value object" &&
+        refusal { first with observed := first.observed.drop 1 } ==
+          "/document/notices/0 bad_value object"),
+    ("record: L3's read — absent = never fetched; a link, a special file, over the cap, a " ++
+        "fault, another store's record, bytes outside schema 1, noncanonical bytes = damaged",
+      fun _ =>
+      let dam (o : Project.FileObs) (why : String) : Bool := readRecord key o == .damaged why
+      let outside (o : Project.FileObs) : Bool :=
+        match readRecord key o with
+        | .damaged why => why.startsWith "lifecycle.json is outside schema 1: "
+        | _ => false
+      readRecord key .absent == .absent && dam (.nonregular .link) "lifecycle.json is a link" &&
+        dam (.nonregular .fifo) "lifecycle.json is not a regular file" &&
+        dam .tooLarge "lifecycle.json is over 4 MiB" &&
+        dam (.fault "EIO") "lifecycle.json could not be read: EIO" &&
+        readRecord other (.bytes (bytesOf first)) ==
+          .damaged "lifecycle.json is outside schema 1: /source bad_value string" &&
+        outside (.bytes "{".toUTF8) && outside (.bytes .empty) &&
+        dam (.bytes reordered) "lifecycle.json is not in canonical form"),
+    ("record: L4's transition writes the record's canonical bytes (L4)", fun _ =>
+      match transition key none rich c1 t0 with
+      | .write r b => r == first && b.data == (bytesOf first).data
+      | _ => false)]
+
+end RecordT
+
+/-! ## U11 F: `fvdep fetch` as a plan (scripted answers; the claims = `FetchPlanClaims`) -/
+
+namespace FetchT
+
+open FvdepCore FvdepCore.Lifecycle LifecycleT RecordT
+
+def src : String := "https://example.org/lib.git"
+
+def sid : Workflow.StoreId := ⟨src, key, "/c/library/v2/" ++ key⟩
+
+def pin : String := toString c1
+
+def feedBytes : ByteArray :=
+  match encodeLifecycle rich with
+  | .ok b => b
+  | .error _ => .empty
+
+/-- A run's effects (`store`, `lock`, `read:` + the file, `feed`, `clock`, `put:` + the bytes' text,
+`unlock`, `out:` / `err:` + the text) + its exit, each effect answered by `answer`
+(fuel-bounded). -/
+def trace (answer : Eff → Response) : Nat → Plan UInt32 → List String × Option UInt32
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let w :=
+      match e with
+      | .out s => ["out:" ++ s]
+      | .err s => ["err:" ++ s]
+      | .file _ name _ => ["read:" ++ name]
+      | .workflow .store => ["store"]
+      | .workflow (.storeLock _ _) => ["lock"]
+      | .workflow (.storeUnlock _) => ["unlock"]
+      | .workflow (.feed _ _) => ["feed"]
+      | .workflow .clock => ["clock"]
+      | .workflow (.recordPut _ b) => ["put:" ++ FvdepCore.Index.Command.textOfBytes b]
+      | _ => []
+    let (ws, r) := trace answer n (k (answer e))
+    (w ++ ws, r)
+
+/-- `fvdep fetch` over scripted answers (defaults: the store `sid`, the lock held, no record, the
+head `c1` holding `rich`, the clock `t0`, the replace done). -/
+def fetchRun (store : Except String Workflow.StoreId := .ok sid)
+    (lock : Workflow.LockObs := .held) (rec : Project.FileObs := .absent)
+    (feed : Except String (String × ByteArray) := .ok (pin, feedBytes)) (time : String := t0)
+    (put : Except String Unit := .ok ()) : List String × Option UInt32 :=
+  trace
+    (fun
+      | .workflow .store => .workflow (.store store)
+      | .workflow (.storeLock _ _) => .workflow (.storeLock lock)
+      | .file _ _ _ => .file rec
+      | .workflow (.feed _ _) => .workflow (.feed feed)
+      | .workflow .clock => .workflow (.clock time)
+      | .workflow (.recordPut _ _) => .workflow (.written put)
+      | .workflow (.storeUnlock _) => .workflow (.written (.ok ()))
+      | _ => .done)
+    20 (Workflow.Fetch.plan {})
+
+def putText (r : Record) : String := "put:" ++ FvdepCore.Index.Command.textOfBytes (bytesOf r)
+
+def front : List String := ["store", "lock", "read:lifecycle.json"]
+
+def fetched (t : String) : String := "out:Fetched library status at " ++ pin ++ " (" ++ t ++ ")\n"
+
+def cases : List (String × (Unit → Bool)) :=
+  [("fetch: never fetched — the store, its lock, the record, the feed, the clock, the replace, " ++
+        "the unlock, then the fetched line (F2, L4)",
+      fun _ =>
+      fetchRun == (front ++ ["feed", "clock", putText first, "unlock", fetched t0], some 0)),
+    ("fetch: a prior record's observed notices kept, the head's added (L4)", fun _ =>
+      let t1 := "2026-12-12T10:00:00Z"
+      let prev := { first with observed := gone :: first.observed }
+      fetchRun (rec := .bytes (bytesOf prev)) (time := t1) ==
+        (front ++ ["feed", "clock", putText (afterFetch key (some prev) rich c1 t1), "unlock",
+            fetched t1], some 0)),
+    ("fetch: a damaged record = io before any network, the lock released (L3, F2)", fun _ =>
+      let dam (why : String) : List String × Option UInt32 :=
+        (front ++ ["unlock",
+            "err:infra io: the library store of " ++ src ++ " is damaged: " ++ why ++ "\n"], some 2)
+      fetchRun (rec := .nonregular .link) == dam "lifecycle.json is a link" &&
+        fetchRun (rec := .bytes reordered) == dam "lifecycle.json is not in canonical form"),
+    ("fetch: F1's failure + a feed outside schema 1 = Fetch failed + the last successful fetch, " ++
+        "nothing written (F3)",
+      fun _ =>
+      fetchRun (feed := .error "x") ==
+          (front ++ ["feed", "unlock", "err:Fetch failed: x. Last successful fetch: never.\n"],
+            some 2) &&
+        fetchRun (rec := .bytes (bytesOf first)) (feed := .error "x") ==
+          (front ++ ["feed", "unlock",
+              "err:Fetch failed: x. Last successful fetch: " ++ t0 ++ ".\n"], some 2) &&
+        match fetchRun (feed := .ok (pin, "{".toUTF8)) with
+        | (ws, some 2) =>
+          ws.take 5 == front ++ ["feed", "unlock"] && ws.length == 6 &&
+            ws.any fun w =>
+              w.startsWith
+                ("err:Fetch failed: library commit " ++ pin ++
+                  " holds a lifecycle-v1.json outside schema 1: ")
+        | _ => false),
+    ("fetch: a clock outside UTC = io, nothing written (F2)", fun _ =>
+      fetchRun (time := "") ==
+        (front ++ ["feed", "clock", "unlock", "err:infra io: the clock gave no UTC time\n"],
+          some 2)),
+    ("fetch: the store's faults = io — no store, its lock held elsewhere or faulted (no " ++
+        "unlock), a failed replace (F3, L5)",
+      fun _ =>
+      fetchRun (store := .error "no cache") == (["store", "err:infra io: no cache\n"], some 2) &&
+        fetchRun (lock := .stayedLocked) ==
+          (["store", "lock", "err:infra io: the library store of " ++ src ++ " stayed locked\n"],
+            some 2) &&
+        fetchRun (lock := .fault "EACCES") ==
+          (["store", "lock", "err:infra io: the library store of " ++ src ++ ": EACCES\n"],
+            some 2) &&
+        fetchRun (put := .error "EIO") ==
+          (front ++ ["feed", "clock", putText first, "unlock",
+              "err:infra io: the library store of " ++ src ++ " could not be written: EIO\n"],
+            some 2)),
+    ("fetch: a fetched commit outside 40 hex digits = internal, nothing written", fun _ =>
+      fetchRun (feed := .ok ("xyz", feedBytes)) ==
+        (front ++ ["feed", "unlock", "err:internal: the library fetch gave no commit id\n"],
+          some 2))]
+
+end FetchT
+
 def main : IO UInt32 := do
   let seed : UInt64 ←
     do
@@ -11234,7 +11458,9 @@ def main : IO UInt32 := do
                   CLibT.cases ++
                   BuildLibT.cases ++
                   ProfileAlgT.cases ++
-                  LifecycleT.cases).filterMap
+                  LifecycleT.cases ++
+                  RecordT.cases ++
+                  FetchT.cases).filterMap
               fun c => if keep c.1 then some (check c.1 c.2) else none).mapM
         id
   let ioResults ←

@@ -41,6 +41,7 @@ jobs:
           - protocol-reply
           - sample-read
           - lifecycle-decode
+          - lifecycle-record
           - sha256
           - sys-actions
           - c-shim

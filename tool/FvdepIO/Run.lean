@@ -42,7 +42,12 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
   | .file dir name cap => do
     return .file (← Project.file dir name cap)
   | .parse text => Oracle.parse text
-  | .snapshot pin lim => Oracle.snapshot pin lim
+  | .snapshot pin lim => do
+    -- U11 L5: the store lock is one per process + file: `snapshot` takes it again (a second
+    -- open + flock would wait out `lockSeconds`) ⇒ a plan releases it first.
+    if (← ws.get).storeHeld.isSome then
+      return .snapshot (.error (.store "internal: the store lock is still held"))
+    Oracle.snapshot pin lim
   | .closure tree roots => Oracle.closure os tree roots
   | .view tree roots => Oracle.view os tree roots
   | .leanexport view imports roots => Oracle.leanexport os view imports roots
@@ -131,6 +136,7 @@ def executeWith (replies : Option ByteArray) (p : Plan UInt32)
   let ws ← IO.mkRef ({ hook } : Workflow.State)
   tryFinally (outputFailure (runPlan st os as ws p))
       (do
+        Workflow.cleanup ws;
         Index.cleanup st;
         Oracle.cleanup os;
         Admit.cleanup as)

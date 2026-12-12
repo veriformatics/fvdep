@@ -29,8 +29,9 @@ import FvdepAudit.Judge.Reuse.Proof
 import FvdepAudit.Judge.Statement.Proof
 import FvdepAudit.Judge.Template.Proof
 import FvdepAudit.Library.Proof.Batch
+import FvdepAudit.Library.Proof.Feed
 import FvdepAudit.Library.Proof.Plan
-import FvdepAudit.Lifecycle.Proof.Claims
+import FvdepAudit.Lifecycle.Record.Proof.Transition
 import FvdepAudit.Manifest.Proof.Denote
 import FvdepAudit.Manifest.Proof.Lake
 import FvdepAudit.Manifest.Proof.Text
@@ -60,6 +61,7 @@ import FvdepAudit.Workflow.BuildLib.Proof.Trace
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
+import FvdepAudit.Workflow.Fetch.Proof.Trace
 import FvdepAudit.Workflow.Init.Proof.Cli
 import FvdepAudit.Workflow.Init.Proof.Trace
 import FvdepAudit.Workflow.Lock.Proof.Cli
@@ -103,8 +105,8 @@ def cliStreams : Prop :=
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
 `Cli.PlanArgs` routes — `index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`,
-`show`, `brief`, `build-lib` + `profile` — run as their own plans) performs exactly the outcome's
-outputs, then exits with its code. -/
+`show`, `brief`, `build-lib`, `profile` + `fetch` — run as their own plans) performs exactly the
+outcome's outputs, then exits with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -431,6 +433,32 @@ def cliInitHelp : Prop :=
   Cli.run ["init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
     Cli.run ["help", "init"] = ⟨Workflow.Init.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "init", "--help"] = ⟨Workflow.Init.usage, "", 0⟩
+
+/-- U11 F: `fvdep fetch` runs the fetch plan with T's default limits. -/
+def cliFetch : Prop := Cli.plan ["fetch"] = Workflow.Fetch.plan {}
+
+/-- U11 F: a `fetch` line other than `fetch` + `fetch --help` = exit 2, `fetch`'s usage on
+stderr, stdout empty (`fetch` takes no option; its plan performs that outcome:
+`cliPlanComplete`). -/
+def cliFetchUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ [] →
+      rest ≠ ["--help"] →
+      (Cli.run ("fetch" :: rest)).exit = 2 ∧
+        (Cli.run ("fetch" :: rest)).stdout = "" ∧
+        (Cli.run ("fetch" :: rest)).stderr = Workflow.Fetch.usage
+
+/-- U11 F: a leading `--project <dir>` before `fetch` (a command taking no project) = fvdep's
+usage refusal: exit 2, fvdep's usage on stderr, stdout empty. -/
+def cliFetchLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    Cli.run ("--project" :: d :: "fetch" :: rest) = Cli.usageError
+
+/-- U11 F + interface §1: `fetch`'s help (`fetch --help`, `help fetch`) = exit 0, `fetch`'s usage
+on stdout, stderr empty. -/
+def cliFetchHelp : Prop :=
+  Cli.run ["fetch", "--help"] = ⟨Workflow.Fetch.usage, "", 0⟩ ∧
+    Cli.run ["help", "fetch"] = ⟨Workflow.Fetch.usage, "", 0⟩
 
 /-- U8 R2 + A3: a well-formed `list` line = the grammar written apart (`ListLine`: `list` + its
 tokens — `--previews` once, `--json` once, one command-local `--project <dir>` — or a leading
@@ -1692,6 +1720,127 @@ def lifecycleLocator : Prop :=
 
 end FvdepLedger.Rows.LifecycleClaims
 
+namespace FvdepLedger.Rows.RecordClaims
+
+open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepCore.Lifecycle FvdepAudit.Doc.Spec
+  FvdepAudit.Lifecycle.Spec FvdepAudit.Lifecycle.Record.Spec
+open FvdepAudit.Index.Spec (withoutFinalLF)
+
+/-- U11 L2: a record's JSON is exactly its layout, written apart. -/
+def recordEncodeExact : Prop := ∀ (r : Record), r.toJson = recordLayout r
+
+/-- U11 L2 + L7: on a J1-valid value the D5 walk finds no violation exactly when the value is the
+layout of a record whose every node is well formed. -/
+def recordSchemaExact : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
+    firstViolation recordTy v = none ↔ ∃ r, RecordNodeWF r ∧ v = recordLayout r
+
+/-- U11 L3: on a J1-valid value, `Record.ofJson key` accepts exactly the layouts of records well
+formed for the store `key` (`RecordWellFormed`), returning that record. -/
+def recordDecodeOk : Prop :=
+  ∀ (key : String) (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (r : Record),
+    Record.ofJson key v = .ok r ↔ RecordWF key r ∧ v = recordLayout r
+
+/-- U11 L3: `Record.ofJson key` refuses with the walk's first violation, else the first relational
+violation (the document's, the observed notices', the unobserved document notices', the source's,
+in order). -/
+def recordDecodeError : Prop :=
+  ∀ (key : String) (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (e : DocError),
+    Record.ofJson key v = .error e ↔
+      firstViolation recordTy v = some e ∨
+        ∃ r,
+          RecordNodeWF r ∧
+            firstViolation recordTy v = none ∧
+            v = recordLayout r ∧ (recordViolations key r).head? = some e
+
+/-- U11 L2: a well-formed record's JSON is a J1-valid value. -/
+def recordValid : Prop :=
+  ∀ (key : String) (r : Record) (_h : RecordWF key r), FvdepAudit.Json.Spec.Valid r.toJson
+
+/-- U11 L2: each record field's general type in the schema data = L2's, written apart. -/
+def recordKindsExact : Prop := kindTable "" [] recordTy = recordKinds
+
+/-- U11 L2 + L4: `encodeRecord` refuses a record outside `RecordWellFormed` for its own source,
+else returns its canonical text + LF. -/
+def recordEncodeBytes : Prop :=
+  ∀ (r : Record) (b : ByteArray), encodeRecord r = .ok b ↔ RecordWF r.source r ∧ b = recordBytes r
+
+/-- U11 L4: `encodeRecord` refuses with the first violation of the record's layout: the walk's,
+else the first relational one. -/
+def recordEncodeError : Prop :=
+  ∀ (r : Record) (e : DocError),
+    encodeRecord r = .error e ↔
+      firstViolation recordTy (recordLayout r) = some e ∨
+        firstViolation recordTy (recordLayout r) = none ∧
+          (recordViolations r.source r).head? = some e
+
+/-- U11 L7 `recordExact`: a well-formed record's bytes decode back to it. -/
+def recordBytesEncode : Prop :=
+  ∀ (key : String) (r : Record) (_h : RecordWF key r), decodeRecord key (recordBytes r) = .ok r
+
+/-- U11 L3 + L7: `decodeRecord key` accepts exactly the bytes whose text (one final LF removed) J
+decodes to the layout of a record well formed for `key`, returning that record. -/
+def recordBytesOk : Prop :=
+  ∀ (key : String) (b : ByteArray) (r : Record),
+    decodeRecord key b = .ok r ↔ decode (withoutFinalLF b) = .ok (recordLayout r) ∧ RecordWF key r
+
+/-- U11 L3 + L7: a document refusal of `decodeRecord key` = the first violation of the value J
+decodes from the bytes (one final LF removed): the walk's, else the first relational one. -/
+def recordBytesDoc : Prop :=
+  ∀ (key : String) (b : ByteArray) (e : DocError),
+    decodeRecord key b = .error (.doc e) ↔
+      ∃ v,
+        decode (withoutFinalLF b) = .ok v ∧
+          (firstViolation recordTy v = some e ∨
+            ∃ r,
+              RecordNodeWF r ∧
+                firstViolation recordTy v = none ∧
+                v = recordLayout r ∧ (recordViolations key r).head? = some e)
+
+/-- U11 L3 + L7: a text refusal of `decodeRecord key` = J's refusal of the bytes (one final LF
+removed). -/
+def recordBytesText : Prop :=
+  ∀ (key : String) (b : ByteArray) (j : DecodeError),
+    decodeRecord key b = .error (.text j) ↔ decode (withoutFinalLF b) = .error j
+
+/-- U11 L3 + L7: L3's typed read is valid exactly for the bytes fvdep writes — the canonical
+printing of a record well formed for the store, read from a regular file within the read's cap —,
+returning that record. -/
+def recordReadExact : Prop :=
+  ∀ (key : String) (o : FvdepCore.Project.FileObs) (r : Record),
+    readRecord key o = .valid r ↔ o = .bytes (recordBytes r) ∧ RecordWF key r
+
+/-- U11 L3: L3's typed read is absent (never fetched) for `ENOENT` alone; every other observation
+is valid (`recordReadExact`) or damaged. -/
+def recordReadAbsent : Prop :=
+  ∀ (key : String) (o : FvdepCore.Project.FileObs), readRecord key o = .absent ↔ o = .absent
+
+/-- U11 L4 + L7 `observedMonotone`: the prior observed notices (none: `[]`) are a prefix of the
+new record's. -/
+def observedMonotone : Prop :=
+  ∀ (key : String) (prev : Option Record) (doc : Feed) (c : Commit) (t : String),
+    (prev.map (·.observed)).getD [] <+: (afterFetch key prev doc c t).observed
+
+/-- U11 L4 + L7 `observedCovers`: every notice of the fetched document is in the new record's
+observed list. -/
+def observedCovers : Prop :=
+  ∀ (key : String) (prev : Option Record) (doc : Feed) (c : Commit) (t : String),
+    ∀ n ∈ doc.notices, n ∈ (afterFetch key prev doc c t).observed
+
+/-- U11 L4 + L7 `transitionExact`: over a prior record well formed for the store (or none), a
+well-formed document, a digest key + a UTC time, the transition = the record written apart
+(`afterFetchS`) with its canonical bytes, or the cap's refusal when those bytes pass 4 MiB. -/
+def transitionExact : Prop :=
+  ∀ (key : String) (prev : Option Record) (doc : Feed) (c : Commit) (t : String)
+    (_hp : ∀ p, prev = some p → RecordWF key p) (_hd : LifecycleWF doc) (_hk : DigestText key)
+    (_ht : UtcText t),
+    transition key prev doc c t =
+      if (recordBytes (afterFetchS key prev doc c t)).size ≤ 4194304 then
+        .write (afterFetchS key prev doc c t) (recordBytes (afterFetchS key prev doc c t))
+      else .overCap
+
+end FvdepLedger.Rows.RecordClaims
+
 namespace FvdepLedger.Rows.PackageGrammarClaims
 
 open FvdepAudit.Package.Grammar.Spec
@@ -2447,6 +2596,58 @@ def initLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.InitPlanClaims
+
+namespace FvdepLedger.Rows.FetchPlanClaims
+
+open FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepCore.Lifecycle
+  FvdepAudit.Workflow.Fetch.Spec
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U11 F4 `refreshExact`: a completed run of `refresh` = exactly a run written apart
+(`RefreshRun`): the source's store (a fault = `io`), its lock (still held by another process past
+`lockSeconds` or a fault = `io`), L3's prior record under the lock (damaged = `io`, before any
+network), F1's feed (a failure or a document outside schema 1 = `Fetch failed: …` naming the prior
+record's last fetch, `fetch_failed`), the clock (not D2's UTC = `io`, nothing written), L4's
+transition (the cap = `io`, the old record kept), the replace (a fault = `io`), the unlock after
+every outcome once the lock is held: the new record or the stop, bound to the acquired commit +
+blob, the clock's answer + the prior record. -/
+def refreshExact : Prop :=
+  ∀ (lim : FvdepCore.Library.Limits) (evs : Evs) (res : Except Stop Record),
+    Plan.Runs (FvdepCore.Workflow.Fetch.refresh lim) evs (some res) ↔ RefreshRun lim evs res
+
+/-- U11 F4 `fetchOrder`: a completed run of `fvdep fetch` = exactly a run written apart
+(`FetchRun`): `refresh`, then `Fetched library status at <commit> (<UTC>)` on stdout, exit 0,
+after the acknowledged replace alone, or the stop's line on stderr, exit 2. -/
+def fetchOrder : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Fetch.plan lim) evs (some code) ↔ FetchRun lim evs code
+
+/-- U11 F4 `fetchPrefix`: an interrupted run of `fvdep fetch` = a prefix of a complete one. -/
+def fetchPrefix : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Fetch.plan lim) evs none),
+    ∃ rest code, FetchRun lim (evs ++ rest) code
+
+/-- U11 F4 `fetchAllowed`: every effect of every run of `fvdep fetch`, completed or interrupted,
+is one `FetchAllowed` names — the store, its lock + its release, the feed, the record's read +
+replace, the clock, an output: no project read, writer lock, snapshot, capture, step or build. -/
+def fetchAllowed : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Fetch.plan lim) evs r → ∀ x ∈ evs, FetchAllowed x.1
+
+/-- Interface §1's line rule for `fvdep fetch`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def fetchLines : Prop :=
+  ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Fetch.plan lim) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+end FvdepLedger.Rows.FetchPlanClaims
 
 namespace FvdepLedger.Rows.BuildLibPlanClaims
 
@@ -4055,6 +4256,12 @@ def batchExact : Prop :=
       cs.length = plan.length ∧
         (∀ p ∈ plan.zip cs, p.2.size = p.1.size) ∧ b.data.toList = batchLayout plan cs
 
+/-- U11 F1: `feedEntry` accepts exactly the one regular blob record at `lifecycle-v1.json` whose
+listed size is within the cap, + returns its path, object id + size (`FeedBlob`, written apart). -/
+def feedEntryExact : Prop :=
+  ∀ (commit : String) (cap : Nat) (es : List TreeEntry) (b : Blob),
+    feedEntry commit cap es = .ok b ↔ FeedBlob cap es b
+
 end FvdepLedger.Rows.LibraryClaims
 
 namespace FvdepLedger.Rows.WireClaims
@@ -5066,13 +5273,15 @@ def residue : List Residue :=
           "(`flock` polled within `lockSeconds`), stale temps removed, staging (files written " ++
           "0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + " ++
           "`trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; " ++
-          "each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader"
+          "each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader; " ++
+          "U11 L1–L5: the v2 store, its lock as the effects `storeLock` + `storeUnlock` (a lock " ++
+          "still held at the run's end released by the interpreter), `lifecycle.json`'s F2 replace"
       reason :=
         "filesystem semantics have no Lean model here; the selection + every refusal over the " ++
           "observed state are the proved tables (`start`, `afterPin`, `afterHead`) or tested " ++
           "texts; tested by `lake test`'s library cases (layout + modes, incomplete trees " ++
           "rebuilt, damaged records, the lock's timeout, a pin's warm serve) + tester-7's L + P " ++
-          "cases (U5b-O)"
+          "cases (U5b-O) + tester-14's `fetch.` cases (U11-D1)"
       ruling := "`library-store` (filesystem effects)"
       boundary := [] },
     { id := "oracle-driver"
@@ -5114,7 +5323,8 @@ def residue : List Residue :=
     { id := "workflow-io"
       what :=
         "the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, " ++
-          "`lock`, `status`, `list`, `show`, `brief`, `build-lib` + `profile --check`): each " ++
+          "`lock`, `status`, `list`, `show`, `brief`, `build-lib`, `profile --check` + " ++
+          "`fetch`): each " ++
           "effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's " ++
           "rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, " ++
           "the clock, the writer lock's guard, the replace in the guarded directory, a " ++
@@ -5934,7 +6144,7 @@ def lifecycleDecodeRow : Row :=
         (``LifecycleClaims.lifecycleBytesText, ``FvdepAudit.Lifecycle.Proof.lifecycle_bytes_text)]
     subject := ``FvdepCore.Lifecycle.decodeLifecycle
     path := []
-    noCaller := "U11"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -5987,6 +6197,97 @@ def lifecycleLocatorRow : Row :=
         "joined by `.`; none otherwise."
     claims := [(``LifecycleClaims.lifecycleLocator, ``FvdepAudit.Lifecycle.Proof.locator_iff)]
     subject := ``FvdepCore.Index.Statuses.locator
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 L2 + L3 + L7: the lifecycle record's decoding. -/
+def recordDecodeRow : Row :=
+  { component := `FvdepCore.Lifecycle.Record
+    contract := "U11 L2 + L3 + L7"
+    claim :=
+      "`lifecycle.json` schema 1: on a J1-valid value the D5 walk accepts exactly the layouts " ++
+        "of records whose nodes are well formed (the document = A1's feed); `Record.ofJson key` " ++
+        "accepts exactly the layouts of records well formed for the store `key` (L2's " ++
+        "`RecordWellFormed`: the document well formed, every observed notice well formed alone " ++
+        "+ once, the document's notices observed, the source = the key) + refuses with the " ++
+        "walk's first violation, else the first relational one in member order; " ++
+        "`decodeRecord key` = J's decode of the bytes with one final LF removed, then " ++
+        "`Record.ofJson key`: it accepts exactly the bytes J decodes to a well-formed record's " ++
+        "layout, a text refusal is J's, a document refusal is that value's first violation; a " ++
+        "well-formed record's canonical bytes decode back to it."
+    claims :=
+      [(``RecordClaims.recordSchemaExact, ``FvdepAudit.Lifecycle.Record.Proof.record_schema_exact),
+        (``RecordClaims.recordDecodeOk, ``FvdepAudit.Lifecycle.Record.Proof.record_ok),
+        (``RecordClaims.recordDecodeError, ``FvdepAudit.Lifecycle.Record.Proof.record_error),
+        (``RecordClaims.recordBytesEncode, ``FvdepAudit.Lifecycle.Record.Proof.record_bytes_encode),
+        (``RecordClaims.recordBytesOk, ``FvdepAudit.Lifecycle.Record.Proof.record_bytes_ok),
+        (``RecordClaims.recordBytesDoc, ``FvdepAudit.Lifecycle.Record.Proof.record_bytes_doc),
+        (``RecordClaims.recordBytesText, ``FvdepAudit.Lifecycle.Record.Proof.record_bytes_text)]
+    subject := ``FvdepCore.Lifecycle.decodeRecord
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 L2 + L4: the lifecycle record's encoding. -/
+def recordEncodeRow : Row :=
+  { component := `FvdepCore.Lifecycle.Record
+    contract := "U11 L2 + L4 + L7"
+    claim :=
+      "`encodeRecord` refuses a record outside `RecordWellFormed` for its own source with the " ++
+        "first violation of its layout (the walk's, else the first relational one), else " ++
+        "returns its canonical text + LF; a record's JSON is exactly its L2 layout; a " ++
+        "well-formed record's JSON is J1-valid; each field's general type in the schema data = " ++
+        "L2's."
+    claims :=
+      [(``RecordClaims.recordEncodeBytes, ``FvdepAudit.Lifecycle.Record.Proof.encode_record_iff),
+        (``RecordClaims.recordEncodeError, ``FvdepAudit.Lifecycle.Record.Proof.encode_record_error),
+        (``RecordClaims.recordEncodeExact, ``FvdepAudit.Lifecycle.Record.Proof.record_encode),
+        (``RecordClaims.recordValid, ``FvdepAudit.Lifecycle.Record.Proof.record_valid),
+        (``RecordClaims.recordKindsExact, ``FvdepAudit.Lifecycle.Record.Proof.record_kinds)]
+    subject := ``FvdepCore.Lifecycle.encodeRecord
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 L3: the record's typed read. -/
+def recordReadRow : Row :=
+  { component := `FvdepCore.Lifecycle.Record
+    contract := "U11 L3 + L7"
+    claim :=
+      "L3's typed read of `lifecycle.json`: absent (never fetched) for ENOENT alone; valid " ++
+        "exactly for the canonical bytes of a record well formed for the store, returning that " ++
+        "record; every other observation (a link, a special file, over the read's cap, a " ++
+        "fault, bytes J refuses, a document outside schema 1, a record of another store, " ++
+        "non-canonical bytes) = damaged. The damaged reason texts = tested presentation."
+    claims :=
+      [(``RecordClaims.recordReadExact, ``FvdepAudit.Lifecycle.Record.Proof.read_valid_iff),
+        (``RecordClaims.recordReadAbsent, ``FvdepAudit.Lifecycle.Record.Proof.read_absent_iff)]
+    subject := ``FvdepCore.Lifecycle.readRecord
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 L4: the record's transition after a fetch. -/
+def recordTransitionRow : Row :=
+  { component := `FvdepCore.Lifecycle.Record
+    contract := "U11 L4 + L7"
+    claim :=
+      "L4's transition: the new observed list = the prior one (none: empty), then each notice " ++
+        "of the fetched document not yet in it, in order — the prior list a prefix of the new " ++
+        "one, every document notice observed; over a prior record well formed for the store, " ++
+        "a well-formed document, a digest key + a UTC time, the outcome = the record written " ++
+        "apart with its canonical bytes, or the cap's refusal when they pass 4 MiB (a notice " ++
+        "is never dropped)."
+    claims :=
+      [(``RecordClaims.observedMonotone, ``FvdepAudit.Lifecycle.Record.Proof.observed_monotone),
+        (``RecordClaims.observedCovers, ``FvdepAudit.Lifecycle.Record.Proof.observed_covers),
+        (``RecordClaims.transitionExact, ``FvdepAudit.Lifecycle.Record.Proof.transition_exact)]
+    subject := ``FvdepCore.Lifecycle.transition
     path := []
     noCaller := "support"
     residue := []
@@ -7286,6 +7587,19 @@ def librarySourceRow : Row :=
     claim := "`sourceKey`: `h` over exactly the anchored spelling's bytes; unequal ones differ."
     claims := [(``LibraryClaims.sourceKeyExact, ``FvdepAudit.Library.Proof.sourceKey_exact)]
     subject := ``FvdepCore.Library.sourceKey
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U11 F1: the feed's entry in the head's listing. -/
+def feedEntryRow : Row :=
+  { component := `FvdepCore.Library
+    contract := "U11 F1"
+    claim :=
+      "`feedEntry`: exactly the one regular blob record at `lifecycle-v1.json` within the cap."
+    claims := [(``LibraryClaims.feedEntryExact, ``FvdepAudit.Library.Proof.feedEntry_exact)]
+    subject := ``FvdepCore.Library.feedEntry
     path := []
     noCaller := "support"
     residue := []
@@ -8601,6 +8915,42 @@ def initPlanRow : Row :=
         "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U11 F: `fvdep fetch` as a pure effect plan. -/
+def fetchPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Fetch
+    contract := "U11 F, L1–L7"
+    claim :=
+      "`fvdep fetch` as a pure effect plan: a completed run = `FetchRun` exactly (`fetchOrder`: " ++
+        "`refresh` — the source's store, its lock, L3's prior record under the lock (damaged = " ++
+        "`io`, before any network), F1's feed (a failure or a document outside schema 1 = " ++
+        "`Fetch failed: …` naming the record's last successful fetch, `fetch_failed`), the " ++
+        "clock (not D2's UTC = `io`, nothing written), L4's transition + cap, the replace, the " ++
+        "unlock after every outcome once the lock is held (`refreshExact`) — then the " ++
+        "`Fetched library status at …` line after the acknowledged replace alone, or the " ++
+        "stop's line), an interrupted run a prefix of one (`fetchPrefix`); every effect = the " ++
+        "store, its lock + release, the feed, the record's read + replace, the clock or an " ++
+        "output (`fetchAllowed`: no project read, writer lock, snapshot, capture or build); " ++
+        "every text write = whole LF-ended lines with no raw Cc (`fetchLines`); the line " ++
+        "`fetch` alone runs it, its usage + help (`cliFetch`, `cliFetchUsage`, " ++
+        "`cliFetchLeading`, `cliFetchHelp`). The store's other writers are fvdep processes " ++
+        "under the same lock (L5): a process outside fvdep writing the store is outside the " ++
+        "model."
+    claims :=
+      [(``FetchPlanClaims.refreshExact, ``FvdepAudit.Workflow.Fetch.Proof.refresh_exact),
+        (``FetchPlanClaims.fetchOrder, ``FvdepAudit.Workflow.Fetch.Proof.fetch_exact),
+        (``FetchPlanClaims.fetchPrefix, ``FvdepAudit.Workflow.Fetch.Proof.fetch_prefix),
+        (``FetchPlanClaims.fetchAllowed, ``FvdepAudit.Workflow.Fetch.Proof.fetch_allowed),
+        (``FetchPlanClaims.fetchLines, ``FvdepAudit.Workflow.Fetch.Proof.fetch_lines),
+        (``cliFetch, ``Cli.plan_fetch), (``cliFetchUsage, ``Cli.run_fetch_malformed),
+        (``cliFetchLeading, ``Cli.run_fetch_leading), (``cliFetchHelp, ``Cli.run_fetch_help)]
+    subject := ``FvdepCore.Workflow.Fetch.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Fetch.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "hacl-sha256", "runtime",
+        "os"]
+    unproven := [] }
+
 /-- U8 R1 + R2: `fvdep list` as a pure effect plan. -/
 def listPlanRow : Row :=
   { component := `FvdepCore.Workflow.Report
@@ -9304,7 +9654,8 @@ def ledger : Ledger :=
         sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
         sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
         lifecycleDecodeRow, lifecycleEncodeRow, lifecycleProjectionRow, lifecycleLocatorRow,
-        packageGrammarRow, profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
+        recordDecodeRow, recordEncodeRow, recordReadRow, recordTransitionRow, packageGrammarRow,
+        profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
         registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
         statusesRow, profileStatusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow,
         indexFillerRow, sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow,
@@ -9316,26 +9667,27 @@ def ledger : Ledger :=
         observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow,
         observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow,
         admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
-        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, libraryHeadRow,
-        libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow,
-        wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow,
-        wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow,
-        wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow,
-        wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow, librarySnapshotRow,
-        projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow, stepPlanRow, spawnRow,
-        limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow, bundleCoreRow,
-        phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow, oracleEntryRow,
-        oracleSigRow, oracleProfileRowRow, oracleProfileCoherenceRow, oracleProfileEntryRow,
-        oracleModelsRow, oracleModelRootsRow, oracleDispatchRow, oracleInterleaveRow,
-        oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow, toolsRow,
-        manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow, statusPlanRow,
-        initPlanRow, listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow,
-        sampleEmitRow, sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow,
-        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
-        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, feedEntryRow,
+        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
+        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
+        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
+        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
+        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
+        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
+        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
+        bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
+        oracleEntryRow, oracleSigRow, oracleProfileRowRow, oracleProfileCoherenceRow,
+        oracleProfileEntryRow, oracleModelsRow, oracleModelRootsRow, oracleDispatchRow,
+        oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow,
+        toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
+        statusPlanRow, initPlanRow, fetchPlanRow, listPlanRow, showPlanRow, briefPlanRow,
+        profileCheckPlanRow, sampleReadRow, sampleEmitRow, sampleOneArgRow, samplePairArgsRow,
+        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
+        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
+        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
+        clibShimRow, clibBuildRow, buildLibPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

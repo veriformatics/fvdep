@@ -5,6 +5,7 @@ import FvdepCore.Oracle.Command
 import FvdepCore.Trust
 import FvdepCore.Workflow.BuildLib
 import FvdepCore.Workflow.Check
+import FvdepCore.Workflow.Fetch
 import FvdepCore.Workflow.Init
 import FvdepCore.Workflow.Lock
 import FvdepCore.Workflow.ProfileCheck
@@ -34,6 +35,7 @@ def usage : String :=
     "  brief <id>        Print how to implement one library operation and check it.\n" ++
     "  build-lib <id>    Build the C library of one module of the project.\n" ++
     "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
+    "  fetch             Record the library's latest versions and retractions.\n" ++
     "  help [<command>]  Show this help, or the help for one command.\n" ++
     "  index [--check]   Write index.json for a library working copy, or check it.\n" ++
     "  init              Create fvdep.toml in the project directory.\n" ++
@@ -77,6 +79,7 @@ def commandUsage : String → Option (String × Bool)
   | "lock" => some (Workflow.Lock.usage, true)
   | "status" => some (Workflow.Status.usage, true)
   | "init" => some (Workflow.Init.usage, true)
+  | "fetch" => some (Workflow.Fetch.usage, false)
   | "list" => some (Workflow.Report.listUsage, true)
   | "show" => some (Workflow.Report.showUsage, true)
   | "brief" => some (Workflow.Report.briefUsage, true)
@@ -430,7 +433,8 @@ def plan (args : List String) : Plan UInt32 :=
                       | none =>
                         match profileArgs args with
                         | some a => Workflow.ProfileCheck.plan sha {} a
-                        | none => emit (run args)
+                        | none =>
+                          if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
@@ -448,7 +452,8 @@ def PlanArgs (args : List String) : Prop :=
     (initArgs args).isSome ∨
     (listArgs args).isSome ∨
     (showArgs args).isSome ∨
-    (briefArgs args).isSome ∨ (buildLibArgs args).isSome ∨ (profileArgs args).isSome
+    (briefArgs args).isSome ∨
+    (buildLibArgs args).isSome ∨ (profileArgs args).isSome ∨ args = ["fetch"]
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -1104,6 +1109,44 @@ theorem run_profile_help :
         run ["--project", d, "profile", "--help"] = ⟨Workflow.ProfileCheck.usage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
+/-- `fvdep fetch` runs the fetch plan with T's default limits (contract U11 F). -/
+theorem plan_fetch : plan ["fetch"] = Workflow.Fetch.plan {} := by
+  have ho : oracleArgs ["fetch"] = none := by simp [oracleArgs]
+  have ha : admitArgs ["fetch"] = none := by simp [admitArgs]
+  have hc : checkArgs ["fetch"] = none := by simp [checkArgs]
+  have hl : lockArgs ["fetch"] = none := by simp [lockArgs]
+  have hs : statusArgs ["fetch"] = none := by simp [statusArgs]
+  have hi : initArgs ["fetch"] = none := by simp [initArgs]
+  have hli : listArgs ["fetch"] = none := by simp [listArgs]
+  have hsh : showArgs ["fetch"] = none := by simp [showArgs]
+  have hb : briefArgs ["fetch"] = none := by simp [briefArgs]
+  have hbl : buildLibArgs ["fetch"] = none := by simp [buildLibArgs]
+  have hp : profileArgs ["fetch"] = none := by simp [profileArgs]
+  unfold plan
+  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp]
+
+/-- A `fetch` line other than `fetch` + `fetch --help`: exit 2, `fetch`'s usage on stderr, stdout
+empty (contract U11 F: no option; its plan performs that outcome: `plan_complete`). -/
+theorem run_fetch_malformed (rest : List String) (nonempty : rest ≠ []) (help : rest ≠ ["--help"]) :
+    (run ("fetch" :: rest)).exit = 2 ∧
+      (run ("fetch" :: rest)).stdout = "" ∧
+      (run ("fetch" :: rest)).stderr = Workflow.Fetch.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U11 F: a leading `--project <dir>` before `fetch` (a command taking none) = fvdep's usage
+refusal: exit 2, fvdep's usage on stderr, stdout empty. -/
+theorem run_fetch_leading (d : String) (rest : List String) :
+    run ("--project" :: d :: "fetch" :: rest) = usageError := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage]
+
+/-- U11 F + interface §1: `fetch`'s help (`fetch --help`, `help fetch`) = exit 0, its usage on
+stdout, stderr empty. -/
+theorem run_fetch_help :
+    run ["fetch", "--help"] = ⟨Workflow.Fetch.usage, "", 0⟩ ∧
+      run ["help", "fetch"] = ⟨Workflow.Fetch.usage, "", 0⟩ := ⟨rfl, rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -1144,7 +1187,10 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                       | none =>
                         match hp : profileArgs args with
                         | some _ => exact absurd (by simp [PlanArgs, hp]) h
-                        | none => simp only
+                        |
+                        none =>
+                          have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
+                          simp [hf]
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

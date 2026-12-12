@@ -324,6 +324,22 @@ structure CBuilt where
   result : FvdepCore.Phase.StepResult
   framed : List (String × ByteArray)
 
+/-- U11 L1: a library source's store — the anchored source (U5b L1), its key, its directory
+`<cache>/library/v2/<key>`. -/
+structure StoreId where
+  source : String
+  key : String
+  dir : String
+  deriving DecidableEq, Repr
+
+/-- U11 L5: the store lock as taken — held, still held by another process past `lockSeconds`, or a
+fault (its reason). -/
+inductive LockObs where
+  | held
+  | stayedLocked
+  | fault (why : String)
+  deriving DecidableEq, Repr
+
 /-- The project workflow's effects (contract `docs/contracts/U8-workflow.md`; each module's
 effects carry its index `i`: its own run namespace, C6). -/
 inductive Eff where
@@ -385,6 +401,19 @@ inductive Eff where
   | outRemove (out : String)
   /-- U9 O2 (2) + (3): `<out>/<name>` replaced by `bytes` (U3 F2) in the guarded `out`. -/
   | outPut (out name : String) (bytes : ByteArray)
+  /-- U11 L1: the library source's store (`FVDEP_LIBRARY_URL` anchored at the working directory;
+  the cache root's `library/v2/<key>`). -/
+  | store
+  /-- U11 L5: the store lock `<dir>/lock` within `seconds`, held until `storeUnlock` (the
+  interpreter releases one still held at the run's end); the store's stale temps go once held. -/
+  | storeLock (dir : String) (seconds : Nat)
+  /-- U11 L5: the store lock of `dir` released. -/
+  | storeUnlock (dir : String)
+  /-- U11 F1: the head's feed alone — the fetched commit + its `lifecycle-v1.json` bytes (L3's git
+  rules). -/
+  | feed (source : String) (lim : FvdepCore.Library.Limits)
+  /-- U11 L5: `<dir>/lifecycle.json` replaced by `bytes` (U3 F2) in the locked store. -/
+  | recordPut (dir : String) (bytes : ByteArray)
 
 /-- What a workflow effect answered. -/
 inductive Response where
@@ -415,6 +444,9 @@ inductive Response where
   | phase1 (r : Except Cause Phase1Out)
   | cbuild (r : Except Cause CBuilt)
   | written (r : Except String Unit)
+  | store (r : Except String StoreId)
+  | storeLock (r : LockObs)
+  | feed (r : Except String (String × ByteArray))
 
 /-- The responses a workflow effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -444,6 +476,11 @@ def Fits : Eff → Response → Prop
   | .outGuard _, .guard _ => True
   | .outRemove _, .written _ => True
   | .outPut _ _ _, .written _ => True
+  | .store, .store _ => True
+  | .storeLock _ _, .storeLock _ => True
+  | .storeUnlock _, .written _ => True
+  | .feed _ _, .feed _ => True
+  | .recordPut _ _, .written _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -536,6 +573,18 @@ def Response.cbuild? : Response → Option (Except Cause CBuilt)
 
 def Response.written? : Response → Option (Except String Unit)
   | .written r => some r
+  | _ => none
+
+def Response.store? : Response → Option (Except String StoreId)
+  | .store r => some r
+  | _ => none
+
+def Response.storeLock? : Response → Option LockObs
+  | .storeLock r => some r
+  | _ => none
+
+def Response.feed? : Response → Option (Except String (String × ByteArray))
+  | .feed r => some r
   | _ => none
 
 end FvdepCore.Workflow

@@ -80,9 +80,10 @@ def IsFile (e : TreeEntry) : Prop :=
 /-- L4: the library's roots + the files a library must hold. -/
 def rootDirsSpec : List String := ["Fvdep", "FvdepPreview", "FvdepProofs"]
 
+/-- L4 + U11 L1: the root files (`lifecycle-v1.json` optional: outside `requiredSpec`). -/
 def rootFilesSpec : List String :=
-  ["lakefile.lean", "lean-toolchain", "index.json", "Fvdep.lean", "FvdepPreview.lean",
-    "FvdepProofs.lean"]
+  ["lakefile.lean", "lean-toolchain", "index.json", "lifecycle-v1.json", "Fvdep.lean",
+    "FvdepPreview.lean", "FvdepProofs.lean"]
 
 def requiredSpec : List String :=
   ["lakefile.lean", "lean-toolchain", "index.json", "Fvdep.lean", "Fvdep/Registry.lean"]
@@ -204,5 +205,18 @@ inductive HeadRefused : HeadState → Fetch → Refusal → Prop
   |
   other (s : HeadState) (f : Fetch) (r : String) :
     (∀ x, f ≠ .transport x) → reasonOf f = some r → HeadRefused s f (.failed r)
+
+/-! ## U11 F1 the feed's entry -/
+
+/-- U11 F1: the listing of the root path `lifecycle-v1.json` names the feed's blob `b` exactly
+when it is one record at that path, a blob of mode `100644` or `100755` (as bytes), its listed
+size = `b`'s size within `cap`, `b` carrying the record's path + object id. -/
+def FeedBlob (cap : Nat) (es : List TreeEntry) (b : Blob) : Prop :=
+  ∃ e,
+    es = [e] ∧
+      e.path = "lifecycle-v1.json" ∧
+      e.kind = .blob ∧
+      (e.mode = [49, 48, 48, 54, 52, 52] ∨ e.mode = [49, 48, 48, 55, 53, 53]) ∧
+      e.size = some b.size ∧ b.size ≤ cap ∧ b.path = e.path ∧ b.oid = e.oid
 
 end FvdepAudit.Library.Spec

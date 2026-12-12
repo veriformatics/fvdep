@@ -435,6 +435,11 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | outGuard => exact ⟨.workflow (.guard .busy), trivial⟩
     | outRemove => exact ⟨.workflow (.written (.error "")), trivial⟩
     | outPut => exact ⟨.workflow (.written (.error "")), trivial⟩
+    | store => exact ⟨.workflow (.store (.error "")), trivial⟩
+    | storeLock => exact ⟨.workflow (.storeLock .held), trivial⟩
+    | storeUnlock => exact ⟨.workflow (.written (.error "")), trivial⟩
+    | feed => exact ⟨.workflow (.feed (.error "")), trivial⟩
+    | recordPut => exact ⟨.workflow (.written (.error "")), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

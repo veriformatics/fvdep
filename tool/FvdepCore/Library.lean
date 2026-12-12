@@ -234,10 +234,11 @@ def parseBatch (plan : List Blob) (b : ByteArray) : Option (List ByteArray) :=
 def rootDirs : List String := ["Fvdep", "FvdepPreview", "FvdepProofs"]
 
 def rootFiles : List String :=
-  ["lakefile.lean", "lean-toolchain", "index.json", "Fvdep.lean", "FvdepPreview.lean",
-    "FvdepProofs.lean"]
+  ["lakefile.lean", "lean-toolchain", "index.json", "lifecycle-v1.json", "Fvdep.lean",
+    "FvdepPreview.lean", "FvdepProofs.lean"]
 
-/-- L4: the files a library must hold. -/
+/-- L4: the files a library must hold (U11 L1: `lifecycle-v1.json` optional — a commit without one
+publishes without one). -/
 def required : List String :=
   ["lakefile.lean", "lean-toolchain", "index.json", "Fvdep.lean", "Fvdep/Registry.lean"]
 
@@ -443,6 +444,36 @@ def subArgs (repo commit root : String) : List String :=
 
 /-- L4: the blob batch (its requests on stdin). -/
 def batchArgs (repo : String) : List String := readArgs repo ["cat-file", "--batch", "-Z"]
+
+/-- U11 F1: the feed's listing — the one root path, a tree entry printed as itself. -/
+def feedArgs (repo commit : String) : List String :=
+  readArgs repo ["ls-tree", "-t", "-l", "-z", "--full-tree", commit, "--", "lifecycle-v1.json"]
+
+/-- U11 F1: a listed entry that is no regular blob, named: a link, a submodule, a tree, else its
+mode. -/
+def entryKindText (e : TreeEntry) : String :=
+  if e.mode == modeLink then "a link"
+  else
+    if e.mode == modeGitlink then "a submodule"
+    else if isDir e then "a tree" else s!"an entry of mode {String.ofList (e.mode.map charOf)}"
+
+/-- U11 F1: the feed's blob in the commit's listing — exactly one record: a regular blob
+(`100644`|`100755`) at `lifecycle-v1.json` whose listed size ≤ `cap` (checked before any byte is
+read); none = the commit holds none; another kind = its name. -/
+def feedEntry (commit : String) (cap : Nat) : List TreeEntry → Except String Blob
+  | [] => .error s!"library commit {commit} holds no lifecycle-v1.json"
+  | [e] =>
+    if e.path != "lifecycle-v1.json" then
+      .error s!"library commit {commit} lists {e.path} for lifecycle-v1.json"
+    else
+      if isFile e then
+        match e.size with
+        | some n =>
+          if n ≤ cap then .ok ⟨e.path, e.oid, n⟩
+          else .error s!"library commit {commit} holds a lifecycle-v1.json over 1 MiB"
+        | none => .error s!"library commit {commit} lists lifecycle-v1.json without a size"
+      else .error s!"library commit {commit} holds lifecycle-v1.json as {entryKindText e}"
+  | _ => .error s!"library commit {commit} lists lifecycle-v1.json more than once"
 
 /-- A URL in `scheme://` form (the first `:` opens `://`). -/
 def schemeForm (s : String) : Bool := (s.toList.dropWhile (· != ':')).take 3 == [':', '/', '/']

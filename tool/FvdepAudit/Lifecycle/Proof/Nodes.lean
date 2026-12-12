@@ -316,32 +316,34 @@ theorem profiles_misorders_iff (p : List PathSeg) :
     · simp [misordersSpec, keys_profile, ProfilesAscend, h, ih]
     · simp [misordersSpec, keys_profile, ProfilesAscend, h]
 
-/-- `LifecycleSchemaExact`'s layout half: a well-formed node tree has no violation. -/
-theorem feed_layout_ok (f : Feed) (h : FeedNodeWF f) :
-    violations "" lifecycleTy [] (feedLayout f) = [] := by
+/-- `LifecycleSchemaExact`'s layout half: a well-formed node tree has no violation (at any path:
+the record's `document`). -/
+theorem feed_layout_at (p : List PathSeg) (f : Feed) (h : FeedNodeWF f) :
+    violations "" lifecycleTy p (feedLayout f) = [] := by
   rcases f with ⟨tc, ns, ops, ps, rs⟩
   obtain ⟨ht, hns, hops, hasc, hps, hpasc, hrs⟩ := h
   have e1 :
-    violations "" (.arr [.arr] noticeTy noticeTy .any) [.key "notices"]
+    violations "" (.arr [.arr] noticeTy noticeTy .any) (p ++ [.key "notices"])
         (.arr (ns.map noticeLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec,
       elems_ok_of noticeTy noticeLayout NoticeNodeWF (fun _ _ n hn => notice_layout_ok n hn) "" _ 0
           ns hns]
   have e2 :
-    violations "" (.arr [.arr] opTy opTy .idVersion) [.key "operations"] (.arr (ops.map opLayout)) =
+    violations "" (.arr [.arr] opTy opTy .idVersion) (p ++ [.key "operations"])
+        (.arr (ops.map opLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec, (ops_misorders_iff _ 1 ops).mpr hasc,
       elems_ok_of opTy opLayout OpWF (fun _ _ o ho => op_layout_ok o ho) "" _ 0 ops hops]
   have e3 :
-    violations "" (.arr [.arr] profileTy profileTy .idVersion) [.key "profiles"]
+    violations "" (.arr [.arr] profileTy profileTy .idVersion) (p ++ [.key "profiles"])
         (.arr (ps.map profileLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec, (profiles_misorders_iff _ 1 ps).mpr hpasc,
       elems_ok_of profileTy profileLayout ProfileWF (fun _ _ r hr => profile_layout_ok r hr) "" _ 0
           ps hps]
   have e4 :
-    violations "" (.arr [.arr] removedTy removedTy .any) [.key "removed"]
+    violations "" (.arr [.arr] removedTy removedTy .any) (p ++ [.key "removed"])
         (.arr (rs.map removedLayout)) =
       [] := by
     simp [violations, resolveSpec, orderSpec,
@@ -353,7 +355,7 @@ theorem feed_layout_ok (f : Feed) (h : FeedNodeWF f) :
           ("operations", .arr [.arr] opTy opTy .idVersion),
           ("profiles", .arr [.arr] profileTy profileTy .idVersion),
           ("removed", .arr [.arr] removedTy removedTy .any), ("toolchain", labelTy)]
-        []
+        p
         [("notices", .arr (ns.map noticeLayout)), ("operations", .arr (ops.map opLayout)),
           ("profiles", .arr (ps.map profileLayout)), ("removed", .arr (rs.map removedLayout)),
           ("schema", .int 1), ("toolchain", .str tc)] =
@@ -362,10 +364,13 @@ theorem feed_layout_ok (f : Feed) (h : FeedNodeWF f) :
   simp only [violations, lifecycleTy, resolveSpec, feedLayout, discSpec, List.lookup]
   simp [kindOf, unknownSpec, missingSpec, hmv]
 
+theorem feed_layout_ok (f : Feed) (h : FeedNodeWF f) :
+    violations "" lifecycleTy [] (feedLayout f) = [] := feed_layout_at [] f h
+
 /-- `LifecycleSchemaExact`'s hard half: a value with no violation is a well-formed node tree's
-layout. -/
-theorem feed_of_ok {v : Value} (hk : keysAscend v = true)
-    (h : violations "" lifecycleTy [] v = []) : ∃ f, FeedNodeWF f ∧ v = feedLayout f := by
+layout (at any path: the record's `document`). -/
+theorem feed_of_at {p : List PathSeg} {v : Value} (hk : keysAscend v = true)
+    (h : violations "" lifecycleTy p v = []) : ∃ f, FeedNodeWF f ∧ v = feedLayout f := by
   obtain ⟨ms, rfl, s, extra, hd, hunk, hmiss, hmem⟩ := viol_obj (t := lifecycleTy) rfl h
   obtain ⟨hsch, rfl, rfl⟩ := disc_ok_int hd
   obtain ⟨hasc, hkm⟩ := keysAscend_obj hk
@@ -419,5 +424,9 @@ theorem feed_of_ok {v : Value} (hk : keysAscend v = true)
   simp only [ruleHolds] at c6
   obtain ⟨tc, rfl, ht⟩ := c6
   exact ⟨⟨tc, ns, ops, ps, rs⟩, ⟨ht, hns, hops, hasc, hps, hpasc, hrs⟩, rfl⟩
+
+theorem feed_of_ok {v : Value} (hk : keysAscend v = true)
+    (h : violations "" lifecycleTy [] v = []) : ∃ f, FeedNodeWF f ∧ v = feedLayout f :=
+  feed_of_at hk h
 
 end FvdepAudit.Lifecycle.Proof

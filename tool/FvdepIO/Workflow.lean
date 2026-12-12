@@ -27,6 +27,9 @@ structure State where
   guarded : Option FvdepIO.Sys.Path := none
   /-- U9 O2: the output directory whose lock the run holds (`outRemove` + `outPut` write there). -/
   outGuarded : Option FvdepIO.Sys.Path := none
+  /-- U11 L5: the library store whose lock the run holds + the lock file's handle (`recordPut`
+  writes there; released by `storeUnlock`, else at the run's end). -/
+  storeHeld : Option (String × IO.FS.Handle) := none
   /-- A dev seam's hook around each workflow effect's IO (`fvdep-dev clib plan --answers`: U9 N's
   scripted answers); `none` = the IO alone. -/
   hook : Option (Eff → IO Response → IO Response) := none
@@ -478,6 +481,73 @@ def outPut (ws : IO.Ref State) (out name : String) (b : ByteArray) : IO Response
   | _, none =>
     return .written (.error s!"{name} is no file name")
 
+/-- U11 L1: the library source's store — `FVDEP_LIBRARY_URL` anchored at the working directory (U5b
+L1), its key, `<cache>/library/v2/<key>`. -/
+def store : IO Response := do
+  let some root ← FvdepIO.Tools.cacheRoot | return .store (.error FvdepIO.Oracle.noCache)
+  let source :=
+    FvdepCore.Library.anchor (← IO.currentDir).toString
+      (FvdepCore.Library.sourceOf (← IO.getEnv "FVDEP_LIBRARY_URL"))
+  let key := FvdepCore.Library.sourceKey FvdepIO.Hash.sha256Hex source
+  return .store (.ok ⟨source, key, (FvdepIO.Library.storeDir root key).toString⟩)
+
+/-- U11 L5: the store lock `<dir>/lock` (U5b L2's: every store write happens under it) within
+`seconds`; once held, the store's stale temps go (L2) + the run keeps the handle. -/
+def storeLock (ws : IO.Ref State) (dir : String) (seconds : Nat) : IO Response := do
+  if (← ws.get).storeHeld.isSome then
+    return .storeLock (.fault "the store lock is held already")
+  let d : System.FilePath := dir
+  IO.FS.createDirAll (d / "trees")
+  IO.FS.createDirAll (d / "tmp")
+  let h ← IO.FS.Handle.mk (d / "lock") .append
+  unless ← FvdepIO.Cache.exclusive h ((← IO.monoMsNow) + seconds * 1000) do
+    return .storeLock .stayedLocked
+  ws.modify fun x => { x with storeHeld := some (dir, h) }
+  for e in ← (d / "tmp").readDir do
+    FvdepIO.Library.removeAll e.path
+  return .storeLock .held
+
+/-- U11 L5: the store lock of `dir` released (another store's or none held = the refusal). -/
+def storeUnlock (ws : IO.Ref State) (dir : String) : IO Response := do
+  match (← ws.get).storeHeld with
+  | some (d, h) =>
+    if d != dir then
+      return .written (.error "the lock of that store is not held")
+    ws.modify fun x => { x with storeHeld := none }
+    h.unlock
+    return .written (.ok ())
+  | none =>
+    return .written (.error "no store lock is held")
+
+/-- U11 L5: `<dir>/lifecycle.json` by U3 F2's replace, in the locked store alone. -/
+def recordPut (ws : IO.Ref State) (dir : String) (b : ByteArray) : IO Response := do
+  match (← ws.get).storeHeld with
+  | some (d, _) =>
+    if d != dir then
+      return .written (.error "the lock of that store is not held")
+    match FvdepIO.Sys.Path.ofString? dir, FvdepIO.Sys.Name.ofString? "lifecycle.json" with
+    | some p, some name =>
+      match ← FvdepIO.Sys.replace p name b with
+      | .ok () =>
+        return .written (.ok ())
+      | .error e =>
+        return .written (.error e.reason)
+    | _, _ =>
+      return .written (.error "the store's path holds a NUL")
+  | none =>
+    return .written (.error "no store lock is held")
+
+/-- U11 F1: the head's feed of `source` (its store under the cache root). -/
+def feed (source : String) (lim : FvdepCore.Library.Limits) : IO Response := do
+  let some root ← FvdepIO.Tools.cacheRoot | return .feed (.error FvdepIO.Oracle.noCache)
+  return .feed (← FvdepIO.Library.feed (← FvdepIO.Library.Store.of root source lim))
+
+/-- The run's end: a store lock still held is released. -/
+def cleanup (ws : IO.Ref State) : IO Unit := do
+  if let some (_, h) := (← ws.get).storeHeld then
+    ws.modify fun x => { x with storeHeld := none }
+    tryCatch h.unlock fun _ => pure ()
+
 /-- An effect's failure in its own kind, `why` its reason (O2). -/
 def failure : Eff → String → Response
   | .dest _, why => .dest (.error why)
@@ -506,6 +576,11 @@ def failure : Eff → String → Response
   | .outGuard _, why => .guard (.fault why)
   | .outRemove _, why => .written (.error why)
   | .outPut _ _ _, why => .written (.error why)
+  | .store, why => .store (.error why)
+  | .storeLock _ _, why => .storeLock (.fault why)
+  | .storeUnlock _, why => .written (.error why)
+  | .feed _ _, why => .feed (.error why)
+  | .recordPut _ _, why => .written (.error why)
 
 /-- One workflow effect → its IO; an exception = `failure`; a dev seam's hook around it (U9 N). -/
 def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Response := do
@@ -547,5 +622,10 @@ where go : Eff → IO Response
     | .outGuard _ => pure (.guard (.fault "the output lock is the interpreter's scope"))
     | .outRemove out => outRemove ws out
     | .outPut out name b => outPut ws out name b
+    | .store => store
+    | .storeLock dir secs => storeLock ws dir secs
+    | .storeUnlock dir => storeUnlock ws dir
+    | .feed source lim => feed source lim
+    | .recordPut dir b => recordPut ws dir b
 
 end FvdepIO.Workflow

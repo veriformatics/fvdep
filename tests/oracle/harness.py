@@ -24,7 +24,7 @@ SEED = int(os.environ.get("FVDEP_TEST_SEED", "5007001"))
 TIMEOUT = 360
 ROOTS = (
     "lakefile.lean", "lean-toolchain", "index.json", "Fvdep.lean", "FvdepPreview.lean",
-    "FvdepProofs.lean", "Fvdep", "FvdepPreview", "FvdepProofs",
+    "FvdepProofs.lean", "Fvdep", "FvdepPreview", "FvdepProofs", "lifecycle-v1.json",
 )
 SHA1 = r"[0-9a-f]{40}"
 UTC = r"[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])T(?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60)Z"
@@ -359,7 +359,7 @@ class Context:
 
     def store(self, source: Path | str | None = None) -> Path:
         anchored = os.fsencode(self.source if source is None else source)
-        return self.cache / "library" / "v1" / sha(anchored)
+        return self.cache / "library" / "v2" / sha(anchored)
 
     def head(self, source: Path | str | None = None) -> tuple[bytes, dict[str, Any]]:
         key_dir = self.store(source)

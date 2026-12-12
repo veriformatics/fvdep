@@ -124,7 +124,7 @@ Spike (vflab, `.scratch/logs/u11-spike.log`): tester-1's `add_version 1.1.0` (co
 - U11-A this contract + Decisions + the amendments (docs) → tester-14 dispatched on it; landed with U11-B in one commit (a docs-only full gate saved).
 - U11-B the feed (A; the committed `lifecycle-v1.json`; schema 1 freezes at its push) + the gate keys.
 - U11-C profile notices + removed records (B).
-- U11-D store v2 + the record + `fetch` + S (+ M3's `status`/`check` rows).
+- U11-D1 store v2 + the record + `fetch` (L, F). U11-D2 S in `check`, `lock`, `status` + `build-lib` (+ M3's `status`/`check` rows): D split at the record read, one full gate each.
 - U11-E `outdated` + `diff` (+ M1).
 - U11-F transport (T) in `check`, `status`, `build-lib`.
 - U11-G `upgrade` + P (+ M2, M3's `upgrade` rows).

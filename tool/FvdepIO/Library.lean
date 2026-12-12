@@ -6,9 +6,10 @@ import Std.Time.DateTime.Timestamp
 /-! Library snapshots, the residue (contract `docs/contracts/U5b-oracle.md` L2–L6; ledger residues
 `git` (the runs) + `library-store` (the store's filesystem effects)): one source's store under its
 lock, at most one fetch into a fresh private bare repository, the reads through the proved readers,
-durable publication + `head.json`. Every decision = `FvdepCore.Library` (`start`, `afterPin`,
-`afterHead`, `parseTree`, `planTree`, `parseBatch`, the texts). Layout `FVDEP_CACHE/library/v1/
-<key>/`: `trees/<commit>/` (published: `.complete` last), `head.json`, `lock` (never deleted),
+durable publication + `head.json`; U11 F1's feed alone. Every decision = `FvdepCore.Library`
+(`start`, `afterPin`, `afterHead`, `parseTree`, `planTree`, `parseBatch`, `feedEntry`, the texts).
+Layout `FVDEP_CACHE/library/v2/<key>/` (U11 L1: `library/v1/` is never read): `trees/<commit>/`
+(published: `.complete` last), `head.json`, `lifecycle.json` (U11 L2), `lock` (never deleted),
 `tmp/` (an attempt's private repository `<pid>.<n>.git`, its requests file + the tree under
 construction `<commit>.<pid>.<n>`: removed after the attempt; every entry stale once the lock is
 held). -/
@@ -32,12 +33,16 @@ structure Store where
   sock : Option String
   counter : IO.Ref Nat
 
+/-- U11 L1: the store directory of the source key `key` under the cache root `cache`. -/
+def storeDir (cache : System.FilePath) (key : String) : System.FilePath :=
+  cache / "library" / "v2" / key
+
 /-- The store of the anchored `source` under the cache root `cache`. -/
 def Store.of (cache : System.FilePath) (source : String) (limits : Limits)
     (program : String := "git") : IO Store := do
   let key := sourceKey FvdepIO.Hash.sha256Hex source
   return {
-      dir := cache / "library" / "v1" / key
+      dir := storeDir cache key
       source
       key
       limits
@@ -279,6 +284,67 @@ def attempt (s : Store) (pin : Option String) : IO Fetch := do
       removeAll d
   let fault (e : IO.Error) : Fetch :=
     .localFault s!"the library store of {redact s.source}: {escapeControls (toString e)}"
+  tryFinally (tryCatch body fun e => pure (fault e)) cleanup
+
+/-- U11 F1's reason of a failed fetch (every class: no fallback here). -/
+def fetchText : Fetch → String
+  | .ok c => s!"the fetch named commit {c} as a failure"
+  | .transport r | .received r | .localFault r | .unclassified r => r
+
+/-- U11 F1: the head's feed alone (no tree, no root policy, no `head.json`): a fresh private bare
+repository's fetch + ref check (L3), then the one named blob — `ls-tree -l -z` of
+`lifecycle-v1.json` through `parseTree` + `feedEntry` (its listed size checked before any byte is
+read), its bytes by `cat-file --batch -Z` through `parseBatch` → the fetched commit + the bytes;
+every failure = its reason (F3: `Fetch failed`). Run under the store lock (its temps share `tmp/`);
+the repository + the requests go afterwards whatever the result. -/
+def feed (s : Store) : IO (Except String (String × ByteArray)) := do
+  let n ← s.counter.modifyGet fun n => (n, n + 1)
+  let pid ← IO.Process.getPID
+  let repo := s.tmp / s!"{pid}.{n}.git"
+  let requests := s.tmp / s!"{pid}.{n}.requests"
+  let body : IO (Except String (String × ByteArray)) := do
+    IO.FS.createDirAll s.tmp
+    let commit ←
+      match ← fetchStep s repo.toString none with
+      | .ok c =>
+        pure c
+      | .error f =>
+        return .error (fetchText f)
+    match ← s.run repo.toString (feedArgs repo.toString commit) 4096 with
+    | .error why =>
+      return .error why
+    | .ok r =>
+      if r.outOver then
+        return .error s!"library commit {commit} lists more than lifecycle-v1.json"
+      unless r.exit == some 0 do
+        return .error s!"library commit {commit} could not be listed: {reason s r}"
+      match parseTree r.out with
+      | none =>
+        return .error s!"library commit {commit} {listingReason r.out}"
+      | some es =>
+        match feedEntry commit FvdepCore.Index.Command.feedCap es with
+        | .error why =>
+          return .error why
+        | .ok b =>
+          IO.FS.writeBinFile requests (batchInput [b])
+          match
+            ← s.run repo.toString (batchArgs repo.toString) (batchBytes [b]) requests.toString with
+          | .error why =>
+            return .error why
+          | .ok r =>
+            unless r.exit == some 0 && !r.outOver do
+              return .error
+                  s!"library commit {commit}'s lifecycle-v1.json could not be read: {reason s r}"
+            match parseBatch [b] r.out with
+            | some [bytes] =>
+              return .ok (commit, bytes)
+            | _ =>
+              return .error s!"library commit {commit}'s lifecycle-v1.json is not the listed blob"
+  let cleanup : IO Unit := do
+    removeAll repo
+    removeAll requests
+  let fault (e : IO.Error) : Except String (String × ByteArray) :=
+    .error s!"the library store of {redact s.source}: {escapeControls (toString e)}"
   tryFinally (tryCatch body fun e => pure (fault e)) cleanup
 
 /-- L5 + L6: the head record, read after a transport failure: absent, valid (this source's, its

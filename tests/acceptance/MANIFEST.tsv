@@ -73,7 +73,7 @@ invocation.command-help.brief	U8	interface §1	brief --help needs no project or 
 invocation.command-help.build-lib	U8	interface §1	build-lib --help needs no project or library	example	merged
 invocation.command-help.check	U8	interface §1	check --help needs no project or library	example	merged
 invocation.command-help.diff	U8	interface §1	diff --help needs no project or library	example	unmerged
-invocation.command-help.fetch	U8	interface §1	fetch --help needs no project or library	example	unmerged
+invocation.command-help.fetch	U8	interface §1	fetch --help needs no project or library	example	merged
 invocation.command-help.index	U8	interface §1	index --help needs no project or library	example	merged
 invocation.command-help.init	U8	interface §1	init --help needs no project or library	example	merged
 invocation.command-help.list	U8	interface §1	list --help needs no project or library	example	merged
@@ -189,9 +189,9 @@ library.preview-separate	U10	Decisions Preview area; Profile shape; library Prof
 updates.default-skips-retracted-latest	U11	interface §3 upgrade	The default upgrade target is the latest nonretracted version at the feed head	example	unmerged
 updates.development-retracted-proof	U11	interface §5	Development policy accepts a retracted proof but still never delivers it	example	unmerged
 updates.diff-compat	U11	interface §3; Decisions Module updates	diff reports the proven compatibility relation without changing the consumer	example	unmerged
-updates.fetch-before-first-success	U11	interface §3 fetch; Decisions Updates	An unreachable feed reports failure and never instead of claiming up to date	example	unmerged
+updates.fetch-before-first-success	U11	interface §3 fetch; Decisions Updates	An unreachable feed reports failure and never instead of claiming up to date	example	merged
 updates.fetch-failed-keeps-last-time	U11	interface §§3/6; Decisions Lifecycle + profile evolution	A failed fetch retains the last successful status snapshot and reports exit 2	example	unmerged
-updates.missing-lifecycle-schema	U11	Decisions Lifecycle + profile evolution (lifecycle-v<N>)	A missing lifecycle-v1 feed is a fetch failure, not an empty status	example	unmerged
+updates.missing-lifecycle-schema	U11	Decisions Lifecycle + profile evolution (lifecycle-v<N>)	A missing lifecycle-v1 feed is a fetch failure, not an empty status	example	merged
 updates.observed-retraction-persists	U11	Decisions Lifecycle + profile evolution	A feed rollback cannot erase an already observed retraction	example	unmerged
 updates.outdated.proven-major	U11	Decisions Module updates; interface §§3/6	proven-major compatibility follows the proven relation rather than version labels	example	unmerged
 updates.outdated.unstated-major	U11	Decisions Module updates; interface §§3/6	unstated-major compatibility follows the proven relation rather than version labels	example	unmerged
