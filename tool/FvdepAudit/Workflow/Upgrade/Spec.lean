@@ -15,10 +15,10 @@ M′'s printed bytes read back by Q3's reader, J2's layout over every outcome th
 replaces (the lock, then the manifest when it changed), the writes. `UpgradeRun` = a complete run
 (`runTails`); `Decided` = the prefix before a replace (`decTails`). Shared with the shipped code:
 `check`'s + `lock`'s pieces + their claims, F2's `RefreshRun`, O1's `pinFeedS`, the target
-(`targetOf`: claim `upgradeTarget`), T9's choice (`transportChoice`: claim `transportChoice`), M′
-(`upgraded`: `upgradeTarget`), J2's layout check (`layoutOk`) + the writes' layouts
-(`upgradeResults`), the texts (`doneLine`, `unlistedText`, `noneText`, `disagreeText`, `commitLine`:
-tested presentation). -/
+(`targetOf`: claim `upgradeTarget`), T9's choice (`transportChoice`: claim `transportChoiceExact`),
+M′ (`upgraded`: `upgradeTarget`), J2's layout check (`layoutOk`) + the writes' layouts
+(`upgradeResults`), the texts (`doneLine`, `unlistedText`, `noneText`, `disagreeText`: claimed
+apart, `upgradeTextsExact`; `commitLine` + `present`: tested presentation). -/
 
 namespace FvdepAudit.Workflow.Upgrade.Spec
 
@@ -456,11 +456,12 @@ def UpgradeRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow
 /-! ## The trace claims' vocabulary (U2, U4) -/
 
 /-- U4: an effect `fvdep upgrade` may issue — `check`'s (`Allowed`: the project, a file read, Lake's
-parse, the snapshot, a workflow effect other than the writer lock's guard — F2's store, its lock +
-release, the feed, the record's replace + the clock among them —, an output), the writer lock's
-guard, a `replace` of `fvdep.lock` or `fvdep.toml`. -/
+parse, the snapshot, a workflow effect `checkWf` names, an output), F2's refresh's (`FetchAllowed`:
+the store, its lock + release, the feed, the record's read + replace, the clock, the text writes),
+the writer lock's guard, a `replace` of `fvdep.lock` or `fvdep.toml`. -/
 def UpgradeAllowed (e : FvdepCore.Eff) : Prop :=
   Allowed e ∨
+    FvdepAudit.Workflow.Fetch.Spec.FetchAllowed e ∨
     (∃ d, e = .workflow (.guard d)) ∨ (∃ b, e = .replace .lock b) ∨ ∃ b, e = .replace .manifest b
 
 /-- U1 + U2's replace, located (`upgradeNoWriteBeforeDecision`): the events before it = a run's

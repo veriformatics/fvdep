@@ -75,6 +75,10 @@ def ok (out : String) : Outcome := ⟨out, "", 0⟩
 /-- A call outside the grammar: usage on stderr, nothing on stdout, exit 2. -/
 def usageError : Outcome := ⟨"", usage, 2⟩
 
+/-- U1 K2 (U11 close) `cliUsageErrorExact`: the usage refusal = an empty stdout, fvdep's usage on
+stderr, exit 2. -/
+theorem usageError_eq : usageError = ⟨"", usage, 2⟩ := rfl
+
 /-- The commands with a usage of their own (`index` + `help` aside): each one's usage text + whether
 it takes a leading `--project <dir>` (U8 A3). -/
 def commandUsage : String → Option (String × Bool)

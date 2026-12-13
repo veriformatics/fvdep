@@ -191,8 +191,9 @@ def disagree (c : Ctx) (ds : List Disagreement) : Report :=
     head := c.head
     exit := .negative }
 
-/-- S1: the files agree — each module's reason = U2 P6 over its inputs + the pinned snapshot's
-notices (P8), the exit = U2 P7 over every module's inputs, exit 2 with an exit-2 cause. -/
+/-- S1: the files agree — each module's reason = U2 P6 over its inputs + the effective status
+snapshot's notices (P8: the record's observed notices, then the pin's), the exit = U2 P7 over every
+module's inputs, exit 2 with an exit-2 cause. -/
 def report (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry × ModIn)) : Report :=
   let ms :=
     outs.filterMap fun x =>
@@ -299,7 +300,7 @@ def envelopeOf (r : Report) : FvdepCore.Doc.Envelope :=
     trusted := if r.delivered then trustedIds else [] }
 
 /-- J2's layout check at the producer (status carries no receipt): outside schema 1's layout =
-`internal`, exit 2, the default result, the pin kept. -/
+`internal`, exit 2, the default result, the effective status snapshot's head kept. -/
 def envelope (r : Report) : FvdepCore.Doc.Envelope :=
   let e := envelopeOf r
   if e.wellFormed then e

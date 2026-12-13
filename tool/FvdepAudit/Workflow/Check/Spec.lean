@@ -1,4 +1,5 @@
 import FvdepAudit.Index.Command.Spec
+import FvdepAudit.Lifecycle.Transport.Spec
 import FvdepAudit.Workflow.Differential.Spec
 import FvdepCore.Workflow.Check
 
@@ -266,7 +267,8 @@ def RecordRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (c : Ctx) (evs :
           | .valid rec => LakeRun Tail { c with record := some rec } rest2 r
 
 /-- Q5 after the snapshot: the toolchain + `index.json`, U11 S1's record, Q6's read + line, then
-`Tail` (`check` + `lock`: the capture). -/
+`Tail` (`check` + `lock`: the capture). The context starts with no record (`RecordRun` sets the
+store's) + no prior notices (`upgrade` sets the original pin's after a move). -/
 def ServedRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (g : Got) (s : Snap) (evs : Evs)
     (r : Except Stop Ctx) : Prop :=
   match libraryOfS s with
@@ -278,6 +280,8 @@ def ServedRun (Tail : Ctx → Evs → Except Stop Ctx → Prop) (g : Got) (s : S
         lock := g.lock
         snap := s
         index := i
+        record := none
+        prior := []
         entries := g.entries } evs r
 
 /-- Q5: L's typed refusal — every `Fetch failed` refusal = `fetch_failed` (its line, L6's text,
@@ -497,8 +501,8 @@ def ResolvedRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Ma
 /-- U11 T3 + T4 (C3 amended, after the index row): an entry without `proof_for` = no event, no
 transport; else T3's origin (unlisted = its stop, no event), the pinned tree's `lifecycle-v1.json`
 read under the feed cap, the descriptor over that observation (its stops), K2's discovery over the
-steps' proof registry modules (its failure = `io`), T4's selection (its stops), then `k` with the
-transport — a stop to `stop`. -/
+steps' proof registry modules (`regsS`, written apart; its failure = `io`), T4's selection over them
+(its stops), then `k` with the transport — a stop to `stop`. -/
 def TransportRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s : String) (evs : Evs)
     (stop : Stop → Evs → Prop) (k : Option FvdepCore.Lifecycle.Transport → Evs → Prop) : Prop :=
   match e.proofFor with
@@ -514,7 +518,7 @@ def TransportRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s : String)
           match FvdepCore.Lifecycle.descriptorOf c.index c.mf.library c.snap.tree e u fo with
           | .error st => stop st rest
           | .ok d =>
-            let roots := FvdepCore.Lifecycle.registryModules d.id (d.steps.map (·.1))
+            let roots := FvdepAudit.Lifecycle.Transport.Spec.regsS d
             Asked (.closure i c.snap.tree roots) Workflow.Response.closure rest fun cl rest2 =>
               match cl with
               | .error why => stop (infraS .io s!"{s}: the library: {why}") rest2
@@ -840,16 +844,29 @@ def CheckRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (c
 
 /-! ## The trace claims' vocabulary (C2, C3) -/
 
-/-- An effect `fvdep check` may issue: the project's selection, a file read (a project file, or the
-library store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, a workflow effect other than
-the writer lock's guard (K1: `lock`'s alone; U11 S1's store query among them), an output (text
-lines, `--json`'s envelope bytes). -/
+/-- A workflow effect `fvdep check` issues (C2–C10 + U11 S1): W1's destinations, the library
+store's query, the one capture, T1's tools, the rows, K2's discovery, a view, an export, a barrier,
+the phases, the kernels, a differential view + export, the oracle's evaluation, the adapter step,
+the clock. None writes a file: no writer lock's guard (K1: `lock`'s alone), no adapter frame
+(`status`'s), no `build-lib` effect (`outDir`, `outMake`, `outGuard`, `outRemove`, `outPut`,
+`natives`, `sysview`, `phase1`, `cbuild`), no store lock or release, feed or record replace
+(`fetch`'s). -/
+def checkWf : FvdepCore.Workflow.Eff → Bool
+  | .dest _ | .store | .capture _ _ | .tools _ | .rows _ | .closure _ _ _ | .view _ _ _ |
+    .leanexport _ _ _ _ | .barrier _ _ _ | .phases _ _ | .kernels _ _ _ | .diffView _ _ _ |
+    .diffExport _ _ _ _ | .evaluate _ _ _ _ _ | .adapter _ _ _ _ | .clock => true
+  | _ => false
+
+/-- An effect `fvdep check` may issue: the project's selection, a file read (a project file, the
+library store's `lifecycle.json`: U11 S1, or the pinned tree's `lifecycle-v1.json`: U11 T3), Lake's
+parse, the snapshot, a workflow effect `checkWf` names, an output (text lines, `--json`'s envelope
+bytes). -/
 def Allowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d n c, e = .file d n c) ∨
     (∃ t, e = .parse t) ∨
     (∃ p l, e = .snapshot p l) ∨
-    (∃ w, e = .workflow w ∧ ∀ d, w ≠ .guard d) ∨
+    (∃ w, e = .workflow w ∧ checkWf w = true) ∨
     (∃ s, e = .out s) ∨ (∃ b, e = .outBytes b) ∨ ∃ s, e = .err s
 
 /-- A later effect of entry `i` (C3: after its barrier): its view, export, phases or kernels. -/

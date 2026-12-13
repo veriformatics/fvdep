@@ -7,9 +7,10 @@ relation over the observation answers — the store, its lock (not held = `io`),
 failed` naming the prior record's last fetch), the clock (not D2's UTC = `io`), L4's transition
 (the cap = `io`), the replace (a fault = `io`), the unlock after every outcome once the lock is
 held — then `fetch`'s line. Shared with the shipped code: L3's `readRecord`, A4's
-`decodeLifecycle`, L4's `transition` (each claimed apart), U2's `Commit.parse`, the texts
-`failedLine`, `outsideText`, `overCapText`, `writeText`, `encodeText`, `noCommitText`,
-`lockText`, `fetchedLine` + U5b L's `damaged` + `stayedLocked` (tested presentation). -/
+`decodeLifecycle`, L4's `transition` (each claimed apart), U2's `Commit.parse`, `failedLine` +
+`fetchedLine` (claimed apart: `fetchTextsExact`), the texts `outsideText`, `overCapText`,
+`writeText`, `encodeText`, `noCommitText`, `lockText` + U5b L's `damaged` + `stayedLocked` (tested
+presentation). -/
 
 namespace FvdepAudit.Workflow.Fetch.Spec
 
@@ -19,7 +20,9 @@ open FvdepCore.Workflow.Fetch (Refreshed failedLine outsideText overCapText writ
 open FvdepAudit.Workflow.Check.Spec (Evs Asked plainS infraS clockStopS)
 open FvdepAudit.Index.Command.Spec (Out)
 
-/-- L5: the store lock of `dir` released (any answer), then the outcome `v`. -/
+/-- L5: the unlock of the store lock of `dir` issued, whatever it answers (the interpreter drops the
+held handle before its `unlock`, so the descriptor's close releases the `flock` lock: residue
+`workflow-io`), then the outcome `v`. -/
 def Unlocked (dir : String) (evs : Evs) (res v : Refreshed) : Prop :=
   ∃ u, evs = [(.workflow (.storeUnlock dir), .workflow (.written u))] ∧ res = v
 

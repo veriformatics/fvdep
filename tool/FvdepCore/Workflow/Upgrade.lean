@@ -478,10 +478,12 @@ def usage : String :=
   "Usage: fvdep upgrade <id> [--to <version>] [--json] [--project <dir>]\n\n" ++
     "Moves the module <id> of fvdep.toml to another version, then checks every module again.\n" ++
     "Without --to, the target is the latest version that is not retracted.\n" ++
-    "fvdep first records the library's latest versions and retractions, as fvdep fetch does.\n" ++
+    "Unless the pinned library commit lists the --to version, fvdep first records the\n" ++
+    "library's latest versions and retractions, as fvdep fetch does.\n" ++
     "If the target is not in the library commit that fvdep.toml pins, the pin moves to the\n" ++
     "latest library commit.\n" ++
-    "If every module meets the proof policy of fvdep.toml, writes fvdep.lock, then fvdep.toml.\n" ++
+    "If every module meets the proof policy of fvdep.toml, writes fvdep.lock, then fvdep.toml\n" ++
+    "when it changes.\n" ++
     "If a module does not meet the policy, fvdep.toml and fvdep.lock do not change.\n\n" ++
     "Options:\n" ++
     "  --to <version>   Use this version as the target.\n" ++

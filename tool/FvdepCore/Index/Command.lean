@@ -47,8 +47,8 @@ def indexCap : Nat := 1048576
 /-- U10 I4: the refusal of an encoded index over the cap (`n` = its bytes, final LF included). -/
 def capLine (n : Nat) : String := s!"The index would pass 1 MiB ({n} bytes)."
 
-/-- U11 A3: the feed's refusal outside schema 1 (unreached from a well-formed index: a capacity or
-registry fault, never a clipped document). -/
+/-- U11 A3: the feed's refusal outside schema 1 (unreached from a V6-validated registry: a capacity
+or registry fault, never a clipped document). -/
 def feedSchemaLine (e : DocError) : String :=
   s!"The lifecycle feed is outside schema 1: {e.render}."
 

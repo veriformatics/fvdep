@@ -93,6 +93,13 @@ def descLayoutS (d : Descriptor) : FvdepCore.Json.Value :=
 /-- T4: a module named under `FvdepProofs` (its first `.`-component). -/
 abbrev ProofsLedS (m : String) : Prop := (m.splitOn ".").head? = some "FvdepProofs"
 
+/-- T4: K2's discovery `srcs` over `roots` complete — each root + each `FvdepProofs` import of a
+discovered `FvdepProofs` module is a discovered module (`SelOkS`'s first conjunct). -/
+def CompleteS (roots : List String) (srcs : List FvdepCore.Oracle.Src) : Prop :=
+  ∀ x,
+    (x ∈ roots ∨ ∃ s ∈ srcs, ProofsLedS s.module ∧ x ∈ s.imports ∧ ProofsLedS x) →
+      ∃ s ∈ srcs, s.module = x
+
 /-- T4 (`proofInputsExact`): the selection K2's discovery `srcs` over `roots` yields — complete
 (each root + each `FvdepProofs` import of a discovered `FvdepProofs` module is a discovered
 module), within S1's caps (each such source ≤ 1 MiB, their total ≤ 16 MiB), = those sources in
@@ -119,13 +126,17 @@ def chainS : List (Step × String) → String
   | (⟨.down, _⟩, t) :: rest =>
     "Eq.trans " ++ ("(" ++ ("Eq.symm " ++ rootedS t) ++ ")") ++ " (" ++ chainS rest ++ ")"
 
+/-- T5's registry module of the step version `v` of `m` (U2 I3's module form, its helpers shared:
+`Seg.camel`, `camelAll`, `vPart`): `FvdepProofs.Registry.<Dep>.<Op>.V<x>_<y>_<z>`. -/
+def regNameS (m : ModuleId) (v : EntryVersion) : String :=
+  ".".intercalate
+    ["FvdepProofs", "Registry", String.ofList m.dep.camel,
+      String.ofList (camelAll (m.op₀ :: m.ops)), String.ofList (vPart v)]
+
 /-- T5's registry modules: each step's `FvdepProofs.Registry.<Dep>.<Op>.V<w>`, path order, the first
 occurrence of each. -/
 def regsS (d : Descriptor) : List String :=
-  (d.steps.map fun x =>
-      FvdepCore.Package.Grammar.nameText
-        (FvdepCore.Index.Statuses.reroot
-          (FvdepCore.Index.Rules.entryModule d.id x.1.version))).eraseDups
+  (d.steps.map fun x => regNameS d.id x.1.version).eraseDups
 
 /-- T5 (`transportSourceExact`): `FvdepTransport.lean` — one `import` line per proof module (the
 descriptor's order) then per registry module, a blank line, `theorem FvdepTransport.proof : <T> :=`,

@@ -25,8 +25,8 @@ open FvdepCore.Index.Command (lines)
 open FvdepCore.Oracle (Cause)
 
 /-- B1: a parsed `build-lib` line — the module id, `--out <dir>` (`none` = `fvdep-build` in the
-project directory); `project` = the dev seam's project directory (the command takes none: the
-nearest `fvdep.toml`). -/
+project directory); `project` = `--project`'s directory (U11 P1; `none` = the nearest
+`fvdep.toml`). -/
 structure Args where
   id : ModuleId
   out : Option String := none

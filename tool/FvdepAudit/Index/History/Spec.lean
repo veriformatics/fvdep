@@ -12,7 +12,9 @@ lists the entry → judged under HEAD; a parent already holds a record of it →
 listing it is a witness, none → one line under the first. A removed record of the working tree that
 no decoded baseline lists (by a row of its class) or holds = one line under HEAD's first parent
 (HEAD when it has none); none when no baseline decodes.
-Shared with the shipped code: `Baseline`, `Line` (C9's vocabulary), `emptyIndex`. -/
+Shared with the shipped code: `Baseline`, `Line` (C9's vocabulary); an absent working index = the
+empty index written apart (`⟨"", [], [], [], none⟩`: no toolchain, operation, notice, removed record
+or profile list). -/
 
 namespace FvdepAudit.Index.History.Spec
 
@@ -181,7 +183,7 @@ noncomputable def HistorySpec (work : Except String (Option IndexFile)) (head : 
   match work with
   | .error reason => [.workingUndecodable reason]
   | .ok wo =>
-    let w := wo.getD emptyIndex
+    let w := wo.getD ⟨"", [], [], [], none⟩
     let logs :=
       parents.filterMap fun p =>
         match p.index with

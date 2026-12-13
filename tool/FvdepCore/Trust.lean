@@ -83,13 +83,13 @@ def residues : List (String × String) :=
     ("library-store",
       "The filesystem operations of fvdep's local library store: fetched snapshots, locks, " ++
         "the recorded head and the record of the update feed: the retraction notices seen and " ++
-        "the time of the last fetch. Tests check them."),
+        "the time of the last successful fetch. Tests check them."),
     ("oracle-driver",
       "The generated programs that evaluate a spec or a profile's model in the sandbox: one " ++
-        "answers the requests of fvdep oracle and of the differential checks of fvdep check and " ++
-        "fvdep lock; the other writes the sample inputs and model results of fvdep profile " ++
-        "--check. Lean compiles and runs them; their answers are development evidence, not " ++
-        "proof."),
+        "answers the requests of fvdep oracle and of the differential checks of fvdep check, " ++
+        "fvdep lock and fvdep upgrade; the other writes the sample inputs and model results of " ++
+        "fvdep profile --check. Lean compiles and runs them; their answers are development " ++
+        "evidence, not proof."),
     ("observe-driver",
       "The generated program that reads facts about a library from Lean's environment in the " ++
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
@@ -97,16 +97,17 @@ def residues : List (String × String) :=
       "The layer that turns each planned step of the project commands (fvdep init, check, " ++
         "lock, status, upgrade, outdated, fetch, list, show, brief, diff, build-lib and profile " ++
         "--check) into real file, sandbox and process operations, the writer lock included. " ++
-        "The proofs cover the plan; tests check these operations."),
+        "The proofs cover the plan; tests check these operations. fvdep trusts that the " ++
+        "operating system releases the library store's lock when fvdep closes the lock file."),
     ("lock-receipts",
-      "The receipts in fvdep.lock. fvdep status trusts that fvdep lock wrote them after a " ++
-        "passing check. The file format does not show where a receipt came from. fvdep check " ++
-        "checks the modules again."),
+      "The receipts in fvdep.lock. fvdep status and fvdep build-lib trust that fvdep lock or " ++
+        "fvdep upgrade wrote them after a passing check. The file format does not show where a " ++
+        "receipt came from. fvdep check checks the modules again."),
     ("adapter-step",
-      "The sandbox that runs your adapter program for differential evidence (fvdep check, " ++
-        "fvdep lock and fvdep profile --check). fvdep trusts that the project files do not " ++
-        "change while it runs. Tests check the sandbox. Differential evidence is test evidence, " ++
-        "never a delivery."),
+      "The sandbox that runs your adapter program for differential evidence (fvdep check, fvdep " ++
+        "lock, fvdep upgrade and fvdep profile --check). fvdep trusts that the project files do " ++
+        "not change while it runs. Tests check the sandbox. Differential evidence is test " ++
+        "evidence, never a delivery."),
     ("c-shim",
       "The small C layer that fvdep build-lib puts in each C library. It runs every call into " ++
         "Lean on one thread, copies the bytes in and out and turns errors into status codes. " ++

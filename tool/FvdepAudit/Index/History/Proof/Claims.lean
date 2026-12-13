@@ -437,7 +437,7 @@ theorem history_exact (work : Except String (Option IndexFile)) (head : Baseline
       funext decoded_eq
     have hbase :
       baselineLines (wo.getD emptyIndex) head parents =
-        BaselineSpec (wo.getD emptyIndex) head parents :=
+        BaselineSpec (wo.getD ⟨"", [], [], [], none⟩) head parents :=
       funext (baseline_eq _ head parents)
     simp only [hdec, hbase, ite_diverge, noWitness_eq]
     congr

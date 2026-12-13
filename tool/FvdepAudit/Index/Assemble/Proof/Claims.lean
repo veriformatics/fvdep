@@ -137,4 +137,100 @@ theorem assemble_exact (F : Facts) (ax : List (Name × List Name)) (l : Lists) (
     rw [hs, hq, notice_eq, removed_eq]
     rfl
 
+/-! ## U11 close: the assembled value's objects hold their keys in ascending order -/
+
+open FvdepAudit.Json.Spec (keysAscend keysAscendList keysAscendMembers)
+
+theorem keysList_all : ∀ xs : List Value, (∀ x ∈ xs, keysAscend x = true) → keysAscendList xs = true
+  | [], _ => rfl
+  | x :: xs, h => by
+    simp only [keysAscendList, Bool.and_eq_true]
+    exact ⟨h x (List.mem_cons_self ..), keysList_all xs fun y hy => h y (List.mem_cons_of_mem _ hy)⟩
+
+theorem keysList_map {α : Type} (f : α → Value) :
+    ∀ xs : List α, keysAscendList (xs.map f) = xs.all fun x => keysAscend (f x)
+  | [] => rfl
+  | x :: xs => by simp only [List.map_cons, keysAscendList, List.all_cons, keysList_map f xs]
+
+theorem zip_snd_mem {α β : Type} :
+    ∀ (xs : List α) (ys : List β), ys.length = xs.length → ∀ y ∈ ys, ∃ x, (x, y) ∈ xs.zip ys
+  | _, [], _, _, hy => by simp at hy
+  | [], _ :: _, hl, _, _ => by simp at hl
+  | x :: xs, _ :: ys, hl, y, hy => by
+    rcases List.mem_cons.mp hy with rfl | hy
+    · exact ⟨x, List.mem_cons_self ..⟩
+    · obtain ⟨a, ha⟩ := zip_snd_mem xs ys (by simpa using hl) y hy
+      exact ⟨a, List.mem_cons_of_mem _ ha⟩
+
+theorem namesV_keys (xs : List String) : keysAscend (NamesV xs) = true := by
+  simp [NamesV, keysAscend, keysList_map]
+
+theorem obligationV_keys {S : Name} {x : Name × FvdepCore.Index.Status × List String} {v : Value}
+    (h : ObligationV S x v) : keysAscend v = true := by
+  obtain ⟨name, -, rfl⟩ := h
+  simp [keysAscend, keysAscendMembers, namesV_keys]
+
+theorem compatV_keys (c : Option (String × FvdepCore.Index.Status × List String)) :
+    keysAscend (CompatV c) = true := by
+  cases c <;> simp [CompatV, keysAscend, keysAscendMembers, namesV_keys]
+
+theorem operationV_keys {h : ByteArray → String} {F : Facts} {x : Entry × EntryStatus} {v : Value}
+    (hv : OperationV h F x v) : keysAscend v = true := by
+  obtain ⟨obs, hl, hobs, rfl⟩ := hv
+  have ho : keysAscendList obs = true :=
+    keysList_all obs fun o ho => by
+      obtain ⟨p, hp⟩ := zip_snd_mem _ obs hl o ho
+      exact obligationV_keys (hobs (p, o) hp)
+  simp [keysAscend, keysAscendMembers, compatV_keys, ho]
+
+theorem noticeV_keys (n : FvdepCore.Index.Registry.Notice) : keysAscend (NoticeV n) = true := by
+  obtain ⟨_, _, _, r⟩ := n
+  cases r <;> simp [NoticeV, keysAscend, keysAscendMembers]
+
+theorem removedV_keys (r : FvdepCore.Index.Registry.Removed) : keysAscend (RemovedV r) = true := by
+  obtain ⟨_, _, k, _, _, _⟩ := r
+  cases k <;> simp [RemovedV, keysAscend, keysAscendMembers]
+
+theorem claimV_keys (x : Name × FvdepCore.Index.Status × List String) :
+    keysAscend (ClaimV x) = true := by simp [ClaimV, keysAscend, keysAscendMembers, namesV_keys]
+
+theorem opV_keys {o : ProfileOp} {cs : List (Name × FvdepCore.Index.Status × List String)}
+    {v : Value} (h : OpV o cs v) : keysAscend v = true := by
+  obtain ⟨x, ws, -, -, rfl⟩ := h
+  simp [keysAscend, keysAscendMembers, keysList_map, claimV_keys]
+
+theorem profileRowV_keys {h : ByteArray → String} {F : Facts}
+    {x : ProfileEntry × Bool × ProfileStatus} {v : Value} (hv : ProfileRowV h F x v) :
+    keysAscend v = true := by
+  obtain ⟨ops, hl1, hl, hops, rfl⟩ := hv
+  have ho : keysAscendList ops = true :=
+    keysList_all ops fun o ho => by
+      obtain ⟨p, hp⟩ := zip_snd_mem (x.1.operations.zip x.2.2.ops) ops (by simp [hl1, hl]) o ho
+      exact opV_keys (hops (p, o) hp)
+  simp [keysAscend, keysAscendMembers, namesV_keys, ho]
+
+/-- Every value `AssembleSpec` describes holds its object keys in ascending order: each object the
+spec writes lists its keys ascending, and its arrays hold such objects. -/
+theorem assembleSpec_keys {F : Facts} {ax : List (Name × List Name)} {l : Lists} {raw : String}
+    {h : ByteArray → String} {v : Value} {ws : List Warning} (hs : AssembleSpec F ax l raw h v ws) :
+    keysAscend v = true := by
+  obtain ⟨_, ps, ops, _, ss, rows, _, -, -, -, hlo, hops, -, -, -, hlr, hrows, -, rfl, -⟩ := hs
+  have h1 : keysAscendList ops = true :=
+    keysList_all ops fun o ho => by
+      obtain ⟨p, hp⟩ := zip_snd_mem ps ops hlo o ho
+      exact operationV_keys (hops (p, o) hp)
+  have h2 : keysAscendList rows = true :=
+    keysList_all rows fun r hr => by
+      obtain ⟨p, hp⟩ := zip_snd_mem ss rows hlr r hr
+      exact profileRowV_keys (hrows (p, r) hp)
+  simp [keysAscend, keysAscendMembers, keysList_map, noticeV_keys, removedV_keys, h1, h2]
+
+/-- U11 close `AssembleKeysAscend`: after `validate` accepted the lists, the value `assemble`
+returns holds every object's keys in ascending order (J1's member order: the premise of the index
+decode claims, on the value `fvdep index` decodes). -/
+theorem assemble_keys (F : Facts) (ax : List (Name × List Name)) (l : Lists) (raw : String)
+    (h : ByteArray → String) (hv : validate F l = none) (v : Value) (ws : List Warning) :
+    assemble F ax l raw h = .ok (v, ws) → FvdepAudit.Json.Spec.keysAscend v = true := fun hA =>
+  assembleSpec_keys ((assemble_exact F ax l raw h hv v ws).mp hA)
+
 end FvdepAudit.Index.Assemble.Proof

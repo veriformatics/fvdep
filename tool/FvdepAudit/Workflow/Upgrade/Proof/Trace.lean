@@ -17,8 +17,8 @@ open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workf
 open FvdepCore.Lifecycle (Record)
 open FvdepCore.Workflow.Fetch (Refreshed)
 open FvdepCore.Workflow.Upgrade (Base Outcome targetOf)
-open FvdepAudit.Workflow.Check.Spec (Evs Asked Allowed LakeRun ServedRun CaptureRun LoopRun projectS
-  manifestTextS manifestOfS lockOfS libraryOfS)
+open FvdepAudit.Workflow.Check.Spec (Evs Asked Allowed checkWf LakeRun ServedRun CaptureRun LoopRun
+  projectS manifestTextS manifestOfS lockOfS libraryOfS)
 open FvdepAudit.Workflow.Check.Proof (Mon MonV Vpre monV_runs monV_value mon_served mon_lakeStep
   runs_served runs_lakeStep runs_captureStage runs_loop)
 open FvdepAudit.Workflow.Upgrade.Spec
@@ -58,7 +58,7 @@ theorem quiet_snapshot {p l} (r : FvdepCore.Response) : Quiet (.snapshot p l, r)
   quiet_silent r (.inr (.inr (.inr (.inl ⟨p, l, rfl⟩)))) (fun _ h => by cases h) fun _ h => by
     cases h
 
-theorem quiet_wf (w : Workflow.Eff) (r : FvdepCore.Response) (hw : ∀ d, w ≠ .guard d) :
+theorem quiet_wf (w : Workflow.Eff) (r : FvdepCore.Response) (hw : checkWf w = true) :
     Quiet (.workflow w, r) :=
   quiet_silent r (.inr (.inr (.inr (.inr (.inl ⟨w, rfl, hw⟩))))) (fun _ h => by cases h) fun _ h =>
     by cases h
@@ -86,25 +86,17 @@ theorem quiet_out (ms : List String) (r : FvdepCore.Response) : Quiet (.out (Out
   · cases hs
 
 theorem quiet_guard (d : String) (r : FvdepCore.Response) : Quiet (.workflow (.guard d), r) := by
-  refine ⟨⟨.inr (.inl ⟨d, rfl⟩), fun s hs => ?_⟩, fun f b he => by cases he⟩
+  refine ⟨⟨.inr (.inr (.inl ⟨d, rfl⟩)), fun s hs => ?_⟩, fun f b he => by cases he⟩
   rcases hs with hs | hs <;> cases hs
 
-theorem allowed_fetch {e : FvdepCore.Eff} (h : FvdepAudit.Workflow.Fetch.Spec.FetchAllowed e) :
-    Allowed e := by
-  rcases h with rfl | ⟨d, s, rfl⟩ | ⟨d, rfl⟩ | ⟨s, l, rfl⟩ | ⟨d, c, rfl⟩ | ⟨d, b, rfl⟩ | rfl |
-    ⟨s, rfl⟩ | ⟨s, rfl⟩
-  · exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ h => by cases h⟩))))
-  · exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ h => by cases h⟩))))
-  · exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ h => by cases h⟩))))
-  · exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ h => by cases h⟩))))
-  · exact .inr (.inl ⟨_, _, _, rfl⟩)
-  · exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ h => by cases h⟩))))
-  · exact .inr (.inr (.inr (.inr (.inl ⟨_, rfl, fun _ h => by cases h⟩))))
-  · exact .inr (.inr (.inr (.inr (.inr (.inl ⟨_, rfl⟩)))))
-  · exact .inr (.inr (.inr (.inr (.inr (.inr (.inr ⟨_, rfl⟩))))))
-
+/-- F2's refresh's event (`fetch`'s monitor): quiet — none of `FetchAllowed`'s effects is a
+`replace`. -/
 theorem quiet_fev {x : FvdepCore.Eff × FvdepCore.Response}
-    (h : FvdepAudit.Workflow.Fetch.Proof.FEv x) : Quiet x := quiet_of (allowed_fetch h.1) h.2
+    (h : FvdepAudit.Workflow.Fetch.Proof.FEv x) : Quiet x := by
+  refine ⟨⟨.inr (.inl h.1), h.2⟩, fun f b he => ?_⟩
+  rcases h.1 with hx | ⟨d, s, hx⟩ | ⟨d, hx⟩ | ⟨s, l, hx⟩ | ⟨d, c, hx⟩ | ⟨d, b', hx⟩ | hx | ⟨s, hx⟩ |
+      ⟨s, hx⟩ <;>
+    (rw [hx] at he; cases he)
 
 theorem quiet_lock {x : FvdepCore.Eff × FvdepCore.Response}
     (h : FvdepAudit.Workflow.Lock.Proof.EvOk x ∧ ¬FvdepAudit.Workflow.Lock.Proof.IsReplace x.1) :
@@ -113,8 +105,8 @@ theorem quiet_lock {x : FvdepCore.Eff × FvdepCore.Response}
   refine ⟨⟨?_, hl⟩, fun f b he => hn ⟨f, b, he⟩⟩
   rcases ha with ha | ⟨d, he⟩ | ⟨b, he⟩
   · exact .inl ha
-  · exact .inr (.inl ⟨d, he⟩)
-  · exact .inr (.inr (.inl ⟨b, he⟩))
+  · exact .inr (.inr (.inl ⟨d, he⟩))
+  · exact .inr (.inr (.inr (.inl ⟨b, he⟩)))
 
 /-- `check`'s chain stage, completed: each event quiet; the monitor's value in the state reached. -/
 theorem chain_events (h : ByteArray → String) (p : Plan (Except Stop Ctx)) (evs : Evs)
@@ -359,7 +351,7 @@ theorem zip_chain (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Bas
       quiet_lock
         (FvdepAudit.Workflow.Lock.Proof.loop_events h lim c _ hc1.2 evs₃ outs
           ((runs_loop h lim c 0 c.entries evs₃ outs).mpr hloop) x hx)
-    have hqc : Quiet (.workflow .clock, .workflow (.clock t)) := quiet_wf _ _ fun _ h => by cases h
+    have hqc : Quiet (.workflow .clock, .workflow (.clock t)) := quiet_wf _ _ (by rfl)
     rcases hpost with ⟨hU, hclk⟩ | ⟨hU, hcm⟩
     · refine
         ⟨evs₁ ++ (evs₃ ++ [(.workflow .clock, .workflow (.clock t))]), rest, .clock _, by simp,
@@ -547,7 +539,7 @@ theorem zip_manifest (T : Tails) (h : ByteArray → String) (lim : Limits)
           simp only [hl] at hr ⊢
           obtain ⟨d, rest3, rfl, hr⟩ := hr
           exact
-            zip_asked (quiet_wf _ _ fun _ h => by cases h)
+            zip_asked (quiet_wf _ _ (by rfl))
               (zip_dest T h lim a ⟨dir, mf, lock, e⟩ d rest3 code hr)
 
 theorem zip_run (T : Tails) (h : ByteArray → String) (lim : Limits)
@@ -766,8 +758,8 @@ theorem tail_shape (json : Bool) (c : Call) (hf : c.Files) (evs : Evs) (code : U
         refine ⟨?_, fun s hs => ?_⟩
         · rw [he]
           rcases files_mem hfs hj with rfl | rfl
-          · exact .inr (.inr (.inl ⟨b, rfl⟩))
-          · exact .inr (.inr (.inr ⟨b, rfl⟩))
+          · exact .inr (.inr (.inr (.inl ⟨b, rfl⟩)))
+          · exact .inr (.inr (.inr (.inr ⟨b, rfl⟩)))
         · rw [he] at hs
           rcases hs with hs | hs <;> cases hs
       · exact (hq2 x hx).1

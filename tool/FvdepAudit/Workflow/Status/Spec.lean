@@ -257,8 +257,9 @@ def StatusRun (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.
 /-! ## The trace claims' vocabulary + C1's command line -/
 
 /-- S1 (`statusNoBuild`): an effect `fvdep status` may issue — the project's selection, a project
-file's read (+ U11 L3's record read), Lake's parse, the snapshot, W1's destinations, the library
-store (U11 S1), the one capture, K2's discovery, an
+file's read (+ U11 L3's record read + U11 T3's pinned `lifecycle-v1.json`), Lake's parse, the
+snapshot, W1's destinations, the library store (U11 S1), the one capture, K2's discovery (+ U11 T4's
+transport discovery), an
 output; the adapter frame (C10's named-file reads, effect `frame`); no step, view, fill, compile,
 kernel, adapter run, `replace`, writer lock or clock. -/
 def StatusAllowed (e : FvdepCore.Eff) : Prop :=
@@ -331,10 +332,10 @@ def moduleStatusS (m : ModStatus) : FvdepCore.Json.Value :=
 def statusEmptyS : List (String × FvdepCore.Json.Value) :=
   [("disagreement", .null), ("modules", .arr [])]
 
-/-- J2's status envelope written apart: the first exit-2 cause as `error`, P5's first
-disagreement (its text: tested presentation) + the module objects, the pin as the status
-snapshot's commit (never fetched), the trusted base (every residue but the differential arm's +
-the C arm's, `lock-receipts` included) with a delivered module. -/
+/-- J2's status envelope written apart: the first exit-2 cause as `error`, P5's first disagreement
+(its text: tested presentation) + the module objects, the effective status snapshot's head (the
+record's head commit + fetch time, else the pin, never fetched), the trusted base (every residue but
+the differential arm's + the C arm's, `lock-receipts` included) with a delivered module. -/
 def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
   { command := .status
     exit := r.exit
@@ -357,7 +358,7 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
             x != "bindings"
       else [] }
 
-/-- J1 + J2: a stop's status envelope written apart (no status snapshot reached). -/
+/-- J1 + J2: a stop's status envelope written apart (no status reported). -/
 def statusStopEnvelopeS (st : Stop) : FvdepCore.Doc.Envelope :=
   { command := .status
     exit := .failure

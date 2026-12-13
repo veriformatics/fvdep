@@ -81,7 +81,7 @@ def envelopeOf (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
 def envelope (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
   checked (envelopeOf r k) (receiptsOk r)
 
-/-- J1 under `lock`: a stop's envelope (no status snapshot reached). -/
+/-- J1 under `lock`: a stop's envelope (no status reported). -/
 def stopEnvelope (st : Stop) : FvdepCore.Doc.Envelope :=
   { Check.stopEnvelope none st with command := .lock }
 

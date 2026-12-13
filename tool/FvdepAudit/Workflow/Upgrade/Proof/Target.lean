@@ -149,4 +149,49 @@ theorem upgrade_target :
       ∀ i : FvdepCore.Index.IndexFile, FvdepCore.Workflow.Upgrade.pinNotices i = pinNoticesS i :=
   ⟨target_exact, upgraded_exact, fun _ => rfl⟩
 
+/-- U1 + U4 (U11 close) `upgradeTextsExact`: the target's + the last line's texts written apart. -/
+theorem upgrade_texts :
+    (∀ (m : ModuleId) (w : EntryVersion) (c : Commit),
+        FvdepCore.Workflow.Upgrade.unlistedText m w c =
+          toString m ++ "@" ++ toString w ++ " is no operation of library commit " ++ toString c) ∧
+      (∀ (m : ModuleId) (c : Commit),
+        FvdepCore.Workflow.Upgrade.noneText m c =
+          toString m ++ " has no unretracted version at library commit " ++ toString c) ∧
+      (∀ (c : Commit),
+        FvdepCore.Workflow.Upgrade.disagreeText c =
+          "library commit " ++ toString c ++ "'s lifecycle-v1.json disagrees with its index.json") ∧
+      (∀ (b : FvdepCore.Workflow.Upgrade.Base) (w : EntryVersion)
+        (moved : Option (Commit × Commit)),
+        FvdepCore.Workflow.Upgrade.doneLine b b.mf w moved =
+          toString b.entry.decl.module ++ " is already at " ++ toString w) ∧
+      (∀ (b : FvdepCore.Workflow.Upgrade.Base) (mf' : FvdepCore.Manifest.ManifestFile)
+        (w : EntryVersion),
+        mf' ≠ b.mf →
+          FvdepCore.Workflow.Upgrade.doneLine b mf' w none =
+            "Upgraded " ++ toString b.entry.decl.module ++ " from " ++
+              toString b.entry.decl.version ++
+              " to " ++
+              toString w ++
+              "") ∧
+      ∀ (b : FvdepCore.Workflow.Upgrade.Base) (mf' : FvdepCore.Manifest.ManifestFile)
+        (w : EntryVersion) (a z : Commit),
+        mf' ≠ b.mf →
+          FvdepCore.Workflow.Upgrade.doneLine b mf' w (some (a, z)) =
+            "Upgraded " ++ toString b.entry.decl.module ++ " from " ++
+              toString b.entry.decl.version ++
+              " to " ++
+              toString w ++
+              (" (library commit " ++ toString ((toString a).take 12) ++ " → " ++
+                toString ((toString z).take 12) ++
+                ")") := by
+  refine
+    ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun b _ _ => ?_, fun b mf' _ h => ?_,
+      fun b mf' _ _ _ h => ?_⟩
+  · show (if b.mf = b.mf then _ else _) = _
+    exact (ite_eq_left rfl).trans rfl
+  · show (if mf' = b.mf then _ else _) = _
+    exact (ite_eq_right h).trans rfl
+  · show (if mf' = b.mf then _ else _) = _
+    exact (ite_eq_right h).trans rfl
+
 end FvdepAudit.Workflow.Upgrade.Proof

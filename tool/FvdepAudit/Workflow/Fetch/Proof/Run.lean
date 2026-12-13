@@ -177,4 +177,17 @@ theorem fetch_prefix (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs)
   obtain ⟨rest, code, hc⟩ := FvdepAudit.Index.Command.Proof.runs_extends hr
   exact ⟨rest, code, (fetch_exact lim _ code).mp hc⟩
 
+/-- U11 F2 + F3 (U11 close) `fetchTextsExact`: `fetch`'s failure + success lines written apart. -/
+theorem fetch_texts :
+    (∀ (why : String),
+        FvdepCore.Workflow.Fetch.failedLine why none =
+          "Fetch failed: " ++ why ++ ". Last successful fetch: " ++ "never" ++ ".") ∧
+      (∀ (why : String) (r : FvdepCore.Lifecycle.Record),
+        FvdepCore.Workflow.Fetch.failedLine why (some r) =
+          "Fetch failed: " ++ why ++ ". Last successful fetch: " ++ r.fetched ++ ".") ∧
+      ∀ (r : FvdepCore.Lifecycle.Record),
+        FvdepCore.Workflow.Fetch.fetchedLine r =
+          "Fetched library status at " ++ toString r.commit ++ " (" ++ r.fetched ++ ")" :=
+  ⟨fun _ => rfl, fun _ _ => rfl, fun _ => rfl⟩
+
 end FvdepAudit.Workflow.Fetch.Proof

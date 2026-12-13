@@ -288,9 +288,7 @@ theorem lockRun_shape (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
         have hck :
           EvOk (FvdepCore.Eff.workflow .clock, FvdepCore.Response.workflow (.clock t)) ∧
             ¬IsReplace (FvdepCore.Eff.workflow .clock) :=
-          ⟨⟨.inl (.inr (.inr (.inr (.inr (.inl ⟨.clock, rfl, fun _ he => by cases he⟩))))), by
-              simp⟩,
-            by
+          ⟨⟨.inl (.inr (.inr (.inr (.inr (.inl ⟨.clock, rfl, by rfl⟩))))), by simp⟩, by
             rintro ⟨f, b, he⟩; cases he⟩
         rcases hpost with ⟨-, hst, -⟩ | ⟨hU, evs₅, evs₆, k, rfl, hcommit, hfin⟩
         · have hs := clockStopped_events a.json _ rest4 hst

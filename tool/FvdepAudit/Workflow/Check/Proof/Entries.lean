@@ -1,3 +1,4 @@
+import FvdepAudit.Lifecycle.Transport.Proof
 import FvdepAudit.Workflow.Check.Proof.Preflight
 import FvdepAudit.Workflow.Differential.Proof
 
@@ -123,6 +124,7 @@ theorem runs_transportWith {α : Type} (c : Ctx) (i : Nat) (e : FvdepCore.Manife
       | error st => exact hs st rest
       | ok d =>
         simp only
+        rw [← FvdepAudit.Lifecycle.Transport.Proof.regs_eq d]
         refine
           runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
             (fun _ => rfl) _ _ rest v _ fun cl rest2 => ?_

@@ -655,6 +655,103 @@ theorem selection_ok (pin : Commit) (roots : List String) (srcs : List FvdepCore
         · rintro ⟨-, -, -, rfl⟩
           rw [hf]
 
+/-- U11 T3 (U11 close) `originCode`: T3's origin stop is a `schema` stop. -/
+theorem origin_code (i : FvdepCore.Index.IndexFile) (pin : Commit) (m : ModuleId) (u : EntryVersion)
+    (st : FvdepCore.Workflow.Stop) :
+    originStop i pin m u = some st → ∃ msg, st = .infra .schema msg := by
+  unfold originStop
+  split
+  · intro h
+    cases h
+  · intro h
+    exact ⟨_, (Option.some.inj h).symm⟩
+
+/-- U11 T3 (U11 close) `descriptorCode`: an unreadable feed = an `io` stop, every other refusal a
+`schema` stop. -/
+theorem descriptor_code (i : FvdepCore.Index.IndexFile) (pin : Commit) (tree : String)
+    (e : FvdepCore.Manifest.Entry) (u : EntryVersion) :
+    (∀ k, ∃ msg, descriptorOf i pin tree e u (.nonregular k) = .error (.infra .io msg)) ∧
+      (∀ r, ∃ msg, descriptorOf i pin tree e u (.fault r) = .error (.infra .io msg)) ∧
+      ∀ (o : FvdepCore.Project.FileObs) (st : FvdepCore.Workflow.Stop),
+        (∀ k, o ≠ .nonregular k) →
+          (∀ r, o ≠ .fault r) →
+          descriptorOf i pin tree e u o = .error st → ∃ msg, st = .infra .schema msg := by
+  refine ⟨fun _ => ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩, fun o st hk hr => ?_⟩
+  cases o with
+  | absent =>
+    intro h
+    exact ⟨_, (Except.error.inj h).symm⟩
+  | tooLarge =>
+    intro h
+    exact ⟨_, (Except.error.inj h).symm⟩
+  | nonregular k => exact absurd rfl (hk k)
+  | fault r => exact absurd rfl (hr r)
+  | bytes b =>
+    intro h
+    simp only [descriptorOf] at h
+    split at h
+    · exact ⟨_, (Except.error.inj h).symm⟩
+    · split at h
+      · exact ⟨_, (Except.error.inj h).symm⟩
+      · split at h
+        · exact ⟨_, (Except.error.inj h).symm⟩
+        · split at h
+          · exact ⟨_, (Except.error.inj h).symm⟩
+          · split at h
+            · exact ⟨_, (Except.error.inj h).symm⟩
+            · cases h
+
+/-- U11 T4 (U11 close) `selectionCode`: a refused selection is a `schema` stop exactly when K2's
+discovery is incomplete, else an `io` stop (S1's caps). -/
+theorem selection_code (pin : Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
+    (st : FvdepCore.Workflow.Stop) :
+    selection pin roots srcs = .error st →
+      ((∃ msg, st = .infra .schema msg) ∧ ¬CompleteS roots srcs) ∨
+        ((∃ msg, st = .infra .io msg) ∧ CompleteS roots srcs) := by
+  have hwant :
+    ∀ x,
+      x ∈
+          roots ++
+            (srcs.filter fun s => proofsLed s.module).flatMap
+              (fun s => s.imports.filter proofsLed) ↔
+        x ∈ roots ∨ ∃ s ∈ srcs, ProofsLedS s.module ∧ x ∈ s.imports ∧ ProofsLedS x := by
+    intro x
+    simp only [List.mem_append, List.mem_flatMap, List.mem_filter, led_eq, decide_eq_true_eq]
+    constructor
+    · rintro (h | ⟨s, ⟨hs, hl⟩, hx, hxl⟩)
+      · exact .inl h
+      · exact .inr ⟨s, hs, hl, hx, hxl⟩
+    · rintro (h | ⟨s, hs, hl, hx, hxl⟩)
+      · exact .inl h
+      · exact .inr ⟨s, ⟨hs, hl⟩, hx, hxl⟩
+  have hfound : ∀ x, (srcs.map (·.module)).contains x = true ↔ ∃ s ∈ srcs, s.module = x := by
+    intro x
+    simp
+  unfold selection
+  simp only []
+  split
+  · rename_i x hx
+    intro h
+    refine .inl ⟨⟨_, (Except.error.inj h).symm⟩, fun hall => ?_⟩
+    have h0 := List.find?_some (p := fun y => !(srcs.map (·.module)).contains y) hx
+    have h1 : (!(srcs.map (·.module)).contains x) = true := h0
+    have h2 := List.mem_of_find?_eq_some hx
+    have h3 := (hfound x).mpr (hall x ((hwant x).mp h2))
+    rw [h3] at h1
+    exact absurd h1 (by decide)
+  · rename_i hnone
+    have hc : CompleteS roots srcs := fun x hx => by
+      have := List.find?_eq_none.mp hnone x ((hwant x).mpr hx)
+      exact (hfound x).mp (by simpa using this)
+    split
+    · intro h
+      exact .inr ⟨⟨_, (Except.error.inj h).symm⟩, hc⟩
+    · split
+      · intro h
+        exact .inr ⟨⟨_, (Except.error.inj h).symm⟩, hc⟩
+      · intro h
+        cases h
+
 /-- U11 T4 `proofInputsExact` (files): `proof_sources`' frame binds the proof files alone without a
 transport (every earlier receipt's digest unchanged); with one, + the selected library proof
 sources + the descriptor's canonical bytes at `.fvdep/transport`. -/
@@ -677,11 +774,21 @@ theorem chain_eq : ∀ xs : List (Step × String), chainTerm xs = chainS xs
     simp only [chainTerm, stepArg, stepTerm, rooted, chainS, rootedS]
     rw [chain_eq (y :: ys)]
 
+/-- T5: a step's registry module as the shipped code spells it (`nameText ∘ reroot ∘ entryModule`)
+= `regNameS`. -/
+theorem regName_eq (m : ModuleId) (v : EntryVersion) :
+    FvdepCore.Package.Grammar.nameText
+        (FvdepCore.Index.Statuses.reroot (FvdepCore.Index.Rules.entryModule m v)) =
+      regNameS m v := rfl
+
+/-- T4 + T5: the shipped registry modules of a descriptor's steps = `regsS`. -/
+theorem regs_eq (d : Descriptor) : registryModules d.id (d.steps.map (·.1)) = regsS d := by
+  simp [registryModules, regsS, List.map_map, Function.comp_def, regName_eq]
+
 /-- U11 T5 `transportSourceExact`: the generated module's text = T5's layout written apart. -/
 theorem transport_source (d : Descriptor) (impl proof spec : String) (abi : Option String) :
     transportSource d impl proof spec abi = sourceS d impl proof spec abi := by
-  have hr : registryModules d.id (d.steps.map (·.1)) = regsS d := by
-    simp [registryModules, regsS, List.map_map, Function.comp_def]
+  have hr := regs_eq d
   cases abi <;> simp only [transportSource, sourceS, hr, chain_eq, rooted, rootedS]
 
 end FvdepAudit.Lifecycle.Transport.Proof

@@ -230,7 +230,7 @@ def parseBatch (plan : List Blob) (b : ByteArray) : Option (List ByteArray) :=
 
 /-! ## L4 the tree policy -/
 
-/-- L4: the library's roots: the three directories + the six files. -/
+/-- L4: the library's roots: the three directories + the root files. -/
 def rootDirs : List String := ["Fvdep", "FvdepPreview", "FvdepProofs"]
 
 def rootFiles : List String :=

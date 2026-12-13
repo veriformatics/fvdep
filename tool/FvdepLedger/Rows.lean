@@ -112,6 +112,10 @@ def cliStreams : Prop :=
       (Cli.run args).exit = 2 ∧
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
+/-- U1 K2 (U11 close): the usage refusal every leading-refusal claim names (`Cli.usageError`) = an
+empty stdout, fvdep's usage on stderr, exit 2. -/
+def cliUsageErrorExact : Prop := Cli.usageError = ⟨"", Cli.usage, 2⟩
+
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
 `Cli.PlanArgs` routes run as their own plans) performs exactly the outcome's outputs, then exits
 with its code. -/
@@ -1666,30 +1670,37 @@ whose `schema` member is the integer 2, schema 1's discriminator for every other
 def indexSelectorExact : Prop :=
   ∀ (v : Value), (SchemaTwo v → indexTyOf v = indexTy2) ∧ (¬SchemaTwo v → indexTyOf v = indexTy)
 
-/-- U4 C6 + C8 (U10 I4: under the schema the value's `schema` member selects): on a J1-valid value
-the D5 walk finds no violation exactly when the value is the layout of an index whose every node is
-well formed. -/
+/-- U4 C6 + C8 (U10 I4: under the schema the value's `schema` member selects): on a value whose
+objects hold their keys in ascending order (J1's member order: every value J's decoder returns) the
+D5 walk finds no violation exactly when the value is the layout of an index whose every node is well
+formed. -/
 def indexSchemaExact : Prop :=
-  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
+  ∀ (v : Value) (_hk : FvdepAudit.Json.Spec.keysAscend v = true),
     firstViolation (indexTyOf v) v = none ↔ ∃ i, IndexNodeWF i ∧ v = indexLayout i
 
-/-- U4 C6: on a J1-valid value, `IndexFile.ofJson` accepts exactly the layouts of well-formed
-indexes (nodes + relational clauses), returning that index. -/
+/-- U4 C6: on a value whose objects hold their keys in ascending order, `IndexFile.ofJson` accepts
+exactly the layouts of well-formed indexes (nodes + relational clauses), returning that index. -/
 def indexDecodeOk : Prop :=
-  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile),
+  ∀ (v : Value) (_hk : FvdepAudit.Json.Spec.keysAscend v = true) (i : IndexFile),
     IndexFile.ofJson v = .ok i ↔ IndexWF i ∧ v = indexLayout i
 
-/-- U4 C6 (U10 I3 + I4): `IndexFile.ofJson` refuses with the walk's first violation (under the
-selected schema), else the first relational violation (notices, profile rows, removed records, in
-order). -/
+/-- U4 C6 (U10 I3 + I4): on a value whose objects hold their keys in ascending order,
+`IndexFile.ofJson` refuses with the walk's first violation (under the selected schema), else the
+first relational violation (notices, profile rows, removed records, in order). -/
 def indexDecodeError : Prop :=
-  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (e : DocError),
+  ∀ (v : Value) (_hk : FvdepAudit.Json.Spec.keysAscend v = true) (e : DocError),
     IndexFile.ofJson v = .error e ↔
       firstViolation (indexTyOf v) v = some e ∨
         ∃ i,
           IndexNodeWF i ∧
             firstViolation (indexTyOf v) v = none ∧
             v = indexLayout i ∧ (relationViolations i).head? = some e
+
+/-- U4 C6 (U11 close): on every value, a violation the D5 walk finds under the selected schema =
+`IndexFile.ofJson`'s refusal (no premise: the walk runs before any relational clause). -/
+def indexDecodeWalk : Prop :=
+  ∀ (v : Value) (e : DocError),
+    firstViolation (indexTyOf v) v = some e → IndexFile.ofJson v = .error e
 
 /-- U4 C6: a well-formed index's JSON is a J1-valid value. -/
 def indexValid : Prop := ∀ (i : IndexFile) (_h : IndexWF i), FvdepAudit.Json.Spec.Valid i.toJson
@@ -2243,16 +2254,28 @@ def checkOrder : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (code : UInt32),
     Plan.Runs (Check.plan h lim a) evs (some code) ↔ CheckRun h lim a evs code
 
+/-- U8 C3–C6 + U11 T (U11 close) `entryProofExact`: a completed run of one proof entry's stage =
+exactly a run written apart (`ProofRun`: C3's row, U11 T's transport, K2's discovery + E2's
+coherence + the digests + the projection, C4's barrier, C5's view + exports, C6's phases + the
+judge), ending in the module's outcome (`ModOut`: its result under its challenge key, or its
+stop). -/
+def entryProofExact : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
+    (evs : Evs) (o : ModOut),
+    Plan.Runs (entryProof h lim c i e) evs (some o) ↔ ProofRun h lim c i e evs o
+
 /-- U8 C2 `checkPrefix`: an interrupted run of `fvdep check` = a prefix of a complete one. -/
 def checkPrefix : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs),
     Plan.Runs (Check.plan h lim a) evs none → ∃ rest code, CheckRun h lim a (evs ++ rest) code
 
 /-- U8 C2 `checkNoWrite`: every effect of every run of `fvdep check`, completed or interrupted, is
-the project's selection, a file read (a project file, or the library store's `lifecycle.json`: U11
-S1), Lake's parse, the snapshot, a workflow effect (U11 S1's store query, discovery, the capture,
-T1 + K4, the rows, the barrier, views, exports, the phases, the kernels, the clock — none writes a
-project file) or an output; no `replace`, no writer lock. -/
+the project's selection, a file read (a project file, the library store's `lifecycle.json`: U11 S1,
+or the pinned tree's `lifecycle-v1.json`: U11 T3), Lake's parse, the snapshot, a workflow effect
+`checkWf` names (W1's destinations, U11 S1's store query, the capture, T1 + K4, the rows, K2's
+discovery, the barrier, views, exports, the phases, the kernels, a differential module's view,
+exports + oracle and adapter steps, the clock — none writes a file) or an output; no `replace`, no
+writer lock, store lock, feed or record write, no `build-lib` effect. -/
 def checkNoWrite : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (Check.plan h lim a) evs r → ∀ x ∈ evs, Allowed x.1
@@ -2539,9 +2562,9 @@ def lockPrefix : Prop :=
     ∃ rest code, LockRun h lim a (evs ++ rest) code
 
 /-- U8 K1 `lockWriteSet`: every effect of every run of `fvdep lock`, completed or interrupted, is
-one `check` may issue (`Allowed`: none writes a project file), the writer lock's guard or a
-`replace` of `fvdep.lock` (`LockAllowed`: no other file, no manifest write); a run holds at most one
-`replace`. -/
+one `check` may issue (`Allowed`: `checkWf`'s workflow effects, none a write), the writer lock's
+guard or a `replace` of `fvdep.lock` (`LockAllowed`: no other file, no manifest write); a run holds
+at most one `replace`. -/
 def lockWriteSet : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
     (r : Option UInt32),
@@ -2646,10 +2669,11 @@ def statusPrefix : Prop :=
     ∃ rest code, StatusRun h lim a (evs ++ rest) code
 
 /-- U8 S1 `statusNoBuild`: every effect of every run of `fvdep status`, completed or interrupted,
-is one `StatusAllowed` names — the project's selection, a file read (a project file, or the library
-store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, W1's destinations, U11 S1's store
-query, the one capture, K2's discovery, an output: no step, view, fill, compile, kernel, adapter,
-`replace`, writer lock or clock. -/
+is one `StatusAllowed` names — the project's selection, a file read (a project file, the library
+store's `lifecycle.json`: U11 S1, or the pinned tree's `lifecycle-v1.json`: U11 T3), Lake's parse,
+the snapshot, W1's destinations, U11 S1's store query, the one capture, K2's discovery (+ a
+`proof_for` entry's transport discovery: U11 T4), an output: no step, view, fill, compile, kernel,
+adapter, `replace`, writer lock or clock. -/
 def statusNoBuild : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
     (r : Option UInt32),
@@ -2696,9 +2720,10 @@ def statusResults : Prop :=
         (FvdepCore.Workflow.Status.stopEnvelope st).wellFormed = true
 
 /-- U8 S1 `inputsExact`: a module's current inputs without a build (`check`'s C3 before its
-barrier) = `InputsRun`: the active index row, K2's discovery + E2's coherence, the request key =
+barrier) = `InputsRun`: the active index row, U11 T's transport (a `proof_for` entry: the pinned
+tree's `lifecycle-v1.json` read + its discovery), K2's discovery + E2's coherence, the request key =
 the declaration + the H3 digests of the entry closure + the module's captured implementation + proof
-files, the pin, `v1`'s id. -/
+files (+ T4's selected sources + descriptor with a transport), the pin, `v1`'s id. -/
 def inputsExact : Prop :=
   ∀ (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn),
@@ -2799,6 +2824,20 @@ def fetchAllowed : Prop :=
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : Evs) (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.Fetch.plan lim) evs r → ∀ x ∈ evs, FetchAllowed x.1
 
+/-- U11 F2 + F3 (U11 close): `fetch`'s two lines written apart — a failure's line = its reason + the
+prior record's last successful fetch time (`never` without a record); a success's line = the
+fetched head commit + its fetch time. -/
+def fetchTextsExact : Prop :=
+  (∀ (why : String),
+      FvdepCore.Workflow.Fetch.failedLine why none =
+        "Fetch failed: " ++ why ++ ". Last successful fetch: " ++ "never" ++ ".") ∧
+    (∀ (why : String) (r : FvdepCore.Lifecycle.Record),
+      FvdepCore.Workflow.Fetch.failedLine why (some r) =
+        "Fetch failed: " ++ why ++ ". Last successful fetch: " ++ r.fetched ++ ".") ∧
+    ∀ (r : FvdepCore.Lifecycle.Record),
+      FvdepCore.Workflow.Fetch.fetchedLine r =
+        "Fetched library status at " ++ toString r.commit ++ " (" ++ r.fetched ++ ")"
+
 /-- Interface §1's line rule for `fvdep fetch`: every text write of every run (`out` + `err`) =
 lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
 def fetchLines : Prop :=
@@ -2844,6 +2883,40 @@ exactly when it is an operation of the pinned snapshot's `index.json`. -/
 def originExact : Prop :=
   ∀ (i : FvdepCore.Index.IndexFile) (pin : Commit) (m : ModuleId) (u : EntryVersion),
     FvdepCore.Lifecycle.originStop i pin m u = none ↔ ∃ o ∈ i.operations, o.id = m ∧ o.version = u
+
+/-- U11 T3 (U11 close) `originCode`: T3's origin stop is a `schema` stop. -/
+def originCode : Prop :=
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : Commit) (m : ModuleId) (u : EntryVersion)
+    (st : FvdepCore.Workflow.Stop),
+    FvdepCore.Lifecycle.originStop i pin m u = some st → ∃ msg, st = .infra .schema msg
+
+/-- U11 T3 (U11 close) `descriptorCode`: T3's descriptor refusal is an `io` stop for an unreadable
+`lifecycle-v1.json` (a link or special file, a read fault) + a `schema` stop for every other
+refusal. -/
+def descriptorCode : Prop :=
+  ∀ (i : FvdepCore.Index.IndexFile) (pin : Commit) (tree : String) (e : FvdepCore.Manifest.Entry)
+    (u : EntryVersion),
+    (∀ k,
+        ∃ msg,
+          FvdepCore.Lifecycle.descriptorOf i pin tree e u (.nonregular k) =
+            .error (.infra .io msg)) ∧
+      (∀ r,
+        ∃ msg,
+          FvdepCore.Lifecycle.descriptorOf i pin tree e u (.fault r) = .error (.infra .io msg)) ∧
+      ∀ (o : FvdepCore.Project.FileObs) (st : FvdepCore.Workflow.Stop),
+        (∀ k, o ≠ .nonregular k) →
+          (∀ r, o ≠ .fault r) →
+          FvdepCore.Lifecycle.descriptorOf i pin tree e u o = .error st →
+          ∃ msg, st = .infra .schema msg
+
+/-- U11 T4 (U11 close) `selectionCode`: a refused selection is a `schema` stop exactly when K2's
+discovery is incomplete (`CompleteS` fails), else an `io` stop (S1's caps). -/
+def selectionCode : Prop :=
+  ∀ (pin : Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
+    (st : FvdepCore.Workflow.Stop),
+    FvdepCore.Lifecycle.selection pin roots srcs = .error st →
+      ((∃ msg, st = .infra .schema msg) ∧ ¬CompleteS roots srcs) ∨
+        ((∃ msg, st = .infra .io msg) ∧ CompleteS roots srcs)
 
 /-- U11 T3 `descriptorExact` (soundness): a descriptor T3 accepts comes from the pinned tree's
 `lifecycle-v1.json`, decoded, + is one it supports (`DescOkS`: coherent with `index.json` — the
@@ -3043,9 +3116,10 @@ def upgradeLines : Prop :=
 /-- U11 U1 + U3 + J `upgradeResults`: `upgrade`'s text after the commit step = its layout written
 apart (`textsUS`); its envelope is always well-formed + = J2's layout under `upgrade` (`envelopeUS`)
 whenever that layout is + every receipt it carries is within D2 + D3, else fvdep's `internal` fault
-(`upgrade`, exit 2, the default `result`, no trusted base, the status snapshot = the pin, never
-fetched); a stop's envelope = its layout + well-formed; J2's check before the first replace =
-every receipt within D2 + D3 + the layout of every outcome the commit step can reach well-formed. -/
+(`upgrade`, exit 2, the default `result`, no trusted base, S2's fallback status: the head's commit +
+a UTC fetch time kept, `fallbackS`); a stop's envelope = its layout + well-formed; J2's check before
+the first replace = every receipt within D2 + D3 + the layout of every outcome the commit step can
+reach well-formed. -/
 def upgradeResults : Prop :=
   (∀ (r : Report) (k : FvdepCore.Workflow.Upgrade.Outcome) (done : String),
       FvdepCore.Workflow.Upgrade.texts r k done = textsUS r k done) ∧
@@ -3089,6 +3163,44 @@ edge is proven with a locator; else none. -/
 def transportChoiceExact : Prop :=
   ∀ (f : FvdepCore.Lifecycle.Feed) (e : FvdepCore.Manifest.Entry) (w : EntryVersion),
     ChoiceS f e w (FvdepCore.Workflow.Upgrade.transportChoice f e w)
+
+/-- U1 + U4 (U11 close) `upgradeTextsExact`: `upgrade`'s target + result texts written apart — an
+unlisted `--to` version's usage line, the usage line for no unretracted version, the moved pin's
+disagreement line, the last line: `<id> is already at <w>` when M′ = M, else `Upgraded <id> from
+<old> to <w>` + the pin's move (the first 12 characters of each commit) when the pin moved. -/
+def upgradeTextsExact : Prop :=
+  (∀ (m : ModuleId) (w : EntryVersion) (c : Commit),
+      FvdepCore.Workflow.Upgrade.unlistedText m w c =
+        toString m ++ "@" ++ toString w ++ " is no operation of library commit " ++ toString c) ∧
+    (∀ (m : ModuleId) (c : Commit),
+      FvdepCore.Workflow.Upgrade.noneText m c =
+        toString m ++ " has no unretracted version at library commit " ++ toString c) ∧
+    (∀ (c : Commit),
+      FvdepCore.Workflow.Upgrade.disagreeText c =
+        "library commit " ++ toString c ++ "'s lifecycle-v1.json disagrees with its index.json") ∧
+    (∀ (b : FvdepCore.Workflow.Upgrade.Base) (w : EntryVersion) (moved : Option (Commit × Commit)),
+      FvdepCore.Workflow.Upgrade.doneLine b b.mf w moved =
+        toString b.entry.decl.module ++ " is already at " ++ toString w) ∧
+    (∀ (b : FvdepCore.Workflow.Upgrade.Base) (mf' : FvdepCore.Manifest.ManifestFile)
+      (w : EntryVersion),
+      mf' ≠ b.mf →
+        FvdepCore.Workflow.Upgrade.doneLine b mf' w none =
+          "Upgraded " ++ toString b.entry.decl.module ++ " from " ++
+            toString b.entry.decl.version ++
+            " to " ++
+            toString w ++
+            "") ∧
+    ∀ (b : FvdepCore.Workflow.Upgrade.Base) (mf' : FvdepCore.Manifest.ManifestFile)
+      (w : EntryVersion) (a z : Commit),
+      mf' ≠ b.mf →
+        FvdepCore.Workflow.Upgrade.doneLine b mf' w (some (a, z)) =
+          "Upgraded " ++ toString b.entry.decl.module ++ " from " ++
+            toString b.entry.decl.version ++
+            " to " ++
+            toString w ++
+            (" (library commit " ++ toString ((toString a).take 12) ++ " → " ++
+              toString ((toString z).take 12) ++
+              ")")
 
 end FvdepLedger.Rows.UpgradePlanClaims
 
@@ -3932,6 +4044,14 @@ def assembleExact : Prop :=
   ∀ (F : Facts) (ax : List (Name × List Name)) (l : Lists) (raw : String) (h : ByteArray → String)
     (_h : validate F l = none) (v : Value) (ws : List Warning),
     assemble F ax l raw h = .ok (v, ws) ↔ AssembleSpec F ax l raw h v ws
+
+/-- U11 close: after `validate` accepted the lists, the value `assemble` returns holds every
+object's keys in ascending order (J1's member order: the premise of the index decode claims, on the
+value `fvdep index` decodes). -/
+def assembleKeysAscend : Prop :=
+  ∀ (F : Facts) (ax : List (Name × List Name)) (l : Lists) (raw : String) (h : ByteArray → String)
+    (_h : validate F l = none) (v : Value) (ws : List Warning),
+    assemble F ax l raw h = .ok (v, ws) → FvdepAudit.Json.Spec.keysAscend v = true
 
 end FvdepLedger.Rows.AssembleClaims
 
@@ -5560,7 +5680,8 @@ def residue : List Residue :=
           "spec-type comparisons), `collectAxioms` per `FvdepProofs` theorem, the registry " ++
           "record fields, the kernel's verdict on each certificate literal (`Kernel.check` + " ++
           "`isDefEq`, synchronous); `leanchecker` over the built modules + its first " ++
-          "rejection; `index.json`'s read + replace (`FvdepIO.Sys`)"
+          "rejection; `index.json`'s + `lifecycle-v1.json`'s reads (`--check`) + replaces " ++
+          "(`FvdepIO.Sys`; U11 A3)"
       reason :=
         "the toolchain's environment + Lake and `leanchecker` as processes have no Lean " ++
           "semantics to prove against: the observations are the plan claims' premise " ++
@@ -5776,7 +5897,8 @@ def residue : List Residue :=
       boundary := [] },
     { id := "oracle-driver"
       what :=
-        "the evaluation step's driver (U5b W5, V3; `fvdep oracle` + U8 C7's differential arm) + " ++
+        "the evaluation step's driver (U5b W5, V3; `fvdep oracle` + U8 C7's differential arm in " ++
+          "`check`, `lock` + `upgrade`) + " ++
           "U10 C6's sample driver (`sampleText`: `Sample.emit` over the model, samples + " ++
           "witnesses, the `Args` instance its signature picks; `fvdep profile … --check`'s " ++
           "sample step): " ++
@@ -5821,7 +5943,12 @@ def residue : List Residue :=
           "differential module's view, exports + the oracle's evaluation step (C7), " ++
           "`build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile " ++
           "--check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step " ++
-          "+ its frame = residue `adapter-step`"
+          "+ its frame = residue `adapter-step`; the library store's lock release (U11 L5: " ++
+          "`storeUnlock` — the interpreter forgets the held handle before its `unlock`, so the " ++
+          "handle drops + its descriptor's close releases the `flock` lock whatever `LOCK_UN` " ++
+          "answers: inferred from flock(2) — a lock ends at `LOCK_UN` or when every descriptor " ++
+          "of its open file closes; the handle opens close-on-exec, never duplicated —, " ++
+          "unmeasured)"
       reason :=
         "an IO primitive has no Lean semantics to prove against; the plan's decisions over " ++
           "the answers are the claims (`checkOrder` … `checkResults`, `lockOrder` … " ++
@@ -5835,7 +5962,7 @@ def residue : List Residue :=
       what :=
         "`fvdep status`'s judgment over `fvdep.lock`'s receipts (+ U9's `build-lib`): a " ++
           "receipt it reads — D4 validates its shape + its digests' form — was written by " ++
-          "`fvdep lock` after a passing check"
+          "`fvdep lock` or `fvdep upgrade` (U11 U2) after a passing check"
       reason :=
         "a receipt's history is no property of its bytes: an edited lock can carry any " ++
           "well-formed receipt; when the files agree + a receipt names the current verification " ++
@@ -5847,7 +5974,8 @@ def residue : List Residue :=
       boundary := [] },
     { id := "adapter-step"
       what :=
-        "the adapter step (U8 C10): the named files' capture (each argv path walked component " ++
+        "the adapter step (U8 C10; the differential modules of `check`, `lock` + `upgrade`): " ++
+          "the named files' capture (each argv path walked component " ++
           "by component without following a link, S1's caps) + its re-read after the run, the " ++
           "request lines staged, one runner step (bwrap per `adapterArgs`: the project + the " ++
           "usable `PATH` directories read-only — `pathCandidate`'s rule —, tmpfs `/tmp` + " ++
@@ -5915,18 +6043,16 @@ def cliRow : Row :=
   { component := `FvdepCore.Cli
     contract := "U1 K2; docs/interface.md §1–§2; U2 X5"
     claim :=
-      "Outside the routed plans (`Cli.PlanArgs`: `fvdep index [--check]` + a line of the " ++
-        "grammar of `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`, `show`, " ++
-        "`brief` or `build-lib` — each its own row), every invocation writes one stream alone: " ++
-        "exit 0 with " ++
-        "stderr empty, or exit 2 with its usage on stderr (`usageOf`: a command's own usage " ++
-        "for a line of that command, `commandUsage`, else fvdep's) + " ++
-        "stdout empty. The " ++
-        "plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run " ++
-        "a prefix of them; it never reads or replaces a file."
+      "Outside the routed plans (`Cli.PlanArgs`: each line it routes runs as its own plan, " ++
+        "each plan its own row), every invocation writes one stream alone: exit 0 with stderr " ++
+        "empty, or exit 2 with its usage on stderr (`usageOf`: a command's own usage for a " ++
+        "line of that command, `commandUsage`, else fvdep's) + stdout empty. The plan performs " ++
+        "exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of " ++
+        "them; it never reads or replaces a file. The usage refusal the leading-refusal claims " ++
+        "name = an empty stdout, fvdep's usage on stderr, exit 2 (`cliUsageErrorExact`)."
     claims :=
       [(``cliStreams, ``Cli.run_streams), (``cliPlanComplete, ``Cli.plan_complete),
-        (``cliPlanInterrupted, ``Cli.plan_interrupted)]
+        (``cliPlanInterrupted, ``Cli.plan_interrupted), (``cliUsageErrorExact, ``Cli.usageError_eq)]
     subject := ``Cli.plan
     path := [``main, ``Cli.plan]
     noCaller := ""
@@ -6334,7 +6460,8 @@ def manifestValidateRow : Row :=
       "`validate` accepts exactly the trees that spell a well-formed manifest (member order " ++
         "free) + returns that manifest, else refuses with the first of T3 + D5's ordered " ++
         "violations (repeated keys, discriminators, unknown, forbidden + missing keys, values " ++
-        "in key byte order, list overlap); the tree a well-formed manifest prints to validates " ++
+        "in key byte order, list overlap, U11 T1's rule (g): a `proof_for` equal to its entry's " ++
+        "`version`); the tree a well-formed manifest prints to validates " ++
         "back to it."
     claims :=
       [(``ManifestClaims.validateOk, ``FvdepAudit.Manifest.Proof.validate_ok),
@@ -6574,23 +6701,26 @@ def indexDecodeRow : Row :=
   { component := `FvdepCore.Index.Doc
     contract := "U4 C6 + C8; Decisions Data formats"
     claim :=
-      "`index.json` schemas 1 + 2 (the `schema` member selects the schema data): on a J1-valid " ++
-        "value the D5 walk accepts exactly the layouts of indexes whose nodes are well formed; " ++
-        "`IndexFile.ofJson` accepts exactly the layouts of well-formed indexes (the relational " ++
-        "clauses V8 + V9 + U10 I3's per profile row included; U11 B1: notices + removed " ++
-        "records carry typed ids, schema 1 operation ids alone) and refuses with the " ++
-        "walk's first violation, else the first relational one; `decodeIndex` = J's decode of " ++
-        "the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the " ++
-        "bytes J decodes to a well-formed index's layout, a text refusal is J's, a document " ++
-        "refusal is that value's first violation; a well-formed index's canonical bytes decode " ++
-        "back to it; the selector = `SchemaTwo` written apart (`indexSelectorExact`). Shared " ++
-        "with the spec (data): U2 I4's reference printer (an operation row's `contract` " ++
-        "text), `capitalized`, `vPart` + `join` (I3's module form)."
+      "`index.json` schemas 1 + 2 (the `schema` member selects the schema data): on a value " ++
+        "whose objects hold their keys in ascending order (J1's member order: every value J's " ++
+        "decoder returns) the D5 walk accepts exactly the layouts of indexes whose nodes are " ++
+        "well formed; `IndexFile.ofJson` accepts exactly the layouts of well-formed indexes " ++
+        "(the relational clauses V8 + V9 + U10 I3's per profile row included; U11 B1: notices + " ++
+        "removed records carry typed ids, schema 1 operation ids alone) and refuses with the " ++
+        "walk's first violation, else the first relational one; on every value a walk violation " ++
+        "= `IndexFile.ofJson`'s refusal (`indexDecodeWalk`); `decodeIndex` = J's decode of the " ++
+        "bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the bytes " ++
+        "J decodes to a well-formed index's layout, a text refusal is J's, a document refusal " ++
+        "is that value's first violation; a well-formed index's canonical bytes decode back to " ++
+        "it; the selector = `SchemaTwo` written apart (`indexSelectorExact`). Shared with the " ++
+        "spec (data): U2 I4's reference printer (an operation row's `contract` text), " ++
+        "`capitalized`, `vPart` + `join` (I3's module form)."
     claims :=
       [(``IndexClaims.indexSchemaExact, ``FvdepAudit.Index.Proof.index_schema_exact),
         (``IndexClaims.indexSelectorExact, ``FvdepAudit.Index.Proof.indexTyOf_exact),
         (``IndexClaims.indexDecodeOk, ``FvdepAudit.Index.Proof.index_ok),
         (``IndexClaims.indexDecodeError, ``FvdepAudit.Index.Proof.index_error),
+        (``IndexClaims.indexDecodeWalk, ``FvdepAudit.Index.Proof.index_walk),
         (``IndexClaims.indexBytesEncode, ``FvdepAudit.Index.Proof.index_bytes_encode),
         (``IndexClaims.indexBytesOk, ``FvdepAudit.Index.Proof.index_bytes_ok),
         (``IndexClaims.indexBytesDoc, ``FvdepAudit.Index.Proof.index_bytes_doc),
@@ -6722,7 +6852,9 @@ def recordDecodeRow : Row :=
         "`decodeRecord key` = J's decode of the bytes with one final LF removed, then " ++
         "`Record.ofJson key`: it accepts exactly the bytes J decodes to a well-formed record's " ++
         "layout, a text refusal is J's, a document refusal is that value's first violation; a " ++
-        "well-formed record's canonical bytes decode back to it."
+        "well-formed record's canonical bytes decode back to it. Shared with the spec (data): " ++
+        "U11 B1's `entryIdOf` (a notice's id read by its grammar: `ModuleId.parse` ⇒ an " ++
+        "operation id, else a profile id)."
     claims :=
       [(``RecordClaims.recordSchemaExact, ``FvdepAudit.Lifecycle.Record.Proof.record_schema_exact),
         (``RecordClaims.recordDecodeOk, ``FvdepAudit.Lifecycle.Record.Proof.record_ok),
@@ -6746,7 +6878,7 @@ def recordEncodeRow : Row :=
         "first violation of its layout (the walk's, else the first relational one), else " ++
         "returns its canonical text + LF; a record's JSON is exactly its L2 layout; a " ++
         "well-formed record's JSON is J1-valid; each field's general type in the schema data = " ++
-        "L2's."
+        "L2's. Shared with the spec (data), as in the decode row: U11 B1's `entryIdOf`."
     claims :=
       [(``RecordClaims.recordEncodeBytes, ``FvdepAudit.Lifecycle.Record.Proof.encode_record_iff),
         (``RecordClaims.recordEncodeError, ``FvdepAudit.Lifecycle.Record.Proof.encode_record_error),
@@ -7087,8 +7219,12 @@ def assembleRow : Row :=
         "strings, area, claim statuses + digest (its closure over `Fvdep` + `FvdepPreview`); " ++
         "notices + removed records in registry order, the `lean-toolchain` text without " ++
         "surrounding whitespace — + C9's warnings (operations in `modules` order, then the " ++
-        "profiles); with no such statuses it refuses."
-    claims := [(``AssembleClaims.assembleExact, ``FvdepAudit.Index.Assemble.Proof.assemble_exact)]
+        "profiles); with no such statuses it refuses; the value it returns holds every " ++
+        "object's keys in ascending order (J1's member order: the index decode claims' " ++
+        "premise, `assembleKeysAscend`)."
+    claims :=
+      [(``AssembleClaims.assembleExact, ``FvdepAudit.Index.Assemble.Proof.assemble_exact),
+        (``AssembleClaims.assembleKeysAscend, ``FvdepAudit.Index.Assemble.Proof.assemble_keys)]
     subject := ``FvdepCore.Index.Assemble.assemble
     path := []
     noCaller := "support"
@@ -7106,7 +7242,8 @@ def historyRow : Row :=
         "rows in index order (U10 I5 + U11 B5, keyed by (area, id, version): changed digest, " ++
         "vanished, removed without a toolchain change, the first removal's witness), then its " ++
         "removed records' + notices' extension; then each working-tree removed record no " ++
-        "decoded baseline lists or holds (U11 B5: no witness); an undecodable index = its one " ++
+        "decoded baseline lists or holds, when some baseline decodes (U11 B5: no witness); an " ++
+        "undecodable index = its one " ++
         "line."
     claims := [(``HistoryClaims.historyExact, ``FvdepAudit.Index.History.Proof.history_exact)]
     subject := ``FvdepCore.Index.History.history
@@ -7150,7 +7287,7 @@ def indexFillerRow : Row :=
       "`fvdep index`'s observations: the presence probe; a fresh build of the working copy's " ++
         "snapshot, its load + the facts, axiom lists, record fields + the kernel's verdict on " ++
         "each certificate literal; the toolchain's `leanchecker` over the built modules; " ++
-        "`index.json`'s read + replace."
+        "`index.json`'s + `lifecycle-v1.json`'s reads + replaces (U11 A3)."
     claims := []
     subject := ``FvdepIO.Index.libraryFacts
     path := []
@@ -9240,7 +9377,9 @@ def checkPlanRow : Row :=
   { component := `FvdepCore.Workflow.Check
     contract := "U8 C1–C11, J1, J2, O2, Q1–Q6, W1"
     claim :=
-      "`fvdep check` as a pure effect plan: C2's order exact (`checkOrder`), an interrupted run " ++
+      "`fvdep check` as a pure effect plan: C2's order exact (`checkOrder`; each proof entry's " ++
+        "stage = `ProofRun`, its outcome under its challenge key: `entryProofExact`), an " ++
+        "interrupted run " ++
         "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write " ++
         "(`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; " ++
         "each message's spelling = §1's `escapeControls`, shared tested presentation; the " ++
@@ -9265,6 +9404,7 @@ def checkPlanRow : Row :=
     claims :=
       [(``CheckClaims.checkOrder, ``FvdepAudit.Workflow.Check.Proof.check_exact),
         (``CheckClaims.checkPrefix, ``FvdepAudit.Workflow.Check.Proof.check_prefix),
+        (``CheckClaims.entryProofExact, ``FvdepAudit.Workflow.Check.Proof.runs_entryProof),
         (``CheckClaims.checkNoWrite, ``FvdepAudit.Workflow.Check.Proof.check_no_write),
         (``CheckClaims.checkLines, ``FvdepAudit.Workflow.Check.Proof.check_lines),
         (``CheckClaims.checkBarrierFirst, ``FvdepAudit.Workflow.Check.Proof.check_barrier_first),
@@ -9354,9 +9494,10 @@ def statusPlanRow : Row :=
         "H3 digests spelled apart; `factsOfExact`: the discovery read as facts; no source read " ++
         "on an older receipt's behalf), the report = U2 P6's reason + P7's " ++
         "exit over those inputs, then the writes), an interrupted run a prefix of one " ++
-        "(`statusPrefix`); every effect = the project, a file read (a project file or the " ++
-        "library store's `lifecycle.json`: U11 S1), Lake's parse, the snapshot, W1's " ++
-        "destinations, U11 S1's store query, the capture, K2's discovery or an output " ++
+        "(`statusPrefix`); every effect = the project, a file read (a project file, the " ++
+        "library store's `lifecycle.json`: U11 S1, or the pinned tree's `lifecycle-v1.json`: " ++
+        "U11 T3), Lake's parse, the snapshot, W1's destinations, U11 S1's store query, the " ++
+        "capture, K2's discovery (+ a `proof_for` entry's transport discovery) or an output " ++
         "(`statusNoBuild`: a differential module's adapter frame = a read of its named " ++
         "files; no " ++
         "step, view, fill, compile, kernel, adapter run, replace, writer " ++
@@ -9442,15 +9583,22 @@ def fetchPlanRow : Row :=
         "output (`fetchAllowed`: no project read, writer lock, snapshot, capture or build); " ++
         "every text write = whole LF-ended lines with no raw Cc (`fetchLines`); the line " ++
         "`fetch` alone runs it, its usage + help (`cliFetch`, `cliFetchUsage`, " ++
-        "`cliFetchLeading`, `cliFetchHelp`). The store's other writers are fvdep processes " ++
-        "under the same lock (L5): a process outside fvdep writing the store is outside the " ++
-        "model."
+        "`cliFetchLeading`, `cliFetchHelp`); the failure + success lines written apart " ++
+        "(`fetchTextsExact`). The unlock = an effect the plan issues after every outcome once " ++
+        "the lock is held, whatever it answers; the lock's physical release (the interpreter " ++
+        "drops its handle before `unlock`, so the descriptor's close releases the `flock` " ++
+        "lock) = residue `workflow-io`. Tested presentation, shared with the spec (data): " ++
+        "`outsideText`, `overCapText`, `writeText`, `encodeText`, `noCommitText`, " ++
+        "`lockText`, the store's `damaged` + `stayedLocked` texts + §1's escaping. The " ++
+        "store's other writers are fvdep processes under the same lock (L5): a process " ++
+        "outside fvdep writing the store is outside the model."
     claims :=
       [(``FetchPlanClaims.refreshExact, ``FvdepAudit.Workflow.Fetch.Proof.refresh_exact),
         (``FetchPlanClaims.fetchOrder, ``FvdepAudit.Workflow.Fetch.Proof.fetch_exact),
         (``FetchPlanClaims.fetchPrefix, ``FvdepAudit.Workflow.Fetch.Proof.fetch_prefix),
         (``FetchPlanClaims.fetchAllowed, ``FvdepAudit.Workflow.Fetch.Proof.fetch_allowed),
         (``FetchPlanClaims.fetchLines, ``FvdepAudit.Workflow.Fetch.Proof.fetch_lines),
+        (``FetchPlanClaims.fetchTextsExact, ``FvdepAudit.Workflow.Fetch.Proof.fetch_texts),
         (``cliFetch, ``Cli.plan_fetch), (``cliFetchUsage, ``Cli.run_fetch_malformed),
         (``cliFetchLeading, ``Cli.run_fetch_leading), (``cliFetchHelp, ``Cli.run_fetch_help)]
     subject := ``FvdepCore.Workflow.Fetch.plan
@@ -9468,12 +9616,14 @@ def outdatedPlanRow : Row :=
     claim :=
       "`fvdep outdated` as a pure effect plan: O1's order exact (`outdatedOrder`: Q1's " ++
         "project, Q3's manifest (no lock, no Lake pin), U8 I1's narrowed W1 before the fetch, " ++
-        "F2's `refresh` (`refreshExact`), the pin's tree + its `lifecycle-v1.json` (absent = " ++
+        "F2's `refresh` (`refreshExact`: its unlock issued after every outcome once the lock " ++
+        "is held), the pin's tree + its `lifecycle-v1.json` (absent = " ++
         "its `index.json`'s projection; outside its schema or over 1 MiB = `schema`), the view " ++
         "(the record after the refresh, else the pin's metadata), S1's snapshot (the record's " ++
         "observed notices, the pin's, the view's), one row per manifest module " ++
         "(`outdatedRows`), the lines or the envelope; F3's failure = its line on stderr first, " ++
-        "then the rows from the prior record, exit 2; a stop after the refresh keeps the " ++
+        "then the rows from the prior record's document, else from the pin's view (its " ++
+        "readable `lifecycle-v1.json`) or none, exit 2; a stop after the refresh keeps the " ++
         "record's head + F3's reason: O5), an interrupted run a prefix of one " ++
         "(`outdatedPrefix`); every effect = `fetch`'s, the project, `fvdep.toml`'s read + " ++
         "Lake's parse, W1's destinations, the pin's snapshot + its `lifecycle-v1.json` or an " ++
@@ -9482,8 +9632,8 @@ def outdatedPlanRow : Row :=
         "`--json` envelope + a stop's = J2's layouts written apart whenever well-formed, else " ++
         "`internal` (`outdatedResults`); the `outdated` grammar exact (`cliOutdatedArgs`) + a " ++
         "well-formed line routed to this plan with T's default limits (`cliOutdated`); its " ++
-        "help (`cliOutdatedHelp`); a line outside the grammar = exit 2 + its usage alone " ++
-        "(`cliOutdatedUsage`, `cliOutdatedUsageLeading`)."
+        "help (`cliOutdatedHelp`); a line outside the grammar, `outdated --help` aside = exit 2 " ++
+        "+ its usage alone (`cliOutdatedUsage`, `cliOutdatedUsageLeading`)."
     claims :=
       [(``OutdatedPlanClaims.outdatedOrder, ``FvdepAudit.Workflow.Outdated.Proof.outdated_exact),
         (``OutdatedPlanClaims.outdatedPrefix, ``FvdepAudit.Workflow.Outdated.Proof.outdated_prefix),
@@ -9525,10 +9675,13 @@ def upgradePlanRow : Row :=
         "their layouts written apart, J2's check before the first replace = every reachable " ++
         "outcome's layout (`upgradeResults`); the target, M′ + S1's original-pin notices " ++
         "(`upgradeTarget`) + T9's `proof_for` (`transportChoiceExact`) = their specs written " ++
-        "apart; the `upgrade` grammar exact (`cliUpgradeArgs`) + a well-formed line routed to " ++
-        "this plan with SHA-256 + T's default limits (`cliUpgrade`); its help " ++
-        "(`cliUpgradeHelp`); a line outside the grammar = exit 2 + its usage alone " ++
-        "(`cliUpgradeUsage`, `cliUpgradeUsageLeading`)."
+        "apart; the target's + the last line's texts written apart (`upgradeTextsExact`; " ++
+        "`commitLine` + `present` = tested presentation, shared with `lock` + `check`); F2's " ++
+        "refresh = `fetch`'s (its unlock issued after every outcome once the lock is held, " ++
+        "whatever it answers: `refreshExact`); the `upgrade` grammar exact (`cliUpgradeArgs`) + " ++
+        "a well-formed line routed to this plan with SHA-256 + T's default limits " ++
+        "(`cliUpgrade`); its help (`cliUpgradeHelp`); a line outside the grammar = exit 2 + its " ++
+        "usage alone (`cliUpgradeUsage`, `cliUpgradeUsageLeading`)."
     claims :=
       [(``UpgradePlanClaims.upgradeOrder, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_exact),
         (``UpgradePlanClaims.upgradePrefix, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_prefix),
@@ -9541,6 +9694,7 @@ def upgradePlanRow : Row :=
         (``UpgradePlanClaims.upgradeTarget, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_target),
         (``UpgradePlanClaims.transportChoiceExact,
           ``FvdepAudit.Workflow.Upgrade.Proof.choice_exact),
+        (``UpgradePlanClaims.upgradeTextsExact, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_texts),
         (``cliUpgrade, ``Cli.plan_upgrade),
         (``cliUpgradeArgs, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_args_eq),
         (``cliUpgradeUsage, ``Cli.run_upgrade_malformed),
@@ -9614,8 +9768,11 @@ def transportOriginRow : Row :=
     contract := "U11 T3"
     claim :=
       "`proof_for`'s version passes T3's first check exactly when the pinned " ++
-        "snapshot's `index.json` lists it as an operation of the id (`originExact`)."
-    claims := [(``TransportClaims.originExact, ``FvdepAudit.Lifecycle.Transport.Proof.origin_none)]
+        "snapshot's `index.json` lists it as an operation of the id (`originExact`); its stop " ++
+        "is a `schema` stop (`originCode`)."
+    claims :=
+      [(``TransportClaims.originExact, ``FvdepAudit.Lifecycle.Transport.Proof.origin_none),
+        (``TransportClaims.originCode, ``FvdepAudit.Lifecycle.Transport.Proof.origin_code)]
     subject := ``FvdepCore.Lifecycle.originStop
     path := []
     noCaller := "support"
@@ -9630,9 +9787,12 @@ def transportDescriptorRow : Row :=
       "T3 accepts a descriptor exactly when the pinned feed, decoded, supports one: " ++
         "coherent with `index.json`, the simple path, each step's locator, plain names, the " ++
         "sorted proof modules (`descriptorSound`, `descriptorComplete`); its bytes = U3 J4's " ++
-        "text of its layout + LF (`descriptorBytes`). The stops' texts: tested."
+        "text of its layout + LF (`descriptorBytes`); a refusal = an `io` stop for an " ++
+        "unreadable feed (a link or special file, a read fault), else a `schema` stop " ++
+        "(`descriptorCode`). The stops' texts: tested."
     claims :=
       [(``TransportClaims.descriptorSound, ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_sound),
+        (``TransportClaims.descriptorCode, ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_code),
         (``TransportClaims.descriptorComplete,
           ``FvdepAudit.Lifecycle.Transport.Proof.descriptor_complete),
         (``TransportClaims.descriptorBytes,
@@ -9650,9 +9810,11 @@ def transportSelectionRow : Row :=
     claim :=
       "The library proof sources a transport binds = the `FvdepProofs` modules K2's " ++
         "discovery read over the steps' registry modules, complete + within S1's caps, in " ++
-        "discovery order (`selectionExact`)."
+        "discovery order (`selectionExact`); a refusal = a `schema` stop exactly when the " ++
+        "discovery is incomplete, else an `io` stop (`selectionCode`). The stops' texts: tested."
     claims :=
-      [(``TransportClaims.selectionExact, ``FvdepAudit.Lifecycle.Transport.Proof.selection_ok)]
+      [(``TransportClaims.selectionExact, ``FvdepAudit.Lifecycle.Transport.Proof.selection_ok),
+        (``TransportClaims.selectionCode, ``FvdepAudit.Lifecycle.Transport.Proof.selection_code)]
     subject := ``FvdepCore.Lifecycle.selection
     path := []
     noCaller := "support"

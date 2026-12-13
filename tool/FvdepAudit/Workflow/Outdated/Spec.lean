@@ -22,7 +22,7 @@ open FvdepCore.Workflow.Fetch (Refreshed failedLine)
 open FvdepCore.Workflow.Check (StatusHead jsonLine)
 open FvdepAudit.Lifecycle.Classify.Spec (ClassS)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked infraS projectS manifestTextS manifestOfS snapStopS
-  irregularS opNoticeS)
+  irregularS opNoticeS headLineS)
 open FvdepAudit.Workflow.Fetch.Spec (RefreshRun FetchAllowed)
 open FvdepAudit.Workflow.Init.Spec (cacheS)
 open FvdepAudit.Index.Command.Spec (Out)
@@ -136,7 +136,8 @@ def FinishS (json : Bool) (mf : Manifest.ManifestFile) (rec : Option Record) (wh
       code = (checked (rowsEnvelope rec why (headS rec mf.library) (rowsS mf rec why pf))).exit.code
   else
     evs =
-        [(.out (Out ((rowsS mf rec why pf).flatMap Row.lines ++ [(headS rec mf.library).line])),
+        [(.out
+              (Out ((rowsS mf rec why pf).flatMap Row.lines ++ [headLineS (headS rec mf.library)])),
             .done)] ∧
       code = if why.isNone then 0 else 2
 

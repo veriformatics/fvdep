@@ -618,13 +618,14 @@ theorem first_none_iff (t : Ty) (v : Value) :
     firstViolation t v = none ↔ violations "" t [] v = [] := by
   simp [firstViolation, List.head?_eq_none_iff]
 
-/-- C8 `IndexSchemaExact` (U10 I4: under the selected schema): on a J1-valid value the walk finds
-no violation exactly when the value is the layout of an index whose every node is well formed. -/
-theorem index_schema_exact (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) :
+/-- C8 `IndexSchemaExact` (U10 I4: under the selected schema): on a value whose keys ascend the walk
+finds no violation exactly when the value is the layout of an index whose every node is well
+formed. -/
+theorem index_schema_exact (v : Value) (hk : FvdepAudit.Json.Spec.keysAscend v = true) :
     firstViolation (indexTyOf v) v = none ↔ ∃ i, IndexNodeWF i ∧ v = indexLayout i := by
   rw [first_none_iff]
   constructor
-  · exact index_of_sel hv.2.2.2
+  · exact index_of_sel hk
   · rintro ⟨i, hi, rfl⟩
     exact index_layout_sel i hi
 
@@ -632,7 +633,7 @@ theorem index_wf_iff (i : IndexFile) : IndexWF i ↔ IndexNodeWF i ∧ relationV
   rw [relations_nil_iff]
   rfl
 
-theorem index_ok (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile) :
+theorem index_ok (v : Value) (hk : FvdepAudit.Json.Spec.keysAscend v = true) (i : IndexFile) :
     IndexFile.ofJson v = .ok i ↔ IndexWF i ∧ v = indexLayout i := by
   unfold IndexFile.ofJson
   rw [walk_eq]
@@ -643,7 +644,7 @@ theorem index_ok (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile)
     rw [index_layout_sel i hwf.1] at hvi
     exact absurd hvi (by simp)
   | nil =>
-    obtain ⟨i0, hi0, rfl⟩ := index_of_sel hv.2.2.2 hvi
+    obtain ⟨i0, hi0, rfl⟩ := index_of_sel hk hvi
     simp only [List.head?_nil, index_extract i0 (node_ids hi0), relational_eq i0 hi0]
     cases hr : (relationViolations i0).head? with
     | some e =>
@@ -663,7 +664,7 @@ theorem index_ok (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (i : IndexFile)
 
 /-- C8: `IndexFile.ofJson` refuses with the walk's first violation, else (the value then the
 layout of a well-formed node tree) the first relational violation. -/
-theorem index_error (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (e : DocError) :
+theorem index_error (v : Value) (hk : FvdepAudit.Json.Spec.keysAscend v = true) (e : DocError) :
     IndexFile.ofJson v = .error e ↔
       firstViolation (indexTyOf v) v = some e ∨
         ∃ i,
@@ -677,7 +678,7 @@ theorem index_error (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (e : DocErro
     simp only [List.head?_cons, Except.error.injEq, Option.some.injEq, reduceCtorEq, false_and,
       and_false, exists_false, or_false]
   | nil =>
-    obtain ⟨i0, hi0, rfl⟩ := index_of_sel hv.2.2.2 hvi
+    obtain ⟨i0, hi0, rfl⟩ := index_of_sel hk hvi
     simp only [List.head?_nil, index_extract i0 (node_ids hi0), relational_eq i0 hi0, reduceCtorEq,
       false_or, true_and]
     constructor
@@ -691,6 +692,15 @@ theorem index_error (v : Value) (hv : FvdepAudit.Json.Spec.Valid v) (e : DocErro
     · rintro ⟨i, hi, he, hr⟩
       obtain rfl := layout_injective hi0 hi he
       simp [hr]
+
+/-- U11 close: a walk violation under the selected schema = `IndexFile.ofJson`'s refusal, on every
+value. -/
+theorem index_walk (v : Value) (e : DocError) :
+    firstViolation (indexTyOf v) v = some e → IndexFile.ofJson v = .error e := by
+  unfold IndexFile.ofJson firstViolation
+  rw [walk_eq]
+  intro h
+  simp [h]
 
 /-- C8 `IndexWellFormed` as a check. -/
 theorem index_check (i : IndexFile) : i.wellFormed = true ↔ IndexWF i := by
@@ -788,7 +798,7 @@ theorem index_bytes_encode (i : IndexFile) (h : IndexWF i) :
   unfold decodeIndex
   rw [dropFinalLF_push, FvdepAudit.Json.Proof.print_decode _ (index_valid_layout i h.1)]
   simp only
-  rw [(index_ok _ (index_valid_layout i h.1) i).mpr ⟨h, rfl⟩]
+  rw [(index_ok _ (index_valid_layout i h.1).2.2.2 i).mpr ⟨h, rfl⟩]
 
 /-- `decodeIndex` accepts exactly the bytes whose text (one final LF removed) J decodes to the
 layout of a well-formed index, and returns that index. -/
@@ -799,7 +809,7 @@ theorem index_bytes_ok (b : ByteArray) (i : IndexFile) :
   cases hd : decode (withoutFinalLF b) with
   | error j => simp
   | ok v =>
-    have hok := index_ok v (FvdepAudit.Json.Proof.decode_valid _ v hd) i
+    have hok := index_ok v (FvdepAudit.Json.Proof.decode_valid _ v hd).2.2.2 i
     simp only [Except.ok.injEq]
     cases ho : IndexFile.ofJson v with
     | ok i' =>
@@ -829,7 +839,7 @@ theorem index_bytes_doc (b : ByteArray) (e : DocError) :
     simp only [Except.ok.injEq, exists_eq_left']
     exact
       Iff.trans (by cases IndexFile.ofJson v <;> simp)
-        (index_error v (FvdepAudit.Json.Proof.decode_valid _ v hd) e)
+        (index_error v (FvdepAudit.Json.Proof.decode_valid _ v hd).2.2.2 e)
 
 /-- A text refusal of `decodeIndex` = J's refusal of the bytes (one final LF removed). -/
 theorem index_bytes_text (b : ByteArray) (j : DecodeError) :
