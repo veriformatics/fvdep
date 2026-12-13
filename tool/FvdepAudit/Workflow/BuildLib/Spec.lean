@@ -133,7 +133,8 @@ def builtLinesS (j : Job) (shape root : String) : List String :=
   [s!"Built {j.out}/{libS j.e.decl.module} for {subjectS j.e} ({shape})",
     s!"Trusted base: {", ".intercalate
         ((FvdepCore.Trust.residues.map (·.1)).filter fun x =>
-          x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build")}",
+          x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build" &&
+            x != "bindings")}",
     s!"C-ABI delivery also trusts: c-shim ({shimS}), c-build, your binding glue",
     s!"Loading needs the Lean runtime {root}/lib/lean/libleanshared.so beside the library " ++
       "or on the loader path",

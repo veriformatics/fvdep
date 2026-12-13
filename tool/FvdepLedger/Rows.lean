@@ -5813,8 +5813,8 @@ def residue : List Residue :=
     { id := "workflow-io"
       what :=
         "the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, " ++
-          "`lock`, `status`, `list`, `show`, `brief`, `build-lib`, `profile --check` + " ++
-          "`fetch`): each " ++
+          "`lock`, `status`, `upgrade`, `outdated`, `fetch`, `list`, `show`, `brief`, `diff`, " ++
+          "`build-lib` + `profile --check`): each " ++
           "effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's " ++
           "rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, " ++
           "the clock, the writer lock's guard, the replace in the guarded directory, a " ++
@@ -5893,6 +5893,22 @@ def residue : List Residue :=
           "view's inventory) + C4's repeatability; stays out of every `check`, `lock` + " ++
           "`status` trusted base (contract U9 L)"
       ruling := "residue `c-build`"
+      boundary := [] },
+    { id := "bindings"
+      what :=
+        "the bindings (Decisions C-library delivery: the consumer's glue): code that loads a " ++
+          "`build-lib` library into another language + converts its values to the C ABI's " ++
+          "bytes + back — the example bindings `examples/bindings/{python,node,rust}` + a " ++
+          "consumer's own"
+      reason :=
+        "code outside fvdep's Lean (Python, JavaScript, Rust or the consumer's language): no " ++
+          "proof covers it; the examples are tested by stage `clib` (G3: each binding's " ++
+          "boundary program vs `tests/library/reference.py`, its adapter's differential run " ++
+          "vs the spec oracle, the swapped-library control) + their hand mutants (U9-E); stays " ++
+          "out of every `check`, `lock`, `status`, `upgrade` + `build-lib` `Trusted base:` " ++
+          "list (contract U9 L); `build-lib`'s `C-ABI delivery also trusts` line names it " ++
+          "(\"your binding glue\")"
+      ruling := "residue `bindings`"
       boundary := [] }]
 
 def cliRow : Row :=

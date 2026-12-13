@@ -94,7 +94,7 @@ invocation.no-project.lock	U8	interface §1	lock without a project gives the exa
 invocation.no-project.outdated	U8	interface §1	outdated without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.status	U8	interface §1	status without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.upgrade	U8	interface §1	upgrade without a project gives the exact recovery diagnostic	example	merged
-invocation.trust-offline	U8	interface §1; Decisions Self-verification scope	trust reads no library and names the verification profile and residual trust	example	unmerged
+invocation.trust-offline	U8	interface §1; Decisions Self-verification scope	trust reads no library and names the verification profile and residual trust	example	merged
 library.brief	U8	interface §3; Decisions Conformance method	brief supplies the statement, profile rules, proof freedom, manifest entry, and check command	example	merged
 library.latest-numeric-version	U8	library Naming; interface §3 list	Operation entry versions sort numerically rather than as strings	example	merged
 library.launch-list	U8	Decisions Launch set; Library API v1; interface §§3/6	The launch set has six operation versions and every obligation is proven	example	merged

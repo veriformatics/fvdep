@@ -1088,7 +1088,8 @@ def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
       if r.proven then
         (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
           x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step" && x != "c-shim" &&
-            x != "c-build"
+            x != "c-build" &&
+            x != "bindings"
       else [] }
 
 /-- J1 + J2: a stop's envelope — exit 2, the stop's code + detail, the default `result`, the status

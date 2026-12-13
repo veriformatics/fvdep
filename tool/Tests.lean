@@ -6804,9 +6804,9 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = the ledger's 30 residues in order but the differential arm's " ++
-        "(oracle-driver, adapter-step) + the C arm's (c-shim, c-build), lock-receipts last; " ++
-        "check's + lock's = its first 25 " ++
+  [("status: the trusted base = the ledger's 31 residues in order but the differential arm's " ++
+        "(oracle-driver, adapter-step) + the C arm's (c-shim, c-build, bindings), " ++
+        "lock-receipts last; check's + lock's = its first 25 " ++
         "(U8 S2, S3, C8, J2)",
       fun _ =>
       let all :=
@@ -6815,7 +6815,7 @@ def cases : List (String × (Unit → Bool)) :=
           "kernels", "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn",
           "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
           "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step",
-          "c-shim", "c-build"]
+          "c-shim", "c-build", "bindings"]
       let delivery :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "hacl-sha256",
           "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",

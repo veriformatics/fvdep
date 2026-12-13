@@ -81,8 +81,9 @@ def residues : List (String × String) :=
         "runs it under a time limit and stops it when fvdep is interrupted. fvdep trusts git's " ++
         "answers about a repository."),
     ("library-store",
-      "The filesystem operations of fvdep's local library store: fetched snapshots, locks and " ++
-        "the recorded head. Tests check them."),
+      "The filesystem operations of fvdep's local library store: fetched snapshots, locks, " ++
+        "the recorded head and the record of the update feed: the retraction notices seen and " ++
+        "the time of the last fetch. Tests check them."),
     ("oracle-driver",
       "The generated programs that evaluate a spec or a profile's model in the sandbox: one " ++
         "answers the requests of fvdep oracle and of the differential checks of fvdep check and " ++
@@ -94,9 +95,9 @@ def residues : List (String × String) :=
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
     ("workflow-io",
       "The layer that turns each planned step of the project commands (fvdep init, check, " ++
-        "lock, status, list, show, brief, build-lib and profile --check) into real file, " ++
-        "sandbox and process operations, the writer lock included. The proofs cover the plan; " ++
-        "tests check these operations."),
+        "lock, status, upgrade, outdated, fetch, list, show, brief, diff, build-lib and profile " ++
+        "--check) into real file, sandbox and process operations, the writer lock included. " ++
+        "The proofs cover the plan; tests check these operations."),
     ("lock-receipts",
       "The receipts in fvdep.lock. fvdep status trusts that fvdep lock wrote them after a " ++
         "passing check. The file format does not show where a receipt came from. fvdep check " ++
@@ -113,7 +114,12 @@ def residues : List (String × String) :=
     ("c-build",
       "The C compiler and linker of the Lean toolchain (leanc, clang and ld.lld) that fvdep " ++
         "build-lib runs on the proven code. fvdep checks their files against pinned digests " ++
-        "and trusts that the library they build behaves as the C code says.")]
+        "and trusts that the library they build behaves as the C code says."),
+    ("bindings",
+      "The code that calls a C library from fvdep build-lib in another language: the Python, " ++
+        "Node and Rust example bindings, and any binding that you write. It converts values to " ++
+        "bytes and back. fvdep tests its example bindings against the spec; no proof covers a " ++
+        "binding.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=
