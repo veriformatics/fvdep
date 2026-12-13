@@ -47,7 +47,8 @@ SEED = 0xF9C11B
 # Harness setup (MAIN, U9-D2; never an expected value): the per-run cache seed (`build_seed`).
 CACHE_SEED_ENV = "FVDEP_CLIB_CACHE_SEED"
 NO_PROJECT = 'No fvdep.toml found. Run "fvdep init" in your project directory.\n'
-USAGE = r"(?im)^usage: fvdep build-lib <id> \[--out <dir>\]$"
+# Corrected (MAIN, U11-G2): U11 P1 amends U9 A3 + B1 — `build-lib` takes `--project <dir>`.
+USAGE = r"(?im)^usage: fvdep build-lib <id> \[--out <dir>\] \[--project <dir>\]$"
 REC_KEYS = {"built", "header", "library", "module", "receipt", "schema", "shape", "shim",
             "verification_profile", "version"}
 UTC = r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)Z"
@@ -381,7 +382,7 @@ def grammar(ctx: Context) -> None:
     args = [(), ("BASE64.encode",), (f"{ENC}@{VER}",), ("base64.encode__url",),
             ("base64.0encode",), (ENC, DEC), (ENC, "--json"), (ENC, "--out"),
             ("--out", "one"), ("--out", "one", ENC, "--out", "two"),
-            (ENC, "--project", str(ctx.project))]
+            (ENC, "--project", str(ctx.project), "--project", str(ctx.project))]
     with unchanged(ctx.base):
         help_text = ctx.command("build-lib", "--help").code(0).out
         assert re.search(USAGE, help_text), help_text
@@ -389,8 +390,9 @@ def grammar(ctx: Context) -> None:
             res = ctx.command("build-lib", *argv).code(2)
             assert not res.out and re.search(USAGE, res.err), (argv, res)
             assert res.err.endswith("\n"), (argv, res)
-        res = ctx.command("--project", str(ctx.project), "build-lib", ENC).code(2)
-        assert not res.out and re.search(r"(?im)^usage: fvdep\b", res.err), res
+        res = ctx.command("--project", str(ctx.project), "build-lib", ENC,
+                          "--project", str(ctx.project)).code(2)
+        assert not res.out and re.search(USAGE, res.err), res
     assert not ctx.cache.exists()
 
 

@@ -583,14 +583,39 @@ def BuiltBefore (m : ModuleId) (pre : Evs) : Prop :=
         Recipe.verdict [helperS, libS m] (b.framed.map (·.1)) b.result = none) ∧
     ∃ t, (.workflow .clock, .workflow (.clock t)) ∈ pre ∧ FvdepAudit.Doc.Spec.UtcText t
 
-/-- B1: a well-formed `build-lib` line — `build-lib <id>`, or with `--out <dir>` before or after
-the id (`<dir>` nonempty, not starting with `-`); `<id>` = U2's module id; no `--project` (the
-command takes the nearest `fvdep.toml`). -/
+/-- B1's token state: (the module id, `--out`, `--project`). -/
+abbrev LibToks := Option ModuleId × Option String × Option String
+
+/-- B1 + U11 P1 + U8 A3: the tokens after `build-lib`, from a state to the final one — `--out
+<dir>` once (`<dir>` nonempty, not starting with `-`), one command-local `--project <dir>`, one
+operand = the module id (U2's, no `@<ver>`), any order. -/
+inductive BuildLibTokens : LibToks → List String → LibToks → Prop
+  | done (a : LibToks) : BuildLibTokens a [] a
+  |
+  out (m : Option ModuleId) (p : Option String) (b : LibToks) (d : String) (rest : List String) :
+    d ≠ "" →
+      d.startsWith "-" = false →
+      BuildLibTokens (m, some d, p) rest b → BuildLibTokens (m, none, p) ("--out" :: d :: rest) b
+  |
+  project (m : Option ModuleId) (o : Option String) (b : LibToks) (d : String)
+    (rest : List String) :
+    BuildLibTokens (m, o, some d) rest b → BuildLibTokens (m, o, none) ("--project" :: d :: rest) b
+  |
+  operand (o p : Option String) (b : LibToks) (s : String) (x : ModuleId) (rest : List String) :
+    s ≠ "--out" →
+      s ≠ "--project" →
+      ModuleId.parse s = some x →
+      BuildLibTokens (some x, o, p) rest b → BuildLibTokens (none, o, p) (s :: rest) b
+
+/-- B1 + U11 P1 + U8 A3: a well-formed `build-lib` line — `build-lib` + its tokens from the empty
+state holding the module id, or a leading `--project <dir>` + `build-lib` + tokens holding the id
++ no command-local `--project`. -/
 def BuildLibLine (args : List String) (a : Args) : Prop :=
-  a.project = none ∧
-    ((∃ s, args = ["build-lib", s] ∧ ModuleId.parse s = some a.id ∧ a.out = none) ∨
-      ∃ s d,
-        (args = ["build-lib", s, "--out", d] ∨ args = ["build-lib", "--out", d, s]) ∧
-          d ≠ "" ∧ d.startsWith "-" = false ∧ ModuleId.parse s = some a.id ∧ a.out = some d)
+  (∃ rest,
+      args = "build-lib" :: rest ∧
+        BuildLibTokens (none, none, none) rest (some a.id, a.out, a.project)) ∨
+    ∃ d rest,
+      args = "--project" :: d :: "build-lib" :: rest ∧
+        BuildLibTokens (none, none, none) rest (some a.id, a.out, none) ∧ a.project = some d
 
 end FvdepAudit.Workflow.BuildLib.Spec

@@ -158,6 +158,24 @@ case_ "upgrade two --project options" 2 stderr "$upgrade_line" \
     --project a upgrade base64.encode --project b
 here="$tmp/empty" case_ "upgrade outside a project" 2 stderr "$no_project" upgrade base64.encode
 
+# `fvdep build-lib` (contract U9 B1 + U11 P1 + U8 A3): its help, the usage refusals of a line
+# outside the grammar, the §1 line outside a project (before any output or cache effect)
+build_lib_line='Usage: fvdep build-lib <id> [--out <dir>] [--project <dir>]'
+case_ "build-lib --help" 0 stdout "$build_lib_line" build-lib --help
+case_ "help build-lib" 0 stdout "$build_lib_line" help build-lib
+case_ "--project <dir> build-lib --help" 0 stdout "$build_lib_line" --project x build-lib --help
+case_ "build-lib without an id" 2 stderr "$build_lib_line" build-lib
+case_ "build-lib unknown option" 2 stderr "$build_lib_line" build-lib base64.encode --frobnicate
+case_ "build-lib two ids" 2 stderr "$build_lib_line" build-lib base64.encode base64.decode
+case_ "build-lib --out without a directory" 2 stderr "$build_lib_line" build-lib base64.encode --out
+case_ "build-lib --out starting with -" 2 stderr "$build_lib_line" \
+    build-lib base64.encode --out -o
+case_ "build-lib two --out options" 2 stderr "$build_lib_line" \
+    build-lib base64.encode --out a --out b
+case_ "build-lib two --project options" 2 stderr "$build_lib_line" \
+    --project a build-lib base64.encode --project b
+here="$tmp/empty" case_ "build-lib outside a project" 2 stderr "$no_project" build-lib base64.encode
+
 # `fvdep init` (contract U8 I1 + A3): its help + the usage refusals of a line outside the grammar
 # (a well-formed `init` fetches the library source's head: no such case here)
 init_line='Usage: fvdep init [--development] [--project <dir>]'

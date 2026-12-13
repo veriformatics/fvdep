@@ -11374,7 +11374,33 @@ def cases : List (String × (Unit → Bool)) :=
           ([nb "implementation build failed (x)" ++ "  detail: implementation build failed (x)\n"],
             some 1) &&
         after (.ok ⟨.infra .io "phase 1: boom", [], []⟩) (answer okC) ==
-          (["err:infra io: base64.encode@1.0.0: phase 1: boom\n"], some 2))]
+          (["err:infra io: base64.encode@1.0.0: phase 1: boom\n"], some 2)),
+    ("build-lib: the grammar — the id once, --out <dir> once (nonempty, not starting with -), " ++
+        "one --project (leading or command-local), any order; anything else = usage (U9 B1, " ++
+        "U11 P1)",
+      fun _ =>
+      let e? := Ids.ModuleId.parse "base64.encode"
+      let a (o p : Option String) : Option BuildLib.Args := e?.map fun e => ⟨e, o, p⟩
+      let lines : List (List String × Option BuildLib.Args) :=
+        [(["build-lib", "base64.encode"], a none none),
+          (["build-lib", "--out", "o", "base64.encode"], a (some "o") none),
+          (["build-lib", "base64.encode", "--out", "o"], a (some "o") none),
+          (["build-lib", "base64.encode", "--project", "d", "--out", "o"], a (some "o") (some "d")),
+          (["build-lib", "--project", "d", "base64.encode"], a none (some "d")),
+          (["--project", "d", "build-lib", "--out", "o", "base64.encode"],
+            a (some "o") (some "d")),
+          (["--project", "d", "build-lib", "base64.encode"], a none (some "d")),
+          (["--project", "d", "build-lib", "base64.encode", "--project", "e"], none),
+          (["build-lib", "base64.encode", "--project", "d", "--project", "e"], none),
+          (["build-lib"], none), (["build-lib", "base64.encode", "base64.decode"], none),
+          (["build-lib", "base64.encode", "--out"], none),
+          (["build-lib", "base64.encode", "--out", "-x"], none),
+          (["build-lib", "base64.encode", "--out", ""], none),
+          (["build-lib", "--out", "a", "--out", "b", "base64.encode"], none),
+          (["build-lib", "base64.encode", "--project"], none),
+          (["build-lib", "base64.encode@1.0.0"], none), (["build-lib", "--bogus"], none),
+          (["build-lib", "base64.encode", "--json"], none)]
+      e?.isSome && lines.all fun (args, want) => Cli.buildLibArgs args == want)]
 
 end BuildLibT
 

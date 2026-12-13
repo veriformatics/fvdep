@@ -113,9 +113,8 @@ def cliStreams : Prop :=
         (Cli.run args).stdout = "" ∧ (Cli.run args).stderr = Cli.usageOf args
 
 /-- U2 X5: a completed run of the CLI plan over a command line outside `Cli.PlanArgs` (the lines
-`Cli.PlanArgs` routes — `index`, `oracle`, `admit`, `check`, `lock`, `status`, `init`, `list`,
-`show`, `brief`, `build-lib`, `profile` + `fetch` — run as their own plans) performs exactly the
-outcome's outputs, then exits with its code. -/
+`Cli.PlanArgs` routes run as their own plans) performs exactly the outcome's outputs, then exits
+with its code. -/
 def cliPlanComplete : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -123,9 +122,8 @@ def cliPlanComplete : Prop :=
         Plan.Runs (Cli.plan args) evs (some code) ↔
           evs = Cli.outputs (Cli.run args) ∧ code = (Cli.run args).exit
 
-/-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (`index`, `oracle`,
-`admit`, `check`, `lock`, `status`, `init`, `list`, `show`, `brief`, `build-lib` + `profile`
-run as their own plans) performs a prefix of the outcome's outputs. -/
+/-- U2 X5: an interrupted run over a command line outside `Cli.PlanArgs` (the lines
+`Cli.PlanArgs` routes run as their own plans) performs a prefix of the outcome's outputs. -/
 def cliPlanInterrupted : Prop :=
   ∀ (args : List String),
     ¬Cli.PlanArgs args →
@@ -325,9 +323,10 @@ def cliStatusHelp : Prop :=
     Cli.run ["help", "status"] = ⟨Workflow.Status.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "status", "--help"] = ⟨Workflow.Status.usage, "", 0⟩
 
-/-- U9 B1: a well-formed `build-lib` line = the grammar written apart (`BuildLibLine`: `build-lib
-<id>`, with `--out <dir>` before or after the id — `<dir>` nonempty, not starting with `-` —, no
-`--project`). -/
+/-- U9 B1 + U11 P1 + U8 A3: a well-formed `build-lib` line = the grammar written apart
+(`BuildLibLine`: `build-lib` + its tokens — the module id once, `--out <dir>` once (`<dir>`
+nonempty, not starting with `-`), one command-local `--project <dir>` — or a leading `--project
+<dir>` + `build-lib` + tokens without a second one). -/
 def cliBuildLibArgs : Prop :=
   ∀ (args : List String) (a : Workflow.BuildLib.Args),
     Cli.buildLibArgs args = some a ↔ FvdepAudit.Workflow.BuildLib.Spec.BuildLibLine args a
@@ -349,17 +348,23 @@ def cliBuildLibUsage : Prop :=
         (Cli.run ("build-lib" :: rest)).stdout = "" ∧
         (Cli.run ("build-lib" :: rest)).stderr = Workflow.BuildLib.usage
 
-/-- U9 B1: a leading `--project <dir>` before `build-lib` (the command takes none) = fvdep's usage
-refusal. -/
-def cliBuildLibLeading : Prop :=
+/-- U9 B1 + U11 P1 + U8 A3: a leading-`--project` `build-lib` line outside the grammar, `--help`
+aside: exit 2, `build-lib`'s usage on stderr, stdout empty. -/
+def cliBuildLibUsageLeading : Prop :=
   ∀ (d : String) (rest : List String),
-    Cli.run ("--project" :: d :: "build-lib" :: rest) = Cli.usageError
+    rest ≠ ["--help"] →
+      Cli.buildLibArgs ("--project" :: d :: "build-lib" :: rest) = none →
+      (Cli.run ("--project" :: d :: "build-lib" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "build-lib" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "build-lib" :: rest)).stderr = Workflow.BuildLib.usage
 
-/-- U9 B1 + interface §1: `build-lib`'s help (`build-lib --help`, `help build-lib`) = exit 0,
-`build-lib`'s usage on stdout, stderr empty. -/
+/-- U9 B1 + U11 P1 + interface §1: `build-lib`'s help (`build-lib --help`, `help build-lib`, a
+leading `--project <dir>` before `build-lib --help`) = exit 0, `build-lib`'s usage on stdout,
+stderr empty. -/
 def cliBuildLibHelp : Prop :=
   Cli.run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
-    Cli.run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩
+    Cli.run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩
 
 /-- U10 C5 + A3: a well-formed `profile` line = the grammar written apart (`ProfileLine`:
 `profile` + its tokens — one target read by C1's `ProfileRef`, one `--check`, at most one
@@ -10360,10 +10365,10 @@ def buildLibPlanRow : Row :=
         "`build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan " ++
         "with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on " ++
         "stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = " ++
-        "exit 2 + its usage alone (`cliBuildLibUsage`), a leading `--project` = fvdep's usage " ++
-        "(`cliBuildLibLeading`). D2's delivery rests on the lock's receipts (residue " ++
-        "`lock-receipts`); the C library rests on the shim + the C build (residues `c-shim`, " ++
-        "`c-build`)."
+        "exit 2 + its usage alone (`cliBuildLibUsage`), a leading-`--project` line outside it " ++
+        "likewise (`cliBuildLibUsageLeading`). D2's delivery rests on the lock's receipts " ++
+        "(residue `lock-receipts`); the C library rests on the shim + the C build (residues " ++
+        "`c-shim`, `c-build`)."
     claims :=
       [(``BuildLibPlanClaims.buildLibOrder, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_exact),
         (``BuildLibPlanClaims.buildLibPrefix, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_prefix),
@@ -10376,7 +10381,7 @@ def buildLibPlanRow : Row :=
         (``cliBuildLib, ``Cli.plan_buildLib),
         (``cliBuildLibArgs, ``FvdepAudit.Workflow.BuildLib.Proof.buildLib_args_eq),
         (``cliBuildLibUsage, ``Cli.run_buildLib_malformed),
-        (``cliBuildLibLeading, ``Cli.run_buildLib_leading),
+        (``cliBuildLibUsageLeading, ``Cli.run_buildLib_malformed_leading),
         (``cliBuildLibHelp, ``Cli.run_buildLib_help)]
     subject := ``FvdepCore.Workflow.BuildLib.plan
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.BuildLib.plan]

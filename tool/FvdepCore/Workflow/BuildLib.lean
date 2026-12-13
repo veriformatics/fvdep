@@ -2,18 +2,18 @@ import FvdepCore.CLib.Native
 import FvdepCore.CLib.Recipe
 import FvdepCore.Workflow.Status
 
-/-! `fvdep build-lib <id> [--out <dir>]` as a plan (contract `docs/contracts/U9-clib.md` B, D, R,
-Q, C, O, H, E): the effects answer raw observations; the pure stages decide in B2's order — the
-project (Q1), the manifest (Q3) + the id's membership, D1 (the entry), the lock (Q4), W1's cache +
-O1's `--out`, the pin's snapshot (Q5) + the Lake pin (Q6), D2 (`status`'s judgment of the module
-alone: the absent lock, the agreement, the receipt's profile, one capture, C3's inputs, U2 P6), P1
-(T1's fingerprint), P2 (the native pins, the closed view), U6's barrier, C5 (the view, E3's registry
-entry), R (phase 1, its e1 against the receipt), Q4's result class, R3 (each `.c` against its
-record), Q (the binding), C (the step + C3's verdict), the clock, H (the header + the record), O2
-(the output directory, its lock, the old record removed, the payload, the record), O5's lines.
-Every eligibility check precedes O2's first effect (O2's own checks follow its `mkdir`);
-`fvdep.toml`, `fvdep.lock` + the project's sources are never written. Every text message = one
-line through interface §1's line rule. -/
+/-! `fvdep build-lib <id> [--out <dir>] [--project <dir>]` as a plan (contract
+`docs/contracts/U9-clib.md` B, D, R, Q, C, O, H, E): the effects answer raw observations; the pure
+stages decide in B2's order — the project (Q1), the manifest (Q3) + the id's membership, D1 (the
+entry), the lock (Q4), W1's cache + O1's `--out`, the pin's snapshot (Q5) + the Lake pin (Q6), D2
+(`status`'s judgment of the module alone: the absent lock, the agreement, the receipt's profile, one
+capture, C3's inputs, U2 P6), P1 (T1's fingerprint), P2 (the native pins, the closed view), U6's
+barrier, C5 (the view, E3's registry entry), R (phase 1, its e1 against the receipt), Q4's result
+class, R3 (each `.c` against its record), Q (the binding), C (the step + C3's verdict), the clock, H
+(the header + the record), O2 (the output directory, its lock, the old record removed, the payload,
+the record), O5's lines. Every eligibility check precedes O2's first effect (O2's own checks follow
+its `mkdir`); `fvdep.toml`, `fvdep.lock` + the project's sources are never written. Every text
+message = one line through interface §1's line rule. -/
 
 namespace FvdepCore.Workflow.BuildLib
 
@@ -439,8 +439,8 @@ def manifestStage (h : ByteArray → String) (lim : Limits) (a : Args) (dir : St
     | .ok text => .step (.parse text) (parseStage h lim a dir)
   | _ => halt (internalStop "the manifest read")
 
-/-- `fvdep build-lib <id> [--out <dir>]` (`h` = the digest function; IO: SHA-256 hex): Q1's
-project, then the manifest on. -/
+/-- `fvdep build-lib <id> [--out <dir>] [--project <dir>]` (`h` = the digest function; IO: SHA-256
+hex): Q1's project (`--project`, else the nearest `fvdep.toml`), then the manifest on. -/
 def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
   .step (.project a.project) fun
     | .project seen =>
@@ -452,13 +452,15 @@ def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
 
 /-- Human-facing usage text of `fvdep build-lib`. -/
 def usage : String :=
-  "Usage: fvdep build-lib <id> [--out <dir>]\n\n" ++
+  "Usage: fvdep build-lib <id> [--out <dir>] [--project <dir>]\n\n" ++
     "Builds the C library of one module of fvdep.toml from its proven implementation.\n" ++
     "The module must have shape abi and must be delivered: run \"fvdep lock\" first.\n" ++
     "Writes the library, its C header, the shared helper library and a build record.\n" ++
     "fvdep.toml and fvdep.lock do not change. fvdep's own cache can change.\n\n" ++
     "Options:\n" ++
-    "  --out <dir>  Write to <dir> (default: fvdep-build in the project directory).\n" ++
-    "  --help       Show this help.\n"
+    "  --out <dir>      Write to <dir> (default: fvdep-build in the project\n" ++
+    "                   directory). A relative <dir> starts at the current directory.\n" ++
+    "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
+    "  --help           Show this help.\n"
 
 end FvdepCore.Workflow.BuildLib

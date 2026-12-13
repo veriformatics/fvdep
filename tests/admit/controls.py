@@ -6,6 +6,7 @@ Usage: python3 -I tests/admit/controls.py <fvdep> <cache> [--case <id>] [--jobs 
 from __future__ import annotations
 
 import concurrent.futures
+import json
 import os
 from pathlib import Path
 import re
@@ -374,7 +375,172 @@ STDERR_ANY: dict[str, str] = {
 }
 
 
+# Contract U11 M2's maintainer half (a simulation: the old toolchain is a fixture string, never
+# replayed). Commit A = a fixture library from tester-13's generator (`trial.step`, `trial.mix` + a
+# published profile over `trial.mix`) whose `lean-toolchain`, `index.json` + feed name a fake older
+# toolchain; on this toolchain admission refuses `trial.mix` (a proof v1's kernels reject, added under
+# `debug.skipKernelTC`); the maintainers remove it + its dependent profile with notices + removed
+# records; `fvdep index` regenerates both documents; admission of the survivors against A = green;
+# `fvdep-dev index history` = green before + after the commit. The same removal without the
+# toolchain change + a wrong `lastCommit` or toolchain = history's lines (admission's C7 = the same
+# `history` over its candidate index: tester-13's `admit.base-history` pins that wiring).
+OLD_TOOLCHAIN = "leanprover/lean4:v4.34.0"
+MIX = pf.CONTRACTS["mix"]
+MIG = pf.Profile(id="npm:migrate@1", pname="Npm.Migrate", operations=[pf.Operation(name="mix", kind="mix")])
+MIX_SUBJECT = f"{MIX.id}@1.0.0"
+FORGED_MIX = f"""import {MIX.entry}
+import Lean
+namespace {MIX.proofs}
+open Lean Elab Term Meta in
+set_option debug.skipKernelTC true in
+run_elab
+  addDecl (.thmDecl
+    {{ name := `{MIX.proofs}.lawProof, levelParams := []
+      type := mkConst ``{MIX.spec_module}.law, value := mkConst ``Nat.zero }})
+def proofs : {pf.REG}.Proofs := {{
+  obligations := [(``{MIX.spec_module}.law, ``{MIX.proofs}.lawProof)]
+  compat := none
+}}
+end {MIX.proofs}
+"""
+
+
+def registry_list(root: Path, name: str, ty: str, items: list[str]) -> None:
+    pf.write(root, f"Fvdep.Registry.{name}", pf.namespace(
+        "Fvdep.Registry", f"def {name.lower()} : List {pf.REG}.{ty} := [{', '.join(items)}]", [pf.REG]))
+
+
+def notice(entry_id: str, reason: str) -> str:
+    return (f"{{ id := {pf.quoted(entry_id)}, version := \"1.0.0\", reason := {pf.quoted(reason)}, "
+            "replacement := none }")
+
+
+def removed(entry_id: str, digest: str, toolchain: str, last: str, kind: str) -> str:
+    return (f"{{ id := {pf.quoted(entry_id)}, version := \"1.0.0\", digest := {pf.quoted(digest)}, "
+            f"toolchain := {pf.quoted(toolchain)}, lastCommit := {pf.quoted(last)}, kind := .{kind} }}")
+
+
+def row(doc: dict, key: str, entry_id: str) -> dict:
+    hits = [r for r in doc[key] if r["id"] == entry_id]
+    assert len(hits) == 1, (key, entry_id, hits)
+    return hits[0]
+
+
+def migration(fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
+    fvdep = str(Path(fvdep).resolve())  # `fvdep index` runs inside the fixture library
+    dev = str(Path(fvdep).with_name("fvdep-dev"))
+    env = os.environ | {"FVDEP_CACHE": cache}
+    seen: list[str] = []
+
+    def run(argv: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+        r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, env=env, timeout=1800,
+                           check=False)
+        seen.append(f"{Path(argv[0]).name} {argv[1]} rc={r.returncode}: " + " | ".join(
+            (r.stdout.splitlines() + [x for x in r.stderr.splitlines() if x])[:6]))
+        return r
+
+    def expect(cond: bool, what: str) -> None:
+        if not cond:
+            raise AssertionError(what)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "lib"
+        try:
+            lib = pf.Library(root, REPO, REPO, keys=("step", "mix"))
+            lib.add(MIG)
+            lib.finish()
+            current = (root / "lean-toolchain").read_text().strip()
+            expect(current != OLD_TOOLCHAIN, "the fake toolchain equals this one")
+            expect(run([fvdep, "index"], root).returncode == 0, "index at A")
+            docs = {}
+            for name in ("index.json", "lifecycle-v1.json"):
+                doc = json.loads((root / name).read_text())
+                expect(doc["toolchain"] == current, f"{name} names another toolchain")
+                doc["toolchain"] = OLD_TOOLCHAIN
+                (root / name).write_bytes(pf.doc_bytes(doc))
+                docs[name] = doc
+            (root / "lean-toolchain").write_text(OLD_TOOLCHAIN + "\n")
+            pf.init_git(root)
+            a = pf.commit(root, None, "A: a fake older toolchain")
+            # B: this toolchain, where v1's kernels reject trial.mix's proof.
+            (root / "lean-toolchain").write_text(current + "\n")
+            pf.write(root, MIX.proofs, FORGED_MIX)
+            r = run([fvdep, "admit", str(root), "--base", a])
+            lines = r.stdout.splitlines()
+            expect(r.returncode == 1 and lines[:2] == ["ADMITTED trial.step@1.0.0",
+                                                       f"REFUSED {MIX_SUBJECT}: kernel lean rejected the proof"],
+                   "admission at B before the removal")
+            # The maintainers' removal: trial.mix + its dependent profile leave the tree.
+            for module in (MIX.spec_module, MIX.entry, MIX.proofs, MIG.model_module, MIG.entry, MIG.proof_module):
+                (root / pf.module_path(module)).unlink()
+            lib.keys, lib.profiles, lib.listed = ("step",), [], []
+            lib.finish()
+            old = docs["index.json"]
+            registry_list(root, "Notices", "Notice", [
+                notice(MIX.id, "its proof fails under this toolchain"),
+                notice(MIG.id, f"its contract {MIX_SUBJECT} was removed")])
+            registry_list(root, "Removed", "Removed", [
+                removed(MIX.id, row(old, "operations", MIX.id)["digest"], OLD_TOOLCHAIN, a, "operation"),
+                removed(MIG.id, row(old, "profiles", MIG.id)["digest"], OLD_TOOLCHAIN, a, "profile")])
+            expect(run([fvdep, "index"], root).returncode == 0, "index at B")
+            new = json.loads((root / "index.json").read_text())
+            feed = json.loads((root / "lifecycle-v1.json").read_text())
+            gone = {(r["kind"], r["id"], r["toolchain"], r["last_commit"]) for r in new["removed"]}
+            expect(new["toolchain"] == feed["toolchain"] == current
+                   and [r["id"] for r in new["operations"]] == ["trial.step"] and new["profiles"] == []
+                   and gone == {("operation", MIX.id, OLD_TOOLCHAIN, a), ("profile", MIG.id, OLD_TOOLCHAIN, a)}
+                   and sorted(n["id"] for n in new["notices"]) == sorted([MIX.id, MIG.id])
+                   and sorted(r["id"] for r in feed["removed"]) == sorted([MIX.id, MIG.id])
+                   and sorted(n["id"] for n in feed["notices"]) == sorted([MIX.id, MIG.id]),
+                   "the regenerated index + feed")
+            r = run([fvdep, "admit", str(root), "--base", a])
+            expect(r.returncode == 0 and r.stdout.splitlines() == ["ADMITTED trial.step@1.0.0"],
+                   "admission of the survivors against A")
+            expect(run([dev, "index", "history", str(root)]).returncode == 0, "history before the commit")
+            # Negatives (history's lines), each on the regenerated bytes, restored after.
+            regenerated = (root / "index.json").read_bytes()
+            prof = f"profile {MIG.subject}"
+
+            def negative(change: Callable[[dict], None], wanted: list[str], what: str) -> None:
+                doc = json.loads(regenerated)
+                change(doc)
+                (root / "index.json").write_bytes(pf.doc_bytes(doc))
+                r = run([dev, "index", "history", str(root)])
+                text = r.stdout + r.stderr
+                (root / "index.json").write_bytes(regenerated)
+                expect(r.returncode == 1 and all(w in text for w in wanted), what)
+
+            def same_toolchain(doc: dict) -> None:
+                doc["toolchain"] = OLD_TOOLCHAIN
+
+            def last_commit(doc: dict) -> None:
+                next(r for r in doc["removed"] if r["id"] == MIX.id)["last_commit"] = "d" * 40
+
+            def toolchain(doc: dict) -> None:
+                next(r for r in doc["removed"] if r["id"] == MIG.id)["toolchain"] = "leanprover/lean4:v0.0.1"
+            negative(same_toolchain, [f"{MIX_SUBJECT} was removed without a toolchain change",
+                                      f"{prof} was removed without a toolchain change"],
+                     "the same removal without the toolchain change")
+            negative(last_commit, [f"{MIX_SUBJECT}: the removal names lastCommit {'d' * 40}, expected {a}"],
+                     "a wrong lastCommit")
+            negative(toolchain, [f"{prof}: the removal names toolchain leanprover/lean4:v0.0.1, expected "
+                                 f"{OLD_TOOLCHAIN}"], "a wrong toolchain")
+            pf.commit(root, None, "B: the migration")
+            expect(run([dev, "index", "history", str(root)]).returncode == 0, "history after the commit")
+        except (AssertionError, KeyError, StopIteration, OSError, ValueError) as exc:
+            return False, "FAIL admit.control.migration: " + str(exc) + "\n" + "\n".join("  " + x for x in seen)
+    if show:
+        return True, "SHOW migration\n" + "\n".join("  " + x for x in seen)
+    return True, "PASS admit.control.migration"
+
+
+# id → a multi-step scenario over its own fixture repository (its verdict = its own checks).
+SCENARIOS: dict[str, Callable[[str, str, bool], tuple[bool, str]]] = {"migration": migration}
+
+
 def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
+    if cid in SCENARIOS:
+        return SCENARIOS[cid](fvdep, cache, show)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "lib"
         if cid in BUILDERS:
@@ -412,7 +578,7 @@ def main() -> int:
     only = rest[rest.index("--case") + 1] if "--case" in rest else ""
     jobs = int(rest[rest.index("--jobs") + 1]) if "--jobs" in rest else 4
     show = "--show" in rest
-    ids = [c for c in [*CONTROLS, *BUILDERS] if not only or f"admit.control.{c}" == only]
+    ids = [c for c in [*SCENARIOS, *CONTROLS, *BUILDERS] if not only or f"admit.control.{c}" == only]
     if not ids:
         print(f"controls: no case named {only}")
         return 2

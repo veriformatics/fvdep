@@ -1024,8 +1024,9 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # outside the grammar → the command's usage, exit 2; `lock` + `status` without a project → §1's
 # line, exit 2) + its `diff` cases (contract U11 D1: help, a line outside the grammar → diff's
 # usage, then the operands' stops — an id outside U2's grammar, a version not x.y.z, equal versions)
-# + its `upgrade` cases (contract U11 U1 + P1: help, leading help, a line outside the grammar →
-# upgrade's usage, exit 2; a well-formed line without a project → §1's line, exit 2).
+# + its `upgrade` + `build-lib` cases (contract U11 U1 + P1, U9 B1: help, leading help, a line
+# outside the grammar → the command's usage, exit 2; a well-formed line without a project → §1's
+# line, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -1057,6 +1058,8 @@ profile_usage = "Usage: fvdep profile <profile>[@<version>] --check [--project <
 diff_usage = "Usage: fvdep diff <id> <from> <to>\n"
 upgrade_usage = "Usage: fvdep upgrade <id> [--to <version>] [--json] [--project <dir>]\n"
 leading_upgrade = args[:1] == ["--project"] and args[2:3] == ["upgrade"]
+build_lib_usage = "Usage: fvdep build-lib <id> [--out <dir>] [--project <dir>]\n"
+leading_build_lib = args[:1] == ["--project"] and args[2:3] == ["build-lib"]
 version_re = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 leading_profile = args[:1] == ["--project"] and args[2:3] == ["profile"]
 then = None
@@ -1129,6 +1132,12 @@ elif args == ["upgrade", "base64.encode"]:
     fd, text, code = 2, no_project, 2
 elif args[:1] == ["upgrade"] or leading_upgrade:
     fd, text, code = 2, upgrade_usage, 2
+elif args in (["build-lib", "--help"], ["help", "build-lib"]) or (leading_build_lib and args[3:] == ["--help"]):
+    fd, text, code = 1, build_lib_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args == ["build-lib", "base64.encode"]:
+    fd, text, code = 2, no_project, 2
+elif args[:1] == ["build-lib"] or leading_build_lib:
+    fd, text, code = 2, build_lib_usage, 2
 elif args in (["diff", "--help"], ["help", "diff"]):
     fd, text, code = 1, diff_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["diff"] and (len(args) != 4 or any(a.startswith("--") for a in args[1:])):

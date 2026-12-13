@@ -89,7 +89,7 @@ def commandUsage : String → Option (String × Bool)
   | "list" => some (Workflow.Report.listUsage, true)
   | "show" => some (Workflow.Report.showUsage, true)
   | "brief" => some (Workflow.Report.briefUsage, true)
-  | "build-lib" => some (Workflow.BuildLib.usage, false)
+  | "build-lib" => some (Workflow.BuildLib.usage, true)
   | "profile" => some (Workflow.ProfileCheck.usage, true)
   | "outdated" => some (Workflow.Outdated.usage, true)
   | "diff" => some (Workflow.Report.diffUsage, false)
@@ -352,18 +352,36 @@ def briefArgs : List String → Option Workflow.Report.TargetArgs
     (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d⟩
   | _ => none
 
-/-- B1's `<id>` with `--out <dir>`: `<dir>` nonempty, not starting with `-`. -/
-def buildLibOut (s d : String) : Option Workflow.BuildLib.Args :=
-  if d.isEmpty || d.startsWith "-" then none
-  else (Ids.ModuleId.parse s).map fun m => { id := m, out := some d }
+/-- B1's tokens after `build-lib`, read into (the module id, `--out`, `--project`): one operand
+= the module id (`ModuleId.parse`, no `@<ver>`), `--out <dir>` once (`<dir>` nonempty, not
+starting with `-`), one command-local `--project <dir>` (U11 P1 + U8 A3); anything else (a second
+operand, a malformed id or `--out` value, a missing value, an unknown option) = `none`. -/
+def buildLibToks :
+    List String →
+      Option Ids.ModuleId × Option String × Option String →
+      Option (Option Ids.ModuleId × Option String × Option String)
+  | [], s => some s
+  | "--out" :: d :: rest, (m, o, p) =>
+    if o.isSome || d.isEmpty || d.startsWith "-" then none else buildLibToks rest (m, some d, p)
+  | "--project" :: d :: rest, (m, o, p) =>
+    if p.isSome then none else buildLibToks rest (m, o, some d)
+  | ["--out"], _ => none
+  | ["--project"], _ => none
+  | s :: rest, (m, o, p) =>
+    if m.isSome then none else (Ids.ModuleId.parse s).bind fun x => buildLibToks rest (some x, o, p)
 
-/-- A well-formed `fvdep build-lib` line (contract U9 B1): one module id (U2's, no `@<ver>`) + an
-optional `--out <dir>` before or after it (`<dir>` nonempty, not starting with `-`); no leading
-`--project` (the command takes the nearest `fvdep.toml`). -/
+/-- A well-formed `fvdep build-lib` line (contract U9 B1 + U11 P1 + U8 A3): `build-lib` + its
+tokens holding the module id, or a leading `--project <dir>` + `build-lib` + tokens holding the id
++ no second `--project`. -/
 def buildLibArgs : List String → Option Workflow.BuildLib.Args
-  | ["build-lib", s] => (Ids.ModuleId.parse s).map fun m => { id := m }
-  | ["build-lib", s, "--out", d] => buildLibOut s d
-  | ["build-lib", "--out", d, s] => buildLibOut s d
+  | "build-lib" :: rest =>
+    match buildLibToks rest (none, none, none) with
+    | some (some m, o, p) => some ⟨m, o, p⟩
+    | _ => none
+  | "--project" :: d :: "build-lib" :: rest =>
+    match buildLibToks rest (none, none, none) with
+    | some (some m, o, none) => some ⟨m, o, some d⟩
+    | _ => none
   | _ => none
 
 /-- U10 C5's tokens after the command: before `--` (or the line's end) one target (no leading
@@ -1112,18 +1130,25 @@ theorem run_buildLib_malformed (rest : List String) (help : rest ≠ ["--help"])
   unfold run
   split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
-/-- U9 B1: a leading `--project <dir>` before `build-lib` (the command takes none) = fvdep's usage
-refusal: exit 2, fvdep's usage on stderr, stdout empty. -/
-theorem run_buildLib_leading (d : String) (rest : List String) :
-    run ("--project" :: d :: "build-lib" :: rest) = usageError := by
+/-- U9 B1 + U11 P1 + U8 A3: a leading-`--project` `build-lib` line outside the grammar, `--help`
+aside: exit 2, `build-lib`'s usage on stderr, stdout empty. -/
+theorem run_buildLib_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : buildLibArgs ("--project" :: d :: "build-lib" :: rest) = none) :
+    (run ("--project" :: d :: "build-lib" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "build-lib" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "build-lib" :: rest)).stderr = Workflow.BuildLib.usage := by
   unfold run
-  split <;> simp_all [dispatch, lineCommand, commandUsage]
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
-/-- U9 B1 + interface §1: `build-lib`'s help (`build-lib --help`, `help build-lib`) = exit 0,
-`build-lib`'s usage on stdout, stderr empty. -/
+/-- U9 B1 + U11 P1 + interface §1: `build-lib`'s help (`build-lib --help`, `help build-lib`, a
+leading `--project <dir>` before `build-lib --help`) = exit 0, `build-lib`'s usage on stdout,
+stderr empty. -/
 theorem run_buildLib_help :
     run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
-      run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩ := ⟨rfl, rfl⟩
+      run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
+      ∀ d : String,
+        run ["--project", d, "build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
 
 /-- A well-formed `fvdep profile` line runs the profile check plan with SHA-256 hex digests + T's
 default limits (contract U10 C5). -/
