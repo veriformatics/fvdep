@@ -52,7 +52,7 @@ inductive Refreshed where
 
 abbrev R := Plan Refreshed
 
-/-- L5: the store lock released (after every outcome once held), then `x`. -/
+/-- L5: the store lock's unlock issued (after every outcome once held), then `x`. -/
 def release (id : Workflow.StoreId) (x : Refreshed) : R :=
   .step (.workflow (.storeUnlock id.dir)) fun _ => .pure x
 

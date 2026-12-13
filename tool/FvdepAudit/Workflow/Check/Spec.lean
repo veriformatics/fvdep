@@ -501,8 +501,9 @@ def ResolvedRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Ma
 /-- U11 T3 + T4 (C3 amended, after the index row): an entry without `proof_for` = no event, no
 transport; else T3's origin (unlisted = its stop, no event), the pinned tree's `lifecycle-v1.json`
 read under the feed cap, the descriptor over that observation (its stops), K2's discovery over the
-steps' proof registry modules (`regsS`, written apart; its failure = `io`), T4's selection over them
-(its stops), then `k` with the transport — a stop to `stop`. -/
+steps' proof registry modules (`regsS`, written apart over U2 I3's shared module-form helpers
+`Seg.camel`, `camelAll`, `vPart`; its failure = `io`), T4's selection over them (its stops), then
+`k` with the transport — a stop to `stop`. -/
 def TransportRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s : String) (evs : Evs)
     (stop : Stop → Evs → Prop) (k : Option FvdepCore.Lifecycle.Transport → Evs → Prop) : Prop :=
   match e.proofFor with
@@ -847,10 +848,10 @@ def CheckRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs) (c
 /-- A workflow effect `fvdep check` issues (C2–C10 + U11 S1): W1's destinations, the library
 store's query, the one capture, T1's tools, the rows, K2's discovery, a view, an export, a barrier,
 the phases, the kernels, a differential view + export, the oracle's evaluation, the adapter step,
-the clock. None writes a file: no writer lock's guard (K1: `lock`'s alone), no adapter frame
-(`status`'s), no `build-lib` effect (`outDir`, `outMake`, `outGuard`, `outRemove`, `outPut`,
-`natives`, `sysview`, `phase1`, `cbuild`), no store lock or release, feed or record replace
-(`fetch`'s). -/
+the clock. None writes a project file: no writer lock's guard (K1: `lock`'s alone), no adapter
+frame (`status`'s), no `build-lib` effect (`outDir`, `outMake`, `outGuard`, `outRemove`,
+`outPut`, `natives`, `sysview`, `phase1`, `cbuild`), no store lock or unlock, feed or record
+replace (`fetch`'s). -/
 def checkWf : FvdepCore.Workflow.Eff → Bool
   | .dest _ | .store | .capture _ _ | .tools _ | .rows _ | .closure _ _ _ | .view _ _ _ |
     .leanexport _ _ _ _ | .barrier _ _ _ | .phases _ _ | .kernels _ _ _ | .diffView _ _ _ |

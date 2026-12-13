@@ -1,6 +1,6 @@
 import FvdepAudit.Lifecycle.Classify.Proof
-import FvdepAudit.Lifecycle.Transport.Spec
 import FvdepAudit.Package.Grammar.Proof
+import FvdepAudit.Workflow.Check.Spec
 
 /-! T2's `transportPath` = the unique simple path written apart (claim `pathExact`): a parent = an
 edge; a chain climbs by edges, strictly down U2's order (no version twice); the path built from the
@@ -14,6 +14,7 @@ open FvdepCore.Lifecycle (Node Step Dir parentOf parentOf_some chain transportPa
   cmp_lt_iff cmp_lt_trans cmp_lt_irrefl)
 open FvdepAudit.Lifecycle.Classify.Proof (find_first)
 open FvdepAudit.Lifecycle.Transport.Spec
+open FvdepAudit.Workflow.Check.Spec (infraS)
 
 /-- A parent = a forest edge. -/
 theorem parent_iff (ns : List Node) (w c : EntryVersion) :
@@ -655,10 +656,10 @@ theorem selection_ok (pin : Commit) (roots : List String) (srcs : List FvdepCore
         · rintro ⟨-, -, -, rfl⟩
           rw [hf]
 
-/-- U11 T3 (U11 close) `originCode`: T3's origin stop is a `schema` stop. -/
+/-- U11 T3 (U11 close) `originCode`: T3's origin stop is a `schema` stop (`infraS`). -/
 theorem origin_code (i : FvdepCore.Index.IndexFile) (pin : Commit) (m : ModuleId) (u : EntryVersion)
     (st : FvdepCore.Workflow.Stop) :
-    originStop i pin m u = some st → ∃ msg, st = .infra .schema msg := by
+    originStop i pin m u = some st → ∃ msg, st = infraS .schema msg := by
   unfold originStop
   split
   · intro h
@@ -670,12 +671,12 @@ theorem origin_code (i : FvdepCore.Index.IndexFile) (pin : Commit) (m : ModuleId
 `schema` stop. -/
 theorem descriptor_code (i : FvdepCore.Index.IndexFile) (pin : Commit) (tree : String)
     (e : FvdepCore.Manifest.Entry) (u : EntryVersion) :
-    (∀ k, ∃ msg, descriptorOf i pin tree e u (.nonregular k) = .error (.infra .io msg)) ∧
-      (∀ r, ∃ msg, descriptorOf i pin tree e u (.fault r) = .error (.infra .io msg)) ∧
+    (∀ k, ∃ msg, descriptorOf i pin tree e u (.nonregular k) = .error (infraS .io msg)) ∧
+      (∀ r, ∃ msg, descriptorOf i pin tree e u (.fault r) = .error (infraS .io msg)) ∧
       ∀ (o : FvdepCore.Project.FileObs) (st : FvdepCore.Workflow.Stop),
         (∀ k, o ≠ .nonregular k) →
           (∀ r, o ≠ .fault r) →
-          descriptorOf i pin tree e u o = .error st → ∃ msg, st = .infra .schema msg := by
+          descriptorOf i pin tree e u o = .error st → ∃ msg, st = infraS .schema msg := by
   refine ⟨fun _ => ⟨_, rfl⟩, fun _ => ⟨_, rfl⟩, fun o st hk hr => ?_⟩
   cases o with
   | absent =>
@@ -706,8 +707,8 @@ discovery is incomplete, else an `io` stop (S1's caps). -/
 theorem selection_code (pin : Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
     (st : FvdepCore.Workflow.Stop) :
     selection pin roots srcs = .error st →
-      ((∃ msg, st = .infra .schema msg) ∧ ¬CompleteS roots srcs) ∨
-        ((∃ msg, st = .infra .io msg) ∧ CompleteS roots srcs) := by
+      ((∃ msg, st = infraS .schema msg) ∧ ¬CompleteS roots srcs) ∨
+        ((∃ msg, st = infraS .io msg) ∧ CompleteS roots srcs) := by
   have hwant :
     ∀ x,
       x ∈

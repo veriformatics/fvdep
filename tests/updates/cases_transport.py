@@ -20,11 +20,15 @@ for name, value in (("equal", V0), ("malformed", "01.0.0"), ("wrong-type", 1), (
             pro = c.manifest(pin, {OP: entry})
             before = project_bytes(pro)
             env, log = c.bwrap_log()
-            r = c.call("check", "--json", cwd=pro, env=env).error("check", "schema")
+            res = c.call("check", "--json", cwd=pro, env=env)
+            r = res.error("check", "schema")
             assert "proof_for" in r["error"]["detail"]
             if label == "equal":
-                # contract U11 T1 (U11-F2's ruling): U3 T3's rule (g), a path + a kind
-                assert f'modules."{OP}".proof_for equals_version' in r["error"]["detail"]
+                # contract U11 T1 (amended prospectively at U11 close-2, consultant-29's ruling): U3 T3's
+                # rule (g) = the selected file + the key path + the kind, on stderr + in the envelope
+                detail = f'{pro.resolve()}/fvdep.toml: modules."{OP}".proof_for equals_version'
+                assert r["error"]["detail"] == detail, r["error"]
+                assert res.err == f"infra schema: {detail}\n", res.err
             assert not log.exists()
             unchanged(pro, before)
     invalid_key(name, value)

@@ -407,7 +407,8 @@ inductive Eff where
   /-- U11 L5: the store lock `<dir>/lock` within `seconds`, held until `storeUnlock` (the
   interpreter releases one still held at the run's end); the store's stale temps go once held. -/
   | storeLock (dir : String) (seconds : Nat)
-  /-- U11 L5: the store lock of `dir` released. -/
+  /-- U11 L5: the unlock of `dir`'s store lock (its release = the interpreter's: residue
+  `workflow-io`). -/
   | storeUnlock (dir : String)
   /-- U11 F1: the head's feed alone — the fetched commit + its `lifecycle-v1.json` bytes (L3's git
   rules). -/

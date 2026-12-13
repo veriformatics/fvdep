@@ -538,11 +538,11 @@ def BuildLibRun (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
 
 /-- B2 (`buildLibAllowed`): an effect kind `fvdep build-lib` may issue (a whitelist of effect
 constructors; their arguments — `--out` + O2's file names — are `BuildLibRun`'s) — the project's
-selection, a project file's read (+ U11 L3's record read), Lake's parse, the snapshot, W1's
-destinations, the library store (U11 S1), O1's observation,
-the one capture, K2's discovery, T1, P2's native pins + closed view, the rows, U6's barrier, C5's
-view + export, phase 1, the C step, the clock, O2's directory, lock, removal + replaces, an output;
-no phase 2, kernel, adapter, `replace` of a project file or writer lock. -/
+selection, a project file's read (+ U11 L3's record read + T3's read of the pinned feed), Lake's
+parse, the snapshot, W1's destinations, the library store (U11 S1), O1's observation, the one
+capture, K2's discovery (+ T4's transport discovery), T1, P2's native pins + closed view, the rows,
+U6's barrier, C5's view + export, phase 1, the C step, the clock, O2's directory, lock, removal +
+replaces, an output; no phase 2, kernel, adapter, `replace` of a project file or writer lock. -/
 def BuildLibAllowed (e : FvdepCore.Eff) : Prop :=
   (∃ x, e = .project x) ∨
     (∃ d n c, e = .file d n c) ∨

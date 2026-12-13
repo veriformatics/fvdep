@@ -312,7 +312,7 @@ def envelope (r : Report) : FvdepCore.Doc.Envelope :=
       status := keptState e.status
       trusted := [] }
 
-/-- J1 + J2: a stop's envelope (no status snapshot reached). -/
+/-- J1 + J2: a stop's envelope (no status reported). -/
 def stopEnvelope (st : Stop) : FvdepCore.Doc.Envelope :=
   { command := .status
     exit := .failure

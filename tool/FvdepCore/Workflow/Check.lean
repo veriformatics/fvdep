@@ -131,8 +131,9 @@ def StatusHead.line : StatusHead → String
   | .fetched c t => s!"Status as of {t} ({c})"
   | .pinned p => s!"Status as of library commit {p} (never fetched)"
 
-/-- U11 S2 + U3 D6: the envelope's status state (no fetch error: a judging command fetches
-nothing). -/
+/-- U11 S2 + U3 D6: the envelope's status state (no fetch error: a judged result's head = a
+successful refresh's record or the stored one — `upgrade`'s failed refresh stops before any
+judging). -/
 def StatusHead.state : StatusHead → FvdepCore.Doc.SnapshotState
   | .fetched c t => ⟨some c, some t, none⟩
   | .pinned p => ⟨some p, none, none⟩

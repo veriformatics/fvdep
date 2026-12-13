@@ -344,7 +344,8 @@ def pins (h : ByteArray → String) (lim : Limits) (j : Job) : Plan UInt32 :=
 
 /-- D2: `status`'s judgment of the module alone — no lock (`no lock entry`), P5's disagreement, an
 older receipt (no source read), then the capture of its sources (once, all-or-nothing) + C3's inputs
-(`entryWith`: one discovery) + U2 P6's reason; delivered → P1. -/
+(`entryWith`: with `proof_for`, the pinned feed's read + the transport discovery, U11 T3 + T4,
+then one entry discovery) + U2 P6's reason; delivered → P1. -/
 def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
     (e : FvdepCore.Manifest.Entry) : Plan UInt32 :=
   let s := subjectOf e
