@@ -89,7 +89,7 @@ stage() {
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
 # these shards. Seven run shards split the run phase by measured CI time, each holding one
 # memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9, admit 9,
-# each acceptance-library half 7, coverage 8; two of them in one shard run one after the other) + a
+# acceptance-library-1 9 + -2 8, coverage 8; two of them in one shard run one after the other) + a
 # keyed stage (its marks upload); the library-building acceptance cases = two halves, one shard each
 # (`library-1`, `library-2`: one shard held both past gate.yml's 60-min job bound);
 # `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` + the launch profiles'
@@ -153,8 +153,8 @@ tree-clean  lean suites accept library-1 library-2 proof oracle probes checks bi
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='workflow-suite acceptance acceptance-library-1 acceptance-library-2 index-suite admit clib-suite coverage sandbox-suite profiles-suite clib oracle-suite judge-suite updates-suite sys-suite profile-suite'
-GATE_WEIGHTS='index-suite=9 acceptance-library-1=7 acceptance-library-2=7 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=2 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4'
+GATE_FIRST='acceptance-library-2 acceptance acceptance-library-1 workflow-suite updates-suite index-suite admit clib-suite coverage sandbox-suite profiles-suite clib oracle-suite judge-suite sys-suite profile-suite'
+GATE_WEIGHTS='index-suite=9 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
@@ -534,7 +534,7 @@ acceptance_library_2() { acceptance_library_half 2; }
 # library sources (a fresh snapshot build, its observations + the kernel replay; `--check` never
 # writes); verdict reused like the suites'. Drift after a library change → regenerate:
 # bash tools/update-index.sh (desktop).
-index_key() { shipped_closure index.json lifecycle-v1.json tool/Main.lean; }
+index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.

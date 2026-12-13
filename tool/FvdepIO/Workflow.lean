@@ -492,19 +492,14 @@ def store : IO Response := do
   return .store (.ok ⟨source, key, (FvdepIO.Library.storeDir root key).toString⟩)
 
 /-- U11 L5: the store lock `<dir>/lock` (U5b L2's: every store write happens under it) within
-`seconds`; once held, the store's stale temps go (L2) + the run keeps the handle. -/
+`seconds` (`FvdepIO.Library.lockStore`: the store's stale temps go before it returns the handle);
+the run keeps the handle once held — a fault before then holds nothing. -/
 def storeLock (ws : IO.Ref State) (dir : String) (seconds : Nat) : IO Response := do
   if (← ws.get).storeHeld.isSome then
     return .storeLock (.fault "the store lock is held already")
-  let d : System.FilePath := dir
-  IO.FS.createDirAll (d / "trees")
-  IO.FS.createDirAll (d / "tmp")
-  let h ← IO.FS.Handle.mk (d / "lock") .append
-  unless ← FvdepIO.Cache.exclusive h ((← IO.monoMsNow) + seconds * 1000) do
-    return .storeLock .stayedLocked
+  let some h ←
+    FvdepIO.Library.lockStore (dir : System.FilePath) seconds | return .storeLock .stayedLocked
   ws.modify fun x => { x with storeHeld := some (dir, h) }
-  for e in ← (d / "tmp").readDir do
-    FvdepIO.Library.removeAll e.path
   return .storeLock .held
 
 /-- U11 L5: the store lock of `dir` released (another store's or none held = the refusal). -/

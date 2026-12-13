@@ -12404,6 +12404,33 @@ def ioCases : List (String × IO Bool) :=
             (← IO.FS.readFile (d / "a" / "lifecycle.json")) == "x" &&
           !(← (d / "b" / "lifecycle.json").pathExists)
       finally
+        IO.FS.removeDirAll d),
+    ("outdated: the interpreter's store lock — a stale temp its cleanup cannot remove = a " ++
+        "fault that holds nothing: the next unlock = no store lock is held (U11 L5: the unlock " ++
+        "follows a held answer alone; the plant fires where permissions bind)",
+      do
+      let d ← IO.FS.createTempDir
+      let stuck := d / "a" / "tmp" / "x"
+      try
+        IO.FS.createDirAll stuck
+        IO.FS.writeFile (stuck / "y") "y"
+        IO.setAccessRights stuck { user := { read := true, execution := true } }
+        let planted ←
+          tryCatch
+              (do
+                IO.FS.writeFile (stuck / "z") "z"
+                pure false)
+            fun _ => pure true
+        let a := (d / "a").toString
+        let r ←
+          FvdepIO.executeWith none
+              (.step (.workflow (.storeLock a 1)) fun
+                | .workflow (.storeLock (.fault _)) =>
+                  refusedThen (.storeUnlock a) "no store lock is held" (.pure 0)
+                | _ => .pure 2)
+        return planted && r == 0
+      finally
+        IO.setAccessRights stuck { user := { read := true, write := true, execution := true } }
         IO.FS.removeDirAll d)]
 
 end OutdatedT

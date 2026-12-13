@@ -370,10 +370,29 @@ def headState (s : Store) : IO HeadState := do
   | _, _ =>
     return .damaged (damaged s.source "its path holds a NUL")
 
+/-- L2 + U11 L5: the store lock `<dir>/lock` within `seconds` (the trees + temp directories made
+first); once held, the store's stale temps go before the handle returns — a fault there releases
+the lock + rethrows; `none` = still locked at the deadline. One acquisition for `snapshot` + the
+workflow's `storeLock`. -/
+def lockStore (dir : System.FilePath) (seconds : Nat) : IO (Option IO.FS.Handle) := do
+  IO.FS.createDirAll (dir / "trees")
+  IO.FS.createDirAll (dir / "tmp")
+  let h ← IO.FS.Handle.mk (dir / "lock") .append
+  unless ← FvdepIO.Cache.exclusive h ((← IO.monoMsNow) + seconds * 1000) do
+    return none
+  tryCatch
+      (do
+        for d in ← (dir / "tmp").readDir do
+          removeAll d.path
+        return some h)
+      fun e => do
+      h.unlock
+      throw e
+
 /-- L2–L6: the snapshot for `pin` (a project's) or the head: a published pin served at once (no
-lock); else the store locked within `lockSeconds` (else `stayedLocked`), stale temps removed,
-`start` again → at most one `attempt` → `afterPin` | `afterHead` (the head record read only after a
-transport failure) → served | the refusal (exit 2). -/
+lock); else the store locked within `lockSeconds` (else `stayedLocked`), stale temps removed
+(`lockStore`), `start` again → at most one `attempt` → `afterPin` | `afterHead` (the head record
+read only after a transport failure) → served | the refusal (exit 2). -/
 def snapshot (s : Store) (pin : Option String) : IO (Except Refusal Served) := do
   let ready (pin : Option String) : IO Bool :=
     match pin with
@@ -383,8 +402,6 @@ def snapshot (s : Store) (pin : Option String) : IO (Except Refusal Served) := d
   if let .serve c := start pin (← ready pin) then
     return .ok ⟨c, s.trees / c, none⟩
   let locked : IO (Except Refusal Served) := do
-    for d in ← s.tmp.readDir do
-      removeAll d.path
     let serve (c : String) (notice : Option String) : Except Refusal Served :=
       .ok ⟨c, s.trees / c, notice⟩
     match start pin (← ready pin) with
@@ -410,11 +427,8 @@ def snapshot (s : Store) (pin : Option String) : IO (Except Refusal Served) := d
         return .error r
   tryCatch
       (do
-        IO.FS.createDirAll s.trees
-        IO.FS.createDirAll s.tmp
-        let h ← IO.FS.Handle.mk (s.dir / "lock") .append
-        unless ← FvdepIO.Cache.exclusive h ((← IO.monoMsNow) + s.limits.lockSeconds * 1000) do
-          return .error (.store (stayedLocked s.source))
+        let some h ←
+          lockStore s.dir s.limits.lockSeconds | return .error (.store (stayedLocked s.source))
         tryFinally locked h.unlock)
       fun e => do
       let why := escapeControls (toString e)
