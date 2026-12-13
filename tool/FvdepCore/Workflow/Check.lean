@@ -74,8 +74,10 @@ def clockStop : Stop := .infra .io "the clock gave no UTC time"
 /-! ## The preflight (C2 through the rows) -/
 
 /-- What the entries need: the project, its manifest + lock, the pinned snapshot + its index, the
-library source's lifecycle record (U11 S1; none = never fetched), the requested entries (manifest
-order), the capture, T1's fingerprint, the library's rows. -/
+library source's lifecycle record (U11 S1; none = never fetched), the notices S1 reads between the
+record's + the pinned snapshot's (`upgrade`: the original pin's after the pin moved; none for every
+other command), the requested entries (manifest order), the capture, T1's fingerprint, the library's
+rows. -/
 structure Ctx where
   dir : String
   mf : FvdepCore.Manifest.ManifestFile
@@ -83,6 +85,7 @@ structure Ctx where
   snap : Snap
   index : IndexFile
   record : Option FvdepCore.Lifecycle.Record := none
+  prior : List FvdepCore.Status.Notice := []
   entries : List FvdepCore.Manifest.Entry
   files : List (String × ByteArray) := []
   fp : String := ""
@@ -102,8 +105,13 @@ def snapshotOf (r : Option FvdepCore.Lifecycle.Record) (i : IndexFile) : Snapsho
         (fun n => opNotice n.id n.version n.reason n.replacement) ++
       i.notices.filterMap fun n => opNotice n.id n.version n.reason n.replacement⟩
 
-/-- U11 S1: the command's one status snapshot (P8, P9 + the report read it alone). -/
-def Ctx.status (c : Ctx) : Snapshot := snapshotOf c.record c.index
+/-- U11 S1: the command's one status snapshot (P8, P9 + the report read it alone) — the record's
+observed notices, then `prior`, then the pinned snapshot's, each operation notice in that order. -/
+def Ctx.status (c : Ctx) : Snapshot :=
+  ⟨((c.record.map FvdepCore.Lifecycle.Record.observed).getD []).filterMap
+        (fun n => opNotice n.id n.version n.reason n.replacement) ++
+      c.prior ++
+      c.index.notices.filterMap fun n => opNotice n.id n.version n.reason n.replacement⟩
 
 /-- U11 S2: the status snapshot's head — a record's last fetch (its head commit + UTC time), else
 the pin (never fetched). -/

@@ -82,6 +82,14 @@ def pin_move(c: Context) -> None:
     project = consumer(c, old, shape="abi", both=True)
     # An unrelated Lake dependency ref warns using the FINAL pin; it cannot decide a verdict.
     (project / "lakefile.lean").write_text(f'import Lake\nopen Lake DSL\npackage fixture\nrequire fvdep from git "fixture" @ "{old}"\n')
+    # Q6 reads Lake's resolved pin (lake-manifest.json, contract U8 Q6), as Lake writes it beside the requirement.
+    put_json(project / "lake-manifest.json", {"version": "1.1.0", "name": "fixture", "lakeDir": ".lake",
+                                              "packagesDir": ".lake/packages",
+                                              "packages": [{"url": "fixture", "type": "git", "subDir": None,
+                                                            "scope": "", "rev": old, "name": "fvdep",
+                                                            "manifestFile": "lake-manifest.json",
+                                                            "inputRev": old, "inherited": False,
+                                                            "configFile": "lakefile.lean"}]})
     original_impl = (project / "Impl.lean").read_bytes()
     original_proof = (project / "Proof.lean").read_bytes()
     r = c.call("upgrade", OP, "--json", cwd=project).code(0)

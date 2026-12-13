@@ -981,15 +981,25 @@ plant_acceptance() {
 probe acceptance plant_acceptance "FAIL invocation.version:" \
     env FVDEP_ACCEPTANCE_CASE=invocation.version bash -c 'source tools/gate.sh; acceptance'
 
-# acceptance-library: the library-building cases = their own stage; a merged one whose expectation
-# no longer holds fails it, named.
-plant_acceptance_library() {
+# acceptance-library-1 + -2: the library-building cases = two stages (run.py's halves); a merged
+# case of each half whose expectation no longer holds fails its stage, named (each keyed probe shows
+# its stage's key covers the planted file).
+plant_acceptance_library_1() {
     sed -i 's/assert "REFUSED " in result.stdout, result.stdout/assert "NEVER " in result.stdout, result.stdout/' \
         tests/acceptance/test_library.py
 }
-probe acceptance-library plant_acceptance_library "FAIL library.admit-mutated-published:" \
+probe acceptance-library-1 plant_acceptance_library_1 "FAIL library.admit-mutated-published:" \
     env FVDEP_ACCEPTANCE_LIBRARY_CASE=library.admit-mutated-published \
-    bash -c 'source tools/gate.sh; acceptance_library'
+    bash -c 'source tools/gate.sh; acceptance_library_1'
+# (half 2's plant = `library.index-drift`, two `fvdep index` runs: a full admission per run made the
+# probe ≈ 17 min on vflab.)
+plant_acceptance_library_2() {
+    sed -i '/^def index_drift/,/^$/ s/differs from the library\\n"$/differs from the planted\\n"/' \
+        tests/acceptance/test_library.py
+}
+probe acceptance-library-2 plant_acceptance_library_2 "FAIL library.index-drift:" \
+    env FVDEP_ACCEPTANCE_LIBRARY_CASE=library.index-drift \
+    bash -c 'source tools/gate.sh; acceptance_library_2'
 
 # codec-suite's frozen inventories (expected values change only by their own unit): one expected
 # value flipped → the freeze guard names the breach before any case runs.
@@ -1013,7 +1023,9 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # `status`, `init`, `list`, `show` + `brief` cases (contract U8 K1 + S1 + I1 + R2–R4: help, a line
 # outside the grammar → the command's usage, exit 2; `lock` + `status` without a project → §1's
 # line, exit 2) + its `diff` cases (contract U11 D1: help, a line outside the grammar → diff's
-# usage, then the operands' stops — an id outside U2's grammar, a version not x.y.z, equal versions).
+# usage, then the operands' stops — an id outside U2's grammar, a version not x.y.z, equal versions)
+# + its `upgrade` cases (contract U11 U1 + P1: help, leading help, a line outside the grammar →
+# upgrade's usage, exit 2; a well-formed line without a project → §1's line, exit 2).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -1043,6 +1055,8 @@ brief_usage = "Usage: fvdep brief <id>[@<version>] [--project <dir>]\n"
 leading_brief = args[:1] == ["--project"] and args[2:3] == ["brief"]
 profile_usage = "Usage: fvdep profile <profile>[@<version>] --check [--project <dir>]\n"
 diff_usage = "Usage: fvdep diff <id> <from> <to>\n"
+upgrade_usage = "Usage: fvdep upgrade <id> [--to <version>] [--json] [--project <dir>]\n"
+leading_upgrade = args[:1] == ["--project"] and args[2:3] == ["upgrade"]
 version_re = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 leading_profile = args[:1] == ["--project"] and args[2:3] == ["profile"]
 then = None
@@ -1109,6 +1123,12 @@ elif args in (["profile", "--help"], ["help", "profile"]) or (leading_profile an
     fd, text, code = 1, profile_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["profile"] or leading_profile:
     fd, text, code = 2, profile_usage, 2
+elif args in (["upgrade", "--help"], ["help", "upgrade"]) or (leading_upgrade and args[3:] == ["--help"]):
+    fd, text, code = 1, upgrade_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args == ["upgrade", "base64.encode"]:
+    fd, text, code = 2, no_project, 2
+elif args[:1] == ["upgrade"] or leading_upgrade:
+    fd, text, code = 2, upgrade_usage, 2
 elif args in (["diff", "--help"], ["help", "diff"]):
     fd, text, code = 1, diff_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["diff"] and (len(args) != 4 or any(a.startswith("--") for a in args[1:])):

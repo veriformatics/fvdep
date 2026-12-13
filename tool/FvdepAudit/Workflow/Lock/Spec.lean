@@ -65,8 +65,7 @@ receipts, ids ascending, within schema 1 + 1 MiB (else a stop, nothing written) 
 def CommitRun (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs)
     (k : Commit) : Prop :=
   let rs :=
-    outs.map fun x =>
-      (resultS x.2, retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)
+    outs.map fun x => (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)
   if (rs.all fun x => meets c.mf.policy x.1 x.2) = true then
     match outs.mapM fun x => freshS c t x.2 with
     | none =>
@@ -220,8 +219,7 @@ def Decided (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lo
       LoopRun h lim c 0 c.entries evs₃ outs ∧
       FvdepAudit.Doc.Spec.UtcText t ∧
       ((outs.map fun x =>
-              (resultS x.2,
-                retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)).all
+              (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)).all
           fun x => meets c.mf.policy x.1 x.2) =
         true ∧
       (outs.mapM fun x => freshS c t x.2) = some recs ∧

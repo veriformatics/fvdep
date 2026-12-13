@@ -20,7 +20,7 @@ open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workf
 open FvdepCore.Workflow.Check (Ctx Limits jsonLine)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS
-  captureModsS snapshotS statusHeadS headStateS)
+  captureModsS snapshotS ctxSnapshotS statusHeadS headStateS)
 open FvdepAudit.Index.Command.Spec (Out)
 
 /-- S1: the receipt of module `e` names the current verification profile (`v1`'s id). -/
@@ -167,7 +167,7 @@ def inputsS (c : Ctx) (e : FvdepCore.Manifest.Entry) : ModIn → Inputs
   | _ => ⟨⟨e.decl, "", none, none, none⟩, c.mf.library, FvdepCore.Judge.v1.id⟩
 
 /-- S1 + S2's report written apart over agreeing files: each module without an exit-2 cause +
-U2 P6's reason over its inputs (P8 over the status snapshot: `snapshotS`), the exit-2 causes in
+U2 P6's reason over its inputs (P8 over the status snapshot: `ctxSnapshotS`), the exit-2 causes in
 manifest order, delivered = a module without a reason, the head (U11 S2), U2 P7's exit (2 with a
 cause). -/
 def statusReportS (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry × ModIn)) : Report :=
@@ -175,9 +175,7 @@ def statusReportS (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry �
     outs.filterMap fun x =>
       match x.2 with
       | .stop _ => none
-      | o =>
-        some
-          ⟨x.1.decl, statusReason c.mf.manifest lk (snapshotS c.record c.index) (inputsS c x.1 o)⟩
+      | o => some ⟨x.1.decl, statusReason c.mf.manifest lk (ctxSnapshotS c) (inputsS c x.1 o)⟩
   let errs : List Stop :=
     outs.filterMap fun x =>
       match x.2 with
@@ -190,7 +188,7 @@ def statusReportS (c : Ctx) (lk : Lock) (outs : List (FvdepCore.Manifest.Entry �
     head := statusHeadS c
     exit :=
       if errs.isEmpty then
-        statusExit c.mf.policy c.mf.manifest lk (snapshotS c.record c.index)
+        statusExit c.mf.policy c.mf.manifest lk (ctxSnapshotS c)
           (outs.map fun x => inputsS c x.1 x.2)
       else .failure }
 

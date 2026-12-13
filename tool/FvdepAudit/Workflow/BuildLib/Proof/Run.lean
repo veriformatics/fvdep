@@ -492,9 +492,7 @@ theorem runs_delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out :
             runs_entryWith h c files 0 e code _ _ _ _ (fun st evs => runs_halt st [] evs code)
               (fun x srcs impl evs => ?_) rest
           simp only [status_eq]
-          cases
-            statusReason c.mf.manifest lk
-              (FvdepAudit.Workflow.Check.Spec.snapshotS c.record c.index) x with
+          cases statusReason c.mf.manifest lk (FvdepAudit.Workflow.Check.Spec.ctxSnapshotS c) x with
           | some r => simp only [runs_notBuilt, notDelivered_eq]
           | none =>
             simp only

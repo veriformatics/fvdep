@@ -5776,13 +5776,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 (FvdepAudit.Workflow.Check.Spec.reportS c t outs)).error.isSome =
           ((FvdepAudit.Workflow.Check.Spec.reportS c t outs).exit == FvdepCore.Status.Exit.failure)
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.snapshotExact` (hash 0xe6c08b2), proved by `FvdepAudit.Workflow.Check.Proof.snapshot_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.snapshotExact` (hash 0x4a8ea353), proved by `FvdepAudit.Workflow.Check.Proof.snapshot_exact`:
 
   ```lean
   (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : FvdepCore.Index.IndexFile),
       FvdepCore.Workflow.Check.snapshotOf rec i = FvdepAudit.Workflow.Check.Spec.snapshotS rec i) ∧
     ∀ (c : FvdepCore.Workflow.Check.Ctx),
-      c.status = FvdepAudit.Workflow.Check.Spec.snapshotS c.record c.index ∧
+      c.status = FvdepAudit.Workflow.Check.Spec.ctxSnapshotS c ∧
         c.head = FvdepAudit.Workflow.Check.Spec.statusHeadS c
   ```
 - Statement `FvdepLedger.Rows.cliCheck` (hash 0x3e847924), proved by `FvdepCore.Cli.plan_check`:
@@ -6705,6 +6705,178 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```
 - Uninterpreted: none
 - Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, `lock`, `status`, `list`, `show`, `brief`, `build-lib`, `profile --check` + `fetch`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7), `build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile --check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader; U11 L1–L5: the v2 store, its lock as the effects `storeLock` + `storeUnlock` (a lock still held at the run's end released by the interpreter), `lifecycle.json`'s F2 replace), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
+- Unproven (residue): none
+
+## `FvdepCore.Workflow.Upgrade`
+
+- Contract: U11 U1–U4, T9, S1, P1, J1, J2
+- Claim: `fvdep upgrade` as a pure effect plan: U1's order exact (`upgradeOrder`: Q1's project, the writer lock's guard, Q3 (the id a manifest module), Q4, W1, Q5's pinned snapshot, the target — a `--to` version the pinned snapshot lists reads no head, else F2's `refresh` + the target over its record, the pin moved to exactly the record's commit when the pinned snapshot lacks it —, T9's `proof_for` over the final tree's feed, M′, `check`'s chain over M′, the clock once, P9's decision, the decided bytes, the replaces (the lock, then the manifest when it changed), the writes), an interrupted run a prefix of one (`upgradePrefix`); every effect = `check`'s, F2's, the guard or a replace of `fvdep.lock` or `fvdep.toml`, the replaced files a prefix of the lock, then the manifest (`upgradeWriteSet`); each replace after the whole decision with its file's decided bytes (`upgradeNoWriteBeforeDecision`); every text write = whole LF-ended lines with no raw Cc (`upgradeLines`); the texts, the envelope + a stop's = their layouts written apart, J2's check before the first replace = every reachable outcome's layout (`upgradeResults`); the target, M′ + S1's original-pin notices (`upgradeTarget`) + T9's `proof_for` (`transportChoiceExact`) = their specs written apart; the `upgrade` grammar exact (`cliUpgradeArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliUpgrade`); its help (`cliUpgradeHelp`); a line outside the grammar = exit 2 + its usage alone (`cliUpgradeUsage`, `cliUpgradeUsageLeading`).
+- Subject: `FvdepCore.Workflow.Upgrade.plan`
+- Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Upgrade.plan`
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeOrder` (hash 0xd2e6c22c), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_exact`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Upgrade.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs) (code : UInt32),
+    (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs (some code) ↔
+      FvdepAudit.Workflow.Upgrade.Spec.UpgradeRun h lim a evs code
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradePrefix` (hash 0x911cc1d9), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_prefix`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Upgrade.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs),
+    (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs none →
+      ∃ rest code, FvdepAudit.Workflow.Upgrade.Spec.UpgradeRun h lim a (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeWriteSet` (hash 0xcdb83ab8), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_write_set`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Upgrade.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs r →
+      (∀ (x : FvdepCore.Eff × FvdepCore.Response),
+          x ∈ evs → FvdepAudit.Workflow.Upgrade.Spec.UpgradeAllowed x.fst) ∧
+        FvdepAudit.Workflow.Upgrade.Spec.replacedS evs <+:
+          [FvdepCore.ProjectFile.lock, FvdepCore.ProjectFile.manifest]
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeNoWriteBeforeDecision` (hash 0x17717121), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_no_write_before_decision`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Upgrade.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs r →
+      ∀ (pre : FvdepAudit.Workflow.Check.Spec.Evs) (x : FvdepCore.Eff × FvdepCore.Response)
+        (post : List (FvdepCore.Eff × FvdepCore.Response)),
+        evs = pre ++ x :: post →
+          ∀ (f : FvdepCore.ProjectFile) (b : ByteArray),
+            x.fst = FvdepCore.Eff.replace f b →
+              FvdepAudit.Workflow.Upgrade.Spec.Decided h lim a pre x.fst
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeLines` (hash 0x48b94031), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_lines`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
+    (a : FvdepCore.Workflow.Upgrade.Args) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
+    (r : Option UInt32),
+    (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeResults` (hash 0x4a656bfe), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_results`:
+
+  ```lean
+  (∀ (r : FvdepCore.Workflow.Check.Report) (k : FvdepCore.Workflow.Upgrade.Outcome) (done : String),
+      FvdepCore.Workflow.Upgrade.texts r k done = FvdepAudit.Workflow.Upgrade.Spec.textsUS r k done) ∧
+    (∀ (r : FvdepCore.Workflow.Check.Report) (k : FvdepCore.Workflow.Upgrade.Outcome)
+        (moved : Option (FvdepCore.Ids.Commit × FvdepCore.Ids.Commit)),
+        (FvdepCore.Workflow.Upgrade.envelope r k moved).wellFormed = true ∧
+          ((FvdepAudit.Workflow.Upgrade.Spec.envelopeUS r k moved).wellFormed = true ∧
+                FvdepAudit.Workflow.Check.Spec.ReceiptsWF r →
+              FvdepCore.Workflow.Upgrade.envelope r k moved =
+                FvdepAudit.Workflow.Upgrade.Spec.envelopeUS r k moved) ∧
+            (¬((FvdepAudit.Workflow.Upgrade.Spec.envelopeUS r k moved).wellFormed = true ∧
+                  FvdepAudit.Workflow.Check.Spec.ReceiptsWF r) →
+              (FvdepCore.Workflow.Upgrade.envelope r k moved).command =
+                  FvdepCore.Doc.Command.upgrade ∧
+                (FvdepCore.Workflow.Upgrade.envelope r k moved).exit = FvdepCore.Status.Exit.failure ∧
+                  Option.map (fun x => x.code) (FvdepCore.Workflow.Upgrade.envelope r k moved).error =
+                      some FvdepCore.Doc.PublicCode.internal ∧
+                    (FvdepCore.Workflow.Upgrade.envelope r k moved).result =
+                        FvdepAudit.Workflow.Check.Spec.emptyResultS ∧
+                      (FvdepCore.Workflow.Upgrade.envelope r k moved).trusted = [] ∧
+                        (FvdepCore.Workflow.Upgrade.envelope r k moved).status =
+                          FvdepAudit.Workflow.Check.Spec.fallbackS r.head)) ∧
+      (∀ (st : FvdepCore.Workflow.Stop),
+          FvdepCore.Workflow.Upgrade.stopEnvelope st =
+              FvdepAudit.Workflow.Upgrade.Spec.stopEnvelopeUS st ∧
+            (FvdepCore.Workflow.Upgrade.stopEnvelope st).wellFormed = true) ∧
+        ∀ (r : FvdepCore.Workflow.Check.Report)
+          (moved : Option (FvdepCore.Ids.Commit × FvdepCore.Ids.Commit))
+          (fs : List FvdepCore.ProjectFile),
+          FvdepCore.Workflow.Upgrade.layoutOk r moved fs = true ↔
+            FvdepAudit.Workflow.Check.Spec.ReceiptsWF r ∧
+              ∀ (k : FvdepCore.Workflow.Upgrade.Outcome),
+                FvdepAudit.Workflow.Upgrade.Spec.ReachableS fs k →
+                  (FvdepAudit.Workflow.Upgrade.Spec.envelopeUS r k moved).wellFormed = true
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeTarget` (hash 0xdd074fa7), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_target`:
+
+  ```lean
+  (∀ (m : FvdepCore.Ids.ModuleId) (i : FvdepCore.Index.IndexFile)
+      (to : Option FvdepCore.Ids.EntryVersion) (r : FvdepCore.Lifecycle.Record),
+      FvdepAudit.Workflow.Upgrade.Spec.TargetS m i to r
+        (FvdepCore.Workflow.Upgrade.targetOf m i to r)) ∧
+    (∀ (mf : FvdepCore.Manifest.ManifestFile) (m : FvdepCore.Ids.ModuleId)
+        (w : FvdepCore.Ids.EntryVersion) (pf : Option FvdepCore.Ids.EntryVersion)
+        (pin : FvdepCore.Ids.Commit),
+        FvdepAudit.Workflow.Upgrade.Spec.UpgradedS mf m w pf pin
+          (FvdepCore.Workflow.Upgrade.upgraded mf m w pf pin)) ∧
+      ∀ (i : FvdepCore.Index.IndexFile),
+        FvdepCore.Workflow.Upgrade.pinNotices i = FvdepAudit.Workflow.Upgrade.Spec.pinNoticesS i
+  ```
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.transportChoiceExact` (hash 0xbea7c7e2), proved by `FvdepAudit.Workflow.Upgrade.Proof.choice_exact`:
+
+  ```lean
+  ∀ (f : FvdepCore.Lifecycle.Feed) (e : FvdepCore.Manifest.Entry) (w : FvdepCore.Ids.EntryVersion),
+    FvdepAudit.Workflow.Upgrade.Spec.ChoiceS f e w (FvdepCore.Workflow.Upgrade.transportChoice f e w)
+  ```
+- Statement `FvdepLedger.Rows.cliUpgrade` (hash 0xc799f6c7), proved by `FvdepCore.Cli.plan_upgrade`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Upgrade.Args),
+    FvdepCore.Cli.upgradeArgs args = some a →
+      FvdepCore.Cli.plan args = FvdepCore.Workflow.Upgrade.plan FvdepCore.Cli.sha { } a
+  ```
+- Statement `FvdepLedger.Rows.cliUpgradeArgs` (hash 0xae97faa8), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_args_eq`:
+
+  ```lean
+  ∀ (args : List String) (a : FvdepCore.Workflow.Upgrade.Args),
+    FvdepCore.Cli.upgradeArgs args = some a ↔ FvdepAudit.Workflow.Upgrade.Spec.UpgradeLine args a
+  ```
+- Statement `FvdepLedger.Rows.cliUpgradeUsage` (hash 0xd31c5c3b), proved by `FvdepCore.Cli.run_upgrade_malformed`:
+
+  ```lean
+  ∀ (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.upgradeArgs ("upgrade" :: rest) = none →
+        (FvdepCore.Cli.run ("upgrade" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("upgrade" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("upgrade" :: rest)).stderr = FvdepCore.Workflow.Upgrade.usage
+  ```
+- Statement `FvdepLedger.Rows.cliUpgradeUsageLeading` (hash 0xbead7480), proved by `FvdepCore.Cli.run_upgrade_malformed_leading`:
+
+  ```lean
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      FvdepCore.Cli.upgradeArgs ("--project" :: d :: "upgrade" :: rest) = none →
+        (FvdepCore.Cli.run ("--project" :: d :: "upgrade" :: rest)).exit = 2 ∧
+          (FvdepCore.Cli.run ("--project" :: d :: "upgrade" :: rest)).stdout = "" ∧
+            (FvdepCore.Cli.run ("--project" :: d :: "upgrade" :: rest)).stderr =
+              FvdepCore.Workflow.Upgrade.usage
+  ```
+- Statement `FvdepLedger.Rows.cliUpgradeHelp` (hash 0x419ffb5e), proved by `FvdepCore.Cli.run_upgrade_help`:
+
+  ```lean
+  FvdepCore.Cli.run ["upgrade", "--help"] =
+      { stdout := FvdepCore.Workflow.Upgrade.usage, stderr := "", exit := 0 } ∧
+    FvdepCore.Cli.run ["help", "upgrade"] =
+        { stdout := FvdepCore.Workflow.Upgrade.usage, stderr := "", exit := 0 } ∧
+      ∀ (d : String),
+        FvdepCore.Cli.run ["--project", d, "upgrade", "--help"] =
+          { stdout := FvdepCore.Workflow.Upgrade.usage, stderr := "", exit := 0 }
+  ```
+- Uninterpreted: none
+- Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, `lock`, `status`, `list`, `show`, `brief`, `build-lib`, `profile --check` + `fetch`): each effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7), `build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile --check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader; U11 L1–L5: the v2 store, its lock as the effects `storeLock` + `storeUnlock` (a lock still held at the run's end released by the interpreter), `lifecycle.json`'s F2 replace), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `cache-fs` (the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `lean-toolchain` (`lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes), `lean-parser` (the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`)), `kernels` (the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
 - Unproven (residue): none
 
 ## `FvdepCore.Workflow.Report`

@@ -38,7 +38,9 @@ theorem errOf_eq (e : FvdepCore.Manifest.Entry) (o : ModOut) : errOf e o = errS 
 theorem snapshotOf_eq (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile) :
     snapshotOf rec i = snapshotS rec i := by cases rec <;> rfl
 
-theorem status_eq (c : Ctx) : c.status = snapshotS c.record c.index := snapshotOf_eq _ _
+theorem status_eq (c : Ctx) : c.status = ctxSnapshotS c := by
+  unfold Ctx.status ctxSnapshotS
+  cases c.record <;> rfl
 
 theorem head_eq (c : Ctx) : c.head = statusHeadS c := rfl
 
@@ -98,7 +100,7 @@ theorem check_results :
 theorem snapshot_exact :
     (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile),
         snapshotOf rec i = snapshotS rec i) ∧
-      ∀ c : Ctx, c.status = snapshotS c.record c.index ∧ c.head = statusHeadS c :=
+      ∀ c : Ctx, c.status = ctxSnapshotS c ∧ c.head = statusHeadS c :=
   ⟨snapshotOf_eq, fun c => ⟨status_eq c, head_eq c⟩⟩
 
 /-! ## J -/
@@ -192,8 +194,7 @@ theorem json_results :
     have hiff :
       checkExit c.mf.policy
             (outs.map fun x =>
-              (resultS x.2,
-                retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)) =
+              (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)) =
           .failure ↔
         ∃ x ∈ outs, (errS x.1 x.2).isSome = true := by
       rw [checkExit_failure]

@@ -143,6 +143,21 @@ case_ "status with an argument" 2 stderr "$status_line" status base64.encode
 case_ "status two --project options" 2 stderr "$status_line" --project a status --project b
 here="$tmp/empty" case_ "status outside a project" 2 stderr "$no_project" status
 
+# `fvdep upgrade` (contract U11 U1 + P1 + U8 A3): its help, the usage refusals of a line outside
+# the grammar, the §1 line outside a project (before any writer lock: no project directory to guard)
+upgrade_line='Usage: fvdep upgrade <id> [--to <version>] [--json] [--project <dir>]'
+case_ "upgrade --help" 0 stdout "$upgrade_line" upgrade --help
+case_ "help upgrade" 0 stdout "$upgrade_line" help upgrade
+case_ "--project <dir> upgrade --help" 0 stdout "$upgrade_line" --project x upgrade --help
+case_ "upgrade without an id" 2 stderr "$upgrade_line" upgrade
+case_ "upgrade unknown option" 2 stderr "$upgrade_line" upgrade base64.encode --frobnicate
+case_ "upgrade two ids" 2 stderr "$upgrade_line" upgrade base64.encode base64.decode
+case_ "upgrade --to without a version" 2 stderr "$upgrade_line" upgrade base64.encode --to
+case_ "upgrade --to not a version" 2 stderr "$upgrade_line" upgrade base64.encode --to 1.1
+case_ "upgrade two --project options" 2 stderr "$upgrade_line" \
+    --project a upgrade base64.encode --project b
+here="$tmp/empty" case_ "upgrade outside a project" 2 stderr "$no_project" upgrade base64.encode
+
 # `fvdep init` (contract U8 I1 + A3): its help + the usage refusals of a line outside the grammar
 # (a well-formed `init` fetches the library source's head: no such case here)
 init_line='Usage: fvdep init [--development] [--project <dir>]'

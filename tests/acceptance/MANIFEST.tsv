@@ -85,7 +85,7 @@ invocation.command-help.scan	U8	interface §1	scan --help needs no project or li
 invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	merged
 invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	merged
 invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	merged
-invocation.command-help.upgrade	U8	interface §1	upgrade --help needs no project or library	example	unmerged
+invocation.command-help.upgrade	U8	interface §1	upgrade --help needs no project or library	example	merged
 invocation.explicit-project	U8	interface §1	--project overrides the working directory	example	merged
 invocation.nearest-project	U8	interface §1	Commands find the nearest ancestor manifest	example	merged
 invocation.no-project.build-lib	U8	interface §1	build-lib without a project gives the exact recovery diagnostic	example	merged
@@ -93,7 +93,7 @@ invocation.no-project.check	U8	interface §1	check without a project gives the e
 invocation.no-project.lock	U8	interface §1	lock without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.outdated	U8	interface §1	outdated without a project gives the exact recovery diagnostic	example	merged
 invocation.no-project.status	U8	interface §1	status without a project gives the exact recovery diagnostic	example	merged
-invocation.no-project.upgrade	U8	interface §1	upgrade without a project gives the exact recovery diagnostic	example	unmerged
+invocation.no-project.upgrade	U8	interface §1	upgrade without a project gives the exact recovery diagnostic	example	merged
 invocation.trust-offline	U8	interface §1; Decisions Self-verification scope	trust reads no library and names the verification profile and residual trust	example	unmerged
 library.brief	U8	interface §3; Decisions Conformance method	brief supplies the statement, profile rules, proof freedom, manifest entry, and check command	example	merged
 library.latest-numeric-version	U8	library Naming; interface §3 list	Operation entry versions sort numerically rather than as strings	example	merged
@@ -186,7 +186,7 @@ build-lib.refuse.test-evidence	U9	Decisions C-library delivery; interface §3	bu
 build-lib.refuse.wrong-shape	U9	Decisions C-library delivery; interface §3	build-lib refuses wrong-shape rather than treating it as C delivery	example	merged
 library.launch-profile-identities	U10	Decisions Launch set; library Profiles	All four package identities remain visible in published or preview areas	example	merged
 library.preview-separate	U10	Decisions Preview area; Profile shape; library Profiles; interface §6	Preview operations stay outside the published list and have explicit per-operation status	example	merged
-updates.default-skips-retracted-latest	U11	interface §3 upgrade	The default upgrade target is the latest nonretracted version at the feed head	example	unmerged
+updates.default-skips-retracted-latest	U11	interface §3 upgrade	The default upgrade target is the latest nonretracted version at the feed head	example	merged
 updates.development-retracted-proof	U11	interface §5	Development policy accepts a retracted proof but still never delivers it	example	merged
 updates.diff-compat	U11	interface §3; Decisions Module updates	diff reports the proven compatibility relation without changing the consumer	example	merged
 updates.fetch-before-first-success	U11	interface §3 fetch; Decisions Updates	An unreachable feed reports failure and never instead of claiming up to date	example	merged
@@ -196,13 +196,13 @@ updates.observed-retraction-persists	U11	Decisions Lifecycle + profile evolution
 updates.outdated.proven-major	U11	Decisions Module updates; interface §§3/6	proven-major compatibility follows the proven relation rather than version labels	example	merged
 updates.outdated.unstated-major	U11	Decisions Module updates; interface §§3/6	unstated-major compatibility follows the proven relation rather than version labels	example	merged
 updates.outdated.unstated-minor	U11	Decisions Module updates; interface §§3/6	unstated-minor compatibility follows the proven relation rather than version labels	example	merged
-updates.pin-move-rechecks-all	U11	Decisions Public interface; interface §3 upgrade	A moved pin rechecks nontarget modules before committing anything	example	unmerged
+updates.pin-move-rechecks-all	U11	Decisions Public interface; interface §3 upgrade	A moved pin rechecks nontarget modules before committing anything	example	merged
 updates.retraction.no-replacement	U11	Decisions Retraction; Lifecycle + profile evolution; interface §§3–6	A retraction with no-replacement preserves proof validity but removes delivery	example	merged
 updates.retraction.replacement	U11	Decisions Retraction; Lifecycle + profile evolution; interface §§3–6	A retraction with replacement preserves proof validity but removes delivery	example	merged
-updates.status-global-disagreement-first	U11	interface §§2–3 status (LEAD-DIRECTIVES D4c)	An interrupted lock-before-manifest upgrade makes every module not delivered until repaired	example	unmerged
+updates.status-global-disagreement-first	U11	interface §§2–3 status (LEAD-DIRECTIVES D4c)	An interrupted lock-before-manifest upgrade makes every module not delivered until repaired	example	merged
 updates.status-test-evidence-before-retraction	U11	interface §3 status (LEAD-DIRECTIVES D4c)	Test-only evidence is the single status reason before a simultaneous retraction	example	merged
-updates.upgrade-compat-pin-move	U11	Decisions Module updates; Public interface; interface §§3/6	Proven compatibility transports the proof, moves the pin, and commits lock before manifest	example	unmerged
-updates.upgrade-refusal-byte-identity	U11	Decisions Proof policy; Data formats; interface §§2–3	An incompatible target cannot change the manifest or lock	example	unmerged
+updates.upgrade-compat-pin-move	U11	Decisions Module updates; Public interface; interface §§3/6	Proven compatibility transports the proof, moves the pin, and commits lock before manifest	example	merged
+updates.upgrade-refusal-byte-identity	U11	Decisions Proof policy; Data formats; interface §§2–3	An incompatible target cannot change the manifest or lock	example	merged
 scan.configuration-not-assumed	U12	Decisions Scan; library Profiles	A crate lock lacking base64 engine configuration cannot claim unconditional coverage	example	unmerged
 scan.exact-version-property	U12	Decisions Scan	Coverage never transfers from the profiled version to generated different versions	property	unmerged
 scan.no-lockfile	U12	interface §3 scan	An empty scan directory is exit 2 rather than an empty coverage success	example	unmerged

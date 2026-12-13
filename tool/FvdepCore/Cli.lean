@@ -12,6 +12,7 @@ import FvdepCore.Workflow.Outdated
 import FvdepCore.Workflow.ProfileCheck
 import FvdepCore.Workflow.Report
 import FvdepCore.Workflow.Status
+import FvdepCore.Workflow.Upgrade
 import FvdepIO.Sha256
 
 /-! Command-line dispatch as a pure function (`docs/interface.md` §1; contract U1 K2): the IO layer
@@ -51,7 +52,8 @@ def usage : String :=
     "                    Check a package profile's model against the package.\n" ++
     "  show <target>     Show one library operation or one package profile.\n" ++
     "  status            Show whether each module of the project is delivered.\n" ++
-    "  trust             Show what fvdep trusts, and why.\n\n" ++
+    "  trust             Show what fvdep trusts, and why.\n" ++
+    "  upgrade <id>      Move one module of the project to another version.\n\n" ++
     "Options:\n" ++
     "  --help            Show this help.\n" ++
     "  --version         Show the fvdep version.\n"
@@ -91,6 +93,7 @@ def commandUsage : String → Option (String × Bool)
   | "profile" => some (Workflow.ProfileCheck.usage, true)
   | "outdated" => some (Workflow.Outdated.usage, true)
   | "diff" => some (Workflow.Report.diffUsage, false)
+  | "upgrade" => some (Workflow.Upgrade.usage, true)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -417,6 +420,41 @@ def diffArgs : List String → Option Workflow.Report.DiffArgs
     if a.startsWith "--" || b.startsWith "--" || c.startsWith "--" then none else some ⟨a, b, c⟩
   | _ => none
 
+/-- U1's tokens after `upgrade`, read into (the module id, `--to`, `--json`, `--project`): one
+operand = the module id (`ModuleId.parse`), `--to <ver>` once (`EntryVersion.parse`), `--json`
+once, one command-local `--project <dir>` (U8 A3); anything else (a second operand, a malformed id
+or version, a missing value, an unknown option) = `none`. -/
+def upgradeToks :
+    List String →
+      Option Ids.ModuleId × Option Ids.EntryVersion × Bool × Option String →
+      Option (Option Ids.ModuleId × Option Ids.EntryVersion × Bool × Option String)
+  | [], s => some s
+  | "--json" :: rest, (m, t, j, p) => if j then none else upgradeToks rest (m, t, true, p)
+  | "--to" :: v :: rest, (m, t, j, p) =>
+    if t.isSome then none
+    else (Ids.EntryVersion.parse v).bind fun w => upgradeToks rest (m, some w, j, p)
+  | "--project" :: d :: rest, (m, t, j, p) =>
+    if p.isSome then none else upgradeToks rest (m, t, j, some d)
+  | ["--to"], _ => none
+  | ["--project"], _ => none
+  | s :: rest, (m, t, j, p) =>
+    if m.isSome then none
+    else (Ids.ModuleId.parse s).bind fun x => upgradeToks rest (some x, t, j, p)
+
+/-- A well-formed `fvdep upgrade` line (contract U11 U1 + P1 + U8 A3): `upgrade` + its tokens
+holding the module id, or a leading `--project <dir>` + `upgrade` + tokens holding the id + no
+second `--project`. -/
+def upgradeArgs : List String → Option Workflow.Upgrade.Args
+  | "upgrade" :: rest =>
+    match upgradeToks rest (none, none, false, none) with
+    | some (some m, t, j, p) => some ⟨m, t, j, p⟩
+    | _ => none
+  | "--project" :: d :: "upgrade" :: rest =>
+    match upgradeToks rest (none, none, false, none) with
+    | some (some m, t, j, none) => some ⟨m, t, j, some d⟩
+    | _ => none
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
@@ -427,8 +465,9 @@ U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's
 well-formed `fvdep brief` (contract U8 R4, T's default limits), a well-formed `fvdep build-lib`
 (contract U9 B1, SHA-256, T's default limits), a well-formed `fvdep profile … --check` (contract
 U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract U11 O1, T's default
-limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default limits) + `fvdep fetch`
-(contract U11 F) = their own plans, every other command line = its outcome. -/
+limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default limits), a well-formed
+`fvdep upgrade` (contract U11 U1, SHA-256, T's default limits) + `fvdep fetch` (contract U11 F) =
+their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -473,13 +512,17 @@ def plan (args : List String) : Plan UInt32 :=
                             match diffArgs args with
                             | some a => Workflow.Report.diffPlan sha {} a
                             | none =>
-                              if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
+                              match upgradeArgs args with
+                              | some a => Workflow.Upgrade.plan sha {} a
+                              | none =>
+                                if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
 `fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`, a well-formed `fvdep
-profile … --check`. -/
+profile … --check`, a well-formed `fvdep outdated`, a well-formed `fvdep diff`, a well-formed
+`fvdep upgrade` + `fvdep fetch`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
@@ -494,7 +537,8 @@ def PlanArgs (args : List String) : Prop :=
     (briefArgs args).isSome ∨
     (buildLibArgs args).isSome ∨
     (profileArgs args).isSome ∨
-    (outdatedArgs args).isSome ∨ (diffArgs args).isSome ∨ args = ["fetch"]
+    (outdatedArgs args).isSome ∨
+    (diffArgs args).isSome ∨ (upgradeArgs args).isSome ∨ args = ["fetch"]
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -1165,8 +1209,9 @@ theorem plan_fetch : plan ["fetch"] = Workflow.Fetch.plan {} := by
   have hp : profileArgs ["fetch"] = none := by simp [profileArgs]
   have hod : outdatedArgs ["fetch"] = none := by simp [outdatedArgs]
   have hdf : diffArgs ["fetch"] = none := by simp [diffArgs]
+  have hup : upgradeArgs ["fetch"] = none := by simp [upgradeArgs]
   unfold plan
-  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf]
+  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup]
 
 /-- A `fetch` line other than `fetch` + `fetch --help`: exit 2, `fetch`'s usage on stderr, stdout
 empty (contract U11 F: no option; its plan performs that outcome: `plan_complete`). -/
@@ -1330,6 +1375,83 @@ theorem run_diff_help :
     run ["diff", "--help"] = ⟨Workflow.Report.diffUsage, "", 0⟩ ∧
       run ["help", "diff"] = ⟨Workflow.Report.diffUsage, "", 0⟩ := ⟨rfl, rfl⟩
 
+/-- A well-formed `fvdep upgrade` line runs the upgrade plan with SHA-256 hex digests + T's default
+limits (contract U11 U1). -/
+theorem plan_upgrade (args : List String) (a : Workflow.Upgrade.Args)
+    (h : upgradeArgs args = some a) : plan args = Workflow.Upgrade.plan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [briefArgs]
+  have hbl : buildLibArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [buildLibArgs]
+  have hp : profileArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [profileArgs]
+  have hod : outdatedArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [outdatedArgs]
+  have hdf : diffArgs args = none := by
+    unfold upgradeArgs at h
+    split at h <;> simp_all [diffArgs]
+  unfold plan
+  split
+  · simp [upgradeArgs] at h
+  · simp [upgradeArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, h]
+
+/-- An `upgrade` line outside the grammar (`upgradeArgs`), `upgrade --help` aside: exit 2,
+`upgrade`'s usage on stderr, stdout empty. -/
+theorem run_upgrade_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : upgradeArgs ("upgrade" :: rest) = none) :
+    (run ("upgrade" :: rest)).exit = 2 ∧
+      (run ("upgrade" :: rest)).stdout = "" ∧
+      (run ("upgrade" :: rest)).stderr = Workflow.Upgrade.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U11 U1 + P1 + U8 A3: a leading-`--project` `upgrade` line outside the grammar, `--help` aside:
+exit 2, `upgrade`'s usage on stderr, stdout empty. -/
+theorem run_upgrade_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : upgradeArgs ("--project" :: d :: "upgrade" :: rest) = none) :
+    (run ("--project" :: d :: "upgrade" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "upgrade" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "upgrade" :: rest)).stderr = Workflow.Upgrade.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U11 U1 + P1 + interface §1: `upgrade`'s help (`upgrade --help`, `help upgrade`, a leading
+`--project <dir>` before `upgrade --help`) = exit 0, `upgrade`'s usage on stdout, stderr empty. -/
+theorem run_upgrade_help :
+    run ["upgrade", "--help"] = ⟨Workflow.Upgrade.usage, "", 0⟩ ∧
+      run ["help", "upgrade"] = ⟨Workflow.Upgrade.usage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "upgrade", "--help"] = ⟨Workflow.Upgrade.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -1376,10 +1498,13 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                           | none =>
                             match hdf : diffArgs args with
                             | some _ => exact absurd (by simp [PlanArgs, hdf]) h
-                            |
-                            none =>
-                              have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
-                              simp [hf]
+                            | none =>
+                              match hup : upgradeArgs args with
+                              | some _ => exact absurd (by simp [PlanArgs, hup]) h
+                              |
+                              none =>
+                                have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
+                                simp [hf]
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

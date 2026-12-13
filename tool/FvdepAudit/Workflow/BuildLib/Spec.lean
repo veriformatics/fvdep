@@ -28,7 +28,7 @@ open FvdepCore.CLib
 open FvdepCore.Oracle (Cause Src)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends plainS infraS irregularS projectS manifestTextS
   manifestOfS requestedS lockOfS SnapRun publicS stepS internalS clockStopS subjectS projS whyS
-  captureModsS snapshotS statusHeadS headLineS)
+  captureModsS snapshotS ctxSnapshotS statusHeadS headLineS)
 open FvdepAudit.Workflow.Status.Spec (needsS)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -458,7 +458,7 @@ def DeliveryRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : Strin
           | .ok files =>
             FoundRun h c files 0 e (fun st evs => Halted st [] evs code)
               (fun x srcs impl evs =>
-                match statusReason c.mf.manifest lk (snapshotS c.record c.index) x with
+                match statusReason c.mf.manifest lk (ctxSnapshotS c) x with
                 | some r => Refused s (notDeliveredS r) [] evs code
                 | none =>
                   match (entriesFor lk e.decl.module).head? with

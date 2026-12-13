@@ -21,13 +21,16 @@ sys.path.insert(0, str(HERE))
 from harness import CASES, SEED, SEED_ENV, Context  # noqa: E402 — isolated mode loads only this suite.
 
 SEED_MIN = 4  # fewer selected cases run cold (one case alone = the unseeded path)
-# The cases that build or admit a library (≈ 3 GB each): gate stage `acceptance-library`; every other = `acceptance`.
+# The cases that build or admit a library (≈ 3 GB each): gate stages `acceptance-library-1` + `-2` (its two halves,
+# one CI shard each); every other = `acceptance`.
 # Start order = this order: the admissions are the longest single cases (the pool's makespan).
 LIBRARY_BUILDS = ("library.admit-", "updates.retraction.", "library.index-", "library.identity-",
                   "library.latest-numeric-version", "library.project-snapshot",
                   "updates.observed-retraction-persists", "updates.development-retracted-proof",
                   "updates.status-test-evidence-before-retraction", "updates.outdated.",
-                  "updates.fetch-failed-keeps-last-time", "updates.diff-compat")
+                  "updates.fetch-failed-keeps-last-time", "updates.diff-compat",
+                  "updates.default-skips-retracted-latest", "updates.pin-move-rechecks-all",
+                  "updates.status-global-disagreement-first", "updates.upgrade-")
 LAUNCH = ("base64.encode", "base64.decode", "base64.encode_url", "base64.decode_url", "semver.parse", "semver.compare")
 
 
@@ -117,8 +120,9 @@ def main() -> int:
                         help="Select the cases merged into the gate (MANIFEST status merged).")
     parser.add_argument("--unit", choices=[f"U{i}" for i in range(1, 16)])
     parser.add_argument("-k", default="", metavar="SUBSTRING", help="Select ids containing this text.")
-    parser.add_argument("--part", choices=("library", "rest"),
-                        help="library = the cases that build or admit a library; rest = every other case.")
+    parser.add_argument("--part", choices=("library", "library-1", "library-2", "rest"),
+                        help="library = the cases that build or admit a library (library-1, library-2 = its two "
+                             "halves: a snake over its order, each in its own CI job); rest = every other case.")
     parser.add_argument("--jobs", type=int, metavar="1-8", default=os.environ.get("FVDEP_ACCEPTANCE_JOBS", "3"),
                         help="Cases at once, each in its own process (default FVDEP_ACCEPTANCE_JOBS, else 3).")
     parser.add_argument("--case", metavar="ID", help="Run exactly this case in this process (the parallel worker).")
@@ -128,13 +132,20 @@ def main() -> int:
     status = load()
     if args.case is not None:
         return 0 if run_case(CASES[args.case]) else 1
+    library = args.part is not None and args.part.startswith("library")
     selected = [test for test in CASES.values()
-                if (args.unit is None or test.unit == args.unit) and args.k in test.id
+                if (args.unit is None or test.unit == args.unit)
                 and (not args.merged or status[test.id] == "merged")
-                and (args.part is None or (args.part == "library") == test.id.startswith(LIBRARY_BUILDS))]
+                and (args.part is None or library == test.id.startswith(LIBRARY_BUILDS))]
     selected.sort(key=lambda test: (int(test.unit[1:]), test.id))
-    if args.part == "library":
+    if library:
         selected.sort(key=lambda test: next(i for i, p in enumerate(LIBRARY_BUILDS) if test.id.startswith(p)))
+    if args.part in ("library-1", "library-2"):
+        # A half = a snake over the order (rows of two, every other row reversed: the long admissions
+        # spread), dealt before -k narrows, so a narrowed case keeps its half.
+        half = int(args.part[-1]) - 1
+        selected = [test for i, test in enumerate(selected) if (i % 2 if i // 2 % 2 == 0 else 1 - i % 2) == half]
+    selected = [test for test in selected if args.k in test.id]
     if not selected:
         parser.error("no tests match the selection")
     if args.list:

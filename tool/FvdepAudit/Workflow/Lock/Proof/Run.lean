@@ -198,15 +198,13 @@ theorem runs_commit (json : Bool) (c : Ctx) (t : String)
     FvdepAudit.Workflow.Check.Proof.resultOf_eq, FvdepAudit.Workflow.Check.Proof.status_eq]
   by_cases hall :
     ((outs.map fun x =>
-            (resultS x.2,
-              retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)).all
+            (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)).all
         fun x => meets c.mf.policy x.1 x.2) =
       true
   · have hd :
       lockDecision c.mf.policy
           (outs.map fun x =>
-            (resultS x.2,
-              retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)) =
+            (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)) =
         .commit := by
       simp [lockDecision, hall]
     simp only [hd, hall, ↓reduceIte]
@@ -264,8 +262,7 @@ theorem runs_commit (json : Bool) (c : Ctx) (t : String)
               exact ⟨.error e, [], rfl, Plan.Runs.done _⟩
   · have hall2 :
       ((outs.map fun x =>
-              (resultS x.2,
-                retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)).all
+              (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)).all
           fun x => meets c.mf.policy x.1 x.2) =
         false := by
       simpa using hall
@@ -273,13 +270,11 @@ theorem runs_commit (json : Bool) (c : Ctx) (t : String)
       ∃ e,
         lockDecision c.mf.policy
             (outs.map fun x =>
-              (resultS x.2,
-                retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)) =
+              (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)) =
           .refuse e :=
       ⟨checkExit c.mf.policy
           (outs.map fun x =>
-            (resultS x.2,
-              retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)),
+            (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)),
         by simp [lockDecision, hall2]⟩
     obtain ⟨e, hd⟩ := hd
     simp only [hd, hall2, Bool.false_eq_true, ↓reduceIte]

@@ -898,6 +898,17 @@ def snapshotS (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile) : Snapsh
       | none => []) ++
       i.notices.filterMap fun n => opNoticeS n.id n.version n.reason n.replacement⟩
 
+/-- U11 S1 (`snapshotExact`): a context's status snapshot — the record's observed operation notices
+(none without a record: never fetched), then the context's `prior` notices (`upgrade`: the
+original pin's after the pin moved; none for every other command), then the pinned snapshot's (P8
+reads the first match). -/
+def ctxSnapshotS (c : Ctx) : Snapshot :=
+  ⟨(match c.record with
+      | some r => r.observed.filterMap fun n => opNoticeS n.id n.version n.reason n.replacement
+      | none => []) ++
+      c.prior ++
+      c.index.notices.filterMap fun n => opNoticeS n.id n.version n.reason n.replacement⟩
+
 /-- U11 S2: the status snapshot's head — the record's head commit + its fetch time, else the pin
 (never fetched). -/
 def statusHeadS (c : Ctx) : StatusHead :=
@@ -943,11 +954,11 @@ def detailsS : ModOut → List String
 infrastructure result keeping none); else its U2 result's verdict + reasons (an infrastructure
 result with negatives: NOT PROVEN over a proof entry, MISMATCH over a differential one, its
 negatives as the reasons), §5's failed clauses, U2 P1 over the saved policy, P8's retraction (the
-status snapshot: `snapshotS`), P9's lock state (the lock's first entry for the module vs the fresh
-receipt, when both are present), the fresh receipt, its recorded causes. -/
+status snapshot: `ctxSnapshotS`), P9's lock state (the lock's first entry for the module vs the
+fresh receipt, when both are present), the fresh receipt, its recorded causes. -/
 def modReportS (c : Ctx) (t : String) (e : FvdepCore.Manifest.Entry) (o : ModOut) :
     Option ModReport :=
-  let ret := retraction (snapshotS c.record c.index) e.decl.module e.decl.version
+  let ret := retraction (ctxSnapshotS c) e.decl.module e.decl.version
   let fresh := freshS c t o
   let lk := c.lock.bind fun l => fresh.map fun f => lockState (entriesFor l e.decl.module).head? f
   match resultS o with
@@ -993,7 +1004,7 @@ def reportS (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × Mod
     exit :=
       checkExit c.mf.policy
         (outs.map fun x =>
-          (resultS x.2, retraction (snapshotS c.record c.index) x.1.decl.module x.1.decl.version)) }
+          (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)) }
 
 /-! ## J (`jsonResults`) -/
 

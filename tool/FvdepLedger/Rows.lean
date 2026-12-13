@@ -82,6 +82,10 @@ import FvdepAudit.Workflow.Report.Proof.Trace
 import FvdepAudit.Workflow.Status.Proof.Cli
 import FvdepAudit.Workflow.Status.Proof.Results
 import FvdepAudit.Workflow.Status.Proof.Trace
+import FvdepAudit.Workflow.Upgrade.Proof.Cli
+import FvdepAudit.Workflow.Upgrade.Proof.Results
+import FvdepAudit.Workflow.Upgrade.Proof.Target
+import FvdepAudit.Workflow.Upgrade.Proof.Trace
 import FvdepIO.Admit.Driver
 import FvdepIO.CLib
 import FvdepIO.Judge
@@ -506,6 +510,46 @@ def cliOutdatedHelp : Prop :=
   Cli.run ["outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
     Cli.run ["help", "outdated"] = ⟨Workflow.Outdated.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "outdated", "--help"] = ⟨Workflow.Outdated.usage, "", 0⟩
+
+/-- U11 U1 + P1 + U8 A3: a well-formed `upgrade` line = the grammar written apart (`UpgradeLine`:
+`upgrade` + its tokens — the module id once, `--to <version>` once, `--json` once, one command-local
+`--project <dir>` — or a leading `--project <dir>` + `upgrade` + tokens without a second one). -/
+def cliUpgradeArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Upgrade.Args),
+    Cli.upgradeArgs args = some a ↔ FvdepAudit.Workflow.Upgrade.Spec.UpgradeLine args a
+
+/-- U11 U1: a well-formed `fvdep upgrade` line runs the upgrade plan with SHA-256 + T's default
+limits. -/
+def cliUpgrade : Prop :=
+  ∀ (args : List String) (a : Workflow.Upgrade.Args),
+    Cli.upgradeArgs args = some a → Cli.plan args = Workflow.Upgrade.plan Cli.sha {} a
+
+/-- U11 U1: an `upgrade` line outside the grammar (`cliUpgradeArgs`), `upgrade --help` aside = exit
+2, `upgrade`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliUpgradeUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.upgradeArgs ("upgrade" :: rest) = none →
+      (Cli.run ("upgrade" :: rest)).exit = 2 ∧
+        (Cli.run ("upgrade" :: rest)).stdout = "" ∧
+        (Cli.run ("upgrade" :: rest)).stderr = Workflow.Upgrade.usage
+
+/-- U11 U1 + P1 + U8 A3: a leading-`--project` `upgrade` line outside the grammar, `--help` aside:
+exit 2, `upgrade`'s usage on stderr, stdout empty. -/
+def cliUpgradeUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.upgradeArgs ("--project" :: d :: "upgrade" :: rest) = none →
+      (Cli.run ("--project" :: d :: "upgrade" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "upgrade" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "upgrade" :: rest)).stderr = Workflow.Upgrade.usage
+
+/-- U11 U1 + interface §1: `upgrade`'s help (`upgrade --help`, `help upgrade`, a leading
+`--project <dir>` before `upgrade --help`) = exit 0, `upgrade`'s usage on stdout, stderr empty. -/
+def cliUpgradeHelp : Prop :=
+  Cli.run ["upgrade", "--help"] = ⟨Workflow.Upgrade.usage, "", 0⟩ ∧
+    Cli.run ["help", "upgrade"] = ⟨Workflow.Upgrade.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "upgrade", "--help"] = ⟨Workflow.Upgrade.usage, "", 0⟩
 
 /-- U11 D1: a `diff` line of the operand grammar = the grammar written apart (`DiffLine`: `diff` +
 exactly three operands, none starting with `--`; no option, `--project` included); whether the
@@ -2345,13 +2389,16 @@ def checkResults : Prop :=
 
 /-- U11 S1 + S2 `snapshotExact`: a judging command's one status snapshot = the one written apart
 (`snapshotS`: the record's observed operation notices — none without a record: never fetched —,
-then the pinned snapshot's, each in order; P8 reads the first match) + its head (`statusHeadS`: the
-record's head commit + fetch time, else the pin) — what P8, P9, the report, `status` + `build-lib`
-read (`checkResults`, `lockResults`, `statusResults`, `BuildLibRun`). -/
+then the pinned snapshot's, each in order; P8 reads the first match; over a context
+`ctxSnapshotS`: the record's, then the context's `prior` notices — `upgrade`'s original pin's
+after the pin moved, none for every other command —, then the pinned snapshot's) + its head
+(`statusHeadS`: the record's head commit + fetch time, else the pin) — what P8, P9, the report,
+`status` + `build-lib` read (`checkResults`, `lockResults`, `statusResults`, `BuildLibRun`,
+`upgradeResults`). -/
 def snapshotExact : Prop :=
   (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : IndexFile),
       snapshotOf rec i = snapshotS rec i) ∧
-    ∀ c : Ctx, c.status = snapshotS c.record c.index ∧ c.head = statusHeadS c
+    ∀ c : Ctx, c.status = ctxSnapshotS c ∧ c.head = statusHeadS c
 
 /-- U8 J1 + J2 `jsonResults`: a report's envelope is always well-formed (U3 D6: `error` present
 exactly at exit 2, `result` within J1's profile, a fetch time in D2's UTC alone) + = J2's layout
@@ -2924,6 +2971,121 @@ def outdatedResults : Prop :=
         (FvdepCore.Workflow.Outdated.checked (FvdepCore.Workflow.Outdated.stopEnvelope rec why st))
 
 end FvdepLedger.Rows.OutdatedPlanClaims
+
+namespace FvdepLedger.Rows.UpgradePlanClaims
+
+open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
+  FvdepCore.Workflow.Check
+open FvdepAudit.Workflow.Check.Spec (Evs ReceiptsWF emptyResultS fallbackS)
+open FvdepAudit.Workflow.Upgrade.Spec (UpgradeRun UpgradeAllowed Decided replacedS TargetS UpgradedS
+  pinNoticesS ChoiceS textsUS envelopeUS stopEnvelopeUS ReachableS)
+
+/-- U11 U1 `upgradeOrder`: a completed run of `fvdep upgrade` = exactly a run written apart
+(`UpgradeRun`): Q1's project, K1's writer lock (its refusal a stop before any project file is read),
+Q3 (the id a manifest module), Q4, W1, Q5's pinned snapshot, the target (a `--to` version the pinned
+snapshot lists reads no head; else F2's `refresh` + the target over its record, the pin moved to
+exactly the record's commit when the pinned snapshot lacks the target), T9's `proof_for` over the
+final tree's feed, M′, `check`'s chain over M′ (the status record — L3's read without a refresh,
+else the refresh's record —, Q6 against the final pin, the capture, every module), the clock once,
+P9's decision, the decided bytes (the lock, M′'s printed bytes read back, J2's layout over every
+reachable outcome), the replaces (the lock, then the manifest when it changed), the writes. -/
+def upgradeOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Upgrade.plan h lim a) evs (some code) ↔
+      UpgradeRun h lim a evs code
+
+/-- U11 U1 `upgradePrefix`: an interrupted run of `fvdep upgrade` = a prefix of a complete one. -/
+def upgradePrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Upgrade.plan h lim a) evs none),
+    ∃ rest code, UpgradeRun h lim a (evs ++ rest) code
+
+/-- U11 U4 `upgradeWriteSet`: every effect of every run of `fvdep upgrade`, completed or
+interrupted, is one `UpgradeAllowed` names (`check`'s, F2's, the writer lock's guard, a `replace` of
+`fvdep.lock` or `fvdep.toml`); the files a run replaces, in order = a prefix of `fvdep.lock`, then
+`fvdep.toml`. -/
+def upgradeWriteSet : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Upgrade.plan h lim a) evs r →
+      (∀ x ∈ evs, UpgradeAllowed x.1) ∧ replacedS evs <+: [.lock, .manifest]
+
+/-- U11 U1 + U2 `upgradeNoWriteBeforeDecision`: in every run of `fvdep upgrade`, completed or
+interrupted, a `replace` comes after the guard held, the target, M′'s chain, every module, the
+clock, P9's commit + the decided bytes, after the acknowledged replaces of the files before it, with
+its file's decided bytes (`Decided`) ⇒ a refusal or an earlier stop replaces nothing. -/
+def upgradeNoWriteBeforeDecision : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Upgrade.plan h lim a) evs r →
+      ∀ pre x post, evs = pre ++ x :: post → ∀ f b, x.1 = .replace f b → Decided h lim a pre x.1
+
+/-- Interface §1's line rule for `fvdep upgrade`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line; `--json`'s envelope
+(`outBytes`) = J's canonical text + LF, outside this premise. -/
+def upgradeLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Upgrade.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U11 U1 + U3 + J `upgradeResults`: `upgrade`'s text after the commit step = its layout written
+apart (`textsUS`); its envelope is always well-formed + = J2's layout under `upgrade` (`envelopeUS`)
+whenever that layout is + every receipt it carries is within D2 + D3, else fvdep's `internal` fault
+(`upgrade`, exit 2, the default `result`, no trusted base, the status snapshot = the pin, never
+fetched); a stop's envelope = its layout + well-formed; J2's check before the first replace =
+every receipt within D2 + D3 + the layout of every outcome the commit step can reach well-formed. -/
+def upgradeResults : Prop :=
+  (∀ (r : Report) (k : FvdepCore.Workflow.Upgrade.Outcome) (done : String),
+      FvdepCore.Workflow.Upgrade.texts r k done = textsUS r k done) ∧
+    (∀ (r : Report) (k : FvdepCore.Workflow.Upgrade.Outcome) (moved : Option (Commit × Commit)),
+      (FvdepCore.Workflow.Upgrade.envelope r k moved).wellFormed = true ∧
+        ((envelopeUS r k moved).wellFormed = true ∧ ReceiptsWF r →
+          FvdepCore.Workflow.Upgrade.envelope r k moved = envelopeUS r k moved) ∧
+        (¬((envelopeUS r k moved).wellFormed = true ∧ ReceiptsWF r) →
+          (FvdepCore.Workflow.Upgrade.envelope r k moved).command = .upgrade ∧
+            (FvdepCore.Workflow.Upgrade.envelope r k moved).exit = .failure ∧
+            (FvdepCore.Workflow.Upgrade.envelope r k moved).error.map (·.code) = some .internal ∧
+            (FvdepCore.Workflow.Upgrade.envelope r k moved).result = emptyResultS ∧
+            (FvdepCore.Workflow.Upgrade.envelope r k moved).trusted = [] ∧
+            (FvdepCore.Workflow.Upgrade.envelope r k moved).status = fallbackS r.head)) ∧
+    (∀ st : Stop,
+      FvdepCore.Workflow.Upgrade.stopEnvelope st = stopEnvelopeUS st ∧
+        (FvdepCore.Workflow.Upgrade.stopEnvelope st).wellFormed = true) ∧
+    ∀ (r : Report) (moved : Option (Commit × Commit)) (fs : List ProjectFile),
+      FvdepCore.Workflow.Upgrade.layoutOk r moved fs = true ↔
+        ReceiptsWF r ∧ ∀ k, ReachableS fs k → (envelopeUS r k moved).wellFormed = true
+
+/-- U11 U1 + S1 `upgradeTarget`: the target over the refresh's record = U1's written apart
+(`TargetS`: `--to w` = `w` when the record's document lists it, else `usage` naming the head commit;
+without `--to`, the latest version the document lists that P8 over the record's observed notices,
+then the original pin's, leaves unretracted, none = `usage`); M′ = the manifest with the id's
+version + `proof_for` set + the pin moved, every other entry + field kept (`UpgradedS`); S1's
+original-pin notices = the pin's operation notices (`pinNoticesS`). -/
+def upgradeTarget : Prop :=
+  (∀ (m : ModuleId) (i : FvdepCore.Index.IndexFile) (to : Option EntryVersion)
+      (r : FvdepCore.Lifecycle.Record),
+      TargetS m i to r (FvdepCore.Workflow.Upgrade.targetOf m i to r)) ∧
+    (∀ (mf : FvdepCore.Manifest.ManifestFile) (m : ModuleId) (w : EntryVersion)
+      (pf : Option EntryVersion) (pin : Commit),
+      UpgradedS mf m w pf pin (FvdepCore.Workflow.Upgrade.upgraded mf m w pf pin)) ∧
+    ∀ i : FvdepCore.Index.IndexFile, FvdepCore.Workflow.Upgrade.pinNotices i = pinNoticesS i
+
+/-- U11 T9 `transportChoiceExact`: `upgrade`'s `proof_for` = T9's written apart (`ChoiceS`): the
+entry's origin (its `proof_for`, else its version) when the entry is a proof entry, the origin
+differs from the target + the final feed joins them by T2's simple path whose every step's compat
+edge is proven with a locator; else none. -/
+def transportChoiceExact : Prop :=
+  ∀ (f : FvdepCore.Lifecycle.Feed) (e : FvdepCore.Manifest.Entry) (w : EntryVersion),
+    ChoiceS f e w (FvdepCore.Workflow.Upgrade.transportChoice f e w)
+
+end FvdepLedger.Rows.UpgradePlanClaims
 
 namespace FvdepLedger.Rows.DiffPlanClaims
 
@@ -9322,6 +9484,56 @@ def outdatedPlanRow : Row :=
         "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
+/-- U11 U1–U4 + T9: `fvdep upgrade` as a pure effect plan. -/
+def upgradePlanRow : Row :=
+  { component := `FvdepCore.Workflow.Upgrade
+    contract := "U11 U1–U4, T9, S1, P1, J1, J2"
+    claim :=
+      "`fvdep upgrade` as a pure effect plan: U1's order exact (`upgradeOrder`: Q1's project, " ++
+        "the writer lock's guard, Q3 (the id a manifest module), Q4, W1, Q5's pinned snapshot, " ++
+        "the target — a `--to` version the pinned snapshot lists reads no head, else F2's " ++
+        "`refresh` + the target over its record, the pin moved to exactly the record's commit " ++
+        "when the pinned snapshot lacks it —, T9's `proof_for` over the final tree's feed, M′, " ++
+        "`check`'s chain over M′, the clock once, P9's decision, the decided bytes, the " ++
+        "replaces (the lock, then the manifest when it changed), the writes), an interrupted " ++
+        "run a prefix of one (`upgradePrefix`); every effect = `check`'s, F2's, the guard or a " ++
+        "replace of `fvdep.lock` or `fvdep.toml`, the replaced files a prefix of the lock, then " ++
+        "the manifest (`upgradeWriteSet`); each replace after the whole decision with its " ++
+        "file's decided bytes (`upgradeNoWriteBeforeDecision`); every text write = whole " ++
+        "LF-ended lines with no raw Cc (`upgradeLines`); the texts, the envelope + a stop's = " ++
+        "their layouts written apart, J2's check before the first replace = every reachable " ++
+        "outcome's layout (`upgradeResults`); the target, M′ + S1's original-pin notices " ++
+        "(`upgradeTarget`) + T9's `proof_for` (`transportChoiceExact`) = their specs written " ++
+        "apart; the `upgrade` grammar exact (`cliUpgradeArgs`) + a well-formed line routed to " ++
+        "this plan with SHA-256 + T's default limits (`cliUpgrade`); its help " ++
+        "(`cliUpgradeHelp`); a line outside the grammar = exit 2 + its usage alone " ++
+        "(`cliUpgradeUsage`, `cliUpgradeUsageLeading`)."
+    claims :=
+      [(``UpgradePlanClaims.upgradeOrder, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_exact),
+        (``UpgradePlanClaims.upgradePrefix, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_prefix),
+        (``UpgradePlanClaims.upgradeWriteSet,
+          ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_write_set),
+        (``UpgradePlanClaims.upgradeNoWriteBeforeDecision,
+          ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_no_write_before_decision),
+        (``UpgradePlanClaims.upgradeLines, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_lines),
+        (``UpgradePlanClaims.upgradeResults, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_results),
+        (``UpgradePlanClaims.upgradeTarget, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_target),
+        (``UpgradePlanClaims.transportChoiceExact,
+          ``FvdepAudit.Workflow.Upgrade.Proof.choice_exact),
+        (``cliUpgrade, ``Cli.plan_upgrade),
+        (``cliUpgradeArgs, ``FvdepAudit.Workflow.Upgrade.Proof.upgrade_args_eq),
+        (``cliUpgradeUsage, ``Cli.run_upgrade_malformed),
+        (``cliUpgradeUsageLeading, ``Cli.run_upgrade_malformed_leading),
+        (``cliUpgradeHelp, ``Cli.run_upgrade_help)]
+    subject := ``FvdepCore.Workflow.Upgrade.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Upgrade.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "cache-fs",
+        "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser", "kernels",
+        "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
 /-- U11 O2: one manifest module's `outdated` row. -/
 def outdatedRowRow : Row :=
   { component := `FvdepCore.Workflow.Outdated
@@ -10247,8 +10459,8 @@ def ledger : Ledger :=
         toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
         statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow, classifyRow,
         transportPathRow, transportOriginRow, transportDescriptorRow, transportSelectionRow,
-        transportFilesRow, transportSourceRow, transportedRow, diffPlanRow, listPlanRow,
-        showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
+        transportFilesRow, transportSourceRow, transportedRow, diffPlanRow, upgradePlanRow,
+        listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
         sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
         workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
         profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,

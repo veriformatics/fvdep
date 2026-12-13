@@ -12,7 +12,7 @@ open FvdepCore.Workflow.Check (Ctx Limits jsonLine)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Status.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS
-  captureModsS snapshotS statusHeadS)
+  captureModsS snapshotS ctxSnapshotS statusHeadS)
 open FvdepAudit.Workflow.Check.Proof (runs_ask fit_closure fit_capture fit_frame runs_preflightWith
   lines_eq infra_eq internalStop_eq subjectOf_eq projection_eq captureMods_eq runs_ok publicOf_eq)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then)
