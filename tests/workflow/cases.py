@@ -1188,6 +1188,21 @@ def case_schema3(ctx: Ctx) -> None:
     assert snapshot(proj) == before, "check changed the project"
 
 
+def case_oracle_long(ctx: Ctx) -> None:
+    """The oracle answers a long request line (U5b W: each Wire reader + joiner loops with an
+    accumulator — the step's interpreter stops non-tail recursion between 1 M + 4 M levels):
+    toByteArray over 2^20 UTF-16 code units "A" (a 3 MiB request line, 4 Mi hex digits on the wire)
+    → exit 0, one reply = 3 · 2^18 zero bytes; outside any project (the library source's head)."""
+    away = ctx.base / "oracle-long"
+    away.mkdir()
+    n = 1 << 20
+    req = '{"op":"toByteArray","args":[[' + ",".join(["65"] * n) + "]]}\n"
+    res = subprocess.run([str(BIN), "oracle", "npm:base64-js@1.5.1@1.1.0"], cwd=away, env=ctx.env, input=req,
+                         text=True, capture_output=True, timeout=1800, check=False)
+    want = '{"ok":"' + "00" * (3 * n // 4) + '"}\n'
+    assert res.returncode == 0 and res.stdout == want, (res.returncode, len(res.stdout), res.stderr[:400])
+
+
 CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent": case_absent,
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
@@ -1201,7 +1216,7 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out,
          "W.retract.pin": case_retract_pin, "W.retract.fetched": case_retract_fetched,
          "W.fetch": case_fetch, "W.outdated": case_outdated, "W.outdated.legacy": case_outdated_legacy,
-         "W.schema3": case_schema3}
+         "W.schema3": case_schema3, "W.oracle.long": case_oracle_long}
 
 
 def main() -> int:

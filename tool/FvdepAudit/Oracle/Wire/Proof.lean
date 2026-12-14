@@ -46,17 +46,95 @@ theorem hexUnit_eq (u : UInt16) : Wire.hexUnit u = hexOf 4 u.toNat := by
     hexDigit_eq _ (show u.toNat / 4096 < 16 by omega), hexDigit_eq _ (Nat.mod_lt _ (by decide)),
     hexDigit_eq _ (Nat.mod_lt _ (by decide)), hexDigit_eq _ (Nat.mod_lt _ (by decide))]
 
-theorem unhexBytes_hex : ∀ bs : List UInt8, Wire.unhexBytes (bs.flatMap Wire.hexByte) = some bs
+/-! ### The hex readers' loops = their recursive references -/
+
+/-- The recursive `unhexBytes` (the reference its loop equals). -/
+def unhexBytesRec : List Char → Option (List UInt8)
+  | [] => some []
+  | a :: b :: rest =>
+    match Wire.hexVal a, Wire.hexVal b, unhexBytesRec rest with
+    | some x, some y, some r => some ((x * 16 + y).toUInt8 :: r)
+    | _, _, _ => none
+  | [_] => none
+
+theorem unhexBytesLoop_eq :
+    ∀ (cs : List Char) (acc : List UInt8),
+      Wire.unhexBytesLoop cs acc = (unhexBytesRec cs).map (acc.reverse ++ ·)
+  | [], acc => by simp [Wire.unhexBytesLoop, unhexBytesRec]
+  | [_], acc => by simp [Wire.unhexBytesLoop, unhexBytesRec]
+  | a :: b :: rest, acc => by
+    have ih := unhexBytesLoop_eq rest
+    simp only [Wire.unhexBytesLoop, unhexBytesRec]
+    cases ha : Wire.hexVal a with
+    | none => simp
+    | some x =>
+      cases hb : Wire.hexVal b with
+      | none => simp
+      | some y =>
+        simp only [ih]
+        cases hr : unhexBytesRec rest with
+        | none => simp
+        | some r => simp
+
+theorem unhexBytes_rec (cs : List Char) : Wire.unhexBytes cs = unhexBytesRec cs := by
+  rw [Wire.unhexBytes, unhexBytesLoop_eq]
+  cases unhexBytesRec cs <;> simp
+
+/-- The recursive `unhexUnits` (the reference its loop equals). -/
+def unhexUnitsRec : List Char → Option (List UInt16)
+  | [] => some []
+  | a :: b :: c :: d :: rest =>
+    match Wire.hexVal a, Wire.hexVal b, Wire.hexVal c, Wire.hexVal d, unhexUnitsRec rest with
+    | some w, some x, some y, some z, some r =>
+      some ((((w * 16 + x) * 16 + y) * 16 + z).toUInt16 :: r)
+    | _, _, _, _, _ => none
+  | _ => none
+
+theorem unhexUnitsLoop_eq :
+    ∀ (cs : List Char) (acc : List UInt16),
+      Wire.unhexUnitsLoop cs acc = (unhexUnitsRec cs).map (acc.reverse ++ ·)
+  | [], acc => by simp [Wire.unhexUnitsLoop, unhexUnitsRec]
+  | [_], acc => by simp [Wire.unhexUnitsLoop, unhexUnitsRec]
+  | [_, _], acc => by simp [Wire.unhexUnitsLoop, unhexUnitsRec]
+  | [_, _, _], acc => by simp [Wire.unhexUnitsLoop, unhexUnitsRec]
+  | a :: b :: c :: d :: rest, acc => by
+    have ih := unhexUnitsLoop_eq rest
+    simp only [Wire.unhexUnitsLoop, unhexUnitsRec]
+    cases ha : Wire.hexVal a with
+    | none => simp
+    | some w =>
+      cases hb : Wire.hexVal b with
+      | none => simp
+      | some x =>
+        cases hc : Wire.hexVal c with
+        | none => simp
+        | some y =>
+          cases hd : Wire.hexVal d with
+          | none => simp
+          | some z =>
+            simp only [ih]
+            cases hr : unhexUnitsRec rest with
+            | none => simp
+            | some r => simp
+
+theorem unhexUnits_rec (cs : List Char) : Wire.unhexUnits cs = unhexUnitsRec cs := by
+  rw [Wire.unhexUnits, unhexUnitsLoop_eq]
+  cases unhexUnitsRec cs <;> simp
+
+theorem unhexBytesRec_hex : ∀ bs : List UInt8, unhexBytesRec (bs.flatMap Wire.hexByte) = some bs
   | [] => rfl
   | b :: bs => by
     have hb : b.toNat < 256 := b.toNat_lt
     have hv : b.toNat / 16 * 16 + b.toNat % 16 = b.toNat := by omega
-    simp only [List.flatMap_cons, Wire.hexByte, List.cons_append, List.nil_append, Wire.unhexBytes,
+    simp only [List.flatMap_cons, Wire.hexByte, List.cons_append, List.nil_append, unhexBytesRec,
       hexVal_hexDigit _ (show b.toNat / 16 < 16 by omega),
-      hexVal_hexDigit _ (Nat.mod_lt b.toNat (show 16 > 0 by decide)), unhexBytes_hex bs, hv]
+      hexVal_hexDigit _ (Nat.mod_lt b.toNat (show 16 > 0 by decide)), unhexBytesRec_hex bs, hv]
     simp
 
-theorem unhexUnits_hex : ∀ us : List UInt16, Wire.unhexUnits (us.flatMap Wire.hexUnit) = some us
+theorem unhexBytes_hex (bs : List UInt8) : Wire.unhexBytes (bs.flatMap Wire.hexByte) = some bs := by
+  rw [unhexBytes_rec, unhexBytesRec_hex]
+
+theorem unhexUnitsRec_hex : ∀ us : List UInt16, unhexUnitsRec (us.flatMap Wire.hexUnit) = some us
   | [] => rfl
   | u :: us => by
     have hu : u.toNat < 65536 := u.toNat_lt
@@ -64,12 +142,15 @@ theorem unhexUnits_hex : ∀ us : List UInt16, Wire.unhexUnits (us.flatMap Wire.
       ((u.toNat / 4096 * 16 + u.toNat / 256 % 16) * 16 + u.toNat / 16 % 16) * 16 + u.toNat % 16 =
         u.toNat := by
       omega
-    simp only [List.flatMap_cons, Wire.hexUnit, List.cons_append, List.nil_append, Wire.unhexUnits,
+    simp only [List.flatMap_cons, Wire.hexUnit, List.cons_append, List.nil_append, unhexUnitsRec,
       hexVal_hexDigit _ (show u.toNat / 4096 < 16 by omega),
       hexVal_hexDigit _ (Nat.mod_lt (u.toNat / 256) (show 16 > 0 by decide)),
       hexVal_hexDigit _ (Nat.mod_lt (u.toNat / 16) (show 16 > 0 by decide)),
-      hexVal_hexDigit _ (Nat.mod_lt u.toNat (show 16 > 0 by decide)), unhexUnits_hex us, hv]
+      hexVal_hexDigit _ (Nat.mod_lt u.toNat (show 16 > 0 by decide)), unhexUnitsRec_hex us, hv]
     simp
+
+theorem unhexUnits_hex (us : List UInt16) :
+    Wire.unhexUnits (us.flatMap Wire.hexUnit) = some us := by rw [unhexUnits_rec, unhexUnitsRec_hex]
 
 theorem mem_hexByte {c : Char} {b : UInt8} (h : c ∈ Wire.hexByte b) :
     c ≠ ' ' ∧ c ≠ '.' ∧ c ≠ '/' := by
@@ -96,16 +177,45 @@ theorem mem_hex {c : Char} {bs : List UInt8} (h : c ∈ bs.flatMap Wire.hexByte)
 
 /-! ## Decimals -/
 
-theorem decimal_eq (n : Nat) : Wire.decimal n = FvdepCore.Ids.decimal n := by
+theorem digits_eq (n : Nat) : Wire.digits n = FvdepCore.Ids.decimal n := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
-    unfold Wire.decimal FvdepCore.Ids.decimal
+    unfold Wire.digits FvdepCore.Ids.decimal
     by_cases h : n < 10
     · simp only [h, ↓reduceDIte, ↓reduceIte]
       rfl
     · simp only [h, ↓reduceDIte, ↓reduceIte]
       rw [ih (n / 10) (by omega)]
       rfl
+
+theorem digitsK_eq (k m : Nat) : Wire.digitsK k m = FvdepCore.Ids.digitsK k m := by
+  induction k generalizing m with
+  | zero => rfl
+  | succ k ih =>
+    simp only [Wire.digitsK, FvdepCore.Ids.digitsK, ih]
+    rfl
+
+theorem padded_eq (k m : Nat) : Wire.padded k m = FvdepCore.Ids.digitsK k m := by
+  induction k using Nat.strongRecOn generalizing m with
+  | _ k ih =>
+    unfold Wire.padded
+    split
+    · exact digitsK_eq k m
+    · rw [ih _ (by omega), ih _ (by omega), FvdepCore.Ids.digitsK_mod, ← FvdepCore.Ids.digitsK_add,
+        Nat.sub_add_cancel (Nat.div_le_self k 2)]
+
+theorem decimal_eq (n : Nat) : Wire.decimal n = FvdepCore.Ids.decimal n := by
+  induction n using Nat.strongRecOn with
+  | _ n ih =>
+    unfold Wire.decimal
+    split
+    · exact digits_eq n
+    · dsimp only
+      split
+      · rename_i h
+        rw [ih _ (Nat.div_lt_self (by omega) (Nat.one_lt_pow (by omega) (by decide))), padded_eq,
+          FvdepCore.Ids.digitsK_mod, ← FvdepCore.Ids.decimal_split _ _ h.2]
+      · exact digits_eq n
 
 theorem digit_fin :
     ∀ d : Fin 10,
@@ -115,30 +225,29 @@ theorem digit_fin :
         FvdepCore.Ids.digit d.val ≠ '/' ∧ FvdepCore.Ids.digit d.val ≠ '-' := by
   decide
 
-theorem readDigits_digits (acc : Nat) :
-    ∀ cs : List Char,
-      (∀ c ∈ cs, ∃ d : Fin 10, c = FvdepCore.Ids.digit d.val) →
-        Wire.readDigits acc cs = some (cs.foldl (fun a c => 10 * a + (c.toNat - 48)) acc)
-  | [], _ => rfl
-  | c :: cs, h => by
-    obtain ⟨d, rfl⟩ := h c (List.mem_cons_self ..)
-    have hrest : ∀ c' ∈ cs, ∃ d : Fin 10, c' = FvdepCore.Ids.digit d.val := fun c' hc' =>
-      h c' (List.mem_cons_of_mem _ hc')
-    simp only [Wire.readDigits, (digit_fin d).1, List.foldl_cons]
-    rw [readDigits_digits _ cs hrest, FvdepCore.Ids.digit_toNat d]
-    congr 2
-    omega
+theorem digitsValue_eq (cs : List Char) : Wire.digitsValue cs = FvdepCore.Ids.value cs := by
+  unfold Wire.digitsValue
+  split
+  · rfl
+  · rw [digitsValue_eq (cs.take _), digitsValue_eq (cs.drop _)]
+    conv =>
+      rhs; rw [← List.take_append_drop (cs.length / 2) cs]
+    rw [FvdepCore.Ids.value_append', List.length_drop]
+termination_by cs.length
+decreasing_by all_goals simp only [List.length_take, List.length_drop]; omega
 
 theorem readDecimal_decimal (n : Nat) : Wire.readDecimal (Wire.decimal n) = some n := by
   rw [decimal_eq]
-  have hv := readDigits_digits 0 (FvdepCore.Ids.decimal n) (FvdepAudit.Library.Proof.mem_decimal n)
-  have hval := FvdepCore.Ids.value_decimal n
-  unfold FvdepCore.Ids.value at hval
-  cases hd : FvdepCore.Ids.decimal n with
-  | nil => exact absurd hd (FvdepAudit.Library.Proof.decimal_ne_nil n)
-  | cons c cs =>
-    simp only [Wire.readDecimal]
-    rw [← hd, hv, hval]
+  have hall : (FvdepCore.Ids.decimal n).all (fun c => (Wire.decVal c).isSome) = true := by
+    rw [List.all_eq_true]
+    intro c hc
+    obtain ⟨d, rfl⟩ := FvdepAudit.Library.Proof.mem_decimal n c hc
+    simp [(digit_fin d).1]
+  have hne : (FvdepCore.Ids.decimal n).isEmpty = false := by
+    cases hd : FvdepCore.Ids.decimal n with
+    | nil => exact absurd hd (FvdepAudit.Library.Proof.decimal_ne_nil n)
+    | cons => rfl
+  simp [Wire.readDecimal, hne, hall, digitsValue_eq, FvdepCore.Ids.value_decimal]
 
 theorem mem_decimal {c : Char} {n : Nat} (h : c ∈ Wire.decimal n) :
     c ≠ ' ' ∧ c ≠ '.' ∧ c ≠ '/' ∧ c ≠ '-' := by
@@ -160,45 +269,115 @@ theorem unutf8_utf8 (cs : List Char) : Wire.unutf8 (Wire.utf8 cs) = some cs := b
 
 /-! ## Splitting + joining -/
 
-theorem splitOn_single (sep : Char) : ∀ p : List Char, sep ∉ p → Wire.splitOn sep p = [p]
+/-- The recursive `splitOn` (the reference its loop equals). -/
+def splitOnRec (sep : Char) : List Char → List (List Char)
+  | [] => [[]]
+  | c :: cs =>
+    if c == sep then [] :: splitOnRec sep cs
+    else
+      match splitOnRec sep cs with
+      | p :: ps => (c :: p) :: ps
+      | [] => [[c]]
+
+theorem splitOnRec_ne_nil (sep : Char) : ∀ cs : List Char, splitOnRec sep cs ≠ []
+  | [] => by simp [splitOnRec]
+  | c :: cs => by
+    simp only [splitOnRec]
+    split
+    · simp
+    · split <;> simp
+
+/-- `q` before the first piece. -/
+def onHead (q : List Char) : List (List Char) → List (List Char)
+  | p :: ps => (q ++ p) :: ps
+  | [] => [q]
+
+theorem splitLoop_eq (sep : Char) :
+    ∀ (cs cur : List Char) (done : List (List Char)),
+      Wire.splitLoop sep cs cur done = done.reverse ++ onHead cur.reverse (splitOnRec sep cs)
+  | [], cur, done => by simp [Wire.splitLoop, splitOnRec, onHead]
+  | c :: cs, cur, done => by
+    have hne := splitOnRec_ne_nil sep cs
+    by_cases h : c = sep
+    · have hb : (c == sep) = true := beq_iff_eq.2 h
+      simp only [Wire.splitLoop, hb, ↓reduceIte, splitOnRec,
+        splitLoop_eq sep cs [] (cur.reverse :: done)]
+      cases hs : splitOnRec sep cs with
+      | nil => exact absurd hs hne
+      | cons p ps => simp [onHead]
+    · have hb : (c == sep) = false := beq_eq_false_iff_ne.2 h
+      simp only [Wire.splitLoop, hb, Bool.false_eq_true, ↓reduceIte, splitOnRec,
+        splitLoop_eq sep cs (c :: cur) done]
+      cases hs : splitOnRec sep cs with
+      | nil => exact absurd hs hne
+      | cons p ps => simp [onHead]
+
+theorem splitOn_rec (sep : Char) (cs : List Char) : Wire.splitOn sep cs = splitOnRec sep cs := by
+  rw [Wire.splitOn, splitLoop_eq]
+  cases hs : splitOnRec sep cs with
+  | nil => exact absurd hs (splitOnRec_ne_nil sep cs)
+  | cons p ps => simp [onHead]
+
+theorem splitOnRec_single (sep : Char) : ∀ p : List Char, sep ∉ p → splitOnRec sep p = [p]
   | [], _ => rfl
   | c :: cs, h => by
     have hc : c ≠ sep := fun e => h (e ▸ List.mem_cons_self ..)
     have hcs : sep ∉ cs := fun m => h (List.mem_cons_of_mem _ m)
-    simp only [Wire.splitOn, beq_iff_eq, hc, ↓reduceIte, splitOn_single sep cs hcs]
+    simp only [splitOnRec, beq_iff_eq, hc, ↓reduceIte, splitOnRec_single sep cs hcs]
 
-theorem splitOn_append (sep : Char) (rest : List Char) :
-    ∀ p : List Char, sep ∉ p → Wire.splitOn sep (p ++ sep :: rest) = p :: Wire.splitOn sep rest
-  | [], _ => by simp [Wire.splitOn]
+theorem splitOn_single (sep : Char) (p : List Char) (h : sep ∉ p) : Wire.splitOn sep p = [p] := by
+  rw [splitOn_rec, splitOnRec_single sep p h]
+
+theorem splitOnRec_append (sep : Char) (rest : List Char) :
+    ∀ p : List Char, sep ∉ p → splitOnRec sep (p ++ sep :: rest) = p :: splitOnRec sep rest
+  | [], _ => by simp [splitOnRec]
   | c :: cs, h => by
     have hc : c ≠ sep := fun e => h (e ▸ List.mem_cons_self ..)
     have hcs : sep ∉ cs := fun m => h (List.mem_cons_of_mem _ m)
-    simp only [List.cons_append, Wire.splitOn, beq_iff_eq, hc, ↓reduceIte,
-      splitOn_append sep rest cs hcs]
+    simp only [List.cons_append, splitOnRec, beq_iff_eq, hc, ↓reduceIte,
+      splitOnRec_append sep rest cs hcs]
+
+theorem splitOn_append (sep : Char) (rest p : List Char) (h : sep ∉ p) :
+    Wire.splitOn sep (p ++ sep :: rest) = p :: Wire.splitOn sep rest := by
+  rw [splitOn_rec, splitOn_rec, splitOnRec_append sep rest p h]
+
+theorem joinLoop_eq (sep : Char) :
+    ∀ (ps : List (List Char)) (out : List Char),
+      Wire.joinLoop sep ps out = (out.reverse ++ ps.flatMap fun q => sep :: q).reverse
+  | [], out => by simp [Wire.joinLoop]
+  | p :: ps, out => by
+    rw [Wire.joinLoop, joinLoop_eq sep ps, List.reverseAux_eq]
+    simp
+
+theorem joinWith_eq (sep : Char) : ∀ ps : List (List Char), Wire.joinWith sep ps = joined sep ps
+  | [] => rfl
+  | p :: ps => by
+    rw [Wire.joinWith, joinLoop_eq]
+    simp [joined]
+
+theorem joinWith_single (sep : Char) (p : List Char) : Wire.joinWith sep [p] = p := by
+  simp [joinWith_eq, joined]
+
+theorem joinWith_cons_cons (sep : Char) (p q : List Char) (rest : List (List Char)) :
+    Wire.joinWith sep (p :: q :: rest) = p ++ sep :: Wire.joinWith sep (q :: rest) := by
+  simp [joinWith_eq, joined]
 
 theorem splitOn_joinWith (sep : Char) :
     ∀ ps : List (List Char),
       ps ≠ [] → (∀ p ∈ ps, sep ∉ p) → Wire.splitOn sep (Wire.joinWith sep ps) = ps
   | [], h, _ => absurd rfl h
-  | [p], _, hp => by simp [Wire.joinWith, splitOn_single sep p (hp p (by simp))]
+  | [p], _, hp => by simp [joinWith_single, splitOn_single sep p (hp p (by simp))]
   | p :: q :: rest, _, hp => by
-    simp only [Wire.joinWith]
+    simp only [joinWith_cons_cons]
     rw [splitOn_append sep _ p (hp p (by simp)),
       splitOn_joinWith sep (q :: rest) (by simp) fun r hr => hp r (by simp [hr])]
-
-theorem joinWith_eq (sep : Char) : ∀ ps : List (List Char), Wire.joinWith sep ps = joined sep ps
-  | [] => rfl
-  | [p] => by simp [Wire.joinWith, joined]
-  | p :: q :: rest => by
-    simp only [Wire.joinWith, joined, joinWith_eq sep (q :: rest), List.flatMap_cons,
-      List.cons_append]
 
 theorem mem_joinWith {c sep : Char} :
     ∀ {ps : List (List Char)}, c ∈ Wire.joinWith sep ps → c = sep ∨ ∃ p ∈ ps, c ∈ p
   | [], h => by simp [Wire.joinWith] at h
-  | [p], h => Or.inr ⟨p, by simp, by simpa [Wire.joinWith] using h⟩
+  | [p], h => Or.inr ⟨p, by simp, by simpa [joinWith_single] using h⟩
   | p :: q :: rest, h => by
-    simp only [Wire.joinWith, List.mem_append, List.mem_cons] at h
+    simp only [joinWith_cons_cons, List.mem_append, List.mem_cons] at h
     rcases h with h | h | h
     · exact Or.inr ⟨p, by simp, h⟩
     · exact Or.inl h
@@ -212,8 +391,8 @@ theorem joinWith_ne_nil {sep : Char} :
   | [p], ⟨_, h, hne⟩ => by
     simp only [List.mem_singleton] at h
     subst h
-    simpa [Wire.joinWith] using hne
-  | p :: q :: rest, _ => by simp [Wire.joinWith]
+    simpa [joinWith_single] using hne
+  | p :: q :: rest, _ => by simp [joinWith_cons_cons]
 
 /-! ## Tokens: printers = layouts -/
 
