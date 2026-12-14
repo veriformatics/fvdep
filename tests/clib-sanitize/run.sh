@@ -140,8 +140,10 @@ fires leak 'LeakSanitizer: detected memory leaks'
 mapfile -t corpus < <(git ls-files -co --exclude-standard -- tests/fuzz/c-shim/ | sort)
 if [[ ${#corpus[@]} -eq 0 ]]; then
     fail "c-shim corpus: no file in tests/fuzz/c-shim/"
+# replay.c bounds each input's CPU time (its default 1,000 ms, as stage fuzz-replay's); its line names
+# the slowest input.
 elif run c-shim "" "$work/fuzz" "${corpus[@]}"; then
-    pass "c-shim corpus ${#corpus[@]} inputs"
+    pass "c-shim corpus ${#corpus[@]} inputs ($(grep '^replayed ' "$work/c-shim.log" | cut -d' ' -f3-))"
 else
     fail "c-shim corpus at $(grep '^replay ' "$work/c-shim.log" | tail -n 1 | cut -d' ' -f2)"
     grep -v '^replay ' "$work/c-shim.log" | head -n 20

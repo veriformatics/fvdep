@@ -775,6 +775,27 @@ plant_fuzz_panic() {
 probe fuzz-replay plant_fuzz_panic "probe-planted" \
     env FVDEP_FUZZ_TARGET=json-decode bash -c 'source tools/gate.sh; fuzz_replay'
 
+# fuzz-replay: an input past the replay's per-input CPU bound fails, named (the harness spins 1.5 s of
+# CPU on one committed input before the target runs: the bound belongs to the replay).
+plant_fuzz_slow() {
+    sed -i 's|^#include <string.h>$|#include <string.h>\n#include <time.h>|' tests/fuzz/lean.c
+    sed -i 's|^    input = data;$|    if (size == 10 \&\& memcmp(data, "probe-slow", 10) == 0) {\n        struct timespec a, b;\n        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, \&a);\n        do clock_gettime(CLOCK_PROCESS_CPUTIME_ID, \&b);\n        while ((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000 < 1500);\n    }\n    input = data;|' tests/fuzz/lean.c
+    printf 'probe-slow' >tests/fuzz/json-decode/probe-slow
+}
+probe fuzz-replay-bound plant_fuzz_slow "rc 3 at tests/fuzz/json-decode/probe-slow
+past the replay bound of 1000 ms" env FVDEP_FUZZ_TARGET=json-decode bash -c 'source tools/gate.sh; fuzz_replay'
+
+# fuzz-replay: an input that blocks (no CPU spent) past the replay's wall bound fails, named (the
+# harness sleeps 5 s on one committed input; the plant lowers the wall bound's 60 s floor to 2 s).
+plant_fuzz_block() {
+    sed -i 's|^    double wall = bound \* 10 < 60000 ? 60000 : bound \* 10;$|    double wall = 2000;|' tests/fuzz/replay.c
+    sed -i 's|^#include <string.h>$|#include <string.h>\n#include <unistd.h>|' tests/fuzz/lean.c
+    sed -i 's|^    input = data;$|    if (size == 11 \&\& memcmp(data, "probe-block", 11) == 0) sleep(5);\n    input = data;|' tests/fuzz/lean.c
+    printf 'probe-block' >tests/fuzz/json-decode/probe-block
+}
+probe fuzz-replay-wall plant_fuzz_block "rc 3 at tests/fuzz/json-decode/probe-block
+past the replay's wall bound of 2000 ms" env FVDEP_FUZZ_TARGET=json-decode bash -c 'source tools/gate.sh; fuzz_replay'
+
 # sys-suite: the dev driver naming one op's record wrong fails that op's records case, named.
 plant_sys_driver() { sed -i 's/report "syncdir"/report "syncDir"/' tool/FvdepDev/Sys.lean; }
 with_suites=1 probe sys-suite plant_sys_driver "FAIL F.records.syncdir" \
@@ -1092,6 +1113,10 @@ elif args == ["check", "--json"]:
                        "exit": 2, "result": {"library": None, "modules": [], "wrote": []}, "schema": 1,
                        "status": {"commit": None, "fetch_error": None, "fetched": None}, "trusted": []},
                       sort_keys=True, separators=(",", ":")) + "\n"
+elif args[:2] == ["check", "--project"] and len(args) == 3 and os.path.isfile(os.path.join(args[2], "fvdep.toml")):
+    # The manifest cap's deepest nesting (smoke): Lake's syntax refusal at the end of its 65,536 bytes
+    size = os.path.getsize(os.path.join(args[2], "fvdep.toml"))
+    fd, text, code = 2, f"infra schema: {args[2]}/fvdep.toml: syntax at 1:{size + 1}: unexpected end of input; expected ']'\n", 2
 elif args[:1] == ["check"] or leading:
     fd, text, code = 2, check_usage, 2
 elif args in (["lock", "--help"], ["help", "lock"]) or (leading_lock and args[3:] == ["--help"]):
@@ -1276,6 +1301,93 @@ STUB
     return 1
 }
 with_build=0 probe ci-lookup plant_marker "no gate run listed" ci_lookup
+
+# ci-gate: a red weekly fuzz campaign on main without a ruling row in tests/fuzz/RUNS.tsv refuses the
+# CI gate, named — `fuzz_watch` over a stub `gh` serving the run list (control: the committed
+# ledger's runs, each with its own conclusion, a green run, a red run on another branch + one in
+# progress; plant: one more red run on main).
+ci_fuzz_doc() { # EXTRA-RUN-OBJECT…
+    {
+        git show HEAD:tests/fuzz/RUNS.tsv | grep -E $'^[0-9]+\t' |
+            jq -c -R 'split("\t") | {id: (.[0] | tonumber), head_branch: "main", status: "completed",
+                conclusion: .[1]}'
+        printf '%s\n' '{"id":1,"head_branch":"main","status":"completed","conclusion":"success"}' \
+            '{"id":2,"head_branch":"ci/fuzz-x","status":"completed","conclusion":"failure"}' \
+            '{"id":3,"head_branch":"main","status":"in_progress","conclusion":null}' "$@"
+    } | jq -s '{total_count: length, workflow_runs: map(. + {event: "schedule", created_at: "2026-12-16T04:41:00Z", head_sha: "0123456789abcdef"})}'
+}
+# DIR/gh serves DIR/doc for the run list's exact call alone (any other call fails); while
+# DIR/unreadable exists, it succeeds with an empty reply.
+ci_fuzz_stub() {
+    cat >"$1/gh" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == "api --paginate repos/{owner}/{repo}/actions/workflows/fuzz.yml/runs?branch=main&per_page=100" ]] || exit 1
+[[ -e "$GH_STUB/unreadable" ]] && exit 0
+cat "$GH_STUB/doc"
+STUB
+    chmod +x "$1/gh"
+}
+ci_fuzz() {
+    local bin rc
+    bin="$(mktemp -d)"
+    if [[ -e .planted ]]; then
+        ci_fuzz_doc '{"id":999,"head_branch":"main","status":"completed","conclusion":"failure"}' >"$bin/doc"
+    else
+        ci_fuzz_doc >"$bin/doc"
+    fi
+    ci_fuzz_stub "$bin"
+    GH_STUB="$bin" PATH="$bin:$PATH" bash -c 'source tools/ci-gate.sh; fuzz_watch'
+    rc=$?
+    rm -rf "$bin"
+    return "$rc"
+}
+with_build=0 probe ci-fuzz-watch plant_marker "without a ruling in tests/fuzz/RUNS.tsv
+999 failure schedule" ci_fuzz
+
+# ci-gate: a reply that is no complete run list is no verdict, never clean (plant: the stub `gh`
+# succeeds with an empty reply).
+ci_fuzz_unreadable() {
+    local bin rc
+    bin="$(mktemp -d)"
+    ci_fuzz_doc >"$bin/doc"
+    [[ -e .planted ]] && : >"$bin/unreadable"
+    ci_fuzz_stub "$bin"
+    GH_STUB="$bin" PATH="$bin:$PATH" bash -c 'source tools/ci-gate.sh; fuzz_watch'
+    rc=$?
+    rm -rf "$bin"
+    return "$rc"
+}
+with_build=0 probe ci-fuzz-unreadable plant_marker "no fuzz.yml run list
+is unreadable; no verdict on the weekly campaigns" ci_fuzz_unreadable
+
+# ci-gate: a ledger row outside its format (run id, conclusion, a nonempty ruling) is no ruling + no
+# verdict (plant: a row holding an id + its conclusion alone).
+plant_runs_row() { printf '123\tfailure\t\n' >>tests/fuzz/RUNS.tsv; }
+with_build=0 probe ci-fuzz-ledger plant_runs_row "a row outside its format: 123" ci_fuzz
+
+# ci-gate: a ruling holds for its run's own conclusion alone (plant: the first row's conclusion
+# changed in the working ledger; the run list keeps the committed one).
+plant_runs_conclusion() {
+    awk -F'\t' -v OFS='\t' '!done && /^[0-9]/ { $2 = ($2 == "cancelled" ? "failure" : "cancelled"); done = 1 } 1' \
+        tests/fuzz/RUNS.tsv >tests/fuzz/RUNS.tsv.new && mv tests/fuzz/RUNS.tsv.new tests/fuzz/RUNS.tsv
+}
+with_build=0 probe ci-fuzz-conclusion plant_runs_conclusion "without a ruling in tests/fuzz/RUNS.tsv
+44313306105 failure schedule" ci_fuzz
+
+# ci-gate: a run list holding fewer runs than its total_count (a page lost) is no verdict (plant:
+# total_count + 1).
+ci_fuzz_count() {
+    local bin rc
+    bin="$(mktemp -d)"
+    if [[ -e .planted ]]; then ci_fuzz_doc | jq '.total_count += 1' >"$bin/doc"; else ci_fuzz_doc >"$bin/doc"; fi
+    ci_fuzz_stub "$bin"
+    GH_STUB="$bin" PATH="$bin:$PATH" bash -c 'source tools/ci-gate.sh; fuzz_watch'
+    rc=$?
+    rm -rf "$bin"
+    return "$rc"
+}
+with_build=0 probe ci-fuzz-count plant_marker "the run list holds
+is unreadable; no verdict on the weekly campaigns" ci_fuzz_count
 
 # fetch-tools: a download failing with a status outside curl's own transient set (CI 46561048325's
 # 618) is retried past a burst (control: the first 4 requests fail — 3 retries' whole window —, the

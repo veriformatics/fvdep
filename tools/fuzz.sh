@@ -9,7 +9,9 @@
 #                                    control (the harness alone instrumented) | replay = no engine
 #                                    (C targets under gcc ASan + UBSan); prints the binary
 #   fuzz.sh replay [TARGET…]         every corpus file through each replay build (stage
-#                                    `fuzz-replay`); an abort names its input (c-shim's corpus
+#                                    `fuzz-replay`); an abort or an input past the per-input
+#                                    CPU bound (tests/fuzz/replay.c) names its input; each
+#                                    target's line names its slowest input (c-shim's corpus
 #                                    replays in stage `clib-sanitize`: the exact phase-1 C)
 #   fuzz.sh campaign TARGET SECONDS [MODE]   build, then an afl-fuzz time box →
 #                                            .gate/fuzz/out/TARGET[-MODE]
@@ -307,8 +309,21 @@ build() {
 
 corpus() { git ls-files -co --exclude-standard -- "tests/fuzz/$1/" | sort; }
 
+# Per-input bound (ms) = the engine's hang timeout + the replay's CPU bound (tests/fuzz/replay.c).
+# Default = AFL++'s hang timeout (1,000 ms; the engine calibrates its exec timeout below it).
+# manifest-decode: Lake's TOML parser spends ≈ 30 µs per nesting level ⇒ the 64 KiB cap's worst case
+# (65,535 unclosed `[`) takes ≈ 2 s of CPU uninstrumented on vflab, a cost the cap bounds (contract
+# U3 T1), never a hang ⇒ 10,000 ms, the engine's exec timeout too (`-t`: a seed past its default
+# 1,000 ms would stop the dry run).
+bound_ms() {
+    case "$1" in
+    manifest-decode) printf '10000' ;;
+    *) printf '1000' ;;
+    esac
+}
+
 replay() {
-    local targets=("$@") t bin rc=0 n log
+    local targets=("$@") t bin rc=0 n log summary
     [[ ${#targets[@]} -gt 0 ]] || targets=("${TARGETS[@]}")
     mkdir -p "$out"
     log="$out/replay.log"
@@ -330,9 +345,11 @@ replay() {
         # RLIMIT_CORE = 1: a crash (a Lean target's panic aborts) then dumps no core + never
         # reaches a `core_pattern` pipe (vflab: apport, as root): the kernel skips the pipe at that
         # limit alone (0 still pipes). disable_coredump=0: ASan would lower the limit to 0.
-        if ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}disable_coredump=0" \
-            prlimit --core=1:1 -- "$bin" "${inputs[@]}" >/dev/null 2>"$log"; then
-            printf 'fuzz-replay: %s: %d inputs\n' "$t" "${#inputs[@]}"
+        # stdout's last line = the input of the most CPU time (replay.c's bound: its margin).
+        if summary="$(FUZZ_REPLAY_CPU_MS="$(bound_ms "$t")" \
+            ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}disable_coredump=0" \
+            prlimit --core=1:1 -- "$bin" "${inputs[@]}" 2>"$log")"; then
+            printf 'fuzz-replay: %s: %s\n' "$t" "$(tail -n 1 <<<"$summary")"
         else
             n=$?
             # The input it died on (the driver names each before running it) + the first lines
@@ -350,14 +367,15 @@ replay() {
 campaign() { engine_run "$1" "$2" "${3:-cov}" "$(build "$1" "${3:-cov}")"; }
 
 engine_run() {
-    local t="$1" secs="$2" mode="$3" bin="$4" dir
+    local t="$1" secs="$2" mode="$3" bin="$4" dir tmo=()
     [[ -x $bin ]] || die "$bin: not built (fuzz.sh build $t $mode)"
+    [[ "$(bound_ms "$t")" == 1000 ]] || tmo=(-t "$(bound_ms "$t")")
     engine
     dir="$out/out/$t$([[ $mode == cov ]] || printf -- '-%s' "$mode")"
     rm -rf -- "$dir"
     mkdir -p "$dir"
     AFL_SKIP_CPUFREQ=1 AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 AFL_NO_UI=1 AFL_NO_AFFINITY=1 \
-        LEAN_ABORT_ON_PANIC=1 "$afl/afl-fuzz" -V "$secs" -i "tests/fuzz/$t" -o "$dir" -- "$bin" \
+        LEAN_ABORT_ON_PANIC=1 "$afl/afl-fuzz" -V "$secs" "${tmo[@]}" -i "tests/fuzz/$t" -o "$dir" -- "$bin" \
         >"$dir/log" 2>&1 || {
         tail -n 20 "$dir/log" >&2
         die "$t: afl-fuzz failed"

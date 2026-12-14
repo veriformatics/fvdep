@@ -121,6 +121,17 @@ else
         "$rc" "$(wc -c <"$tmp/out")" "$(wc -c <"$tmp/err")"
     fails=$((fails + 1))
 fi
+# The manifest cap at its deepest nesting (contract U3 T1: 65,536 bytes = `adapter = ` + 65,526
+# unclosed `[`): Lake's parser recurses per level ⇒ a schema refusal (exit 2) on fvdep's main-thread
+# stack (1 GiB by default; `LEAN_STACK_SIZE_KB=8192` aborts here, exit 134), not the size cap's
+# refusal (the file = exactly the cap: admitted)
+mkdir -p "$tmp/deep"
+{
+    printf 'adapter = '
+    head -c 65526 /dev/zero | tr '\0' '['
+} >"$tmp/deep/fvdep.toml"
+deep_line="infra schema: $tmp/deep/fvdep.toml: syntax at 1:65537: unexpected end of input; expected ']'"
+case_ "check: the manifest cap's deepest nesting" 2 stderr "$deep_line" check --project "$tmp/deep"
 # `fvdep lock` (contract U8 K1 + A3): its help, the usage refusals of a line outside the grammar,
 # the §1 line outside a project (before any writer lock: there is no project directory to guard)
 lock_line='Usage: fvdep lock [--json] [--project <dir>]'

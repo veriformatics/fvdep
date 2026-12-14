@@ -1,0 +1,8 @@
+# The weekly fuzz campaign's runs on main that did not succeed (.github/workflows/fuzz.yml), each with
+# its ruling: tools/ci-gate.sh refuses every unit's CI gate while a completed run on main that did not
+# succeed has no row here. Columns (tab-separated): run id, conclusion, ruling (finding | gate | flake
+# | cancelled: the class + the Tasks row or commit that settles it).
+44313306105	failure	gate: manifest-decode crash = the harness's 8 MB C stack (fvdep parses on its 1 GiB main thread) → "fuzz harness + watch"
+45638926418	failure	finding: export-decode crashes (a bound variable index past Lean's 20-bit range) + oracle-result hangs (the wire codec's quadratic decimal) → "fuzz findings"
+47033857306	failure	finding: export-decode + oracle-result (the same two) → "fuzz findings"; gate: manifest-decode (the harness stack) → "fuzz harness + watch"
+48372824601	failure	finding: export-decode + oracle-result (the same two) → "fuzz findings"

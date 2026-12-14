@@ -2,6 +2,9 @@
  * module's @[export] entry, FUZZ_INIT = its module initializer, FUZZ_IO = 1 for an IO entry.
  * Linked with aflpp_driver (engine) or tests/fuzz/replay.c (gate replay). */
 #include <lean/lean.h>
+#include <errno.h>
+#include <pthread.h>
+#include <semaphore.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,18 +33,68 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
     return 0;
 }
 
-int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-    lean_object *bytes = lean_alloc_sarray(1, size, size);
-    memcpy(lean_sarray_cptr(bytes), data, size);
-#if FUZZ_IO
-    lean_object *r = FUZZ_ENTRY(bytes, lean_io_mk_world());
-    if (!lean_io_result_is_ok(r)) {
-        lean_io_result_show_error(r);
-        abort();
+static const uint8_t *input;
+static size_t input_size;
+static sem_t go, done;
+static int serving;
+
+static void wait_for(sem_t *s) {
+    while (sem_wait(s) != 0) {
+        if (errno != EINTR) abort();
     }
-    lean_dec_ref(r);
+}
+
+/* One input as an IO result. */
+static lean_object *run_one(void) {
+    lean_object *bytes = lean_alloc_sarray(1, input_size, input_size);
+    memcpy(lean_sarray_cptr(bytes), input, input_size);
+#if FUZZ_IO
+    return FUZZ_ENTRY(bytes, lean_io_mk_world());
 #else
     FUZZ_ENTRY(bytes);
+    return lean_io_result_mk_ok(lean_box(0));
 #endif
+}
+
+/* lean_run_main's callback: one input per handoff, for the process's life. */
+static lean_object *serve(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    for (;;) {
+        wait_for(&go);
+        lean_object *r = run_one();
+        if (!lean_io_result_is_ok(r)) {
+            lean_io_result_show_error(r);
+            abort();
+        }
+        lean_dec_ref(r);
+        sem_post(&done);
+    }
+}
+
+static void *runner(void *arg) {
+    (void)arg;
+    lean_run_main(serve, 0, NULL);
+    abort(); /* serve never returns */
+}
+
+/* Each input runs where a shipped executable's main runs: lean_run_main = the runtime's main-thread
+ * runner every Lean executable's C main calls (its stack: LEAN_STACK_SIZE_KB, else 1 GiB). The C main
+ * thread's 8 MB (ulimit -s) overflowed on input the product parses. One runner per process, started
+ * at the first input: the engine's fork server forks after LLVMFuzzerInitialize (no thread crosses a
+ * fork), and a runner per input cut the engine's throughput 12× (json-decode: 10,949 → 887
+ * execs/s). */
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
+    if (!serving) {
+        pthread_t t;
+        if (sem_init(&go, 0, 0) != 0 || sem_init(&done, 0, 0) != 0 ||
+            pthread_create(&t, NULL, runner, NULL) != 0 || pthread_detach(t) != 0)
+            abort();
+        serving = 1;
+    }
+    input = data;
+    input_size = size;
+    sem_post(&go);
+    wait_for(&done);
     return 0;
 }
