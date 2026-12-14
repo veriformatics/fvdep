@@ -10,8 +10,9 @@ reads (each declaration's name, kind, level params, type + value), every record 
 output: dense indices per table (names + levels from 1 after the predefined 0, exprs from 0), no
 `mdata`, J's bounds. Two stages per line: `parseLine`
 (the record's exact layout over J's sorted members: keys, JSON types, spellings — no table read)
-+ `apply` (density, references, declared names). Lines by offsets (`lineEnd`): an export may
-reach T's `exportBytes` (default 128 MiB), so the reader never builds a byte list. -/
++ `apply` (density, Lean's native bounds, references, declared names). Lines by offsets
+(`lineEnd`): an export may reach T's `exportBytes` (default 128 MiB), so the reader never builds a
+byte list. -/
 
 namespace FvdepCore.Export
 
@@ -430,6 +431,18 @@ def exprAt (t : Tables) (i : Nat) : R Lean.Expr := need s!"expression {i} (unbou
 def fresh (table : String) (n i : Nat) : R Unit :=
   if i == n then pure () else outside s!"{table} index {i} is not the next one ({n})"
 
+/-- X2: Lean 4.35's native bounds, checked before a `Level` or `Expr` is built (its C runtime ends
+the process past them, `lean_internal_panic`): an `Expr` caches its loose bound-variable range in
+20 bits (`lean_expr_mk_data`: a range past 1,048,575 aborts; `bvar k` spans `k + 1`), a `Level` its
+depth in 24 bits (`lean_level_mk_data`: a depth past 16,777,215 aborts; a level's references are
+earlier levels, so its depth ≤ its index). Every other form's range is at most its children's, its
+approximate depth clamped at 255. -/
+def native : Raw → R Unit
+  | .level i _ => if i ≤ 16777215 then pure () else outside "a level index exceeds 16777215"
+  | .expr _ (.bvar k) =>
+    if k ≤ 1048574 then pure () else outside "a bound variable index exceeds 1048574"
+  | _ => pure ()
+
 def denoteName (t : Tables) : NameF → R Lean.Name
   | .str pre s => return .str (← nameAt t pre) s
   | .num pre i => return .num (← nameAt t pre) i
@@ -484,11 +497,13 @@ def apply (t : Tables) : Raw → R Tables
         rawNames := t.rawNames.push (some f) }
   | .level i f => do
     fresh "level" t.levels.size i
+    native (.level i f)
     return { t with
         levels := t.levels.push (← denoteLevel t f)
         rawLevels := t.rawLevels.push (some f) }
   | .expr i f => do
     fresh "expression" t.exprs.size i
+    native (.expr i f)
     return { t with
         exprs := t.exprs.push (← denoteExpr t f)
         rawExprs := t.rawExprs.push f }

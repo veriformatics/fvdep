@@ -679,7 +679,7 @@ def gstop : GStop → Plan UInt32
   | .fail l => stop [l] 2
 
 /-- `fvdep admit <dir> [--base <rev>]` (`h` = the digest function, IO: SHA-256 hex; `p` = the
-verification profile, `v1`). -/
+verification profile, `verification`). -/
 def plan (h : ByteArray → String) (lim : Limits) (p : VProfile) (dir : String)
     (rev : Option String) : Plan UInt32 :=
   (global h lim dir rev).bind fun

@@ -267,11 +267,11 @@ def ids (n : Nat) : List String :=
     "m" ++ String.ofList (List.replicate (5 - s.length) '0') ++ s ++ ".op"
 
 /-- U8 A1: `lockOf ms` with every receipt under U7's verification profile id. -/
-def v1Lock (ms : List String) : Lock :=
+def profLock (p : String) (ms : List String) : Lock :=
   ⟨cm,
     (lockOf ms).entries.map fun
-      | .proof c a b => .proof { c with profile := FvdepCore.Judge.verificationId } a b
-      | .differential c => .differential { c with profile := FvdepCore.Judge.verificationId }⟩
+      | .proof c a b => .proof { c with profile := p } a b
+      | .differential c => .differential { c with profile := p }⟩
 
 def roundTrips (l : Lock) : Bool :=
   match decodeLock (encodeLock l) with
@@ -309,10 +309,15 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let l := lockOf ["base64.decode", "base64.encode"]
       l.wellFormed && roundTrips l),
-    ("doc: a lock naming U7's verification profile `fvdep/verification/1` round-trips (U8 A1)",
+    ("doc: a lock naming U7's verification profile `fvdep/verification/2` round-trips, " ++
+        "so does one naming `/1` (a stale receipt's lock) (U8 A1)",
       fun _ =>
-      let l := v1Lock ["base64.decode", "base64.encode"]
-      FvdepCore.Judge.verificationId == "fvdep/verification/1" && l.wellFormed && roundTrips l),
+      let ms := ["base64.decode", "base64.encode"]
+      let l := profLock FvdepCore.Judge.verificationId ms
+      let old := profLock "fvdep/verification/1" ms
+      FvdepCore.Judge.verificationId == "fvdep/verification/2" && l.wellFormed && roundTrips l &&
+        old.wellFormed &&
+        roundTrips old),
     ("doc: an unsorted lock is refused at the second module id; normalize repairs it", fun _ =>
       let l := lockOf ["base64.encode", "base64.decode"]
       !l.wellFormed && l.normalize.wellFormed &&
@@ -3478,6 +3483,33 @@ def cases : List (String × (Unit → Bool)) :=
         refusal (ended tables "\n\n") == some (7, .malformed)),
     ("export: dense profile — a skipped index refuses at its line (profile)", fun _ =>
       refusal (rd ["{\"in\":2,\"str\":{\"pre\":0,\"str\":\"a\"}}"]) == some (2, .profile)),
+    ("export: a bound variable index 1048574 reads; 1048575 + J's largest integer refuse at " ++
+        "their line (profile: Lean's Expr aborts the process past 1048574)",
+      fun _ =>
+      let bv := fun (k : Nat) =>
+        rd
+          (tables ++
+            ["{\"bvar\":" ++ toString k ++ ",\"ie\":2}",
+              "{\"axiom\":{\"isUnsafe\":false,\"levelParams\":[],\"name\":1,\"type\":2}}"])
+      let why := fun (r : Except Refusal (List Decl)) =>
+        match r with
+        | .error e => some (e.line, e.cls, e.reason)
+        | .ok _ => none
+      (match bv 1048574 with
+        | .ok [d] => d.type == .bvar 1048574
+        | _ => false) &&
+        why (bv 1048575) == some (7, .profile, "a bound variable index exceeds 1048574") &&
+        why (bv 9007199254740991) == some (7, .profile, "a bound variable index exceeds 1048574")),
+    ("export: a dense level 16777215 applies, 16777216 refuses (profile: Lean's Level aborts " ++
+        "the process past depth 16777215; a level's depth ≤ its index)",
+      fun _ =>
+      let sized := fun (n : Nat) => ({ levels := (Array.replicate (n + 1) .zero).pop } : Tables)
+      (match FvdepCore.Export.apply (sized 16777215) (.level 16777215 (.succ 0)) with
+        | .ok t => t.levels.size == 16777216
+        | .error _ => false) &&
+        match FvdepCore.Export.apply (sized 16777216) (.level 16777216 (.succ 0)) with
+        | .error (.profile, w) => w == "a level index exceeds 16777215"
+        | _ => false),
     ("export: an unbound reference refuses at its line (malformed)", fun _ =>
       refusal (rd ["{\"const\":{\"name\":5,\"us\":[]},\"ie\":0}"]) == some (2, .malformed)),
     ("export: a declaration declared twice refuses (malformed)", fun _ =>
@@ -4327,7 +4359,7 @@ def kCases : List (String × (Unit → Bool)) :=
         "observations in K's order, none when a stage stopped",
       fun _ =>
       let r : Request := { impl := `I.impl, spec := `S.spec, proof := `P.proof, abi := none }
-      let go (e1 e2 : Read) : Pre := stages v1 "g" "v" r "d1" "d2" e1 e2
+      let go (e1 e2 : Read) : Pre := stages verification "g" "v" r "d1" "d2" e1 e2
       let junk : Read := .ok (kText "x")
       (match (go (.error "gone") junk).obs with
         | [.infra .io d] => d == "the trusted export could not be read: gone"
@@ -4405,41 +4437,42 @@ def kCases : List (String × (Unit → Bool)) :=
           "\"num_threads\":2,\"permitted_axioms\":[\"propext\",\"Classical.choice\"," ++
           "\"Quot.sound\"],\"string_extension\":true,\"unpermitted_axiom_hard_error\":true," ++
           "\"use_stdin\":false}"),
-    ("judge V1: v1's kernels in U2's order, each step under its own deadline; its text = " ++
-        "canonical J (decode then print = the same bytes)",
+    ("judge V1: the profile's kernels in U2's order, each step under its own deadline; " ++
+        "its text = canonical J (decode then print = the same bytes)",
       fun _ =>
       let p :=
-        { v1 with
+        { verification with
           step :=
-            { v1.step with
+            { verification.step with
               deadline := 5, workBytes := 77 } }
-      FvdepCore.Evidence.kernels.map (fun k => (v1.kernel k).threads) == [1, 2, 2] &&
+      FvdepCore.Evidence.kernels.map (fun k => (verification.kernel k).threads) == [1, 2, 2] &&
         (p.limits .conLeche).deadline == (p.kernel .conLeche).deadline &&
         (p.limits .nanoda).workBytes == 77 &&
-        match FvdepCore.Json.decode (FvdepCore.Json.print v1.toJson) with
-        | .ok v => (FvdepCore.Json.print v).data == (FvdepCore.Json.print v1.toJson).data
+        match FvdepCore.Json.decode (FvdepCore.Json.print verification.toJson) with
+        | .ok v => (FvdepCore.Json.print v).data == (FvdepCore.Json.print verification.toJson).data
         | .error _ => false),
     ("judge K4: the pins — T1's fingerprint first, then each kernel binary in U2's order; a " ++
         "stub's own pin skipped (D3), never the fingerprint",
       fun _ =>
-      let pin (k : FvdepCore.Evidence.Kernel) : Option String := some (v1.kernel k).sha256
+      let p := verification
+      let pin (k : FvdepCore.Evidence.Kernel) : Option String := some (p.kernel k).sha256
       let lc := "12c38901cdbfab178f1bf6145dd30012e9a3b2c11ca695292a5884fa3cbaddb6"
-      pinCheck v1 v1.fingerprint pin == none &&
-        pinCheck v1 "ab" pin ==
+      pinCheck p p.fingerprint pin == none &&
+        pinCheck p "ab" pin ==
           some
-            ("the toolchain fingerprint is ab; the verification profile pins " ++ v1.fingerprint) &&
-        pinCheck v1 v1.fingerprint (fun k => if k == .conLeche then some "cd" else pin k) ==
+            ("the toolchain fingerprint is ab; the verification profile pins " ++ p.fingerprint) &&
+        pinCheck p p.fingerprint (fun k => if k == .conLeche then some "cd" else pin k) ==
           some
             ("the kernel binary bin/con-leche has SHA-256 cd; the verification profile pins " ++
               "23a32522ea2c79f4ec8b48916272b37a423bda171e57cd83cfcf142eec50e621") &&
-        pinCheck v1 v1.fingerprint (fun k => if k == .conLeche then pin k else some "ef") ==
+        pinCheck p p.fingerprint (fun k => if k == .conLeche then pin k else some "ef") ==
           some
             ("the kernel binary bin/leanchecker has SHA-256 ef; the verification profile pins " ++
               lc) &&
-        pinCheck v1 v1.fingerprint (fun k => if k == .lean then none else pin k) == none &&
-        pinCheck v1 v1.fingerprint (fun _ => none) == none &&
-        (pinCheck v1 "ab" fun _ => none).isSome &&
-        v1.fingerprint == "7cf789f4243d0c8da1ee0bb456a58be0502ab817c5374bf7628edd065f3d6038"),
+        pinCheck p p.fingerprint (fun k => if k == .lean then none else pin k) == none &&
+        pinCheck p p.fingerprint (fun _ => none) == none &&
+        (pinCheck p "ab" fun _ => none).isSome &&
+        p.fingerprint == "7cf789f4243d0c8da1ee0bb456a58be0502ab817c5374bf7628edd065f3d6038"),
     ("judge K1/K2: U5's frame → K2's view (the child, the files it carried, either tmpfs full); " ++
         "both streams whole exactly when no byte was dropped",
       fun _ =>
@@ -4480,13 +4513,14 @@ def ioCases : List (String × IO Bool) :=
       let lines := o.stdout.splitOn "\n"
       return o.exitCode == 0 && (lines.filter (·.startsWith "same ")).length ≥ 10 &&
           (lines.filter (·.startsWith "differ ")).isEmpty),
-    ("judge V2: `docs/verification-profile.json` = v1's persisted form; v1 pins the " ++
+    ("judge V2: `docs/verification-profile.json` = the profile's persisted form; it pins the " ++
         "implementation profile's recorded freeze (`docs/profile-freeze.txt`)",
       do
       let file ← IO.FS.readBinFile (".." / "docs" / "verification-profile.json")
       let freeze ← IO.FS.readFile (".." / "docs" / "profile-freeze.txt")
-      return file.data == v1.text.data &&
-          freeze == FvdepCore.Profile.profileId ++ " " ++ v1.implementationFreeze ++ "\n"),
+      return file.data == verification.text.data &&
+          freeze ==
+            FvdepCore.Profile.profileId ++ " " ++ verification.implementationFreeze ++ "\n"),
     ("judge K1: a kernel step's exception = that kernel's infrastructure; the next kernels " ++
         "still run (an injected runner: the first step throws, the others accept)",
       do
@@ -4504,8 +4538,8 @@ def ioCases : List (String × IO Bool) :=
           return .ok (ok "con-leche: accepted 1 declarations (--verified)\n")
         return .ok (ok "")
       let rs ←
-        tryCatch (some <$> FvdepIO.Judge.kernelPhaseWith step "/s" "/h" "/x" v1 []) fun _ =>
-            pure none
+        tryCatch (some <$> FvdepIO.Judge.kernelPhaseWith step "/s" "/h" "/x" verification [])
+            fun _ => pure none
       return (← calls.get) == 3 &&
           let got : Option (List (FvdepCore.Evidence.Kernel × KResult)) :=
             rs.map fun xs => xs.map fun x => (x.kernel, x.result)
@@ -4530,11 +4564,11 @@ def ioCases : List (String × IO Bool) :=
         if spec.argv.any (·.endsWith "nanoda_bin") then
           return .ok { ok "" with outcome := .timedOut }
         return .ok (ok FvdepCore.Judge.leanAccept)
-      let (a, m1) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" v1 "d1" []
+      let (a, m1) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" verification "d1" []
       let n1 ← calls.get
-      let (b, m2) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h2" "/x2" "fp" v1 "d1" m1
+      let (b, m2) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h2" "/x2" "fp" verification "d1" m1
       let n2 ← calls.get
-      let (_, m3) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" v1 "d2" m2
+      let (_, m3) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" verification "d2" m2
       let n3 ← calls.get
       let res (xs : List FvdepIO.Judge.KernelOut) : List (FvdepCore.Evidence.Kernel × KResult) :=
         xs.map fun x => (x.kernel, x.result)
@@ -4556,8 +4590,8 @@ def ioCases : List (String × IO Bool) :=
       IO.FS.writeFile (dir / "bin" / "nanoda_bin") "c"
       let ha := FvdepCore.Hash.hex (FvdepIO.Hash.sha256 "a".toUTF8)
       let p :=
-        { v1 with
-          fingerprint := "fp", lean := { v1.lean with sha256 := "00" } }
+        { verification with
+          fingerprint := "fp", lean := { verification.lean with sha256 := "00" } }
       let never : FvdepIO.Judge.StepRunner := fun _ _ => throw (IO.userError "no step")
       let e2 := dir / "e2"
       IO.FS.writeFile e2 "{}"
@@ -4628,13 +4662,13 @@ def ioCases : List (String × IO Bool) :=
           match whole with
           | .ok b => b.size == 5
           | .error _ => false),
-    ("judge C1: v1's canary digest = the SHA-256 of `tests/canaries/MANIFEST.tsv` (the raw " ++
-        "controls' pins + their expected vectors)",
+    ("judge C1: the profile's canary digest = the SHA-256 of `tests/canaries/MANIFEST.tsv` " ++
+        "(the raw controls' pins + their expected vectors)",
       do
       let b ← IO.FS.readBinFile (".." / "tests" / "canaries" / "MANIFEST.tsv")
-      return FvdepCore.Hash.hex (FvdepIO.Hash.sha256 b) == v1.canaries),
-    ("judge K4: fvdep's toolchain = v1's pins (the three kernel binaries + T1's fingerprint; on " ++
-        "every host the gate runs: vflab + CI)",
+      return FvdepCore.Hash.hex (FvdepIO.Hash.sha256 b) == verification.canaries),
+    ("judge K4: fvdep's toolchain = the profile's pins " ++
+        "(the three kernel binaries + T1's fingerprint; on every host the gate runs: vflab + CI)",
       do
       let (rc, ls) ← kSeam #["pins"]
       return rc == 0 && ls == ["pins hold"]),
@@ -4713,7 +4747,7 @@ def ioCases : List (String × IO Bool) :=
           ls4 ==
             ["SIMULATION (overrides: --kernel-binary nanoda, --pin con-leche)",
               "infra tool_missing: the kernel binary bin/con-leche has SHA-256 " ++
-                (v1.kernel .conLeche).sha256 ++
+                (verification.kernel .conLeche).sha256 ++
                 "; the verification profile pins 00"] &&
           rc5 == 0 &&
           ls5.getLast? == some "kernel nanoda accept" &&
@@ -5039,7 +5073,8 @@ def early (fill : Admit.Response := .fill (.ok (.candidate "Fvdep.X" "Fvdep/X.le
   | _ => .tools (.error ⟨.io, "unexpected"⟩)
 
 def run (a : Admit.Eff → Admit.Response) (rev : Option String := none) :
-    List String × String × String × Option UInt32 := trace a 100 (plan sha {} v1 "/lib" rev)
+    List String × String × String × Option UInt32 :=
+  trace a 100 (plan sha {} verification "/lib" rev)
 
 /-- An entry record (`<id>@1.0.0`, spec `S.f`). -/
 def ent (id : String) (obls : List Name) (compat : Option String := none) : Registry.Entry :=
@@ -5062,7 +5097,8 @@ def ctx (es : List Registry.Entry) : Ctx :=
     index := ⟨"", [], [], [], none⟩ }
 
 def runE (es : List Registry.Entry) (a : Admit.Eff → Admit.Response) :
-    List String × String × String × Option UInt32 := trace a 100 (entries sha {} v1 (ctx es))
+    List String × String × String × Option UInt32 :=
+  trace a 100 (entries sha {} verification (ctx es))
 
 /-- A profile operation (contract `trial.step@1.0.0`) with claim `c` + one deviation per witness
 claim in `wc`. -/
@@ -5080,13 +5116,13 @@ def prof (v : String) (ops : List ProfileOp) (pre : Bool := true) : ProfileEntry
 /-- The entries' run over registry lists `l`. -/
 def runL (l : Lists) (a : Admit.Eff → Admit.Response) :
     List String × String × String × Option UInt32 :=
-  trace a 100 (entries sha {} v1 { ctx [] with lists := l })
+  trace a 100 (entries sha {} verification { ctx [] with lists := l })
 
 def regMod (id : String) : String := s!"FvdepProofs.Registry.{id}.V1_0_0"
 
 def compiled (ms : List (String × ModResult)) : Admit.Response := .compile (.ok ⟨"view2", ms⟩)
 
-def scope : String := scopeLine (String.ofList (List.replicate 64 'a')) v1.id ++ "\n"
+def scope : String := scopeLine (String.ofList (List.replicate 64 'a')) verification.id ++ "\n"
 
 def pfacts (v : Expr) : Facts :=
   { decls :=
@@ -5170,7 +5206,7 @@ def cases : List (String × (Unit → Bool)) :=
         moduleOfPath "Fvdep//A.lean" == none),
     ("admit B2 + B3: the barrier gets Σ's phase-1 projection + its request", fun _ =>
       let seen : List (ByteArray × List (String × ByteArray)) :=
-        match plan sha {} v1 "/lib" none with
+        match plan sha {} verification "/lib" none with
         | .step _ k =>
           match k (.admit dest) with
           | .step _ k =>
@@ -5427,7 +5463,7 @@ REFUSED npm:x@1@1.1.0: no proof registry
             implSources := "i"
             proofSources := "p"
             library := lib
-            profile := v1.evidence }
+            profile := verification.evidence }
         let e := ent "base64.encode" [`S.p]
         match keyOf sha kb e `T.p (templateOf e.spec `T.p (.prop `S.p)) with
         | none => false
@@ -5442,8 +5478,8 @@ REFUSED npm:x@1@1.1.0: no proof registry
             [(`C.a, some (some key, neg)), (`C.b, some (some key, bad)),
               (`C.c, some (some key, pass))]
           let j : Job :=
-            ⟨sha, {}, v1, ctx [], ⟨"view2", []⟩, carrier sha true (prof "1.0.0" []), "s", "R",
-              `R.proofs, "sc"⟩
+            ⟨sha, {}, verification, ctx [], ⟨"view2", []⟩, carrier sha true (prof "1.0.0" []), "s",
+              "R", `R.proofs, "sc"⟩
           let out (x : Except Admit.Outcome (List (Name × Option String))) :
             Option (Admit.Outcome × List String) :=
             match previewOut j (prof "1.0.0" []) ["w"] x with
@@ -5509,7 +5545,7 @@ REFUSED npm:x@1@1.1.0: no proof registry
             implSources := "i"
             proofSources := "p"
             library := lib
-            profile := v1.evidence }
+            profile := verification.evidence }
         let e := ent "base64.encode" [`S.p]
         match keyOf sha kb e `T.p (templateOf e.spec `T.p (.prop `S.p)) with
         | none => false
@@ -6263,7 +6299,7 @@ def cases : List (String × (Unit → Bool)) :=
       let t := "2026-12-01T00:00:00Z"
       let proven : ModOut := .judged vkey (.verdict .proven []) [] (some (hexOf 'd', hexOf 'e'))
       let common (p : FvdepCore.Status.Policy) (ts : String) : FvdepCore.Status.Common :=
-        ⟨vkey.request, Core.commit, FvdepCore.Judge.v1.id, p, ts⟩
+        ⟨vkey.request, Core.commit, FvdepCore.Judge.verification.id, p, ts⟩
       let rc (p : FvdepCore.Status.Policy) : FvdepCore.Status.Receipt :=
         .proof (common p "2020-01-01T00:00:00Z") (hexOf 'd') (hexOf 'e')
       let one (c : Ctx) (o : ModOut) : Report := report c t [(e, o)]
@@ -6926,7 +6962,7 @@ def ioCases : List (String × IO Bool) :=
     ("status: a current receipt = one capture of the modules, then C3's inputs (here: a module " ++
         "the pinned library lacks = exit 2, its line on stderr) (U8 S1)",
       do
-      match ← lockOf proofToml FvdepCore.Judge.v1.id with
+      match ← lockOf proofToml FvdepCore.Judge.verification.id with
       | none =>
         return false
       | some lk =>
@@ -6939,7 +6975,7 @@ def ioCases : List (String × IO Bool) :=
                     "\n"],
               some 2)),
     ("status: a failed capture = its stop, exit 2; --json: then the stop's envelope (U8 S1, J1)", do
-      match ← lockOf proofToml FvdepCore.Judge.v1.id with
+      match ← lockOf proofToml FvdepCore.Judge.verification.id with
       | none =>
         return false
       | some lk =>
@@ -11023,8 +11059,9 @@ def cases : List (String × (Unit → Bool)) :=
           (macros he).length == 6
       | _, _ => false),
     ("clib: P1 the fingerprint refusal exactly on another fingerprint", fun _ =>
-      fingerprintStop FvdepCore.Judge.v1 FvdepCore.Judge.v1.fingerprint == none &&
-        (fingerprintStop FvdepCore.Judge.v1 "00").isSome),
+      fingerprintStop FvdepCore.Judge.verification FvdepCore.Judge.verification.fingerprint ==
+          none &&
+        (fingerprintStop FvdepCore.Judge.verification "00").isSome),
     ("clib: P2 the first differing pin (absent, another digest, a missing or surplus " ++
         "observation)",
       fun _ =>
@@ -11203,8 +11240,8 @@ def job : FvdepCore.Workflow.BuildLib.Job :=
     e := entry
     receipt :=
       .proof
-        ⟨{ CheckT.vkey.request with decl := entry.decl }, Core.commit, FvdepCore.Judge.v1.id,
-          .required, "2026-12-04T00:00:00Z"⟩
+        ⟨{ CheckT.vkey.request with decl := entry.decl }, Core.commit,
+          FvdepCore.Judge.verification.id, .required, "2026-12-04T00:00:00Z"⟩
         (CheckT.hexOf 'd') (CheckT.hexOf 'e')
     d1 := CheckT.hexOf 'd'
     srcs := []

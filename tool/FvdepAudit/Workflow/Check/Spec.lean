@@ -397,7 +397,7 @@ def judgedS (key : ChallengeKey) (os : List Obs) (ds : List String)
   .judged key (result key (os.map fun x => ⟨key, x⟩)) ds ex
 
 /-- C6 after the phases: both exports built → each re-hashed against its observation (else
-infrastructure), S → G → A (`stages` under `v1`), then — reached — K once on e2 (its own
+infrastructure), S → G → A (`stages` under `verification`), then — reached — K once on e2 (its own
 infrastructure kept beside the stages' observations); else E5 over what the phases observed. -/
 def JudgeRun (h : ByteArray → String) (key : ChallengeKey) (jr : FvdepCore.Judge.Request) (i : Nat)
     (s : String) (pr : Except Cause PhaseOut) (evs : Evs) (o : ModOut) : Prop :=
@@ -413,7 +413,7 @@ def JudgeRun (h : ByteArray → String) (key : ChallengeKey) (jr : FvdepCore.Jud
             judgedS key
               (base ++ [.infra .io "the frozen exports differ from their phases' digests"]) [] none
       else
-        let pre := stages v1 Lean.githash Lean.versionString jr d1 d2 (.ok e1) (.ok e2)
+        let pre := stages verification Lean.githash Lean.versionString jr d1 d2 (.ok e1) (.ok e2)
         let ds := pre.details.map FvdepCore.Profile.cutDetail
         if pre.kernels then
           Asked (.kernels i e2 d2) Workflow.Response.kernels evs fun ks rest =>
@@ -454,7 +454,8 @@ def transportedS (tr : Option FvdepCore.Lifecycle.Transport) (implC proofC : Str
 trusted root (J3: the mandatory inventory, `Eq`, the spec, the ABI shape in use) = `schema`; the
 transport's theorem + extra sources (`transportedS`: its stop = `schema`); else the key (S0's
 template over the manifest's + the registry's names — the transport's theorem in place of the
-manifest's proof —, the pin, `v1`) + the phases (the proof projection + the extra sources). -/
+manifest's proof —, the pin, `verification`) + the phases (the proof projection + the extra
+sources). -/
 def ResolvedRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
     (s specClosure implD proofD : String) (impl proof : List (String × ByteArray))
     (tr : Option FvdepCore.Lifecycle.Transport) (spec : Name) (abi : Option (Name × Name))
@@ -484,7 +485,8 @@ def ResolvedRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Ma
             let jr : FvdepCore.Judge.Request :=
               ⟨implN, spec, FvdepCore.Oracle.nameOf proofT, used.map (·.2), .eq⟩
             let key : ChallengeKey :=
-              ⟨⟨e.decl, specClosure, some implD, some proofD, none⟩, c.mf.library, v1.evidence,
+              ⟨⟨e.decl, specClosure, some implD, some proofD, none⟩, c.mf.library,
+                verification.evidence,
                 statementDigest h
                   ⟨shape, implC, toString spec, proofT, used.map (toString ·.2), .eq, none⟩⟩
             let req : Workflow.PhaseReq :=
@@ -621,8 +623,8 @@ def ProofRun (h : ByteArray → String) (lim : Limits) (c : Ctx) (i : Nat)
 /-- C7 after the oracle's answers: the adapter step on the same request lines, then E7 over the
 run's typed observations (C10 written apart: `PairRun`), each as `Differential.render` prints it
 (a comparison's fields claimed: `renderKind`; the fault texts tested), under the key — the
-declaration, `spec_closure`, the adapter frame's digest, the pin, `v1`, statement `""` (E7 judges
-comparisons). -/
+declaration, `spec_closure`, the adapter frame's digest, the pin, `verification`, statement `""` (E7
+judges comparisons). -/
 def AdapterRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure : String)
     (argv : List String) (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
     (ws : List FvdepCore.Protocol.Reply) (lines : ByteArray) (evs : Evs) (o : ModOut) : Prop :=
@@ -635,7 +637,8 @@ def AdapterRun (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry) (s specClosure
           FvdepAudit.Workflow.Differential.Spec.PairRun sig reqs ws ob ps ∧
             o =
               judgedS
-                ⟨⟨e.decl, specClosure, none, none, some ob.frame⟩, c.mf.library, v1.evidence, ""⟩
+                ⟨⟨e.decl, specClosure, none, none, some ob.frame⟩, c.mf.library,
+                  verification.evidence, ""⟩
                 (ps.map (Differential.render sig argv ob)) [] none
 
 /-- C7 after the entry's spec: the spec's export (U5b E4) + its signature, C9's requests (each
@@ -950,10 +953,11 @@ def fallbackS : StatusHead → FvdepCore.Doc.SnapshotState
   | .fetched c t => ⟨some c, if FvdepCore.Doc.isUtc t then some t else none, none⟩
   | .pinned p => ⟨some p, none, none⟩
 
-/-- U2 P3: a judged module's fresh receipt (its key's request, the pin, `v1`, the saved policy,
-the clock's `t`). -/
+/-- U2 P3: a judged module's fresh receipt (its key's request, the pin, `verification`, the saved
+policy, the clock's `t`). -/
 def freshS (c : Ctx) (t : String) : ModOut → Option Receipt
-  | .judged key r _ ex => receiptOf ⟨key.request, c.mf.library, v1.id, c.mf.policy, t⟩ r ex
+  | .judged key r _ ex =>
+    receiptOf ⟨key.request, c.mf.library, verification.id, c.mf.policy, t⟩ r ex
   | _ => none
 
 /-- Interface §5 (J2's policy reasons): the clauses `required` adds beside the verdict — not

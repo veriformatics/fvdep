@@ -155,7 +155,7 @@ theorem entriesOk_run {g v : String} {k : Nat} {t : Tables} {ls : List (List UIn
   | record _ _ _ _ _ _ _ _ _ hr _ ih =>
     intro h0 t'' ho
     cases hr with
-    | ok r _ _ ha => exact ih (entriesOk_apply h0 ha) t'' ho
+    | ok r _ _ _ ha => exact ih (entriesOk_apply h0 ha) t'' ho
 
 theorem entriesOk_read {g v : String} {b : ByteArray} {t : Tables}
     (h : readTables g v b = .ok t) : EntriesOk t :=

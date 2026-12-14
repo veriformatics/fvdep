@@ -408,7 +408,7 @@ theorem runs_pins (h : ByteArray → String) (lim : Limits) (j : Job) (evs : Evs
   | error k => simp only [runs_halt, infra_eq, publicOf_eq]
   | ok fp =>
     simp only
-    cases fingerprintStop FvdepCore.Judge.v1 fp with
+    cases fingerprintStop FvdepCore.Judge.verification fp with
     | some why => simp only [runs_halt, infra_eq]
     | none =>
       refine runs_ask _ _ _ fit_natives (fun _ => rfl) _ _ rest code _ fun nv rest2 => ?_

@@ -174,6 +174,46 @@ theorem fresh_ok (tbl : String) (n i : Nat) : fresh tbl n i = .ok () ↔ i = n :
   · simp [h, pure, Except.pure]
   · simp [h, outside]
 
+/-- X2: the native check passes exactly within Lean's native bounds. -/
+theorem native_ok (r : Raw) : native r = .ok () ↔ Native r := by
+  cases r with
+  | name i f => simp [native, Native, pure, Except.pure]
+  | level i f =>
+    by_cases h : i ≤ 16777215
+    · simp [native, Native, h, pure, Except.pure]
+    · simp [native, Native, h, outside]
+  | expr i f =>
+    cases f with
+    | bvar k =>
+      by_cases h : k ≤ 1048574
+      · simp [native, Native, h, pure, Except.pure]
+      · simp [native, Native, h, outside]
+    | _ => simp [native, Native, pure, Except.pure]
+  | decl d => simp [native, Native, pure, Except.pure]
+
+/-- X2: the native check's failure = outside the profile, past Lean's native bounds. -/
+theorem native_error (r : Raw) (c : Class) (w : String) (h : native r = .error (c, w)) :
+    c = .profile ∧ ¬Native r := by
+  refine ⟨?_, fun hn => ?_⟩
+  · cases r with
+    | name i f => simp [native, pure, Except.pure] at h
+    | level i f =>
+      by_cases hi : i ≤ 16777215
+      · simp [native, hi, pure, Except.pure] at h
+      · simp only [native, hi, ite_false, outside, Except.error.injEq, Prod.mk.injEq] at h
+        exact h.1.symm
+    | expr i f =>
+      cases f with
+      | bvar k =>
+        by_cases hk : k ≤ 1048574
+        · simp [native, hk, pure, Except.pure] at h
+        · simp only [native, hk, ite_false, outside, Except.error.injEq, Prod.mk.injEq] at h
+          exact h.1.symm
+      | _ => simp [native, pure, Except.pure] at h
+    | decl d => simp [native, pure, Except.pure] at h
+  · rw [(native_ok r).2 hn] at h
+    cases h
+
 /-- U7 X8: the index of declared names = the names of the declarations so far. -/
 def DeclaredIndex (t : Tables) : Prop :=
   ∀ n, t.declared.contains n = true ↔ n ∈ t.decls.toList.map (·.name)
@@ -252,7 +292,7 @@ theorem mapM_denoteItem_ok (t : Tables) (ds : List Item) (os : List Decl) :
 theorem items_eq (d : DeclF) : items d = itemsOf d := by cases d <;> rfl
 
 theorem apply_ok (t : Tables) (hi : DeclaredIndex t) (r : Raw) (t' : Tables) :
-    apply t r = .ok t' ↔ ApplySpec t r t' := by
+    apply t r = .ok t' ↔ Native r ∧ ApplySpec t r t' := by
   cases r with
   | name i
     f =>
@@ -260,27 +300,29 @@ theorem apply_ok (t : Tables) (hi : DeclaredIndex t) (r : Raw) (t' : Tables) :
     constructor
     · rintro ⟨u, hu, n, hn, rfl⟩
       cases u
-      exact ⟨(fresh_ok _ _ _).1 hu, n, hn, rfl⟩
-    · rintro ⟨hu, n, hn, rfl⟩
+      exact ⟨trivial, (fresh_ok _ _ _).1 hu, n, hn, rfl⟩
+    · rintro ⟨-, hu, n, hn, rfl⟩
       exact ⟨(), (fresh_ok _ _ _).2 hu, n, hn, rfl⟩
   | level i
     f =>
     simp only [apply, ApplySpec, bind_ok, denoteLevel_ok, pure, Except.pure, Except.ok.injEq]
     constructor
-    · rintro ⟨u, hu, n, hn, rfl⟩
+    · rintro ⟨u, hu, u', hn, n, hl, rfl⟩
       cases u
-      exact ⟨(fresh_ok _ _ _).1 hu, n, hn, rfl⟩
-    · rintro ⟨hu, n, hn, rfl⟩
-      exact ⟨(), (fresh_ok _ _ _).2 hu, n, hn, rfl⟩
+      cases u'
+      exact ⟨(native_ok _).1 hn, (fresh_ok _ _ _).1 hu, n, hl, rfl⟩
+    · rintro ⟨hn, hu, n, hl, rfl⟩
+      exact ⟨(), (fresh_ok _ _ _).2 hu, (), (native_ok _).2 hn, n, hl, rfl⟩
   | expr i
     f =>
     simp only [apply, ApplySpec, bind_ok, denoteExpr_ok, pure, Except.pure, Except.ok.injEq]
     constructor
-    · rintro ⟨u, hu, n, hn, rfl⟩
+    · rintro ⟨u, hu, u', hn, n, he, rfl⟩
       cases u
-      exact ⟨(fresh_ok _ _ _).1 hu, n, hn, rfl⟩
-    · rintro ⟨hu, n, hn, rfl⟩
-      exact ⟨(), (fresh_ok _ _ _).2 hu, n, hn, rfl⟩
+      cases u'
+      exact ⟨(native_ok _).1 hn, (fresh_ok _ _ _).1 hu, n, he, rfl⟩
+    · rintro ⟨hn, hu, n, he, rfl⟩
+      exact ⟨(), (fresh_ok _ _ _).2 hu, (), (native_ok _).2 hn, n, he, rfl⟩
   | decl
     d =>
     have hc : ∀ n, t.declared.contains n = false ↔ n ∉ t.decls.toList.map (·.name) := fun n => by
@@ -290,8 +332,8 @@ theorem apply_ok (t : Tables) (hi : DeclaredIndex t) (r : Raw) (t' : Tables) :
       Except.pure, Except.ok.injEq]
     constructor
     · rintro ⟨os, ⟨hl, hp⟩, s, ⟨hn, hs, rfl⟩, rfl⟩
-      exact ⟨os, hl, hp, hn, hs, rfl⟩
-    · rintro ⟨os, hl, hp, hn, hs, rfl⟩
+      exact ⟨trivial, os, hl, hp, hn, hs, rfl⟩
+    · rintro ⟨-, os, hl, hp, hn, hs, rfl⟩
       exact ⟨os, ⟨hl, hp⟩, _, ⟨hn, hs, rfl⟩, rfl⟩
 
 theorem declaredIndex_initial : DeclaredIndex initial := by
@@ -316,7 +358,7 @@ theorem declaredIndex_apply {t : Tables} {r : Raw} {t' : Tables} (hi : DeclaredI
     intro n
     simp only [contains_foldl_insert, hi n, Array.toList_append, List.map_append, List.mem_append]
 
-/-! ## Failure classes: density alone is outside the profile -/
+/-! ## Failure classes: density + the native bounds alone are outside the profile -/
 
 theorem bind_error {α β : Type} (m : R α) (f : α → R β) (e : Class × String) :
     (m >>= f) = .error e ↔ m = .error e ∨ ∃ x, m = .ok x ∧ f x = .error e := by
@@ -443,9 +485,10 @@ theorem fresh_error (tbl : String) (n i : Nat) (c : Class) (w : String)
   · simp only [hi, beq_iff_eq, ite_false, outside, Except.error.injEq, Prod.mk.injEq] at h
     exact ⟨h.1.symm, hi⟩
 
-/-- Stage 2's failure class: outside the profile exactly when the record is not dense. -/
+/-- Stage 2's failure class: outside the profile exactly when the record is not dense or lies past
+Lean's native bounds. -/
 theorem apply_class (t : Tables) (r : Raw) (c : Class) (w : String)
-    (h : apply t r = .error (c, w)) : c = .profile ↔ ¬Dense t r := by
+    (h : apply t r = .error (c, w)) : c = .profile ↔ (¬Dense t r ∨ ¬Native r) := by
   cases r with
   | name i f =>
     simp only [apply, bind_error] at h
@@ -456,35 +499,49 @@ theorem apply_class (t : Tables) (r : Raw) (c : Class) (w : String)
         (fresh_ok _ _ _).1
           (by
             cases u; exact hu)
-      simp [Dense, hi, onlyBad_denoteName t f c w h]
+      simp [Dense, Native, hi, onlyBad_denoteName t f c w h]
     · simp [pure, Except.pure] at h
   | level i f =>
     simp only [apply, bind_error] at h
-    rcases h with h | ⟨u, hu, h | ⟨x, _, h⟩⟩
+    rcases h with h | ⟨u, hu, h | ⟨u', hn, h | ⟨x, _, h⟩⟩⟩
     · obtain ⟨rfl, hi⟩ := fresh_error _ _ _ _ _ h
       simp [Dense, hi]
+    · obtain ⟨rfl, hn⟩ := native_error _ _ _ h
+      simp [hn]
     · have hi :=
         (fresh_ok _ _ _).1
           (by
             cases u; exact hu)
-      simp [Dense, hi, onlyBad_denoteLevel t f c w h]
+      have hn :=
+        (native_ok _).1
+          (by
+            cases u'; exact hn)
+      subst hi
+      simp [Dense, hn, onlyBad_denoteLevel t f c w h]
     · simp [pure, Except.pure] at h
   | expr i f =>
     simp only [apply, bind_error] at h
-    rcases h with h | ⟨u, hu, h | ⟨x, _, h⟩⟩
+    rcases h with h | ⟨u, hu, h | ⟨u', hn, h | ⟨x, _, h⟩⟩⟩
     · obtain ⟨rfl, hi⟩ := fresh_error _ _ _ _ _ h
       simp [Dense, hi]
+    · obtain ⟨rfl, hn⟩ := native_error _ _ _ h
+      simp [hn]
     · have hi :=
         (fresh_ok _ _ _).1
           (by
             cases u; exact hu)
-      simp [Dense, hi, onlyBad_denoteExpr t f c w h]
+      have hn :=
+        (native_ok _).1
+          (by
+            cases u'; exact hn)
+      subst hi
+      simp [Dense, hn, onlyBad_denoteExpr t f c w h]
     · simp [pure, Except.pure] at h
   | decl d =>
     simp only [apply, bind_error] at h
     rcases h with h | ⟨ds, _, h | ⟨x, _, h⟩⟩
-    · simp [Dense, onlyBad_mapM _ (onlyBad_denoteItem t) (items d) c w h]
-    · simp [Dense, onlyBad_addNames t.declared ds c w h]
+    · simp [Dense, Native, onlyBad_mapM _ (onlyBad_denoteItem t) (items d) c w h]
+    · simp [Dense, Native, onlyBad_addNames t.declared ds c w h]
     · simp [pure, Except.pure] at h
 
 end FvdepAudit.Export.Proof

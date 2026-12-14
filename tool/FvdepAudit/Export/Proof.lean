@@ -130,16 +130,17 @@ theorem recordStep_ok (t : Tables) (hi : DeclaredIndex t) (v : Value) (t' : Tabl
   rw [bind_ok]
   constructor
   · rintro ⟨r, hr, ha⟩
-    exact .ok r t' ((parseLine_ok v r).1 hr) ((apply_ok t hi r t').1 ha)
+    obtain ⟨hn, ha⟩ := (apply_ok t hi r t').1 ha
+    exact .ok r t' ((parseLine_ok v r).1 hr) hn ha
   · intro h
     cases h with
-    | ok r _ hv ha => exact ⟨r, (parseLine_ok v r).2 hv, (apply_ok t hi r t').2 ha⟩
+    | ok r _ hv hn ha => exact ⟨r, (parseLine_ok v r).2 hv, (apply_ok t hi r t').2 ⟨hn, ha⟩⟩
 
 /-- A record line the run accepts keeps the declared-name index exact. -/
 theorem declaredIndex_record {t : Tables} {v : Value} {t' : Tables} (hi : DeclaredIndex t)
     (h : RecordStep t v (.ok t')) : DeclaredIndex t' := by
   cases h with
-  | ok r _ _ ha => exact declaredIndex_apply hi ha
+  | ok r _ _ _ ha => exact declaredIndex_apply hi ha
 
 theorem recordStep_error (t : Tables) (hi : DeclaredIndex t) (v : Value) (c : Class) :
     (∃ w, (parseLine v >>= apply t) = .error (c, w)) ↔ RecordStep t v (.error c) := by
@@ -155,13 +156,20 @@ theorem recordStep_error (t : Tables) (hi : DeclaredIndex t) (v : Value) (c : Cl
       | malformed => exact .shape hno fun hm => absurd (hcls.2 hm) (by decide)
     · have hv := (parseLine_ok v r).1 hr
       have hcls := apply_class t r c w h
-      have hno : ∀ t', ¬ApplySpec t r t' := fun t' ha => by
-        rw [(apply_ok t hi r t').2 ha] at h
-        cases h
       cases c with
-      | profile => exact .sparse r hv (hcls.1 rfl)
+      | profile =>
+        by_cases hd : Dense t r
+        · exact .native r hv hd ((hcls.1 rfl).resolve_left fun h => h hd)
+        · exact .sparse r hv hd
       | malformed =>
-        exact .unbound r hv (Classical.byContradiction fun hd => absurd (hcls.2 hd) (by decide)) hno
+        have hd : Dense t r :=
+          Classical.byContradiction fun hd => absurd (hcls.2 (Or.inl hd)) (by decide)
+        have hn : Native r :=
+          Classical.byContradiction fun hn => absurd (hcls.2 (Or.inr hn)) (by decide)
+        have hno : ∀ t', ¬ApplySpec t r t' := fun t' ha => by
+          rw [(apply_ok t hi r t').2 ⟨hn, ha⟩] at h
+          cases h
+        exact .unbound r hv hd hn hno
   · intro h
     cases h with
     | mdata hm =>
@@ -189,23 +197,34 @@ theorem recordStep_error (t : Tables) (hi : DeclaredIndex t) (v : Value) (c : Cl
     | sparse r hv hd =>
       have hp := (parseLine_ok v r).2 hv
       cases ha : apply t r with
-      | ok t' => exact absurd (applySpec_dense ((apply_ok t hi r t').1 ha)) hd
+      | ok t' => exact absurd (applySpec_dense ((apply_ok t hi r t').1 ha).2) hd
       | error e =>
         obtain ⟨c', w⟩ := e
-        have := (apply_class t r c' w ha).2 hd
+        have := (apply_class t r c' w ha).2 (Or.inl hd)
         subst this
         exact
           ⟨w, by
             rw [hp]; exact ha⟩
-    | unbound r hv hd hno =>
+    | native r hv hd hn =>
       have hp := (parseLine_ok v r).2 hv
       cases ha : apply t r with
-      | ok t' => exact absurd ((apply_ok t hi r t').1 ha) (hno t')
+      | ok t' => exact absurd ((apply_ok t hi r t').1 ha).1 hn
+      | error e =>
+        obtain ⟨c', w⟩ := e
+        have := (apply_class t r c' w ha).2 (Or.inr hn)
+        subst this
+        exact
+          ⟨w, by
+            rw [hp]; exact ha⟩
+    | unbound r hv hd hn hno =>
+      have hp := (parseLine_ok v r).2 hv
+      cases ha : apply t r with
+      | ok t' => exact absurd ((apply_ok t hi r t').1 ha).2 (hno t')
       | error e =>
         obtain ⟨c', w⟩ := e
         have hcls := apply_class t r c' w ha
         cases c' with
-        | profile => exact absurd (hcls.1 rfl) (fun h => h hd)
+        | profile => exact absurd (hcls.1 rfl) fun h => h.elim (fun h => h hd) fun h => h hn
         | malformed =>
           exact
             ⟨w, by

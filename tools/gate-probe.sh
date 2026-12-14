@@ -1098,7 +1098,7 @@ elif args in (["admit", "--help"], ["help", "admit"]):
 elif args[:1] == ["admit"]:
     fd, text, code = 2, admit_usage, 2
 elif args == ["trust"]:
-    fd, text, code = 1, "Verification profile fvdep/verification/1\nTrusted residue:\n", 0
+    fd, text, code = 1, "Verification profile fvdep/verification/2\nTrusted residue:\n", 0
 elif args in (["trust", "--help"], ["help", "trust"]):
     fd, text, code = 1, trust_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["trust"]:

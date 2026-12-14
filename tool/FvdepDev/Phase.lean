@@ -276,7 +276,8 @@ def check (o : Options) : IO UInt32 := do
       return 2
   let implD := FvdepIO.Hash.digest .implSources (FvdepCore.Phase.sourceFiles src.impl)
   let proofD := FvdepIO.Hash.digest .proofSources (FvdepCore.Phase.sourceFiles src.proof)
-  let jp := FvdepDev.Judge.withJudgeLimits FvdepCore.Judge.v1 o.judgeWork o.kernelDeadlines
+  let jp :=
+    FvdepDev.Judge.withJudgeLimits FvdepCore.Judge.verification o.judgeWork o.kernelDeadlines
   let key : FvdepCore.Evidence.ChallengeKey :=
     { request :=
         { decl := entry.decl

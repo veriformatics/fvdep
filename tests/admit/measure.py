@@ -37,10 +37,11 @@ COMPAT = OPS[:1] + ["ADMITTED base64.encode@1.0.1"] + OPS[1:] + PROFILES
 # preview's unmapped exact relation, contract U10 L3).
 STATEMENTS = {"launch": 43, "compat": 46}
 OPEN = {("npm:base64-js@1.5.1@1.1.0", "prop FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.toByteArrayExact")}
-# Q1 (contract U7 Q): the E cases' maxima — U7-E2's judge suite ×3 — per kernel wall (ms) + S + G
-# work; their inputs are unchanged since (the union below = these + admission's).
+# Q1 + Q3 (contract U7 Q): the E cases' maxima — the judge suite ×3 at U7-E2 (each kernel's wall, ms)
+# + at Q3 (S + G work: U9-B's launch accumulators moved `E.abi.decode` to 2,136,678) — the union
+# below = these + admission's.
 E_MS = {"lean": 5635, "con-leche": 6328, "nanoda": 2361}
-E_WORK = 2135940
+E_WORK = 2136678
 DECODE_NODES = 1000000  # B5's per-walk budget (U5b T's default)
 SLICE = "fvapi_gate.slice"
 

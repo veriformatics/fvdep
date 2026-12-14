@@ -151,7 +151,7 @@ def stmtWord : Stmt → String
 
 /-- The opaques G3's closure reaches for `r`, in reach order (S passed; else none). -/
 def reached (w1 w2 : View) (r : Request) : List Name :=
-  match statement w1 w2 r v1.work {} with
+  match statement w1 w2 r verification.work {} with
   | (.matched, fuel, memo) =>
     (graphWalk w1 w2 (fuel + 1) (walkStart r fuel memo)).2.order.reverse.filter (isOpaque w1)
   | _ => []
@@ -194,7 +194,7 @@ def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (s : String) (P : Name)
           | none => tsv ["open", s, stmtWord y.1]
           | some t =>
             let r := requestOf e.spec t y.1
-            let pre := preOf v1 c.d1 d2 c.w1 w2 r
+            let pre := preOf verification c.d1 d2 c.w1 w2 r
             let ops :=
               match w2 with
               | .ok w => reached c.w1 w r
@@ -255,7 +255,7 @@ def measure (dir file : String) (rev : Option String) : IO UInt32 := do
           | .error g =>
             measured st os as ws log (Admit.Plan.gstop g)
           | .ok c =>
-            let code ← measured st os as ws log (Admit.Plan.entries Cli.sha {} v1 c)
+            let code ← measured st os as ws log (Admit.Plan.entries Cli.sha {} verification c)
             let xs := (← log.get).exports.toList
             log.modify fun m => { m with lines := m.lines ++ (summary c xs).toArray }
             pure code)
@@ -293,7 +293,7 @@ def run : List String → IO UInt32
   | [dir, "--measure", file, "--base", r] => measure dir file (some r)
   | dir :: rest =>
     match overrides {} none false rest with
-    | some (lim, rev) => FvdepIO.executeWith none (Admit.Plan.plan Cli.sha lim v1 dir rev)
+    | some (lim, rev) => FvdepIO.executeWith none (Admit.Plan.plan Cli.sha lim verification dir rev)
     | none => do
       IO.eprint usage
       return 2

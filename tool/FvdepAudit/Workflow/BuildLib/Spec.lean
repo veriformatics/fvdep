@@ -360,14 +360,14 @@ def BarrierRun (h : ByteArray → String) (lim : Limits) (j : Job) (fp root view
           | .refused _ f => Refused s (refusedReason j.impl f).detail [refusalCause f] rest2 code
           | .infra k d => Halted (infraS (publicS k) s!"{s}: {d}") [] rest2 code
 
-/-- P1 (T1's fingerprint = `v1`'s) → P2 (each native pin's observation = its digest, then the
-closed view: a toolchain file refusing it = `toolchain`) → the barrier. -/
+/-- P1 (T1's fingerprint = `verification`'s) → P2 (each native pin's observation = its digest, then
+the closed view: a toolchain file refusing it = `toolchain`) → the barrier. -/
 def PinsRun (h : ByteArray → String) (lim : Limits) (j : Job) (evs : Evs) (code : UInt32) : Prop :=
   Asked (.tools false) Workflow.Response.tools evs fun t rest =>
     match t with
     | .error k => Halted (infraS (publicS k.code) k.detail) [] rest code
     | .ok fp =>
-      match fingerprintStop FvdepCore.Judge.v1 fp with
+      match fingerprintStop FvdepCore.Judge.verification fp with
       | some why => Halted (infraS .toolchain why) [] rest code
       | none =>
         Asked .natives Workflow.Response.natives rest fun nv rest2 =>
@@ -390,8 +390,8 @@ def PinsRun (h : ByteArray → String) (lim : Limits) (j : Job) (evs : Evs) (cod
 /-- C3 without a build for the entry (`status`'s `InputsRun` with continuations): the active index
 row, U11 T's transport stage (`TransportRun`), K2's discovery + E2's coherence, the request key over
 the discovered files + the capture's projections (the proof sources over T4's `proofFiles`), the
-pin, `v1`'s id → `K` (+ the discovered sources + the implementation's projection); a stop → `S`.
--/
+pin, `verification`'s id → `K` (+ the discovered sources + the implementation's projection); a stop
+→ `S`. -/
 def FoundRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (S : Stop → Evs → Prop)
     (K : Inputs → List Src → List (String × ByteArray) → Evs → Prop) (evs : Evs) : Prop :=
@@ -436,7 +436,7 @@ def FoundRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteA
                         (FvdepCore.Hash.frame "fvdep/proof-sources/1"
                           (FvdepCore.Lifecycle.proofFiles proof tr))),
                     none⟩,
-                  c.mf.library, FvdepCore.Judge.v1.id⟩
+                  c.mf.library, FvdepCore.Judge.verification.id⟩
                 srcs impl rest
             | _, _ => S (infraS .io s!"{s}: a module the capture lacks") rest
 

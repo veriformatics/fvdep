@@ -3,7 +3,7 @@ import FvdepCore.Judge.Profile
 
 /-! Proofs: K2's status table (contract `docs/contracts/U7-judge.md` K2) — `kernelStatus` reports
 accept, reject, decline, infrastructure + timeout exactly in the spec's cases (crash = the rest) —
-+ V2's bridge (U2's challenge profile from v1). -/
++ V2's bridge (U2's challenge profile from `verification`). -/
 
 namespace FvdepAudit.Judge.Proof
 
@@ -341,6 +341,7 @@ theorem pinCheck_exact (p : VProfile) (f : String) (d : Kernel → Option String
 
 /-- U7 V2 `profileBridge`. -/
 theorem profile_bridge :
-    v1.evidence = ⟨"fvdep/verification/1", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
+    verification.evidence =
+      ⟨"fvdep/verification/2", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
 
 end FvdepAudit.Judge.Proof

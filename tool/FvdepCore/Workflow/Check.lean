@@ -458,7 +458,8 @@ def onPhases (h : ByteArray → String) (j : Job) : Except Cause Workflow.PhaseO
         judged (base ++ [.infra .io "the frozen exports differ from their phases' digests"]) [] none
       else
         let pre :=
-          stages FvdepCore.Judge.v1 Lean.githash Lean.versionString j.jr d1 d2 (.ok e1) (.ok e2)
+          stages FvdepCore.Judge.verification Lean.githash Lean.versionString j.jr d1 d2 (.ok e1)
+            (.ok e2)
         if pre.kernels then
           ask (.kernels j.i e2 d2) Workflow.Response.kernels? (.pure (internalOut "the kernels"))
             (onKernels j pre d1 d2 base)
@@ -536,7 +537,7 @@ def resolved (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manif
                     proofSources := some proofD
                     adapter := none }
                 library := c.mf.library
-                profile := FvdepCore.Judge.v1.evidence
+                profile := FvdepCore.Judge.verification.evidence
                 statement := statementDigest h tpl }
             let req : Workflow.PhaseReq :=
               { tree := c.snap.tree
@@ -704,7 +705,7 @@ def onAdapter (c : Ctx) (e : FvdepCore.Manifest.Entry) (s specClosure : String) 
             proofSources := none
             adapter := some o.frame }
         library := c.mf.library
-        profile := FvdepCore.Judge.v1.evidence
+        profile := FvdepCore.Judge.verification.evidence
         statement := "" }
     .pure
       (.judged key (result key ((Differential.pair sig argv reqs oracle o).map (⟨key, ·⟩))) [] none)
@@ -858,7 +859,7 @@ def resultOf : ModOut → Result
 `t`. -/
 def freshOf (c : Ctx) (t : String) : ModOut → Option Receipt
   | .judged key r _ ex =>
-    receiptOf ⟨key.request, c.mf.library, FvdepCore.Judge.v1.id, c.mf.policy, t⟩ r ex
+    receiptOf ⟨key.request, c.mf.library, FvdepCore.Judge.verification.id, c.mf.policy, t⟩ r ex
   | _ => none
 
 /-- J2 + interface §5: a clause the saved policy adds beside the verdict, failed. -/

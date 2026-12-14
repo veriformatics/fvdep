@@ -188,11 +188,11 @@ def cliAdmitArgs : Prop :=
               (args = ["admit", d, "--base", b] ∨ args = ["admit", "--base", b, d]))
 
 /-- U7 B1: a well-formed `fvdep admit` line runs the admission plan with SHA-256 hex digests, T's
-default limits + the verification profile `v1`. -/
+default limits + the verification profile `verification`. -/
 def cliAdmit : Prop :=
   ∀ (args : List String) (d : String) (r : Option String),
     Cli.admitArgs args = some (d, r) →
-      Cli.plan args = Admit.Plan.plan Cli.sha {} FvdepCore.Judge.v1 d r
+      Cli.plan args = Admit.Plan.plan Cli.sha {} FvdepCore.Judge.verification d r
 
 /-- U7 B1: an `admit` line outside the grammar (`cliAdmitArgs`), `admit --help` aside = exit 2,
 `admit`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
@@ -2403,12 +2403,12 @@ without negatives —, its verdict + reasons (U2's result; an infrastructure res
 §5's failed policy clauses (`retracted`, `policy_proof_required`: `required` alone), U2 P1's
 policy, P8's retraction from the status snapshot (U11 S1: `snapshotS`), P9's lock state (the lock's
 first entry for the module vs the fresh receipt = U2 P3's `receiptOf` over the module's key, the
-pin, `v1`, the policy + the clock), the exit-2 causes in manifest order, P5's first disagreement
-over a present lock, a PROVEN block, the status head (U11 S2: `statusHeadS`) + C11's exit (U2's
-`checkExit` over the fresh results with P8); the text path's exit = the report's; §5's clauses
-explain U2 P1 (J2): a verdict meets the saved policy exactly when it is PROVEN or MATCHED with no
-failed clause. The text over the report (`present`: the lines' wording) = tested presentation;
-`checkOrder`'s `Finished` writes it (+ the envelope) from the report alone. -/
+pin, `verification`, the policy + the clock), the exit-2 causes in manifest order, P5's first
+disagreement over a present lock, a PROVEN block, the status head (U11 S2: `statusHeadS`) + C11's
+exit (U2's `checkExit` over the fresh results with P8); the text path's exit = the report's; §5's
+clauses explain U2 P1 (J2): a verdict meets the saved policy exactly when it is PROVEN or MATCHED
+with no failed clause. The text over the report (`present`: the lines' wording) = tested
+presentation; `checkOrder`'s `Finished` writes it (+ the envelope) from the report alone. -/
 def checkResults : Prop :=
   (∀ (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)),
       report c t outs = reportS c t outs) ∧
@@ -2724,7 +2724,7 @@ def statusResults : Prop :=
 barrier) = `InputsRun`: the active index row, U11 T's transport (a `proof_for` entry: the pinned
 tree's `lifecycle-v1.json` read + its discovery), K2's discovery + E2's coherence, the request key =
 the declaration + the H3 digests of the entry closure + the module's captured implementation + proof
-files (+ T4's selected sources + descriptor with a transport), the pin, `v1`'s id. -/
+files (+ T4's selected sources + descriptor with a transport), the pin, `verification`'s id. -/
 def inputsExact : Prop :=
   ∀ (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn),
@@ -4732,10 +4732,10 @@ def pinCheckExact : Prop :=
     pinCheck p f d = none ↔
       f = p.fingerprint ∧ ∀ k ∈ kernels, ∀ h, d k = some h → h = (p.kernel k).sha256
 
-/-- U7 V2: the challenge profile U2 judges by (E1) = v1's id + exactly the standard three axioms
-(A2's allowlisted strings). -/
+/-- U7 V2: the challenge profile U2 judges by (E1) = `verification`'s id + exactly the standard
+three axioms (A2's allowlisted strings). -/
 def profileBridge : Prop :=
-  v1.evidence = ⟨"fvdep/verification/1", ["propext", "Classical.choice", "Quot.sound"]⟩
+  verification.evidence = ⟨"fvdep/verification/2", ["propext", "Classical.choice", "Quot.sound"]⟩
 
 end FvdepLedger.Rows.KernelClaims
 
@@ -6069,7 +6069,8 @@ def trustRow : Row :=
   { component := `FvdepCore.Trust
     contract := "U7 Part B B·T; docs/interface.md §3"
     claim :=
-      "`fvdep trust` = T1's lines from the compiled-in `v1` (the profile id, the toolchain, " ++
+      "`fvdep trust` = T1's lines from the compiled-in `verification` (the profile id, " ++
+        "the toolchain, " ++
         "each kernel's command + pinned SHA-256 + deadline + threads in U2's order, the axioms, " ++
         "the export format, the implementation profile + its freeze, the opaques, the canaries, " ++
         "W), then `Trusted residue:` + one `<id>: <reason>` line per residue in the ledger's " ++
@@ -7972,7 +7973,8 @@ def admitPlanRow : Row :=
         "lines + exit (`admitOrder`); an " ++
         "interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart " ++
         "(`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan " ++
-        "with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit " ++
+        "with SHA-256, T's default limits + `verification` (`cliAdmit`); " ++
+        "a line outside it, `admit " ++
         "--help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's " ++
         "effects = admission effects + output writes, no project file (`admitNoWrite`), each " ++
         "write whole lines (`admitLines`), the barrier, the fills + the proof build each " ++
@@ -8191,12 +8193,12 @@ def judgeKernelStepRow : Row :=
         "hacl-sha256", "bwrap", "os", "runtime"]
     unproven := ["kernel-steps"] }
 
-/-- U7 V1–V2: the verification profile v1. -/
+/-- U7 V1–V2: the verification profile `verification`. -/
 def judgeProfileRow : Row :=
   { component := `FvdepCore.Judge.Profile
     contract := "U7 V1–V2, K4"
     claim :=
-      "`v1`: the compiled-in profile (pins, deadlines, threads, the step limits, the " ++
+      "`verification`: the compiled-in profile (pins, deadlines, threads, the step limits, the " ++
         "allowlist, G5's opaque names, W, the implementation profile's freeze) — U2's " ++
         "challenge profile from it = its id + exactly the standard three axioms " ++
         "(`profileBridge`); its kernels = U2's `kernels`, one entry each by construction; the " ++
@@ -8209,7 +8211,7 @@ def judgeProfileRow : Row :=
     claims :=
       [(``KernelClaims.profileBridge, ``FvdepAudit.Judge.Proof.profile_bridge),
         (``KernelClaims.pinCheckExact, ``FvdepAudit.Judge.Proof.pinCheck_exact)]
-    subject := ``FvdepCore.Judge.v1
+    subject := ``FvdepCore.Judge.verification
     path := []
     noCaller := "support"
     residue := []

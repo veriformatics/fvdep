@@ -23,10 +23,10 @@ open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subj
   captureModsS snapshotS ctxSnapshotS statusHeadS headStateS)
 open FvdepAudit.Index.Command.Spec (Out)
 
-/-- S1: the receipt of module `e` names the current verification profile (`v1`'s id). -/
+/-- S1: the receipt of module `e` names the current verification profile (`verification`'s id). -/
 def needsS (lk : Lock) (e : FvdepCore.Manifest.Entry) : Prop :=
   match (entriesFor lk e.decl.module).head? with
-  | some rc => rc.common.profile = FvdepCore.Judge.v1.id
+  | some rc => rc.common.profile = FvdepCore.Judge.verification.id
   | none => False
 
 instance (lk : Lock) (e : FvdepCore.Manifest.Entry) : Decidable (needsS lk e) := by
@@ -38,7 +38,8 @@ index row (absent or removed = `schema`), U11 T's transport stage (`TransportRun
 `proof_for`), K2's discovery of the entry closure (its failure = `io`), E2's coherence (`schema`),
 the module's projections of the capture (a module the capture lacks = `io`), the request key = the
 declaration + the three H3 digests (the spec closure over the discovered files, the implementation
-sources over their projection, the proof sources over T4's `proofFiles`), the pin, `v1`'s id. -/
+sources over their projection, the proof sources over T4's `proofFiles`), the pin, `verification`'s
+id. -/
 def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × ByteArray)) (i : Nat)
     (e : FvdepCore.Manifest.Entry) (evs : Evs) (o : ModIn) : Prop :=
   let s := subjectS e
@@ -90,13 +91,14 @@ def InputsRun (h : ByteArray → String) (c : Ctx) (files : List (String × Byte
                             (FvdepCore.Hash.frame "fvdep/proof-sources/1"
                               (FvdepCore.Lifecycle.proofFiles proof tr))),
                         none⟩,
-                      c.mf.library, FvdepCore.Judge.v1.id⟩
+                      c.mf.library, FvdepCore.Judge.verification.id⟩
             | _, _ => rest = [] ∧ o = .stop (infraS .io s!"{s}: a module the capture lacks")
 
 /-- C7's inputs without a run for a differential entry: the active index row (absent or removed =
 `schema`), K2's discovery of the entry closure (its failure = `io`), E2's coherence (`schema`),
 the adapter frame (C10: argv + the named files' current bytes; a refusal = its cause); the request
-key = the declaration + the spec closure's H3 digest + the frame's digest, the pin, `v1`'s id. -/
+key = the declaration + the spec closure's H3 digest + the frame's digest, the pin, `verification`'s
+id. -/
 def DiffInputsRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.Manifest.Entry)
     (evs : Evs) (o : ModIn) : Prop :=
   let s := subjectS e
@@ -140,7 +142,7 @@ def DiffInputsRun (h : ByteArray → String) (c : Ctx) (i : Nat) (e : FvdepCore.
                             (FvdepCore.Index.Statuses.closureFiles (FvdepCore.Oracle.factsOf srcs)
                               M)),
                         none, none, some d⟩,
-                      c.mf.library, FvdepCore.Judge.v1.id⟩
+                      c.mf.library, FvdepCore.Judge.verification.id⟩
 
 /-- S1 per module: an older receipt = no effect; a proof entry = `InputsRun`; a differential entry
 = `DiffInputsRun`. -/
@@ -160,11 +162,11 @@ def LoopRun (h : ByteArray → String) (lk : Lock) (c : Ctx) (files : List (Stri
         EntryRun h lk c files i e evs₁ o ∧
         LoopRun h lk c files (i + 1) es evs₂ rest ∧ outs = (e, o) :: rest
 
-/-- P6 + P7's inputs of a module, written apart: its read inputs, else its declaration under `v1`'s
-id (an older receipt; an exit-2 module's are never read: its exit is 2). -/
+/-- P6 + P7's inputs of a module, written apart: its read inputs, else its declaration under
+`verification`'s id (an older receipt; an exit-2 module's are never read: its exit is 2). -/
 def inputsS (c : Ctx) (e : FvdepCore.Manifest.Entry) : ModIn → Inputs
   | .inputs i => i
-  | _ => ⟨⟨e.decl, "", none, none, none⟩, c.mf.library, FvdepCore.Judge.v1.id⟩
+  | _ => ⟨⟨e.decl, "", none, none, none⟩, c.mf.library, FvdepCore.Judge.verification.id⟩
 
 /-- S1 + S2's report written apart over agreeing files: each module without an exit-2 cause +
 U2 P6's reason over its inputs (P8 over the status snapshot: `ctxSnapshotS`), the exit-2 causes in

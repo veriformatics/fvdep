@@ -177,6 +177,15 @@ def Dense (t : Tables) : Raw → Prop
   | .expr i _ => i = t.exprs.size
   | .decl _ => True
 
+/-- X2: Lean's native bounds (what its `Expr` + `Level` values can hold): a `bvar` index at most
+1,048,574 (an expression's loose bound-variable range = 20 bits, `bvar k` spanning `k + 1`), a
+level index at most 16,777,215 (a level's depth = 24 bits, and a level's depth ≤ its index); every
+other record within them. -/
+def Native : Raw → Prop
+  | .level i _ => i ≤ 16777215
+  | .expr _ (.bvar k) => k ≤ 1048574
+  | _ => True
+
 /-- X3 + X4: a record's declarations (an inductive block: its types, then constructors, then
 recursors), each with what the projection keeps + the other references the record holds (`all`,
 `ctors`, `induct`, a rule's `ctor` + `rhs`). -/
@@ -299,16 +308,20 @@ inductive HeaderStep (githash version : String) (v : Value) : Except Class Unit 
       v ≠ headerLayout githash version → HeaderStep githash version v (.error .profile)
   | shape : ¬HeaderShape v → HeaderStep githash version v (.error .malformed)
 
-/-- X2–X5: a record line's verdict under the tables `t`: shape first, then density, then the
-references + declared names. -/
+/-- X2–X5: a record line's verdict under the tables `t`: shape first, then density, then Lean's
+native bounds, then the references + declared names. -/
 inductive RecordStep (t : Tables) (v : Value) : Except Class Tables → Prop
-  | ok (r : Raw) (t' : Tables) : v = rawLayout r → ApplySpec t r t' → RecordStep t v (.ok t')
+  |
+  ok (r : Raw) (t' : Tables) :
+    v = rawLayout r → Native r → ApplySpec t r t' → RecordStep t v (.ok t')
   | mdata : IsMData v → RecordStep t v (.error .profile)
   | shape : (∀ r, v ≠ rawLayout r) → ¬IsMData v → RecordStep t v (.error .malformed)
   | sparse (r : Raw) : v = rawLayout r → ¬Dense t r → RecordStep t v (.error .profile)
+  | native (r : Raw) : v = rawLayout r → Dense t r → ¬Native r → RecordStep t v (.error .profile)
   |
   unbound (r : Raw) :
-    v = rawLayout r → Dense t r → (∀ t', ¬ApplySpec t r t') → RecordStep t v (.error .malformed)
+    v = rawLayout r →
+      Dense t r → Native r → (∀ t', ¬ApplySpec t r t') → RecordStep t v (.error .malformed)
 
 /-- X1–X5 over the lines from line `k` (line 1 = the header) under the tables `t`: `.ok t'` = every
 line in the profile, `t'` = the final tables; `.error (j, c)` = line `j` = the first violation, of

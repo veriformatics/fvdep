@@ -274,7 +274,7 @@ theorem rawOk_run {g v : String} {k : Nat} {t : Tables} {ls : List (List UInt8)}
   | record _ _ _ _ _ _ _ _ _ hr _ ih =>
     intro h0 t'' ho
     cases hr with
-    | ok r _ _ ha => exact ih (rawOk_apply h0 ha) t'' ho
+    | ok r _ _ _ ha => exact ih (rawOk_apply h0 ha) t'' ho
 
 /-- On an export the reader accepts, the raw records stand beside their denotation. -/
 theorem rawOk_read {g v : String} {b : ByteArray} {t : Tables} (h : readTables g v b = .ok t) :

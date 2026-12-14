@@ -131,12 +131,13 @@ def verificationSpec : Spec :=
         `FvdepAudit.Judge.Statement.Spec, `FvdepAudit.Judge.Graph.Spec,
         `FvdepAudit.Judge.Kernel.Spec, `FvdepAudit.Export.Spec]
     roots :=
-      [`FvdepCore.Judge.v1, `FvdepCore.Judge.verificationId, `FvdepCore.Sandbox.Limits.fileCap,
-        `FvdepCore.Sandbox.Limits.exportCap, `FvdepCore.Phase.Child.helperExit,
-        `FvdepIO.Phase.stepCommand, `FvdepIO.Phase.exportRequestImports,
-        `FvdepCore.Evidence.kernels, `FvdepCore.Admit.Stmt, `FvdepCore.Admit.statementsOf,
-        `FvdepCore.Admit.requestOf, `FvdepCore.Admit.templateOf, `FvdepCore.Admit.keyOf,
-        `FvdepCore.Admit.candidateRoots, `FvdepCore.Admit.Plan.roots1, `FvdepCore.Admit.Plan.roots2]
+      [`FvdepCore.Judge.verification, `FvdepCore.Judge.verificationId,
+        `FvdepCore.Sandbox.Limits.fileCap, `FvdepCore.Sandbox.Limits.exportCap,
+        `FvdepCore.Phase.Child.helperExit, `FvdepIO.Phase.stepCommand,
+        `FvdepIO.Phase.exportRequestImports, `FvdepCore.Evidence.kernels, `FvdepCore.Admit.Stmt,
+        `FvdepCore.Admit.statementsOf, `FvdepCore.Admit.requestOf, `FvdepCore.Admit.templateOf,
+        `FvdepCore.Admit.keyOf, `FvdepCore.Admit.candidateRoots, `FvdepCore.Admit.Plan.roots1,
+        `FvdepCore.Admit.Plan.roots2]
     claims :=
       [`FvdepLedger.Rows.ExportClaims, `FvdepLedger.Rows.JudgeClaims,
         `FvdepLedger.Rows.StatementClaims, `FvdepLedger.Rows.GraphClaims,

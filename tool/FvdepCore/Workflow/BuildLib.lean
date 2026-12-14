@@ -320,13 +320,13 @@ def barrier (h : ByteArray → String) (lim : Limits) (j : Job) (fp root view : 
           | .infra k d => halt (.infra (publicOf k) s!"{s}: {d}")
         | .error (k, d) => halt (.infra (publicOf k) s!"{s}: {d}")
 
-/-- P1 (T1's fingerprint = `v1`'s) → P2 (each native pin observed afresh = its digest, then the
-closed view) → the barrier. -/
+/-- P1 (T1's fingerprint = `verification`'s) → P2 (each native pin observed afresh = its digest,
+then the closed view) → the barrier. -/
 def pins (h : ByteArray → String) (lim : Limits) (j : Job) : Plan UInt32 :=
   ask (.tools false) Workflow.Response.tools? (halt (internalStop "the tools")) fun
     | .error k => halt (.infra (publicOf k.code) k.detail)
     | .ok fp =>
-      match fingerprintStop FvdepCore.Judge.v1 fp with
+      match fingerprintStop FvdepCore.Judge.verification fp with
       | some why => halt (.infra .toolchain why)
       | none =>
         ask .natives Workflow.Response.natives? (halt (internalStop "the native pins")) fun

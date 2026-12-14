@@ -138,7 +138,7 @@ def run : List String → Outcome
   | ["--version"] => ok s!"fvdep {Fvdep.version}\n"
   | ["--help"] | ["help"] | ["help", "help"] | ["help", "--help"] => ok usage
   | ["index", "--help"] | ["help", "index"] => ok indexUsage
-  | ["trust"] => ok (Trust.text FvdepCore.Judge.v1)
+  | ["trust"] => ok (Trust.text FvdepCore.Judge.verification)
   | ["help", c] => helpFor c
   | args => dispatch args
 
@@ -479,17 +479,17 @@ def upgradeArgs : List String → Option Workflow.Upgrade.Args
 
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
-well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `v1`), a well-formed `fvdep
-check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock` (contract U8 K1 + J1,
-T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's default limits), a
-well-formed `fvdep init` (contract U8 I1, T's default limits), a well-formed `fvdep list` (contract
-U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3, T's default limits), a
-well-formed `fvdep brief` (contract U8 R4, T's default limits), a well-formed `fvdep build-lib`
-(contract U9 B1, SHA-256, T's default limits), a well-formed `fvdep profile … --check` (contract
-U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract U11 O1, T's default
-limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default limits), a well-formed
-`fvdep upgrade` (contract U11 U1, SHA-256, T's default limits) + `fvdep fetch` (contract U11 F) =
-their own plans, every other command line = its outcome. -/
+well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `verification`), a
+well-formed `fvdep check` (contract U8 C1 + J1, T's default limits), a well-formed `fvdep lock`
+(contract U8 K1 + J1, T's default limits), a well-formed `fvdep status` (contract U8 S1 + J1, T's
+default limits), a well-formed `fvdep init` (contract U8 I1, T's default limits), a well-formed
+`fvdep list` (contract U8 R2 + J1, T's default limits), a well-formed `fvdep show` (contract U8 R3,
+T's default limits), a well-formed `fvdep brief` (contract U8 R4, T's default limits), a well-formed
+`fvdep build-lib` (contract U9 B1, SHA-256, T's default limits), a well-formed `fvdep profile …
+--check` (contract U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract
+U11 O1, T's default limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default
+limits), a well-formed `fvdep upgrade` (contract U11 U1, SHA-256, T's default limits) + `fvdep
+fetch` (contract U11 F) = their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -499,7 +499,7 @@ def plan (args : List String) : Plan UInt32 :=
     | some (t, p) => Oracle.Command.plan sha {} t p
     | none =>
       match admitArgs args with
-      | some (d, r) => Admit.Plan.plan sha {} FvdepCore.Judge.v1 d r
+      | some (d, r) => Admit.Plan.plan sha {} FvdepCore.Judge.verification d r
       | none =>
         match checkArgs args with
         | some a => Workflow.Check.plan sha {} a
@@ -655,10 +655,10 @@ theorem run_oracle_malformed_leading (d : String) (rest : List String) (help : r
   split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
 /-- A well-formed `fvdep admit` runs the admission plan with SHA-256 hex digests, T's default
-limits + the verification profile `v1` (contract U7 Part B B1). -/
+limits + the verification profile `verification` (contract U7 Part B B1). -/
 theorem plan_admit (args : List String) (d : String) (r : Option String)
     (h : admitArgs args = some (d, r)) :
-    plan args = Admit.Plan.plan sha {} FvdepCore.Judge.v1 d r := by
+    plan args = Admit.Plan.plan sha {} FvdepCore.Judge.verification d r := by
   have ho : oracleArgs args = none := by
     unfold admitArgs at h
     split at h <;> simp_all [oracleArgs]

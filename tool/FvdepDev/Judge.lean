@@ -4,13 +4,13 @@ import FvdepIO.Phase
 import FvdepIO.Tools
 
 /-! `fvdep-dev judge profile|pins|kernels` (contract U7 V2, K4, D3; never shipped): `profile`
-prints the verification profile v1's persisted form (`docs/verification-profile.json`'s bytes);
+prints the verification profile's persisted form (`docs/verification-profile.json`'s bytes);
 `pins` checks K4 on fvdep's own toolchain (`pins hold`, else `infra tool_missing: …`, exit 2);
 `kernels <e2> [--kernel-binary <k>=<path>]… [--limit kernel.<k>.deadline=<s>]…
 [--pin <k>=<sha256>]… [--e2-digest <hex>]` runs the kernel phase on `e2` (its frozen digest =
 `--e2-digest`, else the file's own; `--pin` = a kernel's expected SHA-256), one line per kernel
-`kernel <k> <status>`, after `SIMULATION (overrides: …)` when an option overrides v1; exit 0 every
-kernel accepts, 1 a non-acceptance, 2 infrastructure. -/
+`kernel <k> <status>`, after `SIMULATION (overrides: …)` when an option overrides the profile; exit
+0 every kernel accepts, 1 a non-acceptance, 2 infrastructure. -/
 
 namespace FvdepDev.Judge
 
@@ -107,9 +107,10 @@ def setKernel (p : VProfile) (k : Kernel) (f : VKernel → VKernel) : VProfile :
   | .conLeche => { p with conLeche := f p.conLeche }
   | .nanoda => { p with nanoda := f p.nanoda }
 
-/-- v1 under D3's overrides: deadlines + expected kernel digests. -/
+/-- The profile under D3's overrides: deadlines + expected kernel digests. -/
 def overridden (o : Options) : VProfile :=
-  let p := o.deadlines.foldl (fun p d => setKernel p d.1 fun x => { x with deadline := d.2 }) v1
+  let p :=
+    o.deadlines.foldl (fun p d => setKernel p d.1 fun x => { x with deadline := d.2 }) verification
   o.pins.foldl (fun p d => setKernel p d.1 fun x => { x with sha256 := d.2 }) p
 
 /-- T1's tools in a fresh run directory, then `act` (the directory removed after). -/
@@ -142,7 +143,7 @@ def withTools (act : String → System.FilePath → System.FilePath → String �
 
 def pins : IO UInt32 :=
   withTools fun _ sys _ fp => do
-    match ← FvdepIO.Judge.pins sys fp v1 [] with
+    match ← FvdepIO.Judge.pins sys fp verification [] with
     | some why =>
       say [s!"infra tool_missing: {why}"]
       return 2
@@ -177,7 +178,8 @@ def kernelsCmd (o : Options) (e2 : String) : IO UInt32 :=
         else
           return 1
 
-/-- D1: v1 under `--limit judge.work` + `kernel.<k>.deadline` (each an override: SIMULATION). -/
+/-- D1: the profile under `--limit judge.work` + `kernel.<k>.deadline` (each an override:
+SIMULATION). -/
 def withJudgeLimits (p : VProfile) (work : Option Nat) (ds : List (Kernel × Nat)) : VProfile :=
   let p := ds.foldl (fun p d => setKernel p d.1 fun x => { x with deadline := d.2 }) p
   match work with
@@ -317,7 +319,7 @@ def runCmd (o : RunOptions) (e1 e2 spec impl proof : String) : IO UInt32 :=
 
 def run : List String → IO UInt32
   | ["profile"] => do
-    (← IO.getStdout).write v1.text
+    (← IO.getStdout).write verification.text
     return 0
   | ["pins"] => pins
   | "run" :: rest =>

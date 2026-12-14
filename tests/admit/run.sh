@@ -26,7 +26,7 @@ only=""
 [ "${1:-}" = "--case" ] && only="${2:-}"
 cache=$(mktemp -d); logs=$(mktemp -d)
 trap 'rm -rf "$cache" "$logs"' EXIT
-scope='^Admitted scope: library snapshot [0-9a-f]{64}, verification profile fvdep/verification/1; '
+scope='^Admitted scope: library snapshot [0-9a-f]{64}, verification profile fvdep/verification/2; '
 scope+='checked = each entry'"'"'s statement closure; not published, not delivered; trusted base: '
 scope+='fvdep trust$'
 admitted() { printf 'ADMITTED %s@1.0.0\n' "$@"; }

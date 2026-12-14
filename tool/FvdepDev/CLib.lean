@@ -71,8 +71,9 @@ def faultLine : Fault → String
   | .internal d => s!"infra internal: {d}"
   | .infra c d => s!"infra {FvdepIO.Cache.infraText c}: {d}"
 
-/-- T1 + P1 + P2 for a C step: bwrap, the toolchain, the helper copy, the fingerprint = `v1`'s, the
-native pins observed afresh, the closed view → `k`; each failure = its `infra` line, exit 2. -/
+/-- T1 + P1 + P2 for a C step: bwrap, the toolchain, the helper copy, the fingerprint =
+`verification`'s, the native pins observed afresh, the closed view → `k`; each failure = its `infra`
+line, exit 2. -/
 def withView (k : FvdepIO.Cache.Env → System.FilePath → IO UInt32) : IO UInt32 := do
   let some r ← FvdepIO.Tools.cacheRoot | fail "infra io: no cache directory"
   let bwrap ←
@@ -89,7 +90,7 @@ def withView (k : FvdepIO.Cache.Env → System.FilePath → IO UInt32) : IO UInt
         pure x
       | .error why =>
         return ← fail s!"infra tool_missing: {why}"
-    if let some why := fingerprintStop FvdepCore.Judge.v1 fp then
+    if let some why := fingerprintStop FvdepCore.Judge.verification fp then
       return ← fail s!"infra toolchain: {why}"
     if let some p := nativeStop Native.manifest (← FvdepIO.CLib.observe sys Native.manifest) then
       return ← fail s!"infra toolchain: {p} differs from the pinned toolchain file"

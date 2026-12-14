@@ -21,8 +21,8 @@ structure Args where
   project : Option String := none
   deriving DecidableEq, Repr
 
-/-- The verification profile a fresh receipt names (`check` + `lock`: `v1`'s id). -/
-def profile : String := FvdepCore.Judge.v1.id
+/-- The verification profile a fresh receipt names (`check` + `lock`: `verification`'s id). -/
+def profile : String := FvdepCore.Judge.verification.id
 
 /-- S1: a module whose lock receipt names the current profile needs its current inputs; an older
 receipt reads `olderProfile` before any source read. -/

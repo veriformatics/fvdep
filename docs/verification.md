@@ -56,7 +56,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Trust`
 
 - Contract: U7 Part B B·T; docs/interface.md §3
-- Claim: `fvdep trust` = T1's lines from the compiled-in `v1` (the profile id, the toolchain, each kernel's command + pinned SHA-256 + deadline + threads in U2's order, the axioms, the export format, the implementation profile + its freeze, the opaques, the canaries, W), then `Trusted residue:` + one `<id>: <reason>` line per residue in the ledger's order (`residues`: the ids = this registry's, stage `coverage`'s `--trust`).
+- Claim: `fvdep trust` = T1's lines from the compiled-in `verification` (the profile id, the toolchain, each kernel's command + pinned SHA-256 + deadline + threads in U2's order, the axioms, the export format, the implementation profile + its freeze, the opaques, the canaries, W), then `Trusted residue:` + one `<id>: <reason>` line per residue in the ledger's order (`residues`: the ids = this registry's, stage `coverage`'s `--trust`).
 - Subject: `FvdepCore.Trust.text`
 - Path: none (a supporting component)
 - Uninterpreted: none
@@ -4054,7 +4054,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Admit.Plan`
 
 - Contract: U7 Part B B1–B10
-- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read (B4's module guess: a user-named private name → its encoded module, `<M>.entry` → `M` for a module `M` of the closure, else the first component's registry module), the candidate roots + their grammar + roots, e1, the observation, B5 (the join + Σ's algebra + profile files, the countdowns, the certificate, C3 + U10 P, C4 + C6, U10 I4's cap, C7 against the base), one proof build, each target in order — the operation entries, the published profiles (U7's path over the carrier), the previews (U10 B2: an emptied one's line; else, after a successful map + export, every mapped claim's S → G → A, K once iff at least one claim is mapped and every mapped claim passed: a claim proven ⇔ mapped ∧ S/G/A passed ∧ every mapped claim passed ∧ the kernels accepted) — until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `v1` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's effects = admission effects + output writes, no project file (`admitNoWrite`), each write whole lines (`admitLines`), the barrier, the fills + the proof build each reading its projection of Σ (`frozenShared`; the profile files, the algebra bytes + the digests: `admitOrder`). K5's memo lives in the interpreter (a hit starts no process).
+- Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read (B4's module guess: a user-named private name → its encoded module, `<M>.entry` → `M` for a module `M` of the closure, else the first component's registry module), the candidate roots + their grammar + roots, e1, the observation, B5 (the join + Σ's algebra + profile files, the countdowns, the certificate, C3 + U10 P, C4 + C6, U10 I4's cap, C7 against the base), one proof build, each target in order — the operation entries, the published profiles (U7's path over the carrier), the previews (U10 B2: an emptied one's line; else, after a successful map + export, every mapped claim's S → G → A, K once iff at least one claim is mapped and every mapped claim passed: a claim proven ⇔ mapped ∧ S/G/A passed ∧ every mapped claim passed ∧ the kernels accepted) — until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `verification` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's effects = admission effects + output writes, no project file (`admitNoWrite`), each write whole lines (`admitLines`), the barrier, the fills + the proof build each reading its projection of Σ (`frozenShared`; the profile files, the algebra bytes + the digests: `admitOrder`). K5's memo lives in the interpreter (a hit starts no process).
 - Subject: `FvdepCore.Admit.Plan.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Admit.Plan.plan`
 - Statement `FvdepLedger.Rows.AdmitClaims.admitOrder` (hash 0x49275ce4), proved by `FvdepAudit.Admit.Run.Proof.admit_exact`:
@@ -4132,12 +4132,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       x.fst = FvdepCore.Eff.admit (FvdepCore.Admit.Eff.compile v fs) →
                         fs = FvdepCore.Admit.phase2 ms
   ```
-- Statement `FvdepLedger.Rows.cliAdmit` (hash 0xb0752797), proved by `FvdepCore.Cli.plan_admit`:
+- Statement `FvdepLedger.Rows.cliAdmit` (hash 0xf77aed04), proved by `FvdepCore.Cli.plan_admit`:
 
   ```lean
   ∀ (args : List String) (d : String) (r : Option String),
     FvdepCore.Cli.admitArgs args = some (d, r) →
-      FvdepCore.Cli.plan args = FvdepCore.Admit.Plan.plan FvdepCore.Cli.sha { } FvdepCore.Judge.v1 d r
+      FvdepCore.Cli.plan args =
+        FvdepCore.Admit.Plan.plan FvdepCore.Cli.sha { } FvdepCore.Judge.verification d r
   ```
 - Statement `FvdepLedger.Rows.cliAdmitArgs` (hash 0xc8fc7c6f), proved by `FvdepCore.Cli.admitArgs_eq`:
 
@@ -4335,14 +4336,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Judge.Profile`
 
 - Contract: U7 V1–V2, K4
-- Claim: `v1`: the compiled-in profile (pins, deadlines, threads, the step limits, the allowlist, G5's opaque names, W, the implementation profile's freeze) — U2's challenge profile from it = its id + exactly the standard three axioms (`profileBridge`); its kernels = U2's `kernels`, one entry each by construction; the persisted form `docs/verification-profile.json` = `toJson`'s canonical text (tested data: `lake test` compares the bytes + the freeze record's digest); K4's `pinCheck`: the pins hold exactly when T1's fingerprint + every hashed kernel binary equal their pins, a digest given as `none` skipped (`pinCheckExact`: the pass iff; the first mismatch named + K4's order = tested, `judge K4` + `judge D3`: `pins` passes one binary's digest per call, `none` for the rest + D3's stubs).
-- Subject: `FvdepCore.Judge.v1`
+- Claim: `verification`: the compiled-in profile (pins, deadlines, threads, the step limits, the allowlist, G5's opaque names, W, the implementation profile's freeze) — U2's challenge profile from it = its id + exactly the standard three axioms (`profileBridge`); its kernels = U2's `kernels`, one entry each by construction; the persisted form `docs/verification-profile.json` = `toJson`'s canonical text (tested data: `lake test` compares the bytes + the freeze record's digest); K4's `pinCheck`: the pins hold exactly when T1's fingerprint + every hashed kernel binary equal their pins, a digest given as `none` skipped (`pinCheckExact`: the pass iff; the first mismatch named + K4's order = tested, `judge K4` + `judge D3`: `pins` passes one binary's digest per call, `none` for the rest + D3's stubs).
+- Subject: `FvdepCore.Judge.verification`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x937b604c), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
+- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x2b3af6d5), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
 
   ```lean
-  FvdepCore.Judge.v1.evidence =
-    { id := "fvdep/verification/1", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
+  FvdepCore.Judge.verification.evidence =
+    { id := "fvdep/verification/2", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
   ```
 - Statement `FvdepLedger.Rows.KernelClaims.pinCheckExact` (hash 0x4a58ecdc), proved by `FvdepAudit.Judge.Proof.pinCheck_exact`:
 

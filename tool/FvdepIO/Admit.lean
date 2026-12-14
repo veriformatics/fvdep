@@ -84,8 +84,8 @@ def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := 
     st.modify fun x => { x with run := some r }
     return r
 
-/-- T1 (bwrap, the toolchain, the helper, the fingerprint) + K4 (the kernels' pins against v1) when
-`pins`. -/
+/-- T1 (bwrap, the toolchain, the helper, the fingerprint) + K4 (the kernels' pins against
+`verification`) when `pins`. -/
 def toolsWith (st : IO.Ref State) (pins : Bool) : IO (Except Cause String) := do
   let some root ← FvdepIO.Tools.cacheRoot | return .error ⟨.io, noCache⟩
   let bwrap ←
@@ -100,7 +100,7 @@ def toolsWith (st : IO.Ref State) (pins : Bool) : IO (Except Cause String) := do
     return .error ⟨.toolMissing, e⟩
   | .ok (sys, fp) =>
     if pins then
-      if let some why← FvdepIO.Judge.pins sys fp FvdepCore.Judge.v1 [] then
+      if let some why← FvdepIO.Judge.pins sys fp FvdepCore.Judge.verification [] then
         return .error ⟨.toolMissing, why⟩
     let env ← FvdepIO.Tools.env root run {} bwrap sys (run / "step") fp
     st.modify fun x =>
@@ -323,8 +323,8 @@ def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref Sta
   IO.FS.writeBinFile e2path e2
   match
     ←
-      FvdepIO.Judge.runMemo env.bwrap sys env.helper dir s.fp FvdepCore.Judge.v1 e2path digest
-          s.memo with
+      FvdepIO.Judge.runMemo env.bwrap sys env.helper dir s.fp FvdepCore.Judge.verification e2path
+          digest s.memo with
   | .error (c, d) =>
     return .error (c, d)
   | .ok (ks, memo) =>
