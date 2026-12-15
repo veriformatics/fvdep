@@ -12,8 +12,9 @@ namespace FvdepLedger.Check
 
 /-! ## Decoding literal ledger values -/
 
-/-- Bound on nested references between ledger values (rows are shallow). -/
-def fuel : Nat := 256
+/-- Bound on nested references between ledger values: rows are shallow, a list costs one level per
+element ⇒ the row registry (the longest list) sets it. -/
+def fuel : Nat := 4096
 
 /-- A metadata wrapper dropped, a reference to another ledger value replaced by its definition. -/
 def unfold (env : Environment) : Expr → Expr

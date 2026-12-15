@@ -10,6 +10,7 @@ import FvdepDev.Phase
 import FvdepDev.Profile
 import FvdepDev.Resources
 import FvdepDev.Sandbox
+import FvdepDev.Scan
 import FvdepDev.Sys
 
 /-- `fvdep-dev sys run OP…` (contract U3 F6): the persistence API's dev driver; `fvdep-dev json
@@ -37,6 +38,7 @@ def main (args : List String) : IO UInt32 :=
   | "judge" :: rest => FvdepDev.Judge.run rest
   | "admit" :: rest => FvdepDev.Admit.run rest
   | "clib" :: rest => FvdepDev.CLib.run rest
+  | "scan" :: rest => FvdepDev.Scan.run rest
   | _ => do
     IO.eprint
         (FvdepDev.Sys.usage ++ FvdepDev.Resources.usage ++ FvdepDev.Oracle.usage ++
@@ -48,5 +50,6 @@ def main (args : List String) : IO UInt32 :=
           FvdepDev.Library.usage ++
           FvdepDev.Profile.usage ++
           FvdepDev.Judge.usage ++
-          FvdepDev.Admit.usage)
+          FvdepDev.Admit.usage ++
+          FvdepDev.Scan.usage)
     return 2

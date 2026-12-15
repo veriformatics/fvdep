@@ -53,6 +53,7 @@ import FvdepAudit.Protocol.Proof.Lines
 import FvdepAudit.Protocol.Proof.Request
 import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
+import FvdepAudit.Scan.Toml.Proof.Bound
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Sys.Proof.LockAt
@@ -5556,6 +5557,34 @@ def clibPinExact : Prop :=
 
 end FvdepLedger.Rows.CLibClaims
 
+namespace FvdepLedger.Rows.ScanTomlClaims
+
+open FvdepCore.Scan.Toml FvdepAudit.Scan.Toml FvdepAudit.Scan.Toml.Spec
+
+/-- U12 M (`tomlExact`): M's reader returns a tree exactly when M's relation written apart
+(`Spec.Doc`: strict UTF-8, no byte order mark, TOML 1.0's grammar restricted as M1–M3 state, B2's
+depth, M4's table rules, M5's tree) derives that tree from the bytes. -/
+def tomlExact : Prop :=
+  ∀ (b : ByteArray) (t : Value), FvdepCore.Scan.Toml.read b = .ok t ↔ Spec.Doc b t
+
+/-- U12 B2 (`tomlBound`): an accepted file's tree holds at most one node per input byte + 1
+(`nodes`) + at most 127 nested collections (`vdepth`: the root table counts 1; an array of
+tables' path component adds two tree levels, one of B2's). -/
+def tomlBound : Prop :=
+  ∀ (b : ByteArray) (t : Value),
+    FvdepCore.Scan.Toml.read b = .ok t → nodes t ≤ b.size + 1 ∧ vdepth t ≤ 127
+
+end FvdepLedger.Rows.ScanTomlClaims
+
+namespace FvdepLedger.Rows.ScanTextClaims
+
+/-- U12 M1 + Y1 (`decodeExact`): `decode` returns the characters exactly when they encode to the
+bytes (strict UTF-8: no overlong form, surrogate or code point past U+10FFFF). -/
+def decodeExact : Prop :=
+  ∀ (b : ByteArray) (cs : List Char), FvdepCore.Scan.decode b = some cs ↔ cs.utf8Encode = b
+
+end FvdepLedger.Rows.ScanTextClaims
+
 namespace FvdepLedger.Rows
 
 open FvdepCore
@@ -10620,6 +10649,40 @@ def sysRemoveRow : Row :=
     residue := ["runtime"]
     unproven := [] }
 
+/-- U12 M1 + Y1, M6 + Y6: lock-file text shared by M + Y. -/
+def scanTextRow : Row :=
+  { component := `FvdepCore.Scan.Text
+    contract := "U12 M1 + Y1, M6 + Y6"
+    claim :=
+      "`decode` returns a file's characters exactly when they encode to its bytes: strict " ++
+        "UTF-8 (`decodeExact`). A refusal's line + column (`locate`, `refusal`: Unicode " ++
+        "scalar values, a tab 1, CR LF one line end) = tested presentation."
+    claims := [(``ScanTextClaims.decodeExact, ``FvdepAudit.Scan.Toml.Proof.decodeExact)]
+    subject := ``FvdepCore.Scan.decode
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 M + B2: the TOML subset reader (Cargo's + uv's lock files). -/
+def scanTomlRow : Row :=
+  { component := `FvdepCore.Scan.Toml
+    contract := "U12 M1–M6 + B2"
+    claim :=
+      "`read` returns a tree exactly when M's relation written apart derives it from the " ++
+        "bytes: strict UTF-8, no byte order mark, TOML 1.0's grammar restricted as M1–M3 " ++
+        "state, B2's depth, M4's table rules, M5's tree (`tomlExact`); that tree holds at " ++
+        "most one node per input byte + 1 + at most 127 nested collections (`tomlBound`). A " ++
+        "refusal's line, column + cause = tested presentation."
+    claims :=
+      [(``ScanTomlClaims.tomlExact, ``FvdepAudit.Scan.Toml.Proof.tomlExact),
+        (``ScanTomlClaims.tomlBound, ``FvdepAudit.Scan.Toml.Proof.tomlBound)]
+    subject := ``FvdepCore.Scan.Toml.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -10668,7 +10731,8 @@ def ledger : Ledger :=
         profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
         profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
         parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
-        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow]
+        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
+        scanTomlRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
