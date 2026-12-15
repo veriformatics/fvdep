@@ -146,6 +146,7 @@ vendor-upstream checks
 deps        checks
 renovate    checks
 meta        checks
+probe-harness checks
 probes      probes
 tree-clean  lean suites accept library-1 library-2 proof oracle probes checks bindings
 '
@@ -158,7 +159,7 @@ GATE_WEIGHTS='index-suite=9 acceptance-library-1=9 acceptance-library-2=8 accept
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python fanout vendor deps renovate meta lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python secrets fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -636,8 +637,14 @@ index_history() { "$root/tool/.lake/build/bin/fvdep-dev" index history "$root"; 
 # value + the variable in every other run, before any stage).
 PROBE_PARTS=3
 probes() {
-    marks && env -u FVDEP_PROBE bash tools/gate-probe.sh && python3 tools/test-vflab-identity.py
+    marks && env -u FVDEP_PROBE -u FVDEP_PROBE_LIST -u FVDEP_PROBE_SELFTEST bash tools/gate-probe.sh &&
+        python3 tools/test-vflab-identity.py
 }
+
+# probe-harness (contract U1 P1): the probe harness's own checks over its real functions — a probe
+# copy runs no git auto maintenance + a failed copy or restore rsync fails its probe (tools/gate-probe.sh
+# `selftest`; no Lean, no lean-fmt build).
+probe_harness() { FVDEP_PROBE_SELFTEST=1 bash tools/gate-probe.sh; }
 
 # The CI jobs a green run holds, one per line (tools/ci-gate.sh): `gate (<line>)` each — every
 # shard, the probes shard as its PROBE_PARTS parts.

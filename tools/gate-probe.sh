@@ -18,8 +18,10 @@ cd -- "$root" || exit 1
 # every probe. Read once + unset: no check a probe runs inherits it (tools/gate.sh refuses it
 # outside --shard probes). FVDEP_PROBE_LIST=1 prints `<part> <name>` per probe in launch order (the
 # part's alone when FVDEP_PROBE_PART is set; `-` without it) + exits, running nothing (`fanout`).
-part="${FVDEP_PROBE_PART:-}" list="${FVDEP_PROBE_LIST:-}"
-unset FVDEP_PROBE_PART FVDEP_PROBE_LIST
+# FVDEP_PROBE_SELFTEST=1 runs the harness's own checks (stage `probe-harness`: `selftest` below) +
+# exits, running no probe.
+part="${FVDEP_PROBE_PART:-}" list="${FVDEP_PROBE_LIST:-}" selftest="${FVDEP_PROBE_SELFTEST:-}"
+unset FVDEP_PROBE_PART FVDEP_PROBE_LIST FVDEP_PROBE_SELFTEST
 part_k=0 part_n=0
 if [[ -n $part ]]; then
     if [[ $part =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && ((BASH_REMATCH[1] <= BASH_REMATCH[2])); then
@@ -41,7 +43,7 @@ part_of() { # POSITION N
 export FVDEP_REUSE=1
 
 # lean-style probes share the gate tree's lean-fmt build (tools/lean-style.sh FVDEP_LEAN_FMT).
-[[ -n $list ]] || (cd tools/lean-fmt && lake build «lean-fmt» >/dev/null 2>&1) || {
+[[ -n $list || -n $selftest ]] || (cd tools/lean-fmt && lake build «lean-fmt» >/dev/null 2>&1) || {
     printf 'gate-probe: lean-fmt does not build\n' >&2
     exit 1
 }
@@ -94,11 +96,16 @@ take() { # DIR
 # A git-tracked scratch copy of the worktree (the checks read `git ls-files`: `add -f` keeps the
 # tracked files an ignore pattern matches, e.g. fixtures under a `.lake/`, so every closure key in a
 # copy = the tree's) + its `taken` directories + the keyed stages' green marks (FVDEP_REUSE above).
+# Git's auto maintenance stays off in a copy (its `.git/config`: the plants' commits + every restore
+# inherit it): a copy holds ≈ 6,300 loose objects, past `gc.auto`'s estimate once its `objects/17`
+# holds > 27, so a commit would start a detached `gc --auto` packing + pruning while run_probe's
+# rsyncs copy `.git` ⇒ a restored copy missing objects (`not a tree object`).
 copy() {
     local dir
     dir="$(mktemp -d)"
     git ls-files -co --exclude-standard -z | tar --null -T - -cf - | tar -C "$dir" -xf -
-    git -C "$dir" init -q && git -C "$dir" add -A -f &&
+    git -C "$dir" init -q && git -C "$dir" config gc.auto 0 && git -C "$dir" config maintenance.auto false &&
+        git -C "$dir" add -A -f &&
         git -C "$dir" -c user.name=probe -c user.email=probe@invalid commit -q -m probe
     take "$dir"
     if compgen -G "$root/.gate/*.green" >/dev/null; then
@@ -127,7 +134,7 @@ names_all() {
 }
 run_probe() {
     local name="$1" plant="$2" expect="${3//$'\n'/ + }" lines="$3" dir pristine control planted
-    local restored t took skip
+    local restored t took skip synced resynced
     shift 3
     # Wall-clock per phase (whole seconds; this background subshell's own SECONDS).
     SECONDS=0
@@ -135,7 +142,10 @@ run_probe() {
     dir="$(copy)"
     pristine="$(mktemp -d)"
     mapfile -t skip < <(taken | sed 's|^|--exclude=/|')
-    rsync -a "${skip[@]}" "$dir/" "$pristine/"
+    # A failed rsync (copy or restore) fails the probe, its own lines shown: a partial pristine copy or
+    # restore would otherwise pass for the check's verdict.
+    rsync -a "${skip[@]}" "$dir/" "$pristine/" >"$pristine.sync" 2>&1
+    synced=$?
     t+=("$SECONDS")
     (cd -- "$dir" && "$@") >"$pristine.control" 2>&1
     control=$?
@@ -147,18 +157,21 @@ run_probe() {
     # --ignore-times: rsync's quick check (size + mtime) keeps a planted file of the pristine size
     # written in the same second (a planted branch ref: the restored HEAD then named a deleted
     # commit), so every file is rewritten.
-    rsync -a --delete --ignore-times "${skip[@]}" "$pristine/" "$dir/"
+    rsync -a --delete --ignore-times "${skip[@]}" "$pristine/" "$dir/" >>"$pristine.sync" 2>&1
+    resynced=$?
     take "$dir"
     (cd -- "$dir" && "$@") >"$pristine.restored" 2>&1
     restored=$?
     took="${SECONDS}s (copy ${t[0]}, control $((t[1] - t[0])), planted $((t[2] - t[1])), restored $((SECONDS - t[2])))"
-    if [[ $control -eq 0 && $planted -ne 0 && $restored -eq 0 ]] &&
+    if [[ $synced -eq 0 && $resynced -eq 0 && $control -eq 0 && $planted -ne 0 && $restored -eq 0 ]] &&
         names_all "$lines" "$pristine.planted"; then
         printf 'PROBE %s: fired (control 0, planted %d naming "%s", restored 0) %s\n' \
             "$name" "$planted" "$expect" "$took"
     else
         printf 'PROBE %s: FAILED (control %d, planted %d, restored %d; want 0, ≠0 naming "%s", 0) %s\n' \
             "$name" "$control" "$planted" "$restored" "$expect" "$took"
+        ((synced == 0 && resynced == 0)) || printf '    rsync: copy rc %d, restore rc %d\n' "$synced" "$resynced"
+        sed 's/^/    rsync: /' "$pristine.sync" | tail -n 10
         sed 's/^/    control: /' "$pristine.control" | tail -n 10
         sed 's/^/    planted: /' "$pristine.planted" | tail -n 20
         sed 's/^/    restored: /' "$pristine.restored" | tail -n 10
@@ -167,8 +180,46 @@ run_probe() {
             command grep -E '^FAIL ' "$pristine.$run" | head -n 8 | sed "s/^/    $run FAIL: /"
         done
     fi
-    rm -rf -- "$dir" "$pristine" "$pristine".{control,planted,restored}
+    rm -rf -- "$dir" "$pristine" "$pristine".{sync,control,planted,restored}
 }
+
+# The harness's own checks (stage `probe-harness`), on the functions above: (1) a copy holds no pack
+# under a global `gc.auto` of 1 with maintenance in the foreground (a commit that would pack does so
+# before copy() returns, so only the copy's own settings keep it loose); (2) a restore whose rsync fails
+# fails its probe: a toy probe whose plant leaves a directory the restore cannot delete (mode 0000),
+# its check reading README.md alone, reads FAILED with a nonzero restore rc.
+selftest_check() { cat README.md >/dev/null; }
+selftest_plant() { mkdir -p selftest/locked && touch selftest/locked/f && chmod 0000 selftest/locked && rm README.md; }
+selftest() {
+    local cfg dir out tmp rc=0
+    with_build=0
+    cfg="$scratch/selftest.gitconfig"
+    printf '[gc]\n\tauto = 1\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n' >"$cfg"
+    dir="$(GIT_CONFIG_GLOBAL="$cfg" copy)"
+    if git -C "$dir" count-objects -v | grep -qx 'packs: 0'; then
+        printf 'SELFTEST copy: no auto maintenance (no pack)\n'
+    else
+        printf "SELFTEST copy: FAILED: a probe copy runs git's auto maintenance (its objects packed)\n"
+        rc=1
+    fi
+    rm -rf -- "$dir"
+    tmp="$(mktemp -d)"
+    out="$(TMPDIR="$tmp" run_probe selftest selftest_plant "No such file or directory" selftest_check 2>&1)"
+    chmod -R u+rwx -- "$tmp" && rm -rf -- "$tmp"
+    if [[ $out == 'PROBE selftest: FAILED'* && $out == *'rsync: copy rc 0, restore rc '[1-9]* ]]; then
+        printf 'SELFTEST restore: a failed restore fails its probe\n'
+    else
+        printf 'SELFTEST restore: FAILED: a failed restore passed its probe\n'
+        printf '%s\n' "$out" | head -n 12 | sed 's/^/    /'
+        rc=1
+    fi
+    return "$rc"
+}
+if [[ -n $selftest ]]; then
+    selftest
+    exit
+fi
+
 queued=()
 suites_of=()
 builds_of=()
@@ -370,6 +421,17 @@ tree_written() {
         --shard probe
 }
 with_build=0 probe tree-clean plant_marker "probe-written.txt" tree_written
+
+# probe-harness: copy() without its maintenance settings + run_probe blind to the restore's rsync
+# status (the gc-race unit's two fixes reverted in the copy's harness) → each named.
+probe_harness_stage() { bash -c 'source tools/gate.sh; probe_harness'; }
+plant_probe_harness() {
+    # shellcheck disable=SC2016  # the plant's sed patterns name the harness's literal $dir + $?
+    sed -i -e 's/ && git -C "\$dir" config gc\.auto 0 && git -C "\$dir" config maintenance\.auto false//' \
+        -e 's/^    resynced=\$?$/    resynced=0/' tools/gate-probe.sh
+}
+with_build=0 probe probe-harness plant_probe_harness \
+    $'a probe copy runs git\'s auto maintenance\na failed restore passed its probe' probe_harness_stage
 
 # G3: a stage whose pinned tool has no lock line fails; a changed cached tool binary is not used:
 # fetch-tools reinstalls it from the verified download (the planted case fails if corrupt bytes
