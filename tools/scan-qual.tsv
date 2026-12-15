@@ -1,0 +1,46 @@
+# U12 Q0 corpus (contract docs/contracts/U12-scan.md Q0): id, format, URL, SHA-256 of the fetched bytes, the verdict tools/scan-qual.py pins
+# (accept <rows> <direct rows> | refuse <cause>). Third-party bytes stay out of the repo: --fetch downloads each file into its own directory.
+pnpm-01	pnpm	https://raw.githubusercontent.com/vercel/next.js/v16.1.0/pnpm-lock.yaml	65f51e04c33446bad1285346f1d72223e9516dbc2f10e2fe7693838231ff7d45	accept 3910 471
+pnpm-02	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v9.0.0/lockfile/lockfile-file/test/fixtures/7/pnpm-lock.yaml	f868f8df8f703db43785799dcb2a65d9e8ca29101322b069152e6f46780e06c3	refuse unsupported lockfileVersion 5.3-inlineSpecifiers
+pnpm-03	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v9.0.0/pnpm-lock.yaml	2cd2b5eaec60d3d41c75a9ae799d70a126623db990cd5244e008bdc28a8c5410	accept 1643 257
+pnpm-04	pnpm	https://raw.githubusercontent.com/withastro/astro/astro@5.16.0/pnpm-lock.yaml	7ce5c6d3e1b28901b23bd0340c26ca5aa6fc8887c44aaae7dd3221b6ae52cc6d	accept 2094 274
+pnpm-05	pnpm	https://raw.githubusercontent.com/vuejs/core/v3.5.26/pnpm-lock.yaml	fedf8a2117d5f232b405786f6190473c2ff16cbb2b56a8098a27a1a167044811	accept 729 66
+pnpm-06	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v12.0.0/pnpm-lock.yaml	808fd7f08082c6f69bad583ba5b26ff559e1770c4e52a4dc751f49f7eeb0d7c7	accept 1665 243
+pnpm-07	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v8.0.0/pnpm-lock.yaml	4004d9c289ca5c1a51050ec76905535d0da8974c48c2f493350a73e2905f0e37	refuse unsupported lockfileVersion 6.0
+pnpm-08	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v10.0.0/pnpm-lock.yaml	b5b93b0c467f9003933ba8a8cbe57520831377c08d786d328ef3e317a06771a9	accept 1660 256
+pnpm-09	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v11.0.0/pnpm-lock.yaml	baed235674f62e68681e0f35a8f15ec23aaa219e1072134fe5ffe733d22854c0	accept 1850 247
+pnpm-10	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v12.29.0/pnpm-lock.yaml	ebf9b9922e5c20a732261029574d4a3ce3751a4bd2cb1a7c764dc29b95016059	refuse line 178 column 1: a document that is no block mapping
+pnpm-11	pnpm	https://raw.githubusercontent.com/pnpm/pnpm/v13.0.0-alpha.0/pnpm-lock.yaml	06ace51682744e84a7eba1da0e0db0dee22c9e4cc4267c4e94d7c4690ca6a2b5	refuse line 178 column 1: a document that is no block mapping
+npm-13	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/prune-lockfile-optional-peer/package-lock.json	e2120b5ccd95a6f606cda0eec41cd8c0d088bb2bf83cbead4f343661bb692e95	accept 2 1
+npm-14	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/smoke-tests/test/fixtures/large-install/package-lock.json	ed78cdb1308d976abd0b1da4cb6989daa995b8eb6849f358de3a43f29493160e	accept 1178 126
+npm-15	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/testing-peer-deps-nested/package-lock.json	b6ef595df8981a3eda0b0cbf150ba614fb23bc04adcc6ae3ebba0afc70b243ef	accept 8 1
+npm-16	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/workspaces-simple-virtual/package-lock.json	f418229b54204ccfcf8f64401ebe0232166937a01c21150ee4dc009dd8d19db9	accept 0 0
+npm-17	npm	https://raw.githubusercontent.com/WordPress/gutenberg/v20.0.0/package-lock.json	c746897220c270007b0fd2b7a56674e49179244de8b51d5c98acf483fbe5a2fa	accept 2983 319
+npm-18	npm	https://raw.githubusercontent.com/microsoft/vscode/1.104.0/package-lock.json	1ca5e5978ca8ad612fcd38985040213f1579a9c44f3671c28aa20b589fbdc8ba	accept 1335 149
+npm-19	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/audit-omit/package-lock.json	5fa48a1caf0c370a121e7252555d722ec9baadf3445ae2392ec6f98134084ba5	accept 635 4
+npm-20	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/minimist-git-dep/package-lock.json	ce8ba9dbe99999de7b2c4f2c5225df624fb8170e69bbd4ffe4ca5801397cdc34	accept 1 1
+npm-21	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/conflict-package-lock/package-lock.json	5e1f5231c9b19b04f1b768be82be827e119a962cb788d47d7d0a6aad6852297f	refuse malformed JSON
+npm-22	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/workspaces/arborist/test/fixtures/tap-old-lockfile/package-lock.json	a88597d4eaf0075a21d0c41a26e80402e7a332fc39f0ffa95031115e97ff01c2	refuse unsupported lockfileVersion 1
+npm-23	npm	https://raw.githubusercontent.com/microsoft/TypeScript/v5.9.3/package-lock.json	472c30604eef217bec1b807a81590f07cd5cad765e57757948606c6b727a3642	accept 373 44
+npm-24	npm	https://raw.githubusercontent.com/npm/cli/v12.2.3/package-lock.json	a6939d16fbbfd2705a4885cfccbf509f4853b57876d0dd2399fac52124d1646d	accept 1052 105
+lake-25	lake	https://raw.githubusercontent.com/leanprover/lean4/v4.35.0/doc/std/grove/lake-manifest.json	6c2049b95dcc0d96ccc8fceafd06b62ee2b0586b2e791ea2d751713cbfa9da39	accept 2 1
+lake-26	lake	https://raw.githubusercontent.com/leanprover-community/mathlib4/v4.35.0/lake-manifest.json	6fcb8417bf0d6056cebf3c9f9bacd4569f21f3b9c571c60649150b9118b55147	accept 8 7
+lake-27	lake	https://raw.githubusercontent.com/leanprover-community/mathlib4/v4.19.0/lake-manifest.json	5c6421b650bc87a2427a892a39e5522dc44543ca4ac1bd6e9f08d536c044a752	accept 8 7
+cargo-28	cargo	https://raw.githubusercontent.com/rust-lang/cargo/rust-1.100.0/Cargo.lock	2b9db4db7db3ea508a28203eb0507520d6e21314301464b77ae5efed36d88bcf	accept 500 94
+cargo-29	cargo	https://raw.githubusercontent.com/rust-lang/cargo/rust-1.100.0/tests/testsuite/cargo_add/lockfile_updated/out/Cargo.lock	27a22a20dd32e22c5236de379ab789c5ef237e34ca30af71920052abd3821f0b	accept 2 2
+cargo-30	cargo	https://raw.githubusercontent.com/rust-lang/cargo/rust-1.100.0/tests/testsuite/cargo_info/path_dependency/in/Cargo.lock	882e28e0c04bbb21b72c600ee8815af2acae8895ac8e32ec56cafdd12b349804	accept 0 0
+cargo-31	cargo	https://raw.githubusercontent.com/rust-lang/rust/1.100.0/Cargo.lock	2d8c141daa104234798c6785558ed10ef936125133d7e14c52790f49e0f0c8fb	accept 525 189
+uv-32	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/crates/uv-trampoline/toolchain/uv.lock	b8ed2a8278537446840b05dd5271446d1ea81663978588bd4fd8ac0a65ba65fc	accept 1 1
+uv-33	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/crates/uv/tests/it/snapshots/it__ecosystem__transformers-lock-file.snap	3ce2f5e4e202f6ee32c3036056050a73d403a992980144f11bd7ae781ad4ff22	accept 392 107
+uv-34	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/uv.lock	0853faa954b2d51e41ff11e5ef587f03935077f0f30214e7160947756d796184	accept 101 24
+uv-35	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/crates/uv/tests/it/snapshots/it__ecosystem__zulip-lock-file.snap	d5dd7e5db10fd677ae12294b965e1d97f9a6fd337797bd99c5c6c959343003f9	accept 300 127
+uv-36	uv	https://raw.githubusercontent.com/openai/openai-agents-python/3da5edaaaf56f0725f5f7f9eb8a87ccd9b99766f/uv.lock	e9f7f0588349bd310747f56f59d2d98ac57ad60ff3c2952e715eb4a72b47a8b0	accept 213 66
+uv-37	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.0/uv.lock	beaca1f1a9db7356bcf8d943d03081f31370169b0fed373f1997ade312d035c1	accept 95 22
+uv-38	uv	https://raw.githubusercontent.com/astral-sh/uv/0.11.0/uv.lock	8968cb7248640360253ede2cb3655d2af3e056ac587b735bcfc59e011c6c8974	accept 54 10
+uv-39	uv	https://raw.githubusercontent.com/astral-sh/uv/0.12.0/uv.lock	43312338e765150962ac734536c3205149b9cdbcb72cba32505f0c7726e33997	accept 76 11
+uv-40	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/test/packages/built-by-uv/uv.lock	c08f622ccbefb52f85ace2e56969d23160567c18f9718f293f0e3ff9c9cddd92	refuse unsupported revision (absent)
+uv-41	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/scripts/benchmark/uv.lock	4148316dbefd81871dfb74c714ef25dbbf9e3648a98808e72aacf43adea19d0c	accept 77 8
+uv-42	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/crates/uv/tests/it/snapshots/it__ecosystem__pandas-lock-file.snap	dd344a9edcde73ac73bc2ee0a02124ac912bd7a5de9524f4e10f56add2ab29ae	accept 128 42
+cargo-43	cargo	https://raw.githubusercontent.com/helix-editor/helix/25.07.1/Cargo.lock	7af457d8e3dddc98803cd6fe4ba0c85719bcf13ff203a342856c6eb8e40afa60	accept 308 62
+cargo-44	cargo	https://raw.githubusercontent.com/nushell/nushell/0.108.0/Cargo.lock	500407066800e2350fc818628c267f5a62b428f9bcc5899fbf8b1e723d9b68cb	accept 870 189
+cargo-45	cargo	https://raw.githubusercontent.com/paritytech/polkadot-sdk/polkadot-stable2509/Cargo.lock	3dc7395bab3d4e8e3f934311f606dbc01997ee02aa3c9a7b011e95f845efc9a9	accept 1334 318
