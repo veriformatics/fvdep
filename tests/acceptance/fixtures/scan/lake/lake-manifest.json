@@ -8,7 +8,7 @@
       "subDir": null,
       "scope": "",
       "rev": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "name": "direct-lib",
+      "name": "«direct-lib»",
       "manifestFile": "lake-manifest.json",
       "inputRev": "main",
       "inherited": false,
@@ -20,13 +20,13 @@
       "subDir": null,
       "scope": "",
       "rev": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "name": "indirect-lib",
+      "name": "«indirect-lib»",
       "manifestFile": "lake-manifest.json",
       "inputRev": "main",
       "inherited": true,
       "configFile": "lakefile.lean"
     }
   ],
-  "name": "acceptance-consumer",
+  "name": "«acceptance-consumer»",
   "lakeDir": ".lake"
 }

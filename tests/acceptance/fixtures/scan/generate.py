@@ -9,10 +9,11 @@ HERE = Path(__file__).resolve().parent
 def put(directory, file, value):
     root = HERE / directory
     root.mkdir(parents=True, exist_ok=True)
-    (root / file).write_text(value)
+    (root / file).write_text(value, encoding="utf-8")
 
 
 def main():
+    # pnpm v9: every packages row carries its resolution (contract U12 F1 N4); integrity = the profile's artifact as SRI.
     put("pnpm", "pnpm-lock.yaml", """lockfileVersion: '9.0'
 settings:
   autoInstallPeers: true
@@ -24,13 +25,17 @@ importers:
         specifier: ^1.5.0
         version: 1.5.1
 packages:
-  base64-js@1.5.1: {}
-  semver@7.7.3: {}
+  base64-js@1.5.1:
+    resolution: {integrity: sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA==}
+
+  semver@7.7.3:
+    resolution: {integrity: sha512-SdsKMrI9TdgjdweUSR9MweHA4EJ8YxHn8DFaDisvhVlUOe4BF1tLD7GAj0lIqWVl+dPb/rExr0Btby5loQm20Q==}
 snapshots:
   base64-js@1.5.1:
     dependencies:
       semver: 7.7.3
   semver@7.7.3: {}
+
 """)
     npm = {"name": "acceptance-consumer", "version": "0.1.0", "lockfileVersion": 3, "requires": True,
            "packages": {"": {"name": "acceptance-consumer", "version": "0.1.0", "dependencies": {"base64-js": "^1.5.0"}},
@@ -101,14 +106,15 @@ version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = ["direct-leaf==1.2.3"]
 ''')
+    # Lake 4.35 reads a hyphenated name component only inside «» (contract U12 F5 V3).
     packages = []
     for name, sha, inherited in [("direct-lib", "a" * 40, False), ("indirect-lib", "b" * 40, True)]:
         packages.append({"url": f"https://example.invalid/{name}", "type": "git", "subDir": None,
-                         "scope": "", "rev": sha, "name": name, "manifestFile": "lake-manifest.json",
+                         "scope": "", "rev": sha, "name": f"«{name}»", "manifestFile": "lake-manifest.json",
                          "inputRev": "main", "inherited": inherited, "configFile": "lakefile.lean"})
     lake = {"version": "1.1.0", "packagesDir": ".lake/packages", "packages": packages,
-            "name": "acceptance-consumer", "lakeDir": ".lake"}
-    put("lake", "lake-manifest.json", json.dumps(lake, indent=2) + "\n")
+            "name": "«acceptance-consumer»", "lakeDir": ".lake"}
+    put("lake", "lake-manifest.json", json.dumps(lake, indent=2, ensure_ascii=False) + "\n")
     put("unsupported", "package-lock.json", '{"lockfileVersion":999,"packages":{}}\n')
     put("malformed", "pnpm-lock.yaml", "lockfileVersion: [unterminated\n")
 
