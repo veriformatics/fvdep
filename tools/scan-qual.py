@@ -1519,18 +1519,20 @@ def f_cargo(data: bytes) -> Graph:
             want(all(parts) and (len(parts) < 3 or (parts[2].startswith('(') and parts[2].endswith(')'))), f'a malformed dependency {e} of {name}')
             c = byname.get(parts[0], [])
             if len(parts) == 1:
-                want(len(c) == 1, f'{"ambiguous" if c else "dangling"} dependency {e} of {name}')
+                # C5 (Cargo's lookup_id): no version given ⇒ the name's packages share one version
+                want(c, f'dangling dependency {e} of {name}')
+                want(len({k[1] for k in c}) == 1, f'ambiguous dependency {e} of {name}')
             else:
                 c = [k for k in c if k[1] == parts[1]]
-                if len(parts) == 3:
-                    c = [k for k in c if bare(k[2]) == bare(parts[2][1:-1])]
-                    want(len(c) == 1, f'{"ambiguous" if c else "dangling"} dependency {e} of {name}')
-                else:
-                    want(c, f'dangling dependency {e} of {name}')
-                    if len(c) > 1:
-                        c = [k for k in c if k[2] is None]
-                        want(len(c) == 1, f'ambiguous dependency {e} of {name}')
-                        g.notes['cargo.path-twin'] += 1
+            if len(parts) == 3:
+                c = [k for k in c if bare(k[2]) == bare(parts[2][1:-1])]
+                want(len(c) == 1, f'{"ambiguous" if c else "dangling"} dependency {e} of {name}')
+            else:
+                want(c, f'dangling dependency {e} of {name}')
+                if len(c) > 1:
+                    c = [k for k in c if k[2] is None]
+                    want(len(c) == 1, f'ambiguous dependency {e} of {name}')
+                    g.notes['cargo.path-twin'] += 1
             g.edges[(name, ver, src)].append(c[0])
     return g
 
@@ -1963,6 +1965,15 @@ def controls() -> list[tuple[str, str, bytes, str]]:
     put('cargo.git-crate', 'cargo', head + 'dependencies = ["g 0.1.0 (git+https://example.org/g?rev=abc)"]\n\n[[package]]\nname = "g"\nversion = "0.1.0"\n'
         'source = "git+https://example.org/g?rev=abc#0123456789abcdef0123456789abcdef01234567"\n', 'accept 1 1')
     put('cargo.empty-version', 'cargo', 'version = 4\n\n[[package]]\nname = "a"\nversion = ""\n', 'refuse /package/0/version is empty')
+    # C5: a versionless edge = the name's one version, then the no-source rule (Cargo's lookup_id); a git edge's own
+    # #<commit> ignored like the package's (SourceId equality ignores precise)
+    reg = 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+    twins = '\n[[package]]\nname = "t"\nversion = "1.0.0"\n\n[[package]]\nname = "t"\nversion = "1.0.0"\n' + reg
+    put('cargo.bare-name-twin', 'cargo', head + 'dependencies = ["t"]\n' + twins, 'accept 0 0')
+    put('cargo.bare-name-versions', 'cargo', head + 'dependencies = ["t"]\n' + twins.replace('version = "1.0.0"\n' + reg, 'version = "1.1.0"\n' + reg),
+        'refuse ambiguous dependency t of a')
+    put('cargo.git-edge-fragment', 'cargo', head + 'dependencies = ["g 0.1.0 (git+https://example.org/g?rev=abc#' + 'f' * 40 + ')"]\n\n[[package]]\nname = "g"\n'
+        'version = "0.1.0"\nsource = "git+https://example.org/g?rev=abc#0123456789abcdef0123456789abcdef01234567"\n', 'accept 1 1')
 
     def npm(pk: dict[str, object]) -> str:
         return json.dumps({'name': 'r', 'lockfileVersion': 3, 'requires': True, 'packages': pk}, indent=2) + '\n'
