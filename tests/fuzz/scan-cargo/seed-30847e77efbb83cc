@@ -1,0 +1,11 @@
+version = 4
+
+[[package]]
+name = "a"
+version = "1.0.0"
+dependencies = ["g 0.1.0 (git+https://example.org/g?rev=abc#ffffffffffffffffffffffffffffffffffffffff)"]
+
+[[package]]
+name = "g"
+version = "0.1.0"
+source = "git+https://example.org/g?rev=abc#0123456789abcdef0123456789abcdef01234567"

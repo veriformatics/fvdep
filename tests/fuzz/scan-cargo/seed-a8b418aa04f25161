@@ -1,0 +1,16 @@
+version = 4
+
+[[package]]
+name = "a"
+version = "1.0.0"
+version = "1.0.0"
+dependencies = ["t"]
+
+[[package]]
+nam} = "t"
+version = "1.0.0"
+
+[[package]]
+name = "t"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"

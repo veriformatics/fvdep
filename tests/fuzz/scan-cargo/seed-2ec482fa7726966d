@@ -1,0 +1,15 @@
+version = 3
+[[package]]
+name = "root"
+version = "1.0.0"
+dependencies = ["dep dev-build"]
+[[package]]
+name = "dep"
+version = "dev-build"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "dep"
+ve#sion = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+

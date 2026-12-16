@@ -1,0 +1,9 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+requires-preview-features = ["demo"]
+[[package]]
+name = "local-root"
+source = { virtual = "." }
+

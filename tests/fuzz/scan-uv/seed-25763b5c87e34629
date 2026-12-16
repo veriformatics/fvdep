@@ -1,0 +1,7 @@
+version = 1
+requires-python = ">=3.11"
+
+name = "local-root"
+source = { virtual = "." }
+
+

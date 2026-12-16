@@ -1,0 +1,5 @@
+version = 3
+[[package]]
+name 9 "a"
+version = "1.0.0"
+source = "git+https://example.invalid/git?branch=main"

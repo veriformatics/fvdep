@@ -1,5 +1,7 @@
 import FvdepCore.Json.Print
+import FvdepCore.Scan.Cargo
 import FvdepCore.Scan.Toml
+import FvdepCore.Scan.Uv
 import FvdepCore.Scan.Yaml
 
 /-! `fvdep-dev scan toml|yaml [--summary] <file>…` (contract U12 M, Y + Q: development evidence,
@@ -61,7 +63,23 @@ partial def yamlMeasure : Yaml.Node → Nat × Nat
       (1, 1)
   | .scalar _ _ => (1, 0)
 
-def usage : String := "usage: fvdep-dev scan toml|yaml [--summary] <file>...\n"
+def usage : String := "usage: fvdep-dev scan toml|yaml|cargo|uv [--summary] <file>...\n"
+
+/-- A lock reader's result: `accept <n>` + one `occ` line per occurrence (scope, ecosystem,
+package, version, class, alternative), or `refuse <cause>`. -/
+def lockLines (f : String) (r : Except String (List Occurrence)) : IO Unit :=
+  match r with
+  | .ok occs => do
+    IO.println s!"{f}\taccept\t{occs.length}"
+    for o in occs do
+      match o with
+      | .resolved eco pkg ver cls obs direct =>
+        IO.println
+            (s!"{f}\tocc\t{if direct then 1 else 0}\t{eco.text}\t{pkg}\t{ver.getD "-"}\t" ++
+              s!"{cls.text}\t{if obs.alternative then 1 else 0}")
+      | .unresolved eco pkg range =>
+        IO.println s!"{f}\tunresolved\t{eco.text}\t{pkg}\t{range}"
+  | .error e => IO.println s!"{f}\trefuse\t{e}"
 
 /-- A refusal's location text. -/
 def place (r : Refusal) : String :=
@@ -70,7 +88,11 @@ def place (r : Refusal) : String :=
 /-- One file's line. -/
 def one (fmt : String) (summary : Bool) (f : String) : IO Unit := do
   let b ← IO.FS.readBinFile f
-  if fmt == "toml" then
+  if fmt == "cargo" then
+    lockLines f (Cargo.read b)
+  else if fmt == "uv" then
+    lockLines f (Uv.read b)
+  else if fmt == "toml" then
     match Toml.read b with
     | .ok t =>
       if summary then
@@ -98,7 +120,7 @@ def run (args : List String) : IO UInt32 := do
     | f :: "--summary" :: fs => (f, true, fs)
     | f :: fs => (f, false, fs)
     | [] => ("", false, [])
-  if !(fmt == "toml" || fmt == "yaml") || files.isEmpty then
+  if !(fmt == "toml" || fmt == "yaml" || fmt == "cargo" || fmt == "uv") || files.isEmpty then
     IO.eprint usage
     return 2
   for f in files do

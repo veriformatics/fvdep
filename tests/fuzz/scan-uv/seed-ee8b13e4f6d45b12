@@ -1,0 +1,7 @@
+ver=ion = 1
+requires-python = ">=3.11"
+
+[[package]]
+name = "local-root"
+source = { virtual = "." }
+

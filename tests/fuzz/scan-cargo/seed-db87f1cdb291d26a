@@ -1,0 +1,7 @@
+version = 4
+
+[[package]]
+name = "a"
+version = "1.0.0"
+x = { y = [
+  1] }

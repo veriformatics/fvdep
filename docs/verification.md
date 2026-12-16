@@ -8529,6 +8529,83 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Scan.Layout`
+
+- Contract: U12 A6, C5 + U5 (the readers' shared layout + candidates)
+- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`) cover the rest; a refusal's text = tested presentation.
+- Subject: `FvdepCore.Scan.Layout.pass`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0x9982ffcc), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
+
+  ```lean
+  ∀ (r : FvdepCore.Scan.Layout.Rules) (rs : FvdepAudit.Scan.Layout.Spec.RulesS),
+    FvdepAudit.Scan.Layout.Spec.Corr r rs →
+      ∀ (kvs : List (String × FvdepCore.Scan.Toml.Value)),
+        FvdepCore.Scan.Layout.pass r kvs = Except.ok () ↔ FvdepAudit.Scan.Layout.Spec.PassS rs kvs
+  ```
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsNone` (hash 0xb8ccc9a), proved by `FvdepAudit.Scan.Layout.Proof.cands_none`:
+
+  ```lean
+  ∀ {α K : Type} [inst : BEq K] [inst_1 : Hashable K] [LawfulBEq K] [LawfulHashable K]
+    (key : α → Option K) (xs : List α) (k : K),
+    (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? = none ↔
+      ∀ (j : Nat) (x : α), xs[j]? = some x → key x ≠ some k
+  ```
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsOne` (hash 0x3d2f8701), proved by `FvdepAudit.Scan.Layout.Proof.cands_one`:
+
+  ```lean
+  ∀ {α K : Type} [inst : BEq K] [inst_1 : Hashable K] [LawfulBEq K] [LawfulHashable K]
+    (key : α → Option K) (xs : List α) (k : K) (j : Nat),
+    (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? =
+        some (FvdepCore.Scan.Layout.Hits.one j) ↔
+      ∀ (i : Nat), (∃ x, xs[i]? = some x ∧ key x = some k) ↔ i = j
+  ```
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsMany` (hash 0xbd5d3155), proved by `FvdepAudit.Scan.Layout.Proof.cands_many`:
+
+  ```lean
+  ∀ {α K : Type} [inst : BEq K] [inst_1 : Hashable K] [LawfulBEq K] [LawfulHashable K]
+    (key : α → Option K) (xs : List α) (k : K),
+    (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? =
+        some FvdepCore.Scan.Layout.Hits.many ↔
+      ∃ i i',
+        i ≠ i' ∧ (∃ x, xs[i]? = some x ∧ key x = some k) ∧ ∃ x, xs[i']? = some x ∧ key x = some k
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Cargo`
+
+- Contract: U12 F3 (C1–C7), L3–L5, L7 + B3
+- Claim: `read` returns occurrences exactly when F3's relation written apart relates the bytes to them: M's tree, C1–C7's layout (the version first), B3's identity + edge bounds, C4's repeated identities, C5's edge resolution, then L3–L5 + L7's occurrences over C6's roots (`cargoExact`). A refusal's cause + A6's order = tested presentation.
+- Subject: `FvdepCore.Scan.Cargo.read`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanCargoClaims.cargoExact` (hash 0xc56c9421), proved by `FvdepAudit.Scan.Cargo.Proof.cargoExact`:
+
+  ```lean
+  ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
+    FvdepCore.Scan.Cargo.read b = Except.ok occs ↔ FvdepAudit.Scan.Cargo.Spec.CargoS b occs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Uv`
+
+- Contract: U12 F4 (U1–U8), L3–L5, L7 + B3
+- Claim: `read` returns occurrences exactly when F4's relation written apart relates the bytes to them: M's tree, U1–U5's layout (`version`, then `revision`), B3's identity, edge + walk-state bounds, U5's identities + edge resolution, U6's project record, U7's walk over (identity, extra) states, then L5 + L7's occurrences with U8's alternatives (`uvExact`). A refusal's cause + A6's order = tested presentation.
+- Subject: `FvdepCore.Scan.Uv.read`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanUvClaims.uvExact` (hash 0x5b580b80), proved by `FvdepAudit.Scan.Uv.Proof.uvExact`:
+
+  ```lean
+  ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
+    FvdepCore.Scan.Uv.read b = Except.ok occs ↔ FvdepAudit.Scan.Uv.Spec.UvS b occs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

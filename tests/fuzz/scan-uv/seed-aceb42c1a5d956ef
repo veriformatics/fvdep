@@ -1,0 +1,16 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+[[package]]
+name = "root"
+version = "1"
+source = { virtual = "." }
+
+
+[[package]]
+name = "dep"
+source = { virtual = "." }
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [{ size = -1 }]

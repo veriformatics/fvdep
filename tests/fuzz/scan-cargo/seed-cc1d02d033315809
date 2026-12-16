@@ -1,0 +1,5 @@
+version = 3
+[[patch.unused]]
+name = "a"
+version = "1"
+replace = "b"

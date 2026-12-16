@@ -1,0 +1,15 @@
+source = { registry = "https://pypi.org/simple" }
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+[[package]]
+name = "local-root"
+source = { virtual = "." }
+dependencies = [{ name = "dep", source = { registry = "https://a.example.invalid/simple" } }]
+
+[[package]]
+name = "dep"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+

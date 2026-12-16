@@ -1,0 +1,6 @@
+version =z3
+[[package]]
+name = "a"
+version = "1.0.0"
+source = "path+../a"
+

@@ -1,0 +1,14 @@
+version = 1
+revision = 3
+requires-python = ">=3.11"
+
+[[package]]
+name = "local-root"
+source = { editable = "." }
+dependencies = [{ name = "dep" }]
+
+[[package]]
+name = "dep"
+version = "1.000"
+source = { registry = "https://pypi.org/simple" }
+

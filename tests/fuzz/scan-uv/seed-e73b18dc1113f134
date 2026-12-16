@@ -1,0 +1,70 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+[[package]]
+name = "local-root"
+source = { virtual = "." }
+dependencies = [{ name = "fork", version = "1", source = { registry = "https://a.example.invalid/simple" }, marker = "sys_platform == 'plan9'" }, { name = "fork", version = "2", source = { registry = "https://b.example.invalid/simple" } }, { name = "bridge" }]
+[package.optional-dependencies]
+root-extra = [{ name = "root-opt" }]
+[package.dev-dependencies]
+root-dev = [{ name = "root-dev" }]
+
+[[package]]
+name = "fork"
+version = "1"
+source = { registry = "https://a.example.invalid/simple" }
+dependencies = [{ name = "target" }]
+
+[[package]]
+name = "fork"
+version = "2"
+source = { registry = "https://b.example.invalid/simple" }
+dependencies = [{ name = "target", extra = ["absent"] }]
+
+[[package]]
+name = "target"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+[package.optional-dependencies]
+chosen = [{ name = "bonus" }]
+unused = [{ name = "wrong" }]
+[package.dev-dependencies]
+ignored = [{ name = "wrong" }]
+
+[[package]]
+name = "bridge"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "delay" }]
+
+[[package]]
+name = "delay"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "target", extra = ["chosen"] }]
+
+[[package]]
+name = "bonus"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "target", extra = ["chosen"] }]
+
+[[package]]
+name = "wrong"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+
+
+[[package]]
+name = "root-opt"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+
+
+[[package]]
+name = "root-dev"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+

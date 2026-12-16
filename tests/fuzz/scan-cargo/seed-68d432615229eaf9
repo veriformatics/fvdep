@@ -1,0 +1,33 @@
+version = 3
+[[package]]
+name = "workspace"
+version = "1.0.0"
+dependencies = ["outside", "member-dep"]
+[[package]]
+name = "outside"
+version = "1.0.0"
+dependencies = ["path-dep"]
+[[package]]
+name = "unlinked-local"
+version = "1.0.0"
+dependencies = ["unlinked-dep"]
+[[package]]
+name = "member-dep"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+dependencies = ["child-dep"]
+[[package]]
+name = "child-dep"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "path-dep"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "unlinked-dep"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+

@@ -11,3 +11,4 @@ import FvdepFuzz.Observe
 import FvdepFuzz.Profile
 import FvdepFuzz.Record
 import FvdepFuzz.Sample
+import FvdepFuzz.Scan

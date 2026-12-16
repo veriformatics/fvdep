@@ -53,9 +53,11 @@ import FvdepAudit.Protocol.Proof.Lines
 import FvdepAudit.Protocol.Proof.Request
 import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
+import FvdepAudit.Scan.Cargo.Proof.Exact
 import FvdepAudit.Scan.Model.Proof.Graph
 import FvdepAudit.Scan.Model.Proof.Rows
 import FvdepAudit.Scan.Model.Proof.Sri
+import FvdepAudit.Scan.Uv.Proof.Exact
 import FvdepAudit.Scan.Yaml.Proof.Bound
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
@@ -5664,6 +5666,71 @@ def budgetExact : Prop := ∀ rs : List FvdepCore.Scan.Row, budget rs = budgetS 
 
 end FvdepLedger.Rows.ScanModelClaims
 
+namespace FvdepLedger.Rows.ScanCargoClaims
+
+open FvdepCore.Scan FvdepAudit.Scan.Cargo.Spec
+
+/-- U12 F3 (`cargoExact`): F3's reader returns occurrences exactly when F3's relation written apart
+(`CargoS`: M's tree, C1–C7's layout, B3's bounds, C4's repeated identities, C5's edge resolution,
+L3–L5 + L7's occurrences over C6's roots) relates the bytes to them; a refusal = its negation. -/
+def cargoExact : Prop :=
+  ∀ (b : ByteArray) (occs : List Occurrence), FvdepCore.Scan.Cargo.read b = .ok occs ↔ CargoS b occs
+
+end FvdepLedger.Rows.ScanCargoClaims
+
+namespace FvdepLedger.Rows.ScanUvClaims
+
+open FvdepCore.Scan FvdepAudit.Scan.Uv.Spec
+
+/-- U12 F4 (`uvExact`): F4's reader returns occurrences exactly when F4's relation written apart
+(`UvS`: M's tree, U1–U5's layout, B3's bounds, U5's identities + edge resolution, U6's project
+record, U7's walk states, L5 + L7's occurrences with U8's alternatives) relates the bytes to them; a
+refusal = its negation. -/
+def uvExact : Prop :=
+  ∀ (b : ByteArray) (occs : List Occurrence), FvdepCore.Scan.Uv.read b = .ok occs ↔ UvS b occs
+
+end FvdepLedger.Rows.ScanUvClaims
+
+namespace FvdepLedger.Rows.ScanLayoutClaims
+
+open FvdepAudit.Scan.Layout.Spec
+
+/-- U12 A6 (`passExact`): `pass` accepts a table's members exactly when each holds its rule written
+apart (`PassS`: a read member its form, else an ignored name), for shipped rules that decide the
+spec's (`Corr`: the same read names in order, each check ok ⇔ its form, the same ignored names). -/
+def passExact : Prop :=
+  ∀ (r : FvdepCore.Scan.Layout.Rules) (rs : RulesS),
+    Corr r rs →
+      ∀ (kvs : List (String × FvdepCore.Scan.Toml.Value)),
+        FvdepCore.Scan.Layout.pass r kvs = .ok () ↔ PassS rs kvs
+
+/-- U12 C5 + U5 (`candsNone`): the candidate map `cands` over `keyed` holds no index under a key
+exactly when no element carries that key. -/
+def candsNone : Prop :=
+  ∀ {α K : Type} [BEq K] [Hashable K] [LawfulBEq K] [LawfulHashable K] (key : α → Option K)
+    (xs : List α) (k : K),
+    (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? = none ↔
+      ∀ (j : Nat) (x : α), xs[j]? = some x → key x ≠ some k
+
+/-- U12 C5 + U5 (`candsOne`): the map holds exactly index `j` under a key exactly when `j` is
+the one element carrying that key (the contract's "exactly one" candidate). -/
+def candsOne : Prop :=
+  ∀ {α K : Type} [BEq K] [Hashable K] [LawfulBEq K] [LawfulHashable K] (key : α → Option K)
+    (xs : List α) (k : K) (j : Nat),
+    (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? = some (.one j) ↔
+      ∀ i, (∃ x, xs[i]? = some x ∧ key x = some k) ↔ i = j
+
+/-- U12 C5 + U5 (`candsMany`): the map holds `many` under a key exactly when two distinct
+elements carry that key. -/
+def candsMany : Prop :=
+  ∀ {α K : Type} [BEq K] [Hashable K] [LawfulBEq K] [LawfulHashable K] (key : α → Option K)
+    (xs : List α) (k : K),
+    (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? = some .many ↔
+      ∃ (i i' : Nat),
+        i ≠ i' ∧ (∃ x, xs[i]? = some x ∧ key x = some k) ∧ ∃ x, xs[i']? = some x ∧ key x = some k
+
+end FvdepLedger.Rows.ScanLayoutClaims
+
 namespace FvdepLedger.Rows.ScanTextClaims
 
 /-- U12 M1 + Y1 (`decodeExact`): `decode` returns the characters exactly when they encode to the
@@ -10913,6 +10980,61 @@ def scanBudgetRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U12 A6, C5 + U5: the layout + candidate helpers F3's + F4's readers share. -/
+def scanLayoutRow : Row :=
+  { component := `FvdepCore.Scan.Layout
+    contract := "U12 A6, C5 + U5 (the readers' shared layout + candidates)"
+    claim :=
+      "`pass` accepts a table exactly when each member holds its rule written apart (a read " ++
+        "member its form, else an ignored name) under shipped rules that decide the spec's " ++
+        "(`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` " ++
+        "under a key exactly when no element, exactly that element or two distinct elements " ++
+        "carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, " ++
+        "`uvExact`) cover the rest; a refusal's text = tested presentation."
+    claims :=
+      [(``ScanLayoutClaims.passExact, ``FvdepAudit.Scan.Layout.Proof.pass_exact),
+        (``ScanLayoutClaims.candsNone, ``FvdepAudit.Scan.Layout.Proof.cands_none),
+        (``ScanLayoutClaims.candsOne, ``FvdepAudit.Scan.Layout.Proof.cands_one),
+        (``ScanLayoutClaims.candsMany, ``FvdepAudit.Scan.Layout.Proof.cands_many)]
+    subject := ``FvdepCore.Scan.Layout.pass
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 F3 + B3: the `Cargo.lock` reader. -/
+def scanCargoRow : Row :=
+  { component := `FvdepCore.Scan.Cargo
+    contract := "U12 F3 (C1–C7), L3–L5, L7 + B3"
+    claim :=
+      "`read` returns occurrences exactly when F3's relation written apart relates the bytes " ++
+        "to them: M's tree, C1–C7's layout (the version first), B3's identity + edge bounds, " ++
+        "C4's repeated identities, C5's edge resolution, then L3–L5 + L7's occurrences over " ++
+        "C6's roots (`cargoExact`). A refusal's cause + A6's order = tested presentation."
+    claims := [(``ScanCargoClaims.cargoExact, ``FvdepAudit.Scan.Cargo.Proof.cargoExact)]
+    subject := ``FvdepCore.Scan.Cargo.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 F4 + B3: the `uv.lock` reader. -/
+def scanUvRow : Row :=
+  { component := `FvdepCore.Scan.Uv
+    contract := "U12 F4 (U1–U8), L3–L5, L7 + B3"
+    claim :=
+      "`read` returns occurrences exactly when F4's relation written apart relates the bytes " ++
+        "to them: M's tree, U1–U5's layout (`version`, then `revision`), B3's identity, edge + " ++
+        "walk-state bounds, U5's identities + edge resolution, U6's project record, U7's walk " ++
+        "over (identity, extra) states, then L5 + L7's occurrences with U8's alternatives " ++
+        "(`uvExact`). A refusal's cause + A6's order = tested presentation."
+    claims := [(``ScanUvClaims.uvExact, ``FvdepAudit.Scan.Uv.Proof.uvExact)]
+    subject := ``FvdepCore.Scan.Uv.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -10963,7 +11085,8 @@ def ledger : Ledger :=
         parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
-        scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow]
+        scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
+        scanUvRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

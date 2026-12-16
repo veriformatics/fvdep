@@ -1,0 +1,23 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+[[package]]
+name = "local-root"
+source = { virtual = "." }
+dependencies = [{ name = "dep", version = "2" }]
+
+[[package]]
+name = "dep"
+source = { directory = "member" }
+dependencies = [{ name = "child" }]
+[[package]]
+name = "dep"
+version = "2"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "child"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+

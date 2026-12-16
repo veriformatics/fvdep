@@ -11,6 +11,13 @@ structure Refusal where
   cause : String
   deriving Repr, DecidableEq, Inhabited
 
+/-- A refusal's cause text: `line <l> column <c>: <cause>`, `end of file: <cause>` at line 0. -/
+def Refusal.text (r : Refusal) : String :=
+  (if r.line == 0 then "end of file"
+    else "line " ++ toString r.line ++ " column " ++ toString r.col) ++
+    ": " ++
+    r.cause
+
 /-- The characters `b` encodes, when `b` is UTF-8 (`ByteArray.utf8Decode?`: strict — no
 overlong form, surrogate or code point past U+10FFFF). -/
 def decode (b : ByteArray) : Option (List Char) := b.utf8Decode?.map (·.toList)

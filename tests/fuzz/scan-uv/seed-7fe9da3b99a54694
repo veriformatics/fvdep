@@ -1,0 +1,27 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+[manifest]
+members = ["member"]
+requirements = []
+[[package]]
+name = "member"
+source = { editable = "packages/member" }
+dependencies = [{ name = "dep" }]
+
+[[package]]
+name = "outside"
+source = { directory = "outside" }
+dependencies = [{ name = "other" }]
+
+[[package]]
+name = "dep"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+
+
+[[package]]
+name = "other"
+version = "1"
+source = { registry = "https://pypi.org/simple" }
+

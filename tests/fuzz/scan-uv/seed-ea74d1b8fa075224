@@ -1,0 +1,9 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+members = [1]
+[[package]]
+name = "root"
+version = "1"
+source = { virtual = "." }
+
