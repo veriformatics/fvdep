@@ -8393,6 +8393,142 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Scan.Model`
+
+- Contract: U12 L1, L2, L7, K3 + K4
+- Claim: The lock model as data: ecosystems, classes, artifact facts, observations, occurrences, identities + graphs, derived instances (the toolchain's deriving handlers); each ecosystem + class has its own text (`textsExact`: shared with the specs as data).
+- Subject: `FvdepCore.Scan.Eco.text`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.textsExact` (hash 0x73d5aa5f), proved by `FvdepAudit.Scan.Model.Proof.texts_inj`:
+
+  ```lean
+  (∀ (a b : FvdepCore.Scan.Eco), a.text = b.text → a = b) ∧
+    ∀ (a b : FvdepCore.Scan.Class), a.text = b.text → a = b
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Graph`
+
+- Contract: U12 L3–L5, L7
+- Claim: `occurrences` lists exactly the identities L5's relation written apart derives: reached from a root (an identity of class `local`) by edges, of a class other than `local`, direct iff a non-root target of a root's edge (`scopeExact`).
+- Subject: `FvdepCore.Scan.Lock.occurrences`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.scopeExact` (hash 0x160b0476), proved by `FvdepAudit.Scan.Model.Proof.occurrences_iff`:
+
+  ```lean
+  ∀ (g : FvdepCore.Scan.Lock) (o : FvdepCore.Scan.Occurrence),
+    o ∈ g.occurrences ↔ FvdepAudit.Scan.Model.Spec.OccS g o
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Sri`
+
+- Contract: U12 K4
+- Claim: `parse` returns an SRI text's (algorithm, lowercase hex digest) pairs exactly when K4's syntax written apart derives them: tokens split on spaces, each `<alg>-<base64>`, the canonical padded RFC 4648 §4 encoding of a digest of the algorithm's size (`sriExact`).
+- Subject: `FvdepCore.Scan.Sri.parse`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.sriExact` (hash 0xff7cbfd), proved by `FvdepAudit.Scan.Model.Proof.parse_iff`:
+
+  ```lean
+  ∀ (s : String) (outs : List (String × String)),
+    FvdepCore.Scan.Sri.parse s = some outs ↔ FvdepAudit.Scan.Model.Spec.SriS s outs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Classify`
+
+- Contract: U12 K1–K7
+- Claim: Over a decoded index's current profile rows + the status snapshot's notices, `classify` returns exactly K's verdict written apart: K1's candidates (not retracted, no published row with an unproven claim), K2's applicability, K3's facts (K4's artifact fact: `artifactExact`), K5's best class + least id, K6's suggestions, K7 (`classifyExact`).
+- Subject: `FvdepCore.Scan.classify`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.classifyExact` (hash 0x14a02a02), proved by `FvdepAudit.Scan.Model.Proof.classify_exact`:
+
+  ```lean
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (ns : List FvdepCore.Index.Notice)
+    (o : FvdepCore.Scan.Occurrence) (v : FvdepCore.Scan.Verdict),
+    FvdepCore.Index.decodeIndex b = Except.ok i →
+      (FvdepCore.Scan.classify
+            (FvdepCore.Scan.cands (FvdepCore.Workflow.Report.currentRows true (i.profiles.getD []))
+              ns)
+            o =
+          v ↔
+        FvdepAudit.Scan.Model.Spec.ClassifyS (i.profiles.getD []) ns o v)
+  ```
+- Statement `FvdepLedger.Rows.ScanModelClaims.artifactExact` (hash 0xc4a4ec1e), proved by `FvdepAudit.Scan.Model.Proof.artifact_exact`:
+
+  ```lean
+  ∀ (a : String) (f : FvdepCore.Scan.Facts) (r : FvdepCore.Scan.Fact),
+    FvdepCore.Scan.artifactFact a f = r ↔ FvdepAudit.Scan.Model.Spec.ArtifactS a f r
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Classify`
+
+- Contract: U12 K1
+- Claim: `cands` over the current rows = K1's candidates, as `classifyExact` reads them.
+- Subject: `FvdepCore.Scan.cands`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.classifyExact` (hash 0x14a02a02), proved by `FvdepAudit.Scan.Model.Proof.classify_exact`:
+
+  ```lean
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (ns : List FvdepCore.Index.Notice)
+    (o : FvdepCore.Scan.Occurrence) (v : FvdepCore.Scan.Verdict),
+    FvdepCore.Index.decodeIndex b = Except.ok i →
+      (FvdepCore.Scan.classify
+            (FvdepCore.Scan.cands (FvdepCore.Workflow.Report.currentRows true (i.profiles.getD []))
+              ns)
+            o =
+          v ↔
+        FvdepAudit.Scan.Model.Spec.ClassifyS (i.profiles.getD []) ns o v)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Rows`
+
+- Contract: U12 L8, O2
+- Claim: On occurrences whose rows' objects are J-valid, `rows` returns exactly one lock file's merged rows (classes + interface §6 objects equal but for `scope`: one row, direct iff one is), each once, strictly in L8's order: scope, package, kind, version or range, class name, then the canonical J bytes (`rowsExact`).
+- Subject: `FvdepCore.Scan.rows`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.rowsExact` (hash 0x4a7d7290), proved by `FvdepAudit.Scan.Model.Proof.rows_exact`:
+
+  ```lean
+  ∀ (v : FvdepCore.Scan.Occurrence → FvdepCore.Scan.Verdict) (file : String)
+    (occs : List FvdepCore.Scan.Occurrence) (rs : List FvdepCore.Scan.Row),
+    (∀ (o : FvdepCore.Scan.Occurrence),
+        o ∈ occs →
+          FvdepAudit.Json.Spec.Valid
+            (FvdepAudit.Scan.Model.Spec.rowJsonS (FvdepAudit.Scan.Model.Spec.rowOfS v file o))) →
+      (FvdepCore.Scan.rows v file occs = rs ↔ FvdepAudit.Scan.Model.Spec.RowsS v file occs rs)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Rows`
+
+- Contract: U12 B4
+- Claim: `budget` = B4 over the `scan` result: a string over J's 65,536 bytes, else an integer outside J, else its canonical bytes past 64 MiB, else none (`budgetExact`).
+- Subject: `FvdepCore.Scan.budget`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanModelClaims.budgetExact` (hash 0xda266c8a), proved by `FvdepAudit.Scan.Model.Proof.budget_exact`:
+
+  ```lean
+  ∀ (rs : List FvdepCore.Scan.Row), FvdepCore.Scan.budget rs = FvdepAudit.Scan.Model.Spec.budgetS rs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

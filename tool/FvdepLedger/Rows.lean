@@ -53,6 +53,9 @@ import FvdepAudit.Protocol.Proof.Lines
 import FvdepAudit.Protocol.Proof.Request
 import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
+import FvdepAudit.Scan.Model.Proof.Graph
+import FvdepAudit.Scan.Model.Proof.Rows
+import FvdepAudit.Scan.Model.Proof.Sri
 import FvdepAudit.Scan.Yaml.Proof.Bound
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
@@ -5611,6 +5614,56 @@ def yamlBound : Prop :=
 
 end FvdepLedger.Rows.ScanYamlClaims
 
+namespace FvdepLedger.Rows.ScanModelClaims
+
+open FvdepCore.Scan FvdepAudit.Scan.Model.Spec
+
+/-- U12 L1 + L2 (`textsExact`): each ecosystem + each class has its own text (the report's
+`ecosystem`, O1's `not covered (<class>)`, L8's class key). -/
+def textsExact : Prop :=
+  (∀ a b : Eco, a.text = b.text → a = b) ∧ ∀ a b : Class, a.text = b.text → a = b
+
+/-- U12 L3–L5 + L7 (`scopeExact`): an occurrence of the recorded graph exactly when L5's relation
+written apart (`OccS`) derives it — a reached identity of a class other than `local`, direct iff a
+non-root target of a root's edge. -/
+def scopeExact : Prop := ∀ (g : Lock) (o : Occurrence), o ∈ g.occurrences ↔ OccS g o
+
+/-- U12 K4 (`sriExact`): an SRI text parses to its (algorithm, hex digest) pairs exactly when K4's
+syntax written apart (`SriS`: tokens split on spaces, each `<alg>-<base64>` with RFC 4648 §4's
+canonical padded encoding of a 20/32/48/64-byte digest of sha1/256/384/512) derives them. -/
+def sriExact : Prop :=
+  ∀ (s : String) (outs : List (String × String)), Sri.parse s = some outs ↔ SriS s outs
+
+/-- U12 K4 (`artifactExact`): the artifact fact = K4's relation written apart (`ArtifactS`). -/
+def artifactExact : Prop :=
+  ∀ (a : String) (f : Facts) (r : Fact), artifactFact a f = r ↔ ArtifactS a f r
+
+/-- U12 K1–K7 (`classifyExact`): over a decoded index's profile rows, the verdict of an occurrence
+= K written apart (`ClassifyS`: K1's candidates, K2's applicability, K3's facts, K5's best class +
+least id, K6's suggestions, K7). -/
+def classifyExact : Prop :=
+  ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (ns : List FvdepCore.Index.Notice)
+    (o : Occurrence) (v : Verdict),
+    FvdepCore.Index.decodeIndex b = .ok i →
+      (classify (cands (FvdepCore.Workflow.Report.currentRows true (i.profiles.getD [])) ns) o = v ↔
+        ClassifyS (i.profiles.getD []) ns o v)
+
+/-- U12 L8 (`rowsExact`): over occurrences whose rows' objects are J-valid, one lock file's rows =
+the merged rows (classes + objects equal but for `scope`: one row, direct iff one is), each once,
+strictly in L8's order (`RowsS`). -/
+def rowsExact : Prop :=
+  ∀ (v : Occurrence → Verdict) (file : String) (occs : List Occurrence)
+    (rs : List FvdepCore.Scan.Row),
+    (∀ o ∈ occs, FvdepAudit.Json.Spec.Valid (rowJsonS (rowOfS v file o))) →
+      (rows v file occs = rs ↔ RowsS v file occs rs)
+
+/-- U12 B4 (`budgetExact`): the report's budget = B4 written apart over the `scan` result
+(`budgetS`: a string over J's cap, else an integer outside J, else its canonical bytes past
+64 MiB). -/
+def budgetExact : Prop := ∀ rs : List FvdepCore.Scan.Row, budget rs = budgetS rs
+
+end FvdepLedger.Rows.ScanModelClaims
+
 namespace FvdepLedger.Rows.ScanTextClaims
 
 /-- U12 M1 + Y1 (`decodeExact`): `decode` returns the characters exactly when they encode to the
@@ -10754,6 +10807,112 @@ def scanYamlRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U12 L1 + L2: the lock model's types + names. -/
+def scanModelRow : Row :=
+  { component := `FvdepCore.Scan.Model
+    contract := "U12 L1, L2, L7, K3 + K4"
+    claim :=
+      "The lock model as data: ecosystems, classes, artifact facts, observations, occurrences, " ++
+        "identities + graphs, derived instances (the toolchain's deriving handlers); each " ++
+        "ecosystem + class has its own text (`textsExact`: shared with the specs as data)."
+    claims := [(``ScanModelClaims.textsExact, ``FvdepAudit.Scan.Model.Proof.texts_inj)]
+    subject := ``FvdepCore.Scan.Eco.text
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 L3–L5 + L7: a recorded graph's occurrences. -/
+def scanGraphRow : Row :=
+  { component := `FvdepCore.Scan.Graph
+    contract := "U12 L3–L5, L7"
+    claim :=
+      "`occurrences` lists exactly the identities L5's relation written apart derives: reached " ++
+        "from a root (an identity of class `local`) by edges, of a class other than `local`, " ++
+        "direct iff a non-root target of a root's edge (`scopeExact`)."
+    claims := [(``ScanModelClaims.scopeExact, ``FvdepAudit.Scan.Model.Proof.occurrences_iff)]
+    subject := ``FvdepCore.Scan.Lock.occurrences
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 K4: SRI syntax. -/
+def scanSriRow : Row :=
+  { component := `FvdepCore.Scan.Sri
+    contract := "U12 K4"
+    claim :=
+      "`parse` returns an SRI text's (algorithm, lowercase hex digest) pairs exactly when K4's " ++
+        "syntax written apart derives them: tokens split on spaces, each `<alg>-<base64>`, the " ++
+        "canonical padded RFC 4648 §4 encoding of a digest of the algorithm's size (`sriExact`)."
+    claims := [(``ScanModelClaims.sriExact, ``FvdepAudit.Scan.Model.Proof.parse_iff)]
+    subject := ``FvdepCore.Scan.Sri.parse
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 K1–K7: an occurrence's verdict. -/
+def scanClassifyRow : Row :=
+  { component := `FvdepCore.Scan.Classify
+    contract := "U12 K1–K7"
+    claim :=
+      "Over a decoded index's current profile rows + the status snapshot's notices, `classify` " ++
+        "returns exactly K's verdict written apart: K1's candidates (not retracted, no " ++
+        "published row with an unproven claim), K2's applicability, K3's facts (K4's artifact " ++
+        "fact: " ++
+        "`artifactExact`), K5's best class + least id, K6's suggestions, K7 (`classifyExact`)."
+    claims :=
+      [(``ScanModelClaims.classifyExact, ``FvdepAudit.Scan.Model.Proof.classify_exact),
+        (``ScanModelClaims.artifactExact, ``FvdepAudit.Scan.Model.Proof.artifact_exact)]
+    subject := ``FvdepCore.Scan.classify
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 K1: the candidates. -/
+def scanCandsRow : Row :=
+  { component := `FvdepCore.Scan.Classify
+    contract := "U12 K1"
+    claim := "`cands` over the current rows = K1's candidates, as `classifyExact` reads them."
+    claims := [(``ScanModelClaims.classifyExact, ``FvdepAudit.Scan.Model.Proof.classify_exact)]
+    subject := ``FvdepCore.Scan.cands
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 L8 + O2: one lock file's rows. -/
+def scanRowsRow : Row :=
+  { component := `FvdepCore.Scan.Rows
+    contract := "U12 L8, O2"
+    claim :=
+      "On occurrences whose rows' objects are J-valid, `rows` returns exactly one lock file's " ++
+        "merged rows (classes + interface §6 objects equal but for `scope`: one row, direct iff " ++
+        "one is), each once, strictly in L8's order: scope, package, kind, version or range, " ++
+        "class name, then the canonical J bytes (`rowsExact`)."
+    claims := [(``ScanModelClaims.rowsExact, ``FvdepAudit.Scan.Model.Proof.rows_exact)]
+    subject := ``FvdepCore.Scan.rows
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 B4: the report's budget. -/
+def scanBudgetRow : Row :=
+  { component := `FvdepCore.Scan.Rows
+    contract := "U12 B4"
+    claim :=
+      "`budget` = B4 over the `scan` result: a string over J's 65,536 bytes, else an integer " ++
+        "outside J, else its canonical bytes past 64 MiB, else none (`budgetExact`)."
+    claims := [(``ScanModelClaims.budgetExact, ``FvdepAudit.Scan.Model.Proof.budget_exact)]
+    subject := ``FvdepCore.Scan.budget
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -10803,7 +10962,8 @@ def ledger : Ledger :=
         profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
         parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
-        scanTomlRow, scanRegexRow, scanYamlRow]
+        scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
+        scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
