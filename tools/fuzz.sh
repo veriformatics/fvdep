@@ -26,7 +26,7 @@ cd -- "$root"
 
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
-    lifecycle-decode lifecycle-record scan-cargo scan-uv sha256 sys-actions c-shim)
+    lifecycle-decode lifecycle-record scan-cargo scan-uv scan-lake sha256 sys-actions c-shim)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -63,6 +63,7 @@ lean_target() {
     lifecycle-record) echo "FvdepFuzz.Record fvdep_fuzz_lifecycle_record 0" ;;
     scan-cargo) echo "FvdepFuzz.Scan fvdep_fuzz_scan_cargo 0" ;;
     scan-uv) echo "FvdepFuzz.Scan fvdep_fuzz_scan_uv 0" ;;
+    scan-lake) echo "FvdepFuzz.Scan fvdep_fuzz_scan_lake 0" ;;
     *) return 1 ;;
     esac
 }

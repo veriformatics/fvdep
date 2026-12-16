@@ -8532,15 +8532,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Scan.Layout`
 
 - Contract: U12 A6, C5 + U5 (the readers' shared layout + candidates)
-- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`) cover the rest; a refusal's text = tested presentation.
+- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`, `lakeExact`) cover the rest, the TOML + J getters included; a refusal's text = tested presentation.
 - Subject: `FvdepCore.Scan.Layout.pass`
 - Path: none yet (wired by U12)
-- Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0x9982ffcc), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0xfa61e9c5), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
 
   ```lean
-  ∀ (r : FvdepCore.Scan.Layout.Rules) (rs : FvdepAudit.Scan.Layout.Spec.RulesS),
+  ∀ {V : Type} (r : FvdepCore.Scan.Layout.Rules V) (rs : FvdepAudit.Scan.Layout.Spec.RulesS V),
     FvdepAudit.Scan.Layout.Spec.Corr r rs →
-      ∀ (kvs : List (String × FvdepCore.Scan.Toml.Value)),
+      ∀ (kvs : List (String × V)),
         FvdepCore.Scan.Layout.pass r kvs = Except.ok () ↔ FvdepAudit.Scan.Layout.Spec.PassS rs kvs
   ```
 - Statement `FvdepLedger.Rows.ScanLayoutClaims.candsNone` (hash 0xb8ccc9a), proved by `FvdepAudit.Scan.Layout.Proof.cands_none`:
@@ -8601,6 +8601,28 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
     FvdepCore.Scan.Uv.read b = Except.ok occs ↔ FvdepAudit.Scan.Uv.Spec.UvS b occs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Lake`
+
+- Contract: U12 F5 (V1–V4), J1, L1, L7 + B3
+- Claim: `read` returns occurrences exactly when F5's relation written apart relates the bytes to them: J's value, V1–V2's layout (the version first), V3's names, B3's identity bound + V3's unique names, then V4's occurrences (`lakeExact`); an occurrence = a git entry's, direct exactly when its `inherited` is false (`lakeScopeExact`). A refusal's cause + A6's order = tested presentation.
+- Subject: `FvdepCore.Scan.Lake.read`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanLakeClaims.lakeExact` (hash 0x6f569c4a), proved by `FvdepAudit.Scan.Lake.Proof.lakeExact`:
+
+  ```lean
+  ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
+    FvdepCore.Scan.Lake.read b = Except.ok occs ↔ FvdepAudit.Scan.Lake.Spec.LakeS b occs
+  ```
+- Statement `FvdepLedger.Rows.ScanLakeClaims.lakeScopeExact` (hash 0x40593d39), proved by `FvdepAudit.Scan.Lake.Proof.lakeScopeExact`:
+
+  ```lean
+  ∀ (es : List FvdepCore.Scan.Lake.Entry) (o : FvdepCore.Scan.Occurrence),
+    o ∈ FvdepCore.Scan.Lake.occurrences es ↔ FvdepAudit.Scan.Lake.Spec.ScopeS es o
   ```
 - Uninterpreted: none
 - Residue: none

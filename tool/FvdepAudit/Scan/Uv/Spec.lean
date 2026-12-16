@@ -49,7 +49,7 @@ def HashS (s : String) (fact : Option String) : Prop :=
       (alg = "sha256" ∧ fact = some hx ∨ alg ≠ "sha256" ∧ fact = none)
 
 /-- U3: an archive table's members (`filename`: wheels alone). -/
-def archiveRulesS (wheel : Bool) : RulesS :=
+def archiveRulesS (wheel : Bool) : RulesS Value :=
   ⟨[("url", IsStr), ("path", IsStr), ("hash", fun v => ∃ s f, v = .str s ∧ HashS s f),
         ("size", fun v => ∃ n : Int, v = .int n ∧ 0 ≤ n), ("upload-time", IsStr)] ++
       (if wheel then [("filename", IsStr)] else []),
@@ -65,7 +65,7 @@ def ArchiveS (wheel : Bool) (v : Value) (fact : Option String) : Prop :=
       | _ => fact = none
 
 /-- U5: an edge table's members. -/
-def edgeRulesS : RulesS :=
+def edgeRulesS : RulesS Value :=
   ⟨[("name", IsStr), ("version", IsStr), ("source", fun v => ∃ s, SourceS v s), ("marker", IsStr),
       ("extra", IsStrs)],
     []⟩
@@ -104,7 +104,7 @@ def NormS (s : String) : Prop :=
 def LocalKindS (k : SrcKind) : Prop := k = .directory ∨ k = .editable ∨ k = .virtual
 
 /-- U3's members + their forms. -/
-def pkgRulesS : RulesS :=
+def pkgRulesS : RulesS Value :=
   ⟨[("name", IsStr), ("version", IsStr), ("source", fun v => ∃ s, SourceS v s),
       ("dependencies", fun v => ∃ es, EdgesS v es),
       ("optional-dependencies", fun v => ∃ gs, GroupsS v gs),
@@ -151,7 +151,7 @@ def PkgS (v : Value) (p : Pkg) : Prop :=
       GroupsAt kvs "dev-dependencies" p.dev ∧ ArchivesS kvs p.archives
 
 /-- U2: `[manifest]`'s members. -/
-def manifestRulesS : RulesS :=
+def manifestRulesS : RulesS Value :=
   ⟨[("members", IsStrs), ("requirements", IsArr),
       ("dependency-groups", fun v => ∃ kvs, v = .tbl kvs ∧ ∀ kv ∈ kvs, IsArr kv.2)],
     ["constraints", "overrides", "excludes", "build-constraints", "dependency-metadata",
@@ -173,7 +173,7 @@ def ManifestS : Option Value → Manifest → Prop
                 ∃ g ∈ gs, ∃ ys, g.2 = .arr ys ∧ ys ≠ [])
 
 /-- U1's top-level members (`requires-preview-features` refused: preview semantics). -/
-def topRulesS : RulesS :=
+def topRulesS : RulesS Value :=
   ⟨[("version", fun _ => True), ("revision", fun _ => True), ("requires-python", IsStr),
       ("manifest", fun v => ∃ kvs, v = .tbl kvs), ("package", IsArr),
       ("requires-preview-features", fun _ => False)],

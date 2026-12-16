@@ -691,10 +691,6 @@ theorem register_ok (ps us : List Pkg) :
       · simp only [c2, ↓reduceIte, true_iff]
         exact ⟨by omega, hnd, by omega⟩
 
-theorem zip_mem {α β : Type} {xs : List α} {ys : List β} (hl : xs.length = ys.length) {k : Nat}
-    (hk : k < xs.length) : (xs[k], ys[k]'(hl ▸ hk)) ∈ xs.zip ys :=
-  List.mem_iff_getElem.mpr ⟨k, by simp [List.length_zip, ← hl, hk], by simp⟩
-
 theorem deps_ok {ps : List Pkg} {p : Pkg} {d : List Nat}
     (h : mapAt (resolve (maps ps) p.name) 0 p.deps = .ok d) :
     ∀ j, j ∈ d ↔ ∃ e ∈ p.deps, TargetS ps e j := by

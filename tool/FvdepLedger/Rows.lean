@@ -54,6 +54,7 @@ import FvdepAudit.Protocol.Proof.Request
 import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
 import FvdepAudit.Scan.Cargo.Proof.Exact
+import FvdepAudit.Scan.Lake.Proof.Exact
 import FvdepAudit.Scan.Model.Proof.Graph
 import FvdepAudit.Scan.Model.Proof.Rows
 import FvdepAudit.Scan.Model.Proof.Sri
@@ -5691,6 +5692,24 @@ def uvExact : Prop :=
 
 end FvdepLedger.Rows.ScanUvClaims
 
+namespace FvdepLedger.Rows.ScanLakeClaims
+
+open FvdepCore.Scan FvdepAudit.Scan.Lake.Spec
+
+/-- U12 F5 (`lakeExact`): F5's reader returns occurrences exactly when F5's relation written apart
+(`LakeS`: J's value, V1–V2's layout, V3's names as a grammar, B3's count + V3's unique names, V4's
+occurrences) relates the bytes to them; a refusal = its negation. -/
+def lakeExact : Prop :=
+  ∀ (b : ByteArray) (occs : List Occurrence), FvdepCore.Scan.Lake.read b = .ok occs ↔ LakeS b occs
+
+/-- U12 F5 apart from L5 (`lakeScopeExact`): an occurrence of a manifest's entries = a git entry's,
+direct exactly when its `inherited` is false (no reach relation: `ScopeS`). -/
+def lakeScopeExact : Prop :=
+  ∀ (es : List FvdepCore.Scan.Lake.Entry) (o : Occurrence),
+    o ∈ FvdepCore.Scan.Lake.occurrences es ↔ ScopeS es o
+
+end FvdepLedger.Rows.ScanLakeClaims
+
 namespace FvdepLedger.Rows.ScanLayoutClaims
 
 open FvdepAudit.Scan.Layout.Spec
@@ -5699,10 +5718,9 @@ open FvdepAudit.Scan.Layout.Spec
 apart (`PassS`: a read member its form, else an ignored name), for shipped rules that decide the
 spec's (`Corr`: the same read names in order, each check ok ⇔ its form, the same ignored names). -/
 def passExact : Prop :=
-  ∀ (r : FvdepCore.Scan.Layout.Rules) (rs : RulesS),
+  ∀ {V : Type} (r : FvdepCore.Scan.Layout.Rules V) (rs : RulesS V),
     Corr r rs →
-      ∀ (kvs : List (String × FvdepCore.Scan.Toml.Value)),
-        FvdepCore.Scan.Layout.pass r kvs = .ok () ↔ PassS rs kvs
+      ∀ (kvs : List (String × V)), FvdepCore.Scan.Layout.pass r kvs = .ok () ↔ PassS rs kvs
 
 /-- U12 C5 + U5 (`candsNone`): the candidate map `cands` over `keyed` holds no index under a key
 exactly when no element carries that key. -/
@@ -10990,7 +11008,8 @@ def scanLayoutRow : Row :=
         "(`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` " ++
         "under a key exactly when no element, exactly that element or two distinct elements " ++
         "carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, " ++
-        "`uvExact`) cover the rest; a refusal's text = tested presentation."
+        "`uvExact`, `lakeExact`) cover the rest, the TOML + J getters included; a refusal's " ++
+        "text = tested presentation."
     claims :=
       [(``ScanLayoutClaims.passExact, ``FvdepAudit.Scan.Layout.Proof.pass_exact),
         (``ScanLayoutClaims.candsNone, ``FvdepAudit.Scan.Layout.Proof.cands_none),
@@ -11030,6 +11049,25 @@ def scanUvRow : Row :=
         "(`uvExact`). A refusal's cause + A6's order = tested presentation."
     claims := [(``ScanUvClaims.uvExact, ``FvdepAudit.Scan.Uv.Proof.uvExact)]
     subject := ``FvdepCore.Scan.Uv.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 F5 + B3: the `lake-manifest.json` reader. -/
+def scanLakeRow : Row :=
+  { component := `FvdepCore.Scan.Lake
+    contract := "U12 F5 (V1–V4), J1, L1, L7 + B3"
+    claim :=
+      "`read` returns occurrences exactly when F5's relation written apart relates the bytes " ++
+        "to them: J's value, V1–V2's layout (the version first), V3's names, B3's identity " ++
+        "bound + V3's unique names, then V4's occurrences (`lakeExact`); an occurrence = a git " ++
+        "entry's, direct exactly when its `inherited` is false (`lakeScopeExact`). A refusal's " ++
+        "cause + A6's order = tested presentation."
+    claims :=
+      [(``ScanLakeClaims.lakeExact, ``FvdepAudit.Scan.Lake.Proof.lakeExact),
+        (``ScanLakeClaims.lakeScopeExact, ``FvdepAudit.Scan.Lake.Proof.lakeScopeExact)]
+    subject := ``FvdepCore.Scan.Lake.read
     path := []
     noCaller := "U12"
     residue := []
@@ -11086,7 +11124,7 @@ def ledger : Ledger :=
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
-        scanUvRow]
+        scanUvRow, scanLakeRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

@@ -153,7 +153,7 @@ def hashChk (v : Value) : Except String Unit := do
     .error ": outside the hash form"
 
 /-- U3's archive members (`filename`: wheels alone). -/
-def archiveRules (wheel : Bool) : Rules :=
+def archiveRules (wheel : Bool) : Rules Value :=
   ⟨[("url", fun v => unit (str v)), ("path", fun v => unit (str v)), ("hash", hashChk),
         ("size", sizeChk), ("upload-time", fun v => unit (str v))] ++
       (if wheel then [("filename", fun v => unit (str v))] else []),
@@ -169,7 +169,7 @@ def archive (wheel : Bool) (v : Value) : Except String (Option String) := do
       | none => none)
 
 /-- U5: an edge table's members. -/
-def edgeRules : Rules :=
+def edgeRules : Rules Value :=
   ⟨[("name", fun v => unit (str v)), ("version", fun v => unit (str v)),
       ("source", fun v => unit (source v)), ("marker", fun v => unit (str v)), ("extra", strsChk)],
     []⟩
@@ -217,7 +217,7 @@ def wheels (v : Value) : Except String (List (Option String)) := do
   mapAt (archive true) 0 xs
 
 /-- U3's members (each read member's form; the record's fields checked below). -/
-def pkgRules : Rules :=
+def pkgRules : Rules Value :=
   ⟨[("name", fun v => unit (str v)), ("version", fun v => unit (str v)),
       ("source", fun v => unit (source v)), ("dependencies", fun v => unit (edgesOf v)),
       ("optional-dependencies", fun v => unit (groups v)),
@@ -279,7 +279,7 @@ def pkg (v : Value) : Except String Pkg := do
   pure ⟨getStr kvs "name", getStr? kvs "version", src, base, opt, dev, as⟩
 
 /-- U2: `[manifest]`'s members. -/
-def manifestRules : Rules :=
+def manifestRules : Rules Value :=
   ⟨[("members", strsChk), ("requirements", fun v => unit (arr v)),
       ("dependency-groups", fun v =>
         unit
@@ -313,7 +313,7 @@ def manifest (v : Option Value) : Except String Manifest :=
     pure ⟨strs (getArr kvs "members"), declared kvs⟩
 
 /-- U1's top-level members (`version` + `revision` checked first, A6). -/
-def topRules : Rules :=
+def topRules : Rules Value :=
   ⟨[("version", fun _ => .ok ()), ("revision", fun _ => .ok ()),
       ("requires-python", fun v => unit (str v)), ("manifest", fun v => unit (tbl v)),
       ("package", fun v => unit (arr v)),

@@ -1,0 +1,1 @@
+{"lakeDir":".lake","name":"ScanConsumer","packages":[{"inherited":false,"name":"A.0","rev":"0123456789012345678901234567890123456789","type":"git","url":"https://example.invalid/repo"}],"version":"1.3.0"}

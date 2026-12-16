@@ -11,9 +11,6 @@ open FvdepCore.Scan FvdepCore.Scan.Layout FvdepCore.Scan.Cargo
 open FvdepAudit.Scan.Layout.Spec FvdepAudit.Scan.Layout.Proof FvdepAudit.Scan.Cargo.Spec
 open FvdepCore.Scan.Toml (Value)
 
-theorem bind_ok {ε α β : Type} (a : Except ε α) (f : α → Except ε β) (r : β) :
-    (a >>= f) = .ok r ↔ ∃ x, a = .ok x ∧ f x = .ok r := by cases a <;> simp [bind, Except.bind]
-
 theorem records_valid {v : Option Value} {ps : List Pkg} (h : RecordsS v ps) : ValidSrc ps := by
   intro i p s hp hs
   match v, h with

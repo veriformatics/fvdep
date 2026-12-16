@@ -1,12 +1,13 @@
 import FvdepCore.Scan.Cargo
+import FvdepCore.Scan.Lake
 import FvdepCore.Scan.Rows
 import FvdepCore.Scan.Uv
 
-/-! Fuzz targets `scan-cargo` + `scan-uv` (contract U12 Q3): a lock file's bytes through its shipped
-reader. An accepted file's occurrences are resolved identities of the reader's ecosystem, none of
-class `local`, + their rows strictly ascend (L8's `Row.before`); a violation panics. The proofs
-cover acceptance + the occurrences; a campaign covers what they leave out (time, stack + memory of
-the compiled code). -/
+/-! Fuzz targets `scan-cargo`, `scan-uv` + `scan-lake` (contract U12 Q3): a lock file's bytes
+through its shipped reader. An accepted file's occurrences are resolved identities of the reader's
+ecosystem, none of class `local`, + their rows strictly ascend (L8's `Row.before`); a violation
+panics. The proofs cover acceptance + the occurrences; a campaign covers what they leave out (time,
+stack + memory of the compiled code). -/
 
 namespace FvdepFuzz
 
@@ -36,5 +37,8 @@ def scanCargoTarget (b : ByteArray) : UInt8 := scanTarget .crates "Cargo.lock" (
 
 @[export fvdep_fuzz_scan_uv]
 def scanUvTarget (b : ByteArray) : UInt8 := scanTarget .pypi "uv.lock" (Uv.read b)
+
+@[export fvdep_fuzz_scan_lake]
+def scanLakeTarget (b : ByteArray) : UInt8 := scanTarget .lake "lake-manifest.json" (Lake.read b)
 
 end FvdepFuzz

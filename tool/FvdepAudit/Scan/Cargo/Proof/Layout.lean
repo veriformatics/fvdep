@@ -214,9 +214,6 @@ theorem pkg_ok (v : Value) (p : Pkg) : pkg v = .ok p ↔ PkgS v p := by
     simp only [pkg, tbl, bind, Except.bind, hp, hn', hv', pure, Except.pure, Except.ok.injEq]
     rw [getStr_eq hn, getStr_eq hv, getStr?_eq hs, getStr?_eq hc, getArr_strs hd]
 
-theorem mapError_ok {α : Type} (g : String → String) (r : Except String α) (a : α) :
-    r.mapError g = .ok a ↔ r = .ok a := by cases r <;> simp [Except.mapError]
-
 theorem records_ok (pre : String) (v : Option Value) (ps : List Pkg) :
     records pre v = .ok ps ↔ RecordsS v ps := by
   match v with

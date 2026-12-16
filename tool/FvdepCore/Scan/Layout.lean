@@ -1,10 +1,11 @@
+import FvdepCore.Doc
 import FvdepCore.Scan.Toml
 import Std.Data.HashMap
 
-/-! Layout + graph helpers shared by the lock-file readers (`docs/contracts/U12-scan.md` A6, B3, L4,
-O4): a table's members checked in document order against its rules, a refusal's cause
-`<path>: <reason>` (the caller prefixes each enclosing path component), B3's bounds + the "exactly
-one" candidate maps the edge relations read. -/
+/-! Layout + graph helpers shared by the lock-file readers (`docs/contracts/U12-scan.md` A6, B3, J1,
+L4, O4): a table's members (a TOML table's or a J object's) checked in document order against its
+rules, a refusal's cause `<path>: <reason>` (the caller prefixes each enclosing path component),
+the TOML + J getters, B3's bounds + the "exactly one" candidate maps the edge relations read. -/
 
 namespace FvdepCore.Scan.Layout
 
@@ -86,23 +87,25 @@ def strsChk (v : Value) : Except String Unit := do
   let xs ← arr v
   unit (mapAt str 0 xs)
 
-/-- A table's member rules: each read member's check by name + the ignored names (any value). -/
-structure Rules where
-  read : List (String × (Value → Except String Unit))
+/-- A table's member rules over values `V` (a TOML or a J value): each read member's check by
+name + the ignored names (any value). -/
+structure Rules (V : Type) where
+  read : List (String × (V → Except String Unit))
   ignored : List String
 
 /-- One member against the rules: a read member's check, an ignored name, else unknown. -/
-def member (r : Rules) (kv : String × Value) : Except String Unit :=
+def member {V : Type} (r : Rules V) (kv : String × V) : Except String Unit :=
   match r.read.lookup kv.1 with
   | some f => under kv.1 (f kv.2)
   | none =>
     if r.ignored.contains kv.1 then .ok () else .error ("/" ++ kv.1 ++ ": an unknown member")
 
 /-- Every member of a table against the rules, in document order. -/
-def pass (r : Rules) (kvs : List (String × Value)) : Except String Unit := allOk (member r) kvs
+def pass {V : Type} (r : Rules V) (kvs : List (String × V)) : Except String Unit :=
+  allOk (member r) kvs
 
 /-- A required member `k` is present. -/
-def need (kvs : List (String × Value)) (k : String) : Except String Unit :=
+def need {V : Type} (kvs : List (String × V)) (k : String) : Except String Unit :=
   if (kvs.lookup k).isSome then .ok () else .error ("/" ++ k ++ ": missing")
 
 /-- Member `k`'s string (`""` when absent or another kind: the checks rule both out first). -/
@@ -128,6 +131,74 @@ def strs : List Value → List String
   | [] => []
   | .str s :: xs => s :: strs xs
   | _ :: xs => strs xs
+
+/-! ## J values (F2 + F5: an object's members in J's order = ascending key bytes, keys unique) -/
+
+/-- A J string value. -/
+def jstr : Json.Value → Except String String
+  | .str s => .ok s
+  | _ => .error ": not a string"
+
+/-- A J object value. -/
+def jobj : Json.Value → Except String (List (String × Json.Value))
+  | .obj ms => .ok ms
+  | _ => .error ": not an object"
+
+/-- A J array value. -/
+def jarr : Json.Value → Except String (List Json.Value)
+  | .arr xs => .ok xs
+  | _ => .error ": not an array"
+
+/-- A J boolean value. -/
+def jbool : Json.Value → Except String Bool
+  | .bool b => .ok b
+  | _ => .error ": not a boolean"
+
+/-- A J string. -/
+def jstrChk (v : Json.Value) : Except String Unit := unit (jstr v)
+
+/-- A J boolean. -/
+def jboolChk (v : Json.Value) : Except String Unit := unit (jbool v)
+
+/-- A J string or `null`. -/
+def jstrOrNull : Json.Value → Except String Unit
+  | .str _ => .ok ()
+  | .null => .ok ()
+  | _ => .error ": neither a string nor null"
+
+/-- A J value in a refusal's text. -/
+def jrender : Json.Value → String
+  | .str s => "\"" ++ s ++ "\""
+  | .int n => toString n
+  | .bool b => toString b
+  | .null => "null"
+  | .arr _ => "(an array)"
+  | .obj _ => "(an object)"
+
+/-- Member `k`'s J string (`""` when absent or another kind: the checks rule both out first). -/
+def jgetStr (ms : List (String × Json.Value)) (k : String) : String :=
+  match ms.lookup k with
+  | some (.str s) => s
+  | _ => ""
+
+/-- Member `k`'s J boolean (`false` when absent or another kind). -/
+def jgetBool (ms : List (String × Json.Value)) (k : String) : Bool :=
+  match ms.lookup k with
+  | some (.bool b) => b
+  | _ => false
+
+/-- Member `k`'s J array (`[]` when absent or another kind). -/
+def jgetArr (ms : List (String × Json.Value)) (k : String) : List Json.Value :=
+  match ms.lookup k with
+  | some (.arr xs) => xs
+  | _ => []
+
+/-- J1: a decode refusal's cause (U3 J's classes; a repeated key at its site's pointer). -/
+def jcause : Json.DecodeError → String
+  | .malformed => "malformed JSON"
+  | .tooLarge =>
+    "JSON past its limits (32 nested containers, strings of 64 KiB, integers within 2^53 - 1)"
+  | .duplicateKey (p, k) => "a duplicate key " ++ Doc.pointer (p ++ [.key k])
 
 /-- A key's candidates: exactly one index, or more than one. -/
 inductive Hits where

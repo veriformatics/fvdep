@@ -12,14 +12,6 @@ open FvdepAudit.Scan.Layout.Spec FvdepAudit.Scan.Layout.Proof FvdepAudit.Scan.Uv
 open FvdepAudit.Package.Grammar.Proof (brk_append brk_free brk_some brk_none)
 open FvdepCore.Scan.Toml (Value)
 
-/-! ## Lists -/
-
-theorem mapError_ok {α : Type} (g : String → String) (r : Except String α) (a : α) :
-    r.mapError g = .ok a ↔ r = .ok a := by cases r <;> simp [Except.mapError]
-
-theorem map_ok {α β : Type} (g : α → β) (r : Except String α) (b : β) :
-    r.map g = .ok b ↔ ∃ a, r = .ok a ∧ g a = b := by cases r <;> simp [Except.map]
-
 /-! ## U4: sources -/
 
 theorem kindName_iff (k : String) (c : SrcKind) : (k, c) ∈ kindNamesS ↔ k = c.text := by
@@ -535,12 +527,6 @@ theorem normalized_iff (s : String) : normalized s = true ↔ NormS s := by
     exact ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩
 
 /-! ## U3: records -/
-
-theorem bind_ok {ε α β : Type} (a : Except ε α) (f : α → Except ε β) (r : β) :
-    (a >>= f) = .ok r ↔ ∃ x, a = .ok x ∧ f x = .ok r := by cases a <;> simp [bind, Except.bind]
-
-theorem check_ok (c : Bool) (e : String) (u : Unit) : check c e = .ok u ↔ c = true := by
-  cases c <;> simp [check]
 
 theorem isLocal_iff (k : SrcKind) : k.isLocal = true ↔ LocalKindS k := by
   cases k <;> simp [SrcKind.isLocal, LocalKindS]

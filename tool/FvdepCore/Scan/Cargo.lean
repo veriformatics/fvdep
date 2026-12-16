@@ -58,7 +58,7 @@ def checksumChk (v : Value) : Except String Unit := do
     .error ": not a SHA-256 (64 lowercase hex digits)"
 
 /-- C2's members (`replace` + every other name refused). -/
-def pkgRules : Rules :=
+def pkgRules : Rules Value :=
   ⟨[("name", fun v => unit (str v)), ("version", versionChk), ("source", sourceChk),
       ("checksum", checksumChk), ("dependencies", strsChk)],
     []⟩
@@ -84,7 +84,7 @@ def metaChk (v : Value) : Except String Unit := do
   allOk (fun kv => under kv.1 (unit (str kv.2))) kvs
 
 /-- C1's top-level members (the version member checked first, A6). -/
-def topRules : Rules :=
+def topRules : Rules Value :=
   ⟨[("version", fun _ => .ok ()), ("package", fun v => unit (arr v)), ("patch", patchChk),
       ("metadata", metaChk)],
     []⟩

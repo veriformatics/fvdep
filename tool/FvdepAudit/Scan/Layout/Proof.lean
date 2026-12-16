@@ -10,6 +10,24 @@ namespace FvdepAudit.Scan.Layout.Proof
 open FvdepCore.Scan.Layout FvdepAudit.Scan.Layout.Spec
 open FvdepCore.Scan.Toml (Value)
 
+/-! ## Results -/
+
+theorem bind_ok {ε α β : Type} (a : Except ε α) (f : α → Except ε β) (r : β) :
+    (a >>= f) = .ok r ↔ ∃ x, a = .ok x ∧ f x = .ok r := by cases a <;> simp [bind, Except.bind]
+
+theorem mapError_ok {α : Type} (g : String → String) (r : Except String α) (a : α) :
+    r.mapError g = .ok a ↔ r = .ok a := by cases r <;> simp [Except.mapError]
+
+theorem map_ok {α β : Type} (g : α → β) (r : Except String α) (b : β) :
+    r.map g = .ok b ↔ ∃ a, r = .ok a ∧ g a = b := by cases r <;> simp [Except.map]
+
+theorem check_ok (c : Bool) (e : String) (u : Unit) : check c e = .ok u ↔ c = true := by
+  cases c <;> simp [check]
+
+theorem zip_mem {α β : Type} {xs : List α} {ys : List β} (hl : xs.length = ys.length) {k : Nat}
+    (hk : k < xs.length) : (xs[k], ys[k]'(hl ▸ hk)) ∈ xs.zip ys :=
+  List.mem_iff_getElem.mpr ⟨k, by simp [List.length_zip, ← hl, hk], by simp⟩
+
 /-! ## Lists of checks -/
 
 theorem allOk_iff {α : Type} (f : α → Except String Unit) :
@@ -238,8 +256,8 @@ theorem strsChk_ok (v : Value) : strsChk v = .ok () ↔ IsStrs v := by
 
 /-! ## Rules -/
 
-theorem lookup_none_iff :
-    ∀ (r : List (String × (Value → Except String Unit))) (rs : List (String × (Value → Prop))),
+theorem lookup_none_iff {V : Type} :
+    ∀ (r : List (String × (V → Except String Unit))) (rs : List (String × (V → Prop))),
       CorrRead r rs → ∀ k, r.lookup k = none ↔ rs.lookup k = none
   | [], [], _, _ => by simp
   | a :: r, b :: rs, ⟨hk, _, hr⟩, k => by
@@ -247,8 +265,8 @@ theorem lookup_none_iff :
     rw [List.lookup_cons, List.lookup_cons, hk]
     cases k == b.1 <;> simp [ih]
 
-theorem lookup_some :
-    ∀ (r : List (String × (Value → Except String Unit))) (rs : List (String × (Value → Prop))),
+theorem lookup_some {V : Type} :
+    ∀ (r : List (String × (V → Except String Unit))) (rs : List (String × (V → Prop))),
       CorrRead r rs →
         ∀ k f, r.lookup k = some f → ∃ P, rs.lookup k = some P ∧ ∀ v, f v = .ok () ↔ P v
   | [], [], _, _, _, h => by simp at h
@@ -265,7 +283,7 @@ theorem lookup_some :
       rw [hb] at h
       exact lookup_some r rs hr k f h
 
-theorem member_iff {r : Rules} {rs : RulesS} (hc : Corr r rs) (kv : String × Value) :
+theorem member_iff {V : Type} {r : Rules V} {rs : RulesS V} (hc : Corr r rs) (kv : String × V) :
     member r kv = .ok () ↔
       match rs.read.lookup kv.1 with
       | some P => P kv.2
@@ -285,26 +303,26 @@ theorem member_iff {r : Rules} {rs : RulesS} (hc : Corr r rs) (kv : String × Va
     rw [under_ok]
     exact hfP kv.2
 
-theorem pass_iff {r : Rules} {rs : RulesS} (hc : Corr r rs) (kvs : List (String × Value)) :
-    pass r kvs = .ok () ↔ PassS rs kvs := by
+theorem pass_iff {V : Type} {r : Rules V} {rs : RulesS V} (hc : Corr r rs)
+    (kvs : List (String × V)) : pass r kvs = .ok () ↔ PassS rs kvs := by
   rw [pass, allOk_iff]
   exact forall₂_congr fun kv _ => member_iff hc kv
 
 /-- `pass` decides `PassS` under corresponding rules (the readers' layout checks). -/
 theorem pass_exact :
-    ∀ (r : Rules) (rs : RulesS),
-      Corr r rs → ∀ (kvs : List (String × Value)), pass r kvs = .ok () ↔ PassS rs kvs :=
+    ∀ {V : Type} (r : Rules V) (rs : RulesS V),
+      Corr r rs → ∀ (kvs : List (String × V)), pass r kvs = .ok () ↔ PassS rs kvs :=
   fun _ _ hc kvs => pass_iff hc kvs
 
 /-! ## Members -/
 
-theorem need_ok (kvs : List (String × Value)) (k : String) :
+theorem need_ok {V : Type} (kvs : List (String × V)) (k : String) :
     need kvs k = .ok () ↔ (kvs.lookup k).isSome := by
   unfold need
   split <;> simp_all
 
-theorem mem_of_lookup :
-    ∀ {kvs : List (String × Value)} {k : String} {v : Value}, kvs.lookup k = some v → (k, v) ∈ kvs
+theorem mem_of_lookup {V : Type} :
+    ∀ {kvs : List (String × V)} {k : String} {v : V}, kvs.lookup k = some v → (k, v) ∈ kvs
   | [], _, _, h => by simp at h
   | a :: kvs, k, v, h => by
     rw [List.lookup_cons] at h
@@ -321,9 +339,9 @@ theorem mem_of_lookup :
       exact List.mem_cons_of_mem _ (mem_of_lookup h)
 
 /-- A present read member holds its form. -/
-theorem pass_lookup {rs : RulesS} {kvs : List (String × Value)} (hp : PassS rs kvs) {k : String}
-    {P : Value → Prop} (hr : rs.read.lookup k = some P) {v : Value} (hv : kvs.lookup k = some v) :
-    P v := by
+theorem pass_lookup {V : Type} {rs : RulesS V} {kvs : List (String × V)} (hp : PassS rs kvs)
+    {k : String} {P : V → Prop} (hr : rs.read.lookup k = some P) {v : V}
+    (hv : kvs.lookup k = some v) : P v := by
   have := hp (k, v) (mem_of_lookup hv)
   simp only [hr] at this
   exact this
@@ -353,6 +371,53 @@ theorem getArr_strs {kvs : List (String × Value)} {k : String} {ss : List Strin
   rcases h with ⟨h, rfl⟩ | h
   · simp [getArr, h, strs]
   · simp [getArr, h, strs_map]
+
+/-! ## J values -/
+
+theorem jstr_ok (v : FvdepCore.Json.Value) (s : String) : jstr v = .ok s ↔ v = .str s := by
+  cases v <;> simp [jstr]
+
+theorem jobj_ok (v : FvdepCore.Json.Value) (ms : List (String × FvdepCore.Json.Value)) :
+    jobj v = .ok ms ↔ v = .obj ms := by cases v <;> simp [jobj]
+
+theorem jarr_ok (v : FvdepCore.Json.Value) (xs : List FvdepCore.Json.Value) :
+    jarr v = .ok xs ↔ v = .arr xs := by cases v <;> simp [jarr]
+
+theorem jbool_ok (v : FvdepCore.Json.Value) (b : Bool) : jbool v = .ok b ↔ v = .bool b := by
+  cases v <;> simp [jbool]
+
+theorem jstrChk_ok (v : FvdepCore.Json.Value) : jstrChk v = .ok () ↔ IsJStr v := by
+  rw [jstrChk, unit_ok]
+  simp [jstr_ok, IsJStr]
+
+theorem jboolChk_ok (v : FvdepCore.Json.Value) : jboolChk v = .ok () ↔ IsJBool v := by
+  rw [jboolChk, unit_ok]
+  simp [jbool_ok, IsJBool]
+
+theorem unit_jarr (v : FvdepCore.Json.Value) : unit (jarr v) = .ok () ↔ IsJArr v := by
+  rw [unit_ok]
+  simp [jarr_ok, IsJArr]
+
+theorem jstrOrNull_ok (v : FvdepCore.Json.Value) : jstrOrNull v = .ok () ↔ IsJStrOrNull v := by
+  cases v <;> simp [jstrOrNull, IsJStrOrNull, IsJStr]
+
+theorem jgetStr_eq {ms : List (String × FvdepCore.Json.Value)} {k s : String}
+    (h : ms.lookup k = some (.str s)) : jgetStr ms k = s := by simp [jgetStr, h]
+
+theorem jgetBool_eq {ms : List (String × FvdepCore.Json.Value)} {k : String} {b : Bool}
+    (h : ms.lookup k = some (.bool b)) : jgetBool ms k = b := by simp [jgetBool, h]
+
+theorem jgetArr_eq {ms : List (String × FvdepCore.Json.Value)} {k : String}
+    {xs : List FvdepCore.Json.Value} (h : ms.lookup k = some (.arr xs)) : jgetArr ms k = xs := by
+  simp [jgetArr, h]
+
+/-- Corresponding read rules append. -/
+theorem corrRead_append {V : Type} :
+    ∀ {a : List (String × (V → Except String Unit))} {b : List (String × (V → Prop))}
+      {c : List (String × (V → Except String Unit))} {d : List (String × (V → Prop))},
+      CorrRead a b → CorrRead c d → CorrRead (a ++ c) (b ++ d)
+  | [], [], _, _, _, h => h
+  | _ :: _, _ :: _, _, _, ⟨hk, hf, hr⟩, h => ⟨hk, hf, corrRead_append hr h⟩
 
 /-! ## Candidate maps -/
 

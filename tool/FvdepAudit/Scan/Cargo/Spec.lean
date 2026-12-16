@@ -31,7 +31,7 @@ def Hex64S (s : String) : Prop :=
 
 /-- C2's members + their forms: `name` + `version` strings (L1: a version nonempty), `source` a
 supported source (C3), `checksum` a SHA-256 (C7), `dependencies` an array of strings. -/
-def pkgRulesS : RulesS :=
+def pkgRulesS : RulesS Value :=
   ⟨[("name", IsStr), ("version", fun v => ∃ s, v = .str s ∧ s ≠ ""),
       ("source", fun v => ∃ s, v = .str s ∧ SourceS s),
       ("checksum", fun v => ∃ s, v = .str s ∧ Hex64S s), ("dependencies", IsStrs)],
@@ -49,7 +49,7 @@ def PkgS (v : Value) (p : Pkg) : Prop :=
 
 /-- C1: the top-level members — `version` (`VersionS`), `package` an array, `patch` a table
 holding `unused` (an array) alone, `metadata` a table of strings. -/
-def topRulesS : RulesS :=
+def topRulesS : RulesS Value :=
   ⟨[("version", fun _ => True), ("package", IsArr),
       ("patch", fun v => ∃ kvs, v = .tbl kvs ∧ PassS ⟨[("unused", IsArr)], []⟩ kvs),
       ("metadata", fun v => ∃ kvs, v = .tbl kvs ∧ ∀ kv ∈ kvs, IsStr kv.2)],

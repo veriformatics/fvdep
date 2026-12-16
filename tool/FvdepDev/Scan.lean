@@ -1,11 +1,13 @@
 import FvdepCore.Json.Print
 import FvdepCore.Scan.Cargo
+import FvdepCore.Scan.Lake
 import FvdepCore.Scan.Toml
 import FvdepCore.Scan.Uv
 import FvdepCore.Scan.Yaml
 
-/-! `fvdep-dev scan toml|yaml [--summary] <file>…` (contract U12 M, Y + Q: development evidence,
-never shipped): each file through M's or Y's reader → one line `<file>\taccept\t<tree as J text>`
+/-! `fvdep-dev scan toml|yaml|cargo|uv|lake [--summary] <file>…` (contract U12 M, Y, F + Q:
+development evidence, never shipped): a lock format = each file's occurrences (`lockLines`); `toml`
++ `yaml` = each file through M's or Y's reader → one line `<file>\taccept\t<tree as J text>`
 (`--summary`: the tree's node count + depth in place of its text) or
 `<file>\trefuse\tline L column C: <cause>` (`end of file: <cause>` at line 0). A YAML tree = the
 documents' array: a mapping = an object (members in order), a sequence = an array, a scalar = a
@@ -63,7 +65,7 @@ partial def yamlMeasure : Yaml.Node → Nat × Nat
       (1, 1)
   | .scalar _ _ => (1, 0)
 
-def usage : String := "usage: fvdep-dev scan toml|yaml|cargo|uv [--summary] <file>...\n"
+def usage : String := "usage: fvdep-dev scan toml|yaml|cargo|uv|lake [--summary] <file>...\n"
 
 /-- A lock reader's result: `accept <n>` + one `occ` line per occurrence (scope, ecosystem,
 package, version, class, alternative), or `refuse <cause>`. -/
@@ -92,6 +94,8 @@ def one (fmt : String) (summary : Bool) (f : String) : IO Unit := do
     lockLines f (Cargo.read b)
   else if fmt == "uv" then
     lockLines f (Uv.read b)
+  else if fmt == "lake" then
+    lockLines f (Lake.read b)
   else if fmt == "toml" then
     match Toml.read b with
     | .ok t =>
@@ -120,7 +124,7 @@ def run (args : List String) : IO UInt32 := do
     | f :: "--summary" :: fs => (f, true, fs)
     | f :: fs => (f, false, fs)
     | [] => ("", false, [])
-  if !(fmt == "toml" || fmt == "yaml" || fmt == "cargo" || fmt == "uv") || files.isEmpty then
+  if !(["toml", "yaml", "cargo", "uv", "lake"].contains fmt) || files.isEmpty then
     IO.eprint usage
     return 2
   for f in files do

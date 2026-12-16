@@ -1,0 +1,17 @@
+{
+ "version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages": [
+  "
+   "type": "path",
+   "scope": "",
+   "name": "B",
+   "manifestFile": null,
+   "inherited": false,
+   "configFile": "lakefile.lean",
+   "copy": "yes"
+  }
+ ],
+ "name": "proj",
+ "lakeDir": ".lake"
+}
