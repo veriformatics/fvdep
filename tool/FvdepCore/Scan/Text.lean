@@ -4,7 +4,7 @@ Y6): strict UTF-8 + a refusal's location. -/
 namespace FvdepCore.Scan
 
 /-- A reader's refusal: 1-based line + column (Unicode scalar values; a tab counts 1, CR LF = one
-line end) + its cause. -/
+line end) + its cause; line 0 + column 0 = the end of the file (Y6's `end of file`). -/
 structure Refusal where
   line : Nat
   col : Nat

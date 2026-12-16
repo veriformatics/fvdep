@@ -1,10 +1,13 @@
 import FvdepCore.Json.Print
 import FvdepCore.Scan.Toml
+import FvdepCore.Scan.Yaml
 
-/-! `fvdep-dev scan toml [--summary] <file>…` (contract U12 M + Q: development evidence, never
-shipped): each file through M's reader → one line `<file>\taccept\t<tree as J text>`
+/-! `fvdep-dev scan toml|yaml [--summary] <file>…` (contract U12 M, Y + Q: development evidence,
+never shipped): each file through M's or Y's reader → one line `<file>\taccept\t<tree as J text>`
 (`--summary`: the tree's node count + depth in place of its text) or
-`<file>\trefuse\tline L column C: <cause>`. -/
+`<file>\trefuse\tline L column C: <cause>` (`end of file: <cause>` at line 0). A YAML tree = the
+documents' array: a mapping = an object (members in order), a sequence = an array, a scalar = a
+string led by its style (`p:` plain, `q:` quoted, `b:` block). -/
 
 namespace FvdepDev.Scan
 
@@ -34,19 +37,40 @@ partial def measure : Toml.Value → Nat × Nat
       (1, 1)
   | _ => (1, 1)
 
-def usage : String := "usage: fvdep-dev scan toml [--summary] <file>...\n"
+/-- A YAML node as JSON: style-led scalar strings. -/
+partial def yamlJson : Yaml.Node → FvdepCore.Json.Value
+  | .scalar .plain t => .str ("p:" ++ t)
+  | .scalar .quoted t => .str ("q:" ++ t)
+  | .scalar .block t => .str ("b:" ++ t)
+  | .seq vs => .arr (vs.map yamlJson)
+  | .map kvs => .obj (kvs.map fun kv => (kv.1, yamlJson kv.2))
 
-def run (args : List String) : IO UInt32 := do
-  let (summary, files) :=
-    match args with
-    | "toml" :: "--summary" :: fs => (true, fs)
-    | "toml" :: fs => (false, fs)
-    | _ => (false, [])
-  if !(args.head? == some "toml") || files.isEmpty then
-    IO.eprint usage
-    return 2
-  for f in files do
-    let b ← IO.FS.readBinFile f
+/-- A YAML tree's node count + collection depth (a scalar 1 node, depth 0). -/
+partial def yamlMeasure : Yaml.Node → Nat × Nat
+  | .seq vs =>
+    vs.foldl
+      (fun (acc : Nat × Nat) v =>
+        let m := yamlMeasure v;
+        (acc.1 + m.1, max acc.2 (m.2 + 1)))
+      (1, 1)
+  | .map kvs =>
+    kvs.foldl
+      (fun (acc : Nat × Nat) kv =>
+        let m := yamlMeasure kv.2;
+        (acc.1 + m.1, max acc.2 (m.2 + 1)))
+      (1, 1)
+  | .scalar _ _ => (1, 0)
+
+def usage : String := "usage: fvdep-dev scan toml|yaml [--summary] <file>...\n"
+
+/-- A refusal's location text. -/
+def place (r : Refusal) : String :=
+  if r.line == 0 then "end of file" else s!"line {r.line} column {r.col}"
+
+/-- One file's line. -/
+def one (fmt : String) (summary : Bool) (f : String) : IO Unit := do
+  let b ← IO.FS.readBinFile f
+  if fmt == "toml" then
     match Toml.read b with
     | .ok t =>
       if summary then
@@ -55,7 +79,30 @@ def run (args : List String) : IO UInt32 := do
       else
         IO.println s!"{f}\taccept\t{(String.fromUTF8? (FvdepCore.Json.print (tomlJson t))).getD ""}"
     | .error r =>
-      IO.println s!"{f}\trefuse\tline {r.line} column {r.col}: {r.cause}"
+      IO.println s!"{f}\trefuse\t{place r}: {r.cause}"
+  else
+    match Yaml.read b with
+    | .ok ds =>
+      if summary then
+        let ms := ds.map fun d => yamlMeasure (.map d)
+        IO.println s!"{f}\taccept\t{(ms.map (·.1)).sum} {(ms.map (·.2)).foldl max 0}"
+      else
+        let j := FvdepCore.Json.Value.arr (ds.map fun d => yamlJson (.map d))
+        IO.println s!"{f}\taccept\t{(String.fromUTF8? (FvdepCore.Json.print j)).getD ""}"
+    | .error r =>
+      IO.println s!"{f}\trefuse\t{place r}: {r.cause}"
+
+def run (args : List String) : IO UInt32 := do
+  let (fmt, summary, files) :=
+    match args with
+    | f :: "--summary" :: fs => (f, true, fs)
+    | f :: fs => (f, false, fs)
+    | [] => ("", false, [])
+  if !(fmt == "toml" || fmt == "yaml") || files.isEmpty then
+    IO.eprint usage
+    return 2
+  for f in files do
+    one fmt summary f
   return 0
 
 end FvdepDev.Scan

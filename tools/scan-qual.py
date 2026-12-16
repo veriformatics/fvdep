@@ -219,11 +219,15 @@ def y_flow(text: str, k: int, depth: int, ln: int, col: int) -> tuple[YNode, int
         k += 1
         if text[k:k + 1] == ']':
             return seq, k + 1
+        after = 'a space after "["'
         while True:
+            if text[k:k + 1] == ' ':
+                raise Refuse(f'{at(ln, col + k + 1)}: {after}')
             el, k = y_flow_node(text, k, depth + 1, ln, col)
             seq.items.append(el)
             if text.startswith(', ', k):
                 k += 2
+                after = 'more than one space after ","'
             elif text[k:k + 1] == ']':
                 return seq, k + 1
             else:
@@ -232,7 +236,10 @@ def y_flow(text: str, k: int, depth: int, ln: int, col: int) -> tuple[YNode, int
     k += 1
     if text[k:k + 1] == '}':
         return mp, k + 1
+    after = 'a space after "{"'
     while True:
+        if text[k:k + 1] == ' ':
+            raise Refuse(f'{at(ln, col + k + 1)}: {after}')
         k0 = k
         if text[k:k + 1] in ("'", '"'):
             key, k = y_quoted(text, k, ln, col)
@@ -252,10 +259,13 @@ def y_flow(text: str, k: int, depth: int, ln: int, col: int) -> tuple[YNode, int
         if key in mp.keys:
             raise Refuse(f'{at(ln, col + k + 1)}: the key {key} repeats in its mapping')
         mp.keys.add(key)
+        if text[k:k + 1] == ' ':
+            raise Refuse(f'{at(ln, col + k + 1)}: more than one space after ":"')
         val, k = y_flow_node(text, k, depth + 1, ln, col)
         mp.items.append((key, val))
         if text.startswith(', ', k):
             k += 2
+            after = 'more than one space after ","'
         elif text[k:k + 1] == '}':
             return mp, k + 1
         else:
@@ -316,7 +326,7 @@ def y_block(dl: Lines, i: int, ln: int, header: str, entry_col: int, last: tuple
     elif header == '|':
         val = text + ('\n' if (trail or breaks) else '')
     else:
-        val = text + '\n' + '\n' * (trail - (0 if breaks else 1))
+        val = text + '\n' * (trail + (1 if breaks else 0))
     y_len(val, ln, entry_col)
     return YScalar('block', val), j - 1
 
@@ -1918,6 +1928,16 @@ def controls() -> list[tuple[str, str, bytes, str]]:
     put('y.blank-spaces', 'pnpm', ytime('  x: y\n    \n  z: w\n'), 'accept 0 0')
     put('y.trailing-space', 'pnpm', ytime('  x: y \n'), 'refuse line 4 column 7: trailing whitespace')
     put('y.crlf', 'pnpm', ytime('  x: y\n').replace('\n', '\r\n'), 'accept 0 0')
+    # Y4: keep chomping at the end of a file without a final line break (YAML 1.2 §8.1.1.2: no break to keep)
+    put('y.keep.eof', 'pnpm', "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\ntime:\n  x: |+\n    one", 'accept 0 0')
+    put('y.keep.trail', 'pnpm', ytime('  x: |+\n    one\n\n  y: z\n'), 'accept 0 0')
+    # Y4: flow separators exactly ', ' + ': ', no space after an opening bracket
+    put('y.flow.spaces-ok', 'pnpm', ytime('  x: [a, {b: c, d: [e, f]}, []]\n'), 'accept 0 0')
+    put('y.flow.space-open-seq', 'pnpm', ytime('  x: [ a]\n'), 'refuse line 4 column 7: a space after "["')
+    put('y.flow.space-comma', 'pnpm', ytime('  x: [b,  c]\n'), 'refuse line 4 column 10: more than one space after ","')
+    put('y.flow.space-open-map', 'pnpm', ytime('  x: { b: c}\n'), 'refuse line 4 column 7: a space after "{"')
+    put('y.flow.space-colon', 'pnpm', ytime('  x: {b:  c}\n'), 'refuse line 4 column 10: more than one space after ":"')
+    put('y.flow.space-quoted', 'pnpm', ytime("  x: [a,  'b']\n"), 'refuse line 4 column 10: more than one space after ","')
     # F1 N2 + N4 + N6
     named = pnpm('  a@1.0.0: {}\n', '1.0.0').replace('packages:\n\n', 'packages:\n\n  c@work:1.2.3:\n    resolution: {integrity: ' + sri + '}\n\n').replace('snapshots:\n\n', 'snapshots:\n\n  c@work:1.2.3: {}\n\n')
     put('pnpm.named-registry', 'pnpm', named, 'refuse /packages/c@work:1.2.3: a package from a named registry')

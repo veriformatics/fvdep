@@ -8349,6 +8349,50 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Scan.Regex`
+
+- Contract: U12 Y5
+- Claim: `fullMatch` accepts a text exactly when the spec's matching relation written apart (`Matches`: the empty text, one character of a class, a run of a class, sequence, choice) derives it from the expression, carried over constructor for constructor (`fullMatchExact`).
+- Subject: `FvdepCore.Scan.Regex.fullMatch`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanRegexClaims.fullMatchExact` (hash 0x5f2248e0), proved by `FvdepAudit.Scan.Yaml.Proof.fullMatch_iff`:
+
+  ```lean
+  ∀ (e : FvdepCore.Scan.Regex.Re) (cs : List Char),
+    FvdepCore.Scan.Regex.fullMatch e cs = true ↔
+      FvdepAudit.Scan.Yaml.Spec.Matches (FvdepAudit.Scan.Yaml.Proof.toSpec e) cs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Yaml`
+
+- Contract: U12 Y1–Y6 + B2
+- Claim: `read` returns the documents exactly when Y's relation written apart derives them from the bytes: strict UTF-8, no byte order mark, Y1's lines, Y2's stream, Y3's block structure, Y4's values + keys, Y5's typed + unique keys, B2's depth + scalar size (`yamlExact`); those documents hold at most one node per input byte + 1 in all + each at most 64 nested collections (`yamlBound`). A refusal's line, column + cause = tested presentation.
+- Subject: `FvdepCore.Scan.Yaml.read`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanYamlClaims.yamlExact` (hash 0x8d5f7058), proved by `FvdepAudit.Scan.Yaml.Proof.yamlExact`:
+
+  ```lean
+  ∀ (b : ByteArray) (docs : List (List (String × FvdepCore.Scan.Yaml.Node))),
+    FvdepCore.Scan.Yaml.read b = Except.ok docs ↔ FvdepAudit.Scan.Yaml.Spec.Doc b docs
+  ```
+- Statement `FvdepLedger.Rows.ScanYamlClaims.yamlBound` (hash 0x4d151ce3), proved by `FvdepAudit.Scan.Yaml.Proof.yamlBound`:
+
+  ```lean
+  ∀ (b : ByteArray) (docs : List (List (String × FvdepCore.Scan.Yaml.Node))),
+    FvdepCore.Scan.Yaml.read b = Except.ok docs →
+      (List.map (fun d => FvdepAudit.Scan.Yaml.Spec.nodes (FvdepCore.Scan.Yaml.Node.map d))
+              docs).sum ≤
+          b.size + 1 ∧
+        ∀ (d : List (String × FvdepCore.Scan.Yaml.Node)),
+          d ∈ docs → FvdepAudit.Scan.Yaml.Spec.vdepth (FvdepCore.Scan.Yaml.Node.map d) ≤ 64
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

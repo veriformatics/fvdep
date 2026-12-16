@@ -53,7 +53,7 @@ import FvdepAudit.Protocol.Proof.Lines
 import FvdepAudit.Protocol.Proof.Request
 import FvdepAudit.Protocol.Proof.Sig
 import FvdepAudit.Sandbox.Proof
-import FvdepAudit.Scan.Toml.Proof.Bound
+import FvdepAudit.Scan.Yaml.Proof.Bound
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Sys.Proof.LockAt
@@ -5576,6 +5576,41 @@ def tomlBound : Prop :=
 
 end FvdepLedger.Rows.ScanTomlClaims
 
+namespace FvdepLedger.Rows.ScanRegexClaims
+
+open FvdepAudit.Scan.Yaml.Spec FvdepAudit.Scan.Yaml.Proof
+
+/-- U12 Y5 (`fullMatchExact`): the matcher accepts a text exactly when the spec's matching relation
+written apart (`Matches`) derives it from the expression, carried over constructor for constructor
+(`toSpec`). -/
+def fullMatchExact : Prop :=
+  ∀ (e : FvdepCore.Scan.Regex.Re) (cs : List Char),
+    FvdepCore.Scan.Regex.fullMatch e cs = true ↔ Matches (toSpec e) cs
+
+end FvdepLedger.Rows.ScanRegexClaims
+
+namespace FvdepLedger.Rows.ScanYamlClaims
+
+open FvdepCore.Scan.Yaml (Node)
+open FvdepAudit.Scan.Yaml FvdepAudit.Scan.Yaml.Spec
+
+/-- U12 Y (`yamlExact`): Y's reader returns the documents exactly when Y's relation written apart
+(`Spec.Doc`: strict UTF-8, no byte order mark, Y1's lines, Y2's stream, Y3's block structure, Y4's
+values + keys, Y5's typed keys + unique keys, B2's depth + scalar size) derives them from the
+bytes. -/
+def yamlExact : Prop :=
+  ∀ (b : ByteArray) (docs : List (List (String × Node))),
+    FvdepCore.Scan.Yaml.read b = .ok docs ↔ Spec.Doc b docs
+
+/-- U12 B2 (`yamlBound`): an accepted file's documents hold at most one node per input byte + 1 in
+all (`nodes`) + each at most 64 nested collections (`vdepth`: the root mapping counts 1). -/
+def yamlBound : Prop :=
+  ∀ (b : ByteArray) (docs : List (List (String × Node))),
+    FvdepCore.Scan.Yaml.read b = .ok docs →
+      (docs.map fun d => nodes (.map d)).sum ≤ b.size + 1 ∧ ∀ d ∈ docs, vdepth (.map d) ≤ 64
+
+end FvdepLedger.Rows.ScanYamlClaims
+
 namespace FvdepLedger.Rows.ScanTextClaims
 
 /-- U12 M1 + Y1 (`decodeExact`): `decode` returns the characters exactly when they encode to the
@@ -10683,6 +10718,42 @@ def scanTomlRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U12 Y5: the regular-expression matcher behind Y5's token tables. -/
+def scanRegexRow : Row :=
+  { component := `FvdepCore.Scan.Regex
+    contract := "U12 Y5"
+    claim :=
+      "`fullMatch` accepts a text exactly when the spec's matching relation written apart " ++
+        "(`Matches`: the empty text, one character of a class, a run of a class, sequence, " ++
+        "choice) derives it from the expression, carried over constructor for constructor " ++
+        "(`fullMatchExact`)."
+    claims := [(``ScanRegexClaims.fullMatchExact, ``FvdepAudit.Scan.Yaml.Proof.fullMatch_iff)]
+    subject := ``FvdepCore.Scan.Regex.fullMatch
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 Y + B2: the YAML subset reader (pnpm's lock files). -/
+def scanYamlRow : Row :=
+  { component := `FvdepCore.Scan.Yaml
+    contract := "U12 Y1–Y6 + B2"
+    claim :=
+      "`read` returns the documents exactly when Y's relation written apart derives them " ++
+        "from the bytes: strict UTF-8, no byte order mark, Y1's lines, Y2's stream, Y3's block " ++
+        "structure, Y4's values + keys, Y5's typed + unique keys, B2's depth + scalar size " ++
+        "(`yamlExact`); those documents hold at most one node per input byte + 1 in all + " ++
+        "each at most 64 nested collections (`yamlBound`). A refusal's line, column + cause = " ++
+        "tested presentation."
+    claims :=
+      [(``ScanYamlClaims.yamlExact, ``FvdepAudit.Scan.Yaml.Proof.yamlExact),
+        (``ScanYamlClaims.yamlBound, ``FvdepAudit.Scan.Yaml.Proof.yamlBound)]
+    subject := ``FvdepCore.Scan.Yaml.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -10732,7 +10803,7 @@ def ledger : Ledger :=
         profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
         parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
-        scanTomlRow]
+        scanTomlRow, scanRegexRow, scanYamlRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
