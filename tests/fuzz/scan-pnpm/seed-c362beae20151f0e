@@ -1,0 +1,32 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      c:
+        specifier: link:vendor/c
+        version: link:vendor/c
+
+  packages/a:
+    dependencies:
+        specifier: workspace:*
+        version: link:../b
+      z:
+        specifier: link:../../../z
+        version: link:../../../z
+
+  packages/b:
+    dependencies:
+      d:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  d@1.0.0:
+    resolution: {integrity: sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+
+snapshots:
+
+  d@1.0.0: {}

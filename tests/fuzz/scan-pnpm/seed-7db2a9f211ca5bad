@@ -1,0 +1,14 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "alpha@1.2.3"
+packages:
+  "alpha@1.2.3":
+        specifier: '*'
+    resolution: {type: binary}
+    version: "1"
+snapshots:
+  "alpha@1.2.3": {}

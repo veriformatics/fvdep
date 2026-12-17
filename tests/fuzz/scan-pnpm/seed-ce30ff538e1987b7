@@ -1,0 +1,25 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    optionalDependencies:
+      inside: {specifier: workspace:*, version: 'link:packages/a'}
+  packages/a:
+    devDependencies:
+      leaf: {specifier: '^1.0.0', version: 1.0.0}
+      second: {specifier: workspace:*, version: 'link:../b'}
+      terminal: {specifier: 'link:x', version: 'link:../../x'}
+      outside: {specifier: 'link:x', version: 'link:../../../x'}
+      absolute: {specifier: 'link:x', version: 'link:/outside'}
+  packages/b:
+    dependencies:
+      another: {specifier: '*', version: 2.0.0}
+packages:
+  leaf@1.0.0:
+    resolution: {tarball: https://example.invalid/leaf.tgz}
+  another@2.0.0:
+    resolution: {tarball: https://example.invalid/another.tgz}
+snapshots:
+  leaf@1.0.0:
+    optionalDependencies:
+      terminal: 'link:packages/b'
+  another@2.0.0: {}

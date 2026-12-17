@@ -1,0 +1,14 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "alpha@git+https://example.invalid/input"
+packages:
+  "alpha@git+https://example.invalid/input":
+    resolution: {type: git, repo: https://example.invalid/input, commit: abc123, path: proj}
+    version: "v opaque"
+    name: "alpha"
+snapshots:
+  "alpha@git+https://example.invalid/input": {}

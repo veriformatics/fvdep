@@ -46,6 +46,7 @@ jobs:
           - scan-uv
           - scan-lake
           - scan-npm
+          - scan-pnpm
           - sha256
           - sys-actions
           - c-shim

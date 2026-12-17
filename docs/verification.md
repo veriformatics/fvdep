@@ -8532,7 +8532,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Scan.Layout`
 
 - Contract: U12 A6, C5 + U5 (the readers' shared layout + candidates)
-- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`, `lakeExact`, `npmExact`) cover the rest, the TOML + J getters included; a refusal's text = tested presentation.
+- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`, `lakeExact`, `npmExact`, `pnpmExact`) cover the rest, the TOML, Y + J getters included; a refusal's text = tested presentation.
 - Subject: `FvdepCore.Scan.Layout.pass`
 - Path: none yet (wired by U12)
 - Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0xfa61e9c5), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
@@ -8639,6 +8639,86 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
     FvdepCore.Scan.Npm.read b = Except.ok occs ↔ FvdepAudit.Scan.Npm.Spec.NpmS b occs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Pnpm`
+
+- Contract: U12 F1 (N1–N7), Y5, L1–L7 + B3
+- Claim: `read` returns occurrences exactly when F1's relation written apart relates the bytes to them: Y's documents (the project document, or a boot document + it), N1–N5's layout over Y5's slots (`lockfileVersion` first, each section's members + records), N4's keys + exact SemVer, N5's groups + bases, N6's references (a `link:` path normalized from its importer, walked over the trie of importer paths), B3's counts over both documents, then L3–L7's occurrences (`pnpmExact`). A refusal's cause + A6's order = tested presentation.
+- Subject: `FvdepCore.Scan.Pnpm.read`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanPnpmClaims.pnpmExact` (hash 0xd7b4c156), proved by `FvdepAudit.Scan.Pnpm.Proof.pnpmExact`:
+
+  ```lean
+  ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
+    FvdepCore.Scan.Pnpm.read b = Except.ok occs ↔ FvdepAudit.Scan.Pnpm.Spec.PnpmS b occs
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Trie`
+
+- Contract: U12 F1 (N6) + F2 (P5) (the readers' shared label trie)
+- Claim: The trie of the root alone holds the trie's invariant (`emptyInv`); `insertFrom` keeps it + returns the node whose path = the start's ++ the labels, every older node keeping its path, every new node's path = the start's ++ a prefix of the labels (`insertFromSpec`); under the invariant one path names one node (`pathInj`) + a child lookup by label finds exactly the node one label below (`nextPath`). The readers' claims (`npmExact`, `pnpmExact`) cover their walks over it.
+- Subject: `FvdepCore.Scan.Trie.insertFrom`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanTrieClaims.emptyInv` (hash 0x73b19ccb), proved by `FvdepAudit.Scan.Trie.Proof.empty_inv`:
+
+  ```lean
+  ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] (r : L),
+    FvdepAudit.Scan.Trie.Proof.TrieInv r (FvdepCore.Scan.Trie.empty r)
+  ```
+- Statement `FvdepLedger.Rows.ScanTrieClaims.insertFromSpec` (hash 0xeaae3ef9), proved by `FvdepAudit.Scan.Trie.Proof.insertFrom_spec`:
+
+  ```lean
+  ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] [LawfulBEq L] [inst_3 : Inhabited L] {r : L}
+    (p : List L) (t : FvdepCore.Scan.Trie L) (i : Nat),
+    FvdepAudit.Scan.Trie.Proof.TrieInv r t →
+      i < t.par.size →
+        FvdepAudit.Scan.Trie.Proof.TrieInv r (t.insertFrom i p).fst ∧
+          (t.insertFrom i p).snd < (t.insertFrom i p).fst.par.size ∧
+            FvdepAudit.Scan.Trie.Proof.path (t.insertFrom i p).fst (t.insertFrom i p).snd =
+                FvdepAudit.Scan.Trie.Proof.path t i ++ p ∧
+              t.par.size ≤ (t.insertFrom i p).fst.par.size ∧
+                (∀ (a : Nat),
+                    a < t.par.size →
+                      FvdepAudit.Scan.Trie.Proof.path (t.insertFrom i p).fst a =
+                        FvdepAudit.Scan.Trie.Proof.path t a) ∧
+                  ∀ (a : Nat),
+                    t.par.size ≤ a →
+                      a < (t.insertFrom i p).fst.par.size →
+                        ∃ q,
+                          q <+: p ∧
+                            FvdepAudit.Scan.Trie.Proof.path (t.insertFrom i p).fst a =
+                              FvdepAudit.Scan.Trie.Proof.path t i ++ q
+  ```
+- Statement `FvdepLedger.Rows.ScanTrieClaims.pathInj` (hash 0xaaa23b5a), proved by `FvdepAudit.Scan.Trie.Proof.path_inj`:
+
+  ```lean
+  ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] [inst_2 : Inhabited L] {r : L}
+    {t : FvdepCore.Scan.Trie L},
+    FvdepAudit.Scan.Trie.Proof.TrieInv r t →
+      ∀ (i j : Nat),
+        i < t.par.size →
+          j < t.par.size →
+            FvdepAudit.Scan.Trie.Proof.path t i = FvdepAudit.Scan.Trie.Proof.path t j → i = j
+  ```
+- Statement `FvdepLedger.Rows.ScanTrieClaims.nextPath` (hash 0x3aba43e1), proved by `FvdepAudit.Scan.Trie.Proof.next_path`:
+
+  ```lean
+  ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] [inst_2 : Inhabited L] {r : L}
+    {t : FvdepCore.Scan.Trie L},
+    FvdepAudit.Scan.Trie.Proof.TrieInv r t →
+      ∀ {i : Nat},
+        i < t.par.size →
+          ∀ (l : L) (c : Nat),
+            t.next[(i, l)]? = some c ↔
+              c < t.par.size ∧
+                FvdepAudit.Scan.Trie.Proof.path t c = FvdepAudit.Scan.Trie.Proof.path t i ++ [l]
   ```
 - Uninterpreted: none
 - Residue: none

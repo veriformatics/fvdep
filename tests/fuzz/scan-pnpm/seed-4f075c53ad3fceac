@@ -1,0 +1,27 @@
+---
+lockfileVersion: '9.0'
+importers:
+  .:
+    configDependencies:
+      boot:
+        specifier: '1.2.3'
+        version: 1.2.3
+    packageManagerDependencies: {}
+packages:
+  boot@1.2.3:
+    resolution: {tarball: https://example.invalid/boot.tgz}
+snapshots:
+  boot@1.2.3: {}
+---
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "alpha@1.2.3"
+packages:
+  "alpha@1.2.3":
+    resolution: {tarball: https://example.invalid/input.tgz}
+snapshots:
+  "alpha@1.2.3": {}

@@ -2,11 +2,12 @@ import FvdepCore.Json.Print
 import FvdepCore.Scan.Cargo
 import FvdepCore.Scan.Lake
 import FvdepCore.Scan.Npm
+import FvdepCore.Scan.Pnpm
 import FvdepCore.Scan.Toml
 import FvdepCore.Scan.Uv
 import FvdepCore.Scan.Yaml
 
-/-! `fvdep-dev scan toml|yaml|cargo|uv|lake|npm [--summary] <file>…` (contract U12 M, Y, F + Q:
+/-! `fvdep-dev scan toml|yaml|cargo|uv|lake|npm|pnpm [--summary] <file>…` (contract U12 M, Y, F + Q:
 development evidence, never shipped): a lock format = each file's occurrences (`lockLines`); `toml`
 + `yaml` = each file through M's or Y's reader → one line `<file>\taccept\t<tree as J text>`
 (`--summary`: the tree's node count + depth in place of its text) or
@@ -66,7 +67,8 @@ partial def yamlMeasure : Yaml.Node → Nat × Nat
       (1, 1)
   | .scalar _ _ => (1, 0)
 
-def usage : String := "usage: fvdep-dev scan toml|yaml|cargo|uv|lake|npm [--summary] <file>...\n"
+def usage : String :=
+  "usage: fvdep-dev scan toml|yaml|cargo|uv|lake|npm|pnpm [--summary] <file>...\n"
 
 /-- A TSV field: `\`, a tab, a line feed + a carriage return escaped (`\\`, `\t`, `\n`, `\r`). -/
 def tsv (s : String) : String :=
@@ -111,6 +113,8 @@ def one (fmt : String) (summary : Bool) (f : String) : IO Unit := do
     lockLines f (Lake.read b)
   else if fmt == "npm" then
     lockLines f (Npm.read b)
+  else if fmt == "pnpm" then
+    lockLines f (Pnpm.read b)
   else if fmt == "toml" then
     match Toml.read b with
     | .ok t =>
@@ -139,7 +143,7 @@ def run (args : List String) : IO UInt32 := do
     | f :: "--summary" :: fs => (f, true, fs)
     | f :: fs => (f, false, fs)
     | [] => ("", false, [])
-  if !(["toml", "yaml", "cargo", "uv", "lake", "npm"].contains fmt) || files.isEmpty then
+  if !(["toml", "yaml", "cargo", "uv", "lake", "npm", "pnpm"].contains fmt) || files.isEmpty then
     IO.eprint usage
     return 2
   for f in files do

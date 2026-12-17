@@ -1,0 +1,19 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      a:
+        specifier: file:1.2.3
+        version: file:1.2.3
+
+packages:
+
+  a@file:1.2.3:
+    resolution: {tarball: file:1.2.3}
+    version: 1.2.3
+
+snapshots:
+
+  a@file:1.2.3: {}

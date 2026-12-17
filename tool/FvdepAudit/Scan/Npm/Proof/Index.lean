@@ -1,5 +1,6 @@
 import FvdepAudit.Scan.Npm.Proof.Trie
 import FvdepAudit.Scan.Npm.Proof.Walk
+import FvdepAudit.Scan.Trie.Proof
 import Std.Data.TreeMap
 
 /-! F2's index over the trie: each entry's node (`nodesOf_inv`), the keys + present hop children per
@@ -7,41 +8,18 @@ node (`keysOf_spec`), the walk parents + answers in id order = the reference wal
 
 namespace FvdepAudit.Scan.Npm.Proof
 
-open FvdepCore.Scan.Npm FvdepAudit.Scan.Npm.Spec
-
-theorem empty_inv : TrieInv Trie.empty := by
-  refine ⟨rfl, rfl, rfl, ?_, ?_⟩
-  · intro j p hj hp
-    have : (#[0] : Array Nat)[j]? = none := by
-      rw [Array.getElem?_eq_none]
-      simp
-      omega
-    rw [show Trie.empty.par = #[0] from rfl, this] at hp
-    cases hp
-  · intro i l j
-    have hn : Trie.empty.next[(i, l)]? = none := by simp [Trie.empty]
-    rw [hn]
-    constructor
-    · intro h
-      cases h
-    · rintro ⟨hj, hp, -⟩
-      have : (#[0] : Array Nat)[j]? = none := by
-        rw [Array.getElem?_eq_none]
-        simp
-        omega
-      rw [show Trie.empty.par = #[0] from rfl, this] at hp
-      cases hp
+open FvdepCore.Scan FvdepCore.Scan.Npm FvdepAudit.Scan.Npm.Spec FvdepAudit.Scan.Trie.Proof
 
 /-- The fold's invariant over the entries placed so far (`done`). -/
-def NodesInv (t : Trie) (ids : Array Nat) (done : List Entry) : Prop :=
-  TrieInv t ∧
+def NodesInv (t : Trie Label) (ids : Array Nat) (done : List Entry) : Prop :=
+  TrieInv (Label.loc "") t ∧
     (∀ a < t.par.size, LocP (path t a)) ∧
     ids.size = done.length ∧
     ∀ (j : Nat) (e : Entry),
       done[j]? = some e → ∃ c, ids[j]? = some c ∧ c < t.par.size ∧ path t c = labelsOf e.key e.kind
 
-theorem nodeStep_inv {t : Trie} {ids : Array Nat} {done : List Entry} (h : NodesInv t ids done)
-    {e : Entry} (he : KindS e.key e.kind) :
+theorem nodeStep_inv {t : Trie Label} {ids : Array Nat} {done : List Entry}
+    (h : NodesInv t ids done) {e : Entry} (he : KindS e.key e.kind) :
     NodesInv (nodeStep (t, ids) e).1 (nodeStep (t, ids) e).2 (done ++ [e]) := by
   obtain ⟨hi, hl, hs, hd⟩ := h
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ :=
@@ -82,7 +60,7 @@ theorem nodeStep_inv {t : Trie} {ids : Array Nat} {done : List Entry} (h : Nodes
       simp
 
 theorem nodes_fold :
-    ∀ (es : List Entry) (t : Trie) (ids : Array Nat) (done : List Entry),
+    ∀ (es : List Entry) (t : Trie Label) (ids : Array Nat) (done : List Entry),
       NodesInv t ids done →
         (∀ e ∈ es, KindS e.key e.kind) →
         NodesInv (es.foldl nodeStep (t, ids)).1 (es.foldl nodeStep (t, ids)).2 (done ++ es)
@@ -95,18 +73,18 @@ theorem nodes_fold :
 
 theorem nodesOf_inv (es : List Entry) (hk : ∀ e ∈ es, KindS e.key e.kind) :
     NodesInv (nodesOf es).1 (nodesOf es).2 es := by
-  have h0 : NodesInv Trie.empty #[] [] := by
-    refine ⟨empty_inv, ?_, rfl, ?_⟩
+  have h0 : NodesInv (Trie.empty (Label.loc "")) #[] [] := by
+    refine ⟨empty_inv _, ?_, rfl, ?_⟩
     · intro a ha
       have : a = 0 := by
-        have : Trie.empty.par.size = 1 := rfl
+        have : (Trie.empty (Label.loc "")).par.size = 1 := rfl
         omega
       subst this
       rw [path_zero]
       exact ⟨[], [], [], by simp, HopsS.nil, rfl⟩
     · intro j e he
       simp at he
-  have := nodes_fold es Trie.empty #[] [] h0 hk
+  have := nodes_fold es (Trie.empty (Label.loc "")) #[] [] h0 hk
   simpa [nodesOf] using this
 
 /-! ## Keys + present hop children per node -/
@@ -133,7 +111,7 @@ theorem modify_mem (inst : Array (List (String × String))) (p q : Nat) (x y : S
     · simp [hs]
   · simp [hp]
 
-theorem keyStep_spec (t : Trie) (has : Array Bool) (inst : Array (List (String × String)))
+theorem keyStep_spec (t : Trie Label) (has : Array Bool) (inst : Array (List (String × String)))
     (x : Entry × Nat) :
     (keyStep t (has, inst) x).1.size = has.size ∧
       (keyStep t (has, inst) x).2.size = inst.size ∧
@@ -174,7 +152,7 @@ theorem keyStep_spec (t : Trie) (has : Array Bool) (inst : Array (List (String �
       · exact h
       · cases h0
 
-theorem keys_fold (t : Trie) :
+theorem keys_fold (t : Trie Label) :
     ∀ (L : List (Entry × Nat)) (has : Array Bool) (inst : Array (List (String × String))),
       (L.foldl (keyStep t) (has, inst)).1.size = has.size ∧
         (L.foldl (keyStep t) (has, inst)).2.size = inst.size ∧
@@ -222,7 +200,7 @@ theorem keys_fold (t : Trie) :
           · exact Or.inl (Or.inr h)
           · exact Or.inr ⟨z, hz, h⟩
 
-theorem keysOf_spec (t : Trie) (es : List Entry) (ids : Array Nat) :
+theorem keysOf_spec (t : Trie Label) (es : List Entry) (ids : Array Nat) :
     (keysOf t es ids).1.size = t.par.size ∧
       (keysOf t es ids).2.size = t.par.size ∧
       (∀ c,
@@ -268,8 +246,8 @@ theorem mem_zip_ids {es : List Entry} {ids : Array Nat} {x : Entry × Nat} :
   rw [List.mem_iff_getElem?]
   simp only [List.getElem?_zip_eq_some, Array.getElem?_toList]
 
-theorem has_iff {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es) {c : Nat}
-    (hc : c < t.par.size) :
+theorem has_iff {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
+    {c : Nat} (hc : c < t.par.size) :
     (keysOf t es ids).1.getD c false = true ↔ ∃ e ∈ es, labelsOf e.key e.kind = path t c := by
   rw [(keysOf_spec t es ids).2.2.1]
   constructor
@@ -286,8 +264,8 @@ theorem has_iff {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t 
     subst this
     exact ⟨(e, c'), mem_zip_ids.mpr ⟨j, hj, hc1⟩, rfl, hc⟩
 
-theorem inst_iff {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es) {p : Nat}
-    (hp : p < t.par.size) (n k : String) :
+theorem inst_iff {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
+    {p : Nat} (hp : p < t.par.size) (n k : String) :
     (n, k) ∈ (keysOf t es ids).2.getD p [] ↔
       ∃ e ∈ es, labelsOf e.key e.kind = path t p ++ [.hop n] ∧ k = e.key := by
   rw [(keysOf_spec t es ids).2.2.2]
@@ -408,13 +386,13 @@ theorem loc_all {q : List Label} {c : String} (h : LocP (q ++ [.loc c])) :
     obtain ⟨-, e2⟩ := List.append_inj' he rfl
     simp at e2
 
-theorem path_flat_ne {t : Trie} (h : TrieInv t) {c : Nat} (hc : c < t.par.size) (h0 : 0 < c) :
-    flat (path t c) ≠ [] := by
+theorem path_flat_ne {t : Trie Label} (h : TrieInv (Label.loc "") t) {c : Nat} (hc : c < t.par.size)
+    (h0 : 0 < c) : flat (path t c) ≠ [] := by
   intro he
   have := (path_nil h hc).mp (flat_nil he)
   omega
 
-theorem keys_has {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es)
+theorem keys_has {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
     (hk : ∀ e ∈ es, KindS e.key e.kind) {c : Nat} (hc : c < t.par.size) :
     KeyS es (keyText (flat (path t c))) ↔ (keysOf t es ids).1.getD c false = true := by
   rw [has_iff hn hc]
@@ -424,7 +402,7 @@ theorem keys_has {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t
   · rintro ⟨e, he, hl⟩
     exact ⟨e, he, (key_labels (hn.2.1 c hc) (hk e he)).mpr hl⟩
 
-theorem keys_child {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es)
+theorem keys_child {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
     (hk : ∀ e ∈ es, KindS e.key e.kind) {j : Nat} (hj : j < t.par.size) {n : String} (hnm : NameS n)
     (k : String) :
     (n, k) ∈ (keysOf t es ids).2.getD j [] ↔
@@ -484,7 +462,7 @@ theorem parentS_grow {keys : String → Prop} {L : List (List Char)} {x : List C
 
 /-- The answers loop's invariant over the nodes done (`w.size` of them): each one's walk parent +
 answers = the walk's. -/
-def AnsInv (t : Trie) (present : String → Bool) (w : Array Nat)
+def AnsInv (t : Trie Label) (present : String → Bool) (w : Array Nat)
     (a : Array (Std.TreeMap String String)) : Prop :=
   w.size = a.size ∧
     0 < w.size ∧
@@ -499,7 +477,7 @@ def AnsInv (t : Trie) (present : String → Bool) (w : Array Nat)
               (a.getD j ∅)[n]? =
                 resolveGo present n ((flat (path t j)).length + 1) (flat (path t j))
 
-theorem walkPar_spec {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es)
+theorem walkPar_spec {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
     (hk : ∀ e ∈ es, KindS e.key e.kind) {present : String → Bool}
     (hpr : ∀ s, present s = true ↔ KeyS es s) {w : Array Nat}
     {a : Array (Std.TreeMap String String)} (hi : AnsInv t present w a) (hm : w.size < t.par.size) :
@@ -584,7 +562,7 @@ theorem walkPar_spec {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesI
         intro hkey
         exact hh ((keys_has hn hk hps).mp ((hpr _).mp hkey))
 
-theorem ans_step {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es)
+theorem ans_step {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
     (hk : ∀ e ∈ es, KindS e.key e.kind) {present : String → Bool}
     (hpr : ∀ s, present s = true ↔ KeyS es s) {w : Array Nat}
     {a : Array (Std.TreeMap String String)} (hi : AnsInv t present w a) (hm : w.size < t.par.size) :
@@ -662,7 +640,7 @@ theorem ans_step {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t
     rw [this]
     exact hA n hnm
 
-theorem answersGo_inv {es : List Entry} {t : Trie} {ids : Array Nat} (hn : NodesInv t ids es)
+theorem answersGo_inv {es : List Entry} {t : Trie Label} {ids : Array Nat} (hn : NodesInv t ids es)
     (hk : ∀ e ∈ es, KindS e.key e.kind) {present : String → Bool}
     (hpr : ∀ s, present s = true ↔ KeyS es s) :
     ∀ (k : Nat) (w : Array Nat) (a : Array (Std.TreeMap String String)),

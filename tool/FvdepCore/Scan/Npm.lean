@@ -2,6 +2,7 @@ import FvdepCore.Json.Decode
 import FvdepCore.Scan.Graph
 import FvdepCore.Scan.Layout
 import FvdepCore.Scan.Sri
+import FvdepCore.Scan.Trie
 import Std.Data.HashMap
 import Std.Data.HashSet
 import Std.Data.TreeMap
@@ -274,47 +275,21 @@ def labelsOf (key : String) : Kind → List Label
   | .localLoc => (locOf key).map locLabel
   | .install names => ((locOf key).takeWhile (· != nm)).map locLabel ++ names.map .hop
 
-/-- The location trie: node 0 = the root `""`; `next` = each (node, label) → its child; per node its
-parent + label (the root's own: 0 + a placeholder). -/
-structure Trie where
-  next : Std.HashMap (Nat × Label) Nat
-  par : Array Nat
-  lab : Array Label
-
-/-- The trie of the root alone. -/
-def Trie.empty : Trie := ⟨{}, #[0], #[.loc ""]⟩
-
-/-- Node `i`'s child by label `l`, created when absent (the fields destructured first: each update
-then owns its map or array instead of copying it). -/
-def Trie.child (t : Trie) (i : Nat) (l : Label) : Trie × Nat :=
-  let ⟨next, par, lab⟩ := t
-  match next[(i, l)]? with
-  | some j => (⟨next, par, lab⟩, j)
-  | none =>
-    let n := par.size
-    (⟨next.insert (i, l) n, par.push i, lab.push l⟩, n)
-
-/-- One more label down a path. -/
-def Trie.step (ti : Trie × Nat) (l : Label) : Trie × Nat :=
-  let (t, i) := ti
-  t.child i l
-
-/-- A label path's node from node `i`, its nodes created as needed. -/
-def Trie.insertFrom (t : Trie) (i : Nat) (p : List Label) : Trie × Nat := p.foldl Trie.step (t, i)
-
 /-- One more entry: its key's node (its path's nodes created as needed). -/
-def nodeStep (acc : Trie × Array Nat) (e : Entry) : Trie × Array Nat :=
+def nodeStep (acc : Trie Label × Array Nat) (e : Entry) : Trie Label × Array Nat :=
   let (t, ids) := acc
   let (t', i) := t.insertFrom 0 (labelsOf e.key e.kind)
   (t', ids.push i)
 
-/-- The trie over every `packages` key + each entry's node, in order. -/
-def nodesOf (es : List Entry) : Trie × Array Nat := es.foldl nodeStep (Trie.empty, #[])
+/-- The location trie (node 0 = the root `""`) over every `packages` key + each entry's node, in
+order. -/
+def nodesOf (es : List Entry) : Trie Label × Array Nat :=
+  es.foldl nodeStep (Trie.empty (Label.loc ""), #[])
 
 /-- One more entry's node: a key sits there; a hop node = a present hop child (name, key) of its
 parent. -/
-def keyStep (t : Trie) (acc : Array Bool × Array (List (String × String))) (ei : Entry × Nat) :
-    Array Bool × Array (List (String × String)) :=
+def keyStep (t : Trie Label) (acc : Array Bool × Array (List (String × String)))
+    (ei : Entry × Nat) : Array Bool × Array (List (String × String)) :=
   let (has, inst) := acc
   let has := has.set! ei.2 true
   match t.lab.getD ei.2 default with
@@ -322,14 +297,14 @@ def keyStep (t : Trie) (acc : Array Bool × Array (List (String × String))) (ei
   | .loc _ => (has, inst)
 
 /-- Per node: whether a key sits there + its present hop children (name, key). -/
-def keysOf (t : Trie) (es : List Entry) (ids : Array Nat) :
+def keysOf (t : Trie Label) (es : List Entry) (ids : Array Nat) :
     Array Bool × Array (List (String × String)) :=
   (es.zip ids.toList).foldl (keyStep t)
     (Array.replicate t.par.size false, Array.replicate t.par.size [])
 
 /-- Node `j`'s walk parent given the earlier nodes' (`w`): a hop node's = its trie parent; a local
 node's = its nearest proper prefix holding a key, else the root. -/
-def walkPar (t : Trie) (has : Array Bool) (w : Array Nat) (j : Nat) : Nat :=
+def walkPar (t : Trie Label) (has : Array Bool) (w : Array Nat) (j : Nat) : Nat :=
   let p := t.par.getD j 0
   match t.lab.getD j default with
   | .hop _ => p
@@ -337,7 +312,7 @@ def walkPar (t : Trie) (has : Array Bool) (w : Array Nat) (j : Nat) : Nat :=
 
 /-- Nodes `w.size`… in id order: each one's walk parent + its answers (its present hop children over
 its walk parent's answers: each declared name → the key the walk from the node reaches). -/
-def answersGo (t : Trie) (has : Array Bool) (inst : Array (List (String × String))) :
+def answersGo (t : Trie Label) (has : Array Bool) (inst : Array (List (String × String))) :
     Nat →
       Array Nat × Array (Std.TreeMap String String) → Array Nat × Array (Std.TreeMap String String)
   | 0, acc => acc
@@ -348,7 +323,7 @@ def answersGo (t : Trie) (has : Array Bool) (inst : Array (List (String × Strin
     answersGo t has inst k (w.push wj, a.push aj)
 
 /-- Each node's answers (node 0 = the root: its present hop children alone). -/
-def answers (t : Trie) (has : Array Bool) (inst : Array (List (String × String))) :
+def answers (t : Trie Label) (has : Array Bool) (inst : Array (List (String × String))) :
     Array (Std.TreeMap String String) :=
   (answersGo t has inst (t.par.size - 1)
       (#[0], #[(∅ : Std.TreeMap String String).insertMany (inst.getD 0 [])])).2

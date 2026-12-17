@@ -1,0 +1,11 @@
+lockfileVersion: '9.0'
+
+time:
+  x: |+
+    one
+
+  y: z
+
+importers:
+
+  .: {}

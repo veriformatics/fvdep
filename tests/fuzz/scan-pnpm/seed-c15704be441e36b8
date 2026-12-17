@@ -1,0 +1,14 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "alpha@runtime:21.0.0"
+packages:
+  "alpha@runtime:21.0.0":
+    resolution: {type: variations, variants: [one, two]}
+    version: "21.0.0"
+    name: "alpha"
+snapshots:
+  "alpha@runtime:21.0.0": {}

@@ -1,0 +1,13 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "@scope/alpha@1.2.3"
+packages:
+  "@scope/alpha@1.2.3":
+    resolution: {tarball: https://example.invalid/input.tgz}
+    name: "@scope/alpha"
+snapshots:
+  "@scope/alpha@1.2.3": {}

@@ -1,0 +1,24 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      a:
+        specifier: ^1.0.0
+        version: 1.0.0(p000@1.0.0)(p001@1.0.0)(p002@1.0.0)(p003@1.0.0)(p004@1.0.0)
+
+packages:
+
+  a@1.0.0:
+    resolution: {integrity: sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+
+  b@1.0.0:
+    resolution: {integrity: sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+
+snapshots:
+
+  ? a@1.0.0(p000@1.0.0)(p001@1.0.0)(p002@1.0.0)(p003@1.0.0)(p004@1.0.0)
+  : {}
+
+  b@1.0.0: {}

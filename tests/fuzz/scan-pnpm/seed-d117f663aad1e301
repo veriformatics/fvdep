@@ -1,0 +1,25 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      p:
+        specifier: x
+        version: 1.0.0(patch_hash=abc)
+
+packages:
+
+  d@1.0.0:
+    resolution: {integrity: sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+
+  p@1.0.0:
+    resolution: {integrity: sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+
+snapshots:
+
+  d@1.0.0: {}
+
+  p@1.0.0(patch_hash=abc):
+    dependencies:
+      d: 1.0.0

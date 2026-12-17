@@ -1,0 +1,8 @@
+lockfileVersion: '9.0'
+
+time:
+  x: [a, {b: c, d: [e, f]}, []]
+
+importers:
+
+  .: {}

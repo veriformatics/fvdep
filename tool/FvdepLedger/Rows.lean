@@ -59,6 +59,7 @@ import FvdepAudit.Scan.Model.Proof.Graph
 import FvdepAudit.Scan.Model.Proof.Rows
 import FvdepAudit.Scan.Model.Proof.Sri
 import FvdepAudit.Scan.Npm.Proof.Exact
+import FvdepAudit.Scan.Pnpm.Proof.Exact
 import FvdepAudit.Scan.Uv.Proof.Exact
 import FvdepAudit.Scan.Yaml.Proof.Bound
 import FvdepAudit.Step.Proof
@@ -5723,6 +5724,64 @@ def npmExact : Prop :=
 
 end FvdepLedger.Rows.ScanNpmClaims
 
+namespace FvdepLedger.Rows.ScanPnpmClaims
+
+open FvdepCore.Scan FvdepAudit.Scan.Pnpm.Spec
+
+/-- U12 F1 (`pnpmExact`): F1's reader returns occurrences exactly when F1's relation written apart
+(`PnpmS`: Y's documents, N1–N5's layout over Y5's slots, N4's keys + exact SemVer, N5's groups, N6's
+references through the importer paths, B3's counts over both documents, then L3–L7's occurrences)
+relates the bytes to them; a refusal = its negation. -/
+def pnpmExact : Prop :=
+  ∀ (b : ByteArray) (occs : List Occurrence), FvdepCore.Scan.Pnpm.read b = .ok occs ↔ PnpmS b occs
+
+end FvdepLedger.Rows.ScanPnpmClaims
+
+namespace FvdepLedger.Rows.ScanTrieClaims
+
+open FvdepAudit.Scan.Trie.Proof
+
+/-- U12 F1 + F2 (`emptyInv`): the trie of the root alone holds the trie's invariant (`TrieInv`: the
+parent + label arrays align, node 0 = the root labelled `r`, each non-root node's parent precedes
+it, `next` maps exactly each non-root node's (parent, label) to it). -/
+def emptyInv : Prop :=
+  ∀ {L : Type} [BEq L] [Hashable L] (r : L), TrieInv r (FvdepCore.Scan.Trie.empty r)
+
+/-- U12 F1 + F2 (`insertFromSpec`): inserting a label path from node `i` keeps the invariant +
+returns the node whose path = `i`'s path ++ the labels; every older node keeps its path, every new
+node's path = `i`'s path ++ a prefix of the labels. -/
+def insertFromSpec : Prop :=
+  ∀ {L : Type} [BEq L] [Hashable L] [LawfulBEq L] [Inhabited L] {r : L} (p : List L)
+    (t : FvdepCore.Scan.Trie L) (i : Nat),
+    TrieInv r t →
+      i < t.par.size →
+      TrieInv r (t.insertFrom i p).1 ∧
+        (t.insertFrom i p).2 < (t.insertFrom i p).1.par.size ∧
+        path (t.insertFrom i p).1 (t.insertFrom i p).2 = path t i ++ p ∧
+        t.par.size ≤ (t.insertFrom i p).1.par.size ∧
+        (∀ a < t.par.size, path (t.insertFrom i p).1 a = path t a) ∧
+        ∀ a,
+          t.par.size ≤ a →
+            a < (t.insertFrom i p).1.par.size →
+            ∃ q, q <+: p ∧ path (t.insertFrom i p).1 a = path t i ++ q
+
+/-- U12 F1 + F2 (`pathInj`): under the invariant, two nodes with one path are one node. -/
+def pathInj : Prop :=
+  ∀ {L : Type} [BEq L] [Hashable L] [Inhabited L] {r : L} {t : FvdepCore.Scan.Trie L},
+    TrieInv r t → ∀ (i j : Nat), i < t.par.size → j < t.par.size → path t i = path t j → i = j
+
+/-- U12 F1 + F2 (`nextPath`): under the invariant, the child lookup by label `l` from node `i` finds
+exactly the node whose path = `i`'s path ++ `[l]`. -/
+def nextPath : Prop :=
+  ∀ {L : Type} [BEq L] [Hashable L] [Inhabited L] {r : L} {t : FvdepCore.Scan.Trie L},
+    TrieInv r t →
+      ∀ {i : Nat},
+        i < t.par.size →
+          ∀ (l : L) (c : Nat),
+            t.next[(i, l)]? = some c ↔ c < t.par.size ∧ path t c = path t i ++ [l]
+
+end FvdepLedger.Rows.ScanTrieClaims
+
 namespace FvdepLedger.Rows.ScanLayoutClaims
 
 open FvdepAudit.Scan.Layout.Spec
@@ -11021,9 +11080,8 @@ def scanLayoutRow : Row :=
         "(`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` " ++
         "under a key exactly when no element, exactly that element or two distinct elements " ++
         "carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, " ++
-        "`uvExact`, `lakeExact`, `npmExact`) cover the rest, the TOML + J getters included; a " ++
-        "refusal's " ++
-        "text = tested presentation."
+        "`uvExact`, `lakeExact`, `npmExact`, `pnpmExact`) cover the rest, the TOML, Y + J " ++
+        "getters included; a refusal's text = tested presentation."
     claims :=
       [(``ScanLayoutClaims.passExact, ``FvdepAudit.Scan.Layout.Proof.pass_exact),
         (``ScanLayoutClaims.candsNone, ``FvdepAudit.Scan.Layout.Proof.cands_none),
@@ -11104,6 +11162,48 @@ def scanNpmRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U12 F1 + B3: the `pnpm-lock.yaml` reader. -/
+def scanPnpmRow : Row :=
+  { component := `FvdepCore.Scan.Pnpm
+    contract := "U12 F1 (N1–N7), Y5, L1–L7 + B3"
+    claim :=
+      "`read` returns occurrences exactly when F1's relation written apart relates the bytes " ++
+        "to them: Y's documents (the project document, or a boot document + it), N1–N5's " ++
+        "layout over Y5's slots (`lockfileVersion` first, each section's members + records), " ++
+        "N4's keys + exact SemVer, N5's groups + bases, N6's references (a `link:` path " ++
+        "normalized from its importer, walked over the trie of importer paths), B3's counts " ++
+        "over both documents, then L3–L7's occurrences (`pnpmExact`). A refusal's cause + " ++
+        "A6's order = tested presentation."
+    claims := [(``ScanPnpmClaims.pnpmExact, ``FvdepAudit.Scan.Pnpm.Proof.pnpmExact)]
+    subject := ``FvdepCore.Scan.Pnpm.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
+/-- U12 F1 + F2: the label trie the lock readers' walks share (pnpm's importer paths, npm's
+locations). -/
+def scanTrieRow : Row :=
+  { component := `FvdepCore.Scan.Trie
+    contract := "U12 F1 (N6) + F2 (P5) (the readers' shared label trie)"
+    claim :=
+      "The trie of the root alone holds the trie's invariant (`emptyInv`); `insertFrom` keeps " ++
+        "it + returns the node whose path = the start's ++ the labels, every older node keeping " ++
+        "its path, every new node's path = the start's ++ a prefix of the labels " ++
+        "(`insertFromSpec`); under the invariant one path names one node (`pathInj`) + a child " ++
+        "lookup by label finds exactly the node one label below (`nextPath`). The readers' " ++
+        "claims (`npmExact`, `pnpmExact`) cover their walks over it."
+    claims :=
+      [(``ScanTrieClaims.emptyInv, ``FvdepAudit.Scan.Trie.Proof.empty_inv),
+        (``ScanTrieClaims.insertFromSpec, ``FvdepAudit.Scan.Trie.Proof.insertFrom_spec),
+        (``ScanTrieClaims.pathInj, ``FvdepAudit.Scan.Trie.Proof.path_inj),
+        (``ScanTrieClaims.nextPath, ``FvdepAudit.Scan.Trie.Proof.next_path)]
+    subject := ``FvdepCore.Scan.Trie.insertFrom
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -11155,7 +11255,7 @@ def ledger : Ledger :=
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
-        scanUvRow, scanLakeRow, scanNpmRow]
+        scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

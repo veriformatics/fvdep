@@ -1,0 +1,7 @@
+lockfileVersion: '9.0'
+catalogs: []
+time: {}
+ignoredOptionalDependencies: [unused]
+settings: {autoInstallPeer]: true}
+importers:
+  .: {dependenciesMeta: {}, publishDirectory: dist}

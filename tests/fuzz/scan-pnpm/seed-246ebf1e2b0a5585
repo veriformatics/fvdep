@@ -1,0 +1,13 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "other@1.2.3"
+package}:
+  "alpha@1.2.3":
+    resolution: {tarball: https://example.invalid/input.tgz}
+snapshots:
+lockfileVersion: '9.0'
+  "other@1.2.3": {}

@@ -1,0 +1,14 @@
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      alias:
+        specifier: '*'
+        version: "alpha@file:../local"
+packages:
+  "alpha@file:../local":
+    resolution: {type: directory, directory: ../local}
+    version: "v opaque"
+    name: "alpha"
+snapshots:
+  "alpha@file:../local": {}
