@@ -8532,7 +8532,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Scan.Layout`
 
 - Contract: U12 A6, C5 + U5 (the readers' shared layout + candidates)
-- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`, `lakeExact`) cover the rest, the TOML + J getters included; a refusal's text = tested presentation.
+- Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`, `lakeExact`, `npmExact`) cover the rest, the TOML + J getters included; a refusal's text = tested presentation.
 - Subject: `FvdepCore.Scan.Layout.pass`
 - Path: none yet (wired by U12)
 - Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0xfa61e9c5), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
@@ -8623,6 +8623,22 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (es : List FvdepCore.Scan.Lake.Entry) (o : FvdepCore.Scan.Occurrence),
     o ∈ FvdepCore.Scan.Lake.occurrences es ↔ FvdepAudit.Scan.Lake.Spec.ScopeS es o
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Scan.Npm`
+
+- Contract: U12 F2 (P1–P6), J1, L1–L7 + B3
+- Claim: `read` returns occurrences exactly when F2's relation written apart relates the bytes to them: J's value, P1–P4's layout (`lockfileVersion` first, the keys' forms, each entry's members + class), B3's counts, P5's resolve walk (Arborist's, through links) + L6's unresolved root declarations, then L3–L7's occurrences (`npmExact`). A refusal's cause + A6's order = tested presentation.
+- Subject: `FvdepCore.Scan.Npm.read`
+- Path: none yet (wired by U12)
+- Statement `FvdepLedger.Rows.ScanNpmClaims.npmExact` (hash 0x7f5260c0), proved by `FvdepAudit.Scan.Npm.Proof.npmExact`:
+
+  ```lean
+  ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
+    FvdepCore.Scan.Npm.read b = Except.ok occs ↔ FvdepAudit.Scan.Npm.Spec.NpmS b occs
   ```
 - Uninterpreted: none
 - Residue: none

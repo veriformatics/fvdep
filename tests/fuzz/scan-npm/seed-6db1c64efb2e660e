@@ -1,0 +1,1 @@
+{"lockfileVersion":3,"packages":{"":{},"node_modules/dep":{"version":"2"},"packages":{},"packages/node_modules/dep":{"version":"1"},"packages/x/leaf":{"dependencies":{"dep":"*"}}}}

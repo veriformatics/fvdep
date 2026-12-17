@@ -1,0 +1,11 @@
+{
+  "name": "r",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "r",
+      "integrity": "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    }
+  }
+}

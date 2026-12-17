@@ -1,0 +1,18 @@
+{
+  "name": "r",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+      "name": "r",
+      "dependencies": {
+        "a": "^1.0.0"
+      }
+    },
+    "node_modules/a": {
+      "version": "1.0.0",
+      "dependencies": {
+        "x": "^1.0.0"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "r",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "r",
+      "dependencies": {
+        "x": "^2.0.0"
+      },
+      "devDependencies": {
+        "y": "latest"
+      }
+    }
+  }
+}

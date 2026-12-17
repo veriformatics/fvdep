@@ -1,0 +1,2 @@
+
+{"lockfileVersion":3,"packages":{"":{"dependencies":{"dep":"^1"},"devDependencies":{"dep":"^1"}},"packages/ws":{"dependencies":{"dep":"^1"}}}}

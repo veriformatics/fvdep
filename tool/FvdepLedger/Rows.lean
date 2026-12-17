@@ -58,6 +58,7 @@ import FvdepAudit.Scan.Lake.Proof.Exact
 import FvdepAudit.Scan.Model.Proof.Graph
 import FvdepAudit.Scan.Model.Proof.Rows
 import FvdepAudit.Scan.Model.Proof.Sri
+import FvdepAudit.Scan.Npm.Proof.Exact
 import FvdepAudit.Scan.Uv.Proof.Exact
 import FvdepAudit.Scan.Yaml.Proof.Bound
 import FvdepAudit.Step.Proof
@@ -5710,6 +5711,18 @@ def lakeScopeExact : Prop :=
 
 end FvdepLedger.Rows.ScanLakeClaims
 
+namespace FvdepLedger.Rows.ScanNpmClaims
+
+open FvdepCore.Scan FvdepAudit.Scan.Npm.Spec
+
+/-- U12 F2 (`npmExact`): F2's reader returns occurrences exactly when F2's relation written apart
+(`NpmS`: J's value, P1–P4's layout, B3's counts, P5's resolve walk through links + L6's unresolved
+root declarations, then L3–L7's occurrences) relates the bytes to them; a refusal = its negation. -/
+def npmExact : Prop :=
+  ∀ (b : ByteArray) (occs : List Occurrence), FvdepCore.Scan.Npm.read b = .ok occs ↔ NpmS b occs
+
+end FvdepLedger.Rows.ScanNpmClaims
+
 namespace FvdepLedger.Rows.ScanLayoutClaims
 
 open FvdepAudit.Scan.Layout.Spec
@@ -11008,7 +11021,8 @@ def scanLayoutRow : Row :=
         "(`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` " ++
         "under a key exactly when no element, exactly that element or two distinct elements " ++
         "carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, " ++
-        "`uvExact`, `lakeExact`) cover the rest, the TOML + J getters included; a refusal's " ++
+        "`uvExact`, `lakeExact`, `npmExact`) cover the rest, the TOML + J getters included; a " ++
+        "refusal's " ++
         "text = tested presentation."
     claims :=
       [(``ScanLayoutClaims.passExact, ``FvdepAudit.Scan.Layout.Proof.pass_exact),
@@ -11073,6 +11087,23 @@ def scanLakeRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U12 F2 + B3 + L6: the `package-lock.json` reader. -/
+def scanNpmRow : Row :=
+  { component := `FvdepCore.Scan.Npm
+    contract := "U12 F2 (P1–P6), J1, L1–L7 + B3"
+    claim :=
+      "`read` returns occurrences exactly when F2's relation written apart relates the bytes " ++
+        "to them: J's value, P1–P4's layout (`lockfileVersion` first, the keys' forms, each " ++
+        "entry's members + class), B3's counts, P5's resolve walk (Arborist's, through links) " ++
+        "+ L6's unresolved root declarations, then L3–L7's occurrences (`npmExact`). A " ++
+        "refusal's cause + A6's order = tested presentation."
+    claims := [(``ScanNpmClaims.npmExact, ``FvdepAudit.Scan.Npm.Proof.npmExact)]
+    subject := ``FvdepCore.Scan.Npm.read
+    path := []
+    noCaller := "U12"
+    residue := []
+    unproven := [] }
+
 def ledger : Ledger :=
   { main := ``main
     interpreter := ``FvdepIO.execute
@@ -11124,7 +11155,7 @@ def ledger : Ledger :=
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
-        scanUvRow, scanLakeRow]
+        scanUvRow, scanLakeRow, scanNpmRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

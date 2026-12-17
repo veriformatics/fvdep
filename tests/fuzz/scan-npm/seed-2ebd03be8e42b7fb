@@ -1,0 +1,1 @@
+{"lockfileVersion":3,"packages":{"":{"dependencies":{"a-dist":"next","b-alias":"npm:@scope/actual@^2","c-range":"^1 || ^2"},"devDependencies":{"d-empty-dev":"*"}}}}

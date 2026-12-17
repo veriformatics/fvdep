@@ -1,0 +1,1 @@
+{"lockfileVersion":3,"packages":{"":{},"node_modules/a":{"link":true,"resolved":"node_modules/b"},"node_modules/b":{"version":"1"}}}

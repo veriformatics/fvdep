@@ -1333,6 +1333,7 @@ def npm_entry_types(path: str, ent: dict[str, Any]) -> None:
         elif m in N_STR:
             want(isinstance(x, str), f'{path}/{m} is no string')
             want(m != 'version' or x != '', f'{path}/version is empty')
+            want(m != 'integrity' or sri_ok(x), f'{path}/integrity is no SRI')
         elif m in N_MAPS:
             want(isinstance(x, dict) and all(isinstance(s, str) for s in x.values()), f'{path}/{m} is no map of strings')
             for n in x:
@@ -1391,7 +1392,6 @@ def f_npm(data: bytes) -> Graph:
         else:
             raise Refuse(f'{path}: an unsupported resolved {r}')
         integ = ent.get('integrity')
-        want(integ is None or sri_ok(integ), f'{path}/integrity is no SRI')
         g.ids[key] = (ent.get('name', names[-1]), ent['version'], cls, integ)
 
     def parent(loc: str) -> str:
@@ -1990,6 +1990,12 @@ def controls() -> list[tuple[str, str, bytes, str]]:
     put('npm.unresolved-root', 'npm', npm({'': {'name': 'r', 'dependencies': {'x': '^2.0.0'}, 'devDependencies': {'y': 'latest'}}}), 'accept 2 2')
     put('npm.unresolved-git', 'npm', npm({'': {'name': 'r', 'dependencies': {'x': 'user/repo'}}}), 'refuse unresolved dependency x of "": a non-registry spec user/repo')
     put('npm.empty-version', 'npm', npm({'': root, 'node_modules/a': {'version': ''}}), 'refuse /packages/node_modules/a/version is empty')
+    ws = {'': {'name': 'r', 'dependencies': {'w': '*'}}, 'w': {'name': 'w', 'version': '1.0.0'}}
+    put('npm.sri-root', 'npm', npm({'': {'name': 'r', 'integrity': sri[:-2]}}), 'refuse /packages//integrity is no SRI')
+    put('npm.sri-root-ok', 'npm', npm({'': {'name': 'r', 'integrity': sri}}), 'accept 0 0')
+    put('npm.sri-link', 'npm', npm({**ws, 'node_modules/w': {'resolved': 'w', 'link': True, 'integrity': sri[:-2]}}),
+        'refuse /packages/node_modules/w/integrity is no SRI')
+    put('npm.sri-link-ok', 'npm', npm({**ws, 'node_modules/w': {'resolved': 'w', 'link': True, 'integrity': sri}}), 'accept 0 0')
     reg = 'source = { registry = "https://pypi.org/simple" }'
     dup = ('version = 1\nrevision = 3\nrequires-python = ">=3.12"\n\n[[package]]\nname = "bar"\nversion = "2.0"\n' + reg +
            '\ndependencies = [\n    { name = "foo", version = "1.0", source = { registry = "https://pypi.org/simple" } },\n]\n\n'

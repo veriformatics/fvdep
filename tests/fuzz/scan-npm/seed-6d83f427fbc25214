@@ -1,0 +1,22 @@
+{
+  "name": "r",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "r",
+      "dependencies": {
+        "w": "*"
+      }
+    },
+    "w": {
+      "name": "w",
+      "version": "1.0.0"
+    },
+    "node_modules/w": {
+      "resolved": "w",
+      "link": true,
+      "integrity": "sha1-AAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    }
+  }
+}

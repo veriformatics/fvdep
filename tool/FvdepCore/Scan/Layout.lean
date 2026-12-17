@@ -181,6 +181,18 @@ def jgetStr (ms : List (String × Json.Value)) (k : String) : String :=
   | some (.str s) => s
   | _ => ""
 
+/-- Member `k`'s J string, `none` when absent or another kind. -/
+def jgetStr? (ms : List (String × Json.Value)) (k : String) : Option String :=
+  match ms.lookup k with
+  | some (.str s) => some s
+  | _ => none
+
+/-- Member `k`'s J object (`[]` when absent or another kind). -/
+def jgetObj (ms : List (String × Json.Value)) (k : String) : List (String × Json.Value) :=
+  match ms.lookup k with
+  | some (.obj xs) => xs
+  | _ => []
+
 /-- Member `k`'s J boolean (`false` when absent or another kind). -/
 def jgetBool (ms : List (String × Json.Value)) (k : String) : Bool :=
   match ms.lookup k with

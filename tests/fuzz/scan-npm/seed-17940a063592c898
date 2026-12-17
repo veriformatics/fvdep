@@ -1,0 +1,1 @@
+{"lockfileVersion":3,"packages":{"":{"dependencies":{"ws":"*"}},"node_modules/root-other":{"version":"2"},"node_modules/ws":{"link":true,"resolved":"packages/ws"},"outside/extra":{"dependencies":{"root-other":"*"}},"packages/ws":{"devDependencies":{"@scope/tool":"*"}},"packages/ws/node_modules/@scope/tool":{"version":"1"}}}
