@@ -537,6 +537,36 @@ def feed (source : String) (lim : FvdepCore.Library.Limits) : IO Response := do
   let some root ← FvdepIO.Tools.cacheRoot | return .feed (.error FvdepIO.Oracle.noCache)
   return .feed (← FvdepIO.Library.feed (← FvdepIO.Library.Store.of root source lim))
 
+/-- U12 E1: `realpath`'s or `stat`'s failure as the scanned directory's fault (`ENOTDIR` = 20). -/
+def placeFault (e : IO.Error) : PlaceFault :=
+  match e with
+  | .noFileOrDirectory .. => .absent
+  | .permissionDenied .. => .denied
+  | .inappropriateType _ 20 _ => .notDirectory
+  | e => .fault (errText e)
+
+/-- U12 E1: `dir` resolved (`realpath`) + checked a searchable directory (`stat` of `<dir>/.`:
+one call refuses a file + a directory without search permission), then the cache root resolved
+(`FvdepIO.Admit.canonical`: nothing created). Lean 4.35's `IO.FS.realPath` reports every
+`realpath` failure as file-not-found ⇒ the operand's own `stat` names the cause (an unsearchable
+or non-directory ancestor), a `stat` that succeeds leaves the fault unnamed. -/
+def place (dir : String) : IO Response := do
+  match ← (IO.FS.realPath dir).toBaseIO with
+  | .error _ =>
+    match ← (System.FilePath.mk dir).metadata.toBaseIO with
+    | .error e =>
+      return .place (.error (placeFault e))
+    | .ok _ =>
+      return .place (.error (.fault "its real path could not be resolved"))
+  | .ok d =>
+    match ← (d / ".").metadata.toBaseIO with
+    | .error e =>
+      return .place (.error (placeFault e))
+    | .ok _ =>
+      let some root ←
+        FvdepIO.Tools.cacheRoot | return .place (.error (.noCache FvdepIO.Oracle.noCache))
+      return .place (.ok ⟨d.toString, (← FvdepIO.Admit.canonical root).toString⟩)
+
 /-- The run's end: a store lock still held is released. -/
 def cleanup (ws : IO.Ref State) : IO Unit := do
   if let some (_, h) := (← ws.get).storeHeld then
@@ -576,6 +606,7 @@ def failure : Eff → String → Response
   | .storeUnlock _, why => .written (.error why)
   | .feed _ _, why => .feed (.error why)
   | .recordPut _ _, why => .written (.error why)
+  | .place _, why => .place (.error (.fault why))
 
 /-- One workflow effect → its IO; an exception = `failure`; a dev seam's hook around it (U9 N). -/
 def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Response := do
@@ -622,5 +653,6 @@ where go : Eff → IO Response
     | .storeUnlock dir => storeUnlock ws dir
     | .feed source lim => feed source lim
     | .recordPut dir b => recordPut ws dir b
+    | .place dir => place dir
 
 end FvdepIO.Workflow

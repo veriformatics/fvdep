@@ -1,0 +1,24 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+[[package]]
+name = "scan-child"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "scan-consumer"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "scan-parent" },
+]
+
+[[package]]
+name = "scan-parent"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "scan-child" },
+]

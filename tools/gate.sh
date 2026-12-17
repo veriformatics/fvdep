@@ -117,6 +117,7 @@ profile-suite accept
 profile-witness accept
 profiles-suite lean
 updates-suite lean
+scan-suite  library-2
 acceptance  accept
 acceptance-library-1 library-1
 acceptance-library-2 library-2
@@ -159,7 +160,7 @@ GATE_WEIGHTS='index-suite=9 acceptance-library-1=9 acceptance-library-2=8 accept
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python secrets fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python secrets fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -510,6 +511,12 @@ updates_suite() {
         bash tests/updates/suite.sh
 }
 
+# U12's blind suite (tester-15, contract U12 Q1): tests/scan/suite.sh = run.py over every case
+# through the built `fvdep` (local git sources, no step); FVDEP_SCAN_CASE narrows (no mark).
+scan_suite() {
+    suite scan-suite "$(stage_key scan-suite)" "${FVDEP_SCAN_CASE:-}" bash tests/scan/suite.sh
+}
+
 # The blind acceptance suite (tester-1; Intent + Decisions + interface): the cases merged into the
 # gate (MANIFEST status `merged`) through the built `fvdep`, by memory class — the cases that build
 # or admit a library (run.py LIBRARY_BUILDS: ≈ 3 GB each) = `acceptance-library-1` + `-2` (its two
@@ -539,7 +546,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -565,6 +572,7 @@ stage_key() { # NAME
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
     profiles-suite) sandbox_closure tests/profiles tool/Main.lean tool/ParseMain.lean ;;
     updates-suite) sandbox_closure tests/updates tool/Main.lean tool/ParseMain.lean ;;
+    scan-suite) shipped_closure tests/scan tool/Main.lean index.json ;;
     acceptance | acceptance-library-1 | acceptance-library-2) shipped_closure tests/acceptance tool/Main.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)

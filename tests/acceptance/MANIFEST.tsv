@@ -81,7 +81,7 @@ invocation.command-help.lock	U8	interface §1	lock --help needs no project or li
 invocation.command-help.oracle	U8	interface §1	oracle --help needs no project or library	example	merged
 invocation.command-help.outdated	U8	interface §1	outdated --help needs no project or library	example	merged
 invocation.command-help.profile	U8	interface §1	profile --help needs no project or library	example	merged
-invocation.command-help.scan	U8	interface §1	scan --help needs no project or library	example	unmerged
+invocation.command-help.scan	U8	interface §1	scan --help needs no project or library	example	merged
 invocation.command-help.show	U8	interface §1	show --help needs no project or library	example	merged
 invocation.command-help.status	U8	interface §1	status --help needs no project or library	example	merged
 invocation.command-help.trust	U8	interface §1	trust --help needs no project or library	example	merged
@@ -203,18 +203,18 @@ updates.status-global-disagreement-first	U11	interface §§2–3 status (LEAD-DI
 updates.status-test-evidence-before-retraction	U11	interface §3 status (LEAD-DIRECTIVES D4c)	Test-only evidence is the single status reason before a simultaneous retraction	example	merged
 updates.upgrade-compat-pin-move	U11	Decisions Module updates; Public interface; interface §§3/6	Proven compatibility transports the proof, moves the pin, and commits lock before manifest	example	merged
 updates.upgrade-refusal-byte-identity	U11	Decisions Proof policy; Data formats; interface §§2–3	An incompatible target cannot change the manifest or lock	example	merged
-scan.configuration-not-assumed	U12	Decisions Scan; library Profiles	A crate lock lacking base64 engine configuration cannot claim unconditional coverage	example	unmerged
-scan.exact-version-property	U12	Decisions Scan	Coverage never transfers from the profiled version to generated different versions	property	unmerged
-scan.no-lockfile	U12	interface §3 scan	An empty scan directory is exit 2 rather than an empty coverage success	example	unmerged
-scan.other-version-is-suggestion	U12	Decisions Scan; interface §3	A different package version can only suggest a profile and never counts as covered	example	unmerged
-scan.refuse.malformed	U12	interface §3 scan; Decisions Self-verification scope	malformed lock input is refused with exit 2 naming its file	example	unmerged
-scan.refuse.unsupported	U12	interface §3 scan; Decisions Self-verification scope	unsupported lock input is refused with exit 2 naming its file	example	unmerged
-scan.resolved-scope.cargo	U12	Decisions Scan; interface §§3/6	cargo distinguishes exact direct and indirect versions without resolving a range	example	unmerged
-scan.resolved-scope.lake	U12	Decisions Scan; interface §§3/6	lake distinguishes exact direct and indirect versions without resolving a range	example	unmerged
-scan.resolved-scope.npm	U12	Decisions Scan; interface §§3/6	npm distinguishes exact direct and indirect versions without resolving a range	example	unmerged
-scan.resolved-scope.pnpm	U12	Decisions Scan; interface §§3/6	pnpm distinguishes exact direct and indirect versions without resolving a range	example	unmerged
-scan.resolved-scope.uv	U12	Decisions Scan; interface §§3/6	uv distinguishes exact direct and indirect versions without resolving a range	example	unmerged
-scan.unresolved-range	U12	Decisions Scan; interface §§3/6	An unresolved range is printed as unresolved, never as an exact covered version	example	unmerged
+scan.configuration-not-assumed	U12	Decisions Scan; library Profiles	A crate lock lacking base64 engine configuration cannot claim unconditional coverage	example	merged
+scan.exact-version-property	U12	Decisions Scan	Coverage never transfers from the profiled version to generated different versions	property	merged
+scan.no-lockfile	U12	interface §3 scan	An empty scan directory is exit 2 rather than an empty coverage success	example	merged
+scan.other-version-is-suggestion	U12	Decisions Scan; interface §3	A different package version can only suggest a profile and never counts as covered	example	merged
+scan.refuse.malformed	U12	interface §3 scan; Decisions Self-verification scope	malformed lock input is refused with exit 2 naming its file	example	merged
+scan.refuse.unsupported	U12	interface §3 scan; Decisions Self-verification scope	unsupported lock input is refused with exit 2 naming its file	example	merged
+scan.resolved-scope.cargo	U12	Decisions Scan; interface §§3/6	cargo distinguishes exact direct and indirect versions without resolving a range	example	merged
+scan.resolved-scope.lake	U12	Decisions Scan; interface §§3/6	lake distinguishes exact direct and indirect versions without resolving a range	example	merged
+scan.resolved-scope.npm	U12	Decisions Scan; interface §§3/6	npm distinguishes exact direct and indirect versions without resolving a range	example	merged
+scan.resolved-scope.pnpm	U12	Decisions Scan; interface §§3/6	pnpm distinguishes exact direct and indirect versions without resolving a range	example	merged
+scan.resolved-scope.uv	U12	Decisions Scan; interface §§3/6	uv distinguishes exact direct and indirect versions without resolving a range	example	merged
+scan.unresolved-range	U12	Decisions Scan; interface §§3/6	An unresolved range is printed as unresolved, never as an exact covered version	example	merged
 growth.queue-add-pinned	U13	interface §9	The user queue persists an exact package version in its isolated growth state	example	unmerged
 growth.queue-add-unpinned	U13	interface §9	The user queue accepts a package without inventing an exact resolved version	example	unmerged
 growth.usage.bad-target	U13	interface §§2/9	Growth invocation bad-target is usage failure rather than an attempt or admission	example	unmerged

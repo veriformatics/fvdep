@@ -440,6 +440,7 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | storeUnlock => exact ⟨.workflow (.written (.error "")), trivial⟩
     | feed => exact ⟨.workflow (.feed (.error "")), trivial⟩
     | recordPut => exact ⟨.workflow (.written (.error "")), trivial⟩
+    | place => exact ⟨.workflow (.place (.error .absent)), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

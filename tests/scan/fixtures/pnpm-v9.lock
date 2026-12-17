@@ -1,0 +1,29 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      scan-parent:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  scan-child@2.0.0:
+    resolution: {tarball: https://example.invalid/scan-child-2.0.0.tgz}
+
+  scan-parent@1.0.0:
+    resolution: {tarball: https://example.invalid/scan-parent-1.0.0.tgz}
+
+snapshots:
+
+  scan-child@2.0.0: {}
+
+  scan-parent@1.0.0:
+    dependencies:
+      scan-child: 2.0.0

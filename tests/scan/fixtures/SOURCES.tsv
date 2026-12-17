@@ -1,0 +1,6 @@
+fixture	basis	origin
+pnpm-v9.lock	U12 Y + F1	independent re-creation of pnpm v9 writer form
+npm-v2.lock	U12 J + F2	independent re-creation of npm v2 writer form
+cargo-v4.lock	U12 M + F3	independent re-creation of Cargo v4 writer form
+uv-r5.lock	U12 M + F4	independent re-creation of uv schema 1 revision 5 writer form
+lake-v1_3.lock	U12 J + F5	independent re-creation of Lake 1.3.0 writer form

@@ -254,6 +254,30 @@ case_ "profile --project before --" 2 stderr "$profile_line" profile npm:a@1 --c
 case_ "profile malformed target" 2 stderr "$profile_line" profile 'npm:p@1#A' --check
 case_ "profile two --project options" 2 stderr "$profile_line" \
     --project a profile npm:a@1 --check --project b
+# `fvdep scan` (contract U12 A1 + E1): its help, the usage refusals of a line outside the grammar +
+# E1's directory stops before any read (a scannable directory fetches the library source's head
+# outside a project: no such case here)
+scan_line='Usage: fvdep scan [<dir>] [--json] [--project <dir>]'
+case_ "scan --help" 0 stdout "$scan_line" scan --help
+case_ "help scan" 0 stdout "$scan_line" help scan
+case_ "--project <dir> scan --help" 0 stdout "$scan_line" --project x scan --help
+case_ "scan unknown option" 2 stderr "$scan_line" scan --frobnicate
+case_ "scan with two directories" 2 stderr "$scan_line" scan a b
+case_ "scan with a -led operand" 2 stderr "$scan_line" scan -x
+case_ "scan two --project options" 2 stderr "$scan_line" --project a scan --project b
+case_ "scan --json twice" 2 stderr "$scan_line" scan --json --json
+case_ "scan a missing directory" 2 stderr \
+    "Could not read the directory $tmp/none: it does not exist." scan "$tmp/none"
+: >"$tmp/file"
+case_ "scan a file" 2 stderr \
+    "Could not read the directory $tmp/file: it is not a directory." scan "$tmp/file"
+# realpath(3)'s failure names no cause in Lean 4.35: the operand's own stat names it (E1)
+case_ "scan below a file" 2 stderr \
+    "Could not read the directory $tmp/file/sub: it is not a directory." scan "$tmp/file/sub"
+mkdir -p "$tmp/locked/sub" && chmod 000 "$tmp/locked"
+case_ "scan below an unsearchable directory" 2 stderr \
+    "Could not read the directory $tmp/locked/sub: permission denied." scan "$tmp/locked/sub"
+chmod 700 "$tmp/locked"
 
 # A leading `--project <dir>` before a command that takes none = fvdep's usage refusal (interface §1)
 case_ "--project <dir> before trust" 2 stderr "$usage_line" --project x trust

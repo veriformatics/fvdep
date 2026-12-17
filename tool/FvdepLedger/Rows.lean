@@ -88,6 +88,9 @@ import FvdepAudit.Workflow.Report.Proof.Diff
 import FvdepAudit.Workflow.Report.Proof.Profiles
 import FvdepAudit.Workflow.Report.Proof.Results
 import FvdepAudit.Workflow.Report.Proof.Trace
+import FvdepAudit.Workflow.Scan.Proof.Cli
+import FvdepAudit.Workflow.Scan.Proof.Results
+import FvdepAudit.Workflow.Scan.Proof.Trace
 import FvdepAudit.Workflow.Status.Proof.Cli
 import FvdepAudit.Workflow.Status.Proof.Results
 import FvdepAudit.Workflow.Status.Proof.Trace
@@ -641,6 +644,45 @@ def cliListHelp : Prop :=
   Cli.run ["list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
     Cli.run ["help", "list"] = ⟨Workflow.Report.listUsage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "list", "--help"] = ⟨Workflow.Report.listUsage, "", 0⟩
+
+/-- U12 A1 + U8 A3: a well-formed `scan` line = the grammar written apart (`ScanLine`: `scan` + its
+tokens — at most one directory operand not starting with `-`, `--json` once, one command-local
+`--project <dir>` — or a leading `--project <dir>` + `scan` + tokens without a second one). -/
+def cliScanArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.Scan.Args),
+    Cli.scanArgs args = some a ↔ FvdepAudit.Workflow.Scan.Spec.ScanLine args a
+
+/-- U12 A1: a well-formed `fvdep scan` line runs the scan plan with T's default limits. -/
+def cliScan : Prop :=
+  ∀ (args : List String) (a : Workflow.Scan.Args),
+    Cli.scanArgs args = some a → Cli.plan args = Workflow.Scan.plan {} a
+
+/-- U12 A1: a `scan` line outside the grammar (`cliScanArgs`), `scan --help` aside = exit 2,
+`scan`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
+def cliScanUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.scanArgs ("scan" :: rest) = none →
+      (Cli.run ("scan" :: rest)).exit = 2 ∧
+        (Cli.run ("scan" :: rest)).stdout = "" ∧
+        (Cli.run ("scan" :: rest)).stderr = Workflow.Scan.usage
+
+/-- U12 A1 + U8 A3: a leading-`--project` `scan` line outside the grammar, `--help` aside = exit 2,
+`scan`'s usage on stderr, stdout empty. -/
+def cliScanUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.scanArgs ("--project" :: d :: "scan" :: rest) = none →
+      (Cli.run ("--project" :: d :: "scan" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "scan" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "scan" :: rest)).stderr = Workflow.Scan.usage
+
+/-- U12 A1 + interface §1: `scan`'s help (`scan --help`, `help scan`, a leading `--project <dir>`
+before `scan --help`) = exit 0, `scan`'s usage on stdout, stderr empty. -/
+def cliScanHelp : Prop :=
+  Cli.run ["scan", "--help"] = ⟨Workflow.Scan.usage, "", 0⟩ ∧
+    Cli.run ["help", "scan"] = ⟨Workflow.Scan.usage, "", 0⟩ ∧
+    ∀ d : String, Cli.run ["--project", d, "scan", "--help"] = ⟨Workflow.Scan.usage, "", 0⟩
 
 /-- U8 R3 + A3: a `show` line of the option/operand grammar = the grammar written apart (`ShowLine`:
 `show` + one target operand + at most one command-local `--project <dir>`, either order — or a
@@ -5669,6 +5711,91 @@ def budgetExact : Prop := ∀ rs : List FvdepCore.Scan.Row, budget rs = budgetS 
 
 end FvdepLedger.Rows.ScanModelClaims
 
+namespace FvdepLedger.Rows.ScanPlanClaims
+
+open FvdepCore FvdepCore.Workflow FvdepAudit.Workflow.Scan.Spec
+open FvdepCore.Workflow.Check (Limits StatusHead)
+open FvdepCore.Workflow.Scan (Args)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+
+/-- U12 A3 `scanOrder`: a completed run of `fvdep scan` = exactly a run written apart (`ScanRun`):
+E1's observation of the scanned directory (a fault = its stop), E1 (b) + (c) (the cache root at or
+below a lock file's path, then the directory inside the cache), R1's selection (`SelectRun`), E2's
+status snapshot, A3's reads in their order (each through its format's reader: a refusal =
+`lockfile`, a link, special file, fault or past B1 = `io`), no lock file = `no_lockfile`, then K +
+L8 + B4 (`report_too_large`) + O's writes; each stop = its line, exit 2 (`--json`: then its
+envelope). -/
+def scanOrder : Prop :=
+  ∀ (lim : Limits) (a : Args) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs (some code) ↔ ScanRun lim a evs code
+
+/-- U12 A3 `scanPrefix`: an interrupted run of `fvdep scan` = a prefix of a complete one. -/
+def scanPrefix : Prop :=
+  ∀ (lim : Limits) (a : Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs none),
+    ∃ rest code, ScanRun lim a (evs ++ rest) code
+
+/-- U12 A2 `scanAllowed`: every effect of every run of `fvdep scan`, completed or interrupted, is
+one `ScanAllowed` names — E1's observation, R1's (the project, the read of `fvdep.toml`, Lake's
+parse, the snapshot), E2's (the store, the read of `lifecycle.json`), a lock file's read (one of
+A3's names under B1's cap), an output: no writer lock, capture, step, build, kernel, clock or
+replace. -/
+def scanAllowed : Prop :=
+  ∀ (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs r → ∀ x ∈ evs, ScanAllowed x.1
+
+/-- U12 T `scanSnapshot`: every run of `fvdep scan`, completed or interrupted, reads at most one
+library snapshot (R1's) + at most one lifecycle record (E2's): every row's candidates + notices
+come from that one `index.json` + that one status snapshot (`scanOrder` names how). -/
+def scanSnapshot : Prop :=
+  ∀ (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs r →
+      evs.countP snapshotEv ≤ 1 ∧ evs.countP recordEv ≤ 1
+
+/-- Interface §1's line rule for `fvdep scan`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def scanLines : Prop :=
+  ∀ (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U12 O2 `scanResults`: the rows' envelope is always well-formed + = its layout written apart
+(`envelopeS`: interface §6's `scan` result, E2's head) whenever that layout is, else fvdep's
+`internal` fault (exit 2, no rows, no trusted base, the head's commit + a UTC fetch time kept); a
+stop's envelope = its layout (`stopEnvelopeS`: no rows, status null) + well-formed. The texts
+(`lineOf`, `altLines`, the status line) = tested presentation. -/
+def scanResults : Prop :=
+  (∀ (head : StatusHead) (rs : List FvdepCore.Scan.Row),
+      (FvdepCore.Workflow.Scan.envelope head rs).wellFormed = true ∧
+        ((envelopeS head rs).wellFormed = true →
+          FvdepCore.Workflow.Scan.envelope head rs = envelopeS head rs) ∧
+        ((envelopeS head rs).wellFormed = false →
+          (FvdepCore.Workflow.Scan.envelope head rs).command = .scan ∧
+            (FvdepCore.Workflow.Scan.envelope head rs).exit = .failure ∧
+            (FvdepCore.Workflow.Scan.envelope head rs).error.map (·.code) = some .internal ∧
+            (FvdepCore.Workflow.Scan.envelope head rs).result = [("dependencies", .arr [])] ∧
+            (FvdepCore.Workflow.Scan.envelope head rs).trusted = [] ∧
+            (FvdepCore.Workflow.Scan.envelope head rs).status =
+              ⟨(stateS head).commit, (stateS head).fetched.filter FvdepCore.Doc.isUtc, none⟩)) ∧
+    ∀ st : Stop,
+      FvdepCore.Workflow.Scan.stopEnvelope st = stopEnvelopeS st ∧
+        (FvdepCore.Workflow.Scan.stopEnvelope st).wellFormed = true
+
+/-- U12 B4 → L8 `scanRows`: when the report's rows pass B4 (`budget` = none), each lock file's rows
+= L8 written apart (`RowsS`): B4's string + integer checks give `rowsExact`'s premise. -/
+def scanRows : Prop :=
+  ∀ (v : FvdepCore.Scan.Occurrence → FvdepCore.Scan.Verdict)
+    (files : List (String × List FvdepCore.Scan.Occurrence)),
+    FvdepCore.Scan.budget (files.flatMap fun x => FvdepCore.Scan.rows v x.1 x.2) = none →
+      ∀ x ∈ files, FvdepAudit.Scan.Model.Spec.RowsS v x.1 x.2 (FvdepCore.Scan.rows v x.1 x.2)
+
+end FvdepLedger.Rows.ScanPlanClaims
+
 namespace FvdepLedger.Rows.ScanCargoClaims
 
 open FvdepCore.Scan FvdepAudit.Scan.Cargo.Spec
@@ -6215,8 +6342,10 @@ def residue : List Residue :=
       what :=
         "the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, " ++
           "`lock`, `status`, `upgrade`, `outdated`, `fetch`, `list`, `show`, `brief`, `diff`, " ++
-          "`build-lib` + `profile --check`): each " ++
-          "effect → its IO — the cache's destinations, S1's capture, T1's tools, the library's " ++
+          "`build-lib`, `profile --check` + `scan`): each " ++
+          "effect → its IO — E1's place (U12: `realpath` — a failure's cause named by the " ++
+          "operand's own `stat` —, `stat` of `<dir>/.` + the cache root resolved, nothing " ++
+          "created), the cache's destinations, S1's capture, T1's tools, the library's " ++
           "rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, " ++
           "the clock, the writer lock's guard, the replace in the guarded directory, a " ++
           "differential module's view, exports + the oracle's evaluation step (C7), " ++
@@ -6234,7 +6363,8 @@ def residue : List Residue :=
           "`lockResults`); tested by the workflow suite (`fvdep check` + `fvdep lock` end to " ++
           "end: the launch project PROVEN, a barrier refusal with no later step, a commit + " ++
           "its bytes, the residue cases: the guard's node kinds, another writer, commit " ++
-          "faults) + interpreter mutants"
+          "faults) + interpreter mutants; E1's place by the scan suite's `environment.` cases + " ++
+          "tests/cli/smoke.sh"
       ruling := "residue `workflow-io`"
       boundary := [] },
     { id := "lock-receipts"
@@ -8300,9 +8430,11 @@ def admitEffectsRow : Row :=
 (tested residue `workflow-io`). -/
 def workflowEffectsRow : Row :=
   { component := `FvdepIO.Workflow
-    contract := "U8 C2–C7, C10, K1, S2, I1, W1, O2"
+    contract := "U8 C2–C7, C10, K1, S2, I1, W1, O2; U12 E1"
     claim :=
-      "Each workflow effect → its raw observation: W1's destinations, S1's one capture, T1's " ++
+      "Each workflow effect → its raw observation: U12 E1's place (`realpath` — a failure's " ++
+        "cause named by the operand's own `stat` —, `stat` of `<dir>/.`, the cache root " ++
+        "resolved; nothing created), W1's destinations, S1's one capture, T1's " ++
         "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
         "view), K3's fills + the view, the registry export, the barrier's parse step, U5's " ++
         "phases + the frozen exports' bytes, the kernel phase over the staged e2, a " ++
@@ -10905,7 +11037,7 @@ def scanTextRow : Row :=
     claims := [(``ScanTextClaims.decodeExact, ``FvdepAudit.Scan.Toml.Proof.decodeExact)]
     subject := ``FvdepCore.Scan.decode
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -10924,7 +11056,7 @@ def scanTomlRow : Row :=
         (``ScanTomlClaims.tomlBound, ``FvdepAudit.Scan.Toml.Proof.tomlBound)]
     subject := ``FvdepCore.Scan.Toml.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -10940,7 +11072,7 @@ def scanRegexRow : Row :=
     claims := [(``ScanRegexClaims.fullMatchExact, ``FvdepAudit.Scan.Yaml.Proof.fullMatch_iff)]
     subject := ``FvdepCore.Scan.Regex.fullMatch
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -10960,7 +11092,7 @@ def scanYamlRow : Row :=
         (``ScanYamlClaims.yamlBound, ``FvdepAudit.Scan.Yaml.Proof.yamlBound)]
     subject := ``FvdepCore.Scan.Yaml.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -10975,7 +11107,7 @@ def scanModelRow : Row :=
     claims := [(``ScanModelClaims.textsExact, ``FvdepAudit.Scan.Model.Proof.texts_inj)]
     subject := ``FvdepCore.Scan.Eco.text
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -10990,7 +11122,7 @@ def scanGraphRow : Row :=
     claims := [(``ScanModelClaims.scopeExact, ``FvdepAudit.Scan.Model.Proof.occurrences_iff)]
     subject := ``FvdepCore.Scan.Lock.occurrences
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11005,7 +11137,7 @@ def scanSriRow : Row :=
     claims := [(``ScanModelClaims.sriExact, ``FvdepAudit.Scan.Model.Proof.parse_iff)]
     subject := ``FvdepCore.Scan.Sri.parse
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11024,7 +11156,7 @@ def scanClassifyRow : Row :=
         (``ScanModelClaims.artifactExact, ``FvdepAudit.Scan.Model.Proof.artifact_exact)]
     subject := ``FvdepCore.Scan.classify
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11036,7 +11168,7 @@ def scanCandsRow : Row :=
     claims := [(``ScanModelClaims.classifyExact, ``FvdepAudit.Scan.Model.Proof.classify_exact)]
     subject := ``FvdepCore.Scan.cands
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11052,7 +11184,7 @@ def scanRowsRow : Row :=
     claims := [(``ScanModelClaims.rowsExact, ``FvdepAudit.Scan.Model.Proof.rows_exact)]
     subject := ``FvdepCore.Scan.rows
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11066,7 +11198,7 @@ def scanBudgetRow : Row :=
     claims := [(``ScanModelClaims.budgetExact, ``FvdepAudit.Scan.Model.Proof.budget_exact)]
     subject := ``FvdepCore.Scan.budget
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11089,7 +11221,7 @@ def scanLayoutRow : Row :=
         (``ScanLayoutClaims.candsMany, ``FvdepAudit.Scan.Layout.Proof.cands_many)]
     subject := ``FvdepCore.Scan.Layout.pass
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11105,7 +11237,7 @@ def scanCargoRow : Row :=
     claims := [(``ScanCargoClaims.cargoExact, ``FvdepAudit.Scan.Cargo.Proof.cargoExact)]
     subject := ``FvdepCore.Scan.Cargo.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11122,7 +11254,7 @@ def scanUvRow : Row :=
     claims := [(``ScanUvClaims.uvExact, ``FvdepAudit.Scan.Uv.Proof.uvExact)]
     subject := ``FvdepCore.Scan.Uv.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11141,7 +11273,7 @@ def scanLakeRow : Row :=
         (``ScanLakeClaims.lakeScopeExact, ``FvdepAudit.Scan.Lake.Proof.lakeScopeExact)]
     subject := ``FvdepCore.Scan.Lake.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11158,7 +11290,7 @@ def scanNpmRow : Row :=
     claims := [(``ScanNpmClaims.npmExact, ``FvdepAudit.Scan.Npm.Proof.npmExact)]
     subject := ``FvdepCore.Scan.Npm.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11177,7 +11309,7 @@ def scanPnpmRow : Row :=
     claims := [(``ScanPnpmClaims.pnpmExact, ``FvdepAudit.Scan.Pnpm.Proof.pnpmExact)]
     subject := ``FvdepCore.Scan.Pnpm.read
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -11200,8 +11332,50 @@ def scanTrieRow : Row :=
         (``ScanTrieClaims.nextPath, ``FvdepAudit.Scan.Trie.Proof.next_path)]
     subject := ``FvdepCore.Scan.Trie.insertFrom
     path := []
-    noCaller := "U12"
+    noCaller := "support"
     residue := []
+    unproven := [] }
+
+/-- U12 A + E + O: `fvdep scan` as a pure effect plan. -/
+def scanPlanRow : Row :=
+  { component := `FvdepCore.Workflow.Scan
+    contract := "U12 A1–A5, B1, B4, E1, E2, K1, L8, O1–O4"
+    claim :=
+      "`fvdep scan` as a pure effect plan: E1's places, R1's snapshot, E2's status snapshot, " ++
+        "A3's reads in their order through the five readers, then K + L8 + B4 + O's writes " ++
+        "exact (`scanOrder`: every stop's code + line; no lock file = no_lockfile, a reader's " ++
+        "refusal = lockfile, B4 = report_too_large), an interrupted run a prefix of one " ++
+        "(`scanPrefix`); " ++
+        "every effect = E1's observation, R1's, E2's, a lock file's read or an output " ++
+        "(`scanAllowed`: no writer lock, capture, step, build or replace); at most one library " ++
+        "snapshot + one lifecycle record read (`scanSnapshot`); every text write = whole " ++
+        "LF-ended lines with no raw Cc (`scanLines`); the --json envelope (always well-formed, " ++
+        "the scan layout whenever that layout is) + a stop's = their layouts written apart " ++
+        "(`scanResults`); rows passing B4 = L8 per file (`scanRows`); the `scan` grammar exact " ++
+        "(`cliScanArgs`) + a well-formed line routed to this plan (`cliScan`); `scan`'s help = " ++
+        "exit 0 + its usage on stdout (`cliScanHelp`); a line outside the grammar = exit 2 + " ++
+        "`scan`'s usage alone (`cliScanUsage`, `cliScanUsageLeading`). The stop sentences = " ++
+        "the spec's own (O4, `scanOrder`); the rows' lines (`lineOf`) + the alternatives notice " ++
+        "(`altLines`) = tested presentation."
+    claims :=
+      [(``ScanPlanClaims.scanOrder, ``FvdepAudit.Workflow.Scan.Proof.scan_exact),
+        (``ScanPlanClaims.scanPrefix, ``FvdepAudit.Workflow.Scan.Proof.scan_prefix),
+        (``ScanPlanClaims.scanAllowed, ``FvdepAudit.Workflow.Scan.Proof.scan_allowed),
+        (``ScanPlanClaims.scanSnapshot, ``FvdepAudit.Workflow.Scan.Proof.scan_snapshot),
+        (``ScanPlanClaims.scanLines, ``FvdepAudit.Workflow.Scan.Proof.scan_lines),
+        (``ScanPlanClaims.scanResults, ``FvdepAudit.Workflow.Scan.Proof.scan_results),
+        (``ScanPlanClaims.scanRows, ``FvdepAudit.Workflow.Scan.Proof.scan_rows),
+        (``cliScan, ``Cli.plan_scan),
+        (``cliScanArgs, ``FvdepAudit.Workflow.Scan.Proof.scan_args_eq),
+        (``cliScanUsage, ``Cli.run_scan_malformed),
+        (``cliScanUsageLeading, ``Cli.run_scan_malformed_leading),
+        (``cliScanHelp, ``Cli.run_scan_help)]
+    subject := ``FvdepCore.Workflow.Scan.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Scan.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
+        "hacl-sha256", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 def ledger : Ledger :=
@@ -11255,7 +11429,7 @@ def ledger : Ledger :=
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
-        scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow]
+        scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

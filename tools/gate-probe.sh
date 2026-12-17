@@ -918,6 +918,13 @@ plant_updates_case() {
 probe updates-suite plant_updates_case "FAIL feed.check-current" \
     env FVDEP_UPDATES_CASE=feed.check-current bash -c 'source tools/gate.sh; updates_suite'
 
+# scan-suite: the no-lock-file case expecting another tail fails, named (one case, no build).
+plant_scan_case() {
+    sed -i 's#uv\.lock or lake-manifest\.json\."#uv.lock or lake.json."#' tests/scan/command_cases.py
+}
+probe scan-suite plant_scan_case "FAIL errors.no-lockfile" \
+    env FVDEP_SCAN_CASE=errors.no-lockfile bash -c 'source tools/gate.sh; scan_suite'
+
 # clib-suite: the no-project case expecting another line fails, named (one case, no build).
 plant_clib_case() {
     sed -i "s/^NO_PROJECT = 'No fvdep.toml found/NO_PROJECT = 'No fvdep.toml here/" tests/clib/run.py
@@ -1109,7 +1116,9 @@ with_build=0 probe codec-freeze-jhd plant_frozen_jhd "B3-2 breach" python3 -I te
 # usage, then the operands' stops — an id outside U2's grammar, a version not x.y.z, equal versions)
 # + its `upgrade` + `build-lib` cases (contract U11 U1 + P1, U9 B1: help, leading help, a line
 # outside the grammar → the command's usage, exit 2; a well-formed line without a project → §1's
-# line, exit 2).
+# line, exit 2) + its `scan` cases (contract U12 A1 + E1: help, leading help, a line outside the
+# grammar → scan's usage, exit 2; E1's directory stops from the operand's own stat — absent, not a
+# directory, below a file, below an unsearchable directory).
 fake_binary() {
     local version
     version="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -1145,6 +1154,23 @@ build_lib_usage = "Usage: fvdep build-lib <id> [--out <dir>] [--project <dir>]\n
 leading_build_lib = args[:1] == ["--project"] and args[2:3] == ["build-lib"]
 version_re = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 leading_profile = args[:1] == ["--project"] and args[2:3] == ["profile"]
+scan_usage = "Usage: fvdep scan [<dir>] [--json] [--project <dir>]\n"
+leading_scan = args[:1] == ["--project"] and args[2:3] == ["scan"]
+def scan_dir(rest, project):
+    # A1: one operand not led by -, --json once, --project <dir> once (either side); None = usage
+    d, js, i = None, False, 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--json" and not js:
+            js = True
+        elif a == "--project" and not project and i + 1 < len(rest):
+            project, i = True, i + 1
+        elif not a.startswith("-") and d is None:
+            d = a
+        else:
+            return None
+        i += 1
+    return d or "."
 then = None
 if args == ["--version"]:
     fd, text, code = 1, "fvdep $version\n", 0
@@ -1225,6 +1251,23 @@ elif args == ["build-lib", "base64.encode"]:
     fd, text, code = 2, no_project, 2
 elif args[:1] == ["build-lib"] or leading_build_lib:
     fd, text, code = 2, build_lib_usage, 2
+elif args in (["scan", "--help"], ["help", "scan"]) or (leading_scan and args[3:] == ["--help"]):
+    fd, text, code = 1, scan_usage + "\nOptions:\n  --help  Show this help.\n", 0
+elif args[:1] == ["scan"] or leading_scan:
+    d = scan_dir(args[3:] if leading_scan else args[1:], leading_scan)
+    fd, code = 2, 2
+    try:
+        if d is None:
+            text = scan_usage
+        else:
+            os.stat(os.path.join(d, "."))
+            text = "Fetch failed: the fake fetches nothing.\n"
+    except FileNotFoundError:
+        text = f"Could not read the directory {d}: it does not exist.\n"
+    except NotADirectoryError:
+        text = f"Could not read the directory {d}: it is not a directory.\n"
+    except PermissionError:
+        text = f"Could not read the directory {d}: permission denied.\n"
 elif args in (["diff", "--help"], ["help", "diff"]):
     fd, text, code = 1, diff_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["diff"] and (len(args) != 4 or any(a.startswith("--") for a in args[1:])):

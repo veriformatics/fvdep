@@ -207,9 +207,9 @@ def entry (kinds : Std.HashMap String Kind) (key : String) (v : Value) : Except 
         if kinds[t]? == some .localLoc then
           .ok { base with link := some t }
         else
-          .error ": a link whose target is no local entry"
+          .error s!"/resolved: a link to {t}, which is no local entry"
       | none =>
-        .error ": a link whose target is no local entry"
+        .error ": a link with no resolved target"
     else
       do
         need ms "version"

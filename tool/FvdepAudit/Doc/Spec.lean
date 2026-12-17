@@ -565,6 +565,9 @@ def codeText : PublicCode → String
   | .fetchFailed => "fetch_failed"
   | .io => "io"
   | .commitIo => "commit_io"
+  | .noLockfile => "no_lockfile"
+  | .lockfile => "lockfile"
+  | .reportTooLarge => "report_too_large"
   | .internal => "internal"
   | .busy => "busy"
 

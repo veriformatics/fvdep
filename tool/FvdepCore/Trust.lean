@@ -95,10 +95,11 @@ def residues : List (String × String) :=
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
     ("workflow-io",
       "The layer that turns each planned step of the project commands (fvdep init, check, " ++
-        "lock, status, upgrade, outdated, fetch, list, show, brief, diff, build-lib and profile " ++
-        "--check) into real file, sandbox and process operations, the writer lock included. " ++
-        "The proofs cover the plan; tests check these operations. fvdep trusts that the " ++
-        "operating system releases the library store's lock when fvdep closes the lock file."),
+        "lock, status, upgrade, outdated, fetch, list, show, brief, diff, build-lib, profile " ++
+        "--check and scan) into real file, sandbox and process operations, the writer lock " ++
+        "included. The proofs cover the plan; tests check these operations. fvdep trusts " ++
+        "that the operating system releases the library store's lock when fvdep closes the " ++
+        "lock file."),
     ("lock-receipts",
       "The receipts in fvdep.lock. fvdep status and fvdep build-lib trust that fvdep lock or " ++
         "fvdep upgrade wrote them after a passing check. The file format does not show where a " ++

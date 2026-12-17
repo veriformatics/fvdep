@@ -791,6 +791,9 @@ inductive PublicCode where
   | fetchFailed
   | io
   | commitIo
+  | noLockfile
+  | lockfile
+  | reportTooLarge
   | internal
   | busy
   deriving DecidableEq, Repr
@@ -822,6 +825,9 @@ def PublicCode.spelling : PublicCode → String
   | .fetchFailed => "fetch_failed"
   | .io => "io"
   | .commitIo => "commit_io"
+  | .noLockfile => "no_lockfile"
+  | .lockfile => "lockfile"
+  | .reportTooLarge => "report_too_large"
   | .internal => "internal"
   | .busy => "busy"
 

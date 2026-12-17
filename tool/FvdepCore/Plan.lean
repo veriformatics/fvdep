@@ -340,6 +340,23 @@ inductive LockObs where
   | fault (why : String)
   deriving DecidableEq, Repr
 
+/-- U12 E1: the scanned directory + the cache root, each resolved once through its existing
+components (the cache root's absent rest appended by name: nothing created). -/
+structure Place where
+  dir : String
+  cache : String
+  deriving DecidableEq, Repr
+
+/-- U12 E1 (a): why the scanned directory is unusable — it does not exist, it is no directory, it
+cannot be searched, no cache root is configured (its message), a fault (its reason). -/
+inductive PlaceFault where
+  | absent
+  | notDirectory
+  | denied
+  | noCache (msg : String)
+  | fault (reason : String)
+  deriving DecidableEq, Repr
+
 /-- The project workflow's effects (contract `docs/contracts/U8-workflow.md`; each module's
 effects carry its index `i`: its own run namespace, C6). -/
 inductive Eff where
@@ -415,6 +432,9 @@ inductive Eff where
   | feed (source : String) (lim : FvdepCore.Library.Limits)
   /-- U11 L5: `<dir>/lifecycle.json` replaced by `bytes` (U3 F2) in the locked store. -/
   | recordPut (dir : String) (bytes : ByteArray)
+  /-- U12 E1: the scanned directory `dir` resolved + checked a searchable directory, + the cache
+  root resolved (nothing created). -/
+  | place (dir : String)
 
 /-- What a workflow effect answered. -/
 inductive Response where
@@ -448,6 +468,7 @@ inductive Response where
   | store (r : Except String StoreId)
   | storeLock (r : LockObs)
   | feed (r : Except String (String × ByteArray))
+  | place (r : Except PlaceFault Place)
 
 /-- The responses a workflow effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -482,6 +503,7 @@ def Fits : Eff → Response → Prop
   | .storeUnlock _, .written _ => True
   | .feed _ _, .feed _ => True
   | .recordPut _ _, .written _ => True
+  | .place _, .place _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -586,6 +608,10 @@ def Response.storeLock? : Response → Option LockObs
 
 def Response.feed? : Response → Option (Except String (String × ByteArray))
   | .feed r => some r
+  | _ => none
+
+def Response.place? : Response → Option (Except PlaceFault Place)
+  | .place r => some r
   | _ => none
 
 end FvdepCore.Workflow

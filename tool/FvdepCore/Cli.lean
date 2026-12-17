@@ -11,6 +11,7 @@ import FvdepCore.Workflow.Lock
 import FvdepCore.Workflow.Outdated
 import FvdepCore.Workflow.ProfileCheck
 import FvdepCore.Workflow.Report
+import FvdepCore.Workflow.Scan
 import FvdepCore.Workflow.Status
 import FvdepCore.Workflow.Upgrade
 import FvdepIO.Sha256
@@ -50,6 +51,7 @@ def usage : String :=
     "  outdated          Show the newer versions of the project's modules.\n" ++
     "  profile <profile> --check -- <adapter>\n" ++
     "                    Check a package profile's model against the package.\n" ++
+    "  scan [<dir>]      Show which locked dependencies the library covers.\n" ++
     "  show <target>     Show one library operation or one package profile.\n" ++
     "  status            Show whether each module of the project is delivered.\n" ++
     "  trust             Show what fvdep trusts, and why.\n" ++
@@ -98,6 +100,7 @@ def commandUsage : String → Option (String × Bool)
   | "outdated" => some (Workflow.Outdated.usage, true)
   | "diff" => some (Workflow.Report.diffUsage, false)
   | "upgrade" => some (Workflow.Upgrade.usage, true)
+  | "scan" => some (Workflow.Scan.usage, true)
   | _ => none
 
 /-- A command line's command word, whether a leading `--project <dir>` precedes it, and the rest. -/
@@ -477,6 +480,28 @@ def upgradeArgs : List String → Option Workflow.Upgrade.Args
     | _ => none
   | _ => none
 
+/-- A1's tokens after `scan`, read from `a`: at most one directory operand (not starting with `-`:
+a dash-led directory is spelled with a leading `./`), `--json` once, one command-local
+`--project <dir>` (U8 A3), any order; anything else (a second operand, a missing value, `--`, an
+unknown option) = `none`. -/
+def scanToks : List String → Workflow.Scan.Args → Option Workflow.Scan.Args
+  | [], a => some a
+  | "--json" :: rest, a => if a.json then none else scanToks rest { a with json := true }
+  | "--project" :: d :: rest, a =>
+    if a.project.isSome then none else scanToks rest { a with project := some d }
+  | ["--project"], _ => none
+  | s :: rest, a =>
+    if a.dir.isSome || s.startsWith "-" then none else scanToks rest { a with dir := some s }
+
+/-- A well-formed `fvdep scan` line (contract U12 A1 + U8 A3): `scan` + its tokens, or a leading
+`--project <dir>` + `scan` + tokens without a second `--project`. -/
+def scanArgs : List String → Option Workflow.Scan.Args
+  | "scan" :: rest => scanToks rest {}
+  | "--project" :: d :: "scan" :: rest =>
+    (scanToks rest {}).bind fun a =>
+      if a.project.isSome then none else some { a with project := some d }
+  | _ => none
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `verification`), a
@@ -488,8 +513,9 @@ T's default limits), a well-formed `fvdep brief` (contract U8 R4, T's default li
 `fvdep build-lib` (contract U9 B1, SHA-256, T's default limits), a well-formed `fvdep profile …
 --check` (contract U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract
 U11 O1, T's default limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default
-limits), a well-formed `fvdep upgrade` (contract U11 U1, SHA-256, T's default limits) + `fvdep
-fetch` (contract U11 F) = their own plans, every other command line = its outcome. -/
+limits), a well-formed `fvdep upgrade` (contract U11 U1, SHA-256, T's default limits), a
+well-formed `fvdep scan` (contract U12 A1, T's default limits) + `fvdep fetch` (contract U11 F) =
+their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
@@ -537,14 +563,18 @@ def plan (args : List String) : Plan UInt32 :=
                               match upgradeArgs args with
                               | some a => Workflow.Upgrade.plan sha {} a
                               | none =>
-                                if args = ["fetch"] then Workflow.Fetch.plan {} else emit (run args)
+                                match scanArgs args with
+                                | some a => Workflow.Scan.plan {} a
+                                | none =>
+                                  if args = ["fetch"] then Workflow.Fetch.plan {}
+                                  else emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
 `fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`, a well-formed `fvdep
 profile … --check`, a well-formed `fvdep outdated`, a well-formed `fvdep diff`, a well-formed
-`fvdep upgrade` + `fvdep fetch`. -/
+`fvdep upgrade`, a well-formed `fvdep scan` + `fvdep fetch`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
@@ -560,7 +590,7 @@ def PlanArgs (args : List String) : Prop :=
     (buildLibArgs args).isSome ∨
     (profileArgs args).isSome ∨
     (outdatedArgs args).isSome ∨
-    (diffArgs args).isSome ∨ (upgradeArgs args).isSome ∨ args = ["fetch"]
+    (diffArgs args).isSome ∨ (upgradeArgs args).isSome ∨ (scanArgs args).isSome ∨ args = ["fetch"]
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -1239,8 +1269,9 @@ theorem plan_fetch : plan ["fetch"] = Workflow.Fetch.plan {} := by
   have hod : outdatedArgs ["fetch"] = none := by simp [outdatedArgs]
   have hdf : diffArgs ["fetch"] = none := by simp [diffArgs]
   have hup : upgradeArgs ["fetch"] = none := by simp [upgradeArgs]
+  have hsc : scanArgs ["fetch"] = none := by simp [scanArgs]
   unfold plan
-  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup]
+  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup, hsc]
 
 /-- A `fetch` line other than `fetch` + `fetch --help`: exit 2, `fetch`'s usage on stderr, stdout
 empty (contract U11 F: no option; its plan performs that outcome: `plan_complete`). -/
@@ -1481,6 +1512,84 @@ theorem run_upgrade_help :
       ∀ d : String, run ["--project", d, "upgrade", "--help"] = ⟨Workflow.Upgrade.usage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
+/-- A well-formed `fvdep scan` line runs the scan plan with T's default limits (contract U12 A1). -/
+theorem plan_scan (args : List String) (a : Workflow.Scan.Args) (h : scanArgs args = some a) :
+    plan args = Workflow.Scan.plan {} a := by
+  have ho : oracleArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [briefArgs]
+  have hbl : buildLibArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [buildLibArgs]
+  have hp : profileArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [profileArgs]
+  have hod : outdatedArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [outdatedArgs]
+  have hdf : diffArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [diffArgs]
+  have hup : upgradeArgs args = none := by
+    unfold scanArgs at h
+    split at h <;> simp_all [upgradeArgs]
+  unfold plan
+  split
+  · simp [scanArgs] at h
+  · simp [scanArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup, h]
+
+/-- A `scan` line outside the grammar (`scanArgs`), `scan --help` aside: exit 2, `scan`'s usage on
+stderr, stdout empty. -/
+theorem run_scan_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : scanArgs ("scan" :: rest) = none) :
+    (run ("scan" :: rest)).exit = 2 ∧
+      (run ("scan" :: rest)).stdout = "" ∧ (run ("scan" :: rest)).stderr = Workflow.Scan.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U12 A1 + U8 A3: a leading-`--project` `scan` line outside the grammar, `--help` aside: exit 2,
+`scan`'s usage on stderr, stdout empty. -/
+theorem run_scan_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : scanArgs ("--project" :: d :: "scan" :: rest) = none) :
+    (run ("--project" :: d :: "scan" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "scan" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "scan" :: rest)).stderr = Workflow.Scan.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U12 A1 + interface §1: `scan`'s help (`scan --help`, `help scan`, a leading `--project <dir>`
+before `scan --help`) = exit 0, `scan`'s usage on stdout, stderr empty. -/
+theorem run_scan_help :
+    run ["scan", "--help"] = ⟨Workflow.Scan.usage, "", 0⟩ ∧
+      run ["help", "scan"] = ⟨Workflow.Scan.usage, "", 0⟩ ∧
+      ∀ d : String, run ["--project", d, "scan", "--help"] = ⟨Workflow.Scan.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -1530,10 +1639,13 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                             | none =>
                               match hup : upgradeArgs args with
                               | some _ => exact absurd (by simp [PlanArgs, hup]) h
-                              |
-                              none =>
-                                have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
-                                simp [hf]
+                              | none =>
+                                match hsc : scanArgs args with
+                                | some _ => exact absurd (by simp [PlanArgs, hsc]) h
+                                |
+                                none =>
+                                  have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
+                                  simp [hf]
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

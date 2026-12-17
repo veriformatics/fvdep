@@ -1,0 +1,36 @@
+{
+  "name": "scan-consumer",
+  "version": "1.0.0",
+  "lockfileVersion": 2,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "scan-consumer",
+      "version": "1.0.0",
+      "dependencies": {
+        "scan-parent": "^1.0.0"
+      }
+    },
+    "node_modules/scan-parent": {
+      "version": "1.0.0",
+      "resolved": "https://registry.npmjs.org/scan-parent/-/scan-parent-1.0.0.tgz",
+      "dependencies": {
+        "scan-child": "2.0.0"
+      }
+    },
+    "node_modules/scan-child": {
+      "version": "2.0.0"
+    }
+  },
+  "dependencies": {
+    "scan-parent": {
+      "version": "1.0.0",
+      "requires": {
+        "scan-child": "2.0.0"
+      }
+    },
+    "scan-child": {
+      "version": "2.0.0"
+    }
+  }
+}
