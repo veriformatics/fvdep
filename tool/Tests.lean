@@ -13608,6 +13608,23 @@ def cases : List (String × (Unit → Bool)) :=
             [m "" "{}", m "node_modules/c" "{\"version\":\"3.0.0\"}",
               m "node_modules/w" "{\"resolved\":\"node_modules/c\",\"link\":true}"])
           "/packages/node_modules/w: a link whose target is no local entry"),
+    ("scan npm: walk parents — a hop's trie parent though no key, a local one's nearest key (P5)",
+      fun _ =>
+      accepts
+        (doc
+          [m "" "{\"dependencies\":{\"q\":\"1\"}}",
+            m "a/b/c" "{\"optionalDependencies\":{\"y\":\"1\"}}",
+            m "a/b/node_modules/y" "{\"version\":\"5\"}",
+            m "node_modules/p/node_modules/q" "{\"version\":\"2\",\"dependencies\":{\"r\":\"1\"}}",
+            m "node_modules/p/node_modules/r" "{\"version\":\"3\"}", m "node_modules/q" (v1),
+            m "node_modules/y" "{\"version\":\"6\"}"])
+        [occ "q" "1" true, occ "y" "6" true]),
+    ("scan npm: a non-root's devDependencies make no edge (P5)", fun _ =>
+      accepts
+        (doc
+          [m "" "{\"dependencies\":{\"p\":\"1\"}}",
+            m "node_modules/p" (v1 ",\"devDependencies\":{\"q\":\"1\"}"), m "node_modules/q" (v1)])
+        [occ "p" "1" true]),
     ("scan npm: a root's registry-spec misses = unresolved, in file order (L6)", fun _ =>
       accepts
           (doc

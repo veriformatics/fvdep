@@ -1,8 +1,10 @@
 import FvdepAudit.Scan.Npm.Proof.Key
+import FvdepAudit.Scan.Npm.Proof.Ref
 
-/-! F2's walk (P5, Arborist's `resolve`): the shipped `parent` computes `ParentS`'s parent, each
-step shortens a nonempty location, and `resolveGo` with fuel `l.length + 1` returns the walk's key
-(`WalkS`) or none exactly on a miss (`MissS`). -/
+/-! F2's walk (P5, Arborist's `resolve`) over the reference (`Ref.lean`): `parent` computes
+`ParentS`'s parent, each step shortens a nonempty location, and `resolveGo` with fuel
+`l.length + 1` returns the walk's key (`WalkS`) or none exactly on a miss (`MissS`); the shipped
+answers equal it (`Index.lean`'s `answers_eq`). -/
 
 namespace FvdepAudit.Scan.Npm.Proof
 

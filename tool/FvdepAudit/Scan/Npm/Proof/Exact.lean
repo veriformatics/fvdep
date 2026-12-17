@@ -1,4 +1,5 @@
 import FvdepAudit.Json.Proof.Decode
+import FvdepAudit.Scan.Npm.Proof.Bridge
 import FvdepAudit.Scan.Npm.Proof.Occ
 
 /-! `npmExact`: F2's reader accepts exactly the bytes `NpmS` relates (J's value, P1–P4's layout,
@@ -122,6 +123,7 @@ theorem lock_ok (pk : List (String × Value)) (hpk : (pk.map (·.1)).Nodup)
       · cases h
       · rename_i es hes
         have hl : Laid pk es := (entries_ok pk _ es).mp hes
+        rw [edgesAll_eq hl] at h
         split at h
         · cases h
         · rename_i u1 hid
@@ -179,7 +181,9 @@ theorem lock_ok (pk : List (String × Value)) (hpk : (pk.map (·.1)).Nodup)
           (by
             rw [edgeCount_eq]
             simpa [maxEdges] using h2))
-    simp only [lock, bind, Except.bind, hr, hes, hi, he, hrs, pure, Except.pure, Except.ok.injEq]
+    have hrs' : edgesAll es = .ok rs := by
+      rw [edgesAll_eq hl]; exact hrs
+    simp only [lock, bind, Except.bind, hr, hes, hi, he, hrs', pure, Except.pure, Except.ok.injEq]
     exact occs_eq hb (laid_cls hl) (laid_sri hl) _ hU
 
 theorem occsS_nil : OccsS [] = [] := by simp [OccsS, idsS]

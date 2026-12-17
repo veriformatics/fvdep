@@ -1,8 +1,9 @@
 import FvdepAudit.Scan.Npm.Proof.Layout
 import FvdepAudit.Scan.Npm.Proof.Walk
 
-/-! F2's graph (P5 + L6, B3): the shipped `group` + `edgesOf` decide `GraphS`'s per-entry rules +
-return each entry's targets and (a root's) unresolved declarations; the link + index maps. -/
+/-! F2's graph (P5 + L6, B3): the reference `group` + `edgesOf` (`Ref.lean`; the shipped `edgesAll`
+equals them: `Bridge.lean`) decide `GraphS`'s per-entry rules + return each entry's targets and
+(a root's) unresolved declarations; the link + index maps. -/
 
 namespace FvdepAudit.Scan.Npm.Proof
 

@@ -3,12 +3,15 @@ import FvdepCore.Scan.Graph
 import FvdepCore.Scan.Layout
 import FvdepCore.Scan.Sri
 import Std.Data.HashMap
+import Std.Data.HashSet
+import Std.Data.TreeMap
 
 /-! F2: `package-lock.json` → its occurrences (`docs/contracts/U12-scan.md` P1–P6, J1, L1–L7, B3;
 A6's order): J's decode → `lockfileVersion` first → the top members in J's member order →
 `packages` (empty = no rows, else `""` present) → each entry in J's order: its key (P2), its
-members (P3), its class (P4) → B3's identities + edges → each entry's declared names resolved (P5:
-a link → its target; npm's permitted misses; a root's registry-spec miss = L6's unresolved) → the
+members (P3), its class (P4) → B3's identities + edges → each entry's declared names resolved (P5
+over a location trie: each node's answers computed once from its walk parent's; a link → its
+target; npm's permitted misses; a root's registry-spec miss = L6's unresolved) → the
 lock graph (roots = the local entries, L3) → L7's occurrences, then L6's. Proven exact against
 `FvdepAudit.Scan.Npm.Spec.LockS` (`npmExact`). -/
 
@@ -226,34 +229,6 @@ def entry (kinds : Std.HashMap String Kind) (key : String) (v : Value) : Except 
 /-- A location's components (the root `""` = none). -/
 def locOf (key : String) : List (List Char) := if key.isEmpty then [] else key.toList.splitOn '/'
 
-/-- A location's key. -/
-def keyOf (l : List (List Char)) : String := String.ofList (['/'].intercalate l)
-
-/-- P5: the components before a location's last `node_modules`. -/
-def beforeLast (l : List (List Char)) : List (List Char) :=
-  ((l.reverse.dropWhile (· != nm)).drop 1).reverse
-
-/-- P5: a local location's nearest proper prefix that is a key, else the root. -/
-def nearest (present : String → Bool) (l : List (List Char)) : List (List Char) :=
-  match (List.range (l.length - 1)).reverse.find? fun k => present (keyOf (l.take (k + 1))) with
-  | some k => l.take (k + 1)
-  | none => []
-
-/-- P5: the parent location (by path syntax: an install location minus its last hop, whether or not
-that prefix is a key; a local location's nearest proper prefix key, else the root). -/
-def parent (present : String → Bool) (l : List (List Char)) : List (List Char) :=
-  if l.contains nm then beforeLast l else nearest present l
-
-/-- P5 (Arborist's `resolve`): from location `l`, the first present key among `l/node_modules/n`,
-then the same from `parent l`, up to `node_modules/n`; `fuel` = the location's length + 1 (each
-parent is shorter). -/
-def resolveGo (present : String → Bool) (n : String) : Nat → List (List Char) → Option String
-  | 0, _ => none
-  | fuel + 1, l =>
-    let k := keyOf (l ++ nm :: n.toList.splitOn '/')
-    if present k then some k
-    else if l.isEmpty then none else resolveGo present n fuel (parent present l)
-
 /-- P5: an npm-package-arg URL scheme `^[A-Za-z][A-Za-z0-9+.-]*:`'s rest. -/
 def schemeRest : List Char → Bool
   | [] => false
@@ -281,18 +256,120 @@ inductive Miss where
   | root
   deriving Repr, DecidableEq
 
+/-! ## P5's walk over location ids (each node's answers once: linear in the keys + names) -/
+
+/-- A location trie's edge (P5's walk over location ids): a local location's component, or an
+install hop's package name. -/
+inductive Label where
+  | loc (c : String)
+  | hop (n : String)
+  deriving DecidableEq, Hashable, Inhabited
+
+/-- A local component's label. -/
+def locLabel (c : List Char) : Label := .loc (String.ofList c)
+
+/-- A `packages` key's labels (by its kind): its local components, then its install hops' names. -/
+def labelsOf (key : String) : Kind → List Label
+  | .root => []
+  | .localLoc => (locOf key).map locLabel
+  | .install names => ((locOf key).takeWhile (· != nm)).map locLabel ++ names.map .hop
+
+/-- The location trie: node 0 = the root `""`; `next` = each (node, label) → its child; per node its
+parent + label (the root's own: 0 + a placeholder). -/
+structure Trie where
+  next : Std.HashMap (Nat × Label) Nat
+  par : Array Nat
+  lab : Array Label
+
+/-- The trie of the root alone. -/
+def Trie.empty : Trie := ⟨{}, #[0], #[.loc ""]⟩
+
+/-- Node `i`'s child by label `l`, created when absent (the fields destructured first: each update
+then owns its map or array instead of copying it). -/
+def Trie.child (t : Trie) (i : Nat) (l : Label) : Trie × Nat :=
+  let ⟨next, par, lab⟩ := t
+  match next[(i, l)]? with
+  | some j => (⟨next, par, lab⟩, j)
+  | none =>
+    let n := par.size
+    (⟨next.insert (i, l) n, par.push i, lab.push l⟩, n)
+
+/-- One more label down a path. -/
+def Trie.step (ti : Trie × Nat) (l : Label) : Trie × Nat :=
+  let (t, i) := ti
+  t.child i l
+
+/-- A label path's node from node `i`, its nodes created as needed. -/
+def Trie.insertFrom (t : Trie) (i : Nat) (p : List Label) : Trie × Nat := p.foldl Trie.step (t, i)
+
+/-- One more entry: its key's node (its path's nodes created as needed). -/
+def nodeStep (acc : Trie × Array Nat) (e : Entry) : Trie × Array Nat :=
+  let (t, ids) := acc
+  let (t', i) := t.insertFrom 0 (labelsOf e.key e.kind)
+  (t', ids.push i)
+
+/-- The trie over every `packages` key + each entry's node, in order. -/
+def nodesOf (es : List Entry) : Trie × Array Nat := es.foldl nodeStep (Trie.empty, #[])
+
+/-- One more entry's node: a key sits there; a hop node = a present hop child (name, key) of its
+parent. -/
+def keyStep (t : Trie) (acc : Array Bool × Array (List (String × String))) (ei : Entry × Nat) :
+    Array Bool × Array (List (String × String)) :=
+  let (has, inst) := acc
+  let has := has.set! ei.2 true
+  match t.lab.getD ei.2 default with
+  | .hop n => (has, inst.modify (t.par.getD ei.2 0) ((n, ei.1.key) :: ·))
+  | .loc _ => (has, inst)
+
+/-- Per node: whether a key sits there + its present hop children (name, key). -/
+def keysOf (t : Trie) (es : List Entry) (ids : Array Nat) :
+    Array Bool × Array (List (String × String)) :=
+  (es.zip ids.toList).foldl (keyStep t)
+    (Array.replicate t.par.size false, Array.replicate t.par.size [])
+
+/-- Node `j`'s walk parent given the earlier nodes' (`w`): a hop node's = its trie parent; a local
+node's = its nearest proper prefix holding a key, else the root. -/
+def walkPar (t : Trie) (has : Array Bool) (w : Array Nat) (j : Nat) : Nat :=
+  let p := t.par.getD j 0
+  match t.lab.getD j default with
+  | .hop _ => p
+  | .loc _ => if p == 0 || has.getD p false then p else w.getD p 0
+
+/-- Nodes `w.size`… in id order: each one's walk parent + its answers (its present hop children over
+its walk parent's answers: each declared name → the key the walk from the node reaches). -/
+def answersGo (t : Trie) (has : Array Bool) (inst : Array (List (String × String))) :
+    Nat →
+      Array Nat × Array (Std.TreeMap String String) → Array Nat × Array (Std.TreeMap String String)
+  | 0, acc => acc
+  | k + 1, acc =>
+    let (w, a) := acc
+    let wj := walkPar t has w w.size
+    let aj := (a.getD wj ∅).insertMany (inst.getD w.size [])
+    answersGo t has inst k (w.push wj, a.push aj)
+
+/-- Each node's answers (node 0 = the root: its present hop children alone). -/
+def answers (t : Trie) (has : Array Bool) (inst : Array (List (String × String))) :
+    Array (Std.TreeMap String String) :=
+  (answersGo t has inst (t.par.size - 1)
+      (#[0], #[(∅ : Std.TreeMap String String).insertMany (inst.getD 0 [])])).2
+
+/-- P5: an entry's declared name → its target key through its node's answers (a link's target in
+its place). -/
+def target (ans : Array (Std.TreeMap String String)) (links : Std.HashMap String String) (i : Nat)
+    (n : String) : Option String := ((ans.getD i ∅)[n]?).map fun k => links[k]?.getD k
+
 /-- P5 + L6: one group's declared names, in order → their targets + a root's new misses (`seen` =
-the root's earlier misses: one name with two specs refused). -/
-def group (tgt : String → Option String) (key : String) (miss : Miss)
-    (seen : List (String × String)) :
+the root's earlier misses by name: one name with two specs refused). -/
+def groupOf (tgt : String → Option String) (key : String) (miss : Miss)
+    (seen : Std.HashMap String String) :
     List (String × String) → Except String (List String × List (String × String))
   | [] => .ok ([], [])
   | d :: ds =>
     match tgt d.1 with
-    | some t => (group tgt key miss seen ds).map fun r => (t :: r.1, r.2)
+    | some t => (groupOf tgt key miss seen ds).map fun r => (t :: r.1, r.2)
     | none =>
       match miss with
-      | .skip => group tgt key miss seen ds
+      | .skip => groupOf tgt key miss seen ds
       | .refuse => .error ("unresolved dependency " ++ d.1 ++ " of " ++ owner key)
       | .root =>
         if !registrySpec d.2 then
@@ -300,11 +377,15 @@ def group (tgt : String → Option String) (key : String) (miss : Miss)
             ("unresolved dependency " ++ d.1 ++ " of " ++ owner key ++ ": a non-registry spec " ++
               d.2)
         else
-          match seen.lookup d.1 with
+          match seen[d.1]? with
           | some s =>
-            if s == d.2 then group tgt key miss seen ds
+            if s == d.2 then groupOf tgt key miss seen ds
             else .error (d.1 ++ ": two root groups with different specs and no install")
-          | none => (group tgt key miss ((d.1, d.2) :: seen) ds).map fun r => (r.1, d :: r.2)
+          | none => (groupOf tgt key miss (seen.insert d.1 d.2) ds).map fun r => (r.1, d :: r.2)
+
+/-- L6: a root's misses by name (a name's first spec, as a list lookup reads it). -/
+def seenOf (ms : List (String × String)) : Std.HashMap String String :=
+  ms.reverse.foldl (fun m d => m.insert d.1 d.2) {}
 
 /-- An entry's root mark (L3: the root + every local location). -/
 def isRoot (e : Entry) :
@@ -313,18 +394,19 @@ def isRoot (e : Entry) :
   | _ => true
 
 /-- P5 + L6: an entry's edges (dependencies minus the names it lists as optional, then
-optionalDependencies, peerDependencies, a root's devDependencies) → its targets + its misses. -/
-def edgesOf (tgt : List (List Char) → String → Option String) (e : Entry) :
+optionalDependencies, peerDependencies, a root's devDependencies) → its targets + its misses (`t` =
+its declared names' targets). -/
+def edges (t : String → Option String) (e : Entry) :
     Except String (List String × List (String × String)) := do
-  let t := tgt (locOf e.key)
-  let prod := e.deps.filter fun d => !(e.opt.map (·.1)).contains d.1
+  let opt := Std.HashSet.ofList (e.opt.map (·.1))
+  let prod := e.deps.filter fun d => !opt.contains d.1
   let main := if isRoot e then Miss.root else Miss.refuse
-  let a ← group t e.key main [] prod
-  let b ← group t e.key .skip [] e.opt
-  let c ← group t e.key .skip [] e.peer
+  let a ← groupOf t e.key main {} prod
+  let b ← groupOf t e.key .skip {} e.opt
+  let c ← groupOf t e.key .skip {} e.peer
   let d ←
     if isRoot e then
-      group t e.key .root a.2 e.dev
+      groupOf t e.key .root (seenOf a.2) e.dev
     else
       .ok ([], [])
   pure (a.1 ++ b.1 ++ c.1 ++ d.1, a.2 ++ d.2)
@@ -349,10 +431,17 @@ def linkStep (m : Std.HashMap String String) (e : Entry) : Std.HashMap String St
 /-- P5: each link entry's target key. -/
 def linksOf (es : List Entry) : Std.HashMap String String := es.foldl linkStep {}
 
-/-- P5: entry location `l`'s declared name `n` → its target key (a link's in its place). -/
-def tgtOf (kinds : Std.HashMap String Kind) (links : Std.HashMap String String)
-    (l : List (List Char)) (n : String) : Option String :=
-  (resolveGo kinds.contains n (l.length + 1) l).map fun k => links[k]?.getD k
+/-- P5 + L6: an entry's edges through its node's answers. -/
+def edgesAt (ans : Array (Std.TreeMap String String)) (links : Std.HashMap String String)
+    (ei : Entry × Nat) : Except String (List String × List (String × String)) :=
+  edges (target ans links ei.2) ei.1
+
+/-- P5 + L6: every entry's edges, each name resolved through its node's answers (the answers + the
+link map = arguments of one partial application: computed once, never per entry). -/
+def edgesAll (es : List Entry) : Except String (List (List String × List (String × String))) :=
+  let ix := nodesOf es
+  let ks := keysOf ix.1 es ix.2
+  mapAll (edgesAt (answers ix.1 ks.1 ks.2) (linksOf es)) (es.zip ix.2.toList)
 
 /-- L1: one more identity's key → its index. -/
 def idxStep (m : Std.HashMap String Nat) (eti : (Entry × List String) × Nat) :
@@ -398,7 +487,7 @@ def lock (pk : List (String × Value)) : Except String (List Occurrence) := do
   let es ← mapAll (fun kv => (entry kinds kv.1 kv.2).mapError (("/packages/" ++ kv.1) ++ ·)) pk
   check (pk.length ≤ maxIds) ("more than " ++ toString maxIds ++ " identities")
   check (edgeCount es ≤ maxEdges) ("more than " ++ toString maxEdges ++ " edges")
-  let rs ← mapAll (edgesOf (tgtOf kinds (linksOf es))) es
+  let rs ← edgesAll es
   pure ((lockOf es (rs.map (·.1))).occurrences ++ unresolvedOf es rs)
 
 /-- P1–P6 + B3 + L3–L7: a decoded lock's occurrences (an empty `packages` = none). -/

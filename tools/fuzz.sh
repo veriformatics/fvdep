@@ -313,6 +313,10 @@ build() {
 
 corpus() { git ls-files -co --exclude-standard -- "tests/fuzz/$1/" | sort; }
 
+# A campaign's seeds = the corpus minus its hang- pins (hostile shapes the replay's CPU bound holds:
+# costly by design, so AFL's dry run, calibration + trim would spend the time box on them).
+seed_files() { corpus "$1" | grep -v '/hang-[^/]*$' || true; }
+
 # Per-input bound (ms) = the engine's hang timeout + the replay's CPU bound (tests/fuzz/replay.c).
 # Default = AFL++'s hang timeout (1,000 ms; the engine calibrates its exec timeout below it).
 # manifest-decode: Lake's TOML parser spends ≈ 30 µs per nesting level ⇒ the 64 KiB cap's worst case
@@ -371,15 +375,17 @@ replay() {
 campaign() { engine_run "$1" "$2" "${3:-cov}" "$(build "$1" "${3:-cov}")"; }
 
 engine_run() {
-    local t="$1" secs="$2" mode="$3" bin="$4" dir tmo=()
+    local t="$1" secs="$2" mode="$3" bin="$4" dir tmo=() in f
     [[ -x $bin ]] || die "$bin: not built (fuzz.sh build $t $mode)"
     [[ "$(bound_ms "$t")" == 1000 ]] || tmo=(-t "$(bound_ms "$t")")
     engine
     dir="$out/out/$t$([[ $mode == cov ]] || printf -- '-%s' "$mode")"
-    rm -rf -- "$dir"
-    mkdir -p "$dir"
+    in="$out/seeds/$t"
+    rm -rf -- "$dir" "$in"
+    mkdir -p "$dir" "$in"
+    while IFS= read -r f; do cp -- "$f" "$in/"; done < <(seed_files "$t")
     AFL_SKIP_CPUFREQ=1 AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 AFL_NO_UI=1 AFL_NO_AFFINITY=1 \
-        LEAN_ABORT_ON_PANIC=1 "$afl/afl-fuzz" -V "$secs" "${tmo[@]}" -i "tests/fuzz/$t" -o "$dir" -- "$bin" \
+        LEAN_ABORT_ON_PANIC=1 "$afl/afl-fuzz" -V "$secs" "${tmo[@]}" -i "$in" -o "$dir" -- "$bin" \
         >"$dir/log" 2>&1 || {
         tail -n 20 "$dir/log" >&2
         die "$t: afl-fuzz failed"
@@ -403,7 +409,7 @@ cmin() {
     bin="$(build "$t" cov)"
     rm -rf -- "$in" "$dir"
     mkdir -p "$in" "$out/cmin" # afl-cmin creates its -o directory, never a parent
-    mapfile -t seeds < <(corpus "$t")
+    mapfile -t seeds < <(seed_files "$t")
     cp -- "${seeds[@]}" "$in/"
     find "$out/out/$t/default/queue" -maxdepth 1 -type f -name 'id*' -exec cp -- {} "$in/" \; \
         2>/dev/null || true
