@@ -176,7 +176,8 @@ def finish (json : Bool) (head : StatusHead) (files : List (String × List Occur
     (rs : List FvdepCore.Scan.Row) : Plan UInt32 :=
   .step (.err (lines (head.line :: altLines files))) fun _ =>
     if json then
-      .step (.outBytes (jsonLine (envelope head rs))) fun _ => .pure (envelope head rs).exit.code
+      let e := envelope head rs
+      .step (.outBytes (jsonLine e)) fun _ => .pure e.exit.code
     else .step (.out (lines (rs.map lineOf))) fun _ => .pure 0
 
 /-! ## The plan -/

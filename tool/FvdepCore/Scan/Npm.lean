@@ -97,8 +97,8 @@ def mapChk (v : Value) : Except String Unit := do
   allOk (fun kv => under kv.1 (if nameOk kv.1 then jstrChk kv.2 else .error ": not a package name"))
       ms
 
-/-- P3: `peerDependenciesMeta` = name → {`optional`: bool} (the names unchecked: the graph never
-reads them). -/
+/-- P3: `peerDependenciesMeta` = any text → `{}` or `{"optional": bool}` (the graph never reads
+it). -/
 def metaChk (v : Value) : Except String Unit := do
   let ms ← jobj v
   allOk
@@ -440,7 +440,7 @@ def lockOf (es : List Entry) (ts : List (List String)) : Lock :=
             obs := obsOf et.1
             deps := et.2.filterMap (idx[·]?) } : Ident)).toArray⟩
 
-/-- L6: the roots' unresolved declarations, in file order. -/
+/-- L6: the roots' unresolved declarations, in decoded order (J's ascending member keys). -/
 def unresolvedOf (es : List Entry) (rs : List (List String × List (String × String))) :
     List Occurrence :=
   ((es.zip rs).filter (isRoot ·.1)).flatMap fun er => er.2.2.map fun d => .unresolved .npm d.1 d.2

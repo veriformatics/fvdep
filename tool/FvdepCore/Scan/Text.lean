@@ -38,4 +38,19 @@ def refusal (cs : List Char) (rem : Nat) (cause : String) : Refusal :=
   let (l, c) := locate cs rem
   ⟨l, c, cause⟩
 
+/-- The byte offset of the first malformed UTF-8 sequence at or after `i`. -/
+def firstBad (b : ByteArray) (i : Nat) : Nat :=
+  if _h : i < b.size then
+    match b.utf8DecodeChar? i with
+    | some c =>
+      have := c.utf8Size_pos
+      firstBad b (i + c.utf8Size)
+    | none => i
+  else i
+termination_by b.size - i
+
+/-- M1 + Y1: bytes that are not UTF-8, refused at the start of their first malformed sequence. -/
+def notUtf8 (b : ByteArray) : Refusal :=
+  refusal ((decode (b.extract 0 (firstBad b 0))).getD []) 0 "the bytes are not UTF-8"
+
 end FvdepCore.Scan

@@ -73,7 +73,7 @@ def pkg (v : Value) : Except String Pkg := do
       ⟨getStr kvs "name", getStr kvs "version", getStr? kvs "source", getStr? kvs "checksum",
         strs (getArr kvs "dependencies")⟩
 
-/-- C1: `patch` = a table holding `unused` alone, an array of tables. -/
+/-- C1: `patch` = a table whose one allowed member, optional, is `unused`: an array of tables. -/
 def patchChk (v : Value) : Except String Unit := do
   let kvs ← tbl v
   pass ⟨[("unused", fun w => unit (arr w))], []⟩ kvs

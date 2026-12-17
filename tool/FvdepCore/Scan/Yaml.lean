@@ -4,9 +4,9 @@ import Std.Data.HashSet
 
 /-! The YAML subset Y (§Y1–Y6 + B2 of the U12 scan contract): pnpm's lock files → their documents'
 trees. Stages in order (Y6): UTF-8 over the whole file, each line's characters + line end, the
-stream's documents, each document's block structure. The block reader descends one call per open
-collection (≤ B2's 64 levels); sibling entries, lines + characters are self tail calls under a fuel
-bound (the input's length, proven sufficient). Proven exact against
+stream's documents, each document's block structure. The block reader descends a few calls per
+open collection (≤ B2's 64 collections); sibling entries, lines + characters are self tail calls
+under a fuel bound (the input's length, proven sufficient). Proven exact against
 `FvdepAudit.Scan.Yaml.Spec.Doc` (`FvdepAudit/Scan/Yaml/Proof/`). -/
 
 namespace FvdepCore.Scan.Yaml
@@ -971,23 +971,11 @@ def docs : List (List Line) → RL (List (List (String × Node)))
       | .error e => .error e
       | .ok rest => .ok (es :: rest)
 
-/-- The byte offset of the first malformed UTF-8 sequence at or after `i`. -/
-def firstBad (b : ByteArray) (i : Nat) : Nat :=
-  if _h : i < b.size then
-    match b.utf8DecodeChar? i with
-    | some c =>
-      have := c.utf8Size_pos
-      firstBad b (i + c.utf8Size)
-    | none => i
-  else i
-termination_by b.size - i
-
 /-- Y: a lock file's bytes → its documents (each a root mapping's entries), or the first refusal:
 UTF-8 over the whole file, the byte order mark, each line, the stream, each document (A6, Y6). -/
 def read (b : ByteArray) : Except Refusal (List (List (String × Node))) :=
   match decode b with
-  | none =>
-    .error (refusal ((decode (b.extract 0 (firstBad b 0))).getD []) 0 "the bytes are not UTF-8")
+  | none => .error (notUtf8 b)
   | some cs =>
     if cs.head? == some '\uFEFF' then .error ⟨1, 1, "a byte order mark"⟩
     else

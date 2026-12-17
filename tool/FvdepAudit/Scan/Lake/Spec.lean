@@ -125,7 +125,9 @@ revision, class `git`, no observation, direct iff `inherited` is false; a path e
 def occS (e : Entry) : Option Occurrence :=
   match e.rev with
   | some r =>
-    some (.resolved .lake (".".intercalate e.name) (some r) .git {} (decide (e.inherited = false)))
+    some
+      (.resolved .lake (".".intercalate e.name) (some r) .git ⟨.unrecorded, none, none, false⟩
+        (decide (e.inherited = false)))
   | none => none
 
 /-- V4: the occurrences — each git entry's, in file order. -/
@@ -145,7 +147,9 @@ def ScopeS (es : List Entry) (o : Occurrence) : Prop :=
   ∃ e ∈ es,
     ∃ (r : String) (d : Bool),
       e.rev = some r ∧
-        o = .resolved .lake (".".intercalate e.name) (some r) .git {} d ∧
+        o =
+          .resolved .lake (".".intercalate e.name) (some r) .git ⟨.unrecorded, none, none, false⟩
+            d ∧
         (d = true ↔ e.inherited = false)
 
 end FvdepAudit.Scan.Lake.Spec

@@ -1618,7 +1618,8 @@ def f_uv(data: bytes) -> Graph:
             raise Refuse(f'unknown member /manifest/{k}')
     mem = [mstr(x, '/manifest/members') for x in marr(man['members'], '/manifest/members')] if 'members' in man else []
     declared = bool(marr(man['requirements'], '/manifest/requirements')) if 'requirements' in man else False
-    declared |= any(marr(x, '/manifest/dependency-groups') for x in mtab(man['dependency-groups'], '/manifest/dependency-groups').values()) if 'dependency-groups' in man else False
+    groups = [marr(x, '/manifest/dependency-groups') for x in mtab(man['dependency-groups'], '/manifest/dependency-groups').values()] if 'dependency-groups' in man else []
+    declared |= any(groups)
     g = Graph('pypi')
     pkgs: list[tuple[UKey, str, dict[str, MValue], list[UEdge], dict[tuple[str, str], list[UEdge]]]] = []
     for i, p in enumerate(marr(doc['package'], '/package') if 'package' in doc else []):
@@ -1704,7 +1705,7 @@ LEAN_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_'!?]*")
 
 
 def lean_name(s: object) -> list[str] | None:
-    """Lean 4.35's String.toName grammar, ASCII identifiers + «…» components (the shipped reader calls Lean's own)."""
+    """V3's owned subset of Lean's name text: ASCII identifiers + «…» components (the shipped reader: the state machine nameGo)."""
     if not isinstance(s, str):
         return None
     comps: list[str] = []
@@ -2023,6 +2024,11 @@ def controls() -> list[tuple[str, str, bytes, str]]:
     put('uv.size-string', 'uv', dup.replace('size = 3', 'size = "3"'), 'refuse /package/2/sdist/size is no size')
     put('uv.url-int', 'uv', dup.replace('url = "https://x/foo-1.0.tar.gz"', 'url = 5'), 'refuse /package/2/sdist/url is no string')
     put('uv.empty-version', 'uv', dup.replace('version = "2.0"', 'version = ""'), 'refuse /package/0/version is empty')
+    groups = 'requires-python = ">=3.12"\n\n[manifest.dependency-groups]\na = ["x"]\nb = '
+    put('uv.groups-later-ok', 'uv', dup.replace('requires-python = ">=3.12"\n', groups + '[]\n'), 'accept 2 1')
+    put('uv.groups-later-bad', 'uv', dup.replace('requires-python = ">=3.12"\n', groups + '2\n'), 'refuse /manifest/dependency-groups is no array')
+    put('npm.meta-any', 'npm', json.dumps({"lockfileVersion":3,"packages":{"":{"peerDependencies":{"x":"*"},"peerDependenciesMeta":{"x":{},"y/z":{"optional":True}}}}}) + '\n', 'accept 0 0')
+    put('pnpm.importer-version-empty', 'pnpm', "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      'p@file:a': {specifier: '*', version: ''}\n\npackages:\n\n  'p@file:a@':\n    resolution: {tarball: 'file:a@'}\n    version: '1'\n\nsnapshots:\n\n  'p@file:a@': {}\n", 'accept 1 1')
 
     def lake(pkgs: list[dict[str, object]], ver: str = '1.1.0') -> str:
         return json.dumps({'version': ver, 'packagesDir': '.lake/packages', 'packages': pkgs, 'name': 'proj', 'lakeDir': '.lake'}, indent=1) + '\n'

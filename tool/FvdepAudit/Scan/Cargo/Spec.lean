@@ -48,7 +48,7 @@ def PkgS (v : Value) (p : Pkg) : Prop :=
       OptStrAt kvs "checksum" p.checksum ∧ StrsAt kvs "dependencies" p.deps
 
 /-- C1: the top-level members — `version` (`VersionS`), `package` an array, `patch` a table
-holding `unused` (an array) alone, `metadata` a table of strings. -/
+whose one allowed member, optional, is `unused` (an array), `metadata` a table of strings. -/
 def topRulesS : RulesS Value :=
   ⟨[("version", fun _ => True), ("package", IsArr),
       ("patch", fun v => ∃ kvs, v = .tbl kvs ∧ PassS ⟨[("unused", IsArr)], []⟩ kvs),
@@ -168,7 +168,7 @@ noncomputable def OccsS (ps : List Pkg) : List Occurrence :=
         if ReachS ps j then
           some
             (.resolved .crates p.name (some p.version) (classS s)
-              { artifact := .checksum p.checksum } (decide (DirectS ps j)))
+              ⟨.checksum p.checksum, none, none, false⟩ (decide (DirectS ps j)))
         else none
       | none => none
     | none => none

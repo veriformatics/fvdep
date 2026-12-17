@@ -5666,9 +5666,14 @@ namespace FvdepLedger.Rows.ScanModelClaims
 open FvdepCore.Scan FvdepAudit.Scan.Model.Spec
 
 /-- U12 L1 + L2 (`textsExact`): each ecosystem + each class has its own text (the report's
-`ecosystem`, O1's `not covered (<class>)`, L8's class key). -/
+`ecosystem`, K2's profile-id match, O1's `not covered (<class>)`, L8's class key) — the
+contract's words: L1's `npm`, `crates`, `pypi`, `lake`; L2's eight class names (`localTree` =
+`local`). -/
 def textsExact : Prop :=
-  (∀ a b : Eco, a.text = b.text → a = b) ∧ ∀ a b : Class, a.text = b.text → a = b
+  ((∀ a b : Eco, a.text = b.text → a = b) ∧ ∀ a b : Class, a.text = b.text → a = b) ∧
+    [Eco.npm, .crates, .pypi, .lake].map Eco.text = ["npm", "crates", "pypi", "lake"] ∧
+    [Class.registry, .url, .file, .git, .patched, .bundled, .runtime, .localTree].map Class.text =
+      ["registry", "url", "file", "git", "patched", "bundled", "runtime", "local"]
 
 /-- U12 L3–L5 + L7 (`scopeExact`): an occurrence of the recorded graph exactly when L5's relation
 written apart (`OccS`) derives it — a reached identity of a class other than `local`, direct iff a
@@ -5703,6 +5708,14 @@ def rowsExact : Prop :=
     (rs : List FvdepCore.Scan.Row),
     (∀ o ∈ occs, FvdepAudit.Json.Spec.Valid (rowJsonS (rowOfS v file o))) →
       (rows v file occs = rs ↔ RowsS v file occs rs)
+
+/-- U12 L8 + B4 (`rowsMember`): on every input, no validity premise, a row of `rows` = one of L8's
+merged rows (`MergedS`: an occurrence's row, direct when a twin's is) and back ⇒ B4's checks over
+`rows` see every occurrence's strings + counts (an over-cap string = `report_too_large`, never a
+clipped row). -/
+def rowsMember : Prop :=
+  ∀ (v : Occurrence → Verdict) (file : String) (occs : List Occurrence) (r : FvdepCore.Scan.Row),
+    r ∈ rows v file occs ↔ MergedS v file occs r
 
 /-- U12 B4 (`budgetExact`): the report's budget = B4 written apart over the `scan` result
 (`budgetS`: a string over J's cap, else an integer outside J, else its canonical bytes past
@@ -5752,8 +5765,10 @@ def scanSnapshot : Prop :=
     Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs r →
       evs.countP snapshotEv ≤ 1 ∧ evs.countP recordEv ≤ 1
 
-/-- Interface §1's line rule for `fvdep scan`: every text write of every run (`out` + `err`) =
-lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+/-- Interface §1's line rule for `fvdep scan`, its structural half: every text write of every run
+(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line. Which
+message each line carries + its escape spelling (`escapeControls`, one pass) = shared tested
+presentation (as `checkLines`). -/
 def scanLines : Prop :=
   ∀ (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs r →
@@ -6343,8 +6358,9 @@ def residue : List Residue :=
         "the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, " ++
           "`lock`, `status`, `upgrade`, `outdated`, `fetch`, `list`, `show`, `brief`, `diff`, " ++
           "`build-lib`, `profile --check` + `scan`): each " ++
-          "effect → its IO — E1's place (U12: `realpath` — a failure's cause named by the " ++
-          "operand's own `stat` —, `stat` of `<dir>/.` + the cache root resolved, nothing " ++
+          "effect → its IO — E1's place (U12: `realpath` — a failure's cause from the " ++
+          "operand's own `stat` when that fails, else a generic fault —, `stat` of `<dir>/.` " ++
+          "+ the cache root resolved, nothing " ++
           "created), the cache's destinations, S1's capture, T1's tools, the library's " ++
           "rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, " ++
           "the clock, the writer lock's guard, the replace in the guarded directory, a " ++
@@ -8426,14 +8442,15 @@ def admitEffectsRow : Row :=
       ["git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
         "observe-driver", "kernels", "toolchain-install", "project-snapshot"] }
 
-/-- U8 C2–C6 + K1 + S2 + I1 + W1: the workflow effects of `fvdep check`, `lock`, `status` + `init`
-(tested residue `workflow-io`). -/
+/-- U8 C2–C6 + K1 + S2 + I1 + W1 + U12 E1: the workflow effects of fvdep's commands, `scan`'s place
+included (tested residue `workflow-io`). -/
 def workflowEffectsRow : Row :=
   { component := `FvdepIO.Workflow
     contract := "U8 C2–C7, C10, K1, S2, I1, W1, O2; U12 E1"
     claim :=
       "Each workflow effect → its raw observation: U12 E1's place (`realpath` — a failure's " ++
-        "cause named by the operand's own `stat` —, `stat` of `<dir>/.`, the cache root " ++
+        "cause from the operand's own `stat` when that fails, else a generic fault —, `stat` " ++
+        "of `<dir>/.`, the cache root " ++
         "resolved; nothing created), W1's destinations, S1's one capture, T1's " ++
         "tools (+ K4's pins), the library's rows, K2's discovery (kept per module for its " ++
         "view), K3's fills + the view, the registry export, the barrier's parse step, U5's " ++
@@ -11103,8 +11120,10 @@ def scanModelRow : Row :=
     claim :=
       "The lock model as data: ecosystems, classes, artifact facts, observations, occurrences, " ++
         "identities + graphs, derived instances (the toolchain's deriving handlers); each " ++
-        "ecosystem + class has its own text (`textsExact`: shared with the specs as data)."
-    claims := [(``ScanModelClaims.textsExact, ``FvdepAudit.Scan.Model.Proof.texts_inj)]
+        "ecosystem + class has its own text, the contract's words (L1's four, L2's eight: " ++
+        "`textsExact`); the types + their defaults are shared with the specs as data, every " ++
+        "spec spelling each field it sets."
+    claims := [(``ScanModelClaims.textsExact, ``FvdepAudit.Scan.Model.Proof.texts_exact)]
     subject := ``FvdepCore.Scan.Eco.text
     path := []
     noCaller := "support"
@@ -11164,7 +11183,9 @@ def scanClassifyRow : Row :=
 def scanCandsRow : Row :=
   { component := `FvdepCore.Scan.Classify
     contract := "U12 K1"
-    claim := "`cands` over the current rows = K1's candidates, as `classifyExact` reads them."
+    claim :=
+      "Classification over `cands` of the current rows returns the verdict K1–K7 specify " ++
+        "(`classifyExact`); the candidate list itself is not claimed."
     claims := [(``ScanModelClaims.classifyExact, ``FvdepAudit.Scan.Model.Proof.classify_exact)]
     subject := ``FvdepCore.Scan.cands
     path := []
@@ -11180,8 +11201,11 @@ def scanRowsRow : Row :=
       "On occurrences whose rows' objects are J-valid, `rows` returns exactly one lock file's " ++
         "merged rows (classes + interface §6 objects equal but for `scope`: one row, direct iff " ++
         "one is), each once, strictly in L8's order: scope, package, kind, version or range, " ++
-        "class name, then the canonical J bytes (`rowsExact`)."
-    claims := [(``ScanModelClaims.rowsExact, ``FvdepAudit.Scan.Model.Proof.rows_exact)]
+        "class name, then the canonical J bytes (`rowsExact`); on every input its rows = the " ++
+        "merged rows as a set (`rowsMember`: B4 sees every occurrence's strings)."
+    claims :=
+      [(``ScanModelClaims.rowsExact, ``FvdepAudit.Scan.Model.Proof.rows_exact),
+        (``ScanModelClaims.rowsMember, ``FvdepAudit.Scan.Model.Proof.mem_rows)]
     subject := ``FvdepCore.Scan.rows
     path := []
     noCaller := "support"
@@ -11302,8 +11326,9 @@ def scanPnpmRow : Row :=
       "`read` returns occurrences exactly when F1's relation written apart relates the bytes " ++
         "to them: Y's documents (the project document, or a boot document + it), N1–N5's " ++
         "layout over Y5's slots (`lockfileVersion` first, each section's members + records), " ++
-        "N4's keys + exact SemVer, N5's groups + bases, N6's references (a `link:` path " ++
-        "normalized from its importer, walked over the trie of importer paths), B3's counts " ++
+        "N4's keys + exact SemVer, N5's groups + bases, N6's references (a snapshot key, or a " ++
+        "`link:` path normalized from its importer: `LinkToS`, read against N6 — no output " ++
+        "reads a link edge, a link's target being a root), B3's counts " ++
         "over both documents, then L3–L7's occurrences (`pnpmExact`). A refusal's cause + " ++
         "A6's order = tested presentation."
     claims := [(``ScanPnpmClaims.pnpmExact, ``FvdepAudit.Scan.Pnpm.Proof.pnpmExact)]
@@ -11323,8 +11348,9 @@ def scanTrieRow : Row :=
         "it + returns the node whose path = the start's ++ the labels, every older node keeping " ++
         "its path, every new node's path = the start's ++ a prefix of the labels " ++
         "(`insertFromSpec`); under the invariant one path names one node (`pathInj`) + a child " ++
-        "lookup by label finds exactly the node one label below (`nextPath`). The readers' " ++
-        "claims (`npmExact`, `pnpmExact`) cover their walks over it."
+        "lookup by label finds exactly the node one label below (`nextPath`). The readers use " ++
+        "it; their claims (`npmExact`, `pnpmExact`) cover acceptance + the occurrences, not " ++
+        "the walks."
     claims :=
       [(``ScanTrieClaims.emptyInv, ``FvdepAudit.Scan.Trie.Proof.empty_inv),
         (``ScanTrieClaims.insertFromSpec, ``FvdepAudit.Scan.Trie.Proof.insertFrom_spec),
@@ -11343,20 +11369,25 @@ def scanPlanRow : Row :=
     claim :=
       "`fvdep scan` as a pure effect plan: E1's places, R1's snapshot, E2's status snapshot, " ++
         "A3's reads in their order through the five readers, then K + L8 + B4 + O's writes " ++
-        "exact (`scanOrder`: every stop's code + line; no lock file = no_lockfile, a reader's " ++
+        "exact (`scanOrder`: every stop's code + scan's own lines; no lock file = " ++
+        "no_lockfile, a reader's " ++
         "refusal = lockfile, B4 = report_too_large), an interrupted run a prefix of one " ++
         "(`scanPrefix`); " ++
         "every effect = E1's observation, R1's, E2's, a lock file's read or an output " ++
         "(`scanAllowed`: no writer lock, capture, step, build or replace); at most one library " ++
-        "snapshot + one lifecycle record read (`scanSnapshot`); every text write = whole " ++
-        "LF-ended lines with no raw Cc (`scanLines`); the --json envelope (always well-formed, " ++
+        "snapshot + one lifecycle record read (`scanSnapshot`); every text write = LF-ended " ++
+        "lines with no raw Cc, structurally (`scanLines`); the --json envelope (always " ++
+        "well-formed, " ++
         "the scan layout whenever that layout is) + a stop's = their layouts written apart " ++
         "(`scanResults`); rows passing B4 = L8 per file (`scanRows`); the `scan` grammar exact " ++
         "(`cliScanArgs`) + a well-formed line routed to this plan (`cliScan`); `scan`'s help = " ++
         "exit 0 + its usage on stdout (`cliScanHelp`); a line outside the grammar = exit 2 + " ++
-        "`scan`'s usage alone (`cliScanUsage`, `cliScanUsageLeading`). The stop sentences = " ++
-        "the spec's own (O4, `scanOrder`); the rows' lines (`lineOf`) + the alternatives notice " ++
-        "(`altLines`) = tested presentation."
+        "`scan`'s usage alone (`cliScanUsage`, `cliScanUsageLeading`). Scan's own O4 stop " ++
+        "sentences = the spec's (`scanOrder`); R1's stops, E2's damaged-record wrapper " ++
+        "(`Library.damaged`, U11), a reader's cause (A6), the rows' lines (`lineOf`), the " ++
+        "status line (`StatusHead.line`) + the alternatives notice (`altLines`) = tested " ++
+        "presentation; which message each line carries + its escaping = shared tested " ++
+        "presentation (`escapeControls`)."
     claims :=
       [(``ScanPlanClaims.scanOrder, ``FvdepAudit.Workflow.Scan.Proof.scan_exact),
         (``ScanPlanClaims.scanPrefix, ``FvdepAudit.Workflow.Scan.Proof.scan_prefix),

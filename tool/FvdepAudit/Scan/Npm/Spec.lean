@@ -66,7 +66,7 @@ def SriV (v : Value) : Prop := ∃ s outs, v = .str s ∧ FvdepAudit.Scan.Model.
 /-- P3: a map of strings keyed by package names (P5). -/
 def MapV (v : Value) : Prop := ∃ ms, v = .obj ms ∧ ∀ kv ∈ ms, NameS kv.1 ∧ IsJStr kv.2
 
-/-- P3: `peerDependenciesMeta` = name → {`optional`: bool} (the names any text). -/
+/-- P3: `peerDependenciesMeta` = any text → `{}` or `{"optional": bool}`. -/
 def MetaV (v : Value) : Prop :=
   ∃ ms, v = .obj ms ∧ ∀ kv ∈ ms, ∃ o, kv.2 = .obj o ∧ PassS ⟨[("optional", IsJBool)], []⟩ o
 
@@ -294,16 +294,17 @@ noncomputable def toksS (e : Entry) : List (String × String) :=
   | none => []
 
 open Classical in
-/-- L7 + L6: the occurrences — each reached non-root identity in file order (ecosystem `npm`, its
-package, version, class + SRI tokens (P6), direct iff `DirectS`), then each root's unresolved
-declarations in file order. -/
+/-- L7 + L6: the occurrences — each reached non-root identity in decoded order (J's ascending
+`packages` keys; ecosystem `npm`, its package, version, class + SRI tokens (P6), direct iff
+`DirectS`), then each root's unresolved declarations (its decoded `dependencies`, then the new
+names of its `devDependencies`). -/
 noncomputable def OccsS (es : List Entry) : List Occurrence :=
   ((List.range (idsS es).length).filterMap fun i =>
       match (idsS es)[i]? with
       | some e =>
         if ¬IsRootS e ∧ ReachS es i then
           some
-            (.resolved .npm e.pkg e.version e.cls { artifact := .sri true (toksS e) }
+            (.resolved .npm e.pkg e.version e.cls ⟨.sri true (toksS e), none, none, false⟩
               (decide (DirectS es i)))
         else none
       | none => none) ++

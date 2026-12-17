@@ -266,7 +266,8 @@ def coreFloat : RE :=
 
 /-- js-yaml 4's `resolveYamlInteger` (pnpm 9–10's `@zkochan/js-yaml` 0.0.7): an optional sign, then
 `0` alone, or `0b`/`0x`/`0o` + digits of that base with `_` anywhere but last, or decimal digits
-with `_` neither right after the first nor last — `[-+]?`, then one of `0`, `0b[01_]*[01]`,
+with `_` neither first nor last, a leading `0` followed by a digit — `[-+]?`, then one of `0`,
+`0b[01_]*[01]`,
 `0x[0-9a-fA-F_]*[0-9a-fA-F]`, `0o[0-7_]*[0-7]`, `0[0-9]([0-9_]*[0-9])?`, `[1-9]([0-9_]*[0-9])?`. -/
 def jsInt : RE :=
   seqs

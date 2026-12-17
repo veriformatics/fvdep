@@ -141,8 +141,9 @@ def passesCap (acc : Nat) : List Row → Bool
 
 /-- B4 over the report's rows, in its precedence: a string over J's 64 KiB, an integer outside J
 (the index's operation counts: unreachable), then the `scan` result's canonical bytes past 64 MiB —
-`{"dependencies":[` + `]}` = 18 bytes + one separator before each row (= 19 + the rows + their
-commas). -/
+the sum starts at 18 (`{"dependencies":[` + `]}` = 19 bytes, less the first row's separator) +
+one separator + the bytes per row: exact for a nonempty report (19 + the rows + their commas); an
+empty one (19 bytes) always fits. -/
 def budget (rs : List Row) : Option Budget :=
   if !rs.all fun r => stringsFit r.json then some .string
   else

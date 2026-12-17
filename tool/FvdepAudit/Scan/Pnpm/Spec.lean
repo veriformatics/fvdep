@@ -421,7 +421,8 @@ noncomputable def OccsS (d : DocR) : List Occurrence :=
       let q := Classical.choose h
       some
         (.resolved .npm q.2.1.name (some q.2.1.version) q.2.2.2
-          { artifact := .sri d.comparable q.2.1.toks } (decide (DirectS d (d.imps.length + k))))
+          ⟨.sri d.comparable q.2.1.toks, none, none, false⟩
+          (decide (DirectS d (d.imps.length + k))))
     else none
 
 /-! ## The stream (N1) + B3 -/

@@ -587,23 +587,11 @@ def docLoop (fuel : Nat) (st : Store) (cur depth : Nat) (cs : List Char) : R Sto
                         | .ok r4 => docLoop f (st.modify cur (·.add k (.val v))) cur depth r4
                     else stop r2 "expected \"=\""
 
-/-- The byte offset of the first malformed UTF-8 sequence at or after `i`. -/
-def firstBad (b : ByteArray) (i : Nat) : Nat :=
-  if _h : i < b.size then
-    match b.utf8DecodeChar? i with
-    | some c =>
-      have := c.utf8Size_pos
-      firstBad b (i + c.utf8Size)
-    | none => i
-  else i
-termination_by b.size - i
-
 /-- M: a lock file's bytes → its tree, or the first refusal: UTF-8 over the whole file first, then
 one pass in byte order (A6, M6). -/
 def read (b : ByteArray) : Except Refusal Value :=
   match decode b with
-  | none =>
-    .error (refusal ((decode (b.extract 0 (firstBad b 0))).getD []) 0 "the bytes are not UTF-8")
+  | none => .error (notUtf8 b)
   | some cs =>
     match cs with
     | '\uFEFF' :: _ => .error (refusal cs cs.length "a byte order mark")

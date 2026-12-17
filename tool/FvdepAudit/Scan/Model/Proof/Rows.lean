@@ -108,9 +108,12 @@ theorem eco_inj {a b : Eco} (h : a.text = b.text) : a = b := by
 theorem class_inj {a b : Class} (h : a.text = b.text) : a = b := by
   cases a <;> cases b <;> simp_all [Class.text]
 
-theorem texts_inj :
-    (∀ a b : Eco, a.text = b.text → a = b) ∧ ∀ a b : Class, a.text = b.text → a = b :=
-  ⟨fun _ _ => eco_inj, fun _ _ => class_inj⟩
+theorem texts_exact :
+    ((∀ a b : Eco, a.text = b.text → a = b) ∧ ∀ a b : Class, a.text = b.text → a = b) ∧
+      [Eco.npm, .crates, .pypi, .lake].map Eco.text = ["npm", "crates", "pypi", "lake"] ∧
+      [Class.registry, .url, .file, .git, .patched, .bundled, .runtime, .localTree].map Class.text =
+        ["registry", "url", "file", "git", "patched", "bundled", "runtime", "local"] :=
+  ⟨⟨fun _ _ => eco_inj, fun _ _ => class_inj⟩, rfl, rfl⟩
 
 theorem json_inj {a b : Row} (hj : rowJsonS a = rowJsonS b) (hc : classS a = classS b) : a = b := by
   obtain ⟨ea, pa, sa, da, ⟨ca, oa, aa, ga⟩, fa⟩ := a

@@ -13626,7 +13626,7 @@ def cases : List (String × (Unit → Bool)) :=
           [m "" "{\"dependencies\":{\"p\":\"1\"}}",
             m "node_modules/p" (v1 ",\"devDependencies\":{\"q\":\"1\"}"), m "node_modules/q" (v1)])
         [occ "p" "1" true]),
-    ("scan npm: a root's registry-spec misses = unresolved, in file order (L6)", fun _ =>
+    ("scan npm: a root's registry-spec misses = unresolved, in decoded order (L6)", fun _ =>
       accepts
           (doc
             [m ""

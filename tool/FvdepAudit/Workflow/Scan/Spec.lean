@@ -9,9 +9,10 @@ reader (each reader's exactness = its own claim: `pnpmExact`, `npmExact`, `cargo
 `lakeExact`), K + L8 + B4 over the files read (`classify`, `cands`, `currentRows`, `rows`,
 `budget`: their own claims), then O's writes. Shared with the shipped code: R1's relation + its
 readers, the readers + K + L8 + B4, the texts (`lineOf`, `altLines`, `StatusHead.line`: tested
-presentation), the envelope (`envelope`: its layouts = `scanResults`), `jsonLine`. Written apart:
-the stage order, each stop's code + line, the effects + their arguments, A3's names + order, B1's
-cap, O2's labels, E2's notices + head. -/
+presentation), the envelope (`envelope`: its layouts = `scanResults`), `jsonLine`, R1's stop texts +
+E2's damaged-record wrapper (`Library.damaged`: their owners' tested presentation). Written apart:
+the stage order, each stop's code + scan's own O4 sentences, the effects + their arguments, A3's
+names + order, B1's cap, O2's labels, E2's notices + head. -/
 
 namespace FvdepAudit.Workflow.Scan.Spec
 

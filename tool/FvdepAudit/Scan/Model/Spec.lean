@@ -202,9 +202,8 @@ def VerdictS (x : ProfileRow) (fs : List (Fact × String)) (c : Coverage) (obs :
   let ts :=
     ((fs.filter fun f => decide (f.1 = .notObserved)).map fun f => f.2) ++
       if obs.alternative = true then ["environment selects " ++ pkg ++ " " ++ ver] else []
-  c = .covered ∧ v = { coverage := .covered, operations := ops } ∨
-    c = .conditional ∧ v = { coverage := .conditional, operations := ops, assumes := ts } ∨
-    c = .preview ∧ v = { coverage := .preview, assumes := ts }
+  c = .covered ∧ v = ⟨.covered, ops, [], []⟩ ∨
+    c = .conditional ∧ v = ⟨.conditional, ops, ts, []⟩ ∨ c = .preview ∧ v = ⟨.preview, none, ts, []⟩
 
 /-- K6: the suggestions `ss` for a not-covered `registry` occurrence of `pkg` at `ver` under `eco` —
 every K1 candidate of the published area whose id names `eco` + `pkg` at another package version, as
@@ -225,10 +224,10 @@ than `registry`: not covered (K2); else the viable candidate no other precedes (
 the same class + a lesser id: K5) gives `VerdictS`; none viable: not covered + K6's suggestions. -/
 def ClassifyS (rs : List ProfileRow) (ns : List Notice) (o : Occurrence) (v : Verdict) : Prop :=
   match o with
-  | .unresolved .. => v = { coverage := .unresolved }
-  | .resolved _ _ none _ _ _ => v = { coverage := .notCovered }
+  | .unresolved .. => v = ⟨.unresolved, none, [], []⟩
+  | .resolved _ _ none _ _ _ => v = ⟨.notCovered, none, [], []⟩
   | .resolved eco pkg (some ver) cls obs _ =>
-    cls ≠ .registry ∧ v = { coverage := .notCovered } ∨
+    cls ≠ .registry ∧ v = ⟨.notCovered, none, [], []⟩ ∨
       cls = .registry ∧
         ((∃ x fs c,
             ViableS rs ns eco pkg ver obs x fs c ∧
@@ -236,8 +235,7 @@ def ClassifyS (rs : List ProfileRow) (ns : List Notice) (o : Occurrence) (v : Ve
                 ViableS rs ns eco pkg ver obs y gs d → ¬(BetterS d c ∨ d = c ∧ y.id < x.id)) ∧
               VerdictS x fs c obs pkg ver v) ∨
           (∀ y gs d, ¬ViableS rs ns eco pkg ver obs y gs d) ∧
-            ∃ ss,
-              SuggestS rs ns eco pkg ver ss ∧ v = { coverage := .notCovered, suggestions := ss })
+            ∃ ss, SuggestS rs ns eco pkg ver ss ∧ v = ⟨.notCovered, none, [], ss⟩)
 
 /-! ## L8 + B4: rows + the report budget -/
 

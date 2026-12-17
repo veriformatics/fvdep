@@ -300,8 +300,7 @@ noncomputable def OccsS (ps : List Pkg) : List Occurrence :=
       if ¬LocalS p ∧ StateS ps (j, none) then
         some
           (.resolved .pypi p.name p.version (classS p.source.kind)
-            { artifact := .archives p.archives
-              alternative := decide (AltS ps p.name) } (decide (DirectS ps j)))
+            ⟨.archives p.archives, none, none, decide (AltS ps p.name)⟩ (decide (DirectS ps j)))
       else none
     | none => none
 
