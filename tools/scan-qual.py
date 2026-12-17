@@ -998,7 +998,7 @@ def rows_of(g: Graph) -> dict[Row, bool]:
 
 
 # ---------------------------------------------------------------- F1 pnpm-lock.yaml
-SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$')
+SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$', re.ASCII)
 SRI_ALG = {'sha1': 20, 'sha256': 32, 'sha384': 48, 'sha512': 64}
 
 
@@ -1197,13 +1197,13 @@ def pnpm_doc(doc: YMap, boot: bool, g: Graph) -> None:
         want('resolution' in e, f'{path}: missing member resolution')
         res = dict(ymap(e['resolution'], path + '/resolution'))
         nr = NAMED_REG.fullmatch(v)
-        if 'type' not in res and nr is not None and nr.group(1) != 'file' and SEMVER.match(nr.group(2)):
+        if 'type' not in res and nr is not None and nr.group(1) != 'file' and SEMVER.fullmatch(nr.group(2)):
             raise Refuse(f'{path}: a package from a named registry')
         ver = ystr(e['version'], path + '/version') if 'version' in e else None
         want(ver != '', f'{path}/version is empty')
         if 'name' in e:
             want(ystr(e['name'], path + '/name') == name, f'{path}/name differs from the key')
-        exact = bool(SEMVER.match(v))
+        exact = bool(SEMVER.fullmatch(v))
         want(exact or ver is not None, f'{path}: version required')
         cls, facts = pnpm_resolution(res, path + '/resolution', v, exact, g)
         if target is not None and facts is not None:
@@ -1220,7 +1220,7 @@ def pnpm_doc(doc: YMap, boot: bool, g: Graph) -> None:
             raise Refuse(f'{path}: no packages entry {base}')
         has_snap.add(base)
         name, ver, cls, facts = pk[base]
-        if any(gr.startswith('patch_hash=') for gr in groups):
+        if cls != 'local' and any(gr.startswith('patch_hash=') for gr in groups):   # L2 + L3: a local tree stays a root
             cls = 'patched'
         g.ids[('s', key)] = (name, ver, cls, facts)
         if cls == 'local':
@@ -1953,6 +1953,19 @@ def controls() -> list[tuple[str, str, bytes, str]]:
     put('pnpm.integrity-target', 'pnpm', pnpm('  a@1.0.0: {}\n', '1.0.0', 'settings:\n  autoInstallPeers: true\n  integrityTarget: tar\n\n'), 'accept 1 1')
     put('pnpm.integrity-target-int', 'pnpm', pnpm('  a@1.0.0: {}\n', '1.0.0', 'settings:\n  integrityTarget: 5\n\n'), 'refuse /settings/integrityTarget is no string')
     put('pnpm.settings-scalar', 'pnpm', pnpm('  a@1.0.0: {}\n', '1.0.0', 'settings: x\n\n'), 'refuse /settings is no mapping')
+    # F1 N4: an exact SemVer = the whole key text over ASCII digits; N5: a patch group over a local tree keeps it a root (L2 + L3)
+    def extra_pkg(key: str, body: str = '') -> str:
+        return pnpm('  a@1.0.0: {}\n', '1.0.0').replace('packages:\n\n', 'packages:\n\n  ' + key + ':\n    resolution: {integrity: ' + sri + '}\n' + body + '\n').replace('snapshots:\n\n', 'snapshots:\n\n  ' + key + ': {}\n\n')
+    put('pnpm.semver-prerelease', 'pnpm', extra_pkg('c@1.2.3-0a.b+01'), 'accept 1 1')
+    put('pnpm.semver-final-lf', 'pnpm', extra_pkg('"c@1.2.3\\n"'), 'refuse /packages/c@1.2.3')
+    put('pnpm.semver-unicode-digit', 'pnpm', extra_pkg('c@1\u0661.2.3'), 'refuse /packages/c@1')
+    put('pnpm.semver-leading-zero', 'pnpm', extra_pkg('c@1.2.3-01'), 'refuse /packages/c@1.2.3-01: version required')
+    def patched(pkg: str, res: str, ver: str = '') -> str:
+        return ("lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      p:\n        specifier: x\n        version: " + pkg.split('@', 1)[1] + '(patch_hash=abc)\n\n'
+                'packages:\n\n  d@1.0.0:\n    resolution: {integrity: ' + sri + '}\n\n  ' + pkg + ':\n    resolution: ' + res + '\n' + ver + '\n'
+                'snapshots:\n\n  d@1.0.0: {}\n\n  ' + pkg + '(patch_hash=abc):\n    dependencies:\n      d: 1.0.0\n')
+    put('pnpm.patch-local', 'pnpm', patched('p@file:../p', '{type: directory, directory: ../p}', '    version: 0.0.0\n'), 'accept 1 1')
+    put('pnpm.patch-registry', 'pnpm', patched('p@1.0.0', '{integrity: ' + sri + '}'), 'accept 2 1')
     # M3: inline tables on one line, the integer floor; CRLF; a git crate
     head = 'version = 4\n\n[[package]]\nname = "a"\nversion = "1.0.0"\n'
     crate = '\n[[package]]\nname = "b"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n'
