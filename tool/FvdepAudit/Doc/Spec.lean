@@ -1,6 +1,8 @@
+import FvdepAudit.Grow.Text.Spec
 import FvdepAudit.Json.Spec
 import FvdepAudit.Package.Grammar.Spec
 import FvdepCore.Doc
+import FvdepCore.Grow.State
 
 /-! Specs for fvdep's documents (contract `docs/contracts/U3-codecs.md` D1–D8), written from the
 contract apart from `FvdepCore.Doc`'s code: the text bound (D1), field syntax + well-formedness
@@ -115,6 +117,59 @@ def FeedCompatValue (v : Value) : Prop :=
       (t = .null ∨ ∃ s, t = .str s ∧ FvdepAudit.Package.Grammar.Spec.PlainNameText s) ∧
       SpellingFits (toString x)
 
+/-! ## U13 S4 members judged whole (D5 has no nullable object or untagged union) -/
+
+/-- U13 S4 `<rec>`'s layout. -/
+def recLayout (r : FvdepCore.Grow.Rec) : Value :=
+  .obj [("bytes", .int r.bytes), ("name", .str r.name), ("sha256", .str r.sha256)]
+
+/-- U13 S4 `<rec>`: `<int>` bytes (J's integers: ≤ 2^53 − 1), S4's name, a SHA-256 digest. -/
+def RecNodeWF (r : FvdepCore.Grow.Rec) : Prop :=
+  r.bytes ≤ 9007199254740991 ∧ FvdepAudit.Grow.Text.Spec.GrowNameText r.name ∧ DigestText r.sha256
+
+/-- U13 R1's spellings. -/
+def resultTextS : FvdepCore.Grow.Result → String
+  | .admitted => "admitted"
+  | .drafted => "drafted"
+  | .refused => "refused"
+  | .declined => "declined"
+  | .abandoned => "abandoned"
+  | .superseded => "superseded"
+
+/-- U13 S4 `<end>`'s layout (`at` = the end's time; an absent option = null). -/
+def endLayout (e : FvdepCore.Grow.End) : Value :=
+  .obj
+    [("admission", (e.admission.map recLayout).getD .null), ("at", .int e.time),
+      ("charged", .int e.charged), ("reason", (e.reason.map .str).getD .null),
+      ("result", .str (resultTextS e.result)),
+      ("tip", (e.tip.map fun c => .str (toString c)).getD .null)]
+
+/-- U13 S4 `<end>`: its record well formed, `<t>` (≤ 253,402,300,799: 9999-12-31T23:59:59Z),
+`<min>` (≤ 1,440), a reason text of 1–1,024 bytes without a Unicode `Cc`. -/
+def EndNodeWF (e : FvdepCore.Grow.End) : Prop :=
+  (∀ r, e.admission = some r → RecNodeWF r) ∧
+    e.time ≤ 253402300799 ∧ e.charged ≤ 1440 ∧ ∀ s, e.reason = some s → TextFits 1024 s
+
+/-- U13 S4 `<input>`'s two layouts. -/
+def inputLayout : FvdepCore.Grow.Input → Value
+  | .stored t b n d u =>
+    .obj [("at", .int t), ("bytes", .int b), ("name", .str n), ("sha256", .str d), ("url", .str u)]
+  | .absent a t n u =>
+    .obj [("absent", .str a), ("at", .int t), ("name", .str n), ("url", (u.map .str).getD .null)]
+
+/-- U13 S4 `<input>`: a stored input's `<t>`, `<int>`, name, digest + URL; an absent input's
+reason text, `<t>`, name + URL (or none). -/
+def InputNodeWF : FvdepCore.Grow.Input → Prop
+  | .stored t b n d u =>
+    t ≤ 253402300799 ∧
+      b ≤ 9007199254740991 ∧
+      FvdepAudit.Grow.Text.Spec.GrowNameText n ∧ DigestText d ∧ FvdepAudit.Grow.Text.Spec.UrlText u
+  | .absent a t n u =>
+    TextFits 1024 a ∧
+      t ≤ 253402300799 ∧
+      FvdepAudit.Grow.Text.Spec.GrowNameText n ∧
+      ∀ x, u = some x → FvdepAudit.Grow.Text.Spec.UrlText x
+
 /-- The meaning of each scalar rule (D2 syntax, enumerations, the evidence kind's nullness). -/
 def ruleHolds : Rule → Value → Prop
   | .null, v => v = .null
@@ -155,6 +210,16 @@ def ruleHolds : Rule → Value → Prop
   | .text cap, v => ∃ s, v = .str s ∧ TextFits cap s
   | .entryId, v => ∃ s, v = .str s ∧ EntryIdText s
   | .feedCompat, v => v = .null ∨ FeedCompatValue v
+  | .range lo hi, v => ∃ n : Nat, v = .int (n : Int) ∧ lo ≤ n ∧ n ≤ hi
+  | .rangeOrNull lo hi, v => v = .null ∨ ∃ n : Nat, v = .int (n : Int) ∧ lo ≤ n ∧ n ≤ hi
+  | .digestOrNull, v => v = .null ∨ ∃ s, v = .str s ∧ DigestText s
+  | .growName, v => ∃ s, v = .str s ∧ FvdepAudit.Grow.Text.Spec.GrowNameText s
+  | .growTarget, v => ∃ s, v = .str s ∧ FvdepAudit.Grow.Text.Spec.TargetText s
+  | .growPid, v => ∃ s, v = .str s ∧ FvdepAudit.Grow.Text.Spec.PidText s
+  | .growPkg, v => ∃ s, v = .str s ∧ FvdepAudit.Grow.Text.Spec.TransportNameText s
+  | .date, v => ∃ s, v = .str s ∧ FvdepAudit.Grow.Text.Spec.DateText s
+  | .growEnd, v => v = .null ∨ ∃ e, EndNodeWF e ∧ v = endLayout e
+  | .growInput, v => ∃ i, InputNodeWF i ∧ v = inputLayout i
 
 /-! ## D5 refusal walk: every violation, in order -/
 

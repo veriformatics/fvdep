@@ -8880,6 +8880,353 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `workflow-io` (the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, `lock`, `status`, `upgrade`, `outdated`, `fetch`, `list`, `show`, `brief`, `diff`, `build-lib`, `profile --check` + `scan`): each effect → its IO — E1's place (U12: `realpath` — a failure's cause from the operand's own `stat` when that fails, else a generic fault —, `stat` of `<dir>/.` + the cache root resolved, nothing created), the cache's destinations, S1's capture, T1's tools, the library's rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, the clock, the writer lock's guard, the replace in the guarded directory, a differential module's view, exports + the oracle's evaluation step (C7), `build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile --check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step + its frame = residue `adapter-step`; the library store's lock release (U11 L5: `storeUnlock` — the interpreter forgets the held handle before its `unlock`, so the handle drops + its descriptor's close releases the `flock` lock whatever `LOCK_UN` answers: inferred from flock(2) — a lock ends at `LOCK_UN` or when every descriptor of its open file closes; the handle opens close-on-exec, never duplicated —, unmeasured)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `library-store` (the library store's filesystem effects (U5b L2, L5) + P1–P2's reads: the lock (`flock` polled within `lockSeconds`), stale temps removed, staging (files written 0644 + fsynced, directories fsynced, the `.complete` marker last), the rename + `trees/` fsync, `head.json`'s F2 replace + read, links never followed when removing; each `fvdep.toml` candidate by `lstat`, the chosen one read through U3's reader; U11 L1–L5: the v2 store, its lock as the effects `storeLock` + `storeUnlock` (a lock still held at the run's end released by the interpreter), `lifecycle.json`'s F2 replace), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `hacl-sha256` (SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `FvdepIO.Hash`)), `toml-parse` (Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + redefined keys refused, the first error's position + message), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives)), `os` (OS, filesystem + process semantics)
 - Unproven (residue): none
 
+## `FvdepCore.Grow.Text`
+
+- Contract: U13 I1, Q1, S4 (<name>, <url>, <target>, <pid>), S6 (<date>, the window)
+- Claim: Each growth text check decides its spec written apart: npm transport names + versions (I1), Q1's targets (a parse = well-formed parts spelled back) + profile ids, S4's file names + URLs, S6's Gregorian dates + the six-day window.
+- Subject: `FvdepCore.Grow.Text.isTarget`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.GrowTextClaims.transportNameExact` (hash 0xdc40d1ae), proved by `FvdepAudit.Grow.Text.Proof.isTransportName_iff`:
+
+  ```lean
+  ∀ (s : String),
+    FvdepCore.Grow.Text.isTransportName s = true ↔ FvdepAudit.Grow.Text.Spec.TransportNameText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.versionExact` (hash 0x98dec709), proved by `FvdepAudit.Grow.Text.Proof.isVersion_iff`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Grow.Text.isVersion s = true ↔ FvdepAudit.Grow.Text.Spec.VersionText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.targetParseExact` (hash 0x9f2c3041), proved by `FvdepAudit.Grow.Text.Proof.parse_iff`:
+
+  ```lean
+  ∀ (s : String) (t : FvdepCore.Grow.Text.Target),
+    FvdepCore.Grow.Text.Target.parse s = some t ↔ FvdepAudit.Grow.Text.Spec.TargetWF t ∧ s = t.text
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.targetExact` (hash 0x697d911f), proved by `FvdepAudit.Grow.Text.Proof.isTarget_iff`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Grow.Text.isTarget s = true ↔ FvdepAudit.Grow.Text.Spec.TargetText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.pidExact` (hash 0xe988e5e3), proved by `FvdepAudit.Grow.Text.Proof.isPid_iff`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Grow.Text.isPid s = true ↔ FvdepAudit.Grow.Text.Spec.PidText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.nameExact` (hash 0x135c470a), proved by `FvdepAudit.Grow.Text.Proof.isName_iff`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Grow.Text.isName s = true ↔ FvdepAudit.Grow.Text.Spec.GrowNameText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.urlExact` (hash 0x1b5aa96), proved by `FvdepAudit.Grow.Text.Proof.isUrl_iff`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Grow.Text.isUrl s = true ↔ FvdepAudit.Grow.Text.Spec.UrlText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.dateExact` (hash 0x220a791c), proved by `FvdepAudit.Grow.Text.Proof.isDate_iff`:
+
+  ```lean
+  ∀ (s : String), FvdepCore.Grow.Text.isDate s = true ↔ FvdepAudit.Grow.Text.Spec.DateText s
+  ```
+- Statement `FvdepLedger.Rows.GrowTextClaims.sixDaysExact` (hash 0xbbf42721), proved by `FvdepAudit.Grow.Text.Proof.sixDays_iff`:
+
+  ```lean
+  ∀ (a b : String), FvdepCore.Grow.Text.sixDays a b = true ↔ FvdepAudit.Grow.Text.Spec.SixDaysS a b
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.State`
+
+- Contract: U13 S4
+- Claim: `state.json`: the JSON = the layout; the walk accepts exactly the layouts of well-formed node trees; the decode accepts exactly the well-formed states (S4's relations), else the first violation (the walk's, then the relations' in S4's order); the encode = the canonical text + LF of a well-formed state, decoded back; the typed read.
+- Subject: `FvdepCore.Grow.readState`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeExact` (hash 0x15186a08), proved by `FvdepAudit.Grow.State.Proof.state_encode`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.State), s.toJson = FvdepAudit.Grow.State.Spec.stateLayout s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateSchemaExact` (hash 0xfa6b0265), proved by `FvdepAudit.Grow.State.Proof.state_schema_exact`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy v = none ↔
+        ∃ s, FvdepAudit.Grow.State.Spec.StateNodeWF s ∧ v = FvdepAudit.Grow.State.Spec.stateLayout s)
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateDecodeOk` (hash 0x2d634b46), proved by `FvdepAudit.Grow.State.Proof.state_ok`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      ∀ (s : FvdepCore.Grow.State),
+        FvdepCore.Grow.State.ofJson v = Except.ok s ↔
+          FvdepAudit.Grow.State.Spec.StateWF s ∧ v = FvdepAudit.Grow.State.Spec.stateLayout s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateDecodeError` (hash 0xe3f81444), proved by `FvdepAudit.Grow.State.Proof.state_error`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      ∀ (e : FvdepCore.Doc.DocError),
+        FvdepCore.Grow.State.ofJson v = Except.error e ↔
+          FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy v = some e ∨
+            ∃ s,
+              FvdepAudit.Grow.State.Spec.StateNodeWF s ∧
+                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy v = none ∧
+                  v = FvdepAudit.Grow.State.Spec.stateLayout s ∧
+                    (FvdepAudit.Grow.State.Spec.stateViolationsS s).head? = some e
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateValid` (hash 0x36df8075), proved by `FvdepAudit.Grow.State.Proof.state_valid`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.State),
+    FvdepAudit.Grow.State.Spec.StateWF s → FvdepAudit.Json.Spec.Valid s.toJson
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateKindsExact` (hash 0xe28bc374), proved by `FvdepAudit.Grow.State.Proof.state_kinds`:
+
+  ```lean
+  FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Grow.stateTy = FvdepAudit.Grow.State.Spec.stateKinds
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeBytes` (hash 0x9e602350), proved by `FvdepAudit.Grow.State.Proof.encode_state_iff`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.State) (b : ByteArray),
+    FvdepCore.Grow.encodeState s = Except.ok b ↔
+      FvdepAudit.Grow.State.Spec.StateWF s ∧ b = FvdepAudit.Grow.State.Spec.stateBytes s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeError` (hash 0x7412bc52), proved by `FvdepAudit.Grow.State.Proof.encode_state_error`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.State) (e : FvdepCore.Doc.DocError),
+    FvdepCore.Grow.encodeState s = Except.error e ↔
+      FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy
+            (FvdepAudit.Grow.State.Spec.stateLayout s) =
+          some e ∨
+        FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy
+              (FvdepAudit.Grow.State.Spec.stateLayout s) =
+            none ∧
+          (FvdepAudit.Grow.State.Spec.stateViolationsS s).head? = some e
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesEncode` (hash 0xba7ae108), proved by `FvdepAudit.Grow.State.Proof.state_bytes_encode`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.State),
+    FvdepAudit.Grow.State.Spec.StateWF s →
+      FvdepCore.Grow.decodeState (FvdepAudit.Grow.State.Spec.stateBytes s) = Except.ok s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesOk` (hash 0x699c52b0), proved by `FvdepAudit.Grow.State.Proof.state_bytes_ok`:
+
+  ```lean
+  ∀ (b : ByteArray) (s : FvdepCore.Grow.State),
+    FvdepCore.Grow.decodeState b = Except.ok s ↔
+      FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) =
+          Except.ok (FvdepAudit.Grow.State.Spec.stateLayout s) ∧
+        FvdepAudit.Grow.State.Spec.StateWF s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesDoc` (hash 0xa056b549), proved by `FvdepAudit.Grow.State.Proof.state_bytes_doc`:
+
+  ```lean
+  ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
+    FvdepCore.Grow.decodeState b = Except.error (FvdepCore.Index.IndexError.doc e) ↔
+      ∃ v,
+        FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.ok v ∧
+          (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy v = some e ∨
+            ∃ s,
+              FvdepAudit.Grow.State.Spec.StateNodeWF s ∧
+                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy v = none ∧
+                  v = FvdepAudit.Grow.State.Spec.stateLayout s ∧
+                    (FvdepAudit.Grow.State.Spec.stateViolationsS s).head? = some e)
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesText` (hash 0x31ca9ed3), proved by `FvdepAudit.Grow.State.Proof.state_bytes_text`:
+
+  ```lean
+  ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
+    FvdepCore.Grow.decodeState b = Except.error (FvdepCore.Index.IndexError.text j) ↔
+      FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.error j
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateReadExact` (hash 0x4f0fc421), proved by `FvdepAudit.Grow.State.Proof.read_state_valid`:
+
+  ```lean
+  ∀ (o : FvdepCore.Project.FileObs) (s : FvdepCore.Grow.State),
+    FvdepCore.Grow.readState o = FvdepCore.Grow.StateRead.valid s ↔
+      o = FvdepCore.Project.FileObs.bytes (FvdepAudit.Grow.State.Spec.stateBytes s) ∧
+        FvdepAudit.Grow.State.Spec.StateWF s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateReadAbsent` (hash 0x6dd3929c), proved by `FvdepAudit.Grow.State.Proof.read_state_absent`:
+
+  ```lean
+  ∀ (o : FvdepCore.Project.FileObs),
+    FvdepCore.Grow.readState o = FvdepCore.Grow.StateRead.absent ↔
+      o = FvdepCore.Project.FileObs.absent
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Ranking`
+
+- Contract: U13 S6
+- Claim: `rankings/<sha256>.json`: the JSON = the layout; the decode accepts exactly the well-formed snapshots (1–10,000 entries, downloads descending then pkg ascending, pkg unique, a six-day window), else the first violation; the encode decodes back; the typed read checks the name = the bytes' SHA-256.
+- Subject: `FvdepCore.Grow.readSnapshot`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeExact` (hash 0x2ccbb412), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_encode`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.Snapshot), s.toJson = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotSchemaExact` (hash 0x1d5e9c5a), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_schema_exact`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy v = none ↔
+        ∃ s,
+          FvdepAudit.Grow.Ranking.Spec.SnapshotNodeWF s ∧
+            v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s)
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotDecodeOk` (hash 0xc763b158), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_ok`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      ∀ (s : FvdepCore.Grow.Snapshot),
+        FvdepCore.Grow.Snapshot.ofJson v = Except.ok s ↔
+          FvdepAudit.Grow.Ranking.Spec.SnapshotWF s ∧
+            v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotDecodeError` (hash 0x85202723), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_error`:
+
+  ```lean
+  ∀ (v : FvdepCore.Json.Value),
+    FvdepAudit.Json.Spec.Valid v →
+      ∀ (e : FvdepCore.Doc.DocError),
+        FvdepCore.Grow.Snapshot.ofJson v = Except.error e ↔
+          FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy v = some e ∨
+            ∃ s,
+              FvdepAudit.Grow.Ranking.Spec.SnapshotNodeWF s ∧
+                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy v = none ∧
+                  v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s ∧
+                    (FvdepAudit.Grow.Ranking.Spec.snapshotViolationsS s).head? = some e
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotValid` (hash 0x8b42a410), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_valid`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.Snapshot),
+    FvdepAudit.Grow.Ranking.Spec.SnapshotWF s → FvdepAudit.Json.Spec.Valid s.toJson
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotKindsExact` (hash 0x95f15ce1), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_kinds`:
+
+  ```lean
+  FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Grow.rankingTy =
+    FvdepAudit.Grow.Ranking.Spec.snapshotKinds
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeBytes` (hash 0x488711d0), proved by `FvdepAudit.Grow.Ranking.Proof.encode_snapshot_iff`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.Snapshot) (b : ByteArray),
+    FvdepCore.Grow.encodeSnapshot s = Except.ok b ↔
+      FvdepAudit.Grow.Ranking.Spec.SnapshotWF s ∧ b = FvdepAudit.Grow.Ranking.Spec.snapshotBytes s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeError` (hash 0x7b8e8ca2), proved by `FvdepAudit.Grow.Ranking.Proof.encode_snapshot_error`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.Snapshot) (e : FvdepCore.Doc.DocError),
+    FvdepCore.Grow.encodeSnapshot s = Except.error e ↔
+      FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy
+            (FvdepAudit.Grow.Ranking.Spec.snapshotLayout s) =
+          some e ∨
+        FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy
+              (FvdepAudit.Grow.Ranking.Spec.snapshotLayout s) =
+            none ∧
+          (FvdepAudit.Grow.Ranking.Spec.snapshotViolationsS s).head? = some e
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesEncode` (hash 0x39186af6), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_encode`:
+
+  ```lean
+  ∀ (s : FvdepCore.Grow.Snapshot),
+    FvdepAudit.Grow.Ranking.Spec.SnapshotWF s →
+      FvdepCore.Grow.decodeSnapshot (FvdepAudit.Grow.Ranking.Spec.snapshotBytes s) = Except.ok s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesOk` (hash 0x65b276d0), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_ok`:
+
+  ```lean
+  ∀ (b : ByteArray) (s : FvdepCore.Grow.Snapshot),
+    FvdepCore.Grow.decodeSnapshot b = Except.ok s ↔
+      FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) =
+          Except.ok (FvdepAudit.Grow.Ranking.Spec.snapshotLayout s) ∧
+        FvdepAudit.Grow.Ranking.Spec.SnapshotWF s
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesDoc` (hash 0x7181f72a), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_doc`:
+
+  ```lean
+  ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
+    FvdepCore.Grow.decodeSnapshot b = Except.error (FvdepCore.Index.IndexError.doc e) ↔
+      ∃ v,
+        FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.ok v ∧
+          (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy v = some e ∨
+            ∃ s,
+              FvdepAudit.Grow.Ranking.Spec.SnapshotNodeWF s ∧
+                FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.rankingTy v = none ∧
+                  v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s ∧
+                    (FvdepAudit.Grow.Ranking.Spec.snapshotViolationsS s).head? = some e)
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesText` (hash 0xee233021), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_text`:
+
+  ```lean
+  ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
+    FvdepCore.Grow.decodeSnapshot b = Except.error (FvdepCore.Index.IndexError.text j) ↔
+      FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.error j
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotReadExact` (hash 0x95833477), proved by `FvdepAudit.Grow.Ranking.Proof.read_snapshot_valid`:
+
+  ```lean
+  ∀ (sha : ByteArray → String) (name : String) (o : FvdepCore.Project.FileObs)
+    (s : FvdepCore.Grow.Snapshot),
+    FvdepCore.Grow.readSnapshot sha name o = FvdepCore.Grow.SnapshotRead.valid s ↔
+      o = FvdepCore.Project.FileObs.bytes (FvdepAudit.Grow.Ranking.Spec.snapshotBytes s) ∧
+        FvdepAudit.Grow.Ranking.Spec.SnapshotWF s ∧
+          sha (FvdepAudit.Grow.Ranking.Spec.snapshotBytes s) = name
+  ```
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotReadAbsent` (hash 0x1bb8d340), proved by `FvdepAudit.Grow.Ranking.Proof.read_snapshot_absent`:
+
+  ```lean
+  ∀ (sha : ByteArray → String) (name : String) (o : FvdepCore.Project.FileObs),
+    FvdepCore.Grow.readSnapshot sha name o = FvdepCore.Grow.SnapshotRead.absent ↔
+      o = FvdepCore.Project.FileObs.absent
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Config`
+
+- Contract: U13 S5
+- Claim: `config.toml`: M's tree → the settings exactly when `schema = 1`, every key known + an integer inside its bounds + the two cross-key bounds hold (`configExact`); the read: an absent file = every default, else M's tree (`configReadExact`).
+- Subject: `FvdepCore.Grow.readConfig`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.GrowConfigClaims.configExact` (hash 0xe3b6a05f), proved by `FvdepAudit.Grow.Config.Proof.config_ok`:
+
+  ```lean
+  ∀ (t : FvdepCore.Scan.Toml.Value) (c : FvdepCore.Grow.Config),
+    FvdepCore.Grow.configOf t = Except.ok c ↔ FvdepAudit.Grow.Config.Spec.ConfigS t c
+  ```
+- Statement `FvdepLedger.Rows.GrowConfigClaims.configReadExact` (hash 0xdfd7b0a2), proved by `FvdepAudit.Grow.Config.Proof.read_config_ok`:
+
+  ```lean
+  ∀ (path : String) (o : FvdepCore.Project.FileObs) (c : FvdepCore.Grow.Config),
+    FvdepCore.Grow.readConfig path o = FvdepCore.Grow.ConfigRead.ok c ↔
+      o = FvdepCore.Project.FileObs.absent ∧ c = FvdepCore.Grow.Config.defaults ∨
+        ∃ b t,
+          o = FvdepCore.Project.FileObs.bytes b ∧
+            FvdepCore.Scan.Toml.read b = Except.ok t ∧ FvdepAudit.Grow.Config.Spec.ConfigS t c
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

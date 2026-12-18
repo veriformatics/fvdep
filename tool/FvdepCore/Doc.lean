@@ -1,3 +1,4 @@
+import FvdepCore.Grow.Text
 import FvdepCore.Json
 import FvdepCore.Package.Grammar
 import FvdepCore.Status
@@ -210,6 +211,60 @@ def feedCompatOk : List (String × Value) → Bool
       ver.utf8ByteSize ≤ 65536
   | _ => false
 
+/-- U13 S4: an integer in `lo`–`hi`. -/
+def inRange (lo hi : Nat) (n : Int) : Bool := decide ((lo : Int) ≤ n ∧ n ≤ (hi : Int))
+
+/-- U13 S4 `<rec>`: exactly `bytes` (`<int>`), `name` (S4's), `sha256` (a digest). -/
+def growRecOk : Value → Bool
+  | .obj [("bytes", .int b), ("name", .str n), ("sha256", .str d)] =>
+    inRange 0 Json.maxInt b && Grow.Text.isName n && isDigest d
+  | _ => false
+
+/-- U13 S4: null or a `<rec>`. -/
+def recOrNullOk : Value → Bool
+  | .null => true
+  | .obj ms => growRecOk (.obj ms)
+  | _ => false
+
+/-- U13 S4: null or a `<text>`. -/
+def textOrNullOk : Value → Bool
+  | .null => true
+  | .str s => isText 1024 s
+  | _ => false
+
+/-- U13 S4: null or an `<oid>`. -/
+def oidOrNullOk : Value → Bool
+  | .null => true
+  | .str s => (Commit.parse s).isSome
+  | _ => false
+
+/-- U13 S4 `<end>`'s members: exactly `admission` (a rec or null), `at` (`<t>`), `charged`
+(`<min>`), `reason` (a text or null), `result` (R1's), `tip` (an object id or null). -/
+def growEndOk : List (String × Value) → Bool
+  |
+  [("admission", a), ("at", .int t), ("charged", .int c), ("reason", r), ("result", .str res),
+      ("tip", tip)] =>
+    recOrNullOk a && inRange 0 Grow.Text.maxTime t && inRange 0 1440 c && textOrNullOk r &&
+      Grow.Text.resultNames.contains res &&
+      oidOrNullOk tip
+  | _ => false
+
+/-- U13 S4: null or a `<url>`. -/
+def urlOrNullOk : Value → Bool
+  | .null => true
+  | .str s => Grow.Text.isUrl s
+  | _ => false
+
+/-- U13 S4 `<input>`'s members: the stored form (`at`, `bytes`, `name`, `sha256`, `url`) or the
+absent one (`absent`, `at`, `name`, `url` or null). -/
+def growInputOk : List (String × Value) → Bool
+  | [("at", .int t), ("bytes", .int b), ("name", .str n), ("sha256", .str d), ("url", .str u)] =>
+    inRange 0 Grow.Text.maxTime t && inRange 0 Json.maxInt b && Grow.Text.isName n && isDigest d &&
+      Grow.Text.isUrl u
+  | [("absent", .str a), ("at", .int t), ("name", .str n), ("url", u)] =>
+    isText 1024 a && inRange 0 Grow.Text.maxTime t && Grow.Text.isName n && urlOrNullOk u
+  | _ => false
+
 /-! ## D5 schema syntax + walk -/
 
 /-- A JSON value's kind (D5: a field's general type = a list of kinds). -/
@@ -271,6 +326,26 @@ inductive Rule where
   | entryId
   /-- U11 A1: a lifecycle compat edge (null or its object). -/
   | feedCompat
+  /-- U13 S4: an integer in `lo`–`hi`. -/
+  | range (lo hi : Nat)
+  /-- U13 S4: null or an integer in `lo`–`hi`. -/
+  | rangeOrNull (lo hi : Nat)
+  /-- U13 S4: null or a digest. -/
+  | digestOrNull
+  /-- U13 S4 `<name>`. -/
+  | growName
+  /-- U13 Q1: a target. -/
+  | growTarget
+  /-- U13 Q1: a versioned target (a profile id). -/
+  | growPid
+  /-- U13 I1: an npm transport name. -/
+  | growPkg
+  /-- U13 S6: a Gregorian date. -/
+  | date
+  /-- U13 S4: an attempt's end (null or its object: D5 has no nullable object). -/
+  | growEnd
+  /-- U13 S4: an input (either form's object: D5 has no untagged union). -/
+  | growInput
   deriving DecidableEq, Repr
 
 def Rule.check : Rule → Value → Bool
@@ -303,6 +378,19 @@ def Rule.check : Rule → Value → Bool
   | .entryId, .str s => isEntryId s
   | .feedCompat, .null => true
   | .feedCompat, .obj ms => feedCompatOk ms
+  | .range lo hi, .int n => inRange lo hi n
+  | .rangeOrNull _ _, .null => true
+  | .rangeOrNull lo hi, .int n => inRange lo hi n
+  | .digestOrNull, .null => true
+  | .digestOrNull, .str s => isDigest s
+  | .growName, .str s => Grow.Text.isName s
+  | .growTarget, .str s => Grow.Text.isTarget s
+  | .growPid, .str s => Grow.Text.isPid s
+  | .growPkg, .str s => Grow.Text.isTransportName s
+  | .date, .str s => Grow.Text.isDate s
+  | .growEnd, .null => true
+  | .growEnd, .obj ms => growEndOk ms
+  | .growInput, .obj ms => growInputOk ms
   | _, _ => false
 
 /-- An object's discriminator (D5 (a)): its key + the values it accepts; a string discriminator

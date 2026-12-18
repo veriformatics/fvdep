@@ -11,6 +11,8 @@ import FvdepAudit.CLib.Proof
 import FvdepAudit.Doc.Proof.Envelope
 import FvdepAudit.Doc.Proof.Lock
 import FvdepAudit.Export.Proof
+import FvdepAudit.Grow.Config.Proof
+import FvdepAudit.Grow.Ranking.Proof
 import FvdepAudit.Hash.Proof.Sha256
 import FvdepAudit.Index.Alpha.Proof
 import FvdepAudit.Index.Assemble.Proof.Claims
@@ -1911,6 +1913,224 @@ def lifecycleLocator : Prop :=
     locator rs m v = some s ↔ LocatorS rs m v s
 
 end FvdepLedger.Rows.LifecycleClaims
+
+namespace FvdepLedger.Rows.GrowTextClaims
+
+open FvdepCore.Grow.Text FvdepAudit.Grow.Text.Spec
+
+/-- U13 I1: `isTransportName` decides an npm transport name. -/
+def transportNameExact : Prop := ∀ (s : String), isTransportName s = true ↔ TransportNameText s
+
+/-- U13 I1: `isVersion` decides an npm version. -/
+def versionExact : Prop := ∀ (s : String), isVersion s = true ↔ VersionText s
+
+/-- U13 Q1: a text parses exactly when it spells well-formed parts, giving those parts. -/
+def targetParseExact : Prop :=
+  ∀ (s : String) (t : Target), Target.parse s = some t ↔ TargetWF t ∧ s = t.text
+
+/-- U13 S4 `<target>`. -/
+def targetExact : Prop := ∀ (s : String), isTarget s = true ↔ TargetText s
+
+/-- U13 S4 `<pid>`. -/
+def pidExact : Prop := ∀ (s : String), isPid s = true ↔ PidText s
+
+/-- U13 S4 `<name>`. -/
+def nameExact : Prop := ∀ (s : String), isName s = true ↔ GrowNameText s
+
+/-- U13 S4 `<url>`. -/
+def urlExact : Prop := ∀ (s : String), isUrl s = true ↔ UrlText s
+
+/-- U13 S6 `<date>`. -/
+def dateExact : Prop := ∀ (s : String), isDate s = true ↔ DateText s
+
+/-- U13 S6: `end − start = 6 days`. -/
+def sixDaysExact : Prop := ∀ (a b : String), sixDays a b = true ↔ SixDaysS a b
+
+end FvdepLedger.Rows.GrowTextClaims
+
+namespace FvdepLedger.Rows.GrowCodecClaims
+
+open FvdepCore.Json FvdepCore.Doc FvdepCore.Grow FvdepAudit.Doc.Spec FvdepAudit.Grow.State.Spec
+  FvdepAudit.Grow.Ranking.Spec
+open FvdepAudit.Index.Spec (withoutFinalLF)
+
+/-- U13 S4: a state's JSON is exactly its layout, written apart. -/
+def stateEncodeExact : Prop := ∀ (s : State), s.toJson = stateLayout s
+
+/-- U13 S4: on a J1-valid value the walk finds no violation exactly when the value is the layout of
+a state whose every node is well formed. -/
+def stateSchemaExact : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
+    firstViolation stateTy v = none ↔ ∃ s, StateNodeWF s ∧ v = stateLayout s
+
+/-- U13 S4: `State.ofJson` accepts exactly the layouts of well-formed states, returning that
+state. -/
+def stateDecodeOk : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (s : State),
+    State.ofJson v = .ok s ↔ StateWF s ∧ v = stateLayout s
+
+/-- U13 S4: `State.ofJson` refuses with the walk's first violation, else the first relational
+one. -/
+def stateDecodeError : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (e : DocError),
+    State.ofJson v = .error e ↔
+      firstViolation stateTy v = some e ∨
+        ∃ s,
+          StateNodeWF s ∧
+            firstViolation stateTy v = none ∧
+            v = stateLayout s ∧ (stateViolationsS s).head? = some e
+
+/-- U13 S4: a well-formed state's JSON is a J1-valid value. -/
+def stateValid : Prop := ∀ (s : State) (_h : StateWF s), FvdepAudit.Json.Spec.Valid s.toJson
+
+/-- U13 S4: each field's general type in the schema data = S4's, written apart. -/
+def stateKindsExact : Prop := kindTable "" [] stateTy = stateKinds
+
+/-- U13 S4: encoding refuses a state outside schema 1, else gives its canonical text + LF. -/
+def stateEncodeBytes : Prop :=
+  ∀ (s : State) (b : ByteArray), encodeState s = .ok b ↔ StateWF s ∧ b = stateBytes s
+
+/-- U13 S4: encoding refuses with the first violation of the state's layout. -/
+def stateEncodeError : Prop :=
+  ∀ (s : State) (e : DocError),
+    encodeState s = .error e ↔
+      firstViolation stateTy (stateLayout s) = some e ∨
+        firstViolation stateTy (stateLayout s) = none ∧ (stateViolationsS s).head? = some e
+
+/-- U13 S4: a well-formed state's bytes decode back to it. -/
+def stateBytesEncode : Prop := ∀ (s : State) (_h : StateWF s), decodeState (stateBytes s) = .ok s
+
+/-- U13 S4: `decodeState` accepts exactly the bytes J decodes (one final LF removed) to the layout
+of a well-formed state, returning that state. -/
+def stateBytesOk : Prop :=
+  ∀ (b : ByteArray) (s : State),
+    decodeState b = .ok s ↔ decode (withoutFinalLF b) = .ok (stateLayout s) ∧ StateWF s
+
+/-- U13 S4: a document refusal of `decodeState` = the first violation of the decoded value. -/
+def stateBytesDoc : Prop :=
+  ∀ (b : ByteArray) (e : DocError),
+    decodeState b = .error (.doc e) ↔
+      ∃ v,
+        decode (withoutFinalLF b) = .ok v ∧
+          (firstViolation stateTy v = some e ∨
+            ∃ s,
+              StateNodeWF s ∧
+                firstViolation stateTy v = none ∧
+                v = stateLayout s ∧ (stateViolationsS s).head? = some e)
+
+/-- U13 S4: a text refusal of `decodeState` = J's refusal of the bytes. -/
+def stateBytesText : Prop :=
+  ∀ (b : ByteArray) (j : DecodeError),
+    decodeState b = .error (.text j) ↔ decode (withoutFinalLF b) = .error j
+
+/-- U13 S4: the typed read is valid exactly for the canonical bytes of a well-formed state. -/
+def stateReadExact : Prop :=
+  ∀ (o : FvdepCore.Project.FileObs) (s : State),
+    readState o = .valid s ↔ o = .bytes (stateBytes s) ∧ StateWF s
+
+/-- U13 S4: the typed read is absent (the empty state) for `ENOENT` alone. -/
+def stateReadAbsent : Prop := ∀ (o : FvdepCore.Project.FileObs), readState o = .absent ↔ o = .absent
+
+/-- U13 S6: a snapshot's JSON is exactly its layout, written apart. -/
+def snapshotEncodeExact : Prop := ∀ (s : Snapshot), s.toJson = snapshotLayout s
+
+/-- U13 S6: the walk finds no violation exactly on the layouts of well-formed node trees. -/
+def snapshotSchemaExact : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v),
+    firstViolation rankingTy v = none ↔ ∃ s, SnapshotNodeWF s ∧ v = snapshotLayout s
+
+/-- U13 S6: `Snapshot.ofJson` accepts exactly the layouts of well-formed snapshots. -/
+def snapshotDecodeOk : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (s : Snapshot),
+    Snapshot.ofJson v = .ok s ↔ SnapshotWF s ∧ v = snapshotLayout s
+
+/-- U13 S6: `Snapshot.ofJson` refuses with the walk's first violation, else the first relational
+one. -/
+def snapshotDecodeError : Prop :=
+  ∀ (v : Value) (_hv : FvdepAudit.Json.Spec.Valid v) (e : DocError),
+    Snapshot.ofJson v = .error e ↔
+      firstViolation rankingTy v = some e ∨
+        ∃ s,
+          SnapshotNodeWF s ∧
+            firstViolation rankingTy v = none ∧
+            v = snapshotLayout s ∧ (snapshotViolationsS s).head? = some e
+
+/-- U13 S6: a well-formed snapshot's JSON is a J1-valid value. -/
+def snapshotValid : Prop :=
+  ∀ (s : Snapshot) (_h : SnapshotWF s), FvdepAudit.Json.Spec.Valid s.toJson
+
+/-- U13 S6: each field's general type = S6's, written apart. -/
+def snapshotKindsExact : Prop := kindTable "" [] rankingTy = snapshotKinds
+
+/-- U13 S6: encoding refuses a snapshot outside schema 1, else gives its canonical text + LF. -/
+def snapshotEncodeBytes : Prop :=
+  ∀ (s : Snapshot) (b : ByteArray), encodeSnapshot s = .ok b ↔ SnapshotWF s ∧ b = snapshotBytes s
+
+/-- U13 S6: encoding refuses with the first violation of the snapshot's layout. -/
+def snapshotEncodeError : Prop :=
+  ∀ (s : Snapshot) (e : DocError),
+    encodeSnapshot s = .error e ↔
+      firstViolation rankingTy (snapshotLayout s) = some e ∨
+        firstViolation rankingTy (snapshotLayout s) = none ∧ (snapshotViolationsS s).head? = some e
+
+/-- U13 S6: a well-formed snapshot's bytes decode back to it. -/
+def snapshotBytesEncode : Prop :=
+  ∀ (s : Snapshot) (_h : SnapshotWF s), decodeSnapshot (snapshotBytes s) = .ok s
+
+/-- U13 S6: `decodeSnapshot` accepts exactly the bytes J decodes to a well-formed snapshot's
+layout. -/
+def snapshotBytesOk : Prop :=
+  ∀ (b : ByteArray) (s : Snapshot),
+    decodeSnapshot b = .ok s ↔ decode (withoutFinalLF b) = .ok (snapshotLayout s) ∧ SnapshotWF s
+
+/-- U13 S6: a document refusal of `decodeSnapshot` = the first violation of the decoded value. -/
+def snapshotBytesDoc : Prop :=
+  ∀ (b : ByteArray) (e : DocError),
+    decodeSnapshot b = .error (.doc e) ↔
+      ∃ v,
+        decode (withoutFinalLF b) = .ok v ∧
+          (firstViolation rankingTy v = some e ∨
+            ∃ s,
+              SnapshotNodeWF s ∧
+                firstViolation rankingTy v = none ∧
+                v = snapshotLayout s ∧ (snapshotViolationsS s).head? = some e)
+
+/-- U13 S6: a text refusal of `decodeSnapshot` = J's refusal of the bytes. -/
+def snapshotBytesText : Prop :=
+  ∀ (b : ByteArray) (j : DecodeError),
+    decodeSnapshot b = .error (.text j) ↔ decode (withoutFinalLF b) = .error j
+
+/-- U13 S6: the typed read is valid exactly for the canonical bytes of a well-formed snapshot named
+by their SHA-256. -/
+def snapshotReadExact : Prop :=
+  ∀ (sha : ByteArray → String) (name : String) (o : FvdepCore.Project.FileObs) (s : Snapshot),
+    readSnapshot sha name o = .valid s ↔
+      o = .bytes (snapshotBytes s) ∧ SnapshotWF s ∧ sha (snapshotBytes s) = name
+
+/-- U13 S6: the typed read is absent for `ENOENT` alone. -/
+def snapshotReadAbsent : Prop :=
+  ∀ (sha : ByteArray → String) (name : String) (o : FvdepCore.Project.FileObs),
+    readSnapshot sha name o = .absent ↔ o = .absent
+
+end FvdepLedger.Rows.GrowCodecClaims
+
+namespace FvdepLedger.Rows.GrowConfigClaims
+
+open FvdepCore.Grow FvdepAudit.Grow.Config.Spec
+
+/-- U13 S5: M's tree → the settings exactly when `ConfigS` describes the tree. -/
+def configExact : Prop :=
+  ∀ (t : FvdepCore.Scan.Toml.Value) (c : Config), configOf t = .ok c ↔ ConfigS t c
+
+/-- U13 S5: the read gives settings exactly for an absent file (every default) or bytes M reads to a
+tree `ConfigS` describes. -/
+def configReadExact : Prop :=
+  ∀ (path : String) (o : FvdepCore.Project.FileObs) (c : Config),
+    readConfig path o = .ok c ↔
+      o = .absent ∧ c = Config.defaults ∨
+        ∃ b t, o = .bytes b ∧ FvdepCore.Scan.Toml.read b = .ok t ∧ ConfigS t c
+
+end FvdepLedger.Rows.GrowConfigClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -11362,6 +11582,114 @@ def scanTrieRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U13 I1, Q1, S4 + S6 texts: the growth text checks (reached through D5's rules). -/
+def growTextRow : Row :=
+  { component := `FvdepCore.Grow.Text
+    contract := "U13 I1, Q1, S4 (<name>, <url>, <target>, <pid>), S6 (<date>, the window)"
+    claim :=
+      "Each growth text check decides its spec written apart: npm transport names + versions " ++
+        "(I1), Q1's targets (a parse = well-formed parts spelled back) + profile ids, S4's file " ++
+        "names + URLs, S6's Gregorian dates + the six-day window."
+    claims :=
+      [(``GrowTextClaims.transportNameExact, ``FvdepAudit.Grow.Text.Proof.isTransportName_iff),
+        (``GrowTextClaims.versionExact, ``FvdepAudit.Grow.Text.Proof.isVersion_iff),
+        (``GrowTextClaims.targetParseExact, ``FvdepAudit.Grow.Text.Proof.parse_iff),
+        (``GrowTextClaims.targetExact, ``FvdepAudit.Grow.Text.Proof.isTarget_iff),
+        (``GrowTextClaims.pidExact, ``FvdepAudit.Grow.Text.Proof.isPid_iff),
+        (``GrowTextClaims.nameExact, ``FvdepAudit.Grow.Text.Proof.isName_iff),
+        (``GrowTextClaims.urlExact, ``FvdepAudit.Grow.Text.Proof.isUrl_iff),
+        (``GrowTextClaims.dateExact, ``FvdepAudit.Grow.Text.Proof.isDate_iff),
+        (``GrowTextClaims.sixDaysExact, ``FvdepAudit.Grow.Text.Proof.sixDays_iff)]
+    subject := ``FvdepCore.Grow.Text.isTarget
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U13 S4: the growth state codec. -/
+def growStateRow : Row :=
+  { component := `FvdepCore.Grow.State
+    contract := "U13 S4"
+    claim :=
+      "`state.json`: the JSON = the layout; the walk accepts exactly the layouts of well-formed " ++
+        "node trees; the decode accepts exactly the well-formed states (S4's relations), " ++
+        "else the " ++
+        "first violation (the walk's, then the relations' in S4's order); the encode = the " ++
+        "canonical text + LF of a well-formed state, decoded back; the typed read."
+    claims :=
+      [(``GrowCodecClaims.stateEncodeExact, ``FvdepAudit.Grow.State.Proof.state_encode),
+        (``GrowCodecClaims.stateSchemaExact, ``FvdepAudit.Grow.State.Proof.state_schema_exact),
+        (``GrowCodecClaims.stateDecodeOk, ``FvdepAudit.Grow.State.Proof.state_ok),
+        (``GrowCodecClaims.stateDecodeError, ``FvdepAudit.Grow.State.Proof.state_error),
+        (``GrowCodecClaims.stateValid, ``FvdepAudit.Grow.State.Proof.state_valid),
+        (``GrowCodecClaims.stateKindsExact, ``FvdepAudit.Grow.State.Proof.state_kinds),
+        (``GrowCodecClaims.stateEncodeBytes, ``FvdepAudit.Grow.State.Proof.encode_state_iff),
+        (``GrowCodecClaims.stateEncodeError, ``FvdepAudit.Grow.State.Proof.encode_state_error),
+        (``GrowCodecClaims.stateBytesEncode, ``FvdepAudit.Grow.State.Proof.state_bytes_encode),
+        (``GrowCodecClaims.stateBytesOk, ``FvdepAudit.Grow.State.Proof.state_bytes_ok),
+        (``GrowCodecClaims.stateBytesDoc, ``FvdepAudit.Grow.State.Proof.state_bytes_doc),
+        (``GrowCodecClaims.stateBytesText, ``FvdepAudit.Grow.State.Proof.state_bytes_text),
+        (``GrowCodecClaims.stateReadExact, ``FvdepAudit.Grow.State.Proof.read_state_valid),
+        (``GrowCodecClaims.stateReadAbsent, ``FvdepAudit.Grow.State.Proof.read_state_absent)]
+    subject := ``FvdepCore.Grow.readState
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 S6: the ranking snapshot codec. -/
+def growRankingRow : Row :=
+  { component := `FvdepCore.Grow.Ranking
+    contract := "U13 S6"
+    claim :=
+      "`rankings/<sha256>.json`: the JSON = the layout; the decode accepts exactly the " ++
+        "well-formed snapshots (1–10,000 entries, downloads descending then pkg ascending, pkg " ++
+        "unique, a six-day window), else the first violation; the encode decodes back; " ++
+        "the typed " ++
+        "read checks the name = the bytes' SHA-256."
+    claims :=
+      [(``GrowCodecClaims.snapshotEncodeExact, ``FvdepAudit.Grow.Ranking.Proof.snapshot_encode),
+        (``GrowCodecClaims.snapshotSchemaExact,
+          ``FvdepAudit.Grow.Ranking.Proof.snapshot_schema_exact),
+        (``GrowCodecClaims.snapshotDecodeOk, ``FvdepAudit.Grow.Ranking.Proof.snapshot_ok),
+        (``GrowCodecClaims.snapshotDecodeError, ``FvdepAudit.Grow.Ranking.Proof.snapshot_error),
+        (``GrowCodecClaims.snapshotValid, ``FvdepAudit.Grow.Ranking.Proof.snapshot_valid),
+        (``GrowCodecClaims.snapshotKindsExact, ``FvdepAudit.Grow.Ranking.Proof.snapshot_kinds),
+        (``GrowCodecClaims.snapshotEncodeBytes,
+          ``FvdepAudit.Grow.Ranking.Proof.encode_snapshot_iff),
+        (``GrowCodecClaims.snapshotEncodeError,
+          ``FvdepAudit.Grow.Ranking.Proof.encode_snapshot_error),
+        (``GrowCodecClaims.snapshotBytesEncode,
+          ``FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_encode),
+        (``GrowCodecClaims.snapshotBytesOk, ``FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_ok),
+        (``GrowCodecClaims.snapshotBytesDoc, ``FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_doc),
+        (``GrowCodecClaims.snapshotBytesText, ``FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_text),
+        (``GrowCodecClaims.snapshotReadExact, ``FvdepAudit.Grow.Ranking.Proof.read_snapshot_valid),
+        (``GrowCodecClaims.snapshotReadAbsent,
+          ``FvdepAudit.Grow.Ranking.Proof.read_snapshot_absent)]
+    subject := ``FvdepCore.Grow.readSnapshot
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 S5: the operator's settings. -/
+def growConfigRow : Row :=
+  { component := `FvdepCore.Grow.Config
+    contract := "U13 S5"
+    claim :=
+      "`config.toml`: M's tree → the settings exactly when `schema = 1`, every key known + an " ++
+        "integer inside its bounds + the two cross-key bounds hold (`configExact`); the read: " ++
+        "an absent file = every default, else M's tree (`configReadExact`)."
+    claims :=
+      [(``GrowConfigClaims.configExact, ``FvdepAudit.Grow.Config.Proof.config_ok),
+        (``GrowConfigClaims.configReadExact, ``FvdepAudit.Grow.Config.Proof.read_config_ok)]
+    subject := ``FvdepCore.Grow.readConfig
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
 /-- U12 A + E + O: `fvdep scan` as a pure effect plan. -/
 def scanPlanRow : Row :=
   { component := `FvdepCore.Workflow.Scan
@@ -11460,7 +11788,8 @@ def ledger : Ledger :=
         clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
-        scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow]
+        scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
+        growStateRow, growRankingRow, growConfigRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

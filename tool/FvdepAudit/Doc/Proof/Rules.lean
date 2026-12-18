@@ -1,4 +1,5 @@
 import FvdepAudit.Doc.Spec
+import FvdepAudit.Grow.Text.Proof
 import FvdepAudit.Package.Grammar.Proof
 
 /-! Each shipped field check decides its D2 predicate (`Rule.check r v = true ↔ ruleHolds r v`). -/
@@ -184,12 +185,242 @@ theorem feedCompatOk_iff (ms : List (String × Value)) :
       EntryVersion.parse_toString, Option.isSome_some, decide_eq_true_eq]
     exact ⟨⟨⟨hst, ht⟩, trivial⟩, hx⟩
 
+/-! ## U13 growth members -/
+
+theorem inRange_iff (lo hi : Nat) (n : Int) :
+    inRange lo hi n = true ↔ ∃ k : Nat, n = (k : Int) ∧ lo ≤ k ∧ k ≤ hi := by
+  simp only [inRange, decide_eq_true_eq]
+  constructor
+  · rintro ⟨h1, h2⟩
+    exact ⟨n.toNat, by omega, by omega, by omega⟩
+  · rintro ⟨k, rfl, h1, h2⟩
+    exact ⟨by omega, by omega⟩
+
+theorem maxInt_eq : FvdepCore.Json.maxInt = 9007199254740991 := rfl
+
+theorem maxTime_eq : FvdepCore.Grow.Text.maxTime = 253402300799 := rfl
+
+theorem resultNames_iff (s : String) :
+    FvdepCore.Grow.Text.resultNames.contains s = true ↔ ∃ r, s = resultTextS r := by
+  simp only [FvdepCore.Grow.Text.resultNames, List.contains_iff_mem, List.mem_cons,
+    List.not_mem_nil, or_false]
+  constructor
+  · rintro (rfl | rfl | rfl | rfl | rfl | rfl)
+    · exact ⟨.admitted, rfl⟩
+    · exact ⟨.drafted, rfl⟩
+    · exact ⟨.refused, rfl⟩
+    · exact ⟨.declined, rfl⟩
+    · exact ⟨.abandoned, rfl⟩
+    · exact ⟨.superseded, rfl⟩
+  · rintro ⟨r, rfl⟩
+    cases r <;> simp [resultTextS]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem growRecOk_iff (v : Value) : growRecOk v = true ↔ ∃ r, RecNodeWF r ∧ v = recLayout r := by
+  constructor
+  · intro h
+    unfold growRecOk at h
+    split at h
+    · rename_i b n d
+      simp only [Bool.and_eq_true, inRange_iff, isName_iff, isDigest_iff, maxInt_eq] at h
+      obtain ⟨⟨⟨k, rfl, -, hk⟩, hn⟩, hd⟩ := h
+      exact ⟨⟨k, n, d⟩, ⟨hk, hn, hd⟩, rfl⟩
+    · simp at h
+  · rintro ⟨⟨k, n, d⟩, ⟨hk, hn, hd⟩, rfl⟩
+    simp only [recLayout, growRecOk, Bool.and_eq_true, inRange_iff, isName_iff, isDigest_iff,
+      maxInt_eq]
+    exact ⟨⟨⟨k, rfl, Nat.zero_le _, hk⟩, hn⟩, hd⟩
+
+theorem recOrNullOk_iff (a : Value) :
+    recOrNullOk a = true ↔
+      ∃ o : Option FvdepCore.Grow.Rec,
+        (∀ r, o = some r → RecNodeWF r) ∧ a = (o.map recLayout).getD .null := by
+  constructor
+  · intro h
+    cases a
+    case null => exact ⟨none, by simp, rfl⟩
+    case obj ms =>
+      obtain ⟨r, hr, he⟩ := (growRecOk_iff (.obj ms)).mp h
+      exact ⟨some r, by simpa using hr, by simpa using he⟩
+    all_goals simp [recOrNullOk] at h
+  · rintro ⟨o, ho, rfl⟩
+    cases o with
+    | none => rfl
+    | some r =>
+      have := (growRecOk_iff (recLayout r)).mpr ⟨r, ho r rfl, rfl⟩
+      simpa [recOrNullOk, recLayout] using this
+
+theorem textOrNullOk_iff (v : Value) :
+    textOrNullOk v = true ↔
+      ∃ o : Option String, (∀ s, o = some s → TextFits 1024 s) ∧ v = (o.map .str).getD .null := by
+  constructor
+  · intro h
+    cases v
+    case null => exact ⟨none, by simp, rfl⟩
+    case str s => exact ⟨some s, by simpa [textOrNullOk, isText_iff] using h, rfl⟩
+    all_goals simp [textOrNullOk] at h
+  · rintro ⟨o, ho, rfl⟩
+    cases o with
+    | none => rfl
+    | some s => simpa [textOrNullOk, isText_iff] using ho s rfl
+
+theorem oidOrNullOk_iff (v : Value) :
+    oidOrNullOk v = true ↔
+      ∃ o : Option Commit, v = (o.map fun c => .str (toString c)).getD .null := by
+  constructor
+  · intro h
+    cases v
+    case null => exact ⟨none, rfl⟩
+    case str s =>
+      simp only [oidOrNullOk] at h
+      obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
+      exact ⟨some c, by simp [(Commit.toString_parse hc)]⟩
+    all_goals simp [oidOrNullOk] at h
+  · rintro ⟨o, rfl⟩
+    cases o with
+    | none => rfl
+    | some c => simp [oidOrNullOk, Commit.parse_toString]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem urlOrNullOk_iff (v : Value) :
+    urlOrNullOk v = true ↔
+      ∃ o : Option String,
+        (∀ x, o = some x → FvdepAudit.Grow.Text.Spec.UrlText x) ∧ v = (o.map .str).getD .null := by
+  constructor
+  · intro h
+    cases v
+    case null => exact ⟨none, by simp, rfl⟩
+    case str s => exact ⟨some s, by simpa [urlOrNullOk, isUrl_iff] using h, rfl⟩
+    all_goals simp [urlOrNullOk] at h
+  · rintro ⟨o, ho, rfl⟩
+    cases o with
+    | none => rfl
+    | some s => simpa [urlOrNullOk, isUrl_iff] using ho s rfl
+
+theorem growEndOk_iff (ms : List (String × Value)) :
+    growEndOk ms = true ↔ ∃ e, EndNodeWF e ∧ Value.obj ms = endLayout e := by
+  constructor
+  · intro h
+    unfold growEndOk at h
+    split at h
+    · rename_i a t c r res tip
+      simp only [Bool.and_eq_true, recOrNullOk_iff, inRange_iff, textOrNullOk_iff, resultNames_iff,
+        oidOrNullOk_iff, maxTime_eq] at h
+      obtain
+        ⟨⟨⟨⟨⟨⟨o, ho, rfl⟩, ⟨kt, rfl, -, ht⟩⟩, ⟨kc, rfl, -, hc⟩⟩, ⟨orr, hor, rfl⟩⟩, ⟨res', rfl⟩⟩,
+          ⟨ot, rfl⟩⟩ :=
+        h
+      exact ⟨⟨o, kt, kc, orr, res', ot⟩, ⟨ho, ht, hc, hor⟩, rfl⟩
+    · simp at h
+  · rintro ⟨⟨o, t, c, r, res, tip⟩, ⟨ho, ht, hc, hr⟩, he⟩
+    simp only [endLayout, Value.obj.injEq] at he
+    subst he
+    simp only [growEndOk, Bool.and_eq_true, recOrNullOk_iff, inRange_iff, textOrNullOk_iff,
+      resultNames_iff, oidOrNullOk_iff, maxTime_eq]
+    exact
+      ⟨⟨⟨⟨⟨⟨o, ho, rfl⟩, ⟨t, rfl, Nat.zero_le _, ht⟩⟩, ⟨c, rfl, Nat.zero_le _, hc⟩⟩, ⟨r, hr, rfl⟩⟩,
+          ⟨res, rfl⟩⟩,
+        ⟨tip, rfl⟩⟩
+
+open FvdepAudit.Grow.Text.Proof in
+theorem growInputOk_iff (ms : List (String × Value)) :
+    growInputOk ms = true ↔ ∃ i, InputNodeWF i ∧ Value.obj ms = inputLayout i := by
+  constructor
+  · intro h
+    unfold growInputOk at h
+    split at h
+    · rename_i t b n d u
+      simp only [Bool.and_eq_true, inRange_iff, isName_iff, isDigest_iff, isUrl_iff, maxTime_eq,
+        maxInt_eq] at h
+      obtain ⟨⟨⟨⟨⟨kt, rfl, -, ht⟩, ⟨kb, rfl, -, hb⟩⟩, hn⟩, hd⟩, hu⟩ := h
+      exact ⟨.stored kt kb n d u, ⟨ht, hb, hn, hd, hu⟩, rfl⟩
+    · rename_i a t n u
+      simp only [Bool.and_eq_true, isText_iff, inRange_iff, isName_iff, urlOrNullOk_iff,
+        maxTime_eq] at h
+      obtain ⟨⟨⟨ha, ⟨kt, rfl, -, ht⟩⟩, hn⟩, ⟨o, ho, rfl⟩⟩ := h
+      exact ⟨.absent a kt n o, ⟨ha, ht, hn, ho⟩, rfl⟩
+    · simp at h
+  · rintro ⟨i, hi, he⟩
+    cases i with
+    | stored t b n d u =>
+      obtain ⟨ht, hb, hn, hd, hu⟩ := hi
+      simp only [inputLayout, Value.obj.injEq] at he
+      subst he
+      simp only [growInputOk, Bool.and_eq_true, inRange_iff, isName_iff, isDigest_iff, isUrl_iff,
+        maxTime_eq, maxInt_eq]
+      exact ⟨⟨⟨⟨⟨t, rfl, Nat.zero_le _, ht⟩, ⟨b, rfl, Nat.zero_le _, hb⟩⟩, hn⟩, hd⟩, hu⟩
+    | absent a t n u =>
+      obtain ⟨ha, ht, hn, hu⟩ := hi
+      simp only [inputLayout, Value.obj.injEq] at he
+      subst he
+      simp only [growInputOk, Bool.and_eq_true, isText_iff, inRange_iff, isName_iff,
+        urlOrNullOk_iff, maxTime_eq]
+      exact ⟨⟨⟨ha, ⟨t, rfl, Nat.zero_le _, ht⟩⟩, hn⟩, ⟨u, hu, rfl⟩⟩
+
+theorem check_range (lo hi : Nat) (v : Value) :
+    (Rule.range lo hi).check v = true ↔ ruleHolds (.range lo hi) v := by
+  cases v <;> simp [Rule.check, ruleHolds, inRange_iff]
+
+theorem check_rangeOrNull (lo hi : Nat) (v : Value) :
+    (Rule.rangeOrNull lo hi).check v = true ↔ ruleHolds (.rangeOrNull lo hi) v := by
+  cases v <;> simp [Rule.check, ruleHolds, inRange_iff]
+
+theorem check_digestOrNull (v : Value) :
+    Rule.digestOrNull.check v = true ↔ ruleHolds .digestOrNull v := by
+  cases v <;> simp [Rule.check, ruleHolds, isDigest_iff]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem check_growName (v : Value) : Rule.growName.check v = true ↔ ruleHolds .growName v := by
+  cases v <;> simp [Rule.check, ruleHolds, isName_iff]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem check_growTarget (v : Value) :
+    Rule.growTarget.check v = true ↔ ruleHolds .growTarget v := by
+  cases v <;> simp [Rule.check, ruleHolds, isTarget_iff]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem check_growPid (v : Value) : Rule.growPid.check v = true ↔ ruleHolds .growPid v := by
+  cases v <;> simp [Rule.check, ruleHolds, isPid_iff]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem check_growPkg (v : Value) : Rule.growPkg.check v = true ↔ ruleHolds .growPkg v := by
+  cases v <;> simp [Rule.check, ruleHolds, isTransportName_iff]
+
+open FvdepAudit.Grow.Text.Proof in
+theorem check_date (v : Value) : Rule.date.check v = true ↔ ruleHolds .date v := by
+  cases v <;> simp [Rule.check, ruleHolds, isDate_iff]
+
+theorem check_growEnd (v : Value) : Rule.growEnd.check v = true ↔ ruleHolds .growEnd v := by
+  cases v
+  case obj ms => simpa [Rule.check, ruleHolds] using growEndOk_iff ms
+  all_goals simp [Rule.check, ruleHolds, endLayout]
+
+theorem check_growInput (v : Value) : Rule.growInput.check v = true ↔ ruleHolds .growInput v := by
+  cases v
+  case obj ms => simpa [Rule.check, ruleHolds] using growInputOk_iff ms
+  all_goals
+    simp only [Rule.check, ruleHolds, Bool.false_eq_true, false_iff, not_exists, not_and]
+    intro i _ he
+    cases i <;> simp [inputLayout] at he
+
 open FvdepAudit.Package.Grammar.Proof in
 theorem check_iff (r : Rule) (v : Value) : r.check v = true ↔ ruleHolds r v := by
-  cases r <;> cases v <;>
-    simp [Rule.check, ruleHolds, isPackageId_iff, isArtifact_iff, isRuntime_iff, isOption_iff,
-      isOpName_iff, isDevName_iff, isPlainText_iff, isProfileModule_iff, isEntryId_iff,
-      feedCompatOk_iff, FeedCompatValue]
+  cases r
+  case range lo hi => exact check_range lo hi v
+  case rangeOrNull lo hi => exact check_rangeOrNull lo hi v
+  case digestOrNull => exact check_digestOrNull v
+  case growName => exact check_growName v
+  case growTarget => exact check_growTarget v
+  case growPid => exact check_growPid v
+  case growPkg => exact check_growPkg v
+  case date => exact check_date v
+  case growEnd => exact check_growEnd v
+  case growInput => exact check_growInput v
+  all_goals
+    cases v <;>
+      simp [Rule.check, ruleHolds, isPackageId_iff, isArtifact_iff, isRuntime_iff, isOption_iff,
+        isOpName_iff, isDevName_iff, isPlainText_iff, isProfileModule_iff, isEntryId_iff,
+        feedCompatOk_iff, FeedCompatValue]
   · constructor
     · intro h
       obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
