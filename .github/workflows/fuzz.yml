@@ -47,6 +47,7 @@ jobs:
           - scan-lake
           - scan-npm
           - scan-pnpm
+          - growth-delta
           - sha256
           - sys-actions
           - c-shim

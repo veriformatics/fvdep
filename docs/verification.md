@@ -9500,6 +9500,40 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Grow.Delta`
+
+- Contract: U13 G3
+- Claim: `read` accepts exactly git's measured `diff-tree -r -z --no-renames --raw` layouts of well-formed records + returns them in order (`deltaReadExact`).
+- Subject: `FvdepCore.Grow.Delta.read`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.DeltaClaims.deltaReadExact` (hash 0x8a44b13b), proved by `FvdepAudit.Grow.Delta.Proof.read_exact`:
+
+  ```lean
+  ∀ (b : ByteArray) (rs : List FvdepCore.Grow.Delta.Rec),
+    FvdepCore.Grow.Delta.read b = some rs ↔
+      b.data.toList = FvdepAudit.Grow.Delta.Spec.layoutS rs ∧
+        ∀ (r : FvdepCore.Grow.Delta.Rec), r ∈ rs → FvdepAudit.Grow.Delta.Spec.RecWF r
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Delta`
+
+- Contract: U13 G3, M1
+- Claim: `first` = `DeltaS` written apart: `none` when every record is an addition of a regular file or a modification keeping its mode inside the growth file set, else the first other record's path (`deltaExact`).
+- Subject: `FvdepCore.Grow.Delta.first`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.DeltaClaims.deltaExact` (hash 0xa112093d), proved by `FvdepAudit.Grow.Delta.Proof.first_exact`:
+
+  ```lean
+  ∀ (rs : List FvdepCore.Grow.Delta.Rec) (o : Option (List UInt8)),
+    FvdepCore.Grow.Delta.first rs = o ↔ FvdepAudit.Grow.Delta.Spec.DeltaS rs o
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

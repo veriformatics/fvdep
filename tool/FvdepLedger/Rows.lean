@@ -14,6 +14,7 @@ import FvdepAudit.Export.Proof
 import FvdepAudit.Grow.Admission.Proof
 import FvdepAudit.Grow.Classify.Proof
 import FvdepAudit.Grow.Config.Proof
+import FvdepAudit.Grow.Delta.Proof
 import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Ranking.Proof
 import FvdepAudit.Grow.Select.Proof.Walk
@@ -2331,6 +2332,26 @@ def classifyExit : Prop :=
       ((∃ t, classify key base sha j = .refused t) ↔ (Judged.text j).2.2 = 1)
 
 end FvdepLedger.Rows.GrowClassifyClaims
+
+namespace FvdepLedger.Rows.DeltaClaims
+
+open FvdepCore.Grow.Delta FvdepAudit.Grow.Delta.Spec
+
+/-- U13 G3 `deltaReadExact`: `read` accepts exactly git's measured `diff-tree -r -z --raw`
+layouts of well-formed records (per record `:`, two 6-digit octal modes, two 40-digit lowercase
+hex object names + a status letter `A`, `D`, `M` or `T`, space-separated, then NUL, a nonempty
+path, NUL) + returns them in order. -/
+def deltaReadExact : Prop :=
+  ∀ (b : ByteArray) (rs : List Rec),
+    FvdepCore.Grow.Delta.read b = some rs ↔ b.data.toList = layoutS rs ∧ ∀ r ∈ rs, RecWF r
+
+/-- U13 G3 + M1 `deltaExact`: `first` = `DeltaS` written apart: `none` when every record is an
+addition of a regular file (`000000` → `100644`) or a modification keeping its mode (`100644` or
+`100755`) at a path inside the growth file set (a UTF-8 text in U5b L4's plain shape naming an M1
+file or lying below an M1 directory), else the path of the first record that is not. -/
+def deltaExact : Prop := ∀ (rs : List Rec) (o : Option (List UInt8)), first rs = o ↔ DeltaS rs o
+
+end FvdepLedger.Rows.DeltaClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -12007,6 +12028,35 @@ def growClassifyRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U13 G3: the delta reader. -/
+def growDeltaReadRow : Row :=
+  { component := `FvdepCore.Grow.Delta
+    contract := "U13 G3"
+    claim :=
+      "`read` accepts exactly git's measured `diff-tree -r -z --no-renames --raw` layouts of " ++
+        "well-formed records + returns them in order (`deltaReadExact`)."
+    claims := [(``DeltaClaims.deltaReadExact, ``FvdepAudit.Grow.Delta.Proof.read_exact)]
+    subject := ``FvdepCore.Grow.Delta.read
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 G3 + M1: the delta rule. -/
+def growDeltaRow : Row :=
+  { component := `FvdepCore.Grow.Delta
+    contract := "U13 G3, M1"
+    claim :=
+      "`first` = `DeltaS` written apart: `none` when every record is an addition of a " ++
+        "regular file or a modification keeping its mode inside the growth file set, else the " ++
+        "first other record's path (`deltaExact`)."
+    claims := [(``DeltaClaims.deltaExact, ``FvdepAudit.Grow.Delta.Proof.first_exact)]
+    subject := ``FvdepCore.Grow.Delta.first
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
 /-- U12 A + E + O: `fvdep scan` as a pure effect plan. -/
 def scanPlanRow : Row :=
   { component := `FvdepCore.Workflow.Scan
@@ -12107,7 +12157,7 @@ def ledger : Ledger :=
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
         scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
-        growAdmissionRow, growAdmissionTextRow, growClassifyRow]
+        growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
