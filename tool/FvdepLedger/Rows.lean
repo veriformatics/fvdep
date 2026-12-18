@@ -12,7 +12,9 @@ import FvdepAudit.Doc.Proof.Envelope
 import FvdepAudit.Doc.Proof.Lock
 import FvdepAudit.Export.Proof
 import FvdepAudit.Grow.Config.Proof
+import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Ranking.Proof
+import FvdepAudit.Grow.Select.Proof.Walk
 import FvdepAudit.Hash.Proof.Sha256
 import FvdepAudit.Index.Alpha.Proof
 import FvdepAudit.Index.Assemble.Proof.Claims
@@ -2131,6 +2133,130 @@ def configReadExact : Prop :=
         ∃ b t, o = .bytes b ∧ FvdepCore.Scan.Toml.read b = .ok t ∧ ConfigS t c
 
 end FvdepLedger.Rows.GrowConfigClaims
+
+namespace FvdepLedger.Rows.SelectClaims
+
+open FvdepCore.Grow FvdepCore.Index FvdepAudit.Grow.Text.Spec FvdepAudit.Grow.State.Spec
+  FvdepAudit.Grow.Budget.Spec FvdepAudit.Grow.Move.Spec FvdepAudit.Grow.Select.Spec
+
+/-- U13 E5: the selection run with the base + the answers gives exactly the requests + outcome
+`SelectS` describes (E1–E5 written apart, over A1's settled state). -/
+def selectExact : Prop :=
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) (b : IndexFile)
+    (ans : Req → Answer α) (asks : List Req) (o : Out α),
+    (select c st snap now).trace b ans = (asks, o) ↔ SelectS c st snap now b ans asks o
+
+/-- U13 E5: a live attempt, B2's stop + E2's empty check decide before the base read; past them
+the selection waits on the base, and each request's every answer leads on without another base
+read. -/
+def selectShape : Prop :=
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat),
+    (∃ o, (select c st snap now : Sel α) = .done o ∧ LocalS o) ∨
+      ∃ k, (select c st snap now : Sel α) = .base k ∧ ∀ b, BaseFree (k b)
+
+/-- U13 E2: the selection's requests are distinct + at most `resolve_limit`. -/
+def selectAsks : Prop :=
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) (b : IndexFile)
+    (ans : Req → Answer α),
+    ((select c st snap now).trace b ans).1.Nodup ∧
+      ((select c st snap now).trace b ans).1.length ≤ c.resolveLimit
+
+/-- U13 E2 + I5 + A3: a candidate's target, registry request + pick = the spec's (`select` +
+`pickSound` read them). -/
+def candExact : Prop :=
+  ∀ (c : Cand) (key : String),
+    c.target = candTargetS c ∧ c.req = candReqS c ∧ c.pick key = candPickS c key
+
+/-- U13 A3: the selection's pick meets `start`'s premises over the same state. -/
+def pickSound : Prop :=
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) (b : IndexFile)
+    (ans : Req → Answer α) (asks : List Req) (skips : List (Cand × Skip)) (cand : Cand)
+    (key : String) (r : Nat) (x : α)
+    (_h : (select c st snap now).trace b ans = (asks, ⟨skips, .pick cand key r x⟩)),
+    PickS st (cand.pick key)
+
+end FvdepLedger.Rows.SelectClaims
+
+namespace FvdepLedger.Rows.BudgetClaims
+
+open FvdepCore.Grow FvdepAudit.Grow.Text.Spec FvdepAudit.Grow.State.Spec FvdepAudit.Grow.Budget.Spec
+  FvdepAudit.Grow.Move.Spec
+
+/-- U13 B1–B4: the budget check = `budgetS`, a function of the attempts, the settings + one clock
+reading (a restart reads the same budget). -/
+def budgetDerived : Prop :=
+  ∀ (c : Config) (as : List Attempt) (now : Nat), budgetCheck c as now = budgetS c as now
+
+/-- U13 B5: a committed start's day holds its used minutes + the new reservation within
+`daily_minutes`. -/
+def startCap : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (p : Pick) (base : FvdepCore.Ids.Commit)
+    (ins : List Input) (st' : State) (_h : step c st now (.start p base ins) = .ok st'),
+    usedS (now / 86400) st'.attempts ≤ c.daily
+
+/-- U13 B5: under S4 a committed step adds to no day's used minutes, except a start to its own
+day. -/
+def settleNonincrease : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (m : Move) (st' : State) (_hw : StateWF st)
+    (_h : step c st now m = .ok st') (d : Nat)
+    (_hd :
+      ∀ (p : Pick) (base : FvdepCore.Ids.Commit) (ins : List Input),
+        m = .start p base ins → d ≠ now / 86400),
+    usedS d st'.attempts ≤ usedS d st.attempts
+
+end FvdepLedger.Rows.BudgetClaims
+
+namespace FvdepLedger.Rows.AttemptClaims
+
+open FvdepCore.Grow FvdepAudit.Doc.Spec FvdepAudit.Grow.Text.Spec FvdepAudit.Grow.State.Spec
+  FvdepAudit.Grow.Budget.Spec FvdepAudit.Grow.Move.Spec
+
+/-- U13 A2 + A3 + A5–A8: the commit step = `stepS` (each check in the contract's order, then the
+state). -/
+def stepExact : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (m : Move), step c st now m = stepS c st now m
+
+/-- U13 A9 I1: a committed step keeps at most one open attempt. -/
+def oneOpen : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (m : Move) (st' : State) (_h1 : openCount st.attempts ≤ 1)
+    (_h : step c st now m = .ok st'), openCount st'.attempts ≤ 1
+
+/-- U13 A9 I2: a committed step keeps the attempt numbers ascending + below `next`. -/
+def idsAscend : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (m : Move) (st' : State)
+    (_h1 : Ascending (st.attempts.map (·.n))) (_h2 : ∀ a ∈ st.attempts, a.n < st.next)
+    (_h : step c st now m = .ok st'),
+    Ascending (st'.attempts.map (·.n)) ∧ ∀ a ∈ st'.attempts, a.n < st'.next
+
+/-- U13 A9 I3: under unique numbers an ended attempt's entry keeps its place + value through a
+committed step, except `attach` adding files to it. -/
+def endedKept : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (m : Move) (st' : State)
+    (_hnod : (st.attempts.map (·.n)).Nodup) (_h : step c st now m = .ok st') (i : Nat) (a : Attempt)
+    (e : End) (_hi : st.attempts[i]? = some a) (_he : a.ended = some e),
+    st'.attempts[i]? = some a ∨
+      ∃ (n : Nat) (fs : List FvdepCore.Grow.Rec),
+        m = .attach n fs ∧ st'.attempts[i]? = some { a with files := a.files ++ fs }
+
+/-- U13 A9 I4: a committed step from an S4-valid state, at a B6 clock, with its payload in S4's
+forms, leaves an S4-valid state. -/
+def staysValid : Prop :=
+  ∀ (c : Config) (st : State) (now : Nat) (m : Move) (st' : State) (_hw : StateWF st)
+    (_hc : ClockS st now) (_hm : MoveForms m) (_h : step c st now m = .ok st'), StateWF st'
+
+end FvdepLedger.Rows.AttemptClaims
+
+namespace FvdepLedger.Rows.FenceClaims
+
+open FvdepCore.Grow FvdepAudit.Grow.Text.Spec FvdepAudit.Grow.State.Spec FvdepAudit.Grow.Budget.Spec
+  FvdepAudit.Grow.Move.Spec
+
+/-- U13 A4 + A8: the fence's decision = `FenceS` (each command's use = U13-P's `fenceExact`). -/
+def fenceDecision : Prop :=
+  ∀ (attach : Bool) (as : List Attempt) (n now : Nat) (r : Except FenceStop Attempt),
+    fence attach as n now = r ↔ FenceS attach as n now r
+
+end FvdepLedger.Rows.FenceClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -11690,6 +11816,70 @@ def growConfigRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U13 B1–B4: the budget + the managed cutoff. -/
+def growBudgetRow : Row :=
+  { component := `FvdepCore.Grow.Budget
+    contract := "U13 B1–B4"
+    claim :=
+      "The budget check at a clock reading = `budgetS` written apart: a day's used minutes from " ++
+        "the attempts alone (an end's charge, else the reservation), the reservation cut at the " ++
+        "UTC day's end, B2's two stops (`budgetDerived`)."
+    claims := [(``BudgetClaims.budgetDerived, ``FvdepAudit.Grow.Budget.Proof.budget_eq)]
+    subject := ``FvdepCore.Grow.budgetCheck
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 A1–A9 + B3–B5: the attempts' transitions + the fence. -/
+def growMoveRow : Row :=
+  { component := `FvdepCore.Grow.Move
+    contract := "U13 A1–A9, B3–B5"
+    claim :=
+      "The commit step = `stepS` written apart: each committing command's checks in the " ++
+        "contract's order, then the state change (`stepExact`); A9's invariants over every " ++
+        "committed step: one open attempt, numbers ascending below `next`, an ended entry kept " ++
+        "but for `attach`'s files, an S4-valid result (`oneOpen`, `idsAscend`, `endedKept`, " ++
+        "`staysValid`); B5: a start within `daily_minutes`, no other step adding to a day's " ++
+        "used minutes (`startCap`, `settleNonincrease`); the fence's decision (`fenceDecision`)."
+    claims :=
+      [(``AttemptClaims.stepExact, ``FvdepAudit.Grow.Move.Proof.step_eq),
+        (``AttemptClaims.oneOpen, ``FvdepAudit.Grow.Move.Proof.one_open),
+        (``AttemptClaims.idsAscend, ``FvdepAudit.Grow.Move.Proof.ids_ascend),
+        (``AttemptClaims.endedKept, ``FvdepAudit.Grow.Move.Proof.ended_kept),
+        (``AttemptClaims.staysValid, ``FvdepAudit.Grow.Move.Proof.stays_valid),
+        (``BudgetClaims.startCap, ``FvdepAudit.Grow.Move.Proof.start_cap),
+        (``BudgetClaims.settleNonincrease, ``FvdepAudit.Grow.Move.Proof.settle_nonincrease),
+        (``FenceClaims.fenceDecision, ``FvdepAudit.Grow.Move.Proof.fence_iff)]
+    subject := ``FvdepCore.Grow.step
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 E1–E5 + A3: eligibility + selection. -/
+def growSelectRow : Row :=
+  { component := `FvdepCore.Grow.Select
+    contract := "U13 E1–E6, A3"
+    claim :=
+      "The selection over the settled state = `SelectS` written apart: a live attempt, B2's " ++
+        "stop + the empty check before the base read, then the walk over the candidates' typed " ++
+        "answers with E4's skips in order (`selectExact`); the local checks decide before the " ++
+        "base read (`selectShape`); its requests distinct + within `resolve_limit` " ++
+        "(`selectAsks`); its pick meets `start`'s premises (`pickSound`); the candidates' " ++
+        "target, request + pick = their specs (`candExact`)."
+    claims :=
+      [(``SelectClaims.selectExact, ``FvdepAudit.Grow.Select.Proof.select_iff),
+        (``SelectClaims.selectShape, ``FvdepAudit.Grow.Select.Proof.select_shape),
+        (``SelectClaims.selectAsks, ``FvdepAudit.Grow.Select.Proof.select_asks),
+        (``SelectClaims.pickSound, ``FvdepAudit.Grow.Select.Proof.pick_sound),
+        (``SelectClaims.candExact, ``FvdepAudit.Grow.Select.Proof.cand_exact)]
+    subject := ``FvdepCore.Grow.select
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
 /-- U12 A + E + O: `fvdep scan` as a pure effect plan. -/
 def scanPlanRow : Row :=
   { component := `FvdepCore.Workflow.Scan
@@ -11789,7 +11979,7 @@ def ledger : Ledger :=
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
         scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
-        growStateRow, growRankingRow, growConfigRow]
+        growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

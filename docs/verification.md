@@ -9227,6 +9227,179 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Grow.Budget`
+
+- Contract: U13 B1–B4
+- Claim: The budget check at a clock reading = `budgetS` written apart: a day's used minutes from the attempts alone (an end's charge, else the reservation), the reservation cut at the UTC day's end, B2's two stops (`budgetDerived`).
+- Subject: `FvdepCore.Grow.budgetCheck`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.BudgetClaims.budgetDerived` (hash 0xf4ec3d3d), proved by `FvdepAudit.Grow.Budget.Proof.budget_eq`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (as : List FvdepCore.Grow.Attempt) (now : Nat),
+    FvdepCore.Grow.budgetCheck c as now = FvdepAudit.Grow.Budget.Spec.budgetS c as now
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Move`
+
+- Contract: U13 A1–A9, B3–B5
+- Claim: The commit step = `stepS` written apart: each committing command's checks in the contract's order, then the state change (`stepExact`); A9's invariants over every committed step: one open attempt, numbers ascending below `next`, an ended entry kept but for `attach`'s files, an S4-valid result (`oneOpen`, `idsAscend`, `endedKept`, `staysValid`); B5: a start within `daily_minutes`, no other step adding to a day's used minutes (`startCap`, `settleNonincrease`); the fence's decision (`fenceDecision`).
+- Subject: `FvdepCore.Grow.step`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.AttemptClaims.stepExact` (hash 0xe5006cb1), proved by `FvdepAudit.Grow.Move.Proof.step_eq`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move),
+    FvdepCore.Grow.step c st now m = FvdepAudit.Grow.Move.Spec.stepS c st now m
+  ```
+- Statement `FvdepLedger.Rows.AttemptClaims.oneOpen` (hash 0x1c43d3e3), proved by `FvdepAudit.Grow.Move.Proof.one_open`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
+    (st' : FvdepCore.Grow.State),
+    FvdepAudit.Grow.Move.Spec.openCount st.attempts ≤ 1 →
+      FvdepCore.Grow.step c st now m = Except.ok st' →
+        FvdepAudit.Grow.Move.Spec.openCount st'.attempts ≤ 1
+  ```
+- Statement `FvdepLedger.Rows.AttemptClaims.idsAscend` (hash 0x4afa61d2), proved by `FvdepAudit.Grow.Move.Proof.ids_ascend`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
+    (st' : FvdepCore.Grow.State),
+    FvdepAudit.Grow.State.Spec.Ascending (List.map (fun x => x.n) st.attempts) →
+      (∀ (a : FvdepCore.Grow.Attempt), a ∈ st.attempts → a.n < st.next) →
+        FvdepCore.Grow.step c st now m = Except.ok st' →
+          FvdepAudit.Grow.State.Spec.Ascending (List.map (fun x => x.n) st'.attempts) ∧
+            ∀ (a : FvdepCore.Grow.Attempt), a ∈ st'.attempts → a.n < st'.next
+  ```
+- Statement `FvdepLedger.Rows.AttemptClaims.endedKept` (hash 0x509196d9), proved by `FvdepAudit.Grow.Move.Proof.ended_kept`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
+    (st' : FvdepCore.Grow.State),
+    (List.map (fun x => x.n) st.attempts).Nodup →
+      FvdepCore.Grow.step c st now m = Except.ok st' →
+        ∀ (i : Nat) (a : FvdepCore.Grow.Attempt) (e : FvdepCore.Grow.End),
+          st.attempts[i]? = some a →
+            a.ended = some e →
+              st'.attempts[i]? = some a ∨
+                ∃ n fs,
+                  m = FvdepCore.Grow.Move.attach n fs ∧
+                    st'.attempts[i]? =
+                      some
+                        { base := a.base, ended := a.ended, files := a.files ++ fs,
+                          inputs := a.inputs, lease := a.lease, n := a.n, queued := a.queued,
+                          ranking := a.ranking, reserved := a.reserved, source := a.source,
+                          started := a.started, stops := a.stops, target := a.target }
+  ```
+- Statement `FvdepLedger.Rows.AttemptClaims.staysValid` (hash 0xf9beb7a7), proved by `FvdepAudit.Grow.Move.Proof.stays_valid`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
+    (st' : FvdepCore.Grow.State),
+    FvdepAudit.Grow.State.Spec.StateWF st →
+      FvdepAudit.Grow.Move.Spec.ClockS st now →
+        FvdepAudit.Grow.Move.Spec.MoveForms m →
+          FvdepCore.Grow.step c st now m = Except.ok st' → FvdepAudit.Grow.State.Spec.StateWF st'
+  ```
+- Statement `FvdepLedger.Rows.BudgetClaims.startCap` (hash 0x9b0380cf), proved by `FvdepAudit.Grow.Move.Proof.start_cap`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (p : FvdepCore.Grow.Pick)
+    (base : FvdepCore.Ids.Commit) (ins : List FvdepCore.Grow.Input) (st' : FvdepCore.Grow.State),
+    FvdepCore.Grow.step c st now (FvdepCore.Grow.Move.start p base ins) = Except.ok st' →
+      FvdepAudit.Grow.Budget.Spec.usedS (now / 86400) st'.attempts ≤ c.daily
+  ```
+- Statement `FvdepLedger.Rows.BudgetClaims.settleNonincrease` (hash 0xca0e8e9c), proved by `FvdepAudit.Grow.Move.Proof.settle_nonincrease`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
+    (st' : FvdepCore.Grow.State),
+    FvdepAudit.Grow.State.Spec.StateWF st →
+      FvdepCore.Grow.step c st now m = Except.ok st' →
+        ∀ (d : Nat),
+          (∀ (p : FvdepCore.Grow.Pick) (base : FvdepCore.Ids.Commit)
+              (ins : List FvdepCore.Grow.Input),
+              m = FvdepCore.Grow.Move.start p base ins → d ≠ now / 86400) →
+            FvdepAudit.Grow.Budget.Spec.usedS d st'.attempts ≤
+              FvdepAudit.Grow.Budget.Spec.usedS d st.attempts
+  ```
+- Statement `FvdepLedger.Rows.FenceClaims.fenceDecision` (hash 0x95b0415), proved by `FvdepAudit.Grow.Move.Proof.fence_iff`:
+
+  ```lean
+  ∀ (attach : Bool) (as : List FvdepCore.Grow.Attempt) (n now : Nat)
+    (r : Except FvdepCore.Grow.FenceStop FvdepCore.Grow.Attempt),
+    FvdepCore.Grow.fence attach as n now = r ↔ FvdepAudit.Grow.Move.Spec.FenceS attach as n now r
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Select`
+
+- Contract: U13 E1–E6, A3
+- Claim: The selection over the settled state = `SelectS` written apart: a live attempt, B2's stop + the empty check before the base read, then the walk over the candidates' typed answers with E4's skips in order (`selectExact`); the local checks decide before the base read (`selectShape`); its requests distinct + within `resolve_limit` (`selectAsks`); its pick meets `start`'s premises (`pickSound`); the candidates' target, request + pick = their specs (`candExact`).
+- Subject: `FvdepCore.Grow.select`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.SelectClaims.selectExact` (hash 0x74fee067), proved by `FvdepAudit.Grow.Select.Proof.select_iff`:
+
+  ```lean
+  ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
+    (snap : Option FvdepCore.Grow.Snapshot) (now : Nat) (b : FvdepCore.Index.IndexFile)
+    (ans : FvdepCore.Grow.Req → FvdepCore.Grow.Answer α) (asks : List FvdepCore.Grow.Req)
+    (o : FvdepCore.Grow.Out α),
+    FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now) = (asks, o) ↔
+      FvdepAudit.Grow.Select.Spec.SelectS c st snap now b ans asks o
+  ```
+- Statement `FvdepLedger.Rows.SelectClaims.selectShape` (hash 0x1ecc9596), proved by `FvdepAudit.Grow.Select.Proof.select_shape`:
+
+  ```lean
+  ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
+    (snap : Option FvdepCore.Grow.Snapshot) (now : Nat),
+    (∃ o,
+        FvdepCore.Grow.select c st snap now = FvdepCore.Grow.Sel.done o ∧
+          FvdepAudit.Grow.Select.Spec.LocalS o) ∨
+      ∃ k,
+        FvdepCore.Grow.select c st snap now = FvdepCore.Grow.Sel.base k ∧
+          ∀ (b : FvdepCore.Index.IndexFile), FvdepAudit.Grow.Select.Spec.BaseFree (k b)
+  ```
+- Statement `FvdepLedger.Rows.SelectClaims.selectAsks` (hash 0x6ed4a54e), proved by `FvdepAudit.Grow.Select.Proof.select_asks`:
+
+  ```lean
+  ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
+    (snap : Option FvdepCore.Grow.Snapshot) (now : Nat) (b : FvdepCore.Index.IndexFile)
+    (ans : FvdepCore.Grow.Req → FvdepCore.Grow.Answer α),
+    (FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now)).fst.Nodup ∧
+      (FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now)).fst.length ≤
+        c.resolveLimit
+  ```
+- Statement `FvdepLedger.Rows.SelectClaims.pickSound` (hash 0xb9740107), proved by `FvdepAudit.Grow.Select.Proof.pick_sound`:
+
+  ```lean
+  ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
+    (snap : Option FvdepCore.Grow.Snapshot) (now : Nat) (b : FvdepCore.Index.IndexFile)
+    (ans : FvdepCore.Grow.Req → FvdepCore.Grow.Answer α) (asks : List FvdepCore.Grow.Req)
+    (skips : List (FvdepCore.Grow.Cand × FvdepCore.Grow.Skip)) (cand : FvdepCore.Grow.Cand)
+    (key : String) (r : Nat) (x : α),
+    FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now) =
+        (asks, { skips := skips, res := FvdepCore.Grow.Res.pick cand key r x }) →
+      FvdepAudit.Grow.Move.Spec.PickS st (cand.pick key)
+  ```
+- Statement `FvdepLedger.Rows.SelectClaims.candExact` (hash 0x39de756b), proved by `FvdepAudit.Grow.Select.Proof.cand_exact`:
+
+  ```lean
+  ∀ (c : FvdepCore.Grow.Cand) (key : String),
+    c.target = FvdepAudit.Grow.Select.Spec.candTargetS c ∧
+      c.req = FvdepAudit.Grow.Select.Spec.candReqS c ∧
+        c.pick key = FvdepAudit.Grow.Select.Spec.candPickS c key
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")
