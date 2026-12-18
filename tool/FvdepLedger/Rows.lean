@@ -18,6 +18,7 @@ import FvdepAudit.Grow.Config.Proof
 import FvdepAudit.Grow.Delta.Proof
 import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Queue.Proof
+import FvdepAudit.Grow.Rank.Proof
 import FvdepAudit.Grow.Ranking.Proof
 import FvdepAudit.Grow.Select.Proof.Walk
 import FvdepAudit.Hash.Proof.Sha256
@@ -2385,12 +2386,19 @@ def rootedExact : Prop :=
   ∀ (writing : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Rooted),
     Plan.Runs (rooted writing) evs (some r) ↔ RootedRun writing evs r
 
-/-- U13 A2 `commitExact`: a completed run of `commit root decide` = `CommitRun` (the state lock,
-the re-read state, the clock, the decision, S7, the replace; the lock released on every path once
+/-- U13 F1 `floorExact`: `floorStop` refuses nothing for an answered `statvfs` exactly when its
+free bytes reach the floor of `m` MiB. -/
+def floorExact : Prop :=
+  ∀ (root : String) (m f : Nat), floorStop root m (.ok f) = none ↔ FloorOkS m f
+
+/-- U13 A2 `commitExact`: a completed run of `commit root g decide` = `CommitRun` (the state
+lock, the re-read state, the clock, the decision, F1's floor at the commit when `g` names one, S7,
+the publish phase, the replace, F3's sweep when `g` asks it; the lock released on every path once
 held). -/
 def commitExact : Prop :=
-  ∀ (root : String) (decide : State → Nat → Decision) (evs : FvdepAudit.Grow.Run.Spec.Evs)
-    (res : Outcome), Plan.Runs (commit root decide) evs (some res) ↔ CommitRun root decide evs res
+  ∀ (root : String) (g : Guard) (decide : State → Nat → Decision)
+    (evs : FvdepAudit.Grow.Run.Spec.Evs) (res : Outcome),
+    Plan.Runs (commit root g decide) evs (some res) ↔ CommitRun root g decide evs res
 
 end FvdepLedger.Rows.GrowRunClaims
 
@@ -2450,7 +2458,8 @@ def queueAddCommit : Prop :=
                     (.file r "state.json" stateCap, .file o) ::
                     (.grow .now, .grow (.now now)) :: (.grow (.putState r b), x) :: post ∧
               ClockOkS (readS o) now ∧
-              addS t (readS o) now = .write next out ∧ encodeState next = .ok b ∧ CapOkS next b.size
+              addS t (readS o) now = .write next [] out ∧
+              encodeState next = .ok b ∧ CapOkS next b.size
 
 /-- U13 N2 `queueRemoveCommit`: as `queueAddCommit`, Q3's decision. -/
 def queueRemoveCommit : Prop :=
@@ -2465,7 +2474,7 @@ def queueRemoveCommit : Prop :=
                     (.file r "state.json" stateCap, .file o) ::
                     (.grow .now, .grow (.now now)) :: (.grow (.putState r b), x) :: post ∧
               ClockOkS (readS o) now ∧
-              removeS t (readS o) now = .write next out ∧
+              removeS t (readS o) now = .write next [] out ∧
               encodeState next = .ok b ∧ CapOkS next b.size
 
 /-- Interface §1's line rule for the queue commands `queueLines`: every text write of every run =
@@ -2499,16 +2508,65 @@ def cliGrowAttempt : Prop := ∀ (s : String) (n : Nat), attemptArg s = some n �
 stdout, exit 0; every other line = one usage line on stderr, stdout empty, exit 2). -/
 def cliGrowFixed : Prop := ∀ args : List String, FixedS args (fixed args)
 
-/-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan; a line outside the grammar runs
-`fixed`'s outcome. -/
+/-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan, a parsed `rank` line runs K's
+plan over SHA-256 (`sha`); a line outside the grammar runs `fixed`'s outcome. -/
 def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
       (∀ t, parse args = some (.queueRemove t) → plan args = Queue.removePlan t) ∧
       (parse args = some .queueList → plan args = Queue.listPlan) ∧
+      (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
       (parse args = none → plan args = emit (fixed args))
 
 end FvdepLedger.Rows.GrowCliClaims
+
+namespace FvdepLedger.Rows.GrowRankClaims
+
+open FvdepCore FvdepCore.Grow FvdepCore.Grow.Rank FvdepAudit.Grow.Run.Spec
+open FvdepAudit.Grow.Rank.Spec
+
+/-- U13 K + A2 `rankOrder`: a completed run of `rank` = `RankRun` (S1's root, S5's settings, K1's
+candidates, F1's floor before any staging, the staging, the fetch, the staging removed, K3's empty
+check, A2's commit with F1's floor + F3's sweep, the writes). -/
+def rankOrder : Prop :=
+  ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (code : UInt32), Plan.Runs (Rank.plan sha file) evs (some code) ↔ RankRun sha file evs code
+
+/-- U13 N2 `rankPrefix`: an interrupted run of `rank` = a prefix of a completed one. -/
+def rankPrefix : Prop :=
+  ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Rank.plan sha file) evs none → ∃ rest code, RankRun sha file (evs ++ rest) code
+
+/-- U13 N2 + I7 `rankAllowed`: every effect of every run of `rank`, completed or interrupted, is
+one `RankAllowed` names — each request to one of K's two host prefixes, into a staging directory
+under a root. -/
+def rankAllowed : Prop :=
+  ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32), Plan.Runs (Rank.plan sha file) evs r → ∀ x ∈ evs, RankAllowed x.1
+
+/-- U13 K3 + A2 `rankCommit`: a write decision of `rank`'s commit = `DecideS` — one published
+file, the canonical bytes of a snapshot fetched at the commit's clock reading, named by their
+digest; the next state = the re-read state with `ranking` = that digest. -/
+def rankCommit : Prop :=
+  ∀ (sha : ByteArray → String) (root : String) (size : Nat) (source : String) (f : Fetched)
+    (st : State) (now : Nat) (next : State) (pubs : List Publish) (out : List String),
+    rankDecide sha root size source f st now = .write next pubs out →
+      DecideS sha root st now next pubs
+
+/-- Interface §1's line rule for `rank` `rankLines`: every text write of every run = lines, each
+ending in LF, with no Unicode `Cc` character inside a line. -/
+def rankLines : Prop :=
+  ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32),
+    Plan.Runs (Rank.plan sha file) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+end FvdepLedger.Rows.GrowRankClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -7068,8 +7126,12 @@ def residue : List Residue :=
           "(the system's; the dev seam's listed times), the lock files (`lstat` first: a node " ++
           "that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` " ++
           "non-blocking, held until its `unlock` or the run's end), `state.json`'s replace " ++
-          "(U3 F2, then mode 0644); every other effect = `FvdepIO.perform`'s (residue " ++
-          "`interpreter`)"
+          "(U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + " ++
+          "`f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, " ++
+          "then renamed into view; removed never through a link; F3's sweep under each free " ++
+          "`.owner`), the monotonic clock, an immutable file's publish (absent = U3 F2's " ++
+          "replace, then mode 0644; present = U5 S1's read); every other effect = " ++
+          "`FvdepIO.perform`'s (residue `interpreter`)"
       reason :=
         "an IO primitive has no Lean semantics to prove against; the plans' decisions over the " ++
           "answers are the claims (`GrowCliClaims`, `GrowQueueClaims`); tested by tester-1's " ++
@@ -7078,6 +7140,24 @@ def residue : List Residue :=
           "`lock`, `status`, `upgrade` + `build-lib` `Trusted base:` list (fvdep-grow's " ++
           "own effects)"
       ruling := "residue `growth-io`"
+      boundary := [``FvdepIO.Grow.statvfs] },
+    { id := "http"
+      what :=
+        "`fvdep-grow`'s HTTP requests (`FvdepIO.Http`, contract U13 I7): one `curl` from " ++
+          "`PATH` per request — argv without a shell, the environment `LANG=C` + `PATH` " ++
+          "alone, its own process group (`FvdepIO.Git.spawn`: interrupts forwarded), stdin " ++
+          "`/dev/null`, stdout = the written status, stderr's head, a backstop 10 s past " ++
+          "`--max-time` — into a staging directory's `answer` file (an earlier one removed " ++
+          "first)"
+      reason :=
+        "an external program over the network: no proof covers curl, TLS or the servers; the " ++
+          "plan decides over the observation (the status, the accepted set, the answer's cap: " ++
+          "`GrowRankClaims`); tested by tester-16's blind growth suite (a curl shim logging " ++
+          "each argv + its environment, development evidence until U13-X merges it), `lake " ++
+          "test` + a live run against npm + ecosyste.ms (U13-P2); stays out of every `check`, " ++
+          "`lock`, `status`, `upgrade` + `build-lib` `Trusted base:` list (fvdep-grow's " ++
+          "own effects)"
+      ruling := "residue `http`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -12082,7 +12162,7 @@ def growConfigRow : Row :=
         (``GrowConfigClaims.configReadExact, ``FvdepAudit.Grow.Config.Proof.read_config_ok)]
     subject := ``FvdepCore.Grow.readConfig
     path := []
-    noCaller := "U13"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -12241,10 +12321,10 @@ def growCliRow : Row :=
         "operands — Q1's target, S4's `<url>` + `<text>` —, `<n>` = the canonical decimal of " ++
         "1–2^31, `cliGrowAttempt`); every other line = `fixed`'s outcome (`cliGrowFixed`: " ++
         "`--version`, the help texts on stdout, exit 0; else one usage line on stderr, stdout " ++
-        "empty, exit 2); a parsed queue command runs its plan (`cliGrowRoutes`). The commands " ++
-        "whose plans land in later U13 units (rank, next, start, input, admit, finish, attach, " ++
-        "status) answer an interim refusal (exit 2). Tested presentation: the help texts + the " ++
-        "usage lines' wording."
+        "empty, exit 2); a parsed queue or rank command runs its plan (`cliGrowRoutes`). The " ++
+        "commands whose plans land in later U13 units (next, start, input, admit, finish, " ++
+        "attach, status) answer an interim refusal (exit 2). Tested presentation: the help " ++
+        "texts + the usage lines' wording."
     claims :=
       [(``GrowCliClaims.cliGrowArgs, ``FvdepAudit.Grow.Cli.Proof.parse_iff),
         (``GrowCliClaims.cliGrowAttempt, ``FvdepAudit.Grow.Cli.Proof.attemptArg_iff),
@@ -12253,7 +12333,7 @@ def growCliRow : Row :=
     subject := ``FvdepCore.Grow.Cli.plan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan]
     noCaller := ""
-    residue := ["growth-io", "interpreter", "os"]
+    residue := ["growth-io", "interpreter", "hacl-sha256", "os"]
     unproven := [] }
 
 /-- U13 Q2 + A2: `queue add <t>` as a pure effect plan. -/
@@ -12280,7 +12360,7 @@ def growQueueAddRow : Row :=
     subject := ``FvdepCore.Grow.Queue.addPlan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Queue.addPlan]
     noCaller := ""
-    residue := ["growth-io", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 Q3 + A2: `queue remove <t>` as a pure effect plan. -/
@@ -12300,7 +12380,7 @@ def growQueueRemoveRow : Row :=
     subject := ``FvdepCore.Grow.Queue.removePlan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Queue.removePlan]
     noCaller := ""
-    residue := ["growth-io", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 Q4: `queue list` as a pure effect plan. -/
@@ -12318,7 +12398,7 @@ def growQueueListRow : Row :=
     subject := ``FvdepCore.Grow.Queue.listPlan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Queue.listPlan]
     noCaller := ""
-    residue := ["growth-io", "project-snapshot", "os"]
+    residue := ["growth-io", "hacl-sha256", "project-snapshot", "os"]
     unproven := [] }
 
 /-- U13 S1: the state root's examination. -/
@@ -12344,21 +12424,56 @@ def growCommitRow : Row :=
     contract := "U13 A2, B6, S3, S4, S7"
     claim :=
       "A completed run of `commit` = `CommitRun` (`commitExact`: the state lock, the re-read " ++
-        "state, the clock, the decision, S7, the replace; the lock released on every path once " ++
-        "held); `clockStop` = B6's rule over every recorded time (`clockExact`); `capacityStop` " ++
-        "= S7's rule (`capacityExact`). The lock's release = an effect the plan issues; its " ++
-        "physical release (the descriptor's close) = residue `growth-io`."
+        "state, the clock, the decision, F1's floor at the commit, S7, the publish phase, the " ++
+        "replace, F3's sweep; the lock released on every path once held); `clockStop` = B6's " ++
+        "rule over every recorded time (`clockExact`); `capacityStop` = S7's rule " ++
+        "(`capacityExact`); `floorStop` = F1's rule (`floorExact`). The lock's release = an " ++
+        "effect the plan issues; its physical release (the descriptor's close) = residue " ++
+        "`growth-io`."
     claims :=
       [(``GrowRunClaims.commitExact, ``FvdepAudit.Grow.Run.Proof.runs_commit),
         (``GrowRunClaims.clockExact, ``FvdepAudit.Grow.Run.Proof.clockStop_none),
-        (``GrowRunClaims.capacityExact, ``FvdepAudit.Grow.Run.Proof.capacityStop_none)]
+        (``GrowRunClaims.capacityExact, ``FvdepAudit.Grow.Run.Proof.capacityStop_none),
+        (``GrowRunClaims.floorExact, ``FvdepAudit.Grow.Run.Proof.floorStop_none)]
     subject := ``FvdepCore.Grow.commit
     path := []
     noCaller := "support"
     residue := []
     unproven := [] }
 
-/-- U13 S1–S4 + B6: `fvdep-grow`'s interpreter (residue `growth-io`). -/
+/-- U13 K + A2: `rank` as a pure effect plan. -/
+def growRankRow : Row :=
+  { component := `FvdepCore.Grow.Rank
+    contract := "U13 K1–K3, I7, F1, F3, A2, S1, S5, C5"
+    claim :=
+      "A completed run of `rank` = `RankRun` (`rankOrder`: S1's root, S5's settings, K1's " ++
+        "candidates, F1's floor before any staging, one staging directory, the fetch, the " ++
+        "staging removed, K3's empty check, then A2's commit with F1's floor at the commit + " ++
+        "F3's sweep, then the outcome's lines); an interrupted run = a prefix of a completed " ++
+        "one (`rankPrefix`); every effect = one `RankAllowed` names: each request to one of " ++
+        "K's two host prefixes, into a staging directory under a root (`rankAllowed`); a " ++
+        "commit's write publishes one file, the canonical bytes of a snapshot fetched at the " ++
+        "commit's clock reading, named by their digest, + sets the state's ranking to that " ++
+        "digest (`rankCommit`); every text write = escaped lines (`rankLines`); a parsed " ++
+        "`rank` line runs this plan (`cliGrowRoutes`). Data tier, tested (`lake test` " ++
+        "GrowRankT, tester-16's rank group): the readers of the candidate file, the page, the " ++
+        "window + the counts, the requests, the ranking, the texts."
+    claims :=
+      [(``GrowRankClaims.rankOrder, ``FvdepAudit.Grow.Rank.Proof.rank_exact),
+        (``GrowRankClaims.rankPrefix, ``FvdepAudit.Grow.Rank.Proof.rank_prefix),
+        (``GrowRankClaims.rankAllowed, ``FvdepAudit.Grow.Rank.Proof.rank_allowed),
+        (``GrowRankClaims.rankCommit, ``FvdepAudit.Grow.Rank.Proof.rank_decide),
+        (``GrowRankClaims.rankLines, ``FvdepAudit.Grow.Rank.Proof.rank_lines),
+        (``GrowRunClaims.commitExact, ``FvdepAudit.Grow.Run.Proof.runs_commit),
+        (``GrowRunClaims.floorExact, ``FvdepAudit.Grow.Run.Proof.floorStop_none),
+        (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
+    subject := ``FvdepCore.Grow.Rank.plan
+    path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Rank.plan]
+    noCaller := ""
+    residue := ["growth-io", "http", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    unproven := [] }
+
+/-- U13 S1–S4, A2, B6, F1, F3, K2: `fvdep-grow`'s interpreter (residues `growth-io` + `http`). -/
 def growExecuteRow : Row :=
   { component := `FvdepIO.Grow
     contract := "U13 S1–S4, B6, C2; docs/interface.md §2"
@@ -12366,14 +12481,35 @@ def growExecuteRow : Row :=
       "The interpreter performs each growth effect on the real state directory: the setting, " ++
         "the root's `lstat` + `mkdir` (0750), the clock (the system's; the dev seam's listed " ++
         "times), the lock files (`lstat` first, `open` + `flock` non-blocking, held until " ++
-        "`unlock` or the run's end), `state.json`'s replace (U3 F2, then 0644); every other " ++
-        "effect = `FvdepIO.perform`'s; an output fault = exit 2 (interface §2)."
+        "`unlock` or the run's end), `state.json`'s replace (U3 F2, then 0644), `statvfs`, " ++
+        "the staging directories (each visible with its `.owner` lock held; removed; F3's " ++
+        "sweep), curl (`FvdepIO.Http`), the monotonic clock, an immutable file's publish (U3 " ++
+        "F2, then 0644; present = read back); every other effect = `FvdepIO.perform`'s; an " ++
+        "output fault = exit 2 (interface §2)."
     claims := []
     subject := ``FvdepIO.Grow.execute
     path := [``FvdepIO.Grow.main, ``FvdepIO.Grow.execute]
     noCaller := ""
     residue := ["os", "runtime", "interpreter", "sys-shim", "project-snapshot"]
     unproven := ["growth-io"] }
+
+/-- U13 I7: curl as a process (tested residue `http`). -/
+def growHttpRow : Row :=
+  { component := `FvdepIO.Http
+    contract := "U13 I7"
+    claim :=
+      "One request: the stage file's earlier answer removed first, then curl spawned through " ++
+        "`PATH` in its own process group with `LANG=C` + `PATH` alone + stdin `/dev/null` " ++
+        "(`args`: `-q` first, https alone, TLS 1.2 or later, no redirect, the cap + the time, " ++
+        "the client name, the output file, the written status, the URL last), its group killed " ++
+        "10 s past `--max-time` or past 64 bytes of stdout, then reaped; the observation = the " ++
+        "exit, the backstop, stdout + stderr's head (4 KiB)."
+    claims := []
+    subject := ``FvdepIO.Http.request
+    path := []
+    noCaller := "support"
+    residue := ["git", "sandbox-spawn", "sys-shim", "os", "runtime"]
+    unproven := ["http"] }
 
 /-- U13 C5: a command's writes. -/
 def growEmitRow : Row :=
@@ -12490,8 +12626,8 @@ def ledger : Ledger :=
         scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
         growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
-        growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRootRow,
-        growCommitRow, growEmitRow, growExecuteRow]
+        growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growRootRow,
+        growCommitRow, growEmitRow, growExecuteRow, growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

@@ -450,6 +450,13 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | lock => exact ⟨.grow (.lock .busy), trivial⟩
     | unlock => exact ⟨.grow (.written (.error "")), trivial⟩
     | putState => exact ⟨.grow (.written (.error "")), trivial⟩
+    | free => exact ⟨.grow (.free (.error "")), trivial⟩
+    | stage => exact ⟨.grow (.staged (.error "")), trivial⟩
+    | unstage => exact ⟨.grow (.written (.error "")), trivial⟩
+    | http => exact ⟨.grow (.http (.unstarted "")), trivial⟩
+    | mono => exact ⟨.grow (.mono 0), trivial⟩
+    | publish => exact ⟨.grow (.published .created), trivial⟩
+    | sweep => exact ⟨.grow (.written (.error "")), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

@@ -635,7 +635,22 @@ inductive LockObs where
   | fault (why : String)
   deriving DecidableEq, Repr
 
-/-- `fvdep-grow`'s own effects (contract `docs/contracts/U13-growth.md`; residue `growth-io`). -/
+/-- I7: one `curl` run as observed — it could not start (its reason), or ran: its exit code (`none`
+= a signal ended it), whether the backstop killed its process group (past its time or output
+bound), stdout (the written status) + stderr's head. -/
+inductive HttpObs where
+  | unstarted (why : String)
+  | ran (exit : Option Nat) (killed : Bool) (out err : ByteArray)
+
+/-- A2: an immutable file's publish — created (written once), present (U5 S1's read of what lies
+there, at most the bytes' size: nothing written), or a fault. -/
+inductive PubObs where
+  | created
+  | present (o : FvdepCore.Project.FileObs)
+  | fault (why : String)
+
+/-- `fvdep-grow`'s own effects (contract `docs/contracts/U13-growth.md`; residues `growth-io` +
+`http`). -/
 inductive Eff where
   /-- S1: `FVDEP_GROWTH_STATE`'s value (`none` = unset). -/
   | setting
@@ -651,6 +666,26 @@ inductive Eff where
   | unlock (path : String)
   /-- F2: `<root>/state.json` replaced by `bytes` (U3 F2, mode 0644). -/
   | putState (root : String) (bytes : ByteArray)
+  /-- F1: `statvfs(path)`'s free bytes for an unprivileged writer (`f_bavail · f_frsize`). -/
+  | free (path : String)
+  /-- A2: a fresh staging directory `<root>/stage/<unique>/` (`stage/` + it mode 0700), its
+  `.owner` lock held until `unstage` or the run's end; the answer = `<unique>`. -/
+  | stage (root : String)
+  /-- A2: the staging directory `dir` removed (its files, then itself), then its `.owner` lock
+  released. -/
+  | unstage (dir : String)
+  /-- I7: one `curl` request of `url` into `<dir>/answer` (an earlier answer removed first): at
+  most `cap` bytes, `secs` seconds. -/
+  | http (url : String) (cap secs : Nat) (dir : String)
+  /-- K2: the monotonic clock (milliseconds). -/
+  | mono
+  /-- A2: the immutable file `<dir>/<name>` published once — absent = written (temp, fsync,
+  rename, directory fsync; mode 0644; `dir` created when absent, mode 0750); present = read back,
+  nothing written. -/
+  | publish (dir name : String) (bytes : ByteArray)
+  /-- F3: every staging + admission directory under `<root>` whose `.owner` lock is free
+  removed. -/
+  | sweep (root : String)
 
 /-- What a growth effect answered. -/
 inductive Response where
@@ -659,6 +694,11 @@ inductive Response where
   | now (t : Nat)
   | lock (r : LockObs)
   | written (r : Except String Unit)
+  | free (r : Except String Nat)
+  | staged (r : Except String String)
+  | http (o : HttpObs)
+  | mono (ms : Nat)
+  | published (o : PubObs)
 
 /-- The responses a growth effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -669,6 +709,13 @@ def Fits : Eff → Response → Prop
   | .lock _, .lock _ => True
   | .unlock _, .written _ => True
   | .putState _ _, .written _ => True
+  | .free _, .free _ => True
+  | .stage _, .staged _ => True
+  | .unstage _, .written _ => True
+  | .http _ _ _ _, .http _ => True
+  | .mono, .mono _ => True
+  | .publish _ _ _, .published _ => True
+  | .sweep _, .written _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -691,6 +738,26 @@ def Response.lock? : Response → Option LockObs
 
 def Response.written? : Response → Option (Except String Unit)
   | .written r => some r
+  | _ => none
+
+def Response.free? : Response → Option (Except String Nat)
+  | .free r => some r
+  | _ => none
+
+def Response.staged? : Response → Option (Except String String)
+  | .staged r => some r
+  | _ => none
+
+def Response.http? : Response → Option HttpObs
+  | .http o => some o
+  | _ => none
+
+def Response.mono? : Response → Option Nat
+  | .mono t => some t
+  | _ => none
+
+def Response.published? : Response → Option PubObs
+  | .published o => some o
   | _ => none
 
 end FvdepCore.Grow

@@ -27,21 +27,21 @@ def listLine (e : QEntry) : String := s!"{e.target}  queued {Library.utcText e.a
 exhausted = exit 2; else the entry appended (U13-E's `step`, `enqueue`). -/
 def addDecide (t : String) (st : State) (now : Nat) : Decision :=
   match step Config.defaults st now (.enqueue t) with
-  | .ok next => .write next [queuedLine t]
+  | .ok next => .write next [] [queuedLine t]
   | .error .queued => .keep [alreadyLine t]
   | .error _ => .stop [exhaustedLine] 2
 
 /-- Q3 at the commit: the equal entry removed (U13-E's `step`, `dequeue`), else exit 2. -/
 def removeDecide (t : String) (st : State) (now : Nat) : Decision :=
   match step Config.defaults st now (.dequeue t) with
-  | .ok next => .write next [removedLine t]
+  | .ok next => .write next [] [removedLine t]
   | .error _ => .stop [notQueuedLine t] 2
 
 /-- A writing queue command: S1's root (created when absent), then A2's commit step with
 `decide`. -/
 def edit (decide : State → Nat → Decision) : Plan UInt32 :=
   (rooted true).bind fun
-    | .dir root => (commit root decide).bind emit
+    | .dir root => (commit root {} decide).bind emit
     | .absent _ => emit (refusal [internalText "the root"])
     | .stop o => emit o
 

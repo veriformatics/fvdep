@@ -1,13 +1,16 @@
 import FvdepCore.Grow.Cli
+import FvdepIO.Http
 import FvdepIO.Run
 
-/-! `fvdep-grow`'s interpreter (contract `docs/contracts/U13-growth.md` S1–S4, B6; ledger residue
-`growth-io`): each growth effect → its IO primitive — `FVDEP_GROWTH_STATE`, the root's `lstat` +
-`mkdir` (mode 0750), the clock (the system's; the dev seam's list: each read the next time, the last
-repeating), the lock files (a node that is no regular file refused by `lstat` first; `open` with
-`O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end),
-`state.json`'s replace (U3 F2, then mode 0644); every other effect = `FvdepIO.perform`'s (the
-streams, U5 S1's file read). Tested, never proved. -/
+/-! `fvdep-grow`'s interpreter (contract `docs/contracts/U13-growth.md` S1–S4, A2, B6, F1, F3, K2;
+ledger residues `growth-io` + `http`): each growth effect → its IO primitive —
+`FVDEP_GROWTH_STATE`, the root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev
+seam's list: each read the next time, the last repeating), the lock files (a node that is no
+regular file refused by `lstat` first; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking,
+held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644),
+`statvfs`, the staging directories (created with their `.owner` lock held before they become
+visible, removed, swept), curl (`FvdepIO.Http`), the monotonic clock, the immutable files' publish;
+every other effect = `FvdepIO.perform`'s (the streams, U5 S1's file read). Tested, never proved. -/
 
 namespace FvdepIO.Grow
 
@@ -130,6 +133,161 @@ def putState (root : String) (b : ByteArray) : IO Grow.Response := do
   | _, _ =>
     return .written (.error "the state directory holds a NUL character")
 
+/-- F1: `statvfs(path)` → `#[f_bavail, f_frsize]`. -/
+@[extern "fvdep_grow_statvfs"]
+opaque statvfs (path : @& String) : IO (Except Nat (Array Nat))
+
+/-- F1: the free bytes an unprivileged writer may use under `path` (`f_bavail · f_frsize`). -/
+def free (path : String) : IO Grow.Response := do
+  match ← statvfs path with
+  | .ok #[a, f] =>
+    return .free (.ok (a * f))
+  | .ok _ =>
+    return .free (.error "statvfs answered no figure")
+  | .error n =>
+    return .free (.error (FvdepIO.Spawn.errnoText n))
+
+/-- A directory at `path` (`lstat`): present, or created (`mkdir`, then `mode` whatever the
+umask; another process creating it meanwhile = present); a link or another kind = its reason. -/
+def ensureDir (path : String) (mode : IO.AccessRight) : IO (Option String) := do
+  match ← FvdepIO.Library.kind path with
+  | some .dir =>
+    return none
+  | some _ =>
+    return some s!"{path} is not a directory"
+  | none =>
+    match ← (IO.FS.createDir path).toBaseIO with
+    | .error (.alreadyExists ..) =>
+      return if (← FvdepIO.Library.kind path) matches some .dir then none
+        else some s!"{path} is not a directory"
+    | .error e =>
+      return some (toString e)
+    | .ok () =>
+      let rights : IO.FileRight :=
+        { user := { read := true, write := true, execution := true }
+          group := mode }
+      match ← (IO.setAccessRights path rights).toBaseIO with
+      | .error e =>
+        return some (toString e)
+      | .ok () =>
+        return none
+
+/-- A2: a fresh staging directory — `<root>/stage/` (mode 0700) when absent, then
+`stage/.<pid>-<k>` (the first `k` free under both names, mode 0700), its `.owner` lock taken
+(`lock`), then renamed to `<pid>-<k>`: F3's sweep skips dot-led names, so a staging directory
+becomes visible with its owner's lock already held. The answer = `<pid>-<k>`. -/
+def stage (gs : IO.Ref State) (root : String) : IO Grow.Response := do
+  let sdir := root ++ "/stage"
+  if let some why := (← ensureDir sdir {}) then
+    return .staged (.error why)
+  let pid := (← IO.Process.getPID).toNat
+  for k in List.range 1000 do
+    let name := s!"{pid}-{k}"
+    if (← FvdepIO.Library.kind (sdir ++ "/" ++ name)).isSome then
+      continue
+    let tmp := sdir ++ "/." ++ name
+    match ← (IO.FS.createDir tmp).toBaseIO with
+    | .error (.alreadyExists ..) =>
+      continue
+    | .error e =>
+      return .staged (.error (toString e))
+    | .ok () =>
+      pure ()
+    let rights : IO.FileRight := { user := { read := true, write := true, execution := true } }
+    match ← (IO.setAccessRights tmp rights).toBaseIO with
+    | .error e =>
+      return .staged (.error (toString e))
+    | .ok () =>
+      pure ()
+    match ← lock gs (tmp ++ "/.owner") with
+    | .lock .held =>
+      pure ()
+    | .lock (.fault why) =>
+      return .staged (.error why)
+    | _ =>
+      return .staged (.error "its owner lock is held elsewhere")
+    match ← (IO.FS.rename tmp (sdir ++ "/" ++ name)).toBaseIO with
+    | .error e =>
+      return .staged (.error (toString e))
+    | .ok () =>
+      gs.modify fun s =>
+          { s with
+            held :=
+              s.held.map fun (p, fd) =>
+                if p == tmp ++ "/.owner" then (sdir ++ "/" ++ name ++ "/.owner", fd) else (p, fd) }
+      return .staged (.ok name)
+  return .staged (.error "every staging name is taken")
+
+/-- A2: the staging directory `dir` removed (never through a link), then its `.owner` lock
+released (the lock is held while the files go: no sweep takes them meanwhile). -/
+def unstage (gs : IO.Ref State) (dir : String) : IO Grow.Response := do
+  let removed ← (FvdepIO.Library.removeAll dir).toBaseIO
+  discard <| unlock gs (dir ++ "/.owner")
+  match removed with
+  | .ok () =>
+    return .written (.ok ())
+  | .error e =>
+    return .written (.error (toString e))
+
+/-- F3: under `<root>/stage/` + `<root>/admit/`, each directory (not dot-led, reached through no
+link) whose `.owner` lock is free (its creator gone) removed under that lock; a held, absent or
+unreadable owner = kept. -/
+def sweep (gs : IO.Ref State) (root : String) : IO Grow.Response := do
+  for area in ["stage", "admit"] do
+    let d := root ++ "/" ++ area
+    unless (← FvdepIO.Library.kind d) matches some .dir do
+      continue
+    let entries :=
+      match ← (System.FilePath.mk d).readDir.toBaseIO with
+      | .ok es => es
+      | .error _ => #[]
+    for e in entries do
+      let p := d ++ "/" ++ e.fileName
+      if e.fileName.startsWith "." then
+        continue
+      unless (← FvdepIO.Library.kind p) matches some .dir do
+        continue
+      unless (← FvdepIO.Library.kind (p ++ "/.owner")) matches some .file do
+        continue
+      match ← lock gs (p ++ "/.owner") with
+      | .lock .held =>
+        discard <| (FvdepIO.Library.removeAll p).toBaseIO
+        discard <| unlock gs (p ++ "/.owner")
+      | _ =>
+        pure ()
+  return .written (.ok ())
+
+/-- A2: the immutable file `<dir>/<name>` — `dir` created when absent (mode 0750); present =
+read back (U5 S1, at most the bytes' size), nothing written; absent = written once (U3 F2: temp,
+fsync, rename, directory fsync), then mode 0644. -/
+def publish (dir name : String) (b : ByteArray) : IO Grow.Response := do
+  if let some why := (← ensureDir dir { read := true, execution := true }) then
+    return .published (.fault why)
+  match ← (System.FilePath.mk (dir ++ "/" ++ name)).symlinkMetadata.toBaseIO with
+  | .ok _ =>
+    return .published (.present (← FvdepIO.Project.file dir name b.size))
+  | .error (.noFileOrDirectory ..) =>
+    match FvdepIO.Sys.Path.ofString? dir, FvdepIO.Sys.Name.ofString? name with
+    | some d, some n =>
+      match ← FvdepIO.Sys.replace d n b with
+      | .error e =>
+        return .published (.fault e.reason)
+      | .ok () =>
+        match
+          ←
+            (IO.setAccessRights (System.FilePath.mk dir / name)
+                  { user := { read := true, write := true }
+                    group := { read := true }
+                    other := { read := true } }).toBaseIO with
+        | .error e =>
+          return .published (.fault (toString e))
+        | .ok () =>
+          return .published .created
+    | _, _ =>
+      return .published (.fault "the path holds a NUL character")
+  | .error e =>
+    return .published (.fault (toString e))
+
 /-- One growth effect → its IO (an exception = a fault of that effect's kind). -/
 def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
   let act : IO Grow.Response :=
@@ -142,6 +300,15 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
     | .lock path => lock gs path
     | .unlock path => unlock gs path
     | .putState root b => putState root b
+    | .free path => free path
+    | .stage root => stage gs root
+    | .unstage dir => unstage gs dir
+    | .http url cap secs dir => do
+      return .http (← FvdepIO.Http.request url cap secs dir)
+    | .mono => do
+      return .mono (← IO.monoMsNow)
+    | .publish dir name b => publish dir name b
+    | .sweep root => sweep gs root
   tryCatch act fun ex =>
       pure <|
         match e with
@@ -149,6 +316,11 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
         | .examine _ => .examine (.fault (toString ex))
         | .lock _ => .lock (.fault (toString ex))
         | .now => .now 0
+        | .free _ => .free (.error (toString ex))
+        | .stage _ => .staged (.error (toString ex))
+        | .http _ _ _ _ => .http (.unstarted (toString ex))
+        | .mono => .mono 0
+        | .publish _ _ _ => .published (.fault (toString ex))
         | _ => .written (.error (toString ex))
 
 /-- Every lock still held released at the run's end (its descriptor closed). -/

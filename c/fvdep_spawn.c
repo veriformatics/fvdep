@@ -615,6 +615,20 @@ LEAN_EXPORT lean_obj_res fvdep_step_statvfs(b_lean_obj_arg path) {
     return fvdep_values(1, vs);
 }
 
+LEAN_EXPORT lean_obj_res fvdep_grow_statvfs(b_lean_obj_arg path) {
+    const char *cpath;
+    int e = fvdep_cstr(path, &cpath);
+    if (e != 0) {
+        return fvdep_error(e);
+    }
+    struct statvfs s;
+    if (statvfs(cpath, &s) != 0) {
+        return fvdep_error(errno);
+    }
+    size_t vs[2] = {(size_t)s.f_bavail, (size_t)s.f_frsize};
+    return fvdep_values(2, vs);
+}
+
 LEAN_EXPORT lean_obj_res fvdep_step_open_regular(b_lean_obj_arg path) {
     const char *cpath;
     int e = fvdep_cstr(path, &cpath);

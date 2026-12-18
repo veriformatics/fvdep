@@ -24,13 +24,13 @@ def addS (t : String) (st : State) (now : Nat) : Decision :=
       .write
         { st with
           queue := st.queue ++ [⟨now, st.qnext, t⟩], qnext := st.qnext + 1 }
-        [queuedLine t]
+        [] [queuedLine t]
 
 /-- Q3 at the commit: the equal entry removed (`Removed <t>`); none = exit 2 (`<t> is not
 queued`). -/
 def removeS (t : String) (st : State) (_now : Nat) : Decision :=
   if st.queue.any (·.target == t) then
-    .write { st with queue := st.queue.filter (·.target != t) } [removedLine t]
+    .write { st with queue := st.queue.filter (·.target != t) } [] [removedLine t]
   else .stop [notQueuedLine t] 2
 
 /-- A complete run of a writing queue command: S1's root (created when absent: `RootedRun true`),
@@ -41,7 +41,7 @@ def EditRun (decide : State → Nat → Decision) (evs : Evs) (code : UInt32) : 
       RootedRun true evs₁ r ∧
       match r with
       | .dir root =>
-        ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ CommitRun root decide evs₃ o ∧ Emitted o evs₄ code
+        ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ CommitRun root {} decide evs₃ o ∧ Emitted o evs₄ code
       | .absent _ => Emitted (refusal [internalText "the root"]) evs₂ code
       | .stop o => Emitted o evs₂ code
 

@@ -2,12 +2,13 @@ import FvdepCore.Grow.Move
 import FvdepCore.Index.Command
 import FvdepCore.Library
 
-/-! `fvdep-grow`'s shared plan pieces (contract `docs/contracts/U13-growth.md` S1, S3, S4, S7, A2,
-B6, C2, C5): one growth effect asked (`ask`), a command's outcome + its writes (`emit`: stdout's
-lines, then stderr's — interface §1's line rule), the state root (S1: `FVDEP_GROWTH_STATE`'s form +
-one `lstat`; a writing command creates an absent root) + A2's commit step (the state lock, the
-re-read state, the clock (B6), the command's decision, S7's capacity, the replace (U3 F2), the
-unlock). The effects = `FvdepIO.Grow` (residue `growth-io`). -/
+/-! `fvdep-grow`'s shared plan pieces (contract `docs/contracts/U13-growth.md` S1, S3–S5, S7, A2,
+B6, C2, C5, F1, F3): one growth effect asked (`ask`), a command's outcome + its writes (`emit`:
+stdout's lines, then stderr's — interface §1's line rule), the state root (S1:
+`FVDEP_GROWTH_STATE`'s form + one `lstat`; a writing command creates an absent root), S5's settings
+(`withConfig`), F1's floor (`floorThen`) + A2's commit step (the state lock, the re-read state,
+the clock (B6), the command's decision, F1's floor, S7's capacity, the publish phase, the replace
+(U3 F2), F3's sweep, the unlock). The effects = `FvdepIO.Grow` (residue `growth-io`). -/
 
 namespace FvdepCore.Grow
 
@@ -130,6 +131,43 @@ def writeText (root why : String) : String :=
 def encodeText (e : Doc.DocError) : String :=
   s!"internal: the growth state could not be encoded ({e.render})"
 
+/-! ## S5 + F1 -/
+
+/-- S5: `config.toml` read (U5 S1, at most 64 KiB): the settings (absent = every default) to `k`,
+else its refusal (`io: …` | `config: …`) to `stop`. -/
+def withConfig {α : Type} (root : String) (stop : Outcome → Plan α) (k : Config → Plan α) :
+    Plan α :=
+  .step (.file root "config.toml" configCap) fun
+    | .file o =>
+      match readConfig (root ++ "/config.toml") o with
+      | .ok c => k c
+      | .io d => stop (refusal [s!"io: {d}"])
+      | .refused d => stop (refusal [s!"config: {d}"])
+    | _ => stop (refusal [internalText "the settings' read"])
+
+/-- F1's unit: 1 MiB. -/
+def mib : Nat := 1048576
+
+def freeText (root why : String) : String :=
+  s!"io: the free space of {root} could not be read: {why}"
+
+def floorText (root : String) (f m : Nat) : String :=
+  s!"io: {root} has {f} MiB free, below the floor of {m} MiB"
+
+/-- F1: `statvfs(<state>)`'s free bytes against the floor of `m` MiB (`none` = it holds). -/
+def floorStop (root : String) (m : Nat) : Except String Nat → Option String
+  | .error why => some (freeText root why)
+  | .ok f => if f < m * mib then some (floorText root (f / mib) m) else none
+
+/-- F1 as one step: the free space of `root` against the floor of `m` MiB — below it (or unread)
+= `stop`'s refusal, else `k`. -/
+def floorThen {α : Type} (root : String) (m : Nat) (stop : Outcome → Plan α) (k : Plan α) :
+    Plan α :=
+  ask (.free root) Response.free? (stop (refusal [internalText "the free space"])) fun r =>
+    match floorStop root m r with
+    | some line => stop (refusal [line])
+    | none => k
+
 /-- B6: the commit's clock reading against the re-read state (`none` = it holds): earlier than the
 state's latest time, or past S4's last `<t>`. -/
 def clockStop (st : State) (now : Nat) : Option String :=
@@ -148,33 +186,81 @@ def capacityStop (next : State) (size : Nat) : Option String :=
     | some a => if stateCap - headroom < size then some (headroomText a.n) else none
     | none => none
 
+/-- A2's publish phase: one immutable file `<dir>/<name>` = `bytes` (written once; present with
+the same bytes = nothing written, other bytes = `io`). -/
+inductive Publish where
+  | file (dir name : String) (bytes : ByteArray)
+
 /-- A2: a commit's decision over the re-read state at the commit's clock reading — a refusal (its
-stderr lines + exit), nothing to write (stdout's lines, exit 0), or the next state + stdout's lines
-after its replace. -/
+stderr lines + exit), nothing to write (stdout's lines, exit 0), or the next state + the files
+published before its replace + stdout's lines after it. -/
 inductive Decision where
   | stop (ls : List String) (code : UInt32)
   | keep (out : List String)
-  | write (next : State) (out : List String)
+  | write (next : State) (pubs : List Publish) (out : List String)
+
+/-- A2's options per command: F1's floor at the commit in MiB (`none` = no floor: `queue`), F3's
+sweep of stale staging after the replace. -/
+structure Guard where
+  floor : Option Nat := none
+  sweep : Bool := false
 
 /-- S3: the state lock released (whatever the release answers), then `o`. -/
 def release (root : String) (o : Outcome) : Plan Outcome :=
   .step (.grow (.unlock (lockPath root))) fun _ => .pure o
 
-/-- A2 after a `write`: the encoding (a refusal = internal), S7, the replace (F2), the unlock. -/
-def writeState (root : String) (next : State) (out : List String) : Plan Outcome :=
+def otherBytesText (dir name : String) : String := s!"io: {dir}/{name} holds other bytes"
+
+def publishText (dir name why : String) : String := s!"io: {dir}/{name} could not be written: {why}"
+
+/-- A2: what lies at a published name holds exactly `b`. -/
+def samePublished (o : FvdepCore.Project.FileObs) (b : ByteArray) : Bool :=
+  match o with
+  | .bytes b' => b'.data == b.data
+  | _ => false
+
+/-- A2's publish phase: each file in order — created, or present with the same bytes (nothing
+written); other bytes or a fault = `io`, the lock released — then `k`. -/
+def publishThen (root : String) : List Publish → Plan Outcome → Plan Outcome
+  | [], k => k
+  | .file d n b :: ps, k =>
+    ask (.publish d n b) Response.published? (release root (refusal [internalText "a publish"])) fun
+      | .created => publishThen root ps k
+      | .present o =>
+        if samePublished o b then publishThen root ps k
+        else release root (refusal [otherBytesText d n])
+      | .fault why => release root (refusal [publishText d n why])
+
+/-- F3 after the replace: the stale staging swept (`sweep`; its answer ignored), then `k`. -/
+def sweepThen (root : String) (sweep : Bool) (k : Plan Outcome) : Plan Outcome :=
+  if sweep then .step (.grow (.sweep root)) fun _ => k else k
+
+/-- A2 after a `write` past F1: the encoding (a refusal = internal), S7, the publish phase, the
+replace (F2), F3's sweep, the unlock. -/
+def putPhase (root : String) (sweep : Bool) (next : State) (pubs : List Publish)
+    (out : List String) : Plan Outcome :=
   match encodeState next with
   | .error e => release root (refusal [encodeText e])
   | .ok b =>
     match capacityStop next b.size with
     | some m => release root (refusal [m])
     | none =>
-      ask (.putState root b) Response.written? (release root (refusal [internalText "the replace"]))
-        fun
-        | .ok () => release root ⟨out, [], 0⟩
-        | .error why => release root (refusal [writeText root why])
+      publishThen root pubs <|
+        ask (.putState root b) Response.written?
+          (release root (refusal [internalText "the replace"])) fun
+          | .ok () => sweepThen root sweep (release root ⟨out, [], 0⟩)
+          | .error why => release root (refusal [writeText root why])
+
+/-- A2 after a `write`: F1's floor at the commit (`g.floor`), then `putPhase`. -/
+def writeState (root : String) (g : Guard) (next : State) (pubs : List Publish)
+    (out : List String) : Plan Outcome :=
+  match g.floor with
+  | none => putPhase root g.sweep next pubs out
+  | some m => floorThen root m (release root) (putPhase root g.sweep next pubs out)
 
 /-- A2 under the lock with the re-read state `st`: the clock (B6), the decision, then the write. -/
-def decideAt (root : String) (decide : State → Nat → Decision) (st : State) : Plan Outcome :=
+def decideAt (root : String) (g : Guard) (decide : State → Nat → Decision) (st : State) :
+    Plan Outcome :=
   ask .now Response.now? (release root (refusal [internalText "the clock"])) fun now =>
     match clockStop st now with
     | some m => release root (refusal [m])
@@ -182,11 +268,11 @@ def decideAt (root : String) (decide : State → Nat → Decision) (st : State) 
       match decide st now with
       | .stop ls code => release root (refusal ls code)
       | .keep out => release root ⟨out, [], 0⟩
-      | .write next out => writeState root next out
+      | .write next pubs out => writeState root g next pubs out
 
 /-- A2's commit step: the state lock (held elsewhere = `busy`), `state.json` re-read (S4: U5 S1's
 read; damaged = `io`), then `decideAt`; once held, the lock is released on every path. -/
-def commit (root : String) (decide : State → Nat → Decision) : Plan Outcome :=
+def commit (root : String) (g : Guard) (decide : State → Nat → Decision) : Plan Outcome :=
   ask (.lock (lockPath root)) Response.lock? (.pure (refusal [internalText "the lock"])) fun
     | .busy => .pure (refusal [busyText (lockPath root)])
     | .fault why => .pure (refusal [lockText (lockPath root) why])
@@ -195,8 +281,8 @@ def commit (root : String) (decide : State → Nat → Decision) : Plan Outcome 
         | .file o =>
           match readState o with
           | .damaged why => release root (refusal [damagedText root why])
-          | .absent => decideAt root decide State.empty
-          | .valid st => decideAt root decide st
+          | .absent => decideAt root g decide State.empty
+          | .valid st => decideAt root g decide st
         | _ => release root (refusal [internalText "the state's read"])
 
 end FvdepCore.Grow

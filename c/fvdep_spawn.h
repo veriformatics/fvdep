@@ -53,6 +53,9 @@ LEAN_EXPORT lean_obj_res fvdep_step_spawn(b_lean_obj_arg argv, b_lean_obj_arg st
 LEAN_EXPORT lean_obj_res fvdep_step_killall(lean_obj_arg unit);
 /* statvfs(path) → .ok #[f_bavail] */
 LEAN_EXPORT lean_obj_res fvdep_step_statvfs(b_lean_obj_arg path);
+/* statvfs(path) → .ok #[f_bavail, f_frsize] (U13 F1: their product = the free bytes an
+ * unprivileged writer may use) */
+LEAN_EXPORT lean_obj_res fvdep_grow_statvfs(b_lean_obj_arg path);
 /* open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) + fstat → .ok #[fd, size] for a
  * regular file; a link = .error ELOOP; any other file type: closed, .error 0 */
 LEAN_EXPORT lean_obj_res fvdep_step_open_regular(b_lean_obj_arg path);

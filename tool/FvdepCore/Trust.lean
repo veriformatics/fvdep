@@ -124,8 +124,13 @@ def residues : List (String × String) :=
         "binding."),
     ("growth-io",
       "The layer that turns each planned step of fvdep-grow into real operations on its growth " ++
-        "state directory: the state root, its lock files, the clock and the replace of " ++
-        "state.json. Tests check it; no proof covers it.")]
+        "state directory: the state root, its lock files, the clocks, the free space, the " ++
+        "staging directories, the snapshot files and the replace of state.json. Tests check " ++
+        "it; no proof covers it."),
+    ("http",
+      "The program curl that fvdep-grow runs for each download from npm and ecosyste.ms, and " ++
+        "the servers that answer. fvdep-grow checks the status and the size of each answer and " ++
+        "reads it as data; tests check the requests; no proof covers curl or the servers.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

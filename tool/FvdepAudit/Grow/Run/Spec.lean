@@ -1,14 +1,15 @@
 import FvdepAudit.Index.Command.Spec
 import FvdepCore.Grow.Run
 
-/-! `fvdep-grow`'s shared plan pieces written apart (contract `docs/contracts/U13-growth.md` S1, S3,
-S4, S7, A2, B6, C5): S1's root form (`RootS`), B6's clock rule (`ClockOkS` over every recorded
-time, `timesS`), S7's capacity rule (`CapOkS`), the root's examination (`RootedRun`), A2's commit
-step as a relation over the answers (`CommitRun`: the lock, the re-read state, the clock, the
-decision, S7, the replace, the unlock once held), a command's writes (`Emitted`). Shared with the
-shipped code: S4's `readState` + `encodeState` (`GrowCodecClaims`), the deciders `rootOk`,
-`clockStop` + `capacityStop` (each claimed against its rule here: `GrowRunClaims`), the texts
-(tested presentation). -/
+/-! `fvdep-grow`'s shared plan pieces written apart (contract `docs/contracts/U13-growth.md` S1,
+S3–S5, S7, A2, B6, C5, F1, F3): S1's root form (`RootS`), B6's clock rule (`ClockOkS` over every
+recorded time, `timesS`), S7's capacity rule (`CapOkS`), F1's floor (`FloorOkS`), the root's
+examination (`RootedRun`), S5's read (`ConfigRun`), F1's step (`FloorRun`), A2's commit step as a
+relation over the answers (`CommitRun`: the lock, the re-read state, the clock, the decision, F1's
+floor, S7, the publish phase, the replace, F3's sweep, the unlock once held), a command's writes
+(`Emitted`). Shared with the shipped code: S4's `readState` + `encodeState` (`GrowCodecClaims`),
+S5's `readConfig` (`GrowConfigClaims`), the deciders `rootOk`, `clockStop` + `capacityStop` (each
+claimed against its rule here: `GrowRunClaims`), the texts (tested presentation). -/
 
 namespace FvdepAudit.Grow.Run.Spec
 
@@ -54,6 +55,9 @@ an attempt of the next state is open (its end keeps 1 MiB). -/
 def CapOkS (next : State) (size : Nat) : Prop :=
   size ≤ 16777216 ∧ ∀ a ∈ next.attempts, a.ended = none → size ≤ 16777216 - 1048576
 
+/-- F1: free bytes `f` at the floor of `m` MiB (1 MiB = 1,048,576 bytes). -/
+def FloorOkS (m f : Nat) : Prop := m * 1048576 ≤ f
+
 /-! ## The relations -/
 
 /-- C5: an outcome's writes — stdout's lines (when any), then stderr's (when any), then its exit. -/
@@ -88,24 +92,79 @@ def RootedRun (writing : Bool) (evs : Evs) (r : Rooted) : Prop :=
 def Unlocked (root : String) (evs : Evs) (res o : Outcome) : Prop :=
   ∃ u, evs = [(.grow (.unlock (lockPath root)), .grow (.written u))] ∧ res = o
 
-/-- A2 after a `write` decision: the encoding (a refusal = internal), S7 (`capacityStop`), the
-replace (a fault = `io`), the release; `out` on stdout after the replace alone. -/
-def WriteRun (root : String) (next : State) (out : List String) (evs : Evs) (res : Outcome) :
+/-- S5: `config.toml` read once (U5 S1, at most 64 KiB) — the settings to `P`, else its refusal
+(`io: …` | `config: …`) to `Stop`. -/
+def ConfigRun (root : String) (evs : Evs) (Stop : Outcome → Evs → Prop) (P : Config → Evs → Prop) :
     Prop :=
+  ∃ o rest,
+    evs = (.file root "config.toml" configCap, .file o) :: rest ∧
+      match readConfig (root ++ "/config.toml") o with
+      | .ok c => P c rest
+      | .io d => Stop (refusal [s!"io: {d}"]) rest
+      | .refused d => Stop (refusal [s!"config: {d}"]) rest
+
+/-- F1 as one step: the free space of `root` asked; unread, or below the floor of `m` MiB =
+`Stop`'s refusal; else `P`. -/
+def FloorRun (root : String) (m : Nat) (evs : Evs) (Stop : Outcome → Evs → Prop) (P : Evs → Prop) :
+    Prop :=
+  Asked (.free root) Grow.Response.free evs fun r rest =>
+    match r with
+    | .error why => Stop (refusal [freeText root why]) rest
+    | .ok f =>
+      FloorOkS m f ∧ P rest ∨ ¬FloorOkS m f ∧ Stop (refusal [floorText root (f / 1048576) m]) rest
+
+/-- A2's publish phase: each file in order — created, or present with exactly its bytes (nothing
+written) → the next; present with anything else, or a fault = the refusal, the lock released; then
+`P`. -/
+def PublishRun (root : String) (res : Outcome) (P : Evs → Prop) : List Publish → Evs → Prop
+  | [], evs => P evs
+  | .file d n b :: ps, evs =>
+    Asked (.publish d n b) Grow.Response.published evs fun y rest =>
+      match y with
+      | .created => PublishRun root res P ps rest
+      | .present fo =>
+        fo = .bytes b ∧ PublishRun root res P ps rest ∨
+          fo ≠ .bytes b ∧ Unlocked root rest res (refusal [otherBytesText d n])
+      | .fault why => Unlocked root rest res (refusal [publishText d n why])
+
+/-- F3 after the replace: the sweep (`sweep`; whatever it answers), then the release. -/
+def SweptRun (root : String) (sweep : Bool) (evs : Evs) (res o : Outcome) : Prop :=
+  if sweep then
+    ∃ w rest, evs = (.grow (.sweep root), .grow (.written w)) :: rest ∧ Unlocked root rest res o
+  else Unlocked root evs res o
+
+/-- A2 after a `write` past F1: the encoding (a refusal = internal), S7 (`capacityStop`), the
+publish phase, the replace (a fault = `io`), F3's sweep, the release; `out` on stdout after the
+replace alone. -/
+def PutRun (root : String) (sweep : Bool) (next : State) (pubs : List Publish) (out : List String)
+    (evs : Evs) (res : Outcome) : Prop :=
   match encodeState next with
   | .error e => Unlocked root evs res (refusal [encodeText e])
   | .ok b =>
     match capacityStop next b.size with
     | some m => Unlocked root evs res (refusal [m])
     | none =>
-      Asked (.putState root b) Grow.Response.written evs fun w rest =>
-        match w with
-        | .ok () => Unlocked root rest res ⟨out, [], 0⟩
-        | .error why => Unlocked root rest res (refusal [writeText root why])
+      PublishRun root res
+        (fun rest =>
+          Asked (.putState root b) Grow.Response.written rest fun w rest2 =>
+            match w with
+            | .ok () => SweptRun root sweep rest2 res ⟨out, [], 0⟩
+            | .error why => Unlocked root rest2 res (refusal [writeText root why]))
+        pubs evs
+
+/-- A2 after a `write` decision: F1's floor at the commit (`g.floor`; unread or below it = the
+refusal, the lock released), then `PutRun`. -/
+def WriteRun (root : String) (g : Guard) (next : State) (pubs : List Publish) (out : List String)
+    (evs : Evs) (res : Outcome) : Prop :=
+  match g.floor with
+  | none => PutRun root g.sweep next pubs out evs res
+  | some m =>
+    FloorRun root m evs (fun o rest => Unlocked root rest res o) fun rest =>
+      PutRun root g.sweep next pubs out rest res
 
 /-- A2 under the lock with the re-read state `st`: the clock (B6: `clockStop`), the decision, then
 its write or its outcome; the lock released on every path. -/
-def DecideRun (root : String) (decide : State → Nat → Decision) (st : State) (evs : Evs)
+def DecideRun (root : String) (g : Guard) (decide : State → Nat → Decision) (st : State) (evs : Evs)
     (res : Outcome) : Prop :=
   Asked .now Grow.Response.now evs fun now rest =>
     match clockStop st now with
@@ -114,12 +173,12 @@ def DecideRun (root : String) (decide : State → Nat → Decision) (st : State)
       match decide st now with
       | .stop ls code => Unlocked root rest res (refusal ls code)
       | .keep out => Unlocked root rest res ⟨out, [], 0⟩
-      | .write next out => WriteRun root next out rest res
+      | .write next pubs out => WriteRun root g next pubs out rest res
 
 /-- A2's commit step: the state lock (held elsewhere = `busy`, a fault = `io`: nothing to release);
 held = `state.json` re-read (U5 S1: damaged = `io`; absent = the empty state), then `DecideRun`. -/
-def CommitRun (root : String) (decide : State → Nat → Decision) (evs : Evs) (res : Outcome) :
-    Prop :=
+def CommitRun (root : String) (g : Guard) (decide : State → Nat → Decision) (evs : Evs)
+    (res : Outcome) : Prop :=
   Asked (.lock (lockPath root)) Grow.Response.lock evs fun l rest =>
     match l with
     | .busy => rest = [] ∧ res = refusal [busyText (lockPath root)]
@@ -129,7 +188,7 @@ def CommitRun (root : String) (decide : State → Nat → Decision) (evs : Evs) 
         rest = (.file root "state.json" stateCap, .file o) :: rest2 ∧
           match readState o with
           | .damaged why => Unlocked root rest2 res (refusal [damagedText root why])
-          | .absent => DecideRun root decide State.empty rest2 res
-          | .valid st => DecideRun root decide st rest2 res
+          | .absent => DecideRun root g decide State.empty rest2 res
+          | .valid st => DecideRun root g decide st rest2 res
 
 end FvdepAudit.Grow.Run.Spec

@@ -57,7 +57,7 @@ theorem runs_edit (decide : State → Nat → Decision) (evs : Evs) (code : UInt
         exists_congr fun evs₄ =>
           exists_congr fun o =>
             and_congr_right fun _ =>
-              and_congr (runs_commit root decide evs₃ o) (runs_emit o evs₄ code)
+              and_congr (runs_commit root {} decide evs₃ o) (runs_emit o evs₄ code)
   | absent _ => exact runs_emit _ evs₂ code
   | stop o => exact runs_emit o evs₂ code
 
@@ -199,9 +199,63 @@ theorem unlocked_ev {root : String} {evs : Evs} {res o : Outcome} (h : Unlocked 
   subst hx
   exact qev_grow _ _ (allowed_unlock root)
 
+/-- A queue decision publishes nothing. -/
+def NoPub (decide : State → Nat → Decision) : Prop :=
+  ∀ st now next pubs out, decide st now = .write next pubs out → pubs = []
+
+theorem addS_noPub (t : String) : NoPub (addS t) := by
+  intro st now next pubs out h
+  unfold addS at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · cases h
+      rfl
+
+theorem removeS_noPub (t : String) : NoPub (removeS t) := by
+  intro st now next pubs out h
+  unfold removeS at h
+  split at h
+  · cases h
+    rfl
+  · cases h
+
+/-- `WriteRun` under queue's guard (no floor, no sweep) without a publish = the encoding, S7, the
+replace, the release. -/
+theorem writeRun_queue (root : String) (next : State) (out : List String) (evs : Evs)
+    (res : Outcome) :
+    WriteRun root {} next [] out evs res ↔
+      match encodeState next with
+      | .error e => Unlocked root evs res (refusal [encodeText e])
+      | .ok b =>
+        match capacityStop next b.size with
+        | some m => Unlocked root evs res (refusal [m])
+        | none =>
+          Asked (.putState root b) Grow.Response.written evs fun w rest =>
+            match w with
+            | .ok () => Unlocked root rest res ⟨out, [], 0⟩
+            | .error why => Unlocked root rest res (refusal [writeText root why]) := by
+  simp only [WriteRun, PutRun, PublishRun, SweptRun, Bool.false_eq_true, ↓reduceIte]
+  cases encodeState next with
+  | error e => exact Iff.rfl
+  | ok b =>
+    dsimp only
+    cases capacityStop next b.size with
+    | some m => exact Iff.rfl
+    | none =>
+      dsimp only
+      unfold Asked
+      refine exists_congr fun w => exists_congr fun rest => and_congr_right fun _ => ?_
+      cases w with
+      | ok u =>
+        cases u
+        exact Iff.rfl
+      | error why => exact Iff.rfl
+
 theorem writeRun_ev {root : String} {next : State} {out : List String} {evs : Evs} {res : Outcome}
-    (h : WriteRun root next out evs res) : ∀ x ∈ evs, QEv x := by
-  unfold WriteRun at h
+    (h : WriteRun root {} next [] out evs res) : ∀ x ∈ evs, QEv x := by
+  rw [writeRun_queue] at h
   split at h
   · exact unlocked_ev h
   · split at h
@@ -216,7 +270,8 @@ theorem writeRun_ev {root : String} {next : State} {out : List String} {evs : Ev
         · exact unlocked_ev h x hx
 
 theorem decideRun_ev {root : String} {decide : State → Nat → Decision} {st : State} {evs : Evs}
-    {res : Outcome} (h : DecideRun root decide st evs res) : ∀ x ∈ evs, QEv x := by
+    {res : Outcome} (hd : NoPub decide) (h : DecideRun root {} decide st evs res) :
+    ∀ x ∈ evs, QEv x := by
   obtain ⟨now, rest, rfl, h⟩ := h
   intro x hx
   rw [List.mem_cons] at hx
@@ -224,13 +279,22 @@ theorem decideRun_ev {root : String} {decide : State → Nat → Decision} {st :
   · exact qev_grow _ _ (by simp [QueueAllowed])
   split at h
   · exact unlocked_ev h x hx
-  · split at h
-    · exact unlocked_ev h x hx
-    · exact unlocked_ev h x hx
-    · exact writeRun_ev h x hx
+  · rename_i hc
+    cases hde : decide st now with
+    | stop ls code =>
+      rw [hde] at h
+      exact unlocked_ev h x hx
+    | keep out =>
+      rw [hde] at h
+      exact unlocked_ev h x hx
+    | write next pubs out =>
+      rw [hde] at h
+      have hp : pubs = [] := hd _ _ _ _ _ hde
+      subst hp
+      exact writeRun_ev h x hx
 
 theorem commitRun_ev {root : String} {decide : State → Nat → Decision} {evs : Evs} {res : Outcome}
-    (h : CommitRun root decide evs res) : ∀ x ∈ evs, QEv x := by
+    (hd : NoPub decide) (h : CommitRun root {} decide evs res) : ∀ x ∈ evs, QEv x := by
   obtain ⟨l, rest, rfl, h⟩ := h
   intro x hx
   rw [List.mem_cons] at hx
@@ -250,10 +314,10 @@ theorem commitRun_ev {root : String} {decide : State → Nat → Decision} {evs 
     · exact qev_quiet _ (by simp [QueueAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
     split at h
     · exact unlocked_ev h x hx
-    · exact decideRun_ev h x hx
-    · exact decideRun_ev h x hx
+    · exact decideRun_ev hd h x hx
+    · exact decideRun_ev hd h x hx
 
-theorem editRun_ev {decide : State → Nat → Decision} {evs : Evs} {code : UInt32}
+theorem editRun_ev {decide : State → Nat → Decision} {evs : Evs} {code : UInt32} (hd : NoPub decide)
     (h : EditRun decide evs code) : ∀ x ∈ evs, QEv x := by
   obtain ⟨evs₁, evs₂, r, rfl, h1, h2⟩ := h
   intro x hx
@@ -265,7 +329,7 @@ theorem editRun_ev {decide : State → Nat → Decision} {evs : Evs} {code : UIn
     obtain ⟨evs₃, evs₄, o, rfl, h3, h4⟩ := h2
     rw [List.mem_append] at hx
     rcases hx with hx | hx
-    · exact commitRun_ev h3 x hx
+    · exact commitRun_ev hd h3 x hx
     · exact emitted_ev h4 x hx
   | absent _ => exact emitted_ev h2 x hx
   | stop o => exact emitted_ev h2 x hx
@@ -299,8 +363,8 @@ theorem queue_covered (p : Plan UInt32) (evs : Evs) (r : Option UInt32)
     | some code => exact ⟨[], code, by simpa using hr⟩
   refine ⟨rest, ?_⟩
   rcases hp with ⟨t, rfl⟩ | ⟨t, rfl⟩ | rfl
-  · exact editRun_ev ((add_exact t _ code).mp hc)
-  · exact editRun_ev ((remove_exact t _ code).mp hc)
+  · exact editRun_ev (addS_noPub t) ((add_exact t _ code).mp hc)
+  · exact editRun_ev (removeS_noPub t) ((remove_exact t _ code).mp hc)
   · exact listRun_ev ((runs_list _ code).mp hc)
 
 /-- Every effect of every run of a queue command = one `QueueAllowed` names. -/
@@ -385,8 +449,8 @@ theorem rooted_no_put {w : Bool} {evs : Evs} {res : Rooted} (h : RootedRun w evs
 read → clock → replace, its clock reading within B6's rule, the decision a write of `next`, the
 replaced bytes = `next`'s encoding within S7's rule. -/
 theorem commitRun_put {root : String} {decide : State → Nat → Decision} {evs : Evs} {res : Outcome}
-    (h : CommitRun root decide evs res) (r : String) (b : ByteArray) (x : FvdepCore.Response)
-    (hx : (.grow (.putState r b), x) ∈ evs) :
+    (hpub : NoPub decide) (h : CommitRun root {} decide evs res) (r : String) (b : ByteArray)
+    (x : FvdepCore.Response) (hx : (.grow (.putState r b), x) ∈ evs) :
     ∃ o now next out post,
       r = root ∧
         evs =
@@ -394,7 +458,8 @@ theorem commitRun_put {root : String} {decide : State → Nat → Decision} {evs
             (.file root "state.json" stateCap, .file o) ::
             (.grow .now, .grow (.now now)) :: (.grow (.putState root b), x) :: post ∧
         ClockOkS (readS o) now ∧
-        decide (readS o) now = .write next out ∧ encodeState next = .ok b ∧ CapOkS next b.size := by
+        decide (readS o) now = .write next [] out ∧
+        encodeState next = .ok b ∧ CapOkS next b.size := by
   obtain ⟨l, rest, rfl, h⟩ := h
   rw [List.mem_cons] at hx
   rcases hx with hx | hx
@@ -411,7 +476,7 @@ theorem commitRun_put {root : String} {decide : State → Nat → Decision} {evs
     rw [List.mem_cons] at hx
     rcases hx with hx | hx
     · simp at hx
-    have hD : ∃ st, readS o = st ∧ DecideRun root decide st rest2 res := by
+    have hD : ∃ st, readS o = st ∧ DecideRun root {} decide st rest2 res := by
       unfold readS
       split at h
       · exact absurd hx (unlocked_no_put h r b x)
@@ -438,10 +503,12 @@ theorem commitRun_put {root : String} {decide : State → Nat → Decision} {evs
       | keep out =>
         rw [hd] at h2
         exact absurd hx (unlocked_no_put h2 r b x)
-      | write next out =>
+      | write next pubs out =>
         rw [hd] at h2
         dsimp only at h2
-        unfold WriteRun at h2
+        have hp : pubs = [] := hpub _ _ _ _ _ hd
+        subst hp
+        rw [writeRun_queue] at h2
         cases he : encodeState next with
         | error e =>
           rw [he] at h2
@@ -474,8 +541,8 @@ theorem commitRun_put {root : String} {decide : State → Nat → Decision} {evs
 /-- A2's phase order for a writing queue command: in a completed run, a state write = the fourth
 event of its commit window (`commitRun_put`), `decide`'s write over the re-read state. -/
 theorem editRun_put {decide : State → Nat → Decision} {evs : Evs} {code : UInt32}
-    (h : EditRun decide evs code) (r : String) (b : ByteArray) (x : FvdepCore.Response)
-    (hx : (.grow (.putState r b), x) ∈ evs) :
+    (hpub : NoPub decide) (h : EditRun decide evs code) (r : String) (b : ByteArray)
+    (x : FvdepCore.Response) (hx : (.grow (.putState r b), x) ∈ evs) :
     ∃ pre post o now next out,
       evs =
           pre ++
@@ -483,7 +550,8 @@ theorem editRun_put {decide : State → Nat → Decision} {evs : Evs} {code : UI
               (.file r "state.json" stateCap, .file o) ::
               (.grow .now, .grow (.now now)) :: (.grow (.putState r b), x) :: post ∧
         ClockOkS (readS o) now ∧
-        decide (readS o) now = .write next out ∧ encodeState next = .ok b ∧ CapOkS next b.size := by
+        decide (readS o) now = .write next [] out ∧
+        encodeState next = .ok b ∧ CapOkS next b.size := by
   obtain ⟨evs₁, evs₂, rr, rfl, h1, h2⟩ := h
   rw [List.mem_append] at hx
   rcases hx with hx | hx
@@ -493,7 +561,8 @@ theorem editRun_put {decide : State → Nat → Decision} {evs : Evs} {code : UI
     obtain ⟨evs₃, evs₄, o, rfl, h3, h4⟩ := h2
     rw [List.mem_append] at hx
     rcases hx with hx | hx
-    · obtain ⟨o', now, next, out, post, rfl, rfl, hc, hd, he, hcap⟩ := commitRun_put h3 r b x hx
+    · obtain ⟨o', now, next, out, post, rfl, rfl, hc, hd, he, hcap⟩ :=
+        commitRun_put hpub h3 r b x hx
       exact ⟨evs₁, post ++ evs₄, o', now, next, out, by simp, hc, hd, he, hcap⟩
     · exact absurd hx (emitted_no_put h4 r b x)
   | absent _ => exact absurd hx (emitted_no_put h2 r b x)
@@ -512,8 +581,8 @@ theorem add_commit (t : String) (evs : Evs) (code : UInt32)
               (.file r "state.json" stateCap, .file o) ::
               (.grow .now, .grow (.now now)) :: (.grow (.putState r b), x) :: post ∧
         ClockOkS (readS o) now ∧
-        addS t (readS o) now = .write next out ∧ encodeState next = .ok b ∧ CapOkS next b.size :=
-  editRun_put ((add_exact t evs code).mp h) r b x hx
+        addS t (readS o) now = .write next [] out ∧ encodeState next = .ok b ∧ CapOkS next b.size :=
+  editRun_put (addS_noPub t) ((add_exact t evs code).mp h) r b x hx
 
 /-- A2 for `queue remove <t>`: as `add_commit`, Q3's write. -/
 theorem remove_commit (t : String) (evs : Evs) (code : UInt32)
@@ -526,7 +595,8 @@ theorem remove_commit (t : String) (evs : Evs) (code : UInt32)
               (.file r "state.json" stateCap, .file o) ::
               (.grow .now, .grow (.now now)) :: (.grow (.putState r b), x) :: post ∧
         ClockOkS (readS o) now ∧
-        removeS t (readS o) now = .write next out ∧ encodeState next = .ok b ∧ CapOkS next b.size :=
-  editRun_put ((remove_exact t evs code).mp h) r b x hx
+        removeS t (readS o) now = .write next [] out ∧
+        encodeState next = .ok b ∧ CapOkS next b.size :=
+  editRun_put (removeS_noPub t) ((remove_exact t evs code).mp h) r b x hx
 
 end FvdepAudit.Grow.Queue.Proof

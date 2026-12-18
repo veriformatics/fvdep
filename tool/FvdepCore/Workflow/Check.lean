@@ -1010,7 +1010,8 @@ def trustedIds : List String :=
     x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step" && x != "c-shim" &&
       x != "c-build" &&
       x != "bindings" &&
-      x != "growth-io"
+      x != "growth-io" &&
+      x != "http"
 
 /-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
 block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/

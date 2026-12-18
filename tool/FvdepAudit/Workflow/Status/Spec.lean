@@ -358,7 +358,8 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
         (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
           x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build" &&
             x != "bindings" &&
-            x != "growth-io"
+            x != "growth-io" &&
+            x != "http"
       else [] }
 
 /-- J1 + J2: a stop's status envelope written apart (no status reported). -/

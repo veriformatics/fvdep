@@ -241,7 +241,8 @@ def trustedIds : List String :=
   (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
     x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build" &&
       x != "bindings" &&
-      x != "growth-io"
+      x != "growth-io" &&
+      x != "http"
 
 /-- S2 as text: stdout = each module's line (an empty manifest's disagreement: its one line), then
 `Trusted base: …` (a delivered module) + the status line; stderr = each exit-2 cause's line; the

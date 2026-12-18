@@ -178,7 +178,8 @@ def envelopeLS (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
           x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step" && x != "c-shim" &&
             x != "c-build" &&
             x != "bindings" &&
-            x != "growth-io"
+            x != "growth-io" &&
+            x != "http"
       else [] }
 
 /-- J1 under `lock`: a stop's envelope, apart — exit 2, the stop's code + detail, the default

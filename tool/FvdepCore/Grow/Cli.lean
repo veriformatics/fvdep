@@ -1,5 +1,7 @@
 import Fvdep.Version
 import FvdepCore.Grow.Queue
+import FvdepCore.Grow.Rank
+import FvdepIO.Sha256
 
 /-! `fvdep-grow`'s command line (contract `docs/contracts/U13-growth.md` C1 + C2, interface §9):
 the grammar (`parse`: argv parsed whole before any effect), the lines outside the commands (`fixed`:
@@ -219,13 +221,17 @@ def Cmd.word : Cmd → String
 /-- A parsed command whose plan lands in a later sub-unit of U13 (interim). -/
 def pendingLine (c : Cmd) : String := s!"fvdep-grow {c.word} is not available in this build"
 
-/-- The whole command line as a plan: a parsed command = its plan (`queue`: Q2–Q4; the others =
-the interim refusal until their plans land), every other line = `fixed`'s outcome. -/
+/-- K3's digest: SHA-256 (HACL*, residue `hacl-sha256`) as lowercase hex. -/
+def sha (b : ByteArray) : String := FvdepIO.Hash.sha256Hex b
+
+/-- The whole command line as a plan: a parsed command = its plan (`queue`: Q2–Q4; `rank`: K; the
+others = the interim refusal until their plans land), every other line = `fixed`'s outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match parse args with
   | some (.queueAdd t) => Queue.addPlan t
   | some (.queueRemove t) => Queue.removePlan t
   | some .queueList => Queue.listPlan
+  | some (.rank f) => Rank.plan sha f
   | some c => emit (refusal [pendingLine c])
   | none => emit (fixed args)
 
