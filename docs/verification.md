@@ -9400,6 +9400,106 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): none
 
+## `FvdepCore.Grow.Admission`
+
+- Contract: U13 A10
+- Claim: `fvdep admit`'s plan = the bridge's typed result, then its writes (`admissionBridge`); a completed run of the bridge = `JudgeRun` over the admission spec's global stage + B6's entries without their writes (`judgeExact`); its outcomes pair with a prefix of the targets, a shorter list ending at an infrastructure outcome (`judgeResults`).
+- Subject: `FvdepCore.Grow.Admission.judge`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.AdmissionClaims.admissionBridge` (hash 0x3535f108), proved by `FvdepAudit.Grow.Admission.Proof.bridge`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String),
+    FvdepCore.Admit.Plan.plan h lim p dir rev =
+      (FvdepCore.Grow.Admission.judge h lim p dir rev).bind FvdepCore.Grow.Admission.writeJudged
+  ```
+- Statement `FvdepLedger.Rows.AdmissionClaims.judgeExact` (hash 0x4a8f6659), proved by `FvdepAudit.Grow.Admission.Proof.judge_exact`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs)
+    (j : FvdepCore.Grow.Admission.Judged),
+    (FvdepCore.Grow.Admission.judge h lim p dir rev).Runs evs (some j) ↔
+      FvdepAudit.Grow.Admission.Spec.JudgeRun h lim p dir rev evs j
+  ```
+- Statement `FvdepLedger.Rows.AdmissionClaims.judgeResults` (hash 0x4ce2ec96), proved by `FvdepAudit.Grow.Admission.Proof.judge_results`:
+
+  ```lean
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs)
+    (c : FvdepCore.Admit.Plan.Ctx) (pid : String) (rs : List (FvdepCore.Admit.Outcome × List String)),
+    (FvdepCore.Grow.Admission.judge h lim p dir rev).Runs evs
+        (some (FvdepCore.Grow.Admission.Judged.results c pid rs)) →
+      pid = p.id ∧
+        rs.length ≤ (FvdepAudit.Admit.Run.Spec.targetsS c.lists).length ∧
+          (rs.length < (FvdepAudit.Admit.Run.Spec.targetsS c.lists).length →
+            ∃ x, rs.getLast? = some x ∧ FvdepAudit.Admit.Run.Spec.infraS x.fst = true)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Admission`
+
+- Contract: U13 A10, R4
+- Claim: `Judged.text` = what `fvdep admit`'s writes print for the result: its stdout lines, its stderr lines, its exit (`textExact`).
+- Subject: `FvdepCore.Grow.Admission.Judged.text`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.AdmissionClaims.textExact` (hash 0xc41cda54), proved by `FvdepAudit.Grow.Admission.Proof.text_exact`:
+
+  ```lean
+  ∀ (j : FvdepCore.Grow.Admission.Judged) (evs : FvdepAudit.Admit.Run.Spec.Evs) (code : UInt32),
+    (FvdepCore.Grow.Admission.writeJudged j).Runs evs (some code) →
+      (∀ (x : FvdepCore.Eff × FvdepCore.Response),
+          x ∈ evs → FvdepAudit.Grow.Admission.Spec.WriteS x.fst) ∧
+        FvdepAudit.Grow.Admission.Spec.OutS evs = FvdepAudit.Index.Command.Spec.Out j.text.fst ∧
+          FvdepAudit.Grow.Admission.Spec.ErrS evs = FvdepAudit.Index.Command.Spec.Out j.text.snd.fst ∧
+            code = j.text.snd.snd
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Classify`
+
+- Contract: U13 R2, A5, C2
+- Claim: The classification of a judged admission = `ClassS` written apart: the first infrastructure stop, the first refusal, then the key's new entries by position (`admitted`, `drafted`, the no-entry stop, the first artifact mismatch: `classifyExact`); every text an S4 `<text>` (`classifyForms`); an infrastructure stop ⇔ the admission's exit 2, a refusal ⇔ exit 1 (`classifyExit`).
+- Subject: `FvdepCore.Grow.Classify.classify`
+- Path: none yet (wired by U13)
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExact` (hash 0xc61e6cbd), proved by `FvdepAudit.Grow.Classify.Proof.classify_exact`:
+
+  ```lean
+  ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
+    (j : FvdepCore.Grow.Admission.Judged) (cl : FvdepCore.Grow.Classify.Class),
+    FvdepCore.Grow.Classify.classify key base sha j = cl ↔
+      FvdepAudit.Grow.Classify.Spec.ClassS key base sha j cl
+  ```
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyForms` (hash 0x16a065b2), proved by `FvdepAudit.Grow.Classify.Proof.classify_forms`:
+
+  ```lean
+  ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
+    (j : FvdepCore.Grow.Admission.Judged) (t : String),
+    FvdepCore.Grow.Classify.classify key base sha j = FvdepCore.Grow.Classify.Class.growth t ∨
+        FvdepCore.Grow.Classify.classify key base sha j = FvdepCore.Grow.Classify.Class.infra t ∨
+          FvdepCore.Grow.Classify.classify key base sha j = FvdepCore.Grow.Classify.Class.refused t →
+      FvdepAudit.Doc.Spec.TextFits 1024 t
+  ```
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExit` (hash 0x903cf4d8), proved by `FvdepAudit.Grow.Classify.Proof.classify_exit`:
+
+  ```lean
+  ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
+    (j : FvdepCore.Grow.Admission.Judged),
+    ((∃ t, FvdepCore.Grow.Classify.classify key base sha j = FvdepCore.Grow.Classify.Class.infra t) ↔
+        j.text.snd.snd = 2) ∧
+      ((∃ t,
+          FvdepCore.Grow.Classify.classify key base sha j = FvdepCore.Grow.Classify.Class.refused t) ↔
+        j.text.snd.snd = 1)
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

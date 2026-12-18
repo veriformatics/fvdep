@@ -11,6 +11,8 @@ import FvdepAudit.CLib.Proof
 import FvdepAudit.Doc.Proof.Envelope
 import FvdepAudit.Doc.Proof.Lock
 import FvdepAudit.Export.Proof
+import FvdepAudit.Grow.Admission.Proof
+import FvdepAudit.Grow.Classify.Proof
 import FvdepAudit.Grow.Config.Proof
 import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Ranking.Proof
@@ -2257,6 +2259,78 @@ def fenceDecision : Prop :=
     fence attach as n now = r ↔ FenceS attach as n now r
 
 end FvdepLedger.Rows.FenceClaims
+
+namespace FvdepLedger.Rows.AdmissionClaims
+
+open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepAudit.Admit.Run.Spec
+  FvdepCore.Grow.Admission FvdepAudit.Grow.Admission.Spec
+
+/-- U13 A10 `admissionBridge`: `fvdep admit`'s plan = the bridge's typed result, then its writes
+(what `fvdep admit <dir> --base <rev>` prints = the result `judge` returns). -/
+def admissionBridge : Prop :=
+  ∀ (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfile) (dir : String)
+    (rev : Option String), Plan.plan h lim p dir rev = (judge h lim p dir rev).bind writeJudged
+
+/-- U13 A10 `judgeExact`: a completed run of the bridge = `JudgeRun` — the admission spec's
+global stage, then its stop, or B6's entries without their writes (no target; every target idle,
+each idle result; else one build + `LoopRun`'s outcomes): the result's context, profile id +
+outcomes pinned. Shared: the admission spec (`GlobalRun`, `LoopRun`, `targetsS`, `idleS`). -/
+def judgeExact : Prop :=
+  ∀ (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfile) (dir : String)
+    (rev : Option String) (evs : Evs) (j : Judged),
+    Plan.Runs (judge h lim p dir rev) evs (some j) ↔ JudgeRun h lim p dir rev evs j
+
+/-- U13 A10 `judgeResults`: a judged result's outcomes pair with a prefix of the targets; a
+shorter list ends at an infrastructure outcome. -/
+def judgeResults : Prop :=
+  ∀ (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfile) (dir : String)
+    (rev : Option String) (evs : Evs) (c : Ctx) (pid : String)
+    (rs : List (Admit.Outcome × List String))
+    (_h : Plan.Runs (judge h lim p dir rev) evs (some (.results c pid rs))),
+    pid = p.id ∧
+      rs.length ≤ (targetsS c.lists).length ∧
+      (rs.length < (targetsS c.lists).length → ∃ x, rs.getLast? = some x ∧ infraS x.1 = true)
+
+/-- U13 A10 + R4 `textExact`: the writes print `Judged.text` — its stdout lines, its stderr lines
+(each through interface §1's line rule), its exit; no other effect. -/
+def textExact : Prop :=
+  ∀ (j : Judged) (evs : Evs) (code : UInt32) (_h : Plan.Runs (writeJudged j) evs (some code)),
+    (∀ x ∈ evs, WriteS x.1) ∧
+      OutS evs = FvdepAudit.Index.Command.Spec.Out (Judged.text j).1 ∧
+      ErrS evs = FvdepAudit.Index.Command.Spec.Out (Judged.text j).2.1 ∧ code = (Judged.text j).2.2
+
+end FvdepLedger.Rows.AdmissionClaims
+
+namespace FvdepLedger.Rows.GrowClassifyClaims
+
+open FvdepCore FvdepCore.Index FvdepAudit.Doc.Spec FvdepCore.Grow.Admission FvdepCore.Grow.Classify
+  FvdepAudit.Grow.Classify.Spec
+
+/-- U13 R2 `classifyExact`: the classification = `ClassS` written apart (R2 (1)–(5): the first
+infrastructure stop, the first refusal, the key's new entries with their outcomes by position,
+`admitted` | `drafted` | the no-entry stop, the first artifact mismatch). Shared: the stop-line
+helpers `cutDetail` + `escapeControls`, the admission spec's targets, outcome classes + texts. -/
+def classifyExact : Prop :=
+  ∀ (key : String) (base : IndexFile) (sha : String) (j : Judged) (cl : Class),
+    classify key base sha j = cl ↔ ClassS key base sha j cl
+
+/-- U13 R2 + A5 + S4 `classifyForms`: every stop text + refusal reason = an S4 `<text>` (1 to
+1,024 bytes, no control character). -/
+def classifyForms : Prop :=
+  ∀ (key : String) (base : IndexFile) (sha : String) (j : Judged) (t : String)
+    (_h :
+      classify key base sha j = .growth t ∨
+        classify key base sha j = .infra t ∨ classify key base sha j = .refused t),
+    TextFits 1024 t
+
+/-- U13 R2 + C2 `classifyExit`: an infrastructure stop ⇔ the admission's exit 2, a refusal ⇔ its
+exit 1. -/
+def classifyExit : Prop :=
+  ∀ (key : String) (base : IndexFile) (sha : String) (j : Judged),
+    ((∃ t, classify key base sha j = .infra t) ↔ (Judged.text j).2.2 = 2) ∧
+      ((∃ t, classify key base sha j = .refused t) ↔ (Judged.text j).2.2 = 1)
+
+end FvdepLedger.Rows.GrowClassifyClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -11880,6 +11954,59 @@ def growSelectRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U13 A10: the admission bridge. -/
+def growAdmissionRow : Row :=
+  { component := `FvdepCore.Grow.Admission
+    contract := "U13 A10"
+    claim :=
+      "`fvdep admit`'s plan = the bridge's typed result, then its writes (`admissionBridge`); " ++
+        "a completed run of the bridge = `JudgeRun` over the admission spec's global stage + " ++
+        "B6's entries without their writes (`judgeExact`); its outcomes pair with a prefix of " ++
+        "the targets, a shorter list ending at an infrastructure outcome (`judgeResults`)."
+    claims :=
+      [(``AdmissionClaims.admissionBridge, ``FvdepAudit.Grow.Admission.Proof.bridge),
+        (``AdmissionClaims.judgeExact, ``FvdepAudit.Grow.Admission.Proof.judge_exact),
+        (``AdmissionClaims.judgeResults, ``FvdepAudit.Grow.Admission.Proof.judge_results)]
+    subject := ``FvdepCore.Grow.Admission.judge
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 A10 + R4: the admission's text. -/
+def growAdmissionTextRow : Row :=
+  { component := `FvdepCore.Grow.Admission
+    contract := "U13 A10, R4"
+    claim :=
+      "`Judged.text` = what `fvdep admit`'s writes print for the result: its stdout lines, " ++
+        "its stderr lines, its exit (`textExact`)."
+    claims := [(``AdmissionClaims.textExact, ``FvdepAudit.Grow.Admission.Proof.text_exact)]
+    subject := ``FvdepCore.Grow.Admission.Judged.text
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
+/-- U13 R2: the classification. -/
+def growClassifyRow : Row :=
+  { component := `FvdepCore.Grow.Classify
+    contract := "U13 R2, A5, C2"
+    claim :=
+      "The classification of a judged admission = `ClassS` written apart: the first " ++
+        "infrastructure stop, the first refusal, then the key's new entries by position " ++
+        "(`admitted`, `drafted`, the no-entry stop, the first artifact mismatch: " ++
+        "`classifyExact`); every text an S4 `<text>` (`classifyForms`); an infrastructure " ++
+        "stop ⇔ the admission's exit 2, a refusal ⇔ exit 1 (`classifyExit`)."
+    claims :=
+      [(``GrowClassifyClaims.classifyExact, ``FvdepAudit.Grow.Classify.Proof.classify_exact),
+        (``GrowClassifyClaims.classifyForms, ``FvdepAudit.Grow.Classify.Proof.classify_forms),
+        (``GrowClassifyClaims.classifyExit, ``FvdepAudit.Grow.Classify.Proof.classify_exit)]
+    subject := ``FvdepCore.Grow.Classify.classify
+    path := []
+    noCaller := "U13"
+    residue := []
+    unproven := [] }
+
 /-- U12 A + E + O: `fvdep scan` as a pure effect plan. -/
 def scanPlanRow : Row :=
   { component := `FvdepCore.Workflow.Scan
@@ -11979,7 +12106,8 @@ def ledger : Ledger :=
         scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
         scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
-        growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow]
+        growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
+        growAdmissionRow, growAdmissionTextRow, growClassifyRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
