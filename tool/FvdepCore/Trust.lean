@@ -121,7 +121,11 @@ def residues : List (String × String) :=
       "The code that calls a C library from fvdep build-lib in another language: the Python, " ++
         "Node and Rust example bindings, and any binding that you write. It converts values to " ++
         "bytes and back. fvdep tests its example bindings against the spec; no proof covers a " ++
-        "binding.")]
+        "binding."),
+    ("growth-io",
+      "The layer that turns each planned step of fvdep-grow into real operations on its growth " ++
+        "state directory: the state root, its lock files, the clock and the replace of " ++
+        "state.json. Tests check it; no proof covers it.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

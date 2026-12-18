@@ -215,9 +215,9 @@ scan.resolved-scope.npm	U12	Decisions Scan; interface §§3/6	npm distinguishes 
 scan.resolved-scope.pnpm	U12	Decisions Scan; interface §§3/6	pnpm distinguishes exact direct and indirect versions without resolving a range	example	merged
 scan.resolved-scope.uv	U12	Decisions Scan; interface §§3/6	uv distinguishes exact direct and indirect versions without resolving a range	example	merged
 scan.unresolved-range	U12	Decisions Scan; interface §§3/6	An unresolved range is printed as unresolved, never as an exact covered version	example	merged
-growth.queue-add-pinned	U13	interface §9	The user queue persists an exact package version in its isolated growth state	example	unmerged
-growth.queue-add-unpinned	U13	interface §9	The user queue accepts a package without inventing an exact resolved version	example	unmerged
-growth.usage.bad-target	U13	interface §§2/9	Growth invocation bad-target is usage failure rather than an attempt or admission	example	unmerged
-growth.usage.extra-argument	U13	interface §§2/9	Growth invocation extra-argument is usage failure rather than an attempt or admission	example	unmerged
-growth.usage.missing-target	U13	interface §§2/9	Growth invocation missing-target is usage failure rather than an attempt or admission	example	unmerged
-growth.usage.no-command	U13	interface §§2/9	Growth invocation no-command is usage failure rather than an attempt or admission	example	unmerged
+growth.queue-add-pinned	U13	interface §9	The user queue persists an exact package version in its isolated growth state	example	merged
+growth.queue-add-unpinned	U13	interface §9	The user queue accepts a package without inventing an exact resolved version	example	merged
+growth.usage.bad-target	U13	interface §§2/9	Growth invocation bad-target is usage failure rather than an attempt or admission	example	merged
+growth.usage.extra-argument	U13	interface §§2/9	Growth invocation extra-argument is usage failure rather than an attempt or admission	example	merged
+growth.usage.missing-target	U13	interface §§2/9	Growth invocation missing-target is usage failure rather than an attempt or admission	example	merged
+growth.usage.no-command	U13	interface §§2/9	Growth invocation no-command is usage failure rather than an attempt or admission	example	merged

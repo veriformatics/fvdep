@@ -17,12 +17,12 @@ import FvdepCore.Workflow.Adapter
 import FvdepIO.Admit
 import FvdepIO.Admit.Driver
 import FvdepIO.CLib
+import FvdepIO.Grow
 import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Phase
 import FvdepIO.Profile
 import FvdepIO.Project
-import FvdepIO.Run
 import FvdepIO.Sha256
 import FvdepIO.Snapshot
 import FvdepIO.Step
@@ -6850,8 +6850,9 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = the ledger's 31 residues in order but the differential arm's " ++
-        "(oracle-driver, adapter-step) + the C arm's (c-shim, c-build, bindings), " ++
+  [("status: the trusted base = the ledger's 32 residues in order but the differential arm's " ++
+        "(oracle-driver, adapter-step), the C arm's (c-shim, c-build, bindings) + growth's " ++
+        "(growth-io), " ++
         "lock-receipts last; check's + lock's = its first 25 " ++
         "(U8 S2, S3, C8, J2)",
       fun _ =>
@@ -6861,7 +6862,7 @@ def cases : List (String × (Unit → Bool)) :=
           "kernels", "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn",
           "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
           "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step",
-          "c-shim", "c-build", "bindings"]
+          "c-shim", "c-build", "bindings", "growth-io"]
       let delivery :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "hacl-sha256",
           "toml-parse", "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs",
@@ -15012,6 +15013,390 @@ def cases : List (String × (Unit → Bool)) :=
 
 end ScanCmdT
 
+/-! ## U13 C1 + S1 + Q2–Q4 + A2: `fvdep-grow`'s command line, root, queue + commit step -/
+
+namespace GrowCliT
+
+open FvdepCore FvdepCore.Grow FvdepCore.Grow.Cli
+
+def cases : List (String × (Unit → Bool)) :=
+  [("grow cli: C1 — each command's exact form parses to its command",
+      fun _ =>
+      parse ["queue", "add", "npm:a"] == some (.queueAdd "npm:a") &&
+        parse ["queue", "remove", "npm:@s/n@1.2#v"] == some (.queueRemove "npm:@s/n@1.2#v") &&
+        parse ["queue", "list"] == some .queueList && parse ["rank"] == some (.rank none) &&
+        parse ["rank", "--candidates", "c.txt"] == some (.rank (some "c.txt")) &&
+        parse ["next"] == some .next && parse ["start"] == some .start &&
+        parse ["input", "3", "https://example.org/x"] == some (.input 3 "https://example.org/x") &&
+        parse ["admit", "2147483648"] == some (.admit 2147483648) &&
+        parse ["finish", "1", "--decline", "out of scope"] ==
+          some (.finish 1 .decline "out of scope") &&
+        parse ["finish", "1", "--abandon", "more time"] == some (.finish 1 .abandon "more time") &&
+        parse ["attach", "7"] == some (.attach 7) && parse ["status"] == some .status),
+    ("grow cli: C1 — anything else is no command (tester-16's malformed lines + targets)",
+      fun _ =>
+      [[], ["not-a-command"], ["status", "--json"],
+            ["finish", "1", "--abandon", "x", "--decline", "y"], ["queue", "list", "extra"],
+            ["rank", "--candidates"], ["rank", "--candidates", "a", "--candidates", "b"],
+            ["rank", "--candidates", ""], ["rank", "--candidates", "-x"],
+            ["rank", "--candidates", "--help"], ["admit", "0"], ["attach", "01"],
+            ["input", "+1", "https://example.invalid/x"], ["input", "1", "http://x/y"],
+            ["admit", "2147483649"], ["finish", "1", "--decline", ""],
+            ["finish", "1", "--decline", String.ofList (List.replicate 513 'é')],
+            ["finish", "1", "--decline", "test" ++ String.singleton (Char.ofNat 0x85)],
+            ["queue", "add", "crates:a@1"], ["queue", "add", "npm:@s"], ["queue", "add", "npm:a b"],
+            ["queue", "add", "npm:a@"], ["queue", "add", "npm:a#v@1"], ["--version", "x"],
+            ["help", "queue"]].all
+        fun a => parse a == none),
+    ("grow cli: C1 — <n> = a canonical decimal from 1 to 2^31",
+      fun _ =>
+      attemptArg "1" == some 1 && attemptArg "2147483648" == some 2147483648 &&
+        ["0", "01", "+1", "-1", "", "2147483649", "1 ", "1e3", "٣"].all (attemptArg · == none)),
+    ("grow cli: C1 — --version names fvdep's version; the help on stdout, exit 0",
+      fun _ =>
+      fixed ["--version"] == ⟨[s!"fvdep-grow {Fvdep.version}"], [], 0⟩ &&
+        fixed ["--help"] == ⟨help, [], 0⟩ && fixed ["help"] == ⟨help, [], 0⟩ &&
+        ["queue", "rank", "next", "start", "input", "admit", "finish", "attach", "status"].all
+          fun c =>
+          match fixed [c, "--help"] with
+          | ⟨out, [], 0⟩ => !out.isEmpty && out.head?.any (·.startsWith "Usage: fvdep-grow")
+          | _ => false),
+    ("grow cli: C1 — a usage refusal = one stderr line, stdout empty, exit 2; a queue line's " ++
+        "names npm",
+      fun _ =>
+      [[], ["bogus"], ["queue", "add", "crates:a@1"], ["admit", "0"], ["bogus", "--help"],
+            ["help", "--help"]].all
+          (fun a =>
+            match fixed a with
+            | ⟨[], [l], 2⟩ => l.startsWith "Usage: " && !l.contains '\n'
+            | _ => false) &&
+        ((fixed ["queue", "add", "crates:a@1"]).err.head?.any fun l =>
+          (l.splitOn "npm:").length > 1))]
+
+end GrowCliT
+
+namespace GrowQueueT
+
+open FvdepCore FvdepCore.Grow FvdepCore.Grow.Queue
+
+/-- A run's effects + its value, each effect answered by `answer` (fuel-bounded). -/
+def trace {α : Type} (answer : FvdepCore.Eff → FvdepCore.Response) :
+    Nat → Plan α → List FvdepCore.Eff × Option α
+  | 0, _ => ([], none)
+  | _ + 1, .pure a => ([], some a)
+  | n + 1, .step e k =>
+    let (es, r) := trace answer n (k (answer e))
+    (e :: es, r)
+
+/-- An effect's kind (the trace's shape). -/
+def name : FvdepCore.Eff → String
+  | .grow .setting => "setting"
+  | .grow (.examine _) => "examine"
+  | .grow (.mkroot _) => "mkroot"
+  | .grow .now => "now"
+  | .grow (.lock p) => "lock " ++ p
+  | .grow (.unlock p) => "unlock " ++ p
+  | .grow (.putState _ _) => "put"
+  | .file d n _ => "file " ++ d ++ "/" ++ n
+  | .out s => "out " ++ s
+  | .err s => "err " ++ s
+  | _ => "other"
+
+/-- The answers: the root's setting, its kind, the lock, the state read, the clock, the writes. -/
+structure Ans where
+  setting : Option String := some "/g"
+  kind : RootKind := .dir
+  made : Except String Unit := .ok ()
+  lock : LockObs := .held
+  read : FvdepCore.Project.FileObs := .absent
+  now : Nat := 100
+  put : Except String Unit := .ok ()
+
+def answer (a : Ans) : FvdepCore.Eff → FvdepCore.Response
+  | .grow .setting => .grow (.setting a.setting)
+  | .grow (.examine _) => .grow (.examine a.kind)
+  | .grow (.mkroot _) => .grow (.written a.made)
+  | .grow .now => .grow (.now a.now)
+  | .grow (.lock _) => .grow (.lock a.lock)
+  | .grow (.putState _ _) => .grow (.written a.put)
+  | .grow (.unlock _) => .grow (.written (.ok ()))
+  | .file _ _ _ => .file a.read
+  | _ => .done
+
+def run (a : Ans) (p : Plan UInt32) : List String × Option UInt32 :=
+  let (es, r) := trace (answer a) 64 p
+  (es.map name, r)
+
+/-- The bytes of a valid state (canonical J + LF). -/
+def bytesOf (st : State) : ByteArray :=
+  match encodeState st with
+  | .ok b => b
+  | .error _ => .empty
+
+def st1 : State := { State.empty with queue := [⟨50, 1, "npm:a"⟩], qnext := 2 }
+
+/-- The replaced bytes of a run. -/
+def putOf (a : Ans) (p : Plan UInt32) : Option ByteArray :=
+  (trace (answer a) 64 p).1.findSome? fun
+    | .grow (.putState _ b) => some b
+    | _ => none
+
+def lk : String := "/g/.fvdep-grow.lock"
+
+def cases : List (String × (Unit → Bool)) :=
+  [("grow queue: F2 — a failed replace = `io: the growth state <path> could not be written: " ++
+        "<why>`, exit 2, stdout empty, the lock released",
+      fun _ =>
+      run { put := .error "disk full" } (addPlan "npm:a") ==
+        (["setting", "examine", "lock " ++ lk, "file /g/state.json", "now", "put", "unlock " ++ lk,
+            "err io: the growth state /g/state.json could not be written: disk full\n"], some 2)),
+    ("grow queue: Q2 — an absent root is created, locked, read absent, the clock read, the " ++
+        "entry written, unlocked, then the line",
+      fun _ =>
+      run { kind := .absent } (addPlan "npm:a") ==
+          (["setting", "examine", "mkroot", "lock " ++ lk, "file /g/state.json", "now", "put",
+              "unlock " ++ lk, "out Queued npm:a\n"], some 0) &&
+        (putOf { kind := .absent } (addPlan "npm:a")).map (·.data) ==
+          some (bytesOf { State.empty with queue := [⟨100, 1, "npm:a"⟩], qnext := 2 }).data),
+    ("grow queue: Q2 — an equal target = Already queued, nothing written, the lock released",
+      fun _ =>
+      run { read := .bytes (bytesOf st1) } (addPlan "npm:a") ==
+        (["setting", "examine", "lock " ++ lk, "file /g/state.json", "now", "unlock " ++ lk,
+            "out Already queued npm:a\n"], some 0)),
+    ("grow queue: S3 — the lock held elsewhere = busy naming it, no read; a lock fault = io",
+      fun _ =>
+      run { lock := .busy } (addPlan "npm:a") ==
+          (["setting", "examine", "lock " ++ lk, "err busy: " ++ lk ++ "\n"], some 2) &&
+        (run { lock := .fault "EACCES" } (addPlan "npm:a")).2 == some 2),
+    ("grow queue: Q3 — removed / not queued (exit 2, nothing written)",
+      fun _ =>
+      run { read := .bytes (bytesOf st1) } (removePlan "npm:a") ==
+          (["setting", "examine", "lock " ++ lk, "file /g/state.json", "now", "put",
+              "unlock " ++ lk, "out Removed npm:a\n"], some 0) &&
+        run { read := .bytes (bytesOf st1) } (removePlan "npm:b") ==
+          (["setting", "examine", "lock " ++ lk, "file /g/state.json", "now", "unlock " ++ lk,
+              "err npm:b is not queued\n"], some 2)),
+    ("grow queue: B6 — a reading before the state's latest time refuses, nothing written",
+      fun _ =>
+      run { read := .bytes (bytesOf st1), now := 49 } (addPlan "npm:b") ==
+        (["setting", "examine", "lock " ++ lk, "file /g/state.json", "now", "unlock " ++ lk,
+            "err io: the clock reads 49, before the state's latest time 50\n"], some 2)),
+    ("grow queue: S4 — a damaged state = io naming it, the lock released, nothing written",
+      fun _ =>
+      run { read := .bytes "{bad".toUTF8 } (addPlan "npm:b") ==
+        (["setting", "examine", "lock " ++ lk, "file /g/state.json", "unlock " ++ lk,
+            "err io: the growth state /g/state.json is damaged: state.json is outside schema 1: " ++
+              "malformed\n"], some 2)),
+    ("grow queue: Q4 — list reads without a lock or a clock; an absent root = no output, " ++
+        "nothing created",
+      fun _ =>
+      run { read := .bytes (bytesOf st1) } listPlan ==
+          (["setting", "examine", "file /g/state.json",
+              "out npm:a  queued 1970-01-01T00:00:50Z\n"], some 0) &&
+        run { kind := .absent } listPlan == (["setting", "examine"], some 0)),
+    ("grow queue: Q4 + S4 — list over a damaged state = io naming it, exit 2, stdout empty",
+      fun _ =>
+      match run { read := .bytes "{".toUTF8 } listPlan with
+      | (["setting", "examine", "file /g/state.json", e], some 2) =>
+        e.startsWith "err io: the growth state /g/state.json is damaged: "
+      | _ => false),
+    ("grow queue: Q4 — the lines follow the queue's order (ids ascending), not the targets'",
+      fun _ =>
+      run
+          { read :=
+              .bytes
+                (bytesOf
+                  { State.empty with
+                    queue := [⟨60, 1, "npm:b"⟩, ⟨50, 2, "npm:a"⟩]
+                    qnext := 3 }) }
+          listPlan ==
+        (["setting", "examine", "file /g/state.json",
+            "out npm:b  queued 1970-01-01T00:01:00Z\nnpm:a  queued 1970-01-01T00:00:50Z\n"],
+          some 0)),
+    ("grow cli: C1 — plan runs each queue command's own plan; a parsed command whose plan " ++
+        "lands later = the interim line, exit 2",
+      fun _ =>
+      let a : Ans := { read := .bytes (bytesOf st1) }
+      run a (Grow.Cli.plan ["queue", "remove", "npm:a"]) == run a (removePlan "npm:a") &&
+          run a (Grow.Cli.plan ["queue", "add", "npm:b"]) == run a (addPlan "npm:b") &&
+          run a (Grow.Cli.plan ["queue", "list"]) == run a listPlan &&
+        run a (Grow.Cli.plan ["rank"]) ==
+          (["err fvdep-grow rank is not available in this build\n"], some 2)),
+    ("grow queue: Q2 — the queue ids exhausted (qnext = 2^31) = `queue ids are exhausted`, " ++
+        "exit 2, nothing written, the lock released",
+      fun _ =>
+      run { read := .bytes (bytesOf { State.empty with qnext := 2147483648 }) } (addPlan "npm:a") ==
+        (["setting", "examine", "lock " ++ lk, "file /g/state.json", "now", "unlock " ++ lk,
+            "err queue ids are exhausted\n"], some 2)),
+    ("grow queue: S1 — a root outside its form = usage before any examination; a link or a " ++
+        "file = io; a missing parent = io",
+      fun _ =>
+      ["", "rel", "/a/./b", "/a/../b", "/a//b", "/a/", "/"].all
+          (fun r =>
+            run { setting := some r } listPlan ==
+              (["setting", "err " ++ rootUsage ++ "\n"], some 2)) &&
+        run { kind := .other } (addPlan "npm:a") ==
+          (["setting", "examine", "err io: /g is not a directory\n"], some 2) &&
+        (run { kind := .absent, made := .error "ENOENT" } (addPlan "npm:a")).2 == some 2),
+    ("grow root: S1 — rootOk: absolute, plain components, at most 1,024 bytes",
+      fun _ =>
+      ["/a", "/a/b", "/.x/y..", "/srv/data/fvdep/growth",
+            "/" ++ String.ofList (List.replicate 1023 'p')].all rootOk &&
+        !(["", "a", "/", "//", "/a//b", "/a/", "/./a", "/a/..",
+              "/" ++ String.ofList (List.replicate 1024 'p')].any
+            rootOk)),
+    ("grow commit: S7 — the cap, then 1 MiB of headroom while an attempt stays open",
+      fun _ =>
+      match Ids.Commit.parse (String.ofList (List.replicate 40 'a')) with
+      | none => false
+      | some c =>
+        let a : Attempt := ⟨c, none, [], [], 600, 1, some 1, none, 10, .queue, 0, [], "npm:a@1.0.0"⟩
+        let open1 : State := { State.empty with attempts := [a], next := 2 }
+        capacityStop State.empty 16777216 == none &&
+          capacityStop State.empty 16777217 == some overCapText &&
+          capacityStop open1 15728640 == none &&
+          capacityStop open1 15728641 == some (headroomText 1)),
+    ("grow commit: B6 — clockStop: before the latest time, past 9999-12-31T23:59:59Z",
+      fun _ =>
+      clockStop st1 50 == none && clockStop st1 49 == some (beforeText 49 50) &&
+        clockStop State.empty 253402300799 == none &&
+        clockStop State.empty 253402300800 == some (pastText 253402300800))]
+
+end GrowQueueT
+
+namespace GrowIOT
+
+open FvdepCore
+
+def g (gs : IO.Ref FvdepIO.Grow.State) (e : Grow.Eff) : IO Grow.Response :=
+  FvdepIO.Grow.perform gs e
+
+def modeOf (p : String) : IO String := do
+  let o ← IO.Process.output { cmd := "stat", args := #["-c", "%a", p] }
+  return o.stdout.trimAscii.toString
+
+/-- The built `fvdep-grow` under `timeout 20` (a blocked run = exit 124) with `FVDEP_GROWTH_STATE`
+= `root`: its exit, stdout + stderr. -/
+def runGrow (root : String) (args : List String) : IO (UInt32 × String × String) := do
+  let o ←
+    IO.Process.output
+      { cmd := "timeout"
+        args := #["20", ".lake/build/bin/fvdep-grow"] ++ args.toArray
+        env := #[("FVDEP_GROWTH_STATE", some root)] }
+  return (o.exitCode, o.stdout, o.stderr)
+
+/-- POSIX seconds by `date +%s` (a clock apart from the shipped one). -/
+def dateNow : IO Nat := do
+  let o ← IO.Process.output { cmd := "date", args := #["+%s"] }
+  return o.stdout.trimAscii.toString.toNat?.getD 0
+
+def ioCases : List (String × IO Bool) :=
+  [("grow io: S3 — a lock file created empty + held; a second take = busy; released, taken " ++
+        "again; a directory at the path = a fault",
+      do
+        let d ← IO.FS.createTempDir
+        let gs ← IO.mkRef ({} : FvdepIO.Grow.State)
+        let p := (d / ".fvdep-grow.lock").toString
+        let r1 ← g gs (.lock p)
+        let r2 ← g gs (.lock p)
+        let u1 ← g gs (.unlock p)
+        let r3 ← g gs (.lock p)
+        let size := (← (System.FilePath.mk p).metadata).byteSize
+        FvdepIO.Grow.cleanup gs
+        let q := (d / "dir.lock").toString
+        IO.FS.createDir q
+        let r4 ← g gs (.lock q)
+        IO.FS.removeDirAll d
+        return size == 0 &&
+            match r1, r2, u1, r3, r4 with
+            | .lock .held, .lock .busy, .written (.ok ()), .lock .held, .lock (.fault _) => true
+            | _, _, _, _, _ => false),
+    ("grow io: S1 + F2 + B6 — the root's kinds, created 0750 (again = a fault), state.json " ++
+        "replaced 0644, the dev clock's list (the last repeating)",
+      do
+        let d ← IO.FS.createTempDir
+        let gs ← IO.mkRef ({ times := some [5, 7] } : FvdepIO.Grow.State)
+        let root := (d / "state").toString
+        let k0 ← g gs (.examine root)
+        let m1 ← g gs (.mkroot root)
+        let m2 ← g gs (.mkroot root)
+        let k1 ← g gs (.examine root)
+        let rootMode ← modeOf root
+        let p ← g gs (.putState root "{}\n".toUTF8)
+        let bytes ← IO.FS.readBinFile (System.FilePath.mk root / "state.json")
+        let fileMode ← modeOf (root ++ "/state.json")
+        let k2 ← g gs (.examine (root ++ "/state.json"))
+        IO.FS.createDirAll (d / "elsewhere")
+        discard <| IO.Process.output
+            { cmd := "ln", args := #["-s", (d / "elsewhere").toString, (d / "link").toString] }
+        let k3 ← g gs (.examine (d / "link").toString)
+        let c1 ← g gs .now
+        let c2 ← g gs .now
+        let c3 ← g gs .now
+        IO.FS.removeDirAll d
+        return rootMode == "750" && fileMode == "644" && bytes == "{}\n".toUTF8 &&
+            match k0, m1, m2, k1, p, k2, k3, c1, c2, c3 with
+            | .examine .absent, .written (.ok ()), .written (.error _), .examine .dir,
+                .written (.ok ()), .examine .other, .examine .other, .now 5, .now 7, .now 7 =>
+              true
+            | _, _, _, _, _, _, _, _, _, _ => false),
+    ("grow io: S1 — fvdep-grow queue add over a root that is a link to a directory or a regular " ++
+        "file = `io: <root> is not a directory`, exit 2, stdout empty; the target + the file kept",
+      do
+        let d ← IO.FS.createTempDir
+        IO.FS.createDirAll (d / "target")
+        discard <| IO.Process.output
+            { cmd := "ln", args := #["-s", (d / "target").toString, (d / "link").toString] }
+        IO.FS.writeFile (d / "file") "x"
+        let link := (d / "link").toString
+        let file := (d / "file").toString
+        let (c1, o1, e1) ← runGrow link ["queue", "add", "npm:a"]
+        let (c2, o2, e2) ← runGrow file ["queue", "add", "npm:a"]
+        let inTarget ← (d / "target").readDir
+        let kept ← IO.FS.readFile (d / "file")
+        IO.FS.removeDirAll d
+        return c1 == 2 && o1 == "" && e1 == s!"io: {link} is not a directory\n" && c2 == 2 &&
+            o2 == "" && e2 == s!"io: {file} is not a directory\n" && inTarget.isEmpty &&
+          kept == "x"),
+    ("grow io: S3 — a FIFO at the state lock = `io: <lock> could not be locked: the lock file " ++
+        "is not a regular file`, exit 2, no state written (the run never blocks on it)",
+      do
+        let d ← IO.FS.createTempDir
+        let root := (d / "state").toString
+        IO.FS.createDir root
+        let lock := root ++ "/.fvdep-grow.lock"
+        discard <| IO.Process.output { cmd := "mkfifo", args := #[lock] }
+        let (c, o, e) ← runGrow root ["queue", "add", "npm:a"]
+        let wrote ← (System.FilePath.mk root / "state.json").pathExists
+        IO.FS.removeDirAll d
+        return c == 2 && o == "" &&
+            e == s!"io: {lock} could not be locked: the lock file is not a regular file\n" &&
+          !wrote),
+    ("grow io: B6 — the shipped clock = POSIX seconds: a queue entry's `added` lies between " ++
+        "`date +%s` before + after the run",
+      do
+        let d ← IO.FS.createTempDir
+        let root := (d / "state").toString
+        let t0 ← dateNow
+        let (c, _, _) ← runGrow root ["queue", "add", "npm:a"]
+        let t1 ← dateNow
+        let bytes ← IO.FS.readBinFile (System.FilePath.mk root / "state.json")
+        IO.FS.removeDirAll d
+        return c == 0 && 0 < t0 &&
+            match Grow.decodeState bytes with
+            | .ok st => st.queue.any fun e => t0 ≤ e.added && e.added ≤ t1
+            | .error _ => false),
+    ("grow io: C5 — a root naming an LF + an ESC = one stderr line, its controls escaped (§1)",
+      do
+        let d ← IO.FS.createTempDir
+        let file := (d / ("a\nb" ++ String.singleton (Char.ofNat 27))).toString
+        IO.FS.writeFile file "x"
+        let (c, o, e) ← runGrow file ["queue", "add", "npm:a"]
+        IO.FS.removeDirAll d
+        return c == 2 && o == "" && e == s!"io: {d.toString}/a\\nb\\u001B is not a directory\n")]
+
+end GrowIOT
+
 def main : IO UInt32 := do
   let seed : UInt64 ←
     do
@@ -15147,6 +15532,8 @@ def main : IO UInt32 := do
                   GrowSchedT.cases ++
                   GrowAdmitT.cases ++
                   GrowDeltaT.cases ++
+                  GrowCliT.cases ++
+                  GrowQueueT.cases ++
                   ScanLakeT.cases ++
                   ScanNpmT.cases ++
                   ScanPnpmT.cases ++
@@ -15170,6 +15557,7 @@ def main : IO UInt32 := do
               UpgradeT.ioCases ++
               ListT.ioCases ++
               DiffT.ioCases ++
+              GrowIOT.ioCases ++
               ObserveDriverT.ioCases ++
               JudgeX.ioCases ++
               ProfileC.ioCases ++

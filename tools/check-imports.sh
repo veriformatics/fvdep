@@ -66,7 +66,7 @@ imports)
     check '^(Init|Std|Fvdep|FvdepPreview)([.]|$)' "${lib[@]}" || rc=1
     mapfile -t proofs < <(files FvdepProofs.lean 'FvdepProofs/*.lean')
     check '^(Init|Std|Lean|Lake|Fvdep|FvdepPreview|FvdepProofs)([.]|$)' "${proofs[@]}" || rc=1
-    mapfile -t tool < <(files tool/Main.lean tool/FvdepCore.lean 'tool/FvdepCore/*.lean' \
+    mapfile -t tool < <(files tool/Main.lean tool/GrowMain.lean tool/FvdepCore.lean 'tool/FvdepCore/*.lean' \
         tool/FvdepIO.lean 'tool/FvdepIO/*.lean')
     check '^(Init|Std|Lean|Lake|Fvdep|FvdepCore|FvdepIO)([.]|$)' "${tool[@]}" || rc=1
     mapfile -t others < <(files 'tool/*.lean' |

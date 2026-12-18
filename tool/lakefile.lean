@@ -152,6 +152,10 @@ still builds it by name (`extraDepTargets` on the runner's executable left a sta
 -/
 @[default_target] lean_exe «fvdep-step» where root := `StepMain
 
+/-- `fvdep-grow` (contract `docs/contracts/U13-growth.md`): the growth scheduler on vflab; a default
+target (`tests/growth/` + tester-1's `growth.` cases run the built binary). -/
+@[default_target] lean_exe «fvdep-grow» where root := `GrowMain
+
 /-- The profile's parse child (contract U6 P1): the one program of the profile step, staged beside
 the step helper from the executable that runs the step; a default target (`fvdep-step`'s reason);
 every script that runs a profile step builds it by name. `supportInterpreter`: loading the

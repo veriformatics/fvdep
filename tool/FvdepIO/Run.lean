@@ -62,6 +62,7 @@ def perform (st : IO.Ref Index.State) (os : IO.Ref Oracle.State) (as : IO.Ref Ad
     return .admit (← Admit.perform as e)
   | .workflow e => do
     return .workflow (← Workflow.perform ws as e)
+  | .grow _ => pure (.grow (.written (.error "growth effects run in fvdep-grow alone")))
 
 def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
     (as : IO.Ref Admit.State) (ws : IO.Ref Workflow.State) : Plan α → IO α

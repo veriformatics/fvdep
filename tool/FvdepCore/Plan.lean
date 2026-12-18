@@ -616,6 +616,85 @@ def Response.place? : Response → Option (Except PlaceFault Place)
 
 end FvdepCore.Workflow
 
+namespace FvdepCore.Grow
+
+/-- S1: the state root as `lstat` saw it — a directory, absent, anything else (a link included:
+never followed), or a fault (its reason). -/
+inductive RootKind where
+  | dir
+  | absent
+  | other
+  | fault (why : String)
+  deriving DecidableEq, Repr
+
+/-- S3: a lock file as taken (`flock`, non-blocking; created empty when absent, never removed) —
+held (until its `unlock` or the run's end), held elsewhere, or a fault (its reason). -/
+inductive LockObs where
+  | held
+  | busy
+  | fault (why : String)
+  deriving DecidableEq, Repr
+
+/-- `fvdep-grow`'s own effects (contract `docs/contracts/U13-growth.md`; residue `growth-io`). -/
+inductive Eff where
+  /-- S1: `FVDEP_GROWTH_STATE`'s value (`none` = unset). -/
+  | setting
+  /-- S1: the state root examined (`lstat`, never followed). -/
+  | examine (root : String)
+  /-- S1: the absent state root created (one `mkdir`, mode 0750; its parent must exist). -/
+  | mkroot (root : String)
+  /-- B6: the clock (POSIX seconds). -/
+  | now
+  /-- S3: the lock file `path` taken, non-blocking (created empty when absent). -/
+  | lock (path : String)
+  /-- S3: the lock of `path` released. -/
+  | unlock (path : String)
+  /-- F2: `<root>/state.json` replaced by `bytes` (U3 F2, mode 0644). -/
+  | putState (root : String) (bytes : ByteArray)
+
+/-- What a growth effect answered. -/
+inductive Response where
+  | setting (v : Option String)
+  | examine (k : RootKind)
+  | now (t : Nat)
+  | lock (r : LockObs)
+  | written (r : Except String Unit)
+
+/-- The responses a growth effect may get: its own kind. -/
+def Fits : Eff → Response → Prop
+  | .setting, .setting _ => True
+  | .examine _, .examine _ => True
+  | .mkroot _, .written _ => True
+  | .now, .now _ => True
+  | .lock _, .lock _ => True
+  | .unlock _, .written _ => True
+  | .putState _ _, .written _ => True
+  | _, _ => False
+
+/-! Each response kind's payload (`none` = another kind). -/
+
+def Response.setting? : Response → Option (Option String)
+  | .setting v => some v
+  | _ => none
+
+def Response.examine? : Response → Option RootKind
+  | .examine k => some k
+  | _ => none
+
+def Response.now? : Response → Option Nat
+  | .now t => some t
+  | _ => none
+
+def Response.lock? : Response → Option LockObs
+  | .lock r => some r
+  | _ => none
+
+def Response.written? : Response → Option (Except String Unit)
+  | .written r => some r
+  | _ => none
+
+end FvdepCore.Grow
+
 namespace FvdepCore
 
 /-- The project files fvdep writes (Decisions `Data formats`; `index` = a library working copy's
@@ -668,6 +747,8 @@ inductive Eff where
   | admit (e : FvdepCore.Admit.Eff)
   /-- The project workflow's effects (contract U8). -/
   | workflow (e : FvdepCore.Workflow.Eff)
+  /-- `fvdep-grow`'s effects (contract U13). -/
+  | grow (e : FvdepCore.Grow.Eff)
 
 /-- What an effect answered. -/
 inductive Response where
@@ -690,6 +771,7 @@ inductive Response where
   | evaluate (r : Except FvdepCore.Oracle.Cause ByteArray)
   | admit (r : FvdepCore.Admit.Response)
   | workflow (r : FvdepCore.Workflow.Response)
+  | grow (r : FvdepCore.Grow.Response)
 
 /-- The responses an effect may get: `done` for an output write, a read result for a read, a
 replace result for a replace, an observation effect's own kind for it. -/
@@ -712,6 +794,7 @@ def Fits : Eff → Response → Prop
   | .outBytes _, .done => True
   | .admit e, .admit r => FvdepCore.Admit.Fits e r
   | .workflow e, .workflow r => FvdepCore.Workflow.Fits e r
+  | .grow e, .grow r => FvdepCore.Grow.Fits e r
   | _, _ => False
 
 /-- A program over `Eff`: a result, or one effect + what to do with its response. -/

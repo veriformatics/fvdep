@@ -441,6 +441,15 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | feed => exact ⟨.workflow (.feed (.error "")), trivial⟩
     | recordPut => exact ⟨.workflow (.written (.error "")), trivial⟩
     | place => exact ⟨.workflow (.place (.error .absent)), trivial⟩
+  | grow e =>
+    cases e with
+    | setting => exact ⟨.grow (.setting none), trivial⟩
+    | examine => exact ⟨.grow (.examine .absent), trivial⟩
+    | mkroot => exact ⟨.grow (.written (.error "")), trivial⟩
+    | now => exact ⟨.grow (.now 0), trivial⟩
+    | lock => exact ⟨.grow (.lock .busy), trivial⟩
+    | unlock => exact ⟨.grow (.written (.error "")), trivial⟩
+    | putState => exact ⟨.grow (.written (.error "")), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

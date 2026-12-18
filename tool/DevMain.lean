@@ -2,6 +2,7 @@ import FvdepDev.Admit
 import FvdepDev.CLib
 import FvdepDev.Cache
 import FvdepDev.Export
+import FvdepDev.Grow
 import FvdepDev.Index
 import FvdepDev.Judge
 import FvdepDev.Library
@@ -21,7 +22,8 @@ U5b Q3: the shipped oracle under T overrides); `fvdep-dev index decode <file>`
 D3); `fvdep-dev phase check …` (contract U5 D1); `fvdep-dev export read …` (contract U5b X);
 `fvdep-dev library tree|plan|batch|fetch …` (contract U5b L2–L7); `fvdep-dev profile kinds …`
 (contract U6 Q); `fvdep-dev judge profile` (contract U7 V2); `fvdep-dev admit <dir> --candidate`
-(contract U7 Part B G: B5's candidate index); never shipped. -/
+(contract U7 Part B G: B5's candidate index); `fvdep-dev grow --now <t>[,<t>…] …` (contract
+U13 B6 + T2: the shipped growth plans + interpreter under a listed clock); never shipped. -/
 def main (args : List String) : IO UInt32 :=
   match args with
   | "sys" :: "run" :: ops => FvdepDev.Sys.run ops
@@ -39,6 +41,7 @@ def main (args : List String) : IO UInt32 :=
   | "admit" :: rest => FvdepDev.Admit.run rest
   | "clib" :: rest => FvdepDev.CLib.run rest
   | "scan" :: rest => FvdepDev.Scan.run rest
+  | "grow" :: rest => FvdepDev.Grow.run rest
   | _ => do
     IO.eprint
         (FvdepDev.Sys.usage ++ FvdepDev.Resources.usage ++ FvdepDev.Oracle.usage ++
@@ -51,5 +54,6 @@ def main (args : List String) : IO UInt32 :=
           FvdepDev.Profile.usage ++
           FvdepDev.Judge.usage ++
           FvdepDev.Admit.usage ++
-          FvdepDev.Scan.usage)
+          FvdepDev.Scan.usage ++
+          FvdepDev.Grow.usage)
     return 2

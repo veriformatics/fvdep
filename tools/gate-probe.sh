@@ -730,7 +730,9 @@ plant_extra_reach() {
     printf '\n%s\n\n%s\n' 'def probePlan (args : List String) := FvdepCore.Cli.plan ("probe" :: args)' \
         'def probeMain (args : List String) : IO UInt32 := FvdepIO.execute (probePlan args)' \
         >>tool/Main.lean
-    sed -i 's/^          plan := ``FvdepIO.Parse.plan }]$/          plan := ``FvdepIO.Parse.plan },\n        { main := ``probeMain, interpreter := ``FvdepIO.execute, plan := ``probePlan }]/' \
+    # The extra roots list's close (before the next field, `steps`), whichever root is last: an
+    # anchor on the last entry's text went stale when a root was appended (a silent non-plant).
+    perl -0pi -e 's/ \}\]\n    steps :=/ },\n        { main := ``probeMain, interpreter := ``FvdepIO.execute, plan := ``probePlan }]\n    steps :=/' \
         tool/FvdepLedger/Rows.lean
 }
 probe coverage-extra-reach plant_extra_reach 'uncovered: probePlan: reachable' \

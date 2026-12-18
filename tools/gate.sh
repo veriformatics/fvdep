@@ -164,7 +164,7 @@ FAST_STAGES='imports preview spec shell python secrets fanout vendor deps renova
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
-TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO «fvdep-cli» «fvdep-step» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
+TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
     FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
 
 # Every shard STAGES names, once each, in first-use order.
