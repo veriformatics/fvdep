@@ -81,10 +81,41 @@ theorem memo_cons {α : Type} {ans : Req → Answer α} {memo : List (Req × Ans
   · have hb : (r == q) = false := by simp [hr]
     simp only [List.lookup, hb, h.1 r, List.mem_append, List.mem_singleton, hr, or_false]
 
+theorem answerS_cons_self {α : Type} {ans : Req → Answer α} {r : Req} {a : Answer α}
+    {s : List (Req × Answer α)} : answerS ((r, a) :: s) ans r = a := by simp [answerS, List.find?]
+
+theorem answerS_cons_ne {α : Type} {ans : Req → Answer α} {r q : Req} {a : Answer α}
+    {s : List (Req × Answer α)} (h : q ≠ r) : answerS ((r, a) :: s) ans q = answerS s ans q := by
+  have hd : decide (r = q) = false := decide_eq_false (Ne.symm h)
+  simp only [answerS, List.find?, hd]
+
+/-- A request outside the command's earlier answers gets `ans`'s answer. -/
+theorem answerS_none {α : Type} {ans : Req → Answer α} {q : Req} :
+    ∀ {seed : List (Req × Answer α)}, q ∉ seed.map Prod.fst → answerS seed ans q = ans q
+  | [], _ => rfl
+  | (r, a) :: s, h => by
+    have hne : q ≠ r := fun e => h (by simp [e])
+    rw [answerS_cons_ne hne]
+    exact answerS_none fun hm => h (by simp [hm])
+
+/-- The command's earlier answers = a memo of `answerS` over their requests. -/
+theorem memo_seed {α : Type} (ans : Req → Answer α) :
+    ∀ seed : List (Req × Answer α), MemoInv (answerS seed ans) seed (seed.map Prod.fst)
+  | [] => ⟨fun _ => by simp, rfl⟩
+  | (r, a) :: s => by
+    have h1 := (memo_seed ans s).1
+    refine ⟨fun q => ?_, by rw [List.length_map]⟩
+    by_cases hq : q = r
+    · subst hq
+      simp [answerS_cons_self]
+    · have hb : (q == r) = false := by simp [hq]
+      simp only [List.lookup, hb, h1 q, List.map_cons, List.mem_cons, hq, false_or,
+        answerS_cons_ne hq]
+
 theorem walkS_new {α : Type} {c : Config} {st : State} {b : IndexFile} {now r q k : Nat}
     {ans : Req → Answer α} {cand : Cand} {cs : List Cand} {seen : List Req} {walked : Nat}
     {skips : List (Cand × Skip)} {s : Skip} {asks : List Req} {o : Out α} (hn : cand.req ∉ seen)
-    (hl : seen.length ≠ c.resolveLimit) (hnf : ∀ e, ans cand.req ≠ .fault e)
+    (hl : seen.length < c.resolveLimit) (hnf : ∀ e, ans cand.req ≠ .fault e)
     (hs : judgeS c st b now cand (ans cand.req) = .skip s)
     (h :
       WalkS c st b now r q k ans cs (seen ++ [cand.req]) (walked + 1) (skips ++ [(cand, s)]) asks
@@ -116,71 +147,76 @@ theorem walkS_old {α : Type} {c : Config} {st : State} {b : IndexFile} {now r q
   rw [hnew] at hw
   exact hw
 
-/-- E2: the walk's requests + outcome = `WalkS`'s, from a memo holding the answers asked so far. -/
+/-- E2: the walk's requests + outcome = `WalkS`'s under `ans'`, from a memo holding `ans'`'s answers
+to the requests made so far, the trace's answers `ans` = `ans'`'s on every request not made yet. -/
 theorem walk_spec {α : Type} (c : Config) (st : State) (b : IndexFile) (now r q n : Nat)
-    (ans : Req → Answer α) :
+    (ans ans' : Req → Answer α) :
     ∀ (cs : List Cand) (memo : List (Req × Answer α)) (walked : Nat) (skips : List (Cand × Skip))
       (seen : List Req),
-      MemoInv ans memo seen →
-        WalkS c st b now r q n ans cs seen walked skips.reverse
+      MemoInv ans' memo seen →
+        (∀ x, x ∉ seen → ans' x = ans x) →
+        WalkS c st b now r q n ans' cs seen walked skips.reverse
           ((walk c st b now r q n cs memo walked skips).trace b ans).1
           ((walk c st b now r q n cs memo walked skips).trace b ans).2
-  | [], _, walked, skips, seen, _ => WalkS.done seen walked skips.reverse
-  | cand :: cs, memo, walked, skips, seen, hm => by
+  | [], _, walked, skips, seen, _, _ => WalkS.done seen walked skips.reverse
+  | cand :: cs, memo, walked, skips, seen, hm, hag => by
     have hl := hm.1 cand.req
     simp only [walk]
     rcases hlk : memo.lookup cand.req with _ | a
     · have hns : cand.req ∉ seen := fun hin => by simp [hlk, hin] at hl
       have hnew : newS cand.req seen = [cand.req] := by simp [newS, hns]
-      by_cases hlim : memo.length = c.resolveLimit
+      by_cases hlim : c.resolveLimit ≤ memo.length
       · simp only [hlim, ↓reduceIte]
         exact
           WalkS.limit cand cs seen walked skips.reverse hns
             (by
               rw [← hm.2]; exact hlim)
-      · have hlim' : seen.length ≠ c.resolveLimit := by
-          rw [← hm.2]; exact hlim
+      · have hlim' : seen.length < c.resolveLimit := by
+          rw [← hm.2]; exact Nat.lt_of_not_le hlim
         simp only [hlim, ↓reduceIte, Sel.trace]
-        rcases answer_cases c st b now cand (ans cand.req) with ⟨e, he⟩ |
+        rw [(hag _ hns).symm]
+        rcases answer_cases c st b now cand (ans' cand.req) with ⟨e, he⟩ |
           ⟨hnf, ⟨s, hs⟩ | ⟨key, x, hp⟩⟩
         · rw [visit_fault he]
           show
-            WalkS c st b now r q n ans (cand :: cs) seen walked skips.reverse [cand.req]
+            WalkS c st b now r q n ans' (cand :: cs) seen walked skips.reverse [cand.req]
               ⟨skips.reverse, .fault cand.req e⟩
           rw [← hnew]
           exact WalkS.fault cand cs seen walked skips.reverse e (Or.inr hlim') he
         · rw [visit_skip hnf hs]
           have ih :=
-            walk_spec c st b now r q n ans cs ((cand.req, ans cand.req) :: memo) (walked + 1)
+            walk_spec c st b now r q n ans ans' cs ((cand.req, ans' cand.req) :: memo) (walked + 1)
               ((cand, s) :: skips) (seen ++ [cand.req]) (memo_cons hm)
+              (fun y hy => hag y fun hs' => hy (List.mem_append_left _ hs'))
           rw [List.reverse_cons] at ih
           exact walkS_new hns hlim' hnf hs ih
         · rw [visit_pick hnf hp]
           show
-            WalkS c st b now r q n ans (cand :: cs) seen walked skips.reverse [cand.req]
+            WalkS c st b now r q n ans' (cand :: cs) seen walked skips.reverse [cand.req]
               ⟨skips.reverse, .pick cand key r x⟩
           rw [← hnew]
           exact WalkS.pick cand cs seen walked skips.reverse key x (Or.inr hlim') hnf hp
     · have hin : cand.req ∈ seen := Classical.byContradiction fun hn => by simp [hlk, hn] at hl
-      have hav : a = ans cand.req := by simpa [hlk, hin] using hl
+      have hav : a = ans' cand.req := by simpa [hlk, hin] using hl
       subst hav
       have hnew : newS cand.req seen = [] := by simp [newS, hin]
       dsimp only
-      rcases answer_cases c st b now cand (ans cand.req) with ⟨e, he⟩ |
+      rcases answer_cases c st b now cand (ans' cand.req) with ⟨e, he⟩ |
         ⟨hnf, ⟨s, hs⟩ | ⟨key, x, hp⟩⟩
       · rw [visit_fault he]
         show
-          WalkS c st b now r q n ans (cand :: cs) seen walked skips.reverse []
+          WalkS c st b now r q n ans' (cand :: cs) seen walked skips.reverse []
             ⟨skips.reverse, .fault cand.req e⟩
         rw [← hnew]
         exact WalkS.fault cand cs seen walked skips.reverse e (Or.inl hin) he
       · rw [visit_skip hnf hs]
-        have ih := walk_spec c st b now r q n ans cs memo (walked + 1) ((cand, s) :: skips) seen hm
+        have ih :=
+          walk_spec c st b now r q n ans ans' cs memo (walked + 1) ((cand, s) :: skips) seen hm hag
         rw [List.reverse_cons] at ih
         exact walkS_old hin hnf hs ih
       · rw [visit_pick hnf hp]
         show
-          WalkS c st b now r q n ans (cand :: cs) seen walked skips.reverse []
+          WalkS c st b now r q n ans' (cand :: cs) seen walked skips.reverse []
             ⟨skips.reverse, .pick cand key r x⟩
         rw [← hnew]
         exact WalkS.pick cand cs seen walked skips.reverse key x (Or.inl hin) hnf hp
@@ -201,13 +237,13 @@ theorem walk_unique {α : Type} {c : Config} {st : State} {b : IndexFile} {now r
     intro _ _ h'
     cases h' with
     | limit => exact ⟨rfl, rfl⟩
-    | fault _ _ _ _ _ _ hp => exact absurd hl (hp.resolve_left hn)
-    | skip _ _ _ _ _ _ _ _ hp => exact absurd hl (hp.resolve_left hn)
-    | pick _ _ _ _ _ _ _ hp => exact absurd hl (hp.resolve_left hn)
+    | fault _ _ _ _ _ _ hp => exact absurd (hp.resolve_left hn) (Nat.not_lt.mpr hl)
+    | skip _ _ _ _ _ _ _ _ hp => exact absurd (hp.resolve_left hn) (Nat.not_lt.mpr hl)
+    | pick _ _ _ _ _ _ _ hp => exact absurd (hp.resolve_left hn) (Nat.not_lt.mpr hl)
   | fault _ _ _ _ _ e hp hf =>
     intro _ _ h'
     cases h' with
-    | limit _ _ _ _ _ hn hl => exact absurd hl (hp.resolve_left hn)
+    | limit _ _ _ _ _ hn hl => exact absurd (hp.resolve_left hn) (Nat.not_lt.mpr hl)
     | fault _ _ _ _ _ _ _ hf' =>
       rw [hf] at hf'
       cases hf'
@@ -217,7 +253,7 @@ theorem walk_unique {α : Type} {c : Config} {st : State} {b : IndexFile} {now r
   | skip _ _ _ _ _ _ _ _ hp hnf hj _ ih =>
     intro _ _ h'
     cases h' with
-    | limit _ _ _ _ _ hn hl => exact absurd hl (hp.resolve_left hn)
+    | limit _ _ _ _ _ hn hl => exact absurd (hp.resolve_left hn) (Nat.not_lt.mpr hl)
     | fault _ _ _ _ _ e _ hf => exact absurd hf (hnf e)
     | skip _ _ _ _ _ _ _ _ _ _ hj' hw' =>
       rw [hj] at hj'
@@ -230,7 +266,7 @@ theorem walk_unique {α : Type} {c : Config} {st : State} {b : IndexFile} {now r
   | pick _ _ _ _ _ _ _ hp hnf hj =>
     intro _ _ h'
     cases h' with
-    | limit _ _ _ _ _ hn hl => exact absurd hl (hp.resolve_left hn)
+    | limit _ _ _ _ _ hn hl => exact absurd (hp.resolve_left hn) (Nat.not_lt.mpr hl)
     | fault _ _ _ _ _ e _ hf => exact absurd hf (hnf e)
     | skip _ _ _ _ _ _ _ _ _ _ hj' =>
       rw [hj] at hj'
@@ -254,40 +290,65 @@ theorem walk_baseFree {α : Type} (c : Config) (st : State) (b : IndexFile) (now
           BaseFree.ask _ _ fun a =>
             visit_baseFree a fun _ => walk_baseFree c st b now r q n cs _ _ _
 
-theorem newS_ok {c : Config} {req : Req} {seen : List Req}
-    (hp : req ∈ seen ∨ seen.length ≠ c.resolveLimit) (h1 : seen.Nodup)
-    (h2 : seen.length ≤ c.resolveLimit) :
-    (seen ++ newS req seen).Nodup ∧ (seen ++ newS req seen).length ≤ c.resolveLimit := by
-  unfold newS
+/-- One judged candidate's new requests: distinct, none made before, + within the limit when it
+adds one. -/
+theorem newS_asks {c : Config} {req : Req} {seen : List Req}
+    (hp : req ∈ seen ∨ seen.length < c.resolveLimit) :
+    (newS req seen).Nodup ∧
+      (∀ x ∈ newS req seen, x ∉ seen) ∧
+      (newS req seen = [] ∨ seen.length + (newS req seen).length ≤ c.resolveLimit) := by
   by_cases hin : req ∈ seen
-  · simp only [hin, ↓reduceIte, List.append_nil]
-    exact ⟨h1, h2⟩
-  · have hl := hp.resolve_left hin
-    simp only [hin, ↓reduceIte]
-    refine ⟨List.nodup_append.mpr ⟨h1, by simp, fun a ha b hb hab => hin ?_⟩, ?_⟩
-    · rw [List.mem_singleton] at hb
-      rw [← hb, ← hab]
-      exact ha
-    · rw [List.length_append, List.length_singleton]
+  · have hn : newS req seen = [] := by simp [newS, hin]
+    rw [hn]
+    exact ⟨List.nodup_nil, fun _ hx => by simp at hx, Or.inl rfl⟩
+  · have hn : newS req seen = [req] := by simp [newS, hin]
+    have hl := hp.resolve_left hin
+    rw [hn]
+    refine ⟨List.nodup_cons.mpr ⟨by simp, List.nodup_nil⟩, fun x hx => ?_, Or.inr ?_⟩
+    · rw [List.mem_singleton] at hx
+      rw [hx]
+      exact hin
+    · rw [List.length_singleton]
       omega
 
+/-- E2: the walk's new requests are distinct, none made before, + with those made before at most
+`resolve_limit` when the walk makes one. -/
 theorem walk_asks {α : Type} {c : Config} {st : State} {b : IndexFile} {now r q n : Nat}
     {ans : Req → Answer α} {cs : List Cand} {seen : List Req} {walked : Nat}
     {skips : List (Cand × Skip)} {asks : List Req} {o : Out α}
     (h : WalkS c st b now r q n ans cs seen walked skips asks o) :
-    seen.Nodup →
-      seen.length ≤ c.resolveLimit →
-      (seen ++ asks).Nodup ∧ (seen ++ asks).length ≤ c.resolveLimit := by
+    asks.Nodup ∧
+      (∀ x ∈ asks, x ∉ seen) ∧ (asks = [] ∨ seen.length + asks.length ≤ c.resolveLimit) := by
   induction h with
-  | done => exact fun h1 h2 => by simpa using And.intro h1 h2
-  | limit => exact fun h1 h2 => by simpa using And.intro h1 h2
-  | fault _ _ _ _ _ _ hp => exact newS_ok hp
-  | skip _ _ _ _ _ _ _ _ hp _ _ _ ih =>
-    intro h1 h2
-    obtain ⟨h3, h4⟩ := newS_ok hp h1 h2
-    rw [← List.append_assoc]
-    exact ih h3 h4
-  | pick _ _ _ _ _ _ _ hp => exact newS_ok hp
+  | done => exact ⟨List.nodup_nil, fun _ hx => by simp at hx, Or.inl rfl⟩
+  | limit => exact ⟨List.nodup_nil, fun _ hx => by simp at hx, Or.inl rfl⟩
+  | fault _ _ _ _ _ _ hp => exact newS_asks hp
+  | skip cand _ seen _ _ _ asks _ hp _ _ _
+    ih =>
+    obtain ⟨i1, i2, i3⟩ := ih
+    by_cases hin : cand.req ∈ seen
+    · have hn : newS cand.req seen = [] := by simp [newS, hin]
+      rw [hn, List.append_nil] at i2 i3
+      rw [hn, List.nil_append]
+      exact ⟨i1, i2, i3⟩
+    · have hn : newS cand.req seen = [cand.req] := by simp [newS, hin]
+      have hl := hp.resolve_left hin
+      rw [hn] at i2 i3
+      rw [hn, List.singleton_append]
+      refine
+        ⟨List.nodup_cons.mpr ⟨fun hm => i2 _ hm (List.mem_append_right _ (by simp)), i1⟩,
+          fun x hx => ?_, Or.inr ?_⟩
+      · rcases List.mem_cons.mp hx with hx | hx
+        · rw [hx]
+          exact hin
+        · exact fun hs => i2 x hx (List.mem_append_left _ hs)
+      · rcases i3 with h0 | h0
+        · rw [h0, List.length_cons, List.length_nil]
+          omega
+        · rw [List.length_append, List.length_singleton] at h0
+          rw [List.length_cons]
+          omega
+  | pick _ _ _ _ _ _ _ hp => exact newS_asks hp
 
 theorem walk_pick {α : Type} {c : Config} {st : State} {b : IndexFile} {now r q n : Nat}
     {ans : Req → Answer α} {cs : List Cand} {seen : List Req} {walked : Nat}
@@ -363,9 +424,9 @@ theorem budget_settled (c : Config) (as : List Attempt) (now : Nat) :
 
 /-- E5: the selection's requests + outcome satisfy `SelectS`. -/
 theorem select_spec {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
-    (b : IndexFile) (ans : Req → Answer α) :
-    SelectS c st snap now b ans ((select c st snap now).trace b ans).1
-      ((select c st snap now).trace b ans).2 := by
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) :
+    SelectS c st snap now memo b ans ((select c st snap now memo).trace b ans).1
+      ((select c st snap now memo).trace b ans).2 := by
   unfold select
   rcases hl : liveAt now st.attempts with _ | a
   · have hl' : liveS now st = none := by
@@ -391,8 +452,9 @@ theorem select_spec {α : Type} (c : Config) (st : State) (snap : Option Snapsho
           · exact Or.inl hq
         · rw [← candsOf_eq, ← snapCands_eq]
           exact
-            walk_spec c st b now r st.queue.length (snapCands st snap).length ans (candsOf st snap)
-              [] 0 [] [] (memo_nil ans)
+            walk_spec c st b now r st.queue.length (snapCands st snap).length ans (answerS memo ans)
+              (candsOf st snap) memo 0 [] (memo.map Prod.fst) (memo_seed ans memo) fun _ hx =>
+              answerS_none hx
   · exact
       SelectS.live a
         (by
@@ -400,9 +462,9 @@ theorem select_spec {α : Type} (c : Config) (st : State) (snap : Option Snapsho
 
 /-- E5: `SelectS` is functional. -/
 theorem select_unique {α : Type} {c : Config} {st : State} {snap : Option Snapshot} {now : Nat}
-    {b : IndexFile} {ans : Req → Answer α} {asks asks' : List Req} {o o' : Out α}
-    (h : SelectS c st snap now b ans asks o) (h' : SelectS c st snap now b ans asks' o') :
-    asks = asks' ∧ o = o' := by
+    {memo : List (Req × Answer α)} {b : IndexFile} {ans : Req → Answer α} {asks asks' : List Req}
+    {o o' : Out α} (h : SelectS c st snap now memo b ans asks o)
+    (h' : SelectS c st snap now memo b ans asks' o') : asks = asks' ∧ o = o' := by
   cases h with
   | live _ ha =>
     cases h' with
@@ -451,15 +513,17 @@ theorem select_unique {α : Type} {c : Config} {st : State} {snap : Option Snaps
 /-- E5 (`selectExact`): the selection run with the base + the answers gives exactly the requests +
 outcome `SelectS` describes. -/
 theorem select_iff {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
-    (b : IndexFile) (ans : Req → Answer α) (asks : List Req) (o : Out α) :
-    (select c st snap now).trace b ans = (asks, o) ↔ SelectS c st snap now b ans asks o := by
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) (asks : List Req)
+    (o : Out α) :
+    (select c st snap now memo).trace b ans = (asks, o) ↔
+      SelectS c st snap now memo b ans asks o := by
   constructor
   · intro h
-    have hs := select_spec c st snap now b ans
+    have hs := select_spec c st snap now memo b ans
     rw [h] at hs
     exact hs
   · intro h
-    obtain ⟨h1, h2⟩ := select_unique (select_spec c st snap now b ans) h
+    obtain ⟨h1, h2⟩ := select_unique (select_spec c st snap now memo b ans) h
     rw [← h1, ← h2]
 
 theorem local_live {α : Type} (a : Attempt) : LocalS (⟨[], .live a⟩ : Out α) :=
@@ -473,9 +537,10 @@ theorem local_empty {α : Type} : LocalS (⟨[], .empty⟩ : Out α) := ⟨rfl, 
 /-- E5 (`selectShape`): a live attempt, B2's stop + E2's empty check decide before the base read;
 past them the selection waits on the base, and each request's every answer leads on without
 another base read. -/
-theorem select_shape {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) :
-    (∃ o, (select c st snap now : Sel α) = .done o ∧ LocalS o) ∨
-      ∃ k, (select c st snap now : Sel α) = .base k ∧ ∀ b, BaseFree (k b) := by
+theorem select_shape {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)) :
+    (∃ o, select c st snap now memo = .done o ∧ LocalS o) ∨
+      ∃ k, select c st snap now memo = .base k ∧ ∀ b, BaseFree (k b) := by
   unfold select
   rcases liveAt now st.attempts with _ | a
   · rcases budgetCheck c st.attempts now with s | r
@@ -486,25 +551,31 @@ theorem select_shape {α : Type} (c : Config) (st : State) (snap : Option Snapsh
       · refine
           Or.inr
             ⟨fun b =>
-              walk c st b now r st.queue.length (snapCands st snap).length (candsOf st snap) [] 0
+              walk c st b now r st.queue.length (snapCands st snap).length (candsOf st snap) memo 0
                 [],
               ?_, fun b => walk_baseFree c st b now _ _ _ _ _ _ _⟩
         simp only [he, Bool.false_eq_true, ↓reduceIte]
   · exact Or.inl ⟨_, rfl, local_live a⟩
 
-/-- E2 (`selectAsks`): the selection's requests are distinct + at most `resolve_limit`. -/
+/-- E2 (`selectAsks`): the selection's requests are distinct, none among the command's earlier
+answers, + with them at most `resolve_limit` when it makes one. -/
 theorem select_asks {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
-    (b : IndexFile) (ans : Req → Answer α) :
-    ((select c st snap now).trace b ans).1.Nodup ∧
-      ((select c st snap now).trace b ans).1.length ≤ c.resolveLimit := by
-  have h := select_spec c st snap now b ans
-  generalize ((select c st snap now).trace b ans).1 = asks at h ⊢
-  generalize ((select c st snap now).trace b ans).2 = o at h
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) :
+    ((select c st snap now memo).trace b ans).1.Nodup ∧
+      (∀ x ∈ ((select c st snap now memo).trace b ans).1, x ∉ memo.map Prod.fst) ∧
+      (((select c st snap now memo).trace b ans).1 = [] ∨
+        memo.length + ((select c st snap now memo).trace b ans).1.length ≤ c.resolveLimit) := by
+  have h := select_spec c st snap now memo b ans
+  generalize ((select c st snap now memo).trace b ans).1 = asks at h ⊢
+  generalize ((select c st snap now memo).trace b ans).2 = o at h
   cases h with
-  | live => exact ⟨List.nodup_nil, Nat.zero_le _⟩
-  | budget => exact ⟨List.nodup_nil, Nat.zero_le _⟩
-  | empty => exact ⟨List.nodup_nil, Nat.zero_le _⟩
-  | walk _ _ _ _ _ _ hw => simpa using walk_asks hw List.nodup_nil (Nat.zero_le _)
+  | live => exact ⟨List.nodup_nil, fun _ hx => by simp at hx, Or.inl rfl⟩
+  | budget => exact ⟨List.nodup_nil, fun _ hx => by simp at hx, Or.inl rfl⟩
+  | empty => exact ⟨List.nodup_nil, fun _ hx => by simp at hx, Or.inl rfl⟩
+  | walk _ _ _ _ _ _ hw =>
+    obtain ⟨h1, h2, h3⟩ := walk_asks hw
+    rw [List.length_map] at h3
+    exact ⟨h1, h2, h3⟩
 
 /-- A pick's candidate + verdict meet A3's premises. -/
 theorem pick_of {α : Type} {c : Config} {st : State} {snap : Option Snapshot} {b : IndexFile}
@@ -526,11 +597,11 @@ theorem pick_of {α : Type} {c : Config} {st : State} {snap : Option Snapshot} {
 
 /-- A3 (`pickSound`): the selection's pick meets `start`'s premises over the same state. -/
 theorem pick_sound {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
-    (b : IndexFile) (ans : Req → Answer α) (asks : List Req) (skips : List (Cand × Skip))
-    (cand : Cand) (key : String) (r : Nat) (x : α)
-    (h : (select c st snap now).trace b ans = (asks, ⟨skips, .pick cand key r x⟩)) :
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) (asks : List Req)
+    (skips : List (Cand × Skip)) (cand : Cand) (key : String) (r : Nat) (x : α)
+    (h : (select c st snap now memo).trace b ans = (asks, ⟨skips, .pick cand key r x⟩)) :
     PickS st (cand.pick key) := by
-  have hs := (select_iff c st snap now b ans asks _).mp h
+  have hs := (select_iff c st snap now memo b ans asks _).mp h
   cases hs with
   | walk _ _ _ _ _ _ hw =>
     obtain ⟨hm, _, hj⟩ := walk_pick hw rfl

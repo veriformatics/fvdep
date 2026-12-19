@@ -77,9 +77,9 @@ def residues : List (String × String) :=
         "it has them, or the tool's exit code when it reports no error, for the report. No " ++
         "verdict depends on it. Tests check it."),
     ("git",
-      "git, which fetches library snapshots and reads earlier revisions, and fvdep's code that " ++
-        "runs it under a time limit and stops it when fvdep is interrupted. fvdep trusts git's " ++
-        "answers about a repository."),
+      "git, which fetches library snapshots, reads earlier revisions and reads fvdep-grow's " ++
+        "repository, and fvdep's code that runs it under a time limit and stops it when fvdep " ++
+        "is interrupted. fvdep trusts git's answers about a repository."),
     ("library-store",
       "The filesystem operations of fvdep's local library store: fetched snapshots, locks, " ++
         "the recorded head and the record of the update feed: the retraction notices seen and " ++

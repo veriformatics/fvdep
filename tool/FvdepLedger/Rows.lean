@@ -17,6 +17,7 @@ import FvdepAudit.Grow.Cli.Proof
 import FvdepAudit.Grow.Config.Proof
 import FvdepAudit.Grow.Delta.Proof
 import FvdepAudit.Grow.Move.Proof.Valid
+import FvdepAudit.Grow.Next.Proof
 import FvdepAudit.Grow.Queue.Proof
 import FvdepAudit.Grow.Rank.Proof
 import FvdepAudit.Grow.Ranking.Proof
@@ -2145,27 +2146,33 @@ namespace FvdepLedger.Rows.SelectClaims
 open FvdepCore.Grow FvdepCore.Index FvdepAudit.Grow.Text.Spec FvdepAudit.Grow.State.Spec
   FvdepAudit.Grow.Budget.Spec FvdepAudit.Grow.Move.Spec FvdepAudit.Grow.Select.Spec
 
-/-- U13 E5: the selection run with the base + the answers gives exactly the requests + outcome
-`SelectS` describes (E1–E5 written apart, over A1's settled state). -/
+/-- U13 E5 + E6: the selection run from the command's earlier answers `memo` with the base + the
+answers gives exactly the requests + outcome `SelectS` describes (E1–E5 written apart, over A1's
+settled state; an earlier answer's request is not made again). -/
 def selectExact : Prop :=
-  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) (b : IndexFile)
-    (ans : Req → Answer α) (asks : List Req) (o : Out α),
-    (select c st snap now).trace b ans = (asks, o) ↔ SelectS c st snap now b ans asks o
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) (asks : List Req)
+    (o : Out α),
+    (select c st snap now memo).trace b ans = (asks, o) ↔ SelectS c st snap now memo b ans asks o
 
 /-- U13 E5: a live attempt, B2's stop + E2's empty check decide before the base read; past them
 the selection waits on the base, and each request's every answer leads on without another base
 read. -/
 def selectShape : Prop :=
-  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat),
-    (∃ o, (select c st snap now : Sel α) = .done o ∧ LocalS o) ∨
-      ∃ k, (select c st snap now : Sel α) = .base k ∧ ∀ b, BaseFree (k b)
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)),
+    (∃ o, select c st snap now memo = .done o ∧ LocalS o) ∨
+      ∃ k, select c st snap now memo = .base k ∧ ∀ b, BaseFree (k b)
 
-/-- U13 E2: the selection's requests are distinct + at most `resolve_limit`. -/
+/-- U13 E2: the selection's requests are distinct, none among the command's earlier answers, + with
+them at most `resolve_limit` when it makes one. -/
 def selectAsks : Prop :=
-  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) (b : IndexFile)
-    (ans : Req → Answer α),
-    ((select c st snap now).trace b ans).1.Nodup ∧
-      ((select c st snap now).trace b ans).1.length ≤ c.resolveLimit
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α),
+    ((select c st snap now memo).trace b ans).1.Nodup ∧
+      (∀ x ∈ ((select c st snap now memo).trace b ans).1, x ∉ memo.map Prod.fst) ∧
+      (((select c st snap now memo).trace b ans).1 = [] ∨
+        memo.length + ((select c st snap now memo).trace b ans).1.length ≤ c.resolveLimit)
 
 /-- U13 E2 + I5 + A3: a candidate's target, registry request + pick = the spec's (`select` +
 `pickSound` read them). -/
@@ -2175,10 +2182,10 @@ def candExact : Prop :=
 
 /-- U13 A3: the selection's pick meets `start`'s premises over the same state. -/
 def pickSound : Prop :=
-  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) (b : IndexFile)
-    (ans : Req → Answer α) (asks : List Req) (skips : List (Cand × Skip)) (cand : Cand)
-    (key : String) (r : Nat) (x : α)
-    (_h : (select c st snap now).trace b ans = (asks, ⟨skips, .pick cand key r x⟩)),
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) (asks : List Req)
+    (skips : List (Cand × Skip)) (cand : Cand) (key : String) (r : Nat) (x : α)
+    (_h : (select c st snap now memo).trace b ans = (asks, ⟨skips, .pick cand key r x⟩)),
     PickS st (cand.pick key)
 
 end FvdepLedger.Rows.SelectClaims
@@ -2509,13 +2516,15 @@ stdout, exit 0; every other line = one usage line on stderr, stdout empty, exit 
 def cliGrowFixed : Prop := ∀ args : List String, FixedS args (fixed args)
 
 /-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan, a parsed `rank` line runs K's
-plan over SHA-256 (`sha`); a line outside the grammar runs `fixed`'s outcome. -/
+plan + a parsed `next` line C3's, each over SHA-256 (`sha`); a line outside the grammar runs
+`fixed`'s outcome. -/
 def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
       (∀ t, parse args = some (.queueRemove t) → plan args = Queue.removePlan t) ∧
       (parse args = some .queueList → plan args = Queue.listPlan) ∧
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
+      (parse args = some .next → plan args = Next.plan sha) ∧
       (parse args = none → plan args = emit (fixed args))
 
 end FvdepLedger.Rows.GrowCliClaims
@@ -2567,6 +2576,64 @@ def rankLines : Prop :=
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
 end FvdepLedger.Rows.GrowRankClaims
+
+namespace FvdepLedger.Rows.NextClaims
+
+open FvdepCore FvdepCore.Grow FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Next.Spec
+
+/-- U13 C3 `nextOrder`: a completed run of `next` = `NextRun` over G2's base read (S1's root — an
+absent one = the empty state with every default, nothing created —, S4's state, S5's settings,
+S6's snapshot, B6's clock, E5's local result before any base read, else the base read + the
+selection from no earlier answer over the run's answers, its requests in one staging directory,
+the staging removed, then the lines). -/
+def nextOrder : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (Next.plan sha) evs (some code) ↔ NextRun sha Base.read evs code
+
+/-- U13 N2 `nextPrefix`: an interrupted run of `next` = a prefix of a completed one. -/
+def nextPrefix : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Next.plan sha) evs none → ∃ rest code, NextRun sha Base.read (evs ++ rest) code
+
+/-- U13 N2 + C3 `nextAllowed`: every effect of every run of `next`, completed or interrupted, is
+one `NextAllowed` names — read-only (no lock, root creation, state write, publish, sweep, floor or
+monotonic clock), each registry request to `https://registry.npmjs.org/` (16 MiB, 60 s) into a
+staging directory under a root, each git run one of G2's three reads under G1's options. -/
+def nextAllowed : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    Plan.Runs (Next.plan sha) evs r → ∀ x ∈ evs, NextAllowed x.1
+
+/-- Interface §1's line rule for `next` `nextLines`: every text write of every run = lines, each
+ending in LF, with no Unicode `Cc` character inside a line. -/
+def nextLines : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    Plan.Runs (Next.plan sha) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U13 G1 + G2 `baseAllowed`: every effect of every run of the base read, completed or
+interrupted, = one of G2's three git reads under G1's options. -/
+def baseAllowed : Prop :=
+  ∀ (root : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option (Except FvdepCore.Grow.Outcome FvdepCore.Index.IndexFile)),
+    Plan.Runs (FvdepCore.Grow.Base.read root) evs r → ∀ x ∈ evs, GitReadS x.1
+
+/-- U13 I1 + I5 + I7 `registryRequest`: every registry request's URL lies under
+`https://registry.npmjs.org/`; its cap = 16 MiB, its time = 60 s, its accepted statuses = 200 +
+404; a 404 answers unavailable whatever its bytes. -/
+def registryRequest : Prop :=
+  (∀ r : FvdepCore.Grow.Req,
+      ∃ q, FvdepCore.Grow.Registry.url r = "https://registry.npmjs.org/" ++ q) ∧
+    FvdepCore.Grow.Registry.cap = 16777216 ∧
+    FvdepCore.Grow.Registry.secs = 60 ∧
+    FvdepCore.Grow.Registry.accepts = [200, 404] ∧
+    ∀ (pkg : String) (b : ByteArray), FvdepCore.Grow.Registry.answerOf pkg 404 b = .unavailable
+
+end FvdepLedger.Rows.NextClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -6941,7 +7008,10 @@ def residue : List Residue :=
           "the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, " ++
           "stderr's head, the group killed at the deadline or past the cap before the reap, " ++
           "a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + " ++
-          "fsck, `cat-file`, `rev-parse`, `ls-tree`)"
+          "fsck, `cat-file`, `rev-parse`, `ls-tree`) + `fvdep-grow`'s git runs over its local " ++
+          "growth repository (`FvdepIO.Grow.git`, contract U13 G1–G2: `Base.env` = L3's list " ++
+          "for a local repository + `GIT_NO_REPLACE_OBJECTS=1`, the plan's argv with G1's " ++
+          "options first)"
       reason :=
         "an external program over a remote, with no Lean semantics: its two machine outputs " ++
           "are read by proved readers (`parseTree`, `parseBatch`) + the selection decided by " ++
@@ -6952,7 +7022,10 @@ def residue : List Residue :=
           "environment + argv, the deadline's group kill, diagnostics scrubbed + escaped; the " ++
           "interrupt cases: each forwarded signal mid-fetch ends fvdep by that signal + leaves " ++
           "no process of git's group, an ignored SIGINT stays ignored, 20 runs in one process " ++
-          "each start; their hand mutants all killed) + tester-7's L cases (U5b-O)"
+          "each start; their hand mutants all killed) + tester-7's L cases (U5b-O); growth's G2 " ++
+          "reads (U13-P3): the plan decides over each run's observation (`Base`: data tier, " ++
+          "`lake test` GrowNextT) + a fake git first on `PATH` pins the plan's argv + the " ++
+          "interpreter's environment (through `fvdep-dev grow`) + git's stderr bound"
       ruling := "`git` (an external program over a remote)"
       boundary := [``FvdepIO.Git.spawn, ``FvdepIO.Git.killGroup, ``FvdepIO.Git.wait] },
     { id := "library-store"
@@ -7128,8 +7201,10 @@ def residue : List Residue :=
           "non-blocking, held until its `unlock` or the run's end), `state.json`'s replace " ++
           "(U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + " ++
           "`f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, " ++
-          "then renamed into view; removed never through a link; F3's sweep under each free " ++
-          "`.owner`), the monotonic clock, an immutable file's publish (absent = U3 F2's " ++
+          "then renamed into view, a creation meeting `stage/`'s removal tried again; removed " ++
+          "never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's " ++
+          "sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: " ++
+          "residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's " ++
           "replace, then mode 0644; present = U5 S1's read); every other effect = " ++
           "`FvdepIO.perform`'s (residue `interpreter`)"
       reason :=
@@ -12145,7 +12220,7 @@ def growRankingRow : Row :=
           ``FvdepAudit.Grow.Ranking.Proof.read_snapshot_absent)]
     subject := ``FvdepCore.Grow.readSnapshot
     path := []
-    noCaller := "U13"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -12212,11 +12287,13 @@ def growSelectRow : Row :=
   { component := `FvdepCore.Grow.Select
     contract := "U13 E1–E6, A3"
     claim :=
-      "The selection over the settled state = `SelectS` written apart: a live attempt, B2's " ++
+      "The selection over the settled state from the command's earlier answers = `SelectS` " ++
+        "written apart: a live attempt, B2's " ++
         "stop + the empty check before the base read, then the walk over the candidates' typed " ++
         "answers with E4's skips in order (`selectExact`); the local checks decide before the " ++
         "base read (`selectShape`); its requests distinct + within `resolve_limit` " ++
-        "(`selectAsks`); its pick meets `start`'s premises (`pickSound`); the candidates' " ++
+        "+ none among the earlier answers, with them within `resolve_limit` (`selectAsks`); its " ++
+        "pick meets `start`'s premises (`pickSound`); the candidates' " ++
         "target, request + pick = their specs (`candExact`)."
     claims :=
       [(``SelectClaims.selectExact, ``FvdepAudit.Grow.Select.Proof.select_iff),
@@ -12226,7 +12303,7 @@ def growSelectRow : Row :=
         (``SelectClaims.candExact, ``FvdepAudit.Grow.Select.Proof.cand_exact)]
     subject := ``FvdepCore.Grow.select
     path := []
-    noCaller := "U13"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -12321,8 +12398,8 @@ def growCliRow : Row :=
         "operands — Q1's target, S4's `<url>` + `<text>` —, `<n>` = the canonical decimal of " ++
         "1–2^31, `cliGrowAttempt`); every other line = `fixed`'s outcome (`cliGrowFixed`: " ++
         "`--version`, the help texts on stdout, exit 0; else one usage line on stderr, stdout " ++
-        "empty, exit 2); a parsed queue or rank command runs its plan (`cliGrowRoutes`). The " ++
-        "commands whose plans land in later U13 units (next, start, input, admit, finish, " ++
+        "empty, exit 2); a parsed queue, rank or next command runs its plan (`cliGrowRoutes`). " ++
+        "The commands whose plans land in later U13 units (start, input, admit, finish, " ++
         "attach, status) answer an interim refusal (exit 2). Tested presentation: the help " ++
         "texts + the usage lines' wording."
     claims :=
@@ -12439,6 +12516,69 @@ def growCommitRow : Row :=
     path := []
     noCaller := "support"
     residue := []
+    unproven := [] }
+
+/-- U13 G1 + G2: the growth repository's base read. -/
+def growBaseRow : Row :=
+  { component := `FvdepCore.Grow.Base
+    contract := "U13 G1, G2"
+    claim :=
+      "Every effect of the base read = one of G2's three git reads (`rev-parse` of `main`, " ++
+        "`ls-tree` of `index.json`, `cat-file` of its blob, at most 1 MiB) under G1's " ++
+        "options: hooks off, `--git-dir=<root>/repo.git`, 60 s (`baseAllowed`). Data tier, " ++
+        "tested (`lake test` GrowNextT, tester-16's select.base group): the decisions over " ++
+        "git's output (G2), the texts."
+    claims := [(``NextClaims.baseAllowed, ``FvdepAudit.Grow.Next.Proof.base_allowed)]
+    subject := ``FvdepCore.Grow.Base.read
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U13 I1, I2, I5: the registry's requests + reader. -/
+def growRegistryRow : Row :=
+  { component := `FvdepCore.Grow.Registry
+    contract := "U13 I1, I2, I5, I7"
+    claim :=
+      "Every registry request's URL lies under `https://registry.npmjs.org/`; its cap = 16 " ++
+        "MiB, its time = 60 s, its accepted statuses = 200 + 404; a 404 answers unavailable " ++
+        "(`registryRequest`). Data " ++
+        "tier, tested (`lake test` GrowNextT, tester-16's select.registry group): the " ++
+        "document's checks (I2), the skip causes."
+    claims := [(``NextClaims.registryRequest, ``FvdepAudit.Grow.Next.Proof.registry_request)]
+    subject := ``FvdepCore.Grow.Registry.answerOf
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U13 C3: `next` as a pure effect plan. -/
+def growNextRow : Row :=
+  { component := `FvdepCore.Grow.Next
+    contract := "U13 C3, E1–E6, G1, G2, I1, I2, I5, I7, S1, S4–S6, B6, F3"
+    claim :=
+      "A completed run of `next` = `NextRun` over G2's base read (`nextOrder`: S1's root — " ++
+        "an absent one = the empty state with every default, nothing created —, S4's state, " ++
+        "S5's settings, S6's snapshot, B6's clock, then E5's local result before any base read, " ++
+        "else G2's base read + the selection from no earlier answer over the run's answers " ++
+        "(`SelectS`), its requests in one staging directory, the staging removed, then the " ++
+        "outcome's lines); an interrupted run = a prefix of a completed one (`nextPrefix`); " ++
+        "every effect = one `NextAllowed` names: read-only, each registry request to " ++
+        "`https://registry.npmjs.org/` (16 MiB, 60 s) into a staging directory under a root, " ++
+        "each git run one of G2's three reads under G1's options (`nextAllowed`); every text " ++
+        "write = escaped lines (`nextLines`); a parsed `next` line runs this plan " ++
+        "(`cliGrowRoutes`). Data tier, tested (`lake test` GrowNextT, tester-16's select " ++
+        "group): the registry reader (I2), G2's decisions over git's output, the texts."
+    claims :=
+      [(``NextClaims.nextOrder, ``FvdepAudit.Grow.Next.Proof.next_exact),
+        (``NextClaims.nextPrefix, ``FvdepAudit.Grow.Next.Proof.next_prefix),
+        (``NextClaims.nextAllowed, ``FvdepAudit.Grow.Next.Proof.next_allowed),
+        (``NextClaims.nextLines, ``FvdepAudit.Grow.Next.Proof.next_lines),
+        (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
+    subject := ``FvdepCore.Grow.Next.plan
+    path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Next.plan]
+    noCaller := ""
+    residue := ["growth-io", "http", "git", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 K + A2: `rank` as a pure effect plan. -/
@@ -12626,8 +12766,9 @@ def ledger : Ledger :=
         scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
         growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
-        growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growRootRow,
-        growCommitRow, growEmitRow, growExecuteRow, growHttpRow]
+        growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
+        growBaseRow, growRegistryRow, growRootRow, growCommitRow, growEmitRow, growExecuteRow,
+        growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

@@ -642,6 +642,13 @@ inductive HttpObs where
   | unstarted (why : String)
   | ran (exit : Option Nat) (killed : Bool) (out err : ByteArray)
 
+/-- G1: one `git` run as observed — it could not start (its reason), or ran: its exit code (`none`
+= a signal ended it), whether its deadline killed its process group, stdout (at most its cap),
+whether stdout passed that cap (the group killed) + stderr's first 4 KiB. -/
+inductive GitObs where
+  | unstarted (why : String)
+  | ran (exit : Option Nat) (timedOut : Bool) (out : ByteArray) (over : Bool) (err : ByteArray)
+
 /-- A2: an immutable file's publish — created (written once), present (U5 S1's read of what lies
 there, at most the bytes' size: nothing written), or a fault. -/
 inductive PubObs where
@@ -686,6 +693,10 @@ inductive Eff where
   /-- F3: every staging + admission directory under `<root>` whose `.owner` lock is free
   removed. -/
   | sweep (root : String)
+  /-- G1: one `git` run, stdin empty — `args` = its whole argv after `git` (the plan's: G1's
+  options first), the environment = `Base.env repo` (U5b L3's list for the local repository
+  `repo` + `GIT_NO_REPLACE_OBJECTS=1`), at most `cap` bytes of stdout, `secs` seconds. -/
+  | git (repo : String) (args : List String) (cap secs : Nat)
 
 /-- What a growth effect answered. -/
 inductive Response where
@@ -699,6 +710,7 @@ inductive Response where
   | http (o : HttpObs)
   | mono (ms : Nat)
   | published (o : PubObs)
+  | git (o : GitObs)
 
 /-- The responses a growth effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -716,6 +728,7 @@ def Fits : Eff → Response → Prop
   | .mono, .mono _ => True
   | .publish _ _ _, .published _ => True
   | .sweep _, .written _ => True
+  | .git _ _ _ _, .git _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -758,6 +771,10 @@ def Response.mono? : Response → Option Nat
 
 def Response.published? : Response → Option PubObs
   | .published o => some o
+  | _ => none
+
+def Response.git? : Response → Option GitObs
+  | .git o => some o
   | _ => none
 
 end FvdepCore.Grow

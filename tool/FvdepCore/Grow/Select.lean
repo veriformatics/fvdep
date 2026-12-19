@@ -3,10 +3,12 @@ import FvdepCore.Index.Doc
 
 /-! Eligibility + selection (contract `docs/contracts/U13-growth.md` E1–E5): the candidates (the
 queue, then the current snapshot), a key's history (E1), the skip reasons in E4's order, the walk
-over the registry's typed answers (E2: one request per package + version, the resolve limit before
-a new request, a memoized candidate still judged). `select` = a resumable value: its local checks
-decide before the base read (`base`), each new request = one `ask`; a plan runs it with its
-effects, `Sel.trace` with given answers. -/
+over the registry's typed answers (E2: one request per package + version per command, the resolve
+limit before a new request, a memoized candidate still judged). `select` = a resumable value: its
+local checks decide before the base read (`base`), each new request = one `ask`; a plan runs it
+with its effects, `Sel.trace` with given answers. A command's later walk (A3's redo) starts from its
+earlier walks' answers (`select`'s `memo`): their requests are not made again + count against the
+same limit. -/
 
 namespace FvdepCore.Grow
 
@@ -180,8 +182,10 @@ def visit {α : Type} (c : Config) (st : State) (b : IndexFile) (now r : Nat) (c
     | .skip s => next s
     | .pick key x => .done ⟨skips.reverse, .pick cand key r x⟩
 
-/-- E2's walk from candidate `cs` on: `memo` = the answers so far (newest first; its length = the
-requests made), `walked` = the candidates judged, `skips` = their skips (newest first). -/
+/-- E2's walk from candidate `cs` on: `memo` = the command's answers so far (newest first; its
+length = the requests the command made), `walked` = the candidates judged, `skips` = their skips
+(newest first). A new request once the command made `resolve_limit` = the limit (a re-read setting
+may lie below the requests already made). -/
 def walk {α : Type} (c : Config) (st : State) (b : IndexFile) (now r q n : Nat) :
     List Cand → List (Req × Answer α) → Nat → List (Cand × Skip) → Sel α
   | [], _, _, skips => .done ⟨skips.reverse, .none q n⟩
@@ -191,12 +195,15 @@ def walk {α : Type} (c : Config) (st : State) (b : IndexFile) (now r q n : Nat)
     match memo.lookup cand.req with
     | some a => visit c st b now r cand skips (next memo) a
     | none =>
-      if memo.length = c.resolveLimit then .done ⟨skips.reverse, .limit c.resolveLimit walked⟩
+      if c.resolveLimit ≤ memo.length then .done ⟨skips.reverse, .limit c.resolveLimit walked⟩
       else .ask cand.req fun a => visit c st b now r cand skips (next ((cand.req, a) :: memo)) a
 
 /-- E5 at `now`: a live open attempt, then B2, then E2's empty check — each before the base read
-— then the walk over the candidates (`snap` = the current snapshot, read by the plan). -/
-def select {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) : Sel α :=
+— then the walk over the candidates (`snap` = the current snapshot, read by the plan) from the
+command's earlier answers `memo` (newest first: none for `next` + `start`'s first walk, that walk's
+for A3's redo). -/
+def select {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)) : Sel α :=
   match liveAt now st.attempts with
   | some a => .done ⟨[], .live a⟩
   | none =>
@@ -206,7 +213,7 @@ def select {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now :
       if st.queue.isEmpty && st.ranking.isNone then .done ⟨[], .empty⟩
       else
         .base fun b =>
-          walk c st b now r st.queue.length (snapCands st snap).length (candsOf st snap) [] 0 []
+          walk c st b now r st.queue.length (snapCands st snap).length (candsOf st snap) memo 0 []
 
 /-- A selection run with the base `b` + the answers `ans`: the requests asked in order + the
 outcome. -/

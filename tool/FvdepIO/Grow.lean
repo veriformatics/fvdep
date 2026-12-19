@@ -2,15 +2,16 @@ import FvdepCore.Grow.Cli
 import FvdepIO.Http
 import FvdepIO.Run
 
-/-! `fvdep-grow`'s interpreter (contract `docs/contracts/U13-growth.md` S1–S4, A2, B6, F1, F3, K2;
-ledger residues `growth-io` + `http`): each growth effect → its IO primitive —
+/-! `fvdep-grow`'s interpreter (contract `docs/contracts/U13-growth.md` S1–S4, A2, B6, F1, F3, G1,
+K2; ledger residues `growth-io`, `http` + `git`): each growth effect → its IO primitive —
 `FVDEP_GROWTH_STATE`, the root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev
 seam's list: each read the next time, the last repeating), the lock files (a node that is no
 regular file refused by `lstat` first; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking,
 held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644),
 `statvfs`, the staging directories (created with their `.owner` lock held before they become
-visible, removed, swept), curl (`FvdepIO.Http`), the monotonic clock, the immutable files' publish;
-every other effect = `FvdepIO.perform`'s (the streams, U5 S1's file read). Tested, never proved. -/
+visible, removed — `stage/` too when that leaves it empty —, swept), curl (`FvdepIO.Http`), git
+(`FvdepIO.Git.run`), the monotonic clock, the immutable files' publish; every other effect =
+`FvdepIO.perform`'s (the streams, U5 S1's file read). Tested, never proved. -/
 
 namespace FvdepIO.Grow
 
@@ -172,57 +173,79 @@ def ensureDir (path : String) (mode : IO.AccessRight) : IO (Option String) := do
       | .ok () =>
         return none
 
-/-- A2: a fresh staging directory — `<root>/stage/` (mode 0700) when absent, then
-`stage/.<pid>-<k>` (the first `k` free under both names, mode 0700), its `.owner` lock taken
-(`lock`), then renamed to `<pid>-<k>`: F3's sweep skips dot-led names, so a staging directory
-becomes visible with its owner's lock already held. The answer = `<pid>-<k>`. -/
-def stage (gs : IO.Ref State) (root : String) : IO Grow.Response := do
-  let sdir := root ++ "/stage"
+/-- A2: one try at a fresh staging directory under `sdir` (see `stage`), `mk` creating each
+dot-led candidate; `none` = `sdir` vanished before the new directory was in it (another command's
+`unstage` removed it while empty: `ENOENT`). -/
+def stageIn (gs : IO.Ref State) (sdir : String)
+    (mk : String → IO Unit := fun p => IO.FS.createDir p) : IO (Option Grow.Response) := do
   if let some why := (← ensureDir sdir {}) then
-    return .staged (.error why)
+    return some (.staged (.error why))
   let pid := (← IO.Process.getPID).toNat
   for k in List.range 1000 do
     let name := s!"{pid}-{k}"
     if (← FvdepIO.Library.kind (sdir ++ "/" ++ name)).isSome then
       continue
     let tmp := sdir ++ "/." ++ name
-    match ← (IO.FS.createDir tmp).toBaseIO with
+    match ← (mk tmp).toBaseIO with
     | .error (.alreadyExists ..) =>
       continue
+    | .error (.noFileOrDirectory ..) =>
+      return none
     | .error e =>
-      return .staged (.error (toString e))
+      return some (.staged (.error (toString e)))
     | .ok () =>
       pure ()
     let rights : IO.FileRight := { user := { read := true, write := true, execution := true } }
     match ← (IO.setAccessRights tmp rights).toBaseIO with
     | .error e =>
-      return .staged (.error (toString e))
+      return some (.staged (.error (toString e)))
     | .ok () =>
       pure ()
     match ← lock gs (tmp ++ "/.owner") with
     | .lock .held =>
       pure ()
     | .lock (.fault why) =>
-      return .staged (.error why)
+      return some (.staged (.error why))
     | _ =>
-      return .staged (.error "its owner lock is held elsewhere")
+      return some (.staged (.error "its owner lock is held elsewhere"))
     match ← (IO.FS.rename tmp (sdir ++ "/" ++ name)).toBaseIO with
     | .error e =>
-      return .staged (.error (toString e))
+      return some (.staged (.error (toString e)))
     | .ok () =>
       gs.modify fun s =>
           { s with
             held :=
               s.held.map fun (p, fd) =>
                 if p == tmp ++ "/.owner" then (sdir ++ "/" ++ name ++ "/.owner", fd) else (p, fd) }
-      return .staged (.ok name)
-  return .staged (.error "every staging name is taken")
+      return some (.staged (.ok name))
+  return some (.staged (.error "every staging name is taken"))
+
+/-- F3 (U13-P3): at most 16 tries of `once`, the first answer kept; `none` every time (`sdir`
+removed under each try) = the error naming `sdir`. -/
+def retry (sdir : String) (once : IO (Option Grow.Response)) : IO Grow.Response := do
+  for _ in List.range 16 do
+    if let some r := (← once) then
+      return r
+  return .staged (.error s!"{sdir} was removed under each of 16 tries")
+
+/-- A2: a fresh staging directory — `<root>/stage/` (mode 0700) when absent, then
+`stage/.<pid>-<k>` (the first `k` free under both names, mode 0700), its `.owner` lock taken
+(`lock`), then renamed to `<pid>-<k>`: F3's sweep skips dot-led names, so a staging directory
+becomes visible with its owner's lock already held. The answer = `<pid>-<k>`. F3 (U13-P3):
+`stage/` is transient — another command's `unstage` removes it once empty, so a try that meets
+that removal starts again (`retry`). -/
+def stage (gs : IO.Ref State) (root : String) : IO Grow.Response :=
+  retry (root ++ "/stage") (stageIn gs (root ++ "/stage"))
 
 /-- A2: the staging directory `dir` removed (never through a link), then its `.owner` lock
-released (the lock is held while the files go: no sweep takes them meanwhile). -/
+released (the lock is held while the files go: no sweep takes them meanwhile), then `stage/` too
+when that left it empty (F3, U13-P3: `rmdir`, which keeps a nonempty or absent one as it is). -/
 def unstage (gs : IO.Ref State) (dir : String) : IO Grow.Response := do
   let removed ← (FvdepIO.Library.removeAll dir).toBaseIO
   discard <| unlock gs (dir ++ "/.owner")
+  if let some p := (System.FilePath.mk dir).parent then
+    if p.fileName == some "stage" then
+      discard <| (IO.FS.removeDir p).toBaseIO
   match removed with
   | .ok () =>
     return .written (.ok ())
@@ -288,6 +311,20 @@ def publish (dir name : String) (b : ByteArray) : IO Grow.Response := do
   | .error e =>
     return .published (.fault (toString e))
 
+/-- G1: one git run — `git` through the caller's `PATH`, the environment = `Base.env repo`, stdin
+from `/dev/null`, stdout kept to `cap` bytes, stderr's first 4 KiB, the process group killed past
+`secs` seconds or `cap` bytes, then reaped. -/
+def git (repo : String) (args : List String) (cap secs : Nat) : IO Grow.Response := do
+  let deadline := (← IO.monoMsNow) + secs * 1000
+  match
+    ←
+      FvdepIO.Git.run "git" (FvdepCore.Grow.Base.env repo (← IO.getEnv "PATH")) args "" deadline cap
+          4096 with
+  | .error why =>
+    return .git (.unstarted why)
+  | .ok r =>
+    return .git (.ran r.exit r.timedOut r.out r.outOver r.err)
+
 /-- One growth effect → its IO (an exception = a fault of that effect's kind). -/
 def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
   let act : IO Grow.Response :=
@@ -309,6 +346,7 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
       return .mono (← IO.monoMsNow)
     | .publish dir name b => publish dir name b
     | .sweep root => sweep gs root
+    | .git repo args cap secs => git repo args cap secs
   tryCatch act fun ex =>
       pure <|
         match e with
@@ -321,6 +359,7 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
         | .http _ _ _ _ => .http (.unstarted (toString ex))
         | .mono => .mono 0
         | .publish _ _ _ => .published (.fault (toString ex))
+        | .git _ _ _ _ => .git (.unstarted (toString ex))
         | _ => .written (.error (toString ex))
 
 /-- Every lock still held released at the run's end (its descriptor closed). -/

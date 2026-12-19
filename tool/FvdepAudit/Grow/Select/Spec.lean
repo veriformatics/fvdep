@@ -6,9 +6,10 @@ the candidates (E2), a key's history over the settled state's ends (E1: the late
 `declined`, the `refused` + `drafted` ends after the last `admitted`), the listing (E3), the
 skip reasons in E4's order, the walk as a relation over the answers (`WalkS`: one request per new
 package + version, the resolve limit before a new request), the selection's local checks over the
-settled state (`SelectS`). Shared with the code (data): the structures (`Cand`, `Req`, `Answer`,
-`Skip`, `Verdict`, `Res`, `Out`, `Sel`), `Cand.target`, `Cand.req` + `Cand.pick` (each pinned to
-its spec below by `candExact`), `Target.text` (Q1's spelling: U13-S's `targetParseExact`). -/
+settled state (`SelectS`: its walk starts from the command's earlier answers, `answerS`). Shared
+with the code (data): the structures (`Cand`, `Req`, `Answer`, `Skip`, `Verdict`, `Res`, `Out`,
+`Sel`), `Cand.target`, `Cand.req` + `Cand.pick` (each pinned to its spec below by `candExact`),
+`Target.text` (Q1's spelling: U13-S's `targetParseExact`). -/
 
 namespace FvdepAudit.Grow.Select.Spec
 
@@ -133,11 +134,12 @@ def judgeS {α : Type} (c : Config) (st : State) (b : IndexFile) (now : Nat) (ca
 /-- E2: the requests a judged candidate adds — its request when new. -/
 def newS (r : Req) (seen : List Req) : List Req := if r ∈ seen then [] else [r]
 
-/-- E2's walk over `cs` under the answers `ans`: `seen` = the requests made (in order), `walked`
-+ `skips` = the candidates judged so far + their skips (in order); the walk's requests + outcome.
-A candidate whose request is new while `seen` holds `resolve_limit` requests = the limit (the
-candidates walked); else its answer: a fault ends the walk, a skip moves on, a pick ends it with
-the reservation `r`; no candidate left = none eligible (`q` queued, `k` ranked). -/
+/-- E2's walk over `cs` under the answers `ans`: `seen` = the requests the command made (in
+order), `walked` + `skips` = the candidates judged so far + their skips (in order); the walk's new
+requests + outcome. A candidate whose request is new while `seen` holds `resolve_limit` requests
+or more = the limit (the candidates walked); else its answer: a fault ends the walk, a skip moves
+on, a pick ends it with the reservation `r`; no candidate left = none eligible (`q` queued, `k`
+ranked). -/
 inductive WalkS {α : Type} (c : Config) (st : State) (b : IndexFile) (now r q k : Nat)
     (ans : Req → Answer α) :
     List Cand → List Req → Nat → List (Cand × Skip) → List Req → Out α → Prop
@@ -148,20 +150,20 @@ inductive WalkS {α : Type} (c : Config) (st : State) (b : IndexFile) (now r q k
   limit (cand : Cand) (cs : List Cand) (seen : List Req) (walked : Nat)
     (skips : List (Cand × Skip)) :
     cand.req ∉ seen →
-      seen.length = c.resolveLimit →
+      c.resolveLimit ≤ seen.length →
       WalkS c st b now r q k ans (cand :: cs) seen walked skips []
         ⟨skips, .limit c.resolveLimit walked⟩
   |
   fault (cand : Cand) (cs : List Cand) (seen : List Req) (walked : Nat) (skips : List (Cand × Skip))
     (e : String) :
-    (cand.req ∈ seen ∨ seen.length ≠ c.resolveLimit) →
+    (cand.req ∈ seen ∨ seen.length < c.resolveLimit) →
       ans cand.req = .fault e →
       WalkS c st b now r q k ans (cand :: cs) seen walked skips (newS cand.req seen)
         ⟨skips, .fault cand.req e⟩
   |
   skip (cand : Cand) (cs : List Cand) (seen : List Req) (walked : Nat) (skips : List (Cand × Skip))
     (s : Skip) (asks : List Req) (o : Out α) :
-    (cand.req ∈ seen ∨ seen.length ≠ c.resolveLimit) →
+    (cand.req ∈ seen ∨ seen.length < c.resolveLimit) →
       (∀ e, ans cand.req ≠ .fault e) →
       judgeS c st b now cand (ans cand.req) = .skip s →
       WalkS c st b now r q k ans cs (seen ++ newS cand.req seen) (walked + 1) (skips ++ [(cand, s)])
@@ -170,40 +172,48 @@ inductive WalkS {α : Type} (c : Config) (st : State) (b : IndexFile) (now r q k
   |
   pick (cand : Cand) (cs : List Cand) (seen : List Req) (walked : Nat) (skips : List (Cand × Skip))
     (key : String) (x : α) :
-    (cand.req ∈ seen ∨ seen.length ≠ c.resolveLimit) →
+    (cand.req ∈ seen ∨ seen.length < c.resolveLimit) →
       (∀ e, ans cand.req ≠ .fault e) →
       judgeS c st b now cand (ans cand.req) = .pick key x →
       WalkS c st b now r q k ans (cand :: cs) seen walked skips (newS cand.req seen)
         ⟨skips, .pick cand key r x⟩
 
+/-- E2 across a command's walks: a request's answer — the first of the command's earlier answers
+`seed` naming it (A3's redo reuses its first walk's), else `ans`'s. -/
+def answerS {α : Type} (seed : List (Req × Answer α)) (ans : Req → Answer α) (q : Req) :
+    Answer α := match seed.find? fun p => decide (p.1 = q) with
+  | some p => p.2
+  | none => ans q
+
 /-- E5: the live attempt over the settled state — its first open attempt (S4 (2): at most one). -/
 def liveS (now : Nat) (st : State) : Option Attempt :=
   ((st.attempts.map (settledS now)).filter fun a => a.ended = none).head?
 
-/-- E5 at `now` over the settled state, with the base `b` + the answers `ans`: the requests +
-the outcome. A live attempt, then B2, then E2's empty check decide before any base read or request;
-else the walk over `candsS` from no request (`q` = the queue's entries, `k` = the snapshot's). -/
+/-- E5 at `now` over the settled state, from the command's earlier answers `seed`, with the base
+`b` + the answers `ans`: the new requests + the outcome. A live attempt, then B2, then E2's empty
+check decide before any base read or request; else the walk over `candsS` from the seed's requests
+under `answerS` (`q` = the queue's entries, `k` = the snapshot's). -/
 inductive SelectS {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
-    (b : IndexFile) (ans : Req → Answer α) : List Req → Out α → Prop
-  | live (a : Attempt) : liveS now st = some a → SelectS c st snap now b ans [] ⟨[], .live a⟩
+    (seed : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) : List Req → Out α → Prop
+  | live (a : Attempt) : liveS now st = some a → SelectS c st snap now seed b ans [] ⟨[], .live a⟩
   |
   budget (s : BudgetStop) :
     liveS now st = none →
       budgetS c (st.attempts.map (settledS now)) now = .error s →
-      SelectS c st snap now b ans [] ⟨[], .budget s⟩
+      SelectS c st snap now seed b ans [] ⟨[], .budget s⟩
   |
   empty (r : Nat) :
     liveS now st = none →
       budgetS c (st.attempts.map (settledS now)) now = .ok r →
-      st.queue = [] → st.ranking = none → SelectS c st snap now b ans [] ⟨[], .empty⟩
+      st.queue = [] → st.ranking = none → SelectS c st snap now seed b ans [] ⟨[], .empty⟩
   |
   walk (r : Nat) (asks : List Req) (o : Out α) :
     liveS now st = none →
       budgetS c (st.attempts.map (settledS now)) now = .ok r →
       (st.queue ≠ [] ∨ st.ranking ≠ none) →
-      WalkS c st b now r st.queue.length (snapCandsS st snap).length ans (candsS st snap) [] 0 []
-        asks o →
-      SelectS c st snap now b ans asks o
+      WalkS c st b now r st.queue.length (snapCandsS st snap).length (answerS seed ans)
+        (candsS st snap) (seed.map Prod.fst) 0 [] asks o →
+      SelectS c st snap now seed b ans asks o
 
 /-- E5: a selection that reads no base — decided, or a request whose every answer leads to one. -/
 inductive BaseFree {α : Type} : Sel α → Prop
