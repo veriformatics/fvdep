@@ -325,6 +325,67 @@ def git (repo : String) (args : List String) (cap secs : Nat) : IO Grow.Response
   | .ok r =>
     return .git (.ran r.exit r.timedOut r.out r.outOver r.err)
 
+/-- F3: `fstatat(dir, name, AT_SYMLINK_NOFOLLOW)` → `#[S_IFMT bits, size]` (`c/fvdep_spawn.c`: one
+component, else `EINVAL`). -/
+@[extern "fvdep_grow_lstatat"]
+opaque lstatAt (dir : UInt32) (name : @& ByteArray) : IO (Except Nat (Array Nat))
+
+/-- F3: the entries of the open directory `fd` — its names (more than `cap` = `over`), each
+`fstatat`ed without following (never opened; an entry gone since `readdir` left out). -/
+def entriesAt (fd : UInt32) (cap : Nat) : IO Grow.Listing := do
+  match ← FvdepIO.Snapshot.namesAt fd with
+  | .error n =>
+    return .fault (FvdepIO.Spawn.errnoText n)
+  | .ok names =>
+    if cap < names.size then
+      return .over
+    let mut es : Array Grow.DirEntry := #[]
+    for nm in names do
+      match ← lstatAt fd nm with
+      | .ok #[mode, size] =>
+        es := es.push ⟨nm.data.toList, FvdepCore.Phase.Kind.ofMode mode, size⟩
+      | .ok _ =>
+        return .fault "fstatat answered an unexpected shape"
+      | .error 2 =>
+        pure ()
+      | .error n =>
+        return .fault (FvdepIO.Spawn.errnoText n)
+    return .entries es.toList
+
+/-- F3: the components `rel` below the open directory `fd`, each opened without following
+(`ENOENT` = absent; a link or another non-directory = not a directory), then `entriesAt`; each
+descriptor it opens closed. -/
+def walkList (cap : Nat) (fd : UInt32) : List String → IO Grow.Listing
+  | [] => entriesAt fd cap
+  | c :: cs => do
+    match ← FvdepIO.Snapshot.openAt fd c with
+    | .error 2 =>
+      return .absent
+    | .error 20 =>
+      return .notDir
+    | .error 40 =>
+      return .notDir
+    | .error n =>
+      return .fault (FvdepIO.Spawn.errnoText n)
+    | .ok #[sub, mode, _] =>
+      let sfd := sub.toUInt32
+      tryFinally
+          (if FvdepCore.Phase.Kind.ofMode mode == .directory then walkList cap sfd cs
+          else pure .notDir)
+          (discard <| FvdepIO.Sys.Native.close sfd)
+    | .ok _ =>
+      return .fault "openat answered an unexpected shape"
+
+/-- F3: `<root>/<rel>` listed — the root opened, then `walkList` below it, the root's descriptor
+closed after. -/
+def list (root : String) (rel : List String) (cap : Nat) : IO Grow.Response := do
+  match ← FvdepIO.Sys.Native.openDir root with
+  | .error n =>
+    return .listed (.fault s!"{root} could not be opened ({FvdepIO.Spawn.errnoText n})")
+  | .ok d =>
+    let dfd := d.toUInt32
+    return .listed (← tryFinally (walkList cap dfd rel) (discard <| FvdepIO.Sys.Native.close dfd))
+
 /-- One growth effect → its IO (an exception = a fault of that effect's kind). -/
 def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
   let act : IO Grow.Response :=
@@ -347,6 +408,7 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
     | .publish dir name b => publish dir name b
     | .sweep root => sweep gs root
     | .git repo args cap secs => git repo args cap secs
+    | .list root rel cap => list root rel cap
   tryCatch act fun ex =>
       pure <|
         match e with
@@ -360,6 +422,7 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
         | .mono => .mono 0
         | .publish _ _ _ => .published (.fault (toString ex))
         | .git _ _ _ _ => .git (.unstarted (toString ex))
+        | .list _ _ _ => .listed (.fault (toString ex))
         | _ => .written (.error (toString ex))
 
 /-- Every lock still held released at the run's end (its descriptor closed). -/

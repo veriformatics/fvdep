@@ -27,7 +27,7 @@ cd -- "$root"
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
     lifecycle-decode lifecycle-record scan-cargo scan-uv scan-lake scan-npm scan-pnpm growth-delta
-    sha256 sys-actions c-shim)
+    growth-refs sha256 sys-actions c-shim)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -68,6 +68,7 @@ lean_target() {
     scan-npm) echo "FvdepFuzz.Scan fvdep_fuzz_scan_npm 0" ;;
     scan-pnpm) echo "FvdepFuzz.Scan fvdep_fuzz_scan_pnpm 0" ;;
     growth-delta) echo "FvdepFuzz.Grow fvdep_fuzz_growth_delta 0" ;;
+    growth-refs) echo "FvdepFuzz.Grow fvdep_fuzz_growth_refs 0" ;;
     *) return 1 ;;
     esac
 }

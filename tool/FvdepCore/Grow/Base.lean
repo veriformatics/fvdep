@@ -82,19 +82,26 @@ def commitLine (b : ByteArray) : Option String :=
     else none
   | _ => none
 
-/-- G2: `main`'s commit — `rev-parse` exit 0 with one commit line; exit 1 with nothing printed =
-no `main`; anything else = the repository could not be read. -/
-def mainOf (root : String) (o : Grow.GitObs) : Except String String :=
+/-- G2 + G4: `main`'s commit as `rev-parse` showed it — exit 0 with one commit line = the commit;
+exit 1 with nothing printed = no `main` (`none`); anything else = the repository could not be
+read. -/
+def mainSeen (root : String) (o : Grow.GitObs) : Except String (Option String) :=
   match ended o with
   | .error why => .error (readText root why)
   | .ok (0, out, _) =>
     match commitLine out with
-    | some c => .ok c
+    | some c => .ok (some c)
     | none => .error (readText root "git printed no commit")
   | .ok (1, out, err) =>
-    if out.isEmpty && err.isEmpty then .error noMainText
-    else .error (readText root (exitText 1 err))
+    if out.isEmpty && err.isEmpty then .ok none else .error (readText root (exitText 1 err))
   | .ok (n, _, err) => .error (readText root (exitText n err))
+
+/-- G2: `main`'s commit (`mainSeen`; no `main` = `noMainText`). -/
+def mainOf (root : String) (o : Grow.GitObs) : Except String String :=
+  match mainSeen root o with
+  | .ok (some c) => .ok c
+  | .ok none => .error noMainText
+  | .error l => .error l
 
 /-- G2: `index.json` in `main`'s listing — exactly one record at `index.json`: a regular `100644`
 blob of at most 1 MiB (its listed size checked before any byte is read); none = absent; another kind

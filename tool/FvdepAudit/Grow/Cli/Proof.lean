@@ -221,8 +221,11 @@ theorem plan_routes (args : List String) :
       (parse args = some .queueList → plan args = Queue.listPlan) ∧
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
       (parse args = some .next → plan args = Next.plan sha) ∧
+      (parse args = some .status → plan args = Overview.plan sha) ∧
       (parse args = none → plan args = emit (fixed args)) := by
-  refine ⟨fun t h => ?_, fun t h => ?_, fun h => ?_, fun f h => ?_, fun h => ?_, fun h => ?_⟩ <;>
+  refine
+      ⟨fun t h => ?_, fun t h => ?_, fun h => ?_, fun f h => ?_, fun h => ?_, fun h => ?_, fun h =>
+        ?_⟩ <;>
     simp [plan, h]
 
 end FvdepAudit.Grow.Cli.Proof

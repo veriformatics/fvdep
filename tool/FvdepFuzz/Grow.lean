@@ -1,4 +1,5 @@
 import FvdepCore.Grow.Delta
+import FvdepCore.Grow.Refs
 import FvdepFuzz.Library
 
 /-! Fuzz target `growth-delta` (contract U13 G3, T6): byte 0 even = raw (any bytes through `read`:
@@ -98,5 +99,49 @@ def growthDeltaTarget (b : ByteArray) : UInt8 :=
           panic! "growth-delta: the first refused record differs from the generated one"
         else 0
     | none => panic! "growth-delta: a generated output was refused"
+
+/-- A ref as git prints it under `%(objectname) %(refname)`: the object, SP, the name, LF. -/
+def refBytes (r : FvdepCore.Grow.Refs.Ref) : List UInt8 := r.oid ++ [32] ++ r.name ++ [10]
+
+/-- A ref from the bytes at `i` + the growth name it carries: `attempt/<n>` or `admitted/<n>`
+(n ≥ 1, canonical), or `z` + 1–8 name bytes (any byte above the space but DEL: never growth's). -/
+def refOf (b : ByteArray) (i : Nat) :
+    FvdepCore.Grow.Refs.Ref × Option (FvdepCore.Grow.Refs.Kind × Nat) :=
+  let o := oidOf b (i + 1)
+  let n := (at0 b (i + 21)).toNat + 256 * (at0 b (i + 22)).toNat + 1
+  match (at0 b i).toNat % 3 with
+  | 0 => (⟨o, FvdepCore.Grow.Refs.attemptPre ++ utf (toString n)⟩, some (.attempt, n))
+  | 1 => (⟨o, FvdepCore.Grow.Refs.admittedPre ++ utf (toString n)⟩, some (.admitted, n))
+  | _ =>
+    let raw := (List.range ((at0 b (i + 23)).toNat % 8 + 1)).map fun k => at0 b (i + 24 + k)
+    (⟨o,
+        FvdepCore.Grow.Refs.heads ++ 122 :: raw.map fun x => if x ≤ 32 || x == 127 then 120 else x⟩,
+      none)
+
+/-- Fuzz target `growth-refs` (contract U13 G4, T6): byte 0 even = raw (any bytes through `read`:
+an accepted listing printed back as git prints it must give the input: no panic, no hang); odd =
+generated (refs of a known kind built from the bytes, printed as git prints them: `read` must
+return exactly them + `ours` each one's growth name). -/
+@[export fvdep_fuzz_growth_refs]
+def growthRefsTarget (b : ByteArray) : UInt8 :=
+  if at0 b 0 % 2 == 0 then
+    let input := b.extract 1 b.size
+    match FvdepCore.Grow.Refs.read input with
+    | some rs =>
+      if rs.flatMap refBytes != input.data.toList then
+        panic! "growth-refs: an accepted listing printed back changed"
+      else 0
+    | none => 0
+  else
+    let made := (List.range ((b.size - 1) / 32 + 1)).map fun k => refOf b (1 + 32 * k)
+    let rs := made.map (·.1)
+    match FvdepCore.Grow.Refs.read (rs.flatMap refBytes).toByteArray with
+    | some rs' =>
+      if rs' != rs then panic! "growth-refs: a generated listing read back changed"
+      else
+        if rs.map (fun r => FvdepCore.Grow.Refs.ours r.name) != made.map (·.2) then
+          panic! "growth-refs: a growth name read otherwise"
+        else 0
+    | none => panic! "growth-refs: a generated listing was refused"
 
 end FvdepFuzz

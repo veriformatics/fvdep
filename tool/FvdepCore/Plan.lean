@@ -656,6 +656,24 @@ inductive PubObs where
   | present (o : FvdepCore.Project.FileObs)
   | fault (why : String)
 
+/-- F3: one entry of a listed directory — its name (bytes, as `readdir` gave it), its type as
+`fstatat` saw it without following a link, its size. -/
+structure DirEntry where
+  name : List UInt8
+  kind : FvdepCore.Phase.Kind
+  bytes : Nat
+  deriving DecidableEq, Repr
+
+/-- F3: a directory below the root as listed — absent (it or a directory on its way), not a
+directory (it or one on its way a link or another non-directory), more entries than the cap, a
+fault (its reason), or its entries. -/
+inductive Listing where
+  | absent
+  | notDir
+  | over
+  | fault (why : String)
+  | entries (es : List DirEntry)
+
 /-- `fvdep-grow`'s own effects (contract `docs/contracts/U13-growth.md`; residues `growth-io` +
 `http`). -/
 inductive Eff where
@@ -697,6 +715,9 @@ inductive Eff where
   options first), the environment = `Base.env repo` (U5b L3's list for the local repository
   `repo` + `GIT_NO_REPLACE_OBJECTS=1`), at most `cap` bytes of stdout, `secs` seconds. -/
   | git (repo : String) (args : List String) (cap secs : Nat)
+  /-- F3: `<root>/<rel>` listed: `root` opened, each component of `rel` opened below it without
+  following a link, its names (more than `cap` = `over`), each `fstatat`ed without following. -/
+  | list (root : String) (rel : List String) (cap : Nat)
 
 /-- What a growth effect answered. -/
 inductive Response where
@@ -711,6 +732,7 @@ inductive Response where
   | mono (ms : Nat)
   | published (o : PubObs)
   | git (o : GitObs)
+  | listed (l : Listing)
 
 /-- The responses a growth effect may get: its own kind. -/
 def Fits : Eff → Response → Prop
@@ -729,6 +751,7 @@ def Fits : Eff → Response → Prop
   | .publish _ _ _, .published _ => True
   | .sweep _, .written _ => True
   | .git _ _ _ _, .git _ => True
+  | .list _ _ _, .listed _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/
@@ -775,6 +798,10 @@ def Response.published? : Response → Option PubObs
 
 def Response.git? : Response → Option GitObs
   | .git o => some o
+  | _ => none
+
+def Response.listed? : Response → Option Listing
+  | .listed l => some l
   | _ => none
 
 end FvdepCore.Grow

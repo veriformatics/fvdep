@@ -48,6 +48,7 @@ jobs:
           - scan-npm
           - scan-pnpm
           - growth-delta
+          - growth-refs
           - sha256
           - sys-actions
           - c-shim

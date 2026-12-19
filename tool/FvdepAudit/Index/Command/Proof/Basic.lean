@@ -458,6 +458,7 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | publish => exact ⟨.grow (.published .created), trivial⟩
     | sweep => exact ⟨.grow (.written (.error "")), trivial⟩
     | git => exact ⟨.grow (.git (.unstarted "")), trivial⟩
+    | list => exact ⟨.grow (.listed .absent), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

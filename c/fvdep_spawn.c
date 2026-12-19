@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <pthread.h>
 #include <signal.h>
@@ -626,6 +627,26 @@ LEAN_EXPORT lean_obj_res fvdep_grow_statvfs(b_lean_obj_arg path) {
         return fvdep_error(errno);
     }
     size_t vs[2] = {(size_t)s.f_bavail, (size_t)s.f_frsize};
+    return fvdep_values(2, vs);
+}
+
+LEAN_EXPORT lean_obj_res fvdep_grow_lstatat(uint32_t dir, b_lean_obj_arg name) {
+    /* One component, as readdir gave it (bytes, not text): nonempty, neither `.` nor `..`, no
+     * `/`, no NUL, at most NAME_MAX bytes. Kept here, below every caller. */
+    size_t n = lean_sarray_size(name);
+    const uint8_t *p = lean_sarray_cptr(name);
+    if (n == 0 || n > NAME_MAX || memchr(p, '/', n) != NULL || memchr(p, 0, n) != NULL ||
+        (n == 1 && p[0] == '.') || (n == 2 && p[0] == '.' && p[1] == '.')) {
+        return fvdep_error(EINVAL);
+    }
+    char c[NAME_MAX + 1];
+    memcpy(c, p, n);
+    c[n] = 0;
+    struct stat st;
+    if (fstatat((int)dir, c, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+        return fvdep_error(errno);
+    }
+    size_t vs[2] = {(size_t)(st.st_mode & S_IFMT), st.st_size < 0 ? 0 : (size_t)st.st_size};
     return fvdep_values(2, vs);
 }
 

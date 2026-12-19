@@ -18,9 +18,11 @@ import FvdepAudit.Grow.Config.Proof
 import FvdepAudit.Grow.Delta.Proof
 import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Next.Proof
+import FvdepAudit.Grow.Overview.Proof
 import FvdepAudit.Grow.Queue.Proof
 import FvdepAudit.Grow.Rank.Proof
 import FvdepAudit.Grow.Ranking.Proof
+import FvdepAudit.Grow.Refs.Proof
 import FvdepAudit.Grow.Select.Proof.Walk
 import FvdepAudit.Hash.Proof.Sha256
 import FvdepAudit.Index.Alpha.Proof
@@ -2516,8 +2518,8 @@ stdout, exit 0; every other line = one usage line on stderr, stdout empty, exit 
 def cliGrowFixed : Prop := ∀ args : List String, FixedS args (fixed args)
 
 /-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan, a parsed `rank` line runs K's
-plan + a parsed `next` line C3's, each over SHA-256 (`sha`); a line outside the grammar runs
-`fixed`'s outcome. -/
+plan, a parsed `next` line C3's + a parsed `status` line C4's, each over SHA-256 (`sha`); a line
+outside the grammar runs `fixed`'s outcome. -/
 def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
@@ -2525,6 +2527,7 @@ def cliGrowRoutes : Prop :=
       (parse args = some .queueList → plan args = Queue.listPlan) ∧
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
       (parse args = some .next → plan args = Next.plan sha) ∧
+      (parse args = some .status → plan args = Overview.plan sha) ∧
       (parse args = none → plan args = emit (fixed args))
 
 end FvdepLedger.Rows.GrowCliClaims
@@ -2634,6 +2637,71 @@ def registryRequest : Prop :=
     ∀ (pkg : String) (b : ByteArray), FvdepCore.Grow.Registry.answerOf pkg 404 b = .unavailable
 
 end FvdepLedger.Rows.NextClaims
+
+namespace FvdepLedger.Rows.GrowStatusClaims
+
+open FvdepCore FvdepCore.Grow FvdepCore.Grow.Overview FvdepAudit.Grow.Run.Spec
+open FvdepAudit.Grow.Overview.Spec FvdepAudit.Grow.Refs.Spec
+
+/-- U13 C4 `growStatusOrder`: a completed run of `status` = `StatusRun` (S1's root — an absent one
+= its one line, exit 0, nothing created —, S4's state, S5's settings, S6's snapshot, B6's clock, the
+free space, G4's repository reads, F3's listings, then the report's lines + its exit: 2 while a
+record is damaged, else 0). -/
+def growStatusOrder : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (Overview.plan sha) evs (some code) ↔ StatusRun sha evs code
+
+/-- U13 N2 `growStatusPrefix`: an interrupted run of `status` = a prefix of a completed one. -/
+def growStatusPrefix : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Overview.plan sha) evs none → ∃ rest code, StatusRun sha (evs ++ rest) code
+
+/-- U13 N2 + C4 `growStatusAllowed`: every effect of every run of `status`, completed or
+interrupted, is one `StatusAllowed` names — read-only (no lock, root creation, state write,
+publish, sweep, staging, request or monotonic clock), each git run one of G4's three reads under
+G1's options, each listing F3's. -/
+def growStatusAllowed : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    Plan.Runs (Overview.plan sha) evs r → ∀ x ∈ evs, StatusAllowed x.1
+
+/-- Interface §1's line rule for `status` `growStatusLines`: every text write of every run = lines,
+each ending in LF, with no Unicode `Cc` character inside a line. -/
+def growStatusLines : Prop :=
+  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    Plan.Runs (Overview.plan sha) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U13 C4 + G4 + F2 + F3 `growStatusReport`: the report `status` prints = `reportS` — B1's used
+minutes, the open attempt + its lost ref, the 10 latest ends, G4's verdicts + lines, the oldest
+unmerged age, F3's orphans + damaged records. -/
+def growStatusReport : Prop :=
+  ∀ (cfg : Config) (st : State) (snap : Option Snapshot) (s : Seen),
+    FvdepCore.Grow.Overview.judge cfg st snap s = reportS cfg st snap s
+
+/-- U13 G4 `refsReadExact`: `for-each-ref`'s output is read exactly — git's measured layout of
+well-formed refs (40 lowercase hex, SP, a `refs/heads/` name of bytes above the space but DEL, LF),
+in order; anything else refused. -/
+def refsReadExact : Prop :=
+  ∀ (b : ByteArray) (rs : List Refs.Ref),
+    Refs.read b = some rs ↔ b.data.toList = layoutS rs ∧ ∀ r ∈ rs, RefWF r
+
+/-- U13 F3 `refsDecimalExact`: an attempt directory's or ref's number = exactly the canonical
+digits of a number ≥ 1. -/
+def refsDecimalExact : Prop :=
+  ∀ (s : List UInt8) (n : Nat), Refs.decimal s = some n ↔ s = FvdepCore.Library.digits n ∧ 0 < n
+
+/-- U13 F3 + G4 `refsOursExact`: growth's ref names = exactly `refs/heads/attempt/<n>` +
+`refs/heads/admitted/<n>`, `<n>` the canonical digits of a number ≥ 1. -/
+def refsOursExact : Prop :=
+  ∀ (name : List UInt8) (k : Refs.Kind) (n : Nat),
+    Refs.ours name = some (k, n) ↔ name = familyS k ++ FvdepCore.Library.digits n ∧ 0 < n
+
+end FvdepLedger.Rows.GrowStatusClaims
 
 namespace FvdepLedger.Rows.RecordClaims
 
@@ -7205,8 +7273,11 @@ def residue : List Residue :=
           "never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's " ++
           "sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: " ++
           "residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's " ++
-          "replace, then mode 0644; present = U5 S1's read); every other effect = " ++
-          "`FvdepIO.perform`'s (residue `interpreter`)"
+          "replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: " ++
+          "the root opened, each component `openat` without following — absent, a link or " ++
+          "another non-directory = not a directory —, the names, each `fstatat` without " ++
+          "following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s " ++
+          "(residue `interpreter`)"
       reason :=
         "an IO primitive has no Lean semantics to prove against; the plans' decisions over the " ++
           "answers are the claims (`GrowCliClaims`, `GrowQueueClaims`); tested by tester-1's " ++
@@ -7215,7 +7286,7 @@ def residue : List Residue :=
           "`lock`, `status`, `upgrade` + `build-lib` `Trusted base:` list (fvdep-grow's " ++
           "own effects)"
       ruling := "residue `growth-io`"
-      boundary := [``FvdepIO.Grow.statvfs] },
+      boundary := [``FvdepIO.Grow.statvfs, ``FvdepIO.Grow.lstatAt] },
     { id := "http"
       what :=
         "`fvdep-grow`'s HTTP requests (`FvdepIO.Http`, contract U13 I7): one `curl` from " ++
@@ -12398,10 +12469,10 @@ def growCliRow : Row :=
         "operands — Q1's target, S4's `<url>` + `<text>` —, `<n>` = the canonical decimal of " ++
         "1–2^31, `cliGrowAttempt`); every other line = `fixed`'s outcome (`cliGrowFixed`: " ++
         "`--version`, the help texts on stdout, exit 0; else one usage line on stderr, stdout " ++
-        "empty, exit 2); a parsed queue, rank or next command runs its plan (`cliGrowRoutes`). " ++
-        "The commands whose plans land in later U13 units (start, input, admit, finish, " ++
-        "attach, status) answer an interim refusal (exit 2). Tested presentation: the help " ++
-        "texts + the usage lines' wording."
+        "empty, exit 2); a parsed queue, rank, next or status command runs its plan " ++
+        "(`cliGrowRoutes`). The commands whose plans land in later U13 units (start, input, " ++
+        "admit, finish, attach) answer an interim refusal (exit 2). Tested presentation: the " ++
+        "help texts + the usage lines' wording."
     claims :=
       [(``GrowCliClaims.cliGrowArgs, ``FvdepAudit.Grow.Cli.Proof.parse_iff),
         (``GrowCliClaims.cliGrowAttempt, ``FvdepAudit.Grow.Cli.Proof.attemptArg_iff),
@@ -12579,6 +12650,59 @@ def growNextRow : Row :=
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Next.plan]
     noCaller := ""
     residue := ["growth-io", "http", "git", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    unproven := [] }
+
+/-- U13 G4 + F3: the ref listing's reader + growth's names. -/
+def growRefsRow : Row :=
+  { component := `FvdepCore.Grow.Refs
+    contract := "U13 G4, F3"
+    claim :=
+      "`for-each-ref`'s output is read exactly: git's measured layout of well-formed refs (40 " ++
+        "lowercase hex, SP, a `refs/heads/` name of bytes above the space but DEL, LF), in " ++
+        "order, anything else refused (`refsReadExact`); an attempt number = exactly the " ++
+        "canonical digits of a number ≥ 1 (`refsDecimalExact`); growth's ref names = exactly " ++
+        "`refs/heads/attempt/<n>` + `refs/heads/admitted/<n>` (`refsOursExact`). Tested " ++
+        "(`lake test` GrowStatusT): the reader's refusal classes, the names."
+    claims :=
+      [(``GrowStatusClaims.refsReadExact, ``FvdepAudit.Grow.Refs.Proof.read_exact),
+        (``GrowStatusClaims.refsDecimalExact, ``FvdepAudit.Grow.Refs.Proof.decimal_exact),
+        (``GrowStatusClaims.refsOursExact, ``FvdepAudit.Grow.Refs.Proof.ours_exact)]
+    subject := ``FvdepCore.Grow.Refs.read
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U13 C4: `status` as a pure effect plan. -/
+def growStatusRow : Row :=
+  { component := `FvdepCore.Grow.Overview
+    contract := "U13 C4, G1, G4, F2, F3, S1, S4–S6, B1, B6"
+    claim :=
+      "A completed run of `status` = `StatusRun` (`growStatusOrder`: S1's root — an absent " ++
+        "one = its one line, exit 0, nothing created —, S4's state, S5's settings, " ++
+        "S6's snapshot, " ++
+        "B6's clock, the free space, G4's repository reads, F3's listings, then the report's " ++
+        "lines + its exit: 2 while a record is damaged); an interrupted run = a prefix of a " ++
+        "completed one (`growStatusPrefix`); every effect = one `StatusAllowed` names: " ++
+        "read-only, " ++
+        "each git run one of G4's three reads under G1's options, each listing F3's " ++
+        "(`growStatusAllowed`); every text write = escaped lines (`growStatusLines`); " ++
+        "the report " ++
+        "= `reportS` (`growStatusReport`: B1's used minutes, the open attempt + its lost ref, " ++
+        "the 10 latest ends, G4's verdicts, the oldest unmerged age, F3's orphans + damaged " ++
+        "records); a parsed `status` line runs this plan (`cliGrowRoutes`). Data tier, tested " ++
+        "(`lake test` GrowStatusT, tester-16's status cases): `main`'s reading, the texts."
+    claims :=
+      [(``GrowStatusClaims.growStatusOrder, ``FvdepAudit.Grow.Overview.Proof.plan_exact),
+        (``GrowStatusClaims.growStatusPrefix, ``FvdepAudit.Grow.Overview.Proof.plan_prefix),
+        (``GrowStatusClaims.growStatusAllowed, ``FvdepAudit.Grow.Overview.Proof.status_allowed),
+        (``GrowStatusClaims.growStatusLines, ``FvdepAudit.Grow.Overview.Proof.status_lines),
+        (``GrowStatusClaims.growStatusReport, ``FvdepAudit.Grow.Overview.Proof.judge_exact),
+        (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
+    subject := ``FvdepCore.Grow.Overview.plan
+    path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Overview.plan]
+    noCaller := ""
+    residue := ["growth-io", "git", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 K + A2: `rank` as a pure effect plan. -/
@@ -12767,8 +12891,8 @@ def ledger : Ledger :=
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
         growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
         growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
-        growBaseRow, growRegistryRow, growRootRow, growCommitRow, growEmitRow, growExecuteRow,
-        growHttpRow]
+        growBaseRow, growRegistryRow, growRefsRow, growStatusRow, growRootRow, growCommitRow,
+        growEmitRow, growExecuteRow, growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
