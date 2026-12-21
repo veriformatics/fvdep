@@ -1,4 +1,6 @@
 import FvdepCore.Grow.Move
+import FvdepCore.Grow.Refs
+import FvdepCore.Grow.Repo
 import FvdepCore.Index.Command
 import FvdepCore.Library
 
@@ -199,19 +201,56 @@ inductive Decision where
   | keep (out : List String)
   | write (next : State) (pubs : List Publish) (out : List String)
 
+/-- A2's publish phase, every kind (U13-P4b): an immutable file (`Publish`), the path
+`<root>/<rel>` removed (never through a link), the directories of `<root>/<rel>` ensured (mode
+0700), a private file `<root>/<rel>/<name>` put (U3 F2's replace, mode 0600). -/
+inductive Op where
+  | pub (p : Publish)
+  | remove (rel : List String)
+  | mkdir (rel : List String)
+  | put (rel : List String) (name : String) (bytes : ByteArray)
+
+/-- A2's refs phase (G1): the ref `name` created at `oid` with the expected old value none — a
+leftover at that name (one no attempt names) deleted first, with its listed value. -/
+inductive RefOp where
+  | create (name oid : String)
+
+/-- A2: a commit's choice over the re-read state at the commit's clock reading — `Decision`'s
+three, a write naming its files + refs (published in that order before the replace). -/
+inductive Choice where
+  | stop (ls : List String) (code : UInt32)
+  | keep (out : List String)
+  | write (next : State) (ops : List Op) (refs : List RefOp) (out : List String)
+
+/-- A decision as a choice: its publishes, no ref. -/
+def Decision.choice : Decision → Choice
+  | .stop ls code => .stop ls code
+  | .keep out => .keep out
+  | .write next pubs out => .write next (pubs.map .pub) [] out
+
 /-- A2's options per command: F1's floor at the commit in MiB (`none` = no floor: `queue`), F3's
 sweep of stale staging after the replace. -/
 structure Guard where
   floor : Option Nat := none
   sweep : Bool := false
 
-/-- S3: the state lock released (whatever the release answers), then `o`. -/
-def release (root : String) (o : Outcome) : Plan Outcome :=
-  .step (.grow (.unlock (lockPath root))) fun _ => .pure o
+/-- S3: the state lock released (whatever the release answers), then `k`. -/
+def releaseThen {α : Type} (root : String) (k : Plan α) : Plan α :=
+  .step (.grow (.unlock (lockPath root))) fun _ => k
+
+/-- S3: the state lock released, then `o`. -/
+def release (root : String) (o : Outcome) : Plan Outcome := releaseThen root (.pure o)
 
 def otherBytesText (dir name : String) : String := s!"io: {dir}/{name} holds other bytes"
 
 def publishText (dir name why : String) : String := s!"io: {dir}/{name} could not be written: {why}"
+
+/-- A path below the root, as text. -/
+def pathOf (root : String) (rel : List String) : String := "/".intercalate (root :: rel)
+
+def removeText (path why : String) : String := s!"io: {path} could not be removed: {why}"
+
+def mkdirText (path why : String) : String := s!"io: {path} could not be created: {why}"
 
 /-- A2: what lies at a published name holds exactly `b`. -/
 def samePublished (o : FvdepCore.Project.FileObs) (b : ByteArray) : Bool :=
@@ -219,25 +258,99 @@ def samePublished (o : FvdepCore.Project.FileObs) (b : ByteArray) : Bool :=
   | .bytes b' => b'.data == b.data
   | _ => false
 
-/-- A2's publish phase: each file in order — created, or present with the same bytes (nothing
-written); other bytes or a fault = `io`, the lock released — then `k`. -/
-def publishThen (root : String) : List Publish → Plan Outcome → Plan Outcome
+/-- A2's publish phase: each op in order — a publish created, or present with the same bytes
+(nothing written); a removal, a directory or a put done; other bytes or a fault = `io`, the lock
+released — then `k`. -/
+def opsThen (root : String) : List Op → Plan Outcome → Plan Outcome
   | [], k => k
-  | .file d n b :: ps, k =>
+  | .pub (.file d n b) :: ops, k =>
     ask (.publish d n b) Response.published? (release root (refusal [internalText "a publish"])) fun
-      | .created => publishThen root ps k
+      | .created => opsThen root ops k
       | .present o =>
-        if samePublished o b then publishThen root ps k
+        if samePublished o b then opsThen root ops k
         else release root (refusal [otherBytesText d n])
       | .fault why => release root (refusal [publishText d n why])
+  | .remove rel :: ops, k =>
+    ask (.remove root rel) Response.written? (release root (refusal [internalText "a removal"])) fun
+      | .ok () => opsThen root ops k
+      | .error why => release root (refusal [removeText (pathOf root rel) why])
+  | .mkdir rel :: ops, k =>
+    ask (.mkdir root rel) Response.written? (release root (refusal [internalText "a directory"]))
+      fun
+      | .ok () => opsThen root ops k
+      | .error why => release root (refusal [mkdirText (pathOf root rel) why])
+  | .put rel n b :: ops, k =>
+    ask (.put root rel n b) Response.written? (release root (refusal [internalText "a put"])) fun
+      | .ok () => opsThen root ops k
+      | .error why => release root (refusal [publishText (pathOf root rel) n why])
+
+def listingText : String := "git printed an unexpected ref listing"
+
+/-- G1: a refs-phase listing's stdout cap (G4's). -/
+def refCap : Nat := 16777216
+
+/-- G1: an `update-ref`'s stdout cap (it prints nothing). -/
+def updateCap : Nat := 4096
+
+/-- G1: the listing of one name — its exact pattern lists the name + the names below it. -/
+def refListArgs (name : String) : List String :=
+  ["for-each-ref", "--format=%(objectname) %(refname)", "--end-of-options", name]
+
+/-- G1: a leftover's deletion at its listed value (`--no-deref`: a symref is deleted itself). -/
+def refDeleteArgs (name oid : String) : List String :=
+  ["update-ref", "--no-deref", "-d", "--end-of-options", name, oid]
+
+/-- G1: the expected old value none. -/
+def zeroOid : String := String.ofList (List.replicate 40 '0')
+
+/-- G1: the ref's creation at `oid`, the expected old value none. -/
+def refCreateArgs (name oid : String) : List String :=
+  ["update-ref", "--no-deref", "--end-of-options", name, oid, zeroOid]
+
+/-- One growth git call of the commit step (G1's argv + time) → `k` with its observation; a
+response of another kind = internal, the lock released. -/
+def gitThen (root : String) (sub : List String) (cap : Nat) (k : Grow.GitObs → Plan Outcome) :
+    Plan Outcome :=
+  ask (.git (Base.repo root) (Base.args root sub) cap Base.secs) Response.git?
+    (release root (refusal [internalText "git"])) k
+
+/-- A git run's verdict in the refs phase: exit 0 = `k` with stdout; else the refusal `text why`
+(git's first stderr line, else its exit; a run that did not end by itself = why), the lock
+released. -/
+def gitOk (root : String) (text : String → String) (o : Grow.GitObs)
+    (k : ByteArray → Plan Outcome) : Plan Outcome :=
+  match Base.ended o with
+  | .error why => release root (refusal [text why])
+  | .ok (0, out, _) => k out
+  | .ok (n, _, err) => release root (refusal [text (Base.exitText n err)])
+
+/-- A2's refs phase: each ref in order — its name listed (a leftover at exactly that name =
+deleted at its listed value), then created with the expected old value none; a git failure or
+another listing = `io`, the lock released — then `k`. -/
+def refsThen (root : String) : List RefOp → Plan Outcome → Plan Outcome
+  | [], k => k
+  | .create name oid :: rs, k =>
+    let create :=
+      gitThen root (refCreateArgs name oid) updateCap fun o =>
+        gitOk root (Base.writeText root) o fun _ => refsThen root rs k
+    gitThen root (refListArgs name) refCap fun o =>
+      gitOk root (Base.readText root) o fun out =>
+        match Refs.read out with
+        | none => release root (refusal [Base.readText root listingText])
+        | some listed =>
+          match listed.find? (·.name == name.toUTF8.data.toList) with
+          | some r =>
+            gitThen root (refDeleteArgs name (String.ofList (r.oid.map Library.charOf))) updateCap
+              fun o => gitOk root (Base.writeText root) o fun _ => create
+          | none => create
 
 /-- F3 after the replace: the stale staging swept (`sweep`; its answer ignored), then `k`. -/
 def sweepThen (root : String) (sweep : Bool) (k : Plan Outcome) : Plan Outcome :=
   if sweep then .step (.grow (.sweep root)) fun _ => k else k
 
 /-- A2 after a `write` past F1: the encoding (a refusal = internal), S7, the publish phase, the
-replace (F2), F3's sweep, the unlock. -/
-def putPhase (root : String) (sweep : Bool) (next : State) (pubs : List Publish)
+refs phase, the replace (F2), F3's sweep, the unlock. -/
+def putOn (root : String) (sweep : Bool) (next : State) (ops : List Op) (refs : List RefOp)
     (out : List String) : Plan Outcome :=
   match encodeState next with
   | .error e => release root (refusal [encodeText e])
@@ -245,21 +358,22 @@ def putPhase (root : String) (sweep : Bool) (next : State) (pubs : List Publish)
     match capacityStop next b.size with
     | some m => release root (refusal [m])
     | none =>
-      publishThen root pubs <|
+      opsThen root ops <|
+        refsThen root refs <|
         ask (.putState root b) Response.written?
           (release root (refusal [internalText "the replace"])) fun
           | .ok () => sweepThen root sweep (release root ⟨out, [], 0⟩)
           | .error why => release root (refusal [writeText root why])
 
-/-- A2 after a `write`: F1's floor at the commit (`g.floor`), then `putPhase`. -/
-def writeState (root : String) (g : Guard) (next : State) (pubs : List Publish)
+/-- A2 after a `write`: F1's floor at the commit (`g.floor`), then `putOn`. -/
+def writeOn (root : String) (g : Guard) (next : State) (ops : List Op) (refs : List RefOp)
     (out : List String) : Plan Outcome :=
   match g.floor with
-  | none => putPhase root g.sweep next pubs out
-  | some m => floorThen root m (release root) (putPhase root g.sweep next pubs out)
+  | none => putOn root g.sweep next ops refs out
+  | some m => floorThen root m (release root) (putOn root g.sweep next ops refs out)
 
-/-- A2 under the lock with the re-read state `st`: the clock (B6), the decision, then the write. -/
-def decideAt (root : String) (g : Guard) (decide : State → Nat → Decision) (st : State) :
+/-- A2 under the lock with the re-read state `st`: the clock (B6), the choice, then the write. -/
+def decideOn (root : String) (g : Guard) (decide : State → Nat → Choice) (st : State) :
     Plan Outcome :=
   ask .now Response.now? (release root (refusal [internalText "the clock"])) fun now =>
     match clockStop st now with
@@ -268,21 +382,35 @@ def decideAt (root : String) (g : Guard) (decide : State → Nat → Decision) (
       match decide st now with
       | .stop ls code => release root (refusal ls code)
       | .keep out => release root ⟨out, [], 0⟩
-      | .write next pubs out => writeState root g next pubs out
+      | .write next ops refs out => writeOn root g next ops refs out
 
 /-- A2's commit step: the state lock (held elsewhere = `busy`), `state.json` re-read (S4: U5 S1's
-read; damaged = `io`), then `decideAt`; once held, the lock is released on every path. -/
-def commit (root : String) (g : Guard) (decide : State → Nat → Decision) : Plan Outcome :=
+read), the read judged by `same` first — another than the command's premise = the lock released,
+then `changed` (A3's redo), unless S4's read finds it damaged (`io`: a fault is no change) —, else
+S4's read (damaged = `io`), then `decideOn`; once held, the lock is released on every path. -/
+def commitOn (root : String) (g : Guard) (same : FvdepCore.Project.FileObs → Bool)
+    (changed : Plan Outcome) (decide : State → Nat → Choice) : Plan Outcome :=
   ask (.lock (lockPath root)) Response.lock? (.pure (refusal [internalText "the lock"])) fun
     | .busy => .pure (refusal [busyText (lockPath root)])
     | .fault why => .pure (refusal [lockText (lockPath root) why])
     | .held =>
       .step (.file root "state.json" stateCap) fun
         | .file o =>
-          match readState o with
-          | .damaged why => release root (refusal [damagedText root why])
-          | .absent => decideAt root g decide State.empty
-          | .valid st => decideAt root g decide st
+          if same o then
+            match readState o with
+            | .damaged why => release root (refusal [damagedText root why])
+            | .absent => decideOn root g decide State.empty
+            | .valid st => decideOn root g decide st
+          else
+            match readState o with
+            | .damaged why => release root (refusal [damagedText root why])
+            | _ => releaseThen root changed
         | _ => release root (refusal [internalText "the state's read"])
+
+/-- A2's commit step for a command whose premises are the re-read state alone (`queue`, `rank`):
+`commitOn` with every read the premise + each decision as a choice. -/
+def commit (root : String) (g : Guard) (decide : State → Nat → Decision) : Plan Outcome :=
+  commitOn root g (fun _ => true) (.pure (refusal [internalText "the state's read"])) fun st now =>
+    (decide st now).choice
 
 end FvdepCore.Grow

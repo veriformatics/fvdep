@@ -191,4 +191,139 @@ def CommitRun (root : String) (g : Guard) (decide : State → Nat → Decision) 
           | .absent => DecideRun root g decide State.empty rest2 res
           | .valid st => DecideRun root g decide st rest2 res
 
+/-! ## A2's commit step, every kind (U13-P4b: `commitOn`) -/
+
+/-- A2's publish phase, every kind: each op in order — a publish as `PublishRun`'s; a removal, a
+directory or a put answered `ok` → the next; a fault = its refusal, the lock released; then `P`. -/
+def OpsRun (root : String) (res : Outcome) (P : Evs → Prop) : List Op → Evs → Prop
+  | [], evs => P evs
+  | .pub (.file d n b) :: ops, evs =>
+    Asked (.publish d n b) Grow.Response.published evs fun y rest =>
+      match y with
+      | .created => OpsRun root res P ops rest
+      | .present fo =>
+        fo = .bytes b ∧ OpsRun root res P ops rest ∨
+          fo ≠ .bytes b ∧ Unlocked root rest res (refusal [otherBytesText d n])
+      | .fault why => Unlocked root rest res (refusal [publishText d n why])
+  | .remove rel :: ops, evs =>
+    Asked (.remove root rel) Grow.Response.written evs fun w rest =>
+      match w with
+      | .ok () => OpsRun root res P ops rest
+      | .error why => Unlocked root rest res (refusal [removeText (pathOf root rel) why])
+  | .mkdir rel :: ops, evs =>
+    Asked (.mkdir root rel) Grow.Response.written evs fun w rest =>
+      match w with
+      | .ok () => OpsRun root res P ops rest
+      | .error why => Unlocked root rest res (refusal [mkdirText (pathOf root rel) why])
+  | .put rel n b :: ops, evs =>
+    Asked (.put root rel n b) Grow.Response.written evs fun w rest =>
+      match w with
+      | .ok () => OpsRun root res P ops rest
+      | .error why => Unlocked root rest res (refusal [publishText (pathOf root rel) n why])
+
+/-- G1: one git run of the commit step (G1's argv, `cap`, G1's time) answered `o`, then `P`. -/
+def GitAsked (root : String) (sub : List String) (cap : Nat) (evs : Evs)
+    (P : Grow.GitObs → Evs → Prop) : Prop :=
+  Asked (.git (Base.repo root) (Base.args root sub) cap Base.secs) Grow.Response.git evs P
+
+/-- A refs-phase run's verdict: exit 0 → `P` with its stdout; else the refusal `text why` (git's
+first stderr line, else its exit; a run that did not end by itself = why), the lock released. -/
+def GitOkRun (root : String) (text : String → String) (o : Grow.GitObs) (res : Outcome) (evs : Evs)
+    (P : ByteArray → Evs → Prop) : Prop :=
+  match Base.ended o with
+  | .error why => Unlocked root evs res (refusal [text why])
+  | .ok (0, out, _) => P out evs
+  | .ok (n, _, err) => Unlocked root evs res (refusal [text (Base.exitText n err)])
+
+/-- G1 + A2's refs phase: each ref in order — its name listed (`refListArgs`; read by G4's
+`Refs.read`, another listing = `io`), a leftover at exactly that name deleted at its listed value,
+then the ref created at its object with the expected old value none; a failed git run = its
+refusal, the lock released; then `P`. -/
+def RefsRun (root : String) (res : Outcome) (P : Evs → Prop) : List RefOp → Evs → Prop
+  | [], evs => P evs
+  | .create name oid :: rs, evs =>
+    let Create : Evs → Prop := fun evs2 =>
+      GitAsked root (refCreateArgs name oid) updateCap evs2 fun o rest =>
+        GitOkRun root (Base.writeText root) o res rest fun _ rest2 => RefsRun root res P rs rest2
+    GitAsked root (refListArgs name) refCap evs fun o rest =>
+      GitOkRun root (Base.readText root) o res rest fun out rest2 =>
+        match Refs.read out with
+        | none => Unlocked root rest2 res (refusal [Base.readText root listingText])
+        | some listed =>
+          match listed.find? (·.name == name.toUTF8.data.toList) with
+          | some r =>
+            GitAsked root (refDeleteArgs name (String.ofList (r.oid.map Library.charOf))) updateCap
+              rest2 fun o3 rest3 =>
+              GitOkRun root (Base.writeText root) o3 res rest3 fun _ rest4 => Create rest4
+          | none => Create rest2
+
+/-- A2 after a `write` past F1: the encoding (a refusal = internal), S7 (`capacityStop`), the
+publish phase, the refs phase, the replace (a fault = `io`), F3's sweep, the release; `out` on
+stdout after the replace alone. -/
+def PutOnRun (root : String) (sweep : Bool) (next : State) (ops : List Op) (refs : List RefOp)
+    (out : List String) (evs : Evs) (res : Outcome) : Prop :=
+  match encodeState next with
+  | .error e => Unlocked root evs res (refusal [encodeText e])
+  | .ok b =>
+    match capacityStop next b.size with
+    | some m => Unlocked root evs res (refusal [m])
+    | none =>
+      OpsRun root res
+        (RefsRun root res
+          (fun rest =>
+            Asked (.putState root b) Grow.Response.written rest fun w rest2 =>
+              match w with
+              | .ok () => SweptRun root sweep rest2 res ⟨out, [], 0⟩
+              | .error why => Unlocked root rest2 res (refusal [writeText root why]))
+          refs)
+        ops evs
+
+/-- A2 after a `write` choice: F1's floor at the commit (`g.floor`), then `PutOnRun`. -/
+def WriteOnRun (root : String) (g : Guard) (next : State) (ops : List Op) (refs : List RefOp)
+    (out : List String) (evs : Evs) (res : Outcome) : Prop :=
+  match g.floor with
+  | none => PutOnRun root g.sweep next ops refs out evs res
+  | some m =>
+    FloorRun root m evs (fun o rest => Unlocked root rest res o) fun rest =>
+      PutOnRun root g.sweep next ops refs out rest res
+
+/-- A2 under the lock with the re-read state `st`: the clock (B6), the choice, then its write or
+its outcome; the lock released on every path. -/
+def DecideOnRun (root : String) (g : Guard) (decide : State → Nat → Choice) (st : State) (evs : Evs)
+    (res : Outcome) : Prop :=
+  Asked .now Grow.Response.now evs fun now rest =>
+    match clockStop st now with
+    | some m => Unlocked root rest res (refusal [m])
+    | none =>
+      match decide st now with
+      | .stop ls code => Unlocked root rest res (refusal ls code)
+      | .keep out => Unlocked root rest res ⟨out, [], 0⟩
+      | .write next ops refs out => WriteOnRun root g next ops refs out rest res
+
+/-- A2's commit step over a premise (`same`): the state lock (held elsewhere = `busy`, a fault =
+`io`: nothing to release); held = `state.json` re-read, judged by `same` first — another read =
+the lock released, then `Changed` (A3's redo), unless S4's read finds it damaged (`io`) —, else
+S4's read (damaged = `io`; absent = the empty state), then `DecideOnRun`. -/
+def CommitOnRun (root : String) (g : Guard) (same : FvdepCore.Project.FileObs → Bool)
+    (Changed : Evs → Prop) (decide : State → Nat → Choice) (evs : Evs) (res : Outcome) : Prop :=
+  Asked (.lock (lockPath root)) Grow.Response.lock evs fun l rest =>
+    match l with
+    | .busy => rest = [] ∧ res = refusal [busyText (lockPath root)]
+    | .fault why => rest = [] ∧ res = refusal [lockText (lockPath root) why]
+    | .held =>
+      ∃ o rest2,
+        rest = (.file root "state.json" stateCap, .file o) :: rest2 ∧
+          (same o = true ∧
+              (match readState o with
+              | .damaged why => Unlocked root rest2 res (refusal [damagedText root why])
+              | .absent => DecideOnRun root g decide State.empty rest2 res
+              | .valid st => DecideOnRun root g decide st rest2 res) ∨
+            same o = false ∧
+              match readState o with
+              | .damaged why => Unlocked root rest2 res (refusal [damagedText root why])
+              | _ =>
+                ∃ u rest3,
+                  rest2 = (.grow (.unlock (lockPath root)), .grow (.written u)) :: rest3 ∧
+                    Changed rest3)
+
 end FvdepAudit.Grow.Run.Spec

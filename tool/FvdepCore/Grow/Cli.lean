@@ -2,6 +2,7 @@ import Fvdep.Version
 import FvdepCore.Grow.Overview
 import FvdepCore.Grow.Queue
 import FvdepCore.Grow.Rank
+import FvdepCore.Grow.Start
 import FvdepIO.Sha256
 import FvdepIO.Sha512
 
@@ -226,9 +227,13 @@ def pendingLine (c : Cmd) : String := s!"fvdep-grow {c.word} is not available in
 /-- K3's + S6's digest: SHA-256 (HACL*, residue `sha`) as lowercase hex. -/
 def sha (b : ByteArray) : String := FvdepIO.Hash.sha256Hex b
 
+/-- I3's package digest (the registry's `dist.integrity`): SHA-512 (HACL*, residue `sha`) as
+lowercase hex. -/
+def sha512 (b : ByteArray) : String := FvdepIO.Hash.sha512Hex b
+
 /-- The whole command line as a plan: a parsed command = its plan (`queue`: Q2–Q4; `rank`: K;
-`next`: C3 over G2's base read; `status`: C4; the others = the interim refusal until their plans
-land), every other line = `fixed`'s outcome. -/
+`next`: C3 over G2's base read; `start`: A3 over SHA-256 + SHA-512; `status`: C4; the others =
+the interim refusal until their plans land), every other line = `fixed`'s outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match parse args with
   | some (.queueAdd t) => Queue.addPlan t
@@ -236,6 +241,7 @@ def plan (args : List String) : Plan UInt32 :=
   | some .queueList => Queue.listPlan
   | some (.rank f) => Rank.plan sha f
   | some .next => Next.plan sha
+  | some .start => Start.plan sha sha512
   | some .status => Overview.plan sha
   | some c => emit (refusal [pendingLine c])
   | none => emit (fixed args)

@@ -17,11 +17,13 @@ theorem empty_iff (st : State) :
     (st.queue.isEmpty && st.ranking.isNone) = true ↔ st.queue = [] ∧ st.ranking = none := by
   simp [List.isEmpty_iff, Option.isNone_iff_eq_none]
 
-/-- E5's local result = `select`'s decided value; none = `select` waits on the base. -/
-theorem select_local (c : Config) (st : State) (snap : Option Snapshot) (now : Nat) :
-    (∀ o, localS c st now = some o → select c st snap now [] = .done o) ∧
+/-- E5's local result = `select`'s decided value from any earlier answers; none = `select` waits
+on the base. -/
+theorem select_local (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer Registry.Doc)) :
+    (∀ o, localS c st now = some o → select c st snap now memo = .done o) ∧
       (localS c st now = none →
-        ∃ k : IndexFile → Sel Registry.Doc, select c st snap now [] = .base k) := by
+        ∃ k : IndexFile → Sel Registry.Doc, select c st snap now memo = .base k) := by
   unfold select localS
   rw [live_eq, FvdepAudit.Grow.Budget.Proof.budget_eq, budget_settled]
   rcases liveS now st with _ | a
@@ -50,26 +52,26 @@ theorem select_local (c : Config) (st : State) (snap : Option Snapshot) (now : N
 
 /-- `select`'s base continuation: a base-free selection for every base. -/
 theorem select_base (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
-    {k : IndexFile → Sel Registry.Doc} (hk : select c st snap now [] = .base k) :
-    (∀ b, BaseFree (k b)) ∧ ∀ b, Fresh [] (k b) := by
+    (memo : List (Req × Answer Registry.Doc)) {k : IndexFile → Sel Registry.Doc}
+    (hk : select c st snap now memo = .base k) : (∀ b, BaseFree (k b)) ∧ ∀ b, Fresh [] (k b) := by
   refine ⟨fun b => ?_, fun b => ?_⟩
-  · rcases select_shape c st snap now ([] : List (Req × Answer Registry.Doc)) with ⟨o, ho, _⟩ |
-      ⟨k', hk', hbf⟩
+  · rcases select_shape c st snap now memo with ⟨o, ho, _⟩ | ⟨k', hk', hbf⟩
     · rw [hk] at ho
       cases ho
     · rw [hk] at hk'
       cases hk'
       exact hbf b
-  · have hf := select_fresh c st snap now ([] : List (Req × Answer Registry.Doc))
+  · have hf := select_fresh c st snap now memo
     rw [hk] at hf
     cases hf with
     | base _ _ h => exact h b
 
 /-- The selection's spec over the base `b`: the trace of `select`'s base continuation. -/
 theorem selectS_base {c : Config} {st : State} {snap : Option Snapshot} {now : Nat}
-    {k : IndexFile → Sel Registry.Doc} (hk : select c st snap now [] = .base k) (b : IndexFile)
-    (ans : Req → Answer Registry.Doc) (asks : List Req) (o : Out Registry.Doc) :
-    SelectS c st snap now [] b ans asks o ↔ (k b).trace b ans = (asks, o) := by
+    {memo : List (Req × Answer Registry.Doc)} {k : IndexFile → Sel Registry.Doc}
+    (hk : select c st snap now memo = .base k) (b : IndexFile) (ans : Req → Answer Registry.Doc)
+    (asks : List Req) (o : Out Registry.Doc) :
+    SelectS c st snap now memo b ans asks o ↔ (k b).trace b ans = (asks, o) := by
   rw [← select_iff, hk]
   rfl
 
@@ -157,8 +159,8 @@ theorem runs_selectRun (base : Plan (Except Outcome IndexFile)) (root : String) 
       SelRun base root cfg st snap now evs res := by
   unfold selectRun SelRun
   rcases hloc : localS cfg st now with _ | o
-  · obtain ⟨k, hk⟩ := (select_local cfg st snap now).2 hloc
-    obtain ⟨hbf, hfr⟩ := select_base cfg st snap now hk
+  · obtain ⟨k, hk⟩ := (select_local cfg st snap now []).2 hloc
+    obtain ⟨hbf, hfr⟩ := select_base cfg st snap now [] hk
     rw [hk]
     dsimp only
     rw [Plan.runs_bind_some]
@@ -245,7 +247,7 @@ theorem runs_selectRun (base : Plan (Except Outcome IndexFile)) (root : String) 
                 · rw [runs_requests_ask]
                   exact ⟨.ok u, _, rfl, Or.inr ⟨hP, evsR, w, o, acc', rfl, hD, rfl⟩⟩
                 · exact (runs_out _ _ _).mpr ⟨rfl, rfl⟩
-  · rw [(select_local cfg st snap now).1 o hloc]
+  · rw [(select_local cfg st snap now []).1 o hloc]
     exact runs_out _ evs res
 
 end FvdepAudit.Grow.Next.Proof

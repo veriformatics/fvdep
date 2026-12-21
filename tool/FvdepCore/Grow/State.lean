@@ -23,8 +23,8 @@ structure Rec where
   sha256 : String
   deriving DecidableEq
 
-/-- S4 `<input>`: a stored input (its fetch time, size, name, SHA-256 + URL), or an absent one (why,
-when, its name + the URL tried, if any). -/
+/-- S4 `<input>`: a stored input (its time — the clock reading of the commit that recorded it —,
+size, name, SHA-256 + URL), or an absent one (why, when, its name + the URL tried, if any). -/
 inductive Input where
   | stored (time bytes : Nat) (name sha256 url : String)
   | absent (why : String) (time : Nat) (name : String) (url : Option String)

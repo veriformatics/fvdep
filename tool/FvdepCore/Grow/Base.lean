@@ -4,30 +4,13 @@ import FvdepCore.Grow.Run
 repository's `main`, read by three git calls (`rev-parse` of `main`'s commit, `ls-tree` of its
 `index.json` — one regular `100644` blob of at most 1 MiB, its size checked before any byte is
 read —, `cat-file` of that blob), then U10's decode (schema 1 or 2). Every growth git call =
-`args` (hooks off, the repository named: no discovery walks up from an absent or broken one, then
-the subcommand) under `env` (U5b L3's list for a local repository + `GIT_NO_REPLACE_OBJECTS=1`).
+`args` under `env` (G1: `Repo.lean`).
 Tier: data (contract G2) — E3's listing feeds `start`'s pick, and admission's C7 refuses a changed
 published identity whatever growth read. -/
 
 namespace FvdepCore.Grow.Base
 
 open FvdepCore FvdepCore.Index FvdepCore.Library
-
-/-- G1: the growth repository. -/
-def repo (root : String) : String := root ++ "/repo.git"
-
-/-- G1: a growth git call's argv — hooks off, the repository named, then `sub`. -/
-def args (root : String) (sub : List String) : List String :=
-  ["-c", "core.hooksPath=/dev/null", "--git-dir=" ++ repo root] ++ sub
-
-/-- G1: a growth git call's environment — U5b L3's list for a local repository (the caller's
-`PATH`, `LC_ALL=C`, no system or global config, no prompt or askpass, `HOME` = the repository) +
-`GIT_NO_REPLACE_OBJECTS=1` (U13-G: a pushed replace ref would otherwise substitute a commit). -/
-def env (repo : String) (path : Option String) : List String :=
-  gitEnv repo repo path none none ++ ["GIT_NO_REPLACE_OBJECTS=1"]
-
-/-- G1: a git read's time (seconds). -/
-def secs : Nat := 60
 
 /-- G2: `main`'s commit. -/
 def mainArgs : List String :=
@@ -50,29 +33,10 @@ def indexCap : Nat := 1048576
 
 def noMainText : String := "the growth repository has no main: push main first"
 
-def readText (root why : String) : String :=
-  s!"io: the growth repository {repo root} could not be read: {why}"
-
 /-- A commit's first 12 characters. -/
 def short (c : String) : String := String.ofList (c.toList.take 12)
 
 def indexText (c why : String) : String := s!"io: the growth repository's main {short c} {why}"
-
-/-- A git run that ended by itself within its bounds: its exit, stdout + stderr; else why it did
-not (it could not start, its deadline, its output bound, a signal). -/
-def ended : Grow.GitObs → Except String (Nat × ByteArray × ByteArray)
-  | .unstarted why => .error why
-  | .ran exit timedOut out over err =>
-    if timedOut then .error "git passed its deadline"
-    else
-      if over then .error "git printed more than its output bound"
-      else
-        match exit with
-        | some n => .ok (n, out, err)
-        | none => .error "git died by a signal"
-
-/-- A failed exit's reason: its first nonblank stderr line, else its code. -/
-def exitText (n : Nat) (err : ByteArray) : String := (firstLine "" err).getD s!"git exited with {n}"
 
 /-- 40 lowercase hex bytes + LF → the commit's text. -/
 def commitLine (b : ByteArray) : Option String :=
@@ -152,8 +116,8 @@ def git {α : Type} (root : String) (sub : List String) (cap : Nat)
     (.pure (.error (refusal [internalText "git"]))) k
 
 /-- G2: `index.json` at the growth repository's `main` — `rev-parse`, `ls-tree`, `cat-file`, U10's
-decode; each refusal = exit 2. -/
-def read (root : String) : Plan (Except Outcome IndexFile) :=
+decode; each refusal = exit 2; `k` = what a read returns of `main`'s commit + its index. -/
+def readWith {α : Type} (root : String) (k : String → IndexFile → α) : Plan (Except Outcome α) :=
   git root mainArgs mainCap fun o =>
     match mainOf root o with
     | .error l => .pure (.error (refusal [l]))
@@ -168,6 +132,13 @@ def read (root : String) : Plan (Except Outcome IndexFile) :=
             | .ok b =>
               match indexOf c b with
               | .error l => .pure (.error (refusal [l]))
-              | .ok i => .pure (.ok i)
+              | .ok i => .pure (.ok (k c i))
+
+/-- G2's base for `next` (its index). -/
+def read (root : String) : Plan (Except Outcome IndexFile) := readWith root fun _ i => i
+
+/-- G2's base for `start` (`main`'s commit + its index: the attempt's base). -/
+def readPair (root : String) : Plan (Except Outcome (String × IndexFile)) :=
+  readWith root fun c i => (c, i)
 
 end FvdepCore.Grow.Base

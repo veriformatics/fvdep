@@ -718,6 +718,16 @@ inductive Eff where
   /-- F3: `<root>/<rel>` listed: `root` opened, each component of `rel` opened below it without
   following a link, its names (more than `cap` = `over`), each `fstatat`ed without following. -/
   | list (root : String) (rel : List String) (cap : Nat)
+  /-- A3: `<root>/<rel>` removed, never through a link — a link or another non-directory on the
+  way, or a link or a special file at its end = a fault; absent = nothing; a directory = removed
+  whole (its links removed themselves), a regular file = unlinked. -/
+  | remove (root : String) (rel : List String)
+  /-- A3: each component of `<root>/<rel>` a directory — present = kept; absent = created (mode
+  0700), then its parent `fsync`'d; a link or another kind = a fault. -/
+  | mkdir (root : String) (rel : List String)
+  /-- A3: `<root>/<rel>/<name>` = `bytes` (U3 F2's replace: temp, fsync, rename, directory fsync),
+  then mode 0600. -/
+  | put (root : String) (rel : List String) (name : String) (bytes : ByteArray)
 
 /-- What a growth effect answered. -/
 inductive Response where
@@ -752,6 +762,9 @@ def Fits : Eff → Response → Prop
   | .sweep _, .written _ => True
   | .git _ _ _ _, .git _ => True
   | .list _ _ _, .listed _ => True
+  | .remove _ _, .written _ => True
+  | .mkdir _ _, .written _ => True
+  | .put _ _ _ _, .written _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/

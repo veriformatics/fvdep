@@ -24,6 +24,9 @@ import FvdepAudit.Grow.Rank.Proof
 import FvdepAudit.Grow.Ranking.Proof
 import FvdepAudit.Grow.Refs.Proof
 import FvdepAudit.Grow.Select.Proof.Walk
+import FvdepAudit.Grow.Start.Proof.Allowed
+import FvdepAudit.Grow.Start.Proof.Commit
+import FvdepAudit.Grow.Start.Proof.Run
 import FvdepAudit.Hash.Proof.Sha256
 import FvdepAudit.Index.Alpha.Proof
 import FvdepAudit.Index.Assemble.Proof.Claims
@@ -2409,6 +2412,19 @@ def commitExact : Prop :=
     (evs : FvdepAudit.Grow.Run.Spec.Evs) (res : Outcome),
     Plan.Runs (commit root g decide) evs (some res) ↔ CommitRun root g decide evs res
 
+/-- U13 A2 `commitOnExact`: a completed run of `commitOn root g same changed decide` =
+`CommitOnRun` (the state lock; the re-read state judged by `same` first — another read = the lock
+released, then `changed`'s run (`Changed`), unless S4's read finds it damaged (`io`) —; else S4's
+read, the clock, the choice, F1's floor at the commit when `g` names one, S7, the files, then the
+refs, the replace, F3's sweep when `g` asks it; the lock released on every path once held). -/
+def commitOnExact : Prop :=
+  ∀ (root : String) (g : Guard) (same : FvdepCore.Project.FileObs → Bool) (changed : Plan Outcome)
+    (decide : State → Nat → Choice) (evs : FvdepAudit.Grow.Run.Spec.Evs) (res : Outcome)
+    (Changed : FvdepAudit.Grow.Run.Spec.Evs → Prop),
+    (∀ rest, Plan.Runs changed rest (some res) ↔ Changed rest) →
+      (Plan.Runs (commitOn root g same changed decide) evs (some res) ↔
+        CommitOnRun root g same Changed decide evs res)
+
 end FvdepLedger.Rows.GrowRunClaims
 
 namespace FvdepLedger.Rows.GrowQueueClaims
@@ -2518,8 +2534,9 @@ stdout, exit 0; every other line = one usage line on stderr, stdout empty, exit 
 def cliGrowFixed : Prop := ∀ args : List String, FixedS args (fixed args)
 
 /-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan, a parsed `rank` line runs K's
-plan, a parsed `next` line C3's + a parsed `status` line C4's, each over SHA-256 (`sha`); a line
-outside the grammar runs `fixed`'s outcome. -/
+plan, a parsed `next` line C3's + a parsed `status` line C4's, each over SHA-256 (`sha`), a parsed
+`start` line A3's over SHA-256 + SHA-512 (`sha512`); a line outside the grammar runs `fixed`'s
+outcome. -/
 def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
@@ -2527,6 +2544,7 @@ def cliGrowRoutes : Prop :=
       (parse args = some .queueList → plan args = Queue.listPlan) ∧
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
       (parse args = some .next → plan args = Next.plan sha) ∧
+      (parse args = some .start → plan args = Start.plan sha sha512) ∧
       (parse args = some .status → plan args = Overview.plan sha) ∧
       (parse args = none → plan args = emit (fixed args))
 
@@ -2618,12 +2636,13 @@ def nextLines : Prop :=
               s = String.join (ls.map (· ++ "\n")) ∧
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
 
-/-- U13 G1 + G2 `baseAllowed`: every effect of every run of the base read, completed or
-interrupted, = one of G2's three git reads under G1's options. -/
+/-- U13 G1 + G2 `baseAllowed`: every effect of every run of a base read, completed or
+interrupted, whatever its continuation (`next`'s index alone, `start`'s commit + index), = one of
+G2's three git reads under G1's options. -/
 def baseAllowed : Prop :=
-  ∀ (root : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
-    (r : Option (Except FvdepCore.Grow.Outcome FvdepCore.Index.IndexFile)),
-    Plan.Runs (FvdepCore.Grow.Base.read root) evs r → ∀ x ∈ evs, GitReadS x.1
+  ∀ {α : Type} (root : String) (k : String → FvdepCore.Index.IndexFile → α)
+    (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option (Except FvdepCore.Grow.Outcome α)),
+    Plan.Runs (FvdepCore.Grow.Base.readWith root k) evs r → ∀ x ∈ evs, GitReadS x.1
 
 /-- U13 I1 + I5 + I7 `registryRequest`: every registry request's URL lies under
 `https://registry.npmjs.org/`; its cap = 16 MiB, its time = 60 s, its accepted statuses = 200 +
@@ -2637,6 +2656,88 @@ def registryRequest : Prop :=
     ∀ (pkg : String) (b : ByteArray), FvdepCore.Grow.Registry.answerOf pkg 404 b = .unavailable
 
 end FvdepLedger.Rows.NextClaims
+
+namespace FvdepLedger.Rows.StartClaims
+
+open FvdepCore FvdepCore.Grow FvdepCore.Ids FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Start.Spec
+open FvdepAudit.Grow.Move.Spec FvdepAudit.Grow.Select.Spec
+
+/-- U13 A3 `startOrder`: a completed run of `start` = `StartRun` (S1's root, created when absent;
+at most two rounds — S4's state (the round's premise), `next` = 2^31 = exhausted before any other
+effect, S5's settings, S6's snapshot, B6's clock, E5's local result before any base read, else G2's
+base read + the selection from the round's earlier answers, F1's floor, one staging directory, the
+requests, the pick's archives (I3), the staging removed, then A2's commit over the premise: another
+read = the second round from the first one's answers, whose own change = `busy` —; then the
+lines). -/
+def startOrder : Prop :=
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (Start.plan sha sha512) evs (some code) ↔ StartRun sha sha512 evs code
+
+/-- U13 N2 `startPrefix`: an interrupted run of `start` = a prefix of a completed one. -/
+def startPrefix : Prop :=
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Start.plan sha sha512) evs none → ∃ rest code, StartRun sha sha512 (evs ++ rest) code
+
+/-- U13 N2 + A3 + I7 `startAllowed`: every effect of every run of `start`, completed or interrupted,
+is one `StartAllowed` names — G2's git reads, each registry request (16 MiB, 60 s) or archive
+request (256 MiB, 300 s; the registry's tarball or a GitHub source archive) into a staging
+directory under a root, the commit step's lock, reads, replace + sweep, attempt `<n>`'s files
+under `<root>/attempts/<n>` + G1's refs phase at `refs/heads/attempt/<n>`. -/
+def startAllowed : Prop :=
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    Plan.Runs (Start.plan sha sha512) evs r → ∀ x ∈ evs, StartAllowed x.1
+
+/-- U13 A3 + A2 `startCommit`: a write decision of `start`'s commit (over the re-read state `st` at
+the commit's clock reading `now`, the staged inputs of the pick's request, document, package
+archive + source) = `CommitS`: attempt `st.next` opened as A3's change at `now` (`next` below
+2^31, no live open attempt, B2 at `now`, the pick's premises), the settled attempts + the opened
+one, `next` + 1; attempt `st.next`'s files; its ref created at the base. -/
+def startCommit : Prop :=
+  ∀ (sha : ByteArray → String) (root : String) (cfg : Config) (p : Pick) (base : Commit) (r : Req)
+    (doc : Registry.Doc) (pkg : ByteArray) (src : SrcS) (st : State) (now : Nat) (next : State)
+    (ops : List Op) (refs : List RefOp) (out : List String),
+    Start.decide root cfg p base (stagedS sha r doc pkg src) st now = .write next ops refs out →
+      CommitS sha cfg p base r doc pkg src st now next ops refs
+
+/-- Interface §1's line rule for `start` `startLines`: every text write of every run = lines, each
+ending in LF, with no Unicode `Cc` character inside a line. -/
+def startLines : Prop :=
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    Plan.Runs (Start.plan sha sha512) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U13 E6 `nextStartAgree`: the selection's pick (from any earlier answers, over the base + the
+answers) = the attempt `start`'s commit opens over the same state + clock — A3's change succeeds
+with the pick's reservation + premises. -/
+def nextStartAgree : Prop :=
+  ∀ {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
+    (memo : List (Req × Answer α)) (b : FvdepCore.Index.IndexFile) (ans : Req → Answer α)
+    (asks : List Req) (skips : List (Cand × Skip)) (cand : Cand) (key : String) (r : Nat) (x : α)
+    (base : Commit) (ins : List Input),
+    (select c st snap now memo).trace b ans = (asks, ⟨skips, .pick cand key r x⟩) →
+      st.next < 2147483648 →
+      step c st now (.start (cand.pick key) base ins) =
+        .ok
+          { st with
+            attempts :=
+              st.attempts.map (settledS now) ++ [openedS st now r (candPickS cand key) base ins]
+            next := st.next + 1 }
+
+/-- U13 I3 + I7 `archiveRequest`: an archive request's cap = 256 MiB, its time = 300 s, its accepted
+status = 200 alone; a source archive's URL lies under `https://codeload.github.com/`. -/
+def archiveRequest : Prop :=
+  Start.archiveCap = 268435456 ∧
+    Start.archiveSecs = 300 ∧
+    Start.archiveAccepts = [200] ∧
+    ∀ (ms : List (String × FvdepCore.Json.Value)) (u : String),
+      Source.urlOf ms = .ok u → ∃ q, u = "https://codeload.github.com/" ++ q
+
+end FvdepLedger.Rows.StartClaims
 
 namespace FvdepLedger.Rows.GrowStatusClaims
 
@@ -7712,11 +7813,12 @@ def sha512Row : Row :=
     contract := "U13 I3 + A5"
     claim :=
       "`sha512Hex b` = lowercase hex of SHA-512 over `b`; SHA-512 = HACL*'s verified C behind " ++
-        "the FFI (tested residue `sha`). `start` (U13-P4b) + `admit` (U13-P6) call it."
+        "the FFI (tested residue `sha`). `start` calls it through `Cli.sha512` (U13-P4b); " ++
+        "`admit` (U13-P6) will."
     claims := []
     subject := ``FvdepIO.Hash.sha512Hex
     path := []
-    noCaller := "U13"
+    noCaller := "support"
     residue := ["runtime"]
     unproven := ["sha"] }
 
@@ -12591,11 +12693,15 @@ def growCommitRow : Row :=
         "state, the clock, the decision, F1's floor at the commit, S7, the publish phase, the " ++
         "replace, F3's sweep; the lock released on every path once held); `clockStop` = B6's " ++
         "rule over every recorded time (`clockExact`); `capacityStop` = S7's rule " ++
-        "(`capacityExact`); `floorStop` = F1's rule (`floorExact`). The lock's release = an " ++
-        "effect the plan issues; its physical release (the descriptor's close) = residue " ++
-        "`growth-io`."
+        "(`capacityExact`); `floorStop` = F1's rule (`floorExact`); a completed run of the " ++
+        "shared step `commitOn` = `CommitOnRun` (`commitOnExact`: the re-read state judged " ++
+        "by the command's premise first — another read = the lock released, then the " ++
+        "command's continuation, unless S4's read finds it damaged —; a write's files, then its " ++
+        "refs, then the state). The lock's release = an effect the plan issues; its physical " ++
+        "release (the descriptor's close) = residue `growth-io`."
     claims :=
       [(``GrowRunClaims.commitExact, ``FvdepAudit.Grow.Run.Proof.runs_commit),
+        (``GrowRunClaims.commitOnExact, ``FvdepAudit.Grow.Run.Proof.runs_commitOn),
         (``GrowRunClaims.clockExact, ``FvdepAudit.Grow.Run.Proof.clockStop_none),
         (``GrowRunClaims.capacityExact, ``FvdepAudit.Grow.Run.Proof.capacityStop_none),
         (``GrowRunClaims.floorExact, ``FvdepAudit.Grow.Run.Proof.floorStop_none)]
@@ -12610,13 +12716,14 @@ def growBaseRow : Row :=
   { component := `FvdepCore.Grow.Base
     contract := "U13 G1, G2"
     claim :=
-      "Every effect of the base read = one of G2's three git reads (`rev-parse` of `main`, " ++
-        "`ls-tree` of `index.json`, `cat-file` of its blob, at most 1 MiB) under G1's " ++
-        "options: hooks off, `--git-dir=<root>/repo.git`, 60 s (`baseAllowed`). Data tier, " ++
-        "tested (`lake test` GrowNextT, tester-16's select.base group): the decisions over " ++
-        "git's output (G2), the texts."
+      "Every effect of a base read (`next`'s index, `start`'s commit + index) = one of G2's " ++
+        "three git reads (`rev-parse` of `main`, `ls-tree` of `index.json`, `cat-file` of " ++
+        "its blob, at most 1 MiB) under G1's options: hooks off, " ++
+        "`--git-dir=<root>/repo.git`, 60 s (`baseAllowed`). Data tier, tested (`lake test` " ++
+        "GrowNextT, tester-16's select.base group): the decisions over git's output (G2), the " ++
+        "texts."
     claims := [(``NextClaims.baseAllowed, ``FvdepAudit.Grow.Next.Proof.base_allowed)]
-    subject := ``FvdepCore.Grow.Base.read
+    subject := ``FvdepCore.Grow.Base.readWith
     path := []
     noCaller := "support"
     residue := []
@@ -12664,6 +12771,80 @@ def growNextRow : Row :=
         (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
     subject := ``FvdepCore.Grow.Next.plan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Next.plan]
+    noCaller := ""
+    residue := ["growth-io", "http", "git", "sha", "project-snapshot", "sys-shim", "os"]
+    unproven := [] }
+
+/-- U13 G1: every growth git call's argv + environment. -/
+def growRepoRow : Row :=
+  { component := `FvdepCore.Grow.Repo
+    contract := "U13 G1"
+    claim :=
+      "G1's argv + environment of every growth git call: `args` = hooks off + " ++
+        "`--git-dir=<root>/repo.git` before the subcommand (each plan's effect set spells the " ++
+        "argv: `baseAllowed`, `startAllowed`, `growStatusAllowed`), `env` = U5b L3's local " ++
+        "list + `GIT_NO_REPLACE_OBJECTS=1`, added by the interpreter (residue `git`). Tested " ++
+        "(`lake test` GrowNextT's `Base.args` + `Base.env` cases, tester-16's git settings " ++
+        "case)."
+    claims := []
+    subject := ``FvdepCore.Grow.Base.env
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["git"] }
+
+/-- U13 I3: the source archive's URL. -/
+def growSourceRow : Row :=
+  { component := `FvdepCore.Grow.Source
+    contract := "U13 I3, I7"
+    claim :=
+      "Every source archive URL lies under `https://codeload.github.com/`; an archive " ++
+        "request's cap = 256 MiB, its time = 300 s, its accepted status = 200 alone " ++
+        "(`archiveRequest`). Data tier, tested (`lake test` GrowStartT, tester-16's upstream " ++
+        "cases): the four repository forms, the reasons a source stays absent."
+    claims := [(``StartClaims.archiveRequest, ``FvdepAudit.Grow.Start.Proof.archive_request)]
+    subject := ``FvdepCore.Grow.Source.urlOf
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U13 A3: `start` as a pure effect plan. -/
+def growStartRow : Row :=
+  { component := `FvdepCore.Grow.Start
+    contract := "U13 A2, A3, B2, B6, E5, E6, F1–F3, G1, G2, I2, I3, I7, S1, S4–S7"
+    claim :=
+      "A completed run of `start` = `StartRun` (`startOrder`: S1's root, created when " ++
+        "absent; at most two rounds — S4's state (the round's premise), `next` = 2^31 = " ++
+        "exhausted before any other effect, S5's settings, S6's snapshot, B6's clock, E5's " ++
+        "local result before any base read, else G2's base read (`main`'s commit + its index) " ++
+        "+ the selection from the round's earlier answers, F1's floor, one staging directory, " ++
+        "the requests, the pick's archives (I3: the package archive under the registry's " ++
+        "origin + its SHA-512 against the registry token, the source or why it is absent), " ++
+        "the staging removed, then A2's commit over the premise: another read = the second " ++
+        "round from the first one's answers, whose own change = `busy`); an interrupted run " ++
+        "= a prefix of a completed one (`startPrefix`); every effect = one `StartAllowed` " ++
+        "names: G2's git reads, each registry request (16 MiB, 60 s) or archive request (256 " ++
+        "MiB, 300 s: the registry's tarball or a GitHub source archive) into a staging " ++
+        "directory under a root, the commit step's lock, reads, replace + sweep, attempt " ++
+        "`<n>`'s files + ref (`startAllowed`); a commit's write = attempt `st.next` opened " ++
+        "as A3's change at the commit's clock reading over the re-read state, its files, its " ++
+        "ref at the base (`startCommit`); the selection's pick = the attempt the commit opens " ++
+        "over the same state + clock (`nextStartAgree`); every text write = escaped lines " ++
+        "(`startLines`); a parsed `start` line runs this plan over SHA-256 + SHA-512 " ++
+        "(`cliGrowRoutes`). Data tier, tested (`lake test` GrowStartT, tester-16's select + " ++
+        "fault groups): the archives' checks (I3), the texts."
+    claims :=
+      [(``StartClaims.startOrder, ``FvdepAudit.Grow.Start.Proof.start_exact),
+        (``StartClaims.startPrefix, ``FvdepAudit.Grow.Start.Proof.start_prefix),
+        (``StartClaims.startAllowed, ``FvdepAudit.Grow.Start.Proof.start_allowed),
+        (``StartClaims.startCommit, ``FvdepAudit.Grow.Start.Proof.start_commit),
+        (``StartClaims.startLines, ``FvdepAudit.Grow.Start.Proof.start_lines),
+        (``StartClaims.nextStartAgree, ``FvdepAudit.Grow.Start.Proof.next_start_agree),
+        (``GrowRunClaims.commitOnExact, ``FvdepAudit.Grow.Run.Proof.runs_commitOn),
+        (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
+    subject := ``FvdepCore.Grow.Start.plan
+    path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Start.plan]
     noCaller := ""
     residue := ["growth-io", "http", "git", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
@@ -12907,8 +13088,8 @@ def ledger : Ledger :=
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
         growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
         growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
-        growBaseRow, growRegistryRow, growRefsRow, growStatusRow, growRootRow, growCommitRow,
-        growEmitRow, growExecuteRow, growHttpRow]
+        growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growRefsRow,
+        growStatusRow, growRootRow, growCommitRow, growEmitRow, growExecuteRow, growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

@@ -45,6 +45,10 @@ def jsonCause : String := "the registry document is outside fvdep's JSON profile
 
 def tokenCause : String := "dist.integrity is not one canonical sha512 token"
 
+/-- I3 + S4: the archive's URL is stored as an input's `url` (an S4 `<url>`: printable ASCII without
+the space, at most 2,048 bytes). -/
+def urlCause : String := "dist.tarball is not a URL of at most 2048 printable ASCII bytes"
+
 /-- `cause` unless `b` holds. -/
 def need (b : Bool) (cause : String) : Except String Unit := if b then .ok () else .error cause
 
@@ -68,8 +72,9 @@ def sha512Of (i : String) : Except String String :=
   | _ => .error tokenCause
 
 /-- I2's checks over a decoded document for package `pkg`, in order: an object, `name` = `pkg`,
-`version` in I1's class, a `dist` object, `dist.tarball` under `origin`, `dist.integrity` = one
-canonical `sha512` token → the version + what `start` stages; else the first failing check. -/
+`version` in I1's class, a `dist` object, `dist.tarball` under `origin` + an S4 `<url>`,
+`dist.integrity` = one canonical `sha512` token → the version + what `start` stages; else the
+first failing check. -/
 def docOf (pkg : String) (b : ByteArray) : Value → Except String (String × Doc)
   | .obj ms => do
     let n ← str ms "name" "the registry document has no name"
@@ -79,6 +84,7 @@ def docOf (pkg : String) (b : ByteArray) : Value → Except String (String × Do
     let ds ← obj ms "dist" "the registry document has no dist object"
     let t ← str ds "tarball" "the registry document has no dist.tarball"
     need (t.startsWith origin) s!"dist.tarball is not under {origin}"
+    need (Text.isUrl t) urlCause
     let i ← str ds "integrity" "the registry document has no dist.integrity"
     let d ← sha512Of i
     pure (v, ⟨b, t, d, ms⟩)

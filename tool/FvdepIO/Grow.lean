@@ -386,6 +386,88 @@ def list (root : String) (rel : List String) (cap : Nat) : IO Grow.Response := d
     let dfd := d.toUInt32
     return .listed (← tryFinally (walkList cap dfd rel) (discard <| FvdepIO.Sys.Native.close dfd))
 
+/-- A3: `<root>/<rel>` removed, never through a link — each component on the way `lstat`ed (absent
+= nothing to remove; a link or another non-directory = a fault), then what lies at the end: a
+directory removed whole (`Library.removeAll`: a link inside is removed itself), a regular file
+unlinked, a link or a special file = a fault. -/
+def remove (root : String) (rel : List String) : IO Grow.Response := do
+  let mut p := root
+  for c in rel.dropLast do
+    p := p ++ "/" ++ c
+    match ← FvdepIO.Library.kind p with
+    | some .dir =>
+      pure ()
+    | none =>
+      return .written (.ok ())
+    | some _ =>
+      return .written (.error s!"{p} is not a directory")
+  let some last := rel.getLast?
+    | return .written (.error "no path to remove")
+  let q := p ++ "/" ++ last
+  match ← FvdepIO.Library.kind q with
+  | none =>
+    return .written (.ok ())
+  | some .dir =>
+    match ← (FvdepIO.Library.removeAll q).toBaseIO with
+    | .ok () =>
+      return .written (.ok ())
+    | .error e =>
+      return .written (.error (toString e))
+  | some .file =>
+    match ← (IO.FS.removeFile q).toBaseIO with
+    | .ok () =>
+      return .written (.ok ())
+    | .error e =>
+      return .written (.error (toString e))
+  | some .symlink =>
+    return .written (.error s!"{q} is a link")
+  | some _ =>
+    return .written (.error s!"{q} is a special file")
+
+/-- A3: each component of `<root>/<rel>` a directory — present (`lstat`) = kept; absent =
+created, mode 0700 whatever the umask, then its parent directory `fsync`'d (its entry durable
+before the state names it: F2); a link or another kind = a fault. -/
+def mkdirs (root : String) (rel : List String) : IO Grow.Response := do
+  let mut p := root
+  for c in rel do
+    let parent := p
+    p := p ++ "/" ++ c
+    match ← FvdepIO.Library.kind p with
+    | some .dir =>
+      pure ()
+    | some _ =>
+      return .written (.error s!"{p} is not a directory")
+    | none =>
+      if let .error e := (← (IO.FS.createDir p).toBaseIO) then
+        return .written (.error (toString e))
+      let rights : IO.FileRight := { user := { read := true, write := true, execution := true } }
+      if let .error e := (← (IO.setAccessRights p rights).toBaseIO) then
+        return .written (.error (toString e))
+      let some d := FvdepIO.Sys.Path.ofString? parent
+        | return .written (.error "the path holds a NUL character")
+      if let .error e := (← FvdepIO.Sys.syncDir d) then
+        return .written (.error e.reason)
+  return .written (.ok ())
+
+/-- A3: `<root>/<rel>/<name>` = `b` (U3 F2's replace: temp, write, fsync, rename, directory
+fsync), then mode 0600 whatever the umask (B3: its directory 0700 before). -/
+def put (root : String) (rel : List String) (name : String) (b : ByteArray) : IO Grow.Response := do
+  let dir := "/".intercalate (root :: rel)
+  match FvdepIO.Sys.Path.ofString? dir, FvdepIO.Sys.Name.ofString? name with
+  | some d, some n =>
+    match ← FvdepIO.Sys.replace d n b with
+    | .error e =>
+      return .written (.error e.reason)
+    | .ok () =>
+      let rights : IO.FileRight := { user := { read := true, write := true } }
+      match ← (IO.setAccessRights (System.FilePath.mk dir / name) rights).toBaseIO with
+      | .error e =>
+        return .written (.error (toString e))
+      | .ok () =>
+        return .written (.ok ())
+  | _, _ =>
+    return .written (.error "the path holds a NUL character")
+
 /-- One growth effect → its IO (an exception = a fault of that effect's kind). -/
 def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
   let act : IO Grow.Response :=
@@ -409,6 +491,9 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
     | .sweep root => sweep gs root
     | .git repo args cap secs => git repo args cap secs
     | .list root rel cap => list root rel cap
+    | .remove root rel => remove root rel
+    | .mkdir root rel => mkdirs root rel
+    | .put root rel name b => put root rel name b
   tryCatch act fun ex =>
       pure <|
         match e with

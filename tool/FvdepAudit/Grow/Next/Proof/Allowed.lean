@@ -117,9 +117,11 @@ theorem listOf_size {root c : String} {o : GitObs} {bl : Library.Blob}
     · cases h
   · cases h
 
-/-- G1 + G2: every effect of the base read = one of G2's three git reads under G1's options. -/
-theorem read_git (root : String) : Only GitReadS (Base.read root) := by
-  unfold Base.read Base.git
+/-- G1 + G2: every effect of a base read (any continuation `k` over `main`'s commit + its index)
+= one of G2's three git reads under G1's options. -/
+theorem readWith_git {α : Type} (root : String) (k : String → IndexFile → α) :
+    Only GitReadS (Base.readWith root k) := by
+  unfold Base.readWith Base.git
   refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
   · exact ⟨root, Base.mainArgs, Base.mainCap, rfl, Or.inl ⟨rfl, rfl⟩⟩
   split
@@ -140,12 +142,16 @@ theorem read_git (root : String) : Only GitReadS (Base.read root) := by
         · exact .pure _
         · exact .pure _
 
-/-- G1 + G2 (`baseAllowed`): every effect of every run of the base read, completed or interrupted,
-= one of G2's three git reads under G1's options. -/
-theorem base_allowed (root : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
-    (r : Option (Except FvdepCore.Grow.Outcome FvdepCore.Index.IndexFile)) :
-    Plan.Runs (FvdepCore.Grow.Base.read root) evs r → ∀ x ∈ evs, GitReadS x.1 := fun hr x hx =>
-  only_runs (read_git root) hr x hx
+/-- `next`'s base read (`readWith_git` at the index alone). -/
+theorem read_git (root : String) : Only GitReadS (Base.read root) := readWith_git root _
+
+/-- G1 + G2 (`baseAllowed`): every effect of every run of a base read, completed or interrupted,
+whatever its continuation (`next`'s index alone, `start`'s commit + index), = one of G2's three
+git reads under G1's options. -/
+theorem base_allowed {α : Type} (root : String) (k : String → FvdepCore.Index.IndexFile → α)
+    (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option (Except FvdepCore.Grow.Outcome α)) :
+    Plan.Runs (FvdepCore.Grow.Base.readWith root k) evs r → ∀ x ∈ evs, GitReadS x.1 :=
+  fun hr x hx => only_runs (readWith_git root k) hr x hx
 
 /-- The base read's effects as `next`'s events (`read_git`: a git run writes no text). -/
 theorem only_read (root : String) : Only NextEv (Base.read root) :=

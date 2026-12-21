@@ -1085,9 +1085,9 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.Sha512`
 
 - Contract: U13 I3 + A5
-- Claim: `sha512Hex b` = lowercase hex of SHA-512 over `b`; SHA-512 = HACL*'s verified C behind the FFI (tested residue `sha`). `start` (U13-P4b) + `admit` (U13-P6) call it.
+- Claim: `sha512Hex b` = lowercase hex of SHA-512 over `b`; SHA-512 = HACL*'s verified C behind the FFI (tested residue `sha`). `start` calls it through `Cli.sha512` (U13-P4b); `admit` (U13-P6) will.
 - Subject: `FvdepIO.Hash.sha512Hex`
-- Path: none yet (wired by U13)
+- Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Hash.sha512`
 - Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven (residue): `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`))
@@ -9577,7 +9577,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```lean
   ∀ (args : List String), FvdepAudit.Grow.Cli.Spec.FixedS args (FvdepCore.Grow.Cli.fixed args)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9594,13 +9594,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
-- Uninterpreted: `FvdepIO.Hash.sha256`
+- Uninterpreted: `FvdepIO.Hash.sha256`, `FvdepIO.Hash.sha512`
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `interpreter` (the IO interpreter's effect → primitive mapping (`FvdepIO.Run`)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `os` (OS, filesystem + process semantics)
 - Unproven (residue): none
 
@@ -9686,7 +9690,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                         l ∈ ls →
                           ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9703,11 +9707,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
 - Uninterpreted: none
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics)
@@ -9750,7 +9758,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   FvdepCore.Grow.encodeState next = Except.ok b ∧
                     FvdepAudit.Grow.Run.Spec.CapOkS next b.size
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9767,11 +9775,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
 - Uninterpreted: none
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics)
@@ -9789,7 +9801,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ∀ (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     FvdepCore.Grow.Queue.listPlan.Runs evs (some code) ↔ FvdepAudit.Grow.Queue.Spec.ListRun evs code
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9806,11 +9818,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
 - Uninterpreted: none
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `os` (OS, filesystem + process semantics)
@@ -9887,7 +9903,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ∀ (root : String) (m f : Nat),
     FvdepCore.Grow.floorStop root m (Except.ok f) = none ↔ FvdepAudit.Grow.Run.Spec.FloorOkS m f
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9904,11 +9920,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
 - Uninterpreted: none
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `http` (`fvdep-grow`'s HTTP requests (`FvdepIO.Http`, contract U13 I7): one `curl` from `PATH` per request — argv without a shell, the environment `LANG=C` + `PATH` alone, its own process group (`FvdepIO.Git.spawn`: interrupts forwarded), stdin `/dev/null`, stdout = the written status, stderr's head, a backstop 10 s past `--max-time` — into a staging directory's `answer` file (an earlier one removed first)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics)
@@ -9957,7 +9977,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9974,11 +9994,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
 - Uninterpreted: none
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `http` (`fvdep-grow`'s HTTP requests (`FvdepIO.Http`, contract U13 I7): one `curl` from `PATH` per request — argv without a shell, the environment `LANG=C` + `PATH` alone, its own process group (`FvdepIO.Git.spawn`: interrupts forwarded), stdin `/dev/null`, stdout = the written status, stderr's head, a backstop 10 s past `--max-time` — into a staging directory's `answer` file (an earlier one removed first)), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`) + `fvdep-grow`'s git runs over its local growth repository (`FvdepIO.Grow.git`, contract U13 G1–G2: `Base.env` = L3's list for a local repository + `GIT_NO_REPLACE_OBJECTS=1`, the plan's argv with G1's options first)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics)
@@ -9987,15 +10011,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Grow.Base`
 
 - Contract: U13 G1, G2
-- Claim: Every effect of the base read = one of G2's three git reads (`rev-parse` of `main`, `ls-tree` of `index.json`, `cat-file` of its blob, at most 1 MiB) under G1's options: hooks off, `--git-dir=<root>/repo.git`, 60 s (`baseAllowed`). Data tier, tested (`lake test` GrowNextT, tester-16's select.base group): the decisions over git's output (G2), the texts.
-- Subject: `FvdepCore.Grow.Base.read`
+- Claim: Every effect of a base read (`next`'s index, `start`'s commit + index) = one of G2's three git reads (`rev-parse` of `main`, `ls-tree` of `index.json`, `cat-file` of its blob, at most 1 MiB) under G1's options: hooks off, `--git-dir=<root>/repo.git`, 60 s (`baseAllowed`). Data tier, tested (`lake test` GrowNextT, tester-16's select.base group): the decisions over git's output (G2), the texts.
+- Subject: `FvdepCore.Grow.Base.readWith`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.NextClaims.baseAllowed` (hash 0x5968ba2d), proved by `FvdepAudit.Grow.Next.Proof.base_allowed`:
+- Statement `FvdepLedger.Rows.NextClaims.baseAllowed` (hash 0x8d7afda1), proved by `FvdepAudit.Grow.Next.Proof.base_allowed`:
 
   ```lean
-  ∀ (root : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
-    (r : Option (Except FvdepCore.Grow.Outcome FvdepCore.Index.IndexFile)),
-    (FvdepCore.Grow.Base.read root).Runs evs r →
+  ∀ {α : Type} (root : String) (k : String → FvdepCore.Index.IndexFile → α)
+    (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option (Except FvdepCore.Grow.Outcome α)),
+    (FvdepCore.Grow.Base.readWith root k).Runs evs r →
       ∀ (x : FvdepCore.Eff × FvdepCore.Response), x ∈ evs → FvdepAudit.Grow.Next.Spec.GitReadS x.fst
   ```
 - Uninterpreted: none
@@ -10021,6 +10045,155 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
   ```
 - Uninterpreted: none
 - Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Repo`
+
+- Contract: U13 G1
+- Claim: G1's argv + environment of every growth git call: `args` = hooks off + `--git-dir=<root>/repo.git` before the subcommand (each plan's effect set spells the argv: `baseAllowed`, `startAllowed`, `growStatusAllowed`), `env` = U5b L3's local list + `GIT_NO_REPLACE_OBJECTS=1`, added by the interpreter (residue `git`). Tested (`lake test` GrowNextT's `Base.args` + `Base.env` cases, tester-16's git settings case).
+- Subject: `FvdepCore.Grow.Base.env`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`) + `fvdep-grow`'s git runs over its local growth repository (`FvdepIO.Grow.git`, contract U13 G1–G2: `Base.env` = L3's list for a local repository + `GIT_NO_REPLACE_OBJECTS=1`, the plan's argv with G1's options first))
+
+## `FvdepCore.Grow.Source`
+
+- Contract: U13 I3, I7
+- Claim: Every source archive URL lies under `https://codeload.github.com/`; an archive request's cap = 256 MiB, its time = 300 s, its accepted status = 200 alone (`archiveRequest`). Data tier, tested (`lake test` GrowStartT, tester-16's upstream cases): the four repository forms, the reasons a source stays absent.
+- Subject: `FvdepCore.Grow.Source.urlOf`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.StartClaims.archiveRequest` (hash 0x67568779), proved by `FvdepAudit.Grow.Start.Proof.archive_request`:
+
+  ```lean
+  FvdepCore.Grow.Start.archiveCap = 268435456 ∧
+    FvdepCore.Grow.Start.archiveSecs = 300 ∧
+      FvdepCore.Grow.Start.archiveAccepts = [200] ∧
+        ∀ (ms : List (String × FvdepCore.Json.Value)) (u : String),
+          FvdepCore.Grow.Source.urlOf ms = Except.ok u → ∃ q, u = "https://codeload.github.com/" ++ q
+  ```
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Grow.Start`
+
+- Contract: U13 A2, A3, B2, B6, E5, E6, F1–F3, G1, G2, I2, I3, I7, S1, S4–S7
+- Claim: A completed run of `start` = `StartRun` (`startOrder`: S1's root, created when absent; at most two rounds — S4's state (the round's premise), `next` = 2^31 = exhausted before any other effect, S5's settings, S6's snapshot, B6's clock, E5's local result before any base read, else G2's base read (`main`'s commit + its index) + the selection from the round's earlier answers, F1's floor, one staging directory, the requests, the pick's archives (I3: the package archive under the registry's origin + its SHA-512 against the registry token, the source or why it is absent), the staging removed, then A2's commit over the premise: another read = the second round from the first one's answers, whose own change = `busy`); an interrupted run = a prefix of a completed one (`startPrefix`); every effect = one `StartAllowed` names: G2's git reads, each registry request (16 MiB, 60 s) or archive request (256 MiB, 300 s: the registry's tarball or a GitHub source archive) into a staging directory under a root, the commit step's lock, reads, replace + sweep, attempt `<n>`'s files + ref (`startAllowed`); a commit's write = attempt `st.next` opened as A3's change at the commit's clock reading over the re-read state, its files, its ref at the base (`startCommit`); the selection's pick = the attempt the commit opens over the same state + clock (`nextStartAgree`); every text write = escaped lines (`startLines`); a parsed `start` line runs this plan over SHA-256 + SHA-512 (`cliGrowRoutes`). Data tier, tested (`lake test` GrowStartT, tester-16's select + fault groups): the archives' checks (I3), the texts.
+- Subject: `FvdepCore.Grow.Start.plan`
+- Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Start.plan`
+- Statement `FvdepLedger.Rows.StartClaims.startOrder` (hash 0x3b0271c8), proved by `FvdepAudit.Grow.Start.Proof.start_exact`:
+
+  ```lean
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    (FvdepCore.Grow.Start.plan sha sha512).Runs evs (some code) ↔
+      FvdepAudit.Grow.Start.Spec.StartRun sha sha512 evs code
+  ```
+- Statement `FvdepLedger.Rows.StartClaims.startPrefix` (hash 0x25cdebee), proved by `FvdepAudit.Grow.Start.Proof.start_prefix`:
+
+  ```lean
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    (FvdepCore.Grow.Start.plan sha sha512).Runs evs none →
+      ∃ rest code, FvdepAudit.Grow.Start.Spec.StartRun sha sha512 (evs ++ rest) code
+  ```
+- Statement `FvdepLedger.Rows.StartClaims.startAllowed` (hash 0xeb2148c6), proved by `FvdepAudit.Grow.Start.Proof.start_allowed`:
+
+  ```lean
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    (FvdepCore.Grow.Start.plan sha sha512).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs → FvdepAudit.Grow.Start.Spec.StartAllowed x.fst
+  ```
+- Statement `FvdepLedger.Rows.StartClaims.startCommit` (hash 0x3f2205b8), proved by `FvdepAudit.Grow.Start.Proof.start_commit`:
+
+  ```lean
+  ∀ (sha : ByteArray → String) (root : String) (cfg : FvdepCore.Grow.Config) (p : FvdepCore.Grow.Pick)
+    (base : FvdepCore.Ids.Commit) (r : FvdepCore.Grow.Req) (doc : FvdepCore.Grow.Registry.Doc)
+    (pkg : ByteArray) (src : FvdepAudit.Grow.Start.Spec.SrcS) (st : FvdepCore.Grow.State) (now : Nat)
+    (next : FvdepCore.Grow.State) (ops : List FvdepCore.Grow.Op) (refs : List FvdepCore.Grow.RefOp)
+    (out : List String),
+    FvdepCore.Grow.Start.decide root cfg p base (FvdepAudit.Grow.Start.Spec.stagedS sha r doc pkg src)
+          st now =
+        FvdepCore.Grow.Choice.write next ops refs out →
+      FvdepAudit.Grow.Start.Spec.CommitS sha cfg p base r doc pkg src st now next ops refs
+  ```
+- Statement `FvdepLedger.Rows.StartClaims.startLines` (hash 0xb9388776), proved by `FvdepAudit.Grow.Start.Proof.start_lines`:
+
+  ```lean
+  ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
+    (FvdepCore.Grow.Start.plan sha sha512).Runs evs r →
+      ∀ (x : FvdepCore.Eff × FvdepCore.Response),
+        x ∈ evs →
+          ∀ (s : String),
+            x.fst = FvdepCore.Eff.out s ∨ x.fst = FvdepCore.Eff.err s →
+              ∃ ls,
+                s = String.join (List.map (fun x => x ++ "\n") ls) ∧
+                  ∀ (l : String),
+                    l ∈ ls →
+                      ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+  ```
+- Statement `FvdepLedger.Rows.StartClaims.nextStartAgree` (hash 0xcd1c6bf3), proved by `FvdepAudit.Grow.Start.Proof.next_start_agree`:
+
+  ```lean
+  ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
+    (snap : Option FvdepCore.Grow.Snapshot) (now : Nat)
+    (memo : List (FvdepCore.Grow.Req × FvdepCore.Grow.Answer α)) (b : FvdepCore.Index.IndexFile)
+    (ans : FvdepCore.Grow.Req → FvdepCore.Grow.Answer α) (asks : List FvdepCore.Grow.Req)
+    (skips : List (FvdepCore.Grow.Cand × FvdepCore.Grow.Skip)) (cand : FvdepCore.Grow.Cand)
+    (key : String) (r : Nat) (x : α) (base : FvdepCore.Ids.Commit) (ins : List FvdepCore.Grow.Input),
+    FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now memo) =
+        (asks, { skips := skips, res := FvdepCore.Grow.Res.pick cand key r x }) →
+      st.next < 2147483648 →
+        FvdepCore.Grow.step c st now (FvdepCore.Grow.Move.start (cand.pick key) base ins) =
+          Except.ok
+            {
+              attempts :=
+                List.map (FvdepAudit.Grow.Move.Spec.settledS now) st.attempts ++
+                  [FvdepAudit.Grow.Move.Spec.openedS st now r
+                      (FvdepAudit.Grow.Select.Spec.candPickS cand key) base ins],
+              next := st.next + 1, qnext := st.qnext, queue := st.queue, ranking := st.ranking }
+  ```
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+
+  ```lean
+  ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
+    (changed : FvdepCore.Plan FvdepCore.Grow.Outcome)
+    (decide : FvdepCore.Grow.State → Nat → FvdepCore.Grow.Choice) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (res : FvdepCore.Grow.Outcome) (Changed : FvdepAudit.Grow.Run.Spec.Evs → Prop),
+    (∀ (rest : List (FvdepCore.Eff × FvdepCore.Response)),
+        changed.Runs rest (some res) ↔ Changed rest) →
+      ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
+        FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
+  ```
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+
+  ```lean
+  ∀ (args : List String),
+    (∀ (t : String),
+        FvdepCore.Grow.Cli.parse args = some (FvdepCore.Grow.Cli.Cmd.queueAdd t) →
+          FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Queue.addPlan t) ∧
+      (∀ (t : String),
+          FvdepCore.Grow.Cli.parse args = some (FvdepCore.Grow.Cli.Cmd.queueRemove t) →
+            FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Queue.removePlan t) ∧
+        (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.queueList →
+            FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Queue.listPlan) ∧
+          (∀ (f : Option String),
+              FvdepCore.Grow.Cli.parse args = some (FvdepCore.Grow.Cli.Cmd.rank f) →
+                FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
+            (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
+                FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
+                  FvdepCore.Grow.Cli.plan args =
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+  ```
+- Uninterpreted: none
+- Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `http` (`fvdep-grow`'s HTTP requests (`FvdepIO.Http`, contract U13 I7): one `curl` from `PATH` per request — argv without a shell, the environment `LANG=C` + `PATH` alone, its own process group (`FvdepIO.Git.spawn`: interrupts forwarded), stdin `/dev/null`, stdout = the written status, stderr's head, a backstop 10 s past `--max-time` — into a staging directory's `answer` file (an earlier one removed first)), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`) + `fvdep-grow`'s git runs over its local growth repository (`FvdepIO.Grow.git`, contract U13 G1–G2: `Base.env` = L3's list for a local repository + `GIT_NO_REPLACE_OBJECTS=1`, the plan's argv with G1's options first)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics)
 - Unproven (residue): none
 
 ## `FvdepCore.Grow.Refs`
@@ -10104,7 +10277,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (s : FvdepCore.Grow.Overview.Seen),
     FvdepCore.Grow.Overview.judge cfg st snap s = FvdepAudit.Grow.Overview.Spec.reportS cfg st snap s
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x38722262), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0x3d8b977), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -10121,11 +10294,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Rank.plan FvdepCore.Grow.Cli.sha f) ∧
             (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.next →
                 FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.Next.plan FvdepCore.Grow.Cli.sha) ∧
-              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+              (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.start →
                   FvdepCore.Grow.Cli.plan args =
-                    FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
-                (FvdepCore.Grow.Cli.parse args = none →
-                  FvdepCore.Grow.Cli.plan args = FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
+                    FvdepCore.Grow.Start.plan FvdepCore.Grow.Cli.sha FvdepCore.Grow.Cli.sha512) ∧
+                (FvdepCore.Grow.Cli.parse args = some FvdepCore.Grow.Cli.Cmd.status →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.Overview.plan FvdepCore.Grow.Cli.sha) ∧
+                  (FvdepCore.Grow.Cli.parse args = none →
+                    FvdepCore.Grow.Cli.plan args =
+                      FvdepCore.Grow.emit (FvdepCore.Grow.Cli.fixed args))
   ```
 - Uninterpreted: none
 - Residue: `growth-io` (`fvdep-grow`'s growth effects (`FvdepIO.Grow`, contract U13): each effect → its IO — `FVDEP_GROWTH_STATE`, the state root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev seam's listed times), the lock files (`lstat` first: a node that is no regular file = a fault; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs` (`FvdepIO.Grow.statvfs`: `f_bavail` + `f_frsize`), the staging directories (created dot-led, their `.owner` lock taken, then renamed into view, a creation meeting `stage/`'s removal tried again; removed never through a link, then `stage/` when that left it empty (F3, U13-P3); F3's sweep under each free `.owner`), a git run (`FvdepIO.Git.run` under `Base.env`: residue `git`), the monotonic clock, an immutable file's publish (absent = U3 F2's replace, then mode 0644; present = U5 S1's read), F3's listing (`FvdepIO.Grow.list`: the root opened, each component `openat` without following — absent, a link or another non-directory = not a directory —, the names, each `fstatat` without following: `FvdepIO.Grow.lstatAt`); every other effect = `FvdepIO.perform`'s (residue `interpreter`)), `git` (git as a process (U5b L3–L4): `c/fvdep_spawn.c`'s `fvdep_spawn_proc` (`posix_spawnp` through the caller's `PATH`, its own process group, an exact environment, stdin from a file or `/dev/null`, stdout + stderr pipes above descriptor 2, every descriptor ≥ 3 closed, the group recorded before it returns) + `fvdep_spawn_killpg` (0, 1, a negative value + the caller's own group refused) + `fvdep_spawn_git_wait` (`waitid` with `WNOWAIT`, the group forgotten while its leader is a zombie, then `waitpid`) + L3's interrupt forwarding (SIGHUP, SIGINT, SIGQUIT + SIGTERM at their default disposition: every recorded group killed, then the signal's default action) + `FvdepIO.Git.run` (the pumps, stdout's cap, stderr's head, the group killed at the deadline or past the cap before the reap, a 5 s drain bound) + what git does with L3's configuration over a remote (fetch + fsck, `cat-file`, `rev-parse`, `ls-tree`) + `fvdep-grow`'s git runs over its local growth repository (`FvdepIO.Grow.git`, contract U13 G1–G2: `Base.env` = L3's list for a local repository + `GIT_NO_REPLACE_OBJECTS=1`, the plan's argv with G1's options first)), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `project-snapshot` (the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`)), `sys-shim` (the persistence syscall shim `c/fvdep_sys.c` (one libc call per export, errno at once: the open variants, read, write, fsync, close, rename, unlink, flock) + its native writer guard (closed flag, mutex, finalizer close-if-open) + `FvdepIO.Sys`'s instantiation of the proven policy (`syscalls`: each request → its export, run once in the policy's order with its answer returned; the read buffer; the guard's closed mark; `withWriterLock` re-raising the act's exception after the close)), `os` (OS, filesystem + process semantics)
@@ -10156,7 +10333,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Grow.Run`
 
 - Contract: U13 A2, B6, S3, S4, S7
-- Claim: A completed run of `commit` = `CommitRun` (`commitExact`: the state lock, the re-read state, the clock, the decision, F1's floor at the commit, S7, the publish phase, the replace, F3's sweep; the lock released on every path once held); `clockStop` = B6's rule over every recorded time (`clockExact`); `capacityStop` = S7's rule (`capacityExact`); `floorStop` = F1's rule (`floorExact`). The lock's release = an effect the plan issues; its physical release (the descriptor's close) = residue `growth-io`.
+- Claim: A completed run of `commit` = `CommitRun` (`commitExact`: the state lock, the re-read state, the clock, the decision, F1's floor at the commit, S7, the publish phase, the replace, F3's sweep; the lock released on every path once held); `clockStop` = B6's rule over every recorded time (`clockExact`); `capacityStop` = S7's rule (`capacityExact`); `floorStop` = F1's rule (`floorExact`); a completed run of the shared step `commitOn` = `CommitOnRun` (`commitOnExact`: the re-read state judged by the command's premise first — another read = the lock released, then the command's continuation, unless S4's read finds it damaged —; a write's files, then its refs, then the state). The lock's release = an effect the plan issues; its physical release (the descriptor's close) = residue `growth-io`.
 - Subject: `FvdepCore.Grow.commit`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.GrowRunClaims.commitExact` (hash 0xb488326), proved by `FvdepAudit.Grow.Run.Proof.runs_commit`:
@@ -10167,6 +10344,18 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (evs : FvdepAudit.Grow.Run.Spec.Evs) (res : FvdepCore.Grow.Outcome),
     (FvdepCore.Grow.commit root g decide).Runs evs (some res) ↔
       FvdepAudit.Grow.Run.Spec.CommitRun root g decide evs res
+  ```
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+
+  ```lean
+  ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
+    (changed : FvdepCore.Plan FvdepCore.Grow.Outcome)
+    (decide : FvdepCore.Grow.State → Nat → FvdepCore.Grow.Choice) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (res : FvdepCore.Grow.Outcome) (Changed : FvdepAudit.Grow.Run.Spec.Evs → Prop),
+    (∀ (rest : List (FvdepCore.Eff × FvdepCore.Response)),
+        changed.Runs rest (some res) ↔ Changed rest) →
+      ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
+        FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
   ```
 - Statement `FvdepLedger.Rows.GrowRunClaims.clockExact` (hash 0xa7f8394f), proved by `FvdepAudit.Grow.Run.Proof.clockStop_none`:
 
