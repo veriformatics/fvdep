@@ -50,6 +50,7 @@ jobs:
           - growth-delta
           - growth-refs
           - sha256
+          - sha512
           - sys-actions
           - c-shim
     runs-on: ubuntu-26.04

@@ -27,7 +27,7 @@ cd -- "$root"
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
     lifecycle-decode lifecycle-record scan-cargo scan-uv scan-lake scan-npm scan-pnpm growth-delta
-    growth-refs sha256 sys-actions c-shim)
+    growth-refs sha256 sha512 sys-actions c-shim)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -214,23 +214,30 @@ cov_c() {
     rm -rf -- "$tmp"
 }
 
-# sha256: S5's lowered limits (tests/sha256/build.sh) reach the chunk loop + the total limit.
-build_sha256() {
-    local mode="$1" v=vendor/hacl-star/dist bin="$out/bin/sha256-$1"
+# sha256 + sha512: lowered limits reach the chunk loop (sha256: + the total limit, S5's as in
+# tests/sha256/build.sh; sha512: a 255-byte one-shot, 384-byte chunks); each target's reference =
+# HACL's one-shot over the same bytes.
+build_sha() {
+    local bits="$1" mode="$2" v=vendor/hacl-star/dist bin="$out/bin/sha$1-$2"
     local inc=(-I c -I "$v/gcc-compatible" -I "$v/karamel/include"
         -I "$v/karamel/krmllib/dist/minimal")
-    local small=(-DFVDEP_SHA256_ONESHOT_MAX=127 -DFVDEP_SHA256_CHUNK=64
-        -DFVDEP_SHA256_TOTAL_MAX=513)
-    local srcs=(tests/fuzz/sha256.c c/fvdep_sha256_core.c "$v/gcc-compatible/Hacl_Hash_SHA2.c")
+    local -a small
+    case "$bits" in
+    256) small=(-DFVDEP_SHA256_ONESHOT_MAX=127 -DFVDEP_SHA256_CHUNK=64
+        -DFVDEP_SHA256_TOTAL_MAX=513) ;;
+    *) small=(-DFVDEP_SHA512_ONESHOT_MAX=255 -DFVDEP_SHA512_CHUNK=384) ;;
+    esac
+    local srcs=("tests/fuzz/sha$bits.c" "c/fvdep_sha${bits}_core.c"
+        "$v/gcc-compatible/Hacl_Hash_SHA2.c")
     mkdir -p "$out/bin"
     case "$mode" in
     cov) cov_c "$bin" "${inc[@]}" "${small[@]}" -- "${srcs[@]}" -- -lm -ldl -lpthread ;;
     replay)
         gcc -std=gnu11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined \
             -fno-sanitize-recover=all "${inc[@]}" "${small[@]}" "${srcs[@]}" tests/fuzz/replay.c \
-            -o "$bin" >&2 || die "sha256: build failed"
+            -o "$bin" >&2 || die "sha$bits: build failed"
         ;;
-    *) die "build sha256: mode cov | replay" ;;
+    *) die "build sha$bits: mode cov | replay" ;;
     esac
     printf '%s\n' "$bin"
 }
@@ -304,8 +311,8 @@ build_c_shim() {
 build() {
     if lean_target "$1" >/dev/null; then
         build_lean "$1" "$2"
-    elif [[ $1 == sha256 ]]; then
-        build_sha256 "$2"
+    elif [[ $1 == sha256 || $1 == sha512 ]]; then
+        build_sha "${1#sha}" "$2"
     elif [[ $1 == sys-actions ]]; then
         build_sys_actions "$2"
     elif [[ $1 == c-shim ]]; then

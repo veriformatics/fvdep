@@ -1,7 +1,7 @@
 import FvdepCore.Hash.Frame
 
 /-! SHA-256 by HACL*'s verified C (contract `docs/contracts/U3-codecs.md` S3; `c/fvdep_sha256.c`) +
-the framed digests producers call (H3). Tested residue `hacl-sha256`: no Lean theorem covers the C.
+the framed digests producers call (H3). Tested residue `sha`: no Lean theorem covers the C.
 The four `@[extern]` constants = the residue's boundary (ledger). -/
 
 namespace FvdepIO.Hash

@@ -58,6 +58,10 @@ input_file fvdep_sha256_core.c where path := cDir / "fvdep_sha256_core.c"
 
 input_file fvdep_sha256.c where path := cDir / "fvdep_sha256.c"
 
+input_file fvdep_sha512_core.c where path := cDir / "fvdep_sha512_core.c"
+
+input_file fvdep_sha512.c where path := cDir / "fvdep_sha512.c"
+
 input_file fvdep_sys.c where path := cDir / "fvdep_sys.c"
 
 input_file fvdep_spawn.c where path := cDir / "fvdep_spawn.c"
@@ -79,6 +83,16 @@ target fvdep_sha256_core.o pkg : FilePath := do
 
 target fvdep_sha256.o pkg : FilePath := do
   buildO (pkg.buildDir / "c" / "fvdep_sha256.o") (← fvdep_sha256.c.fetch) (← cWeakArgs pkg)
+      #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
+
+/-- SHA-512 (contract U13 I3 + A5), the SHA-256 shim's shape: a Lean-free core + its glue. -/
+target fvdep_sha512_core.o pkg : FilePath := do
+  buildO (pkg.buildDir / "c" / "fvdep_sha512_core.o") (← fvdep_sha512_core.c.fetch)
+      (← cWeakArgs pkg) #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc)
+      (cTrace pkg)
+
+target fvdep_sha512.o pkg : FilePath := do
+  buildO (pkg.buildDir / "c" / "fvdep_sha512.o") (← fvdep_sha512.c.fetch) (← cWeakArgs pkg)
       #["-std=gnu11", "-O3", "-fPIC", "-Wall", "-Wextra", "-Werror"] (← getLeanCc) (cTrace pkg)
 
 /-- F1's persistence shim: one libc call per export + fvapi's writer guard. -/
@@ -105,7 +119,8 @@ target fvdep_snapshot.o pkg : FilePath := do
 target libfvdepnative pkg : FilePath := do
   buildStaticLib (pkg.staticLibDir / nameToStaticLib "fvdepnative")
       #[← hacl_sha2.o.fetch, ← fvdep_sha256_core.o.fetch, ← fvdep_sha256.o.fetch,
-        ← fvdep_sys.o.fetch, ← fvdep_spawn.o.fetch, ← fvdep_cache.o.fetch, ← fvdep_snapshot.o.fetch]
+        ← fvdep_sha512_core.o.fetch, ← fvdep_sha512.o.fetch, ← fvdep_sys.o.fetch,
+        ← fvdep_spawn.o.fetch, ← fvdep_cache.o.fetch, ← fvdep_snapshot.o.fetch]
 
 /-! ## Lean targets -/
 

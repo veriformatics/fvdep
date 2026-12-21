@@ -1,7 +1,7 @@
 import FvdepIO.Sha256
 
 /-! S3: the streaming byte count's saturation law (the C limit check then aborts every over-limit
-stream; HACL* + the shim = tested residue `hacl-sha256`). -/
+stream; HACL* + the shim = tested residue `sha`). -/
 
 namespace FvdepAudit.Hash.Proof
 

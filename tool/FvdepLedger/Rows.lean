@@ -6819,23 +6819,26 @@ def residue : List Residue :=
       reason := "outside Lean; fvdep's effects reach them through the interpreter"
       ruling := "OS, filesystem + process semantics"
       boundary := [] },
-    { id := "hacl-sha256"
+    { id := "sha"
       what :=
-        "SHA-256: HACL*'s C (verified upstream in F*/Low*: memory safety + functional " ++
-          "correctness vs FIPS 180-4) + fvdep's FFI shim, chunk + streaming orchestration " ++
-          "(`c/fvdep_sha256*.c`, `FvdepIO.Hash`)"
+        "SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + " ++
+          "functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming " ++
+          "orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)"
       reason :=
         "C has no Lean semantics: HACL*'s proof = upstream evidence (no collision-resistance " ++
-          "claim); the shim + orchestration are small, reviewed + tested: `lake test` (FIPS " ++
+          "claim); the shims + orchestration are small, reviewed + tested: `lake test` (FIPS " ++
           "180-4 examples incl. 10^6 × `a`, chunked `update` = one-shot, shared-state " ++
           "branching) + S5's blind suite (stage `codec-suite`, 1,212 cases: NIST CAVP short, " ++
           "long + Monte vectors, `sha256sum` differentials, update splits, chunk arithmetic + " ++
           "the total limit at lowered ceilings, `ofReader`, `sha256File`, concurrent Tasks; the " ++
-          "C core under gcc ASan + UBSan, zero leaks)"
+          "C core under gcc ASan + UBSan, zero leaks); SHA-512: `lake test` (FIPS 180-4 " ++
+          "examples incl. 10^6 × `a`, NIST CAVP short messages + Monte, padding edges + 1 MiB " ++
+          "± 1 vs `sha512sum`, the borrowed input unchanged) + fuzz target `sha512` (the chunk " ++
+          "path at lowered ceilings = HACL's one-shot, gcc ASan + UBSan)"
       ruling := "HACL* (verified upstream) + FFI wrapper (tested)"
       boundary :=
         [``FvdepIO.Hash.sha256, ``FvdepIO.Hash.Sha256.initState, ``FvdepIO.Hash.Sha256.absorb,
-          ``FvdepIO.Hash.Sha256.squeeze] },
+          ``FvdepIO.Hash.Sha256.squeeze, ``FvdepIO.Hash.sha512] },
     { id := "toml-parse"
       what :=
         "Lake's TOML parser + elaborator (`Lake.Toml.loadToml`): text → table, repeated + " ++
@@ -7323,7 +7326,7 @@ def cliRow : Row :=
     subject := ``Cli.plan
     path := [``main, ``Cli.plan]
     noCaller := ""
-    residue := ["interpreter", "hacl-sha256", "runtime"]
+    residue := ["interpreter", "sha", "runtime"]
     unproven := [] }
 
 /-- U7 Part B B·T: `fvdep trust`'s text (tested data). -/
@@ -7671,13 +7674,13 @@ def hashFrameRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U3 S + H3: the digest producers call (tested residue `hacl-sha256`). -/
+/-- U3 S + H3: the digest producers call (tested residue `sha`). -/
 def sha256DigestRow : Row :=
   { component := `FvdepIO.Sha256
     contract := "U3 S1–S4 + H3"
     claim :=
       "`digest t files` = lowercase hex of SHA-256 over `frame t.spelling files`; SHA-256 = " ++
-        "HACL*'s verified C behind the FFI (tested residue `hacl-sha256`; `digest` itself: S5's " ++
+        "HACL*'s verified C behind the FFI (tested residue `sha`; `digest` itself: S5's " ++
         "blind suite, stage `codec-suite`, against an independent frame encoder). Its hash step " ++
         "`sha256Hex` = `fvdep index`'s (`Cli.sha` over `entryFrame` = `digest .entry` of the " ++
         "closure files, by `rfl` in `tool/Tests.lean`)."
@@ -7686,7 +7689,7 @@ def sha256DigestRow : Row :=
     path := []
     noCaller := "support"
     residue := ["runtime"]
-    unproven := ["hacl-sha256"] }
+    unproven := ["sha"] }
 
 /-- U3 S3: streaming SHA-256; the byte count saturates (never wraps) on its way to the C check. -/
 def sha256StreamRow : Row :=
@@ -7694,14 +7697,28 @@ def sha256StreamRow : Row :=
     contract := "U3 S3"
     claim :=
       "`saturate`, the byte count `finish` passes to the C limit check (2^61 bytes; residue " ++
-        "`hacl-sha256`), = min n (2^64 − 1), never wrapped. `update`, `finish`, `ofReader` + " ++
+        "`sha`), = min n (2^64 − 1), never wrapped. `update`, `finish`, `ofReader` + " ++
         "`sha256File` join a row's subject closure when U8 wires them."
     claims := [(``HashClaims.saturateLaw, ``FvdepAudit.Hash.Proof.saturate_toNat)]
     subject := ``FvdepIO.Hash.Sha256.saturate
     path := []
     noCaller := "support"
     residue := ["runtime"]
-    unproven := ["hacl-sha256"] }
+    unproven := ["sha"] }
+
+/-- U13 I3 + A5: SHA-512 for an npm archive's `dist.integrity` (tested residue `sha`). -/
+def sha512Row : Row :=
+  { component := `FvdepIO.Sha512
+    contract := "U13 I3 + A5"
+    claim :=
+      "`sha512Hex b` = lowercase hex of SHA-512 over `b`; SHA-512 = HACL*'s verified C behind " ++
+        "the FFI (tested residue `sha`). `start` (U13-P4b) + `admit` (U13-P6) call it."
+    claims := []
+    subject := ``FvdepIO.Hash.sha512Hex
+    path := []
+    noCaller := "U13"
+    residue := ["runtime"]
+    unproven := ["sha"] }
 
 /-- U3 T1 + T5: the text stage before Lake's parser. -/
 def manifestTextRow : Row :=
@@ -8546,7 +8563,7 @@ def indexCommandRow : Row :=
     subject := ``FvdepCore.Index.Command.plan
     path := [``main, ``Cli.plan, ``FvdepCore.Index.Command.plan]
     noCaller := ""
-    residue := ["interpreter", "lean-env", "hacl-sha256", "runtime"]
+    residue := ["interpreter", "lean-env", "sha", "runtime"]
     unproven := [] }
 
 def indexFillerRow : Row :=
@@ -9257,7 +9274,7 @@ def admitPlanRow : Row :=
     residue :=
       ["interpreter", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
         "lean-parser", "observe-driver", "kernels", "export-parse", "toolchain-install",
-        "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "project-snapshot", "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U7 Part B: admission's effects (tested residues). -/
@@ -9279,7 +9296,7 @@ def admitEffectsRow : Row :=
     subject := ``FvdepIO.Admit.perform
     path := []
     noCaller := "support"
-    residue := ["hacl-sha256", "sys-shim", "os", "runtime"]
+    residue := ["sha", "sys-shim", "os", "runtime"]
     unproven :=
       ["git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
         "observe-driver", "kernels", "toolchain-install", "project-snapshot"] }
@@ -9310,7 +9327,7 @@ def workflowEffectsRow : Row :=
     subject := ``FvdepIO.Workflow.perform
     path := []
     noCaller := "support"
-    residue := ["hacl-sha256", "sys-shim", "os", "runtime"]
+    residue := ["sha", "sys-shim", "os", "runtime"]
     unproven :=
       ["workflow-io", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
         "lean-parser", "kernels", "toolchain-install", "project-snapshot", "oracle-driver",
@@ -9454,8 +9471,8 @@ def judgeKernelStepRow : Row :=
     path := []
     noCaller := "support"
     residue :=
-      ["kernels", "export-parse", "toolchain-install", "sandbox-spawn", "step-helper",
-        "hacl-sha256", "bwrap", "os", "runtime"]
+      ["kernels", "export-parse", "toolchain-install", "sandbox-spawn", "step-helper", "sha",
+        "bwrap", "os", "runtime"]
     unproven := ["kernel-steps"] }
 
 /-- U7 V1–V2: the verification profile `verification`. -/
@@ -9891,7 +9908,7 @@ def librarySnapshotRow : Row :=
     subject := ``FvdepIO.Library.snapshot
     path := []
     noCaller := "support"
-    residue := ["sandbox-spawn", "sys-shim", "hacl-sha256", "os", "runtime"]
+    residue := ["sandbox-spawn", "sys-shim", "sha", "os", "runtime"]
     unproven := ["library-store", "git"] }
 
 /-- U5b P1–P2: each candidate's manifest observed + the chosen one read (tested residue
@@ -10043,7 +10060,7 @@ def cacheRow : Row :=
     subject := ``FvdepIO.Cache.build
     path := []
     noCaller := "support"
-    residue := ["bwrap", "lean-toolchain", "hacl-sha256", "sys-shim", "os", "runtime"]
+    residue := ["bwrap", "lean-toolchain", "sha", "sys-shim", "os", "runtime"]
     unproven := ["cache-fs", "sandbox-spawn"] }
 
 /-- U5 K2: a module's header observation (Lean's own header parser). -/
@@ -10073,7 +10090,7 @@ def toolchainRow : Row :=
     subject := ``FvdepIO.Toolchain.fingerprint
     path := []
     noCaller := "support"
-    residue := ["hacl-sha256", "sys-shim", "os", "runtime"]
+    residue := ["sha", "sys-shim", "os", "runtime"]
     unproven := ["cache-fs"] }
 
 /-- U5 S1: the project snapshot. -/
@@ -10125,7 +10142,7 @@ def phaseRunRow : Row :=
     subject := ``FvdepIO.Phase.check
     path := []
     noCaller := "support"
-    residue := ["bwrap", "lean-toolchain", "hacl-sha256", "sys-shim", "os", "runtime"]
+    residue := ["bwrap", "lean-toolchain", "sha", "sys-shim", "os", "runtime"]
     unproven := ["sandbox-spawn", "step-helper", "cache-fs"] }
 
 /-- U5b E1 + U10 C1/C4: the target grammar. -/
@@ -10377,7 +10394,7 @@ def oracleCommandRow : Row :=
     noCaller := ""
     residue :=
       ["interpreter", "library-store", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap",
-        "lean-toolchain", "oracle-driver", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "lean-toolchain", "oracle-driver", "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U5b W0 + W5 + V3: the evaluation step's source (residue `oracle-driver`). -/
@@ -10466,7 +10483,7 @@ def profileCheckPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
         "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
-        "adapter-step", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "adapter-step", "sha", "toml-parse", "runtime", "os"]
     unproven := ["oracle-driver"] }
 
 /-- U10 C6: the sample step's output reader. -/
@@ -10541,7 +10558,7 @@ def oracleEffectsRow : Row :=
     subject := ``FvdepIO.Oracle.view
     path := []
     noCaller := "support"
-    residue := ["hacl-sha256", "toml-parse", "sys-shim", "os", "runtime"]
+    residue := ["sha", "toml-parse", "sys-shim", "os", "runtime"]
     unproven :=
       ["library-store", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap",
         "lean-toolchain", "oracle-driver"] }
@@ -10703,7 +10720,7 @@ def checkPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "library-store", "git", "cache-fs", "sandbox-spawn",
         "step-helper", "bwrap", "lean-toolchain", "lean-parser", "kernels", "toolchain-install",
-        "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "project-snapshot", "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 K1 + K2: `fvdep lock` as a pure effect plan. -/
@@ -10753,7 +10770,7 @@ def lockPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "cache-fs",
         "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser", "kernels",
-        "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "toolchain-install", "project-snapshot", "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 S1–S3: `fvdep status` as a pure effect plan. -/
@@ -10804,7 +10821,7 @@ def statusPlanRow : Row :=
     noCaller := ""
     residue :=
       ["interpreter", "workflow-io", "lock-receipts", "sys-shim", "library-store", "git",
-        "project-snapshot", "lean-parser", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "project-snapshot", "lean-parser", "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 I1 + I2: `fvdep init` as a pure effect plan. -/
@@ -10838,8 +10855,8 @@ def initPlanRow : Row :=
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Init.plan]
     noCaller := ""
     residue :=
-      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot", "sha",
+        "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U11 F: `fvdep fetch` as a pure effect plan. -/
@@ -10881,8 +10898,7 @@ def fetchPlanRow : Row :=
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Fetch.plan]
     noCaller := ""
     residue :=
-      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "hacl-sha256", "runtime",
-        "os"]
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "sha", "runtime", "os"]
     unproven := [] }
 
 /-- U11 O1–O6: `fvdep outdated` as a pure effect plan. -/
@@ -10929,8 +10945,8 @@ def outdatedPlanRow : Row :=
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Outdated.plan]
     noCaller := ""
     residue :=
-      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot", "sha",
+        "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U11 U1–U4 + T9: `fvdep upgrade` as a pure effect plan. -/
@@ -10985,7 +11001,7 @@ def upgradePlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "cache-fs",
         "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser", "kernels",
-        "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "runtime", "os"]
+        "toolchain-install", "project-snapshot", "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U11 O2: one manifest module's `outdated` row. -/
@@ -11189,7 +11205,7 @@ def diffPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
         "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+        "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 R1 + R2: `fvdep list` as a pure effect plan. -/
@@ -11232,8 +11248,8 @@ def listPlanRow : Row :=
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Report.listPlan]
     noCaller := ""
     residue :=
-      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot", "sha",
+        "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 R1 + R3: `fvdep show` as a pure effect plan. -/
@@ -11280,7 +11296,7 @@ def showPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
         "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+        "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 R1 + R4: `fvdep brief` as a pure effect plan. -/
@@ -11317,7 +11333,7 @@ def briefPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
         "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "toolchain-install",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+        "sha", "toml-parse", "runtime", "os"]
     unproven := [] }
 
 /-- U8 C10: an adapter's reply lines read. -/
@@ -11851,7 +11867,7 @@ def buildLibPlanRow : Row :=
     residue :=
       ["interpreter", "workflow-io", "sys-shim", "lock-receipts", "library-store", "git",
         "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
-        "toolchain-install", "project-snapshot", "hacl-sha256", "toml-parse", "c-shim", "c-build",
+        "toolchain-install", "project-snapshot", "sha", "toml-parse", "c-shim", "c-build",
         "runtime", "os"]
     unproven := [] }
 
@@ -12481,7 +12497,7 @@ def growCliRow : Row :=
     subject := ``FvdepCore.Grow.Cli.plan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan]
     noCaller := ""
-    residue := ["growth-io", "interpreter", "hacl-sha256", "os"]
+    residue := ["growth-io", "interpreter", "sha", "os"]
     unproven := [] }
 
 /-- U13 Q2 + A2: `queue add <t>` as a pure effect plan. -/
@@ -12508,7 +12524,7 @@ def growQueueAddRow : Row :=
     subject := ``FvdepCore.Grow.Queue.addPlan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Queue.addPlan]
     noCaller := ""
-    residue := ["growth-io", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 Q3 + A2: `queue remove <t>` as a pure effect plan. -/
@@ -12528,7 +12544,7 @@ def growQueueRemoveRow : Row :=
     subject := ``FvdepCore.Grow.Queue.removePlan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Queue.removePlan]
     noCaller := ""
-    residue := ["growth-io", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 Q4: `queue list` as a pure effect plan. -/
@@ -12546,7 +12562,7 @@ def growQueueListRow : Row :=
     subject := ``FvdepCore.Grow.Queue.listPlan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Queue.listPlan]
     noCaller := ""
-    residue := ["growth-io", "hacl-sha256", "project-snapshot", "os"]
+    residue := ["growth-io", "sha", "project-snapshot", "os"]
     unproven := [] }
 
 /-- U13 S1: the state root's examination. -/
@@ -12649,7 +12665,7 @@ def growNextRow : Row :=
     subject := ``FvdepCore.Grow.Next.plan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Next.plan]
     noCaller := ""
-    residue := ["growth-io", "http", "git", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "http", "git", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 G4 + F3: the ref listing's reader + growth's names. -/
@@ -12702,7 +12718,7 @@ def growStatusRow : Row :=
     subject := ``FvdepCore.Grow.Overview.plan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Overview.plan]
     noCaller := ""
-    residue := ["growth-io", "git", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "git", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 K + A2: `rank` as a pure effect plan. -/
@@ -12734,7 +12750,7 @@ def growRankRow : Row :=
     subject := ``FvdepCore.Grow.Rank.plan
     path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Rank.plan]
     noCaller := ""
-    residue := ["growth-io", "http", "hacl-sha256", "project-snapshot", "sys-shim", "os"]
+    residue := ["growth-io", "http", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
 /-- U13 S1–S4, A2, B6, F1, F3, K2: `fvdep-grow`'s interpreter (residues `growth-io` + `http`). -/
@@ -12832,8 +12848,8 @@ def scanPlanRow : Row :=
     path := [``main, ``Cli.plan, ``FvdepCore.Workflow.Scan.plan]
     noCaller := ""
     residue :=
-      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot",
-        "hacl-sha256", "toml-parse", "runtime", "os"]
+      ["interpreter", "workflow-io", "sys-shim", "library-store", "git", "project-snapshot", "sha",
+        "toml-parse", "runtime", "os"]
     unproven := [] }
 
 def ledger : Ledger :=
@@ -12844,7 +12860,7 @@ def ledger : Ledger :=
     rows :=
       [cliRow, trustRow, planRow, interpreterRow, versionRow, idsRow, evidenceRow, statusRow,
         jsonValueRow, jsonDecodeRow, jsonPrintRow, docReceiptRow, docLockRow, docEnvelopeRow,
-        docClipRow, hashFrameRow, sha256DigestRow, sha256StreamRow, manifestTextRow,
+        docClipRow, hashFrameRow, sha256DigestRow, sha256StreamRow, sha512Row, manifestTextRow,
         manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
         sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
         sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,

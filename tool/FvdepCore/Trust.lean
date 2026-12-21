@@ -26,9 +26,9 @@ def residues : List (String × String) :=
       "The Lean compiler and runtime. fvdep trusts that compiled code behaves as the checked " ++
         "definitions say."),
     ("os", "The operating system: its filesystem and its process semantics."),
-    ("hacl-sha256",
-      "SHA-256 from HACL*, whose C code is verified upstream for memory safety and " ++
-        "correctness. fvdep's FFI wrapper around it is tested."),
+    ("sha",
+      "SHA-256 and SHA-512 from HACL*, whose C code is verified upstream for memory safety " ++
+        "and correctness. fvdep's FFI wrappers around them are tested."),
     ("toml-parse",
       "The TOML parser of Lake, Lean's build tool, which reads project manifests. It is part " ++
         "of the Lean toolchain."),
