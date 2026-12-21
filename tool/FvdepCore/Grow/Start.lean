@@ -29,17 +29,10 @@ def archiveSecs : Nat := 300
 /-- I3: an archive request accepts HTTP 200 alone. -/
 def archiveAccepts : List Nat := [200]
 
-/-- I3 + I7: one archive request in the staging `dir` — curl (200), the answer's read (at most 256
-MiB) → its bytes, else the cause. -/
+/-- I3 + I7: one archive request in the staging `dir` (`Rank.request`: 256 MiB, 300 s, 200
+alone) → its bytes, else the cause. -/
 def archive (dir url : String) : Plan (Except String ByteArray) :=
-  ask (.http url archiveCap archiveSecs dir) Response.http? (.pure (.error (internalText "curl")))
-    fun o =>
-    match Rank.statusCause archiveAccepts o with
-    | .error c => .pure (.error c)
-    | .ok _ =>
-      .step (.file dir Rank.answerName archiveCap) fun
-        | .file fo => .pure (Rank.bodyCause archiveCap fo)
-        | _ => .pure (.error (internalText "the answer's read"))
+  Rank.request archiveCap archiveSecs archiveAccepts dir url
 
 /-- One staged input: its name, its URL, its bytes + their SHA-256 (hex). -/
 structure Got where

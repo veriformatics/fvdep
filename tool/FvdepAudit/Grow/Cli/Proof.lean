@@ -213,8 +213,9 @@ theorem fixed_exact (args : List String) : FixedS args (fixed args) := by
     exact h4 c he
 
 /-- C1: the plan of a line = its command's plan (`queue`: Q2–Q4; `rank`: K over SHA-256; `next`:
-C3 over SHA-256; `start`: A3 over SHA-256 + SHA-512; `status`: C4 over SHA-256; the others: the
-interim refusal), every line outside the grammar = `fixed`'s outcome written. -/
+C3 over SHA-256; `start`: A3 over SHA-256 + SHA-512; `input`: A7 over SHA-256; `status`: C4 over
+SHA-256; the others: the interim refusal), every line outside the grammar = `fixed`'s outcome
+written. -/
 theorem plan_routes (args : List String) :
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
       (∀ t, parse args = some (.queueRemove t) → plan args = Queue.removePlan t) ∧
@@ -222,11 +223,12 @@ theorem plan_routes (args : List String) :
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
       (parse args = some .next → plan args = Next.plan sha) ∧
       (parse args = some .start → plan args = Start.plan sha sha512) ∧
+      (∀ n u, parse args = some (.input n u) → plan args = Download.plan sha n u) ∧
       (parse args = some .status → plan args = Overview.plan sha) ∧
       (parse args = none → plan args = emit (fixed args)) := by
   refine
-      ⟨fun t h => ?_, fun t h => ?_, fun h => ?_, fun f h => ?_, fun h => ?_, fun h => ?_, fun h =>
-        ?_, fun h => ?_⟩ <;>
+      ⟨fun t h => ?_, fun t h => ?_, fun h => ?_, fun f h => ?_, fun h => ?_, fun h => ?_,
+        fun n u h => ?_, fun h => ?_, fun h => ?_⟩ <;>
     simp [plan, h]
 
 end FvdepAudit.Grow.Cli.Proof

@@ -133,6 +133,13 @@ def writeText (root why : String) : String :=
 def encodeText (e : Doc.DocError) : String :=
   s!"internal: the growth state could not be encoded ({e.render})"
 
+/-- A4's refusal lines (tested presentation): `no attempt <n>` | `attempt <n> is not live: …`. -/
+def fenceText (n : Nat) : FenceStop → String
+  | .unknown => s!"no attempt {n}"
+  | .expired l => s!"attempt {n} is not live: expired at {Library.utcText l}"
+  | .superseded => s!"attempt {n} is not live: superseded"
+  | .ended r => s!"attempt {n} is not live: ended {r.text}"
+
 /-! ## S5 + F1 -/
 
 /-- S5: `config.toml` read (U5 S1, at most 64 KiB): the settings (absent = every default) to `k`,

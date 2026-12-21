@@ -444,15 +444,18 @@ def listing (root : String) (rel : List String) (cap : Nat) (k : Dir → Plan Ou
     | .over => .pure (refusal [overText root rel cap])
     | .fault why => .pure (refusal [listText root rel why])
 
-/-- F3: each attempt's `inputs/`, `record/` + `record/files/` listed in order (`acc` newest
-first), then `k` with them in state order. -/
+/-- F3: attempt `n`'s `inputs/`, `record/` + `record/files/` listed in order, then `k` with
+them. -/
+def dirsOf (root : String) (n : Nat) (k : Dirs → Plan Outcome) : Plan Outcome :=
+  listing root ["attempts", toString n, "inputs"] dirCap fun i =>
+    listing root ["attempts", toString n, "record"] dirCap fun r =>
+      listing root ["attempts", toString n, "record", "files"] dirCap fun f => k ⟨i, r, f⟩
+
+/-- F3: each attempt's directories listed in order (`dirsOf`; `acc` newest first), then `k` with
+them in state order. -/
 def dirsGo (root : String) (k : List Dirs → Plan Outcome) : List Attempt → List Dirs → Plan Outcome
   | [], acc => k acc.reverse
-  | a :: as, acc =>
-    listing root ["attempts", toString a.n, "inputs"] dirCap fun i =>
-      listing root ["attempts", toString a.n, "record"] dirCap fun r =>
-        listing root ["attempts", toString a.n, "record", "files"] dirCap fun f =>
-          dirsGo root k as (⟨i, r, f⟩ :: acc)
+  | a :: as, acc => dirsOf root a.n fun d => dirsGo root k as (d :: acc)
 
 /-! ## The plan -/
 

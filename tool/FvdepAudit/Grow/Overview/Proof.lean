@@ -166,13 +166,26 @@ theorem dirsRun_congr (root : String) (res : Outcome) :
           listRun_congr _ _ _ rest2 res fun f rest3 =>
             dirsRun_congr root res as rest3 fun ds rest4 => h (⟨i, r, f⟩ :: ds) rest4
 
+/-- F3: attempt `n`'s three listings, then `k` with them. -/
+theorem runs_dirsOf (root : String) (n : Nat) (k : Dirs → Plan Outcome) (evs : Evs) (res : Outcome)
+    (P : Dirs → Evs → Prop) (hk : ∀ d rest, Plan.Runs (k d) rest (some res) ↔ P d rest) :
+    Plan.Runs (dirsOf root n k) evs (some res) ↔
+      ListRun root ["attempts", toString n, "inputs"] 4096 evs res fun i rest =>
+        ListRun root ["attempts", toString n, "record"] 4096 rest res fun r rest2 =>
+          ListRun root ["attempts", toString n, "record", "files"] 4096 rest2 res fun f rest3 =>
+            P ⟨i, r, f⟩ rest3 := by
+  unfold dirsOf
+  refine runs_listing _ _ _ _ evs res _ fun i rest => ?_
+  refine runs_listing _ _ _ _ rest res _ fun r rest2 => ?_
+  exact runs_listing _ _ _ _ rest2 res _ fun f rest3 => hk _ rest3
+
 theorem runs_dirsGo (root : String) (k : List Dirs → Plan Outcome) (res : Outcome) :
     ∀ (as : List Attempt) (acc : List Dirs) (evs : Evs),
       Plan.Runs (dirsGo root k as acc) evs (some res) ↔
         DirsRun root res as (fun ds rest => Plan.Runs (k (acc.reverse ++ ds)) rest (some res)) evs
   | [], acc, evs => by simp only [dirsGo, DirsRun, List.append_nil]
   | a :: as, acc, evs => by
-    simp only [dirsGo, DirsRun]
+    simp only [dirsGo, dirsOf, DirsRun]
     refine runs_listing _ _ _ _ evs res _ fun i rest => ?_
     refine runs_listing _ _ _ _ rest res _ fun r rest2 => ?_
     refine runs_listing _ _ _ _ rest2 res _ fun f rest3 => ?_
@@ -347,6 +360,17 @@ theorem only_listing {P : FvdepCore.Eff → Prop} (root : String) (rel : List St
   | fault _ => exact .pure _
   | entries _ => exact hk _
 
+theorem only_dirsOf {P : FvdepCore.Eff → Prop} (root : String) (n : Nat) (k : Dirs → Plan Outcome)
+    (hl :
+      P (.grow (.list root ["attempts", toString n, "inputs"] dirCap)) ∧
+        P (.grow (.list root ["attempts", toString n, "record"] dirCap)) ∧
+        P (.grow (.list root ["attempts", toString n, "record", "files"] dirCap)))
+    (hk : ∀ d, Only P (k d)) : Only P (dirsOf root n k) := by
+  unfold dirsOf
+  exact
+    only_listing _ _ _ _ hl.1 fun _ =>
+      only_listing _ _ _ _ hl.2.1 fun _ => only_listing _ _ _ _ hl.2.2 fun _ => hk _
+
 theorem only_dirsGo {P : FvdepCore.Eff → Prop} (root : String) (k : List Dirs → Plan Outcome)
     (hl :
       ∀ n,
@@ -358,10 +382,7 @@ theorem only_dirsGo {P : FvdepCore.Eff → Prop} (root : String) (k : List Dirs 
   | [], _ => hk _
   | a :: as, acc => by
     simp only [dirsGo]
-    exact
-      only_listing _ _ _ _ (hl _).1 fun _ =>
-        only_listing _ _ _ _ (hl _).2.1 fun _ =>
-          only_listing _ _ _ _ (hl _).2.2 fun _ => only_dirsGo root k hl hk as _
+    exact only_dirsOf root a.n _ (hl _) fun _ => only_dirsGo root k hl hk as _
 
 theorem only_atNow (root : String) (cfg : Config) (st : State) (snap : Option Snapshot) :
     Only StatusEv (atNow root cfg st snap) := by

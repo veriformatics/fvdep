@@ -269,6 +269,19 @@ def bodyCause (cap : Nat) : FvdepCore.Project.FileObs → Except String ByteArra
 /-- I7: the staged answer's name in the staging directory. -/
 def answerName : String := "answer"
 
+/-- I3 + I4 + I7: one request in the staging `dir` — curl (`secs` seconds, at most `cap` bytes,
+the accepted statuses `accepts`), the answer's read (at most `cap` bytes) → its bytes, else the
+cause. -/
+def request (cap secs : Nat) (accepts : List Nat) (dir url : String) :
+    Plan (Except String ByteArray) :=
+  ask (.http url cap secs dir) Response.http? (.pure (.error (internalText "curl"))) fun o =>
+    match statusCause accepts o with
+    | .error c => .pure (.error c)
+    | .ok _ =>
+      .step (.file dir answerName cap) fun
+        | .file fo => .pure (bodyCause cap fo)
+        | _ => .pure (.error (internalText "the answer's read"))
+
 /-- One request (K2 + I7): K2's deadline (`mono` against `t0`), curl into `<dir>/answer`, its
 status (`accept`), the answer's read (at most `cap` bytes), then `k` with the status + bytes. -/
 def get {α : Type} (dir : String) (t0 : Nat) (url : String) (cap : Nat) (accept : List Nat)

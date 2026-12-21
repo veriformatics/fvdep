@@ -16,6 +16,9 @@ import FvdepAudit.Grow.Classify.Proof
 import FvdepAudit.Grow.Cli.Proof
 import FvdepAudit.Grow.Config.Proof
 import FvdepAudit.Grow.Delta.Proof
+import FvdepAudit.Grow.Download.Proof.Allowed
+import FvdepAudit.Grow.Download.Proof.Commit
+import FvdepAudit.Grow.Download.Proof.Run
 import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Next.Proof
 import FvdepAudit.Grow.Overview.Proof
@@ -2274,6 +2277,15 @@ def fenceDecision : Prop :=
   ∀ (attach : Bool) (as : List Attempt) (n now : Nat) (r : Except FenceStop Attempt),
     fence attach as n now = r ↔ FenceS attach as n now r
 
+/-- U13 A4 `fenceInput` (`fenceExact` for `input`): a write decision of `input`'s commit follows
+the fence passing at the commit's clock reading — the first attempt numbered `n` open, its lease
+after `now`. -/
+def fenceInput : Prop :=
+  ∀ (cfg : Config) (n : Nat) (url : String) (b : ByteArray) (h : String) (d : Overview.Dirs)
+    (st : State) (now : Nat) (next : State) (ops : List Op) (refs : List RefOp) (out : List String),
+    Download.decide cfg n url b h d st now = .write next ops refs out →
+      ∃ a, FirstN st.attempts n a ∧ a.ended = none ∧ now < a.lease
+
 end FvdepLedger.Rows.FenceClaims
 
 namespace FvdepLedger.Rows.AdmissionClaims
@@ -2534,9 +2546,9 @@ stdout, exit 0; every other line = one usage line on stderr, stdout empty, exit 
 def cliGrowFixed : Prop := ∀ args : List String, FixedS args (fixed args)
 
 /-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan, a parsed `rank` line runs K's
-plan, a parsed `next` line C3's + a parsed `status` line C4's, each over SHA-256 (`sha`), a parsed
-`start` line A3's over SHA-256 + SHA-512 (`sha512`); a line outside the grammar runs `fixed`'s
-outcome. -/
+plan, a parsed `next` line C3's, a parsed `input` line A7's + a parsed `status` line C4's, each over
+SHA-256 (`sha`), a parsed `start` line A3's over SHA-256 + SHA-512 (`sha512`); a line outside the
+grammar runs `fixed`'s outcome. -/
 def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
@@ -2545,6 +2557,7 @@ def cliGrowRoutes : Prop :=
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
       (parse args = some .next → plan args = Next.plan sha) ∧
       (parse args = some .start → plan args = Start.plan sha sha512) ∧
+      (∀ n u, parse args = some (.input n u) → plan args = Download.plan sha n u) ∧
       (parse args = some .status → plan args = Overview.plan sha) ∧
       (parse args = none → plan args = emit (fixed args))
 
@@ -2738,6 +2751,67 @@ def archiveRequest : Prop :=
       Source.urlOf ms = .ok u → ∃ q, u = "https://codeload.github.com/" ++ q
 
 end FvdepLedger.Rows.StartClaims
+
+namespace FvdepLedger.Rows.InputClaims
+
+open FvdepCore FvdepCore.Grow FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Download.Spec
+
+/-- U13 A7 `inputOrder`: a completed run of `input <n> <url>` = `InputRun` (S1's root, created
+when absent; S4's state, S5's settings, B6's clock, then attempt `n` open + live at that reading
+with a free input slot — a refusal = its line, no request —; F3's listings of the attempt's
+`inputs/`, `record/` + `record/files/`, F1's floor, one staging directory, I4's request, the
+staging removed, then A2's commit, every read its premise; then the lines). -/
+def inputOrder : Prop :=
+  ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (code : UInt32),
+    Plan.Runs (Download.plan sha n url) evs (some code) ↔ InputRun sha n url evs code
+
+/-- U13 N2 `inputPrefix`: an interrupted run of `input <n> <url>` = a prefix of a completed one. -/
+def inputPrefix : Prop :=
+  ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Download.plan sha n url) evs none →
+      ∃ rest code, InputRun sha n url (evs ++ rest) code
+
+/-- U13 N2 + A7 + I4 + I7 `inputAllowed`: every effect of every run of `input <n> <url>`,
+completed or interrupted, is one `InputAllowed` names — the one request to `url` (64 MiB, 300 s)
+into a staging directory under a root + its answer's read there, attempt `n`'s three listings,
+the commit step's lock, read, replace + sweep, a removal of one name in attempt `n`'s `inputs/`,
+`record/` or `record/files/`, its `inputs/` ensured + a file put there. -/
+def inputAllowed : Prop :=
+  ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32),
+    Plan.Runs (Download.plan sha n url) evs r → ∀ x ∈ evs, InputAllowed n url x.1
+
+/-- U13 A7 + A2 `inputCommit`: a write decision of `input`'s commit (over the re-read state `st` at
+the commit's clock reading `now`, the bytes `b`, their SHA-256 `h`, the listings `d`) =
+`InputCommitS`: attempt `n` open + live at `now` with fewer than 16 inputs + the name new to
+them; every attempt numbered `n` with the input appended (stored at `now`, the URL whole); the
+attempt's unnamed files removed, `inputs/` ensured, the input put; no ref; A7's line. -/
+def inputCommit : Prop :=
+  ∀ (cfg : Config) (n : Nat) (url : String) (b : ByteArray) (h : String) (d : Overview.Dirs)
+    (st : State) (now : Nat) (next : State) (ops : List Op) (refs : List RefOp) (out : List String),
+    Download.decide cfg n url b h d st now = .write next ops refs out →
+      InputCommitS n url b h d st now next ops refs out
+
+/-- Interface §1's line rule for `input` `inputLines`: every text write of every run = lines, each
+ending in LF, with no Unicode `Cc` character inside a line. -/
+def inputLines : Prop :=
+  ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32),
+    Plan.Runs (Download.plan sha n url) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U13 I4 + I7 `inputRequest`: an input request's cap = 64 MiB, its time = 300 s, its accepted
+status = 200 alone. -/
+def inputRequest : Prop :=
+  Download.inputCap = 67108864 ∧ Download.inputSecs = 300 ∧ Download.inputAccepts = [200]
+
+end FvdepLedger.Rows.InputClaims
 
 namespace FvdepLedger.Rows.GrowStatusClaims
 
@@ -12849,6 +12923,43 @@ def growStartRow : Row :=
     residue := ["growth-io", "http", "git", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
+/-- U13 A7: `input` as a pure effect plan. -/
+def growInputRow : Row :=
+  { component := `FvdepCore.Grow.Download
+    contract := "U13 A2, A4, A7, B6, F1–F3, I4, I7, S1, S4, S5, S7"
+    claim :=
+      "A completed run of `input <n> <url>` = `InputRun` (`inputOrder`: S1's root, created " ++
+        "when absent; S4's state, S5's settings, B6's clock, then attempt `n` open + live at " ++
+        "that reading with a free input slot — a refusal = its line, no request —; F3's " ++
+        "listings of the attempt's directories, F1's floor, one staging directory, I4's " ++
+        "request, the staging removed, then A2's commit, every read its premise); an " ++
+        "interrupted run = a prefix of a completed one (`inputPrefix`); every effect = one " ++
+        "`InputAllowed` names: the one request to the URL (64 MiB, 300 s) into a staging " ++
+        "directory under a root, attempt `n`'s listings, the commit step's lock, read, " ++
+        "replace + sweep, a removal of one of attempt `n`'s unnamed files, its `inputs/` + " ++
+        "the input (`inputAllowed`); a commit's write = A7's change at the commit's clock " ++
+        "reading over the re-read state — the fence passing, a free slot, a new name —, its " ++
+        "files, no ref (`inputCommit`); a write follows the fence passing at that reading " ++
+        "(`fenceInput`); every text write = escaped lines (`inputLines`); the request's " ++
+        "literals (`inputRequest`); a parsed `input` line runs this plan over SHA-256 " ++
+        "(`cliGrowRoutes`). Data tier, tested (`lake test` GrowInputT, tester-16's attempt + " ++
+        "fault groups): the request (`Rank.request`), the name (`nameOf`), the texts."
+    claims :=
+      [(``InputClaims.inputOrder, ``FvdepAudit.Grow.Download.Proof.input_exact),
+        (``InputClaims.inputPrefix, ``FvdepAudit.Grow.Download.Proof.input_prefix),
+        (``InputClaims.inputAllowed, ``FvdepAudit.Grow.Download.Proof.input_allowed),
+        (``InputClaims.inputCommit, ``FvdepAudit.Grow.Download.Proof.input_commit),
+        (``InputClaims.inputLines, ``FvdepAudit.Grow.Download.Proof.input_lines),
+        (``InputClaims.inputRequest, ``FvdepAudit.Grow.Download.Proof.input_request),
+        (``FenceClaims.fenceInput, ``FvdepAudit.Grow.Download.Proof.fence_input),
+        (``GrowRunClaims.commitOnExact, ``FvdepAudit.Grow.Run.Proof.runs_commitOn),
+        (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
+    subject := ``FvdepCore.Grow.Download.plan
+    path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Download.plan]
+    noCaller := ""
+    residue := ["growth-io", "http", "sha", "project-snapshot", "sys-shim", "os"]
+    unproven := [] }
+
 /-- U13 G4 + F3: the ref listing's reader + growth's names. -/
 def growRefsRow : Row :=
   { component := `FvdepCore.Grow.Refs
@@ -13088,8 +13199,9 @@ def ledger : Ledger :=
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
         growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
         growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
-        growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growRefsRow,
-        growStatusRow, growRootRow, growCommitRow, growEmitRow, growExecuteRow, growHttpRow]
+        growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growInputRow,
+        growRefsRow, growStatusRow, growRootRow, growCommitRow, growEmitRow, growExecuteRow,
+        growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main

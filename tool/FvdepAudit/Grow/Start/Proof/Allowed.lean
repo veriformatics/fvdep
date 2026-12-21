@@ -243,15 +243,8 @@ theorem archive_request :
 
 theorem only_archive (dir url : String)
     (hh : StartEv (.grow (.http url archiveCap archiveSecs dir)))
-    (hf : StartEv (.file dir Rank.answerName archiveCap)) : Only StartEv (archive dir url) := by
-  unfold archive
-  refine only_ask _ _ _ _ hh (.pure _) fun o => ?_
-  split
-  · exact .pure _
-  · refine .step _ _ hf fun r _ => ?_
-    split
-    · exact .pure _
-    · exact .pure _
+    (hf : StartEv (.file dir Rank.answerName archiveCap)) : Only StartEv (archive dir url) :=
+  FvdepAudit.Grow.Rank.Proof.only_request _ _ _ dir url hh hf
 
 theorem only_archives (sha sha512 : ByteArray → String) (dir : String) (r : Req)
     (doc : Registry.Doc)

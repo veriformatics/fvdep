@@ -26,6 +26,21 @@ theorem rank_decide (sha : ByteArray → String) (root : String) (size : Nat) (s
     cases h
     exact ⟨_, b, rfl, hb, rfl, rfl⟩
 
+/-! ## One request (I3, I4, I7) -/
+
+/-- Every effect of one request: its curl run + the answer's read, both in the staging `dir`. -/
+theorem only_request {P : FvdepCore.Eff → Prop} (cap secs : Nat) (accepts : List Nat)
+    (dir url : String) (hh : P (.grow (.http url cap secs dir)))
+    (hf : P (.file dir answerName cap)) : Only P (request cap secs accepts dir url) := by
+  unfold request
+  refine only_ask _ _ _ _ hh (.pure _) fun o => ?_
+  split
+  · exact .pure _
+  · refine .step _ _ hf fun r _ => ?_
+    split
+    · exact .pure _
+    · exact .pure _
+
 /-! ## The staging's answer -/
 
 theorem plainName_iff (u : String) : plainName u = true ↔ PlainS u := by
