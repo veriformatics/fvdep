@@ -1,6 +1,6 @@
 # U1 Foundation — contract (agent-read)
 
-Sources: `.agent/spec.md` Decisions (Stack, Host, Public interface (`docs/interface.md` §1), Openness, Accepted risks), the IMPLEMENT body (gates: format, lint, type-check, test, spec-lint, tree-clean, scanners; security scanning in gate + CI; update automation), CLAUDE.md `Execution` (gate command, timings, step ledger, fast gate, CI gate, evidence) + `Engineering` (purpose-built checks with planted inputs, verification integrity, tiers). Precedent: fvapi `docs/contracts/U1-foundation.md` (consultant-reviewed); deltas below are fvdep's.
+Sources: `.agent/spec.md` Decisions (Stack, Host, Public interface (`docs/interface.md` §1), Openness, Accepted risks), the IMPLEMENT body (gates: format, lint, type-check, test, spec-lint, tree-clean, scanners; security scanning in gate + CI; update automation), `.agent/law/late.md` `Gate` (gate command, timings, step ledger, fast gate, CI gate) + `Engineering` (purpose-built checks with planted inputs, verification integrity, tiers), CLAUDE.md `Execution` (evidence). Precedent: fvapi `docs/contracts/U1-foundation.md` (consultant-reviewed); deltas below are fvdep's.
 
 Tiers: **kernel** = gate aggregation + selection, every check predicate that decides green, probe verdicts, runner status + lifecycle + isolation, fan-out wiring, CI-helper completion, the CLI exit mapping. **data** = package metadata + pinned-tool records (revalidated by `tools/fetch-tools.sh` digests + `lake build`).
 
