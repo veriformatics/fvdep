@@ -273,10 +273,14 @@ def migrated(c: Context) -> None:
     unchanged(project, before)
     newer = clone(index)
     op, prof = from_index(newer, id), from_index(newer, profile, kind="profiles")
+    # B6: every profile over the removed contract leaves with it, however many the library lists.
+    gone = [p for p in newer["profiles"] if any(o["contract"] == f"{id}@{V0}" for o in p["operations"])]
+    assert prof in gone
     newer["operations"].remove(op)
-    newer["profiles"].remove(prof)
-    newer["removed"] = [removed(op, old, OLD_TOOLCHAIN), removed(prof, old, OLD_TOOLCHAIN, kind="profile")]
-    newer["notices"] = [notice(id=id, reason="failed simulated migration"), notice(id=profile, reason="dependent contract removed")]
+    newer["profiles"] = [p for p in newer["profiles"] if p not in gone]
+    newer["removed"] = [removed(op, old, OLD_TOOLCHAIN), *(removed(p, old, OLD_TOOLCHAIN, kind="profile") for p in gone)]
+    newer["notices"] = [notice(id=id, reason="failed simulated migration"),
+                        *(notice(p["version"], id=p["id"], reason="dependent contract removed") for p in gone)]
     newer["toolchain"] = current
     (root / "lean-toolchain").write_text(current + "\n")
     new = pin_index(c, root, newer)
@@ -284,5 +288,7 @@ def migrated(c: Context) -> None:
     set_pin(c, project, new)
     c.call("check", "--json", cwd=project).code(2).stderr(f"{id}@{V0}", "was removed").envelope("check")
     c.call("show", f"{id}@{V0}", cwd=project).code(0).stdout(op["digest"], old, "failed simulated migration")
-    c.call("show", f"{profile}@{V0}", cwd=project).code(0).stdout(prof["digest"], old, "dependent contract removed")
+    for row in gone:
+        c.call("show", f"{row['id']}@{row['version']}", cwd=project).code(0).stdout(
+            row["digest"], old, "dependent contract removed")
     c.call("outdated", cwd=project).code(0).stdout(f"{id}  {V0}  no unretracted version", "failed simulated migration")
