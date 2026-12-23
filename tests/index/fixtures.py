@@ -14,10 +14,11 @@ P = "FvdepProofs.Registry.Base64.Encode.V1_0_0"
 R = "Fvdep.Registry.Types.V1"
 TOOLCHAIN = "leanprover/lean4:v4.35.0"
 LAUNCH = ["base64.decode", "base64.decode_url", "base64.encode", "base64.encode_url",
-          "semver.compare", "semver.parse"]
+          "regexp.escape", "semver.compare", "semver.parse"]
 OBLIGATIONS = {
     "base64.encode": ["bits", "length"], "base64.encode_url": ["bits", "length"],
     "base64.decode": ["inverse", "canonical"], "base64.decode_url": ["inverse", "canonical"],
+    "regexp.escape": ["readsBack", "noOtherPunctuator", "headSafe"],
     "semver.parse": ["onlyValid", "canonical", "complete"],
     "semver.compare": ["swap", "trans", "eqIff", "precedence"],
 }

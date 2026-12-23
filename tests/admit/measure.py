@@ -24,10 +24,13 @@ import time
 
 REPO = Path(__file__).resolve().parents[2]
 OPS = [f"ADMITTED {x}@1.0.0" for x in ("base64.encode", "base64.decode", "base64.encode_url",
-                                      "base64.decode_url", "semver.parse", "semver.compare")]
+                                      "base64.decode_url", "semver.parse", "semver.compare",
+                                      "regexp.escape")]
 # The profiles' lines (U10 B2: the published entries, then the previews, registry order each).
 PROFILES = ["ADMITTED crates:base64@0.22.1@1.0.0", "ADMITTED cpython:base64@3.14@1.0.0",
             "ADMITTED npm:base64-js@1.5.1@1.0.0", "ADMITTED npm:semver@7.7.3@1.0.0",
+            "ADMITTED npm:semver@7.8.6@1.0.0",
+            "ADMITTED npm:escape-string-regexp@5.0.0@1.0.0",
             "PREVIEW npm:base64-js@1.5.1@1.1.0: 1 of 7 claims unproven",
             "  detail: FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.toByteArrayExact: has no proof"]
 LAUNCH = OPS + PROFILES

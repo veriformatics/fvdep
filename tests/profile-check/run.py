@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Stage `profile-check` (docs/contracts/U10-profiles.md H2): every launch profile entry against its
+"""Stage `profile-check` (docs/contracts/U10-profiles.md H2): every profile entry against its
 package through the shipped CLI. From the tree's root, over a library repository built from the tree
 (one commit = FVDEP_LIBRARY_URL's head) + a fresh cache, `fvdep profile <p>@<v> --check -- <argv>
 --runtime <name> <version>` (the row's runtime) must exit 0 + print exactly
 `MODEL MATCHES <p>@<v> (<n> inputs)`, n = the census (tests/profile-check/Census.lean: each operation's
 evaluated samples + its deviations' witnesses). Before any run: tests/profile-check/entries.tsv lists
-every nonempty profile row of index.json once, the rows' operations = the launch set (contract L1–L4),
+every nonempty profile row of index.json once, the rows' operations = `LAUNCH` (contract L1–L4 + growth),
 the census agrees with the rows, each measured archive's digest = its row's artifact. The trees
-(tools/trees.lock: profile-node, profile-rust, base64-js, semver, base64-crate, cpython) are installed by
+(`TREES`, pinned by tools/trees.lock) are installed by
 tools/fetch-tools.sh; the Rust harness is built here into .gate/profile-check/bin (on PATH).
 Usage: bash tests/profile-check/run.sh [--entry <p>@<v>] (--entry: that entry's run alone — a narrowed
 run vouches for nothing; every check before the runs still runs; an --entry naming no listed entry
@@ -30,21 +30,26 @@ HERE = ROOT / "tests/profile-check"
 FVDEP = ROOT / "tool/.lake/build/bin/fvdep"
 WORK = ROOT / ".gate/profile-check"
 SKIP = {".scratch", ".git", ".gate", ".tools", "prototype", "tests", "tool", "examples"}
-TREES = ("profile-node", "profile-rust", "base64-js", "semver", "base64-crate", "cpython")
+TREES = ("profile-node", "profile-rust", "base64-js", "semver", "semver-7.8.6", "base64-crate", "cpython",
+         "escape-string-regexp")
 # The library's profiles (contract U10 L1–L4 + the growth merges' rows, U13 M2): each id's operations over its
 # nonempty entries.
 LAUNCH = {
     "crates:base64@0.22.1": {"STANDARD.encode", "STANDARD.decode", "URL_SAFE.encode", "URL_SAFE.decode"},
     "cpython:base64@3.14": {"b64encode", "urlsafe_b64encode", "b64decode_validate"},
     "npm:base64-js@1.5.1": {"fromByteArray", "toByteArray"},
+    "npm:escape-string-regexp@5.0.0": {"escapeStringRegexp"},
     "npm:semver@7.7.3": {"parse", "valid", "compare"},
+    "npm:semver@7.8.6": {"parse", "valid", "compare"},
 }
 # Each id's measured archive: its tree + the digest its profile's artifact names.
 ARTIFACT = {
     "crates:base64@0.22.1": ("base64-crate", "sha256"),
     "cpython:base64@3.14": ("cpython", "sha256"),
     "npm:base64-js@1.5.1": ("base64-js", "sha512"),
+    "npm:escape-string-regexp@5.0.0": ("escape-string-regexp", "sha512"),
     "npm:semver@7.7.3": ("semver", "sha512"),
+    "npm:semver@7.8.6": ("semver-7.8.6", "sha512"),
 }
 failures: list[str] = []
 

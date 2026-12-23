@@ -34,6 +34,8 @@ admitted() { printf 'ADMITTED %s@1.0.0\n' "$@"; }
 profiles() {
     printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
         'ADMITTED npm:base64-js@1\.5\.1@1\.0\.0' 'ADMITTED npm:semver@7\.7\.3@1\.0\.0' \
+        'ADMITTED npm:semver@7\.8\.6@1\.0\.0' \
+        'ADMITTED npm:escape-string-regexp@5\.0\.0@1\.0\.0' \
         'PREVIEW npm:base64-js@1\.5\.1@1\.1\.0: 1 of 7 claims unproven' \
         '  detail: FvdepPreview\.Profiles\.Npm\.Base64Js\.V1_1_0\.toByteArrayExact: has no proof'
 }
@@ -60,7 +62,7 @@ launch() {
     FVDEP_CACHE=$cache "$bin" admit . >"$logs/launch.out" 2>"$logs/launch.err"
     echo $? >"$logs/launch.rc"
     judge launch 0 "$(admitted base64.encode base64.decode base64.encode_url base64.decode_url \
-        semver.parse semver.compare | sed 's/\./\\./g'; profiles)" "$s"
+        semver.parse semver.compare regexp.escape | sed 's/\./\\./g'; profiles)" "$s"
 }
 proof_failures() {
     local s lib=$logs/lib bad
@@ -86,6 +88,7 @@ proof_failures() {
         base64.decode_url | sed 's/\./\\./g')
 REFUSED semver\.parse@1\.0\.0: proof build failed \(FvdepProofs/Bad/Compile\.lean:[0-9]+: .+\)
 ADMITTED semver\.compare@1\.0\.0
+ADMITTED regexp\.escape@1\.0\.0
 $(profiles)" "$s"
 }
 # B10: a relative FVDEP_CACHE resolving inside `<dir>` (here `<dir>` = the working directory) →
