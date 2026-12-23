@@ -7,6 +7,7 @@ import FvdepProofs.Registry.Base64.EncodeUrl.V1_0_0
 import FvdepProofs.Registry.Profiles.Cpython.Base64.V1_0_0
 import FvdepProofs.Registry.Profiles.Crates.Base64.V1_0_0
 import FvdepProofs.Registry.Profiles.Npm.Base64Js.V1_0_0
+import FvdepProofs.Registry.Profiles.Npm.Semver.At7x8x6.V1_0_0
 import FvdepProofs.Registry.Profiles.Npm.Semver.V1_0_0
 import FvdepProofs.Registry.Semver.Compare.V1_0_0
 import FvdepProofs.Registry.Semver.Parse.V1_0_0
