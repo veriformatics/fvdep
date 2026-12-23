@@ -416,13 +416,10 @@ theorem runs_fromState (sha sha512 : ByteArray → String) (root : String) (memo
     refine
       runs_withConfig root _ _ evs res _ _ (fun o rest => runs_out o rest res) fun cfg rest => ?_
     refine runs_withSnapshot sha root st _ rest res _ fun snap rest2 => ?_
-    refine
-      runs_ask _ Grow.Response.now? Grow.Response.now fit_now (fun _ => rfl) _ _ rest2 res _
-        fun now rest3 => ?_
-    cases clockStop st now with
-    | some m => exact runs_out _ rest3 res
-    | none =>
-      exact runs_selected sha sha512 root cfg s0 st snap now memo onChanged Changed hc rest3 res
+    exact
+      runs_clockThen st _ _ rest2 res (fun x rest3 => rest3 = [] ∧ res = x) _
+        (fun x rest3 => runs_out x rest3 res) fun now rest3 =>
+        runs_selected sha sha512 root cfg s0 st snap now memo onChanged Changed hc rest3 res
   · have hn' : ¬st.next < maxNext := hn
     have hge : 2147483648 ≤ st.next := Nat.le_of_not_lt hn
     simp only [hn', ↓reduceIte, hge, true_and, hn, false_and, or_false]
@@ -437,13 +434,11 @@ theorem runs_round (sha sha512 : ByteArray → String) (root : String) (memo : A
     Plan.Runs (round sha sha512 root memo onChanged) evs (some res) ↔
       RoundS sha sha512 root memo Changed evs res := by
   unfold round RoundS
-  rw [runs_fit (fits_file _ _ _)]
-  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-  dsimp only
-  cases readState o with
-  | damaged why => exact runs_out _ rest res
-  | absent => exact runs_fromState sha sha512 root memo onChanged Changed hc o State.empty rest res
-  | valid st => exact runs_fromState sha sha512 root memo onChanged Changed hc o st rest res
+  exact
+    runs_withState root _ _ evs res (fun x rest => rest = [] ∧ res = x)
+      (fun o st rest => FromS sha sha512 root memo Changed o st rest res)
+      (fun x rest => runs_out x rest res) fun o st rest =>
+      runs_fromState sha sha512 root memo onChanged Changed hc o st rest res
 
 /-- E5 + C2 (`startReport`): a round's lines = `startLinesS`. -/
 theorem start_report (now : Nat) (o : Out Registry.Doc) :
@@ -455,29 +450,18 @@ theorem start_report (now : Nat) (o : Out Registry.Doc) :
 theorem start_exact (sha sha512 : ByteArray → String) (evs : Evs) (code : UInt32) :
     Plan.Runs (Start.plan sha sha512) evs (some code) ↔ StartRun sha sha512 evs code := by
   unfold Start.plan StartRun
-  rw [Plan.runs_bind_some]
-  refine
-    exists_congr fun evs₁ =>
-      exists_congr fun evs₂ =>
-        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted true evs₁ r) ?_
-  cases r with
-  | dir root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ =>
-              and_congr
-                (runs_round sha sha512 root [] _ _
-                  (fun ans rest res =>
-                    runs_round sha sha512 root ans _ _ (fun _ rest2 res2 => runs_out _ rest2 res2)
-                      rest res)
-                  evs₃ o)
-                (runs_emit o evs₄ code)
-  | absent _ => exact runs_emit _ evs₂ code
-  | stop o => exact runs_emit o evs₂ code
+  exact
+    runs_overRoot true _ _ evs code
+      (fun _ rest => Emitted (refusal [internalText "the root"]) rest code)
+      (fun root =>
+        RoundS sha sha512 root [] fun ans rest res =>
+          RoundS sha sha512 root ans (fun _ rest2 res2 => rest2 = [] ∧ res2 = refusal [changedText])
+            rest res)
+      (fun root rest => runs_noRoot root rest code) fun root rest o =>
+      runs_round sha sha512 root [] _ _
+        (fun ans rest res =>
+          runs_round sha sha512 root ans _ _ (fun _ rest2 res2 => runs_out _ rest2 res2) rest res)
+        rest o
 
 /-- A3 (`startPrefix`): an interrupted run of `start` = a prefix of a completed one. -/
 theorem start_prefix (sha sha512 : ByteArray → String) (evs : Evs)

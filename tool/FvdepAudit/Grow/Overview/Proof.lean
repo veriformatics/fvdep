@@ -197,36 +197,29 @@ theorem runs_atNow (root : String) (cfg : Config) (st : State) (snap : Option Sn
     (res : Outcome) :
     Plan.Runs (atNow root cfg st snap) evs (some res) ↔ AtRun root cfg st snap evs res := by
   unfold atNow AtRun
-  refine runs_ask _ _ Grow.Response.now fit_now (fun _ => rfl) _ _ evs res _ fun now rest => ?_
-  cases clockStop st now with
-  | some m => exact runs_out _ rest res
-  | none =>
-    refine
-      runs_ask _ _ Grow.Response.free (fit_free _) (fun _ => rfl) _ _ rest res _ fun fr rest2 => ?_
-    cases fr with
-    | error why => exact runs_out _ rest2 res
-    | ok f =>
-      refine runs_repoRead _ _ rest2 res _ fun repo rest3 => ?_
-      refine runs_listing _ _ _ _ rest3 res _ fun la rest4 => ?_
-      rw [runs_dirsGo]
-      refine dirsRun_congr root res st.attempts rest4 fun ds rest5 => ?_
-      rw [List.reverse_nil, List.nil_append, runs_out, reported_iff]
+  refine
+    runs_clockThen st _ _ evs res (fun x rest => rest = [] ∧ res = x) _
+      (fun x rest => runs_out x rest res) fun now rest => ?_
+  refine
+    runs_ask _ _ Grow.Response.free (fit_free _) (fun _ => rfl) _ _ rest res _ fun fr rest2 => ?_
+  cases fr with
+  | error why => exact runs_out _ rest2 res
+  | ok f =>
+    refine runs_repoRead _ _ rest2 res _ fun repo rest3 => ?_
+    refine runs_listing _ _ _ _ rest3 res _ fun la rest4 => ?_
+    rw [runs_dirsGo]
+    refine dirsRun_congr root res st.attempts rest4 fun ds rest5 => ?_
+    rw [List.reverse_nil, List.nil_append, runs_out, reported_iff]
 
 theorem runs_run (sha : ByteArray → String) (root : String) (evs : Evs) (res : Outcome) :
     Plan.Runs (run sha root) evs (some res) ↔ ReportRun sha root evs res := by
   unfold run ReportRun
-  rw [runs_fit (fits_file _ _ _)]
-  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-  dsimp only
-  cases readState o with
-  | damaged why => exact runs_out _ rest res
-  | absent =>
-    exact
-      runs_withConfig root _ _ rest res _ _ (fun o' rest2 => runs_out o' rest2 res) fun cfg rest2 =>
-        FvdepAudit.Grow.Next.Proof.runs_withSnapshot sha root State.empty _ rest2 res _
-          fun snap rest3 => runs_atNow root cfg State.empty snap rest3 res
-  | valid st =>
-    exact
+  exact
+    runs_withState root _ _ evs res (fun x rest => rest = [] ∧ res = x)
+      (fun _ st rest =>
+        ConfigRun root rest (fun o' rest2 => rest2 = [] ∧ res = o') fun cfg rest2 =>
+          SnapRun sha root st rest2 res fun snap rest3 => AtRun root cfg st snap rest3 res)
+      (fun x rest => runs_out x rest res) fun _ st rest =>
       runs_withConfig root _ _ rest res _ _ (fun o' rest2 => runs_out o' rest2 res) fun cfg rest2 =>
         FvdepAudit.Grow.Next.Proof.runs_withSnapshot sha root st _ rest2 res _ fun snap rest3 =>
           runs_atNow root cfg st snap rest3 res
@@ -235,22 +228,12 @@ theorem runs_run (sha : ByteArray → String) (root : String) (evs : Evs) (res :
 theorem plan_exact (sha : ByteArray → String) (evs : Evs) (code : UInt32) :
     Plan.Runs (Overview.plan sha) evs (some code) ↔ StatusRun sha evs code := by
   unfold Overview.plan StatusRun
-  rw [Plan.runs_bind_some]
-  refine
-    exists_congr fun evs₁ =>
-      exists_congr fun evs₂ =>
-        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted false evs₁ r) ?_
-  cases r with
-  | dir root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ => and_congr (runs_run sha root evs₃ o) (runs_emit o evs₄ code)
-  | absent root => exact runs_emit _ evs₂ code
-  | stop o => exact runs_emit o evs₂ code
+  exact
+    runs_overRoot false _ _ evs code
+      (fun root rest => Emitted ⟨["no growth state at " ++ root], [], 0⟩ rest code)
+      (fun root => ReportRun sha root)
+      (fun root rest => runs_emit ⟨[absentText root], [], 0⟩ rest code) fun root rest o =>
+      runs_run sha root rest o
 
 /-- C4 (`growStatusPrefix`): an interrupted run of `status` = a prefix of a completed one. -/
 theorem plan_prefix (sha : ByteArray → String) (evs : Evs)
@@ -262,34 +245,7 @@ theorem plan_prefix (sha : ByteArray → String) (evs : Evs)
 /-! ## The effects -/
 
 /-- An event fit for a `status` run: its effect allowed, a text write = escaped lines. -/
-def StatusEv (e : FvdepCore.Eff) : Prop := StatusAllowed e ∧ LinesE e
-
-theorem statusEv_quiet {e : FvdepCore.Eff} (ha : StatusAllowed e) (ho : ∀ s, e ≠ .out s)
-    (he : ∀ s, e ≠ .err s) : StatusEv e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem statusEv_grow {e : Grow.Eff} (ha : StatusAllowed (.grow e)) : StatusEv (.grow e) :=
-  statusEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem statusEv_file {d n : String} {c : Nat} (ha : StatusAllowed (.file d n c)) :
-    StatusEv (.file d n c) := statusEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem statusEv_out (ms : List String) : StatusEv (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [StatusAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem statusEv_err (ms : List String) : StatusEv (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [StatusAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
+abbrev StatusEv : FvdepCore.Eff → Prop := EvOf StatusAllowed
 
 theorem allowed_git (root : String) (sub : List String) (cap : Nat)
     (h :
@@ -387,59 +343,44 @@ theorem only_dirsGo {P : FvdepCore.Eff → Prop} (root : String) (k : List Dirs 
 theorem only_atNow (root : String) (cfg : Config) (st : State) (snap : Option Snapshot) :
     Only StatusEv (atNow root cfg st snap) := by
   unfold atNow
-  refine only_ask _ _ _ _ (statusEv_grow (by simp [StatusAllowed])) (.pure _) fun now => ?_
+  refine
+    only_clockThen st _ _ (evOf_grow (by simp [StatusAllowed])) (fun _ => .pure _) fun now => ?_
+  refine only_ask _ _ _ _ (evOf_grow (by simp [StatusAllowed])) (.pure _) fun fr => ?_
   split
   · exact .pure _
-  · refine only_ask _ _ _ _ (statusEv_grow (by simp [StatusAllowed])) (.pure _) fun fr => ?_
-    split
-    · exact .pure _
-    · refine
-        only_repoRead _ _ (statusEv_grow (by simp [StatusAllowed]))
-          (fun sub cap h => statusEv_grow (allowed_git root sub cap h)) fun _ => ?_
-      refine only_listing _ _ _ _ (statusEv_grow (by simp [StatusAllowed, attemptsCap])) fun _ => ?_
-      exact
-        only_dirsGo _ _
-          (fun n =>
-            ⟨statusEv_grow (allowed_dirs root n).1, statusEv_grow (allowed_dirs root n).2.1,
-              statusEv_grow (allowed_dirs root n).2.2⟩)
-          (fun _ => .pure _) _ _
+  · refine
+      only_repoRead _ _ (evOf_grow (by simp [StatusAllowed]))
+        (fun sub cap h => evOf_grow (allowed_git root sub cap h)) fun _ => ?_
+    refine only_listing _ _ _ _ (evOf_grow (by simp [StatusAllowed, attemptsCap])) fun _ => ?_
+    exact
+      only_dirsGo _ _
+        (fun n =>
+          ⟨evOf_grow (allowed_dirs root n).1, evOf_grow (allowed_dirs root n).2.1,
+            evOf_grow (allowed_dirs root n).2.2⟩)
+        (fun _ => .pure _) _ _
 
 theorem only_run (sha : ByteArray → String) (root : String) : Only StatusEv (run sha root) := by
   unfold run
-  refine .step _ _ (statusEv_file (by simp [StatusAllowed])) fun o _ => ?_
-  split
-  · split
-    · exact .pure _
-    · exact
-        only_withConfig root _ _ (statusEv_file (by simp [StatusAllowed])) (fun _ => .pure _)
-          fun _ =>
-          FvdepAudit.Grow.Next.Proof.only_withSnapshot sha root _ _
-            (fun d => statusEv_file (by simp [StatusAllowed])) fun _ => only_atNow _ _ _ _
-    · exact
-        only_withConfig root _ _ (statusEv_file (by simp [StatusAllowed])) (fun _ => .pure _)
-          fun _ =>
-          FvdepAudit.Grow.Next.Proof.only_withSnapshot sha root _ _
-            (fun d => statusEv_file (by simp [StatusAllowed])) fun _ => only_atNow _ _ _ _
-  · exact .pure _
+  exact
+    only_withState root _ _ (evOf_file (by simp [StatusAllowed])) (fun _ => .pure _) fun _ st =>
+      only_withConfig root _ _ (evOf_file (by simp [StatusAllowed])) (fun _ => .pure _) fun _ =>
+        FvdepAudit.Grow.Next.Proof.only_withSnapshot sha root _ _
+          (fun d => evOf_file (by simp [StatusAllowed])) fun _ => only_atNow _ _ _ _
 
 /-- Every effect of `status` = one `StatusAllowed` names, every text write = escaped lines. -/
 theorem only_plan (sha : ByteArray → String) : Only StatusEv (Overview.plan sha) := by
   unfold Overview.plan
-  refine
-    only_bind
-      (FvdepAudit.Grow.Next.Proof.only_rooted_ro (statusEv_grow (by simp [StatusAllowed])) fun _ =>
-        statusEv_grow (by simp [StatusAllowed]))
-      fun r => ?_
-  split
-  · exact only_bind (only_run sha _) (only_emit statusEv_out statusEv_err)
-  · exact only_emit statusEv_out statusEv_err _
-  · exact only_emit statusEv_out statusEv_err _
+  exact
+    only_overRoot false _ _ (evOf_grow (by simp [StatusAllowed]))
+      (fun _ => evOf_grow (by simp [StatusAllowed])) (fun h => by cases h)
+      (evOf_out fun _ => by simp [StatusAllowed]) (evOf_err fun _ => by simp [StatusAllowed])
+      (fun _ => .pure _) fun root => only_run sha root
 
 /-- C4 + N2 (`growStatusAllowed`): every effect of every run of `status`, completed or interrupted,
 = one `StatusAllowed` names. -/
 theorem status_allowed (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Overview.plan sha) evs r → ∀ x ∈ evs, StatusAllowed x.1 := fun hr x hx =>
-  (only_runs (only_plan sha) hr x hx).1
+    Plan.Runs (Overview.plan sha) evs r → ∀ x ∈ evs, StatusAllowed x.1 :=
+  only_allowed (only_plan sha)
 
 /-- Interface §1's line rule for `status` (`growStatusLines`): every text write = lines, each
 ending in LF, with no Unicode `Cc` character inside a line. -/
@@ -450,16 +391,7 @@ theorem status_lines (sha : ByteArray → String) (evs : Evs) (r : Option UInt32
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha) hr
 
 end FvdepAudit.Grow.Overview.Proof

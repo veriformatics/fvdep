@@ -102,6 +102,17 @@ def rooted (writing : Bool) : Plan Rooted :=
           else .pure (.absent root)
     else .pure (.stop (refusal [rootUsage]))
 
+/-- A writing command's answer to an absent root (`rooted true` creates it: none asks for one). -/
+def noRoot (_ : String) : Plan Outcome := .pure (refusal [internalText "the root"])
+
+/-- A command over S1's root (`writing`: created when absent): `run` under it, `absent`'s answer
+when a read-only command finds none, then the writes. -/
+def overRoot (writing : Bool) (absent run : String → Plan Outcome) : Plan UInt32 :=
+  (rooted writing).bind fun
+    | .dir root => (run root).bind emit
+    | .absent root => (absent root).bind emit
+    | .stop o => emit o
+
 /-! ## A2: the commit step -/
 
 /-- S3: the state lock. -/
@@ -140,7 +151,19 @@ def fenceText (n : Nat) : FenceStop → String
   | .superseded => s!"attempt {n} is not live: superseded"
   | .ended r => s!"attempt {n} is not live: ended {r.text}"
 
-/-! ## S5 + F1 -/
+/-! ## S4 + S5 + F1 -/
+
+/-- S4: `state.json` read once (U5 S1, at most 16 MiB): the read + its state (absent = the empty
+state) to `k`, else its refusal (damaged = `io`) to `stop`. -/
+def withState {α : Type} (root : String) (stop : Outcome → Plan α)
+    (k : FvdepCore.Project.FileObs → State → Plan α) : Plan α :=
+  .step (.file root "state.json" stateCap) fun
+    | .file o =>
+      match readState o with
+      | .damaged why => stop (refusal [damagedText root why])
+      | .absent => k o State.empty
+      | .valid st => k o st
+    | _ => stop (refusal [internalText "the state's read"])
 
 /-- S5: `config.toml` read (U5 S1, at most 64 KiB): the settings (absent = every default) to `k`,
 else its refusal (`io: …` | `config: …`) to `stop`. -/
@@ -182,6 +205,14 @@ state's latest time, or past S4's last `<t>`. -/
 def clockStop (st : State) (now : Nat) : Option String :=
   if now < latest st then some (beforeText now (latest st))
   else if Text.maxTime < now then some (pastText now) else none
+
+/-- B6 as one step: the clock read, `clockStop`'s refusal over `st` to `stop`, else its reading to
+`k`. -/
+def clockThen {α : Type} (st : State) (stop : Outcome → Plan α) (k : Nat → Plan α) : Plan α :=
+  ask .now Response.now? (stop (refusal [internalText "the clock"])) fun now =>
+    match clockStop st now with
+    | some m => stop (refusal [m])
+    | none => k now
 
 /-- S7: the headroom an open attempt's end keeps (1 MiB). -/
 def headroom : Nat := 1048576
@@ -382,37 +413,24 @@ def writeOn (root : String) (g : Guard) (next : State) (ops : List Op) (refs : L
 /-- A2 under the lock with the re-read state `st`: the clock (B6), the choice, then the write. -/
 def decideOn (root : String) (g : Guard) (decide : State → Nat → Choice) (st : State) :
     Plan Outcome :=
-  ask .now Response.now? (release root (refusal [internalText "the clock"])) fun now =>
-    match clockStop st now with
-    | some m => release root (refusal [m])
-    | none =>
-      match decide st now with
-      | .stop ls code => release root (refusal ls code)
-      | .keep out => release root ⟨out, [], 0⟩
-      | .write next ops refs out => writeOn root g next ops refs out
+  clockThen st (release root) fun now =>
+    match decide st now with
+    | .stop ls code => release root (refusal ls code)
+    | .keep out => release root ⟨out, [], 0⟩
+    | .write next ops refs out => writeOn root g next ops refs out
 
-/-- A2's commit step: the state lock (held elsewhere = `busy`), `state.json` re-read (S4: U5 S1's
-read), the read judged by `same` first — another than the command's premise = the lock released,
-then `changed` (A3's redo), unless S4's read finds it damaged (`io`: a fault is no change) —, else
-S4's read (damaged = `io`), then `decideOn`; once held, the lock is released on every path. -/
+/-- A2's commit step: the state lock (held elsewhere = `busy`), the state re-read (S4: damaged =
+`io`, whatever `same` says: a fault is no change); a read other than the command's premise (`same`)
+= the lock released, then `changed` (A3's redo), else `decideOn`; once held, the lock is released on
+every path. -/
 def commitOn (root : String) (g : Guard) (same : FvdepCore.Project.FileObs → Bool)
     (changed : Plan Outcome) (decide : State → Nat → Choice) : Plan Outcome :=
   ask (.lock (lockPath root)) Response.lock? (.pure (refusal [internalText "the lock"])) fun
     | .busy => .pure (refusal [busyText (lockPath root)])
     | .fault why => .pure (refusal [lockText (lockPath root) why])
     | .held =>
-      .step (.file root "state.json" stateCap) fun
-        | .file o =>
-          if same o then
-            match readState o with
-            | .damaged why => release root (refusal [damagedText root why])
-            | .absent => decideOn root g decide State.empty
-            | .valid st => decideOn root g decide st
-          else
-            match readState o with
-            | .damaged why => release root (refusal [damagedText root why])
-            | _ => releaseThen root changed
-        | _ => release root (refusal [internalText "the state's read"])
+      withState root (release root) fun o st =>
+        if same o then decideOn root g decide st else releaseThen root changed
 
 /-- A2's commit step for a command whose premises are the re-read state alone (`queue`, `rank`):
 `commitOn` with every read the premise + each decision as a choice. -/

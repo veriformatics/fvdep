@@ -1,0 +1,256 @@
+id	clause	expectation
+cli.absent-reads	S1 Q4 E2 C3 C4	all three read-only commands leave an absent root absent
+cli.version	C1	growth executable labels the same product version as fvdep
+cli.help	C1 C5	global and command help are successful stdout before state access
+cli.empty	C1 C2 C5	one usage line, no effect before argv validation
+cli.unrecognized	C1 C2 C5	one usage line, no effect before argv validation
+cli.json	C1 C2 C5	one usage line, no effect before argv validation
+cli.mixed-finish	C1 C2 C5	one usage line, no effect before argv validation
+cli.extra	C1 C2 C5	one usage line, no effect before argv validation
+cli.missing	C1 C2 C5	one usage line, no effect before argv validation
+cli.multiple-candidates	C1 C2 C5	one usage line, no effect before argv validation
+cli.zero	C1 C2 C5	one usage line, no effect before argv validation
+cli.leading-zero	C1 C2 C5	one usage line, no effect before argv validation
+cli.signed	C1 C2 C5	one usage line, no effect before argv validation
+cli.large-attempt	C1 C2 C5	one usage line, no effect before argv validation
+cli.empty-reason	C1 C2 C5	one usage line, no effect before argv validation
+cli.long-reason	C1 C2 C5	one usage line, no effect before argv validation
+cli.cc-reason	C1 C2 C5	one usage line, no effect before argv validation
+cli.max-attempt-arg	C1 A4	2^31 parses but is not an attempt
+root.link	S1	root lstat rejects non-directory without following it
+root.file	S1	root lstat rejects non-directory without following it
+root.path-cap	S1	1024 bytes accepted; 1025 bytes rejected
+root.bad-components	S1	empty, relative, dot and dot-dot roots reject
+root.missing-parent	S1	root creation requires an existing parent
+root.create-modes	S1 S2 S3 Q3	0750 root, 0644 state, permanent empty lock
+queue.exercise	Q1 Q2 Q3 Q4 S3 S4 S5 T3.queue-no-config	seeded ordered occurrence model, 54 command steps
+queue.lock	S3 Q2 Q4	a flock makes a writer busy but not the list reader
+queue.ignores-config	S5 T3.queue-no-config	add/list/remove ignore even a damaged config
+queue.target-bounds	Q1 I1	transport and qualified target byte caps; scoped and variant spellings
+queue.ecosystem	Q1 I1 C1	refuses malformed target before state or config access
+queue.bad-scope	Q1 I1 C1	refuses malformed target before state or config access
+queue.more-slashes	Q1 I1 C1	refuses malformed target before state or config access
+queue.dot-led	Q1 I1 C1	refuses malformed target before state or config access
+queue.dot-dot	Q1 I1 C1	refuses malformed target before state or config access
+queue.plus-name	Q1 I1 C1	refuses malformed target before state or config access
+queue.space	Q1 I1 C1	refuses malformed target before state or config access
+queue.unicode	Q1 I1 C1	refuses malformed target before state or config access
+queue.empty-version	Q1 I1 C1	refuses malformed target before state or config access
+queue.dot-version	Q1 I1 C1	refuses malformed target before state or config access
+queue.slash-version	Q1 I1 C1	refuses malformed target before state or config access
+queue.bad-variant	Q1 I1 C1	refuses malformed target before state or config access
+queue.misordered	Q1 I1 C1	refuses malformed target before state or config access
+codec.schema-first	S4 U3.D5	bad discriminator outranks unknown field and value faults
+codec.missing-before-value	S4 U3.D5	missing root field precedes bad member value
+codec.end-at-member	S4 U3.D5	opaque nullable union names /attempts/0/end
+relation.attempt-major	S4	earlier attempt's late-clause fault precedes later lease fault
+codec.noncanonical	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.no-final-lf	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.duplicate	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.malformed	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.oversize	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.missing	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.extra-field	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.next-out-of-range	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.id-bool	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.id-out-of-range	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.time-out-of-range	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.oid-uppercase	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.hash-short	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.pid-unpinned	S4 U3.J U3.D5	damaged state refused without repair or lock
+codec.link	S4 U5.S1	state file must be a regular no-follow read
+codec.fifo	S4 U5.S1	state file must be a regular no-follow read
+codec.directory	S4 U5.S1	state file must be a regular no-follow read
+relation.two-open	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.attempt-order	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.attempt-counter	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.lease	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.late-end	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.early-end	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.superseded-charge	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.superseded-time	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.charged	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.queue-source	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.rank-source	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.judged-tip	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.judged-record	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.not-judged-tip	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.reason-missing	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.reason-unexpected	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.too-many-stops	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.too-many-files	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.too-many-inputs	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.repeat-file	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.repeat-input	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.queue-order	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.queue-repeat	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.queue-counter	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.captured-counter	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.captured-variant	S4 A9	layout-valid but relation-invalid document stops at intake
+relation.captured-version	S4 A9	layout-valid but relation-invalid document stops at intake
+config.bounds	S5	each inclusive config bound and adjacent out-of-range value
+config.missing-schema	S5 U12.M	refuses this config before selection; no write
+config.new-schema	S5 U12.M	refuses this config before selection; no write
+config.syntax	S5 U12.M	refuses this config before selection; no write
+config.type	S5 U12.M	refuses this config before selection; no write
+config.array	S5 U12.M	refuses this config before selection; no write
+config.table	S5 U12.M	refuses this config before selection; no write
+config.extra-key	S5 U12.M	refuses this config before selection; no write
+config.attempt-default	S5 U12.M	refuses this config before selection; no write
+config.backoff-default	S5 U12.M	refuses this config before selection; no write
+config.size	S5 U5.S1	64 KiB accepted and one extra byte is I/O
+config.link	S5 U5.S1	linked config refuses without following it
+capacity.global	S7 A2	refuses prospective state above 16 MiB before any replace
+capacity.reserved	S7 A2	queue edit cannot consume live attempt's headroom
+capacity.own-end	S7 A6	own end can consume headroom and still stays within 16 MiB
+rank.default	K1 K2 K3 S2 S6 I7 C4	reranks candidate page; exact curl argv, snapshot bytes and immutable reuse
+rank.singleton	K1 K2 K3 T3.singleton-batch	one count object, including zero downloads
+rank.order-property	K2 K3 S6	129 shuffled candidates: batch cap, ties, skips and independent rank oracle
+rank.all-null	K2 K3	bulk null counts excluded; no snapshot
+rank.all-404	K2 K3 T3.http-faults	single scoped 404 excluded; no snapshot
+rank.candidate-no-final-lf	K1	refuses bad candidate-file input before requests
+rank.candidate-repeat	K1	refuses bad candidate-file input before requests
+rank.candidate-empty-line	K1	refuses bad candidate-file input before requests
+rank.candidate-bad-name	K1	refuses bad candidate-file input before requests
+rank.candidate-crlf	K1	refuses bad candidate-file input before requests
+rank.candidate-empty-file	K1	refuses bad candidate-file input before requests
+rank.candidate-too-many	K1	refuses bad candidate-file input before requests
+rank.candidate-over-file-cap	K1	refuses bad candidate-file input before requests
+rank.candidate-link	K1 U5.S1	candidate file refusal without a fetch
+rank.candidate-fifo	K1 U5.S1	candidate file refusal without a fetch
+rank.candidate-missing	K1 U5.S1	candidate file refusal without a fetch
+rank.page-non-array	K1 K3	candidate page refused and current ranking preserved
+rank.page-non-string	K1 K3	candidate page refused and current ranking preserved
+rank.page-repeated	K1 K3	candidate page refused and current ranking preserved
+rank.page-no-name	K1 K3	candidate page refused and current ranking preserved
+rank.page-fraction	K1 K3	candidate page refused and current ranking preserved
+rank.window-date	K2 S6	invalid common window stops before per-package counts
+rank.window-not-week	K2 S6	invalid common window stops before per-package counts
+rank.window-negative	K2 S6	invalid common window stops before per-package counts
+rank.window-string	K2 S6	invalid common window stops before per-package counts
+rank.count-wrong-package	K2 T3.http-faults	HTTP 200 with bad count object is a failed rank
+rank.count-wrong-window	K2 T3.http-faults	HTTP 200 with bad count object is a failed rank
+rank.count-negative	K2 T3.http-faults	HTTP 200 with bad count object is a failed rank
+rank.count-too-big-int	K2 T3.http-faults	HTTP 200 with bad count object is a failed rank
+rank.count-bulk-not-singleton	K2 T3.http-faults	HTTP 200 with bad count object is a failed rank
+rank.http-302	I7 K2 K3 T3.http-redirect	one HTTP refusal, no follow or retry, prior ranking retained
+rank.http-429	I7 K2 K3 T3.http-faults	one HTTP refusal, no follow or retry, prior ranking retained
+rank.http-503	I7 K2 K3 T3.http-faults	one HTTP refusal, no follow or retry, prior ranking retained
+rank.curl-timeout	I7 K2 C5 T3.http-faults	nonzero curl: first line escaped, no retry
+rank.bad-http-code	I7 K2 T3.http-faults	malformed curl status is not parsed as 200
+rank.rechecks-size	I7 K2	a curl reporting 200 with 1 MiB + 1 still refuses
+rank.damaged-order	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-tie-order	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-repeat	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-nontransport	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-window	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-empty	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-count	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-schema	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-fetched	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-noncanonical	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-oversize	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-mismatch	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-link	S6 C3	referenced snapshot rejected without HTTP or repair
+rank.damaged-missing	S6 C3	referenced snapshot rejected without HTTP or repair
+select.next-start-agree	E2 E5 E6 A2 A3 S2 I2 I3 I5 I6 I7 G1 C3	queue before rank, same pick, exact staged bytes and hashes
+select.rank-after-queue	E2 E4 E5 E6 S5 G2	walk reaches ranked candidate after a queue skip; defaults and schema 1
+select.live	E5 B3 A1 A4	lease exclusive; live next/start stop before repo or HTTP
+select.exhausted	A3 S4	next=2^31 refuses start before preparation
+select.memo-limit	E2 E4 T3.http-faults	memoized candidates count as walked, 404 never persisted, one request
+select.listed	E3 E4 R1 G2	published + removed counted, preview alone not counted, new version distinct
+select.end-reasons	E1 E4 R1	latest admission/decline skipped on ranking; manual queue overrides decline
+select.backoff-property	E1 E4	exponential/backoff cap and exclusive endpoint against independent formula
+select.budget-days	B1 B2 B5 E5	UTC days, reservation must fully fit, old charge released at midnight
+select.commit-clock	B2 B3 B4 B6 A2 A6	start and finish use the second decision time; partial minute rounded up
+select.virtual-takeover	A1 A3 A9 B1 B4 B5 C3 C4	read-only virtual expiry; later start settles and opens once
+select.clock-backwards	A2 B6 T3.clock-backwards	backwards phase clock fails before files/refs/state
+select.clock-latest	S4 B6 T3.clock-backwards	latest input/stop evidence counts, equality permitted
+select.registry-name	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-version	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-version-class	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-key-cap	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-archive-host	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-no-integrity	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-multiple-token	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-padding	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-noncanonical-bits	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-short-hash	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-duplicate	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-fraction	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-exponent	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-int-cap	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-depth	I1 I2 I5 E2 T3.http-faults	deterministically unsupported registry document skipped, never recorded
+select.registry-http	E2 I5 I7 T3.http-faults	first transport fault stops, later candidate not tried
+select.package-integrity	I3 A2	SHA-512 mismatch prevents files, refs and state writes
+select.upstream-https	I3 I6	uses exact commit archive URL and records raw bytes
+select.upstream-git-plus	I3 I6	uses exact commit archive URL and records raw bytes
+select.upstream-git	I3 I6	uses exact commit archive URL and records raw bytes
+select.upstream-github	I3 I6	uses exact commit archive URL and records raw bytes
+select.upstream-shorthand	I3 I6	uses exact commit archive URL and records raw bytes
+select.upstream-other-host	I3 I7	other host never queried; source absence recorded
+select.upstream-redirect	I3 I7 T3.http-redirect	upstream 302 recorded absent; no second request
+select.base-no-main	G1 G2 E3	main missing stops before first registry query
+select.base-absent	G2 E3	base index blob validated before HTTP, no fallback
+select.base-invalid	G2 E3	base index blob validated before HTTP, no fallback
+select.base-large	G2 E3	base index blob validated before HTTP, no fallback
+select.base-link	G2 E3	base index blob validated before HTTP, no fallback
+select.base-executable	G2 E3	base index blob validated before HTTP, no fallback
+select.git-write	G1 A3 H2	isolated git options, expected-old ref creation, no added commit
+attempt.queue-occurrence	Q3 Q5 A6 B4 R3	removal and re-add preserve new occurrence when original attempt declines
+attempt.decline	Q5 A6 B4 R1 C1	decline removes captured queue entry, zero charges zero, 1024-byte reason
+attempt.abandon	A6 A9 E1 B4 R1	abandon retains queue and branch, no backoff, full minute charged once
+attempt.attach	S2 A8 A9 R3 R5	bytes, modes, stable duplicate, ended attach appends review only
+attempt.drop-changed	R3 T3.drop-changed-reserved	altered recorded name refuses entire new drop batch
+attempt.drop-reserved	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-link	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-directory	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-fifo	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-dot	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-cc	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-name-length	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-count	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-file-cap	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.drop-batch-cap	R3 C5 T3.drop-changed-reserved	invalid drop entry refuses before any copy
+attempt.file-limit	S7 A8 R3	65th distinct retained name refuses, with prior record untouched
+attempt.input	A7 I4 I6 I7 S2	verbatim input and metadata; safe name strips characters and query
+attempt.input-names	A7	empty last segment fallback and 100-byte segment cap
+attempt.input-limit	S4 A7	16 input slots include start's initial files; 17th refused
+attempt.input-urls	I4 I7 S4	invalid scheme, userinfo, whitespace and length refuse
+attempt.input-404	A7 I4 I7 T3.http-faults	input 404 is not a registry skip; nothing committed
+attempt.input-over-cap	A7 I4 I7	rejects 64 MiB + 1 even after successful curl
+attempt.expired	A1 A3 A4 F4 T3.interrupted-attempt	all four fenced at cutoff, later committing start supersedes, no post-fence writes
+attempt.crosses-input	A2 A4 B6 T3.interrupted-attempt	preflight passes but commit clock expires; state and evidence unchanged
+attempt.crosses-finish	A2 A4 B6 T3.interrupted-attempt	preflight passes but commit clock expires; state and evidence unchanged
+attempt.crosses-attach	A2 A4 B6 T3.interrupted-attempt	preflight passes but commit clock expires; state and evidence unchanged
+attempt.ended	A4 A9	ended attempt refuses input/admit/finish without touching its record
+attempt.status-last-ten	C4 S3 B1	only ten latest ends, no network or writer lock
+admit.published	A5 A8 A10 Q5 R1 R2 R3 R4 R5 G4 C4 H2 T3.r2-bridge-matrix	new published entry, exact bridge record, merge by recorded tip only
+admit.preview	A5 A10 Q5 R1 R2 R4 G4 C4 T3.r2-bridge-matrix	proved preview stays drafted; warnings and preview merge label
+admit.no-target	A5 A10 R2 T3.r2-bridge-matrix	public admission completes, but draft has no qualifying new entry of key
+admit.unchanged	A5 A10 R2 T3.r2-bridge-matrix	public admission completes, but draft has no qualifying new entry of key
+admit.empty-preview	A5 A10 R2 T3.r2-bridge-matrix	public admission completes, but draft has no qualifying new entry of key
+admit.every-target-idle	A5 A10 R2 U7.B6 T3.r2-bridge-matrix	ordinary entry with no statement: refusal, not no-target or infra
+admit.wrong	A5 A10 R2 R4 C2 U7.B8 T3.r2-bridge-matrix	typed precedence and public CLI stdout retained through bridge
+admit.compile	A5 A10 R2 R4 C2 U7.B8 T3.r2-bridge-matrix	typed precedence and public CLI stdout retained through bridge
+admit.mixed	A5 A10 R2 R4 C2 U7.B8 T3.r2-bridge-matrix	typed precedence and public CLI stdout retained through bridge
+admit.infra	A5 A10 R2 R4 C2 U7.B8 T3.r2-bridge-matrix	typed precedence and public CLI stdout retained through bridge
+admit.artifact	A5 A10 R2 T3.r2-bridge-matrix	all new versions of key bind the staged digest, not latest alone
+admit.delta	A5 R2 G3 M1 M2 T3.g3-paths	deletion, link, outside path, added executable, mode change and gitlink refuse before build
+admit.nonancestor	A5 G1 G2	draft head not descended from captured base refuses with no record
+admit.archive-changed	A5 I3	rehash of staged package binds what is being judged
+admit.stop-limit	S7 A5 F3	a 65th stop refuses without ending the attempt
+admit.cutoff	A4 A5 B6 T3.cutoff-during-admission	real judge reached, cutoff at commit discards its result
+admit.finish-race	S3 A4 A5 A6 F4 T3.duplicate-runs	second admit busy; finish can end during first's judge; first fenced
+admit.tip-race	S3 A5 G4 T3.duplicate-runs	judge R0 survives later push; admitted ref is not moving session branch
+admit.trust	N1	fvdep trust reports new growth residues with reasons
+fault.floor	F1 T3.full-floor H2	real space below configured floor before HTTP; queue exempt
+fault.floor-parent-commit	F1 A2 T3.full-fresh-root T3.full-floor	parent floor when absent; commit resamples after staging
+fault.cut-before	F2 F3 T3.cut-before-commit	SIGKILL after network handshake before authoritative effects, restart
+fault.cut-publish	A2 A3 F2 F3 T3.cut-publish-prefix	SIGKILL at ref write: files orphaned, status then next start recovers
+fault.cut-state-errno	F2 A2 T3.cut-state-replace T3.enospc-edquot	controlled old/new rename cuts; ENOSPC/EDQUOT at open, write, sync, rename and dir sync
+fault.publish-errno	F2 F3 A2 T3.enospc-edquot	faults in file publication and state rename; observe reached syscall and retained orphans
+fault.output-after	F2 C2 T3.cut-after-commit T3.enospc-edquot	stdout ENOSPC reports failure after authority changed, retry is a new command
+fault.orphan-records	F3 A7 A8 C4	report then recover unnamed files and dead staging; missing named file stays damaged
+fault.duplicate-start	S3 A3 F3 F4 T3.duplicate-runs T3.staging-side-by-side	two owned stages coexist; one start commits and the other becomes busy
+fault.queue-redo	A3 Q2 Q3 T3.queue-during-start	change queue during preparation; redo once, refuse second change

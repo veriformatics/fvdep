@@ -123,30 +123,18 @@ refusal = its line), then `admitted`. -/
 def fromState (sha : ByteArray → String) (root : String) (n : Nat) (url : String) (st : State) :
     Plan Outcome :=
   withConfig root .pure fun cfg =>
-    ask .now Response.now? (.pure (refusal [internalText "the clock"])) fun now =>
-      match clockStop st now with
-      | some m => .pure (refusal [m])
-      | none =>
-        match admits st n now with
-        | .error l => .pure (refusal [l])
-        | .ok _ => admitted sha root cfg n url
+    clockThen st .pure fun now =>
+      match admits st n now with
+      | .error l => .pure (refusal [l])
+      | .ok _ => admitted sha root cfg n url
 
 /-- A7 over the state root: S4's state (damaged = `io`; absent = the empty state), then
 `fromState`. -/
 def run (sha : ByteArray → String) (root : String) (n : Nat) (url : String) : Plan Outcome :=
-  .step (.file root "state.json" stateCap) fun
-    | .file o =>
-      match readState o with
-      | .damaged why => .pure (refusal [damagedText root why])
-      | .absent => fromState sha root n url State.empty
-      | .valid st => fromState sha root n url st
-    | _ => .pure (refusal [internalText "the state's read"])
+  withState root .pure fun _ => fromState sha root n url
 
 /-- `fvdep-grow input <n> <url>` (A7): S1's root (created when absent), `run`, the writes. -/
 def plan (sha : ByteArray → String) (n : Nat) (url : String) : Plan UInt32 :=
-  (rooted true).bind fun
-    | .dir root => (run sha root n url).bind emit
-    | .absent _ => emit (refusal [internalText "the root"])
-    | .stop o => emit o
+  overRoot true noRoot fun root => run sha root n url
 
 end FvdepCore.Grow.Download

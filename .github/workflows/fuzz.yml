@@ -49,6 +49,9 @@ jobs:
           - scan-pnpm
           - growth-delta
           - growth-refs
+          - growth-state
+          - growth-ranking
+          - growth-registry
           - sha256
           - sha512
           - sys-actions

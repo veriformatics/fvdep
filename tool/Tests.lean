@@ -18169,6 +18169,16 @@ def cases : List (String × (Unit → Bool)) :=
       preStop {} "no attempt 2" 2 && preStop { states := [sb (stOf [] [] ended)] }
             "attempt 1 is not live: ended abandoned" &&
         preStop { nows := [1800000300] } expired),
+    ("grow admit: S1 + S4 + B6 — an absent root is created, an absent state holds no attempt; a " ++
+        "damaged state and a clock before the state's latest time = their lines; no lock, no git",
+      fun _ =>
+      let w : Jw := { root := .absent, states := [.absent] }
+      let bad := FvdepCore.Project.FileObs.bytes "{}".toUTF8
+      preStop w "no attempt 1" && count w "mkroot" == 1 &&
+        preStop { nows := [1700000000] } (beforeText 1700000000 (latest stOf)) &&
+        match readState bad with
+        | .damaged why => preStop { states := [bad] } (damagedText "/g" why)
+        | _ => false),
     ("grow admit: S3 — the admit lock held elsewhere = busy: <path>; a fault = its line; no git",
       fun _ =>
       writes { alock := .busy } == (["err busy: " ++ alk ++ "\n"], some 2) &&
@@ -18211,6 +18221,17 @@ def cases : List (String × (Unit → Bool)) :=
         | some st, some tc =>
           (st.attempts.find? (·.n == 1)).map (·.stops) == some [⟨1800000100, t, .growth, tc⟩]
         | _, _ => false),
+    ("grow admit: A5 — a merge-base that prints and exits 1 = the read line, never an answer; a " ++
+        "refused path past the stop line's cap = the cut line",
+      fun _ =>
+      let long := "tests/" ++ String.ofList (List.replicate 1100 'p')
+      let d := GrowDeltaT.bs [GrowDeltaT.addR long]
+      let w : Jw := { delta := .ran (some 0) false d false .empty }
+      let t := Classify.stopText (Delta.text long.toUTF8.toList)
+      lockedStop { anc := GrowNextT.ran 1 "x" }
+          "io: the growth repository /g/repo.git could not be read: git exited with 1" &&
+        t.utf8ByteSize ≤ 1024 &&
+        writes w == (["out ATTEMPT 1 npm:a@1.0.0 not admitted: " ++ t ++ "\n"], some 1)),
     ("grow admit: G3 — bytes outside git's layout = the read line (exit 2), nothing committed",
       fun _ =>
       lockedStop { delta := GrowNextT.ran 0 "junk" }
@@ -18228,6 +18249,9 @@ def cases : List (String × (Unit → Bool)) :=
         if x == n then .bytes "other".toUTF8 else storedOf x
       let noSri : String → FvdepCore.Project.FileObs := fun x =>
         if x == "registry.json" then .bytes "{}".toUTF8 else storedOf x
+      let bare : List Input :=
+        .stored 1799999700 2 "registry.json" (GrowRankT.sha "{}".toUTF8) GrowStartT.regU ::
+          stored.drop 1
       lockedStop { stored := other "registry.json" }
           "io: inputs/registry.json changed since start" &&
         lockedStop { stored := other "package.tgz" } "io: inputs/package.tgz changed since start" &&
@@ -18237,7 +18261,16 @@ def cases : List (String × (Unit → Bool)) :=
           "io: /g/attempts/1/inputs/registry.json could not be read: EIO" &&
         lockedStop { states := [sb (stOf [] [] none (stored.take 1)), sb] }
           "io: attempt 1 holds no stored inputs/package.tgz" &&
-        lockedStop { stored := noSri } "io: inputs/registry.json changed since start"),
+        lockedStop { stored := noSri } "io: inputs/registry.json changed since start" &&
+        lockedStop { stored := noSri, states := [sb (stOf [] [] none bare), sb] }
+          "io: inputs/registry.json changed since start"),
+    ("grow admit: I2 + I3 — the re-hash reads registry.json within 16 MiB, package.tgz within " ++
+        "256 MiB",
+      fun _ =>
+      ((traceS {} 800 {} (Judging.plan GrowRankT.sha z 1)).1.filterMap fun
+            | .file d n c => if d == "/g/attempts/1/inputs" then some (n, c) else none
+            | _ => none) ==
+        [("registry.json", 16777216), ("package.tgz", 268435456)]),
     ("grow admit: A5 — the admission directory: a fault = its line; an answer that is no plain " ++
         "name = internal; nothing cloned",
       fun _ =>
@@ -18256,6 +18289,15 @@ def cases : List (String × (Unit → Bool)) :=
         count wc ("unstage " ++ adir) == 1 &&
         lockedStop wk "io: the draft could not be cloned: error: y" &&
         count wk ("unstage " ++ adir) == 1 && count wk "admitCache /g/cache" == 0),
+    ("grow admit: A5 — a clone past its deadline or a checkout dead by a signal = that line, " ++
+        "the directory removed, no admission",
+      fun _ =>
+      let wt : Jw := { clone := .ran none true .empty false .empty }
+      let ws : Jw := { checkout := .ran none false .empty false .empty }
+      lockedStop wt "io: the draft could not be cloned: git passed its deadline" &&
+        count wt ("unstage " ++ adir) == 1 &&
+        lockedStop ws "io: the draft could not be cloned: git died by a signal" &&
+        count ws ("unstage " ++ adir) == 1 && count ws "admitCache /g/cache" == 0),
     ("grow admit: A5 — the admission's cache not set = its io line (exit 2), the directory " ++
         "removed, no admission",
       fun _ =>
@@ -18371,7 +18413,54 @@ def cases : List (String × (Unit → Bool)) :=
       stopped (dec .admitted (now := 1800000300)) == some ([expired], 2) &&
         stopped (dec .admitted (stOf [] [] ended)) == some (over, 2) &&
         stopped (dec .admitted (stOf [] fs) is 1800000300) == some ([expired], 2) &&
-        stopped (dec .admitted (stOf [] fs ended) is) == some (over, 2)),
+        stopped (dec .admitted (stOf [] fs ended) is) == some (over, 2))]
+
+/-- The plan past the admission, the command line's `admit`, the texts. -/
+def judgedCases : List (String × (Unit → Bool)) :=
+  [("grow admit: A10 — the admission judges the checked-out draft against the attempt's base",
+      fun _ =>
+      let w : Jw := { dest := .ok ⟨"/lib", ["/cache/runs"]⟩ }
+      ((traceS w 800 {} (Judging.plan GrowRankT.sha z 1)).1.filterMap fun
+            | .admit (.base d r) => some (d, r)
+            | _ => none) ==
+        [(adir ++ "/tree", GrowNextT.c40)]),
+    ("grow admit: R2 + R4 — past the admission: the class over the attempt's target + the " ++
+        "archive's SHA-512, stdout its lines then the A5 line, the record's size + SHA-256",
+      fun _ =>
+      match tipC, stOf.attempts.find? (·.n == 1) with
+      | some t, some a =>
+        let pe := GrowAdmitT.prof "1.0.0" [AdmitT.pop "op" `C.a] false (id := "npm:a@1.0.0")
+        let j := GrowAdmitT.res (GrowAdmitT.lists [] [pe] []) [.admitted "s"]
+        let b := recordOf j.text.1 j.text.2.1
+        let p :=
+          Judging.judged GrowRankT.sha "/g" cfg 1 a t GrowAdmitT.base0 GrowAdmitT.hex [] none3
+            adir j
+        let (es, o) := traceS { nows := [1800000100] } 800 {} p
+        !j.text.1.isEmpty &&
+          o == some ⟨j.text.1 ++ ["ATTEMPT 1 npm:a@1.0.0 admitted"], [], 0⟩ &&
+          (es.filterMap fun
+                | .grow (.putState _ s) =>
+                  match readState (.bytes s) with
+                  | .valid st => (st.attempts.find? (·.n == 1)).bind (·.ended)
+                  | _ => none
+                | _ => none) ==
+            [⟨some ⟨b.size, "admission.txt", GrowRankT.sha b⟩, 1800000100, 7, none, .admitted,
+                some t⟩]
+      | _, _ => false),
+    ("grow cli: C1 — admit <n> runs attempt <n>'s plan with SHA-256 + SHA-512: a package whose " ++
+        "SHA-512 is the document's integrity reaches the admission",
+      fun _ =>
+      let sri :=
+        "sha" ++ "512-" ++ "RLDyUAiliXMMsZpLajMm6wMXqilLmkWFn+xsXSNvVDAQ" ++
+          "rz05eZ2ZDNKGuzTweHfp3zltt018chKUss0GX9DfHg=="
+      let d := (GrowNextT.doc "a" "1.0.0" (integrity := sri)).toUTF8
+      let reg : Input := .stored 1799999700 d.size "registry.json" (GrowRankT.sha d) GrowStartT.regU
+      let st := sb (stOf [] [] none (reg :: stored.drop 1))
+      let w : Jw :=
+        { states := [st, st]
+          stored := fun x => if x == "registry.json" then .bytes d else storedOf x }
+      ((traceS w 800 {} (Grow.Cli.plan ["admit", "1"])).1.map name).contains
+        ("admit dest " ++ adir ++ "/tree")),
     ("grow admit: C2 — a written state exits with the class's code; a refusal keeps its own",
       fun _ =>
       let o : Grow.Outcome := ⟨["x"], [], 0⟩
@@ -18620,6 +18709,25 @@ def ioCases : List (String × IO Bool) :=
           | .dest (.ok dst) => dst.cache.head? == some want
           | _ => false
         return ok && ok2 && run == some true),
+    ("grow io: A5 — the admission's tools run under the admission's cache root (a root below a " ++
+        "file = its failure, naming the root)",
+      do
+        let d ← IO.FS.createTempDir
+        IO.FS.writeFile (d / "f") ""
+        let root := (d / "f" / "cache").toString
+        let gs ← IO.mkRef ({} : FvdepIO.Grow.State)
+        let as ← IO.mkRef ({} : FvdepIO.Admit.State)
+        discard <| FvdepIO.Grow.perform gs as (.admitCache root)
+        let why ←
+          tryCatch
+            (do
+              match ← FvdepIO.Admit.perform as .tools with
+              | .tools (.error k) => pure k.detail
+              | _ => pure "")
+            fun e => pure (toString e)
+        FvdepIO.Admit.cleanup as
+        IO.FS.removeDirAll d
+        return (why.splitOn (d / "f").toString).length > 1),
     ("grow io: A2 — publish creates rankings/ (0750) + the file (0644); present = read back, " ++
         "nothing written (the same mtime)",
       do
@@ -19250,7 +19358,7 @@ def main : IO UInt32 := do
                   GrowRankT.cases ++
                   GrowNextT.cases ++ GrowStatusT.cases ++ GrowStartT.cases ++ GrowInputT.cases ++
                   GrowFinishT.cases ++
-                  GrowJudgingT.cases ++
+                  GrowJudgingT.cases ++ GrowJudgingT.judgedCases ++
                   ScanLakeT.cases ++
                   ScanNpmT.cases ++
                   ScanPnpmT.cases ++

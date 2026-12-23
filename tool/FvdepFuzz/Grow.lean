@@ -1,5 +1,6 @@
 import FvdepCore.Grow.Delta
 import FvdepCore.Grow.Refs
+import FvdepCore.Grow.Registry
 import FvdepFuzz.Library
 
 /-! Fuzz target `growth-delta` (contract U13 G3, T6): byte 0 even = raw (any bytes through `read`:
@@ -143,5 +144,205 @@ def growthRefsTarget (b : ByteArray) : UInt8 :=
           panic! "growth-refs: a growth name read otherwise"
         else 0
     | none => panic! "growth-refs: a generated listing was refused"
+
+/-! ### State documents (contract U13 S4, S6, T6) -/
+
+/-- Fuzz target `growth-state` (contract U13 S4, T6): bytes → `decodeState`; an accepted state
+encodes (it is well formed) to bytes that decode back to it, and S4's typed read takes the input as
+that state exactly when the input is those bytes (else `not in canonical form`); a refused input
+reads damaged. A violation panics. -/
+@[export fvdep_fuzz_growth_state]
+def growthStateTarget (b : ByteArray) : UInt8 :=
+  match FvdepCore.Grow.decodeState b with
+  | .error _ =>
+    match FvdepCore.Grow.readState (.bytes b) with
+    | .damaged _ => 0
+    | _ => panic! "growth-state: refused bytes read as a state"
+  | .ok s =>
+    match FvdepCore.Grow.encodeState s with
+    | .error _ => panic! "growth-state: an accepted state does not encode"
+    | .ok c =>
+      match FvdepCore.Grow.decodeState c, FvdepCore.Grow.readState (.bytes b) with
+      | .ok t, .valid u =>
+        if t == s && u == s && c.data == b.data then 0
+        else panic! "growth-state: a valid read is not the input's canonical text"
+      | .ok t, .damaged _ =>
+        if t == s && c.data != b.data then 0
+        else panic! "growth-state: canonical bytes read as damaged"
+      | _, _ => panic! "growth-state: re-encoded bytes are refused or read as absent"
+
+/-- S6's typed read of `b`, the file named by the digest `sha` gives it (the name check passes). -/
+def rankingRead (b : ByteArray) : FvdepCore.Grow.SnapshotRead :=
+  FvdepCore.Grow.readSnapshot (fun _ => "r") "r" (.bytes b)
+
+/-- Fuzz target `growth-ranking` (contract U13 S6, T6): `growth-state`'s property over S6's codec
+(`decodeSnapshot`, `encodeSnapshot`) + typed read. -/
+@[export fvdep_fuzz_growth_ranking]
+def growthRankingTarget (b : ByteArray) : UInt8 :=
+  match FvdepCore.Grow.decodeSnapshot b with
+  | .error _ =>
+    match rankingRead b with
+    | .damaged _ => 0
+    | _ => panic! "growth-ranking: refused bytes read as a snapshot"
+  | .ok s =>
+    match FvdepCore.Grow.encodeSnapshot s with
+    | .error _ => panic! "growth-ranking: an accepted snapshot does not encode"
+    | .ok c =>
+      match FvdepCore.Grow.decodeSnapshot c, rankingRead b with
+      | .ok t, .valid u =>
+        if t == s && u == s && c.data == b.data then 0
+        else panic! "growth-ranking: a valid read is not the input's canonical text"
+      | .ok t, .damaged _ =>
+        if t == s && c.data != b.data then 0
+        else panic! "growth-ranking: canonical bytes read as damaged"
+      | _, _ => panic! "growth-ranking: re-encoded bytes are refused or read as absent"
+
+/-! ### Registry documents (contract U13 I2, T6) -/
+
+/-- RFC 4648 §4's alphabet: the character of value `n` (`=` past 63). -/
+def b64Char (n : Nat) : Char :=
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toList.getD n '='
+
+/-- Canonical padded base64 (RFC 4648 §4) of `bs`: unused bits zero, `=` padding. -/
+def base64 : List UInt8 → List Char
+  | a :: b :: c :: rest =>
+    let n := a.toNat * 65536 + b.toNat * 256 + c.toNat
+    [b64Char (n / 262144), b64Char (n / 4096 % 64), b64Char (n / 64 % 64), b64Char (n % 64)] ++
+      base64 rest
+  | [a, b] =>
+    let n := a.toNat * 65536 + b.toNat * 256
+    [b64Char (n / 262144), b64Char (n / 4096 % 64), b64Char (n / 64 % 64), '=']
+  | [a] => [b64Char (a.toNat / 4), b64Char (a.toNat % 4 * 16), '=', '=']
+  | [] => []
+
+/-- `base64 bs` with its last quad's unused bits set (`bs.length % 3 = 1`): no canonical text. -/
+def base64Loose (bs : List UInt8) : List Char :=
+  match bs.getLast? with
+  | some a => (base64 bs).dropLast.dropLast.dropLast ++ [b64Char (a.toNat % 4 * 16 + 1), '=', '=']
+  | none => []
+
+/-- Each byte as two lowercase hex digits (a SHA-512 digest's hex, spelled apart from
+`Hash.hex`). -/
+def hexOf (bs : List UInt8) : String :=
+  String.ofList <|
+    bs.flatMap fun x => [x.toNat / 16, x.toNat % 16].map fun d => Char.ofNat (hexDigit d).toNat
+
+/-- The string member `k` of `ms`. -/
+def strMember (ms : List (String × FvdepCore.Json.Value)) (k : String) : Option String :=
+  match ms.lookup k with
+  | some (.str s) => some s
+  | _ => none
+
+/-- A registry document for `pkg` built from the bytes at `i` + what I2's checks make of it: the
+version, the digest's hex + the tarball, or the cause of the first fault built in, in I2's order
+(`docOf`'s texts; the outcomes written apart from it). -/
+def registryDocOf (b : ByteArray) (i : Nat) (pkg : String) :
+    FvdepCore.Json.Value × Except String (String × String × String) :=
+  let bs := (List.range 64).map fun k => at0 b (i + 8 + k)
+  let ver := ["1.2.3", "0.0.0-alpha.1", "10.20.30+build", "7"].getD ((at0 b (i + 1)).toNat % 4) "1"
+  let origin := FvdepCore.Grow.Registry.origin
+  let tar := origin ++ pkg ++ "/-/" ++ pkg ++ "-" ++ ver ++ ".tgz"
+  let sri := "sha512-" ++ String.ofList (base64 bs)
+  let n : List (String × FvdepCore.Json.Value) := [("name", .str pkg)]
+  let v : List (String × FvdepCore.Json.Value) := [("version", .str ver)]
+  let doc (n v d : List (String × FvdepCore.Json.Value)) : FvdepCore.Json.Value :=
+    .obj (n ++ v ++ d ++ [("gitHead", .str "42")])
+  let dist (ms : List (String × FvdepCore.Json.Value)) : List (String × FvdepCore.Json.Value) :=
+    [("dist", .obj ms)]
+  let token := FvdepCore.Grow.Registry.tokenCause
+  let good := dist [("integrity", .str sri), ("tarball", .str tar)]
+  match (at0 b i).toNat % 16 with
+  | 0 => (.arr [], .error "the registry document is not a JSON object")
+  | 1 => (doc [] v good, .error "the registry document has no name")
+  | 2 =>
+    (doc [("name", .str (pkg ++ "x"))] v good, .error "the registry document names another package")
+  | 3 => (doc n [] good, .error "the registry document has no version")
+  | 4 =>
+    (doc n [("version", .str ".1")] good,
+      .error "the registry document's version is not an npm version")
+  | 5 => (doc n v [("dist", .str tar)], .error "the registry document has no dist object")
+  | 6 =>
+    (doc n v (dist [("integrity", .str sri)]), .error "the registry document has no dist.tarball")
+  | 7 =>
+    (doc n v (dist [("integrity", .str sri), ("tarball", .str ("https://x.invalid/" ++ pkg))]),
+      .error s!"dist.tarball is not under {origin}")
+  | 8 =>
+    (doc n v (dist [("integrity", .str sri), ("tarball", .str (tar ++ " x"))]),
+      .error FvdepCore.Grow.Registry.urlCause)
+  | 9 =>
+    (doc n v (dist [("tarball", .str tar)]), .error "the registry document has no dist.integrity")
+  | 10 =>
+    (doc n v (dist [("integrity", .int 1), ("tarball", .str tar)]),
+      .error "the registry document has no dist.integrity")
+  | 11 =>
+    (doc n v
+        (dist
+          [("integrity", .str ("sha256-" ++ String.ofList (base64 (bs.take 32)))),
+            ("tarball", .str tar)]),
+      .error token)
+  | 12 =>
+    (doc n v (dist [("integrity", .str (sri ++ " " ++ sri)), ("tarball", .str tar)]), .error token)
+  | 13 =>
+    (doc n v
+        (dist
+          [("integrity", .str ("sha512-" ++ String.ofList (base64Loose bs))),
+            ("tarball", .str tar)]),
+      .error token)
+  | _ => (doc n v good, .ok (ver, hexOf bs, tar))
+
+/-- Raw: `<pkg> LF <document>` (no LF: the whole input = the document, `pkg` empty): 404 =
+unavailable; 200 = a found document's version, tarball + digest are its members' (the version in
+I1's class, the tarball under the origin + an S4 URL, the digest = the one `sha512` token's hex),
+its bytes the input's; a refusal names a cause. -/
+def registryRaw (input : ByteArray) : UInt8 :=
+  let (pkg, doc) : String × ByteArray :=
+    match input.data.toList.span (· != 10) with
+    | (p, _ :: d) => ((String.fromUTF8? ⟨p.toArray⟩).getD "", ⟨d.toArray⟩)
+    | (_, []) => ("", input)
+  match FvdepCore.Grow.Registry.answerOf pkg 404 doc with
+  | .unavailable =>
+    match FvdepCore.Grow.Registry.answerOf pkg 200 doc with
+    | .found ver d =>
+      match FvdepCore.Json.decodeLoose doc with
+      | .ok (.obj ms) =>
+        let ds :=
+          match ms.lookup "dist" with
+          | some (.obj ds) => ds
+          | _ => []
+        let tokens := (strMember ds "integrity").bind FvdepCore.Scan.Sri.parse
+        if
+            d.bytes.data == doc.data && strMember ms "name" == some pkg &&
+              strMember ms "version" == some ver &&
+              FvdepCore.Grow.Text.isVersion ver &&
+              strMember ds "tarball" == some d.tarball &&
+              d.tarball.startsWith FvdepCore.Grow.Registry.origin &&
+              FvdepCore.Grow.Text.isUrl d.tarball &&
+              tokens == some [("sha512", d.digest)] &&
+              d.digest.length == 128 then
+          0
+        else panic! "growth-registry: a found document disagrees with its members"
+      | _ => panic! "growth-registry: a found document is no JSON object"
+    | .unsupported c => if c.isEmpty then panic! "growth-registry: a refusal names no cause" else 0
+    | _ => panic! "growth-registry: a 200 answer read as unavailable or a fault"
+  | _ => panic! "growth-registry: a 404 answer read otherwise"
+
+/-- Fuzz target `growth-registry` (contract U13 I2, T6): byte 0 even = raw (`registryRaw`: no
+panic, no hang); odd = generated (a document built from the bytes — valid, or one fault of I2's
+order built in —, printed as J prints it: `answerOf` must find exactly its version, digest +
+tarball, or name exactly the fault's cause). -/
+@[export fvdep_fuzz_growth_registry]
+def growthRegistryTarget (b : ByteArray) : UInt8 :=
+  if at0 b 0 % 2 == 0 then registryRaw (b.extract 1 b.size)
+  else
+    let pkg := nameOf b 1
+    let (v, want) := registryDocOf b 10 pkg
+    let bytes := FvdepCore.Json.print v
+    match FvdepCore.Grow.Registry.answerOf pkg 200 bytes, want with
+    | .found ver d, .ok (wv, wd, wt) =>
+      if ver == wv && d.digest == wd && d.tarball == wt && d.bytes.data == bytes.data then 0
+      else panic! "growth-registry: a built document read otherwise"
+    | .unsupported c, .error wc =>
+      if c == wc then 0 else panic! "growth-registry: a built fault named another cause"
+    | _, _ => panic! "growth-registry: a built document's outcome differs"
 
 end FvdepFuzz

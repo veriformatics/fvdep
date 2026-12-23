@@ -105,7 +105,7 @@ def changedText (name : String) : String := s!"io: inputs/{name} changed since s
 /-- A5: a stored input's read that gave no bytes — gone, another kind or past its cap = changed
 since start; a fault = its reason. -/
 def inputReadText (root : String) (n : Nat) (name : String) : FvdepCore.Project.FileObs → String
-  | .fault why => s!"io: {Overview.pathOf root (inputsRel n ++ [name])} could not be read: {why}"
+  | .fault why => s!"io: {pathOf root (inputsRel n ++ [name])} could not be read: {why}"
   | _ => changedText name
 
 /-- A5's last stdout line (`key` = the attempt's target). -/
@@ -272,7 +272,7 @@ def readInput (sha : ByteArray → String) (root : String) (n : Nat) (a : Attemp
   match storedSha a name with
   | none => .pure (refusal [noInputText n name])
   | some h =>
-    .step (.file (Overview.pathOf root (inputsRel n)) name cap) fun
+    .step (.file (pathOf root (inputsRel n)) name cap) fun
       | .file (.bytes b) => if sha b == h then k b else .pure (refusal [changedText name])
       | .file o => .pure (refusal [inputReadText root n name o])
       | _ => .pure (refusal [internalText "an input's read"])
@@ -398,43 +398,31 @@ def held (sha sha512 : ByteArray → String) (root : String) (cfg : Config) (n :
 under it, the lock released on every path once held. -/
 def locked (sha sha512 : ByteArray → String) (root : String) (cfg : Config) (n : Nat)
     (a : Attempt) : Plan Outcome :=
-  ask (.lock (Overview.pathOf root (lockRel n))) Response.lock?
+  ask (.lock (pathOf root (lockRel n))) Response.lock?
     (.pure (refusal [internalText "the admit lock"])) fun
-    | .busy => .pure (refusal [busyText (Overview.pathOf root (lockRel n))])
-    | .fault why => .pure (refusal [lockText (Overview.pathOf root (lockRel n)) why])
+    | .busy => .pure (refusal [busyText (pathOf root (lockRel n))])
+    | .fault why => .pure (refusal [lockText (pathOf root (lockRel n)) why])
     | .held =>
       (held sha sha512 root cfg n a).bind fun o =>
-        .step (.grow (.unlock (Overview.pathOf root (lockRel n)))) fun _ => .pure o
+        .step (.grow (.unlock (pathOf root (lockRel n)))) fun _ => .pure o
 
 /-- The preflight over the state `st`: S5's settings, the clock (B6), A4's fence at its reading (a
 refusal = its line), then `locked`. -/
 def fromState (sha sha512 : ByteArray → String) (root : String) (n : Nat) (st : State) :
     Plan Outcome :=
   withConfig root .pure fun cfg =>
-    ask .now Response.now? (.pure (refusal [internalText "the clock"])) fun now =>
-      match clockStop st now with
-      | some m => .pure (refusal [m])
-      | none =>
-        match fence false st.attempts n now with
-        | .error s => .pure (refusal [fenceText n s])
-        | .ok a => locked sha sha512 root cfg n a
+    clockThen st .pure fun now =>
+      match fence false st.attempts n now with
+      | .error s => .pure (refusal [fenceText n s])
+      | .ok a => locked sha sha512 root cfg n a
 
 /-- Over the state root: S4's state (damaged = `io`; absent = the empty state), then
 `fromState`. -/
 def run (sha sha512 : ByteArray → String) (root : String) (n : Nat) : Plan Outcome :=
-  .step (.file root "state.json" stateCap) fun
-    | .file o =>
-      match readState o with
-      | .damaged why => .pure (refusal [damagedText root why])
-      | .absent => fromState sha sha512 root n State.empty
-      | .valid st => fromState sha sha512 root n st
-    | _ => .pure (refusal [internalText "the state's read"])
+  withState root .pure fun _ => fromState sha sha512 root n
 
 /-- `fvdep-grow admit <n>` (A5): S1's root (created when absent), `run`, the writes. -/
 def plan (sha sha512 : ByteArray → String) (n : Nat) : Plan UInt32 :=
-  (rooted true).bind fun
-    | .dir root => (run sha sha512 root n).bind emit
-    | .absent _ => emit (refusal [internalText "the root"])
-    | .stop o => emit o
+  overRoot true noRoot fun root => run sha sha512 root n
 
 end FvdepCore.Grow.Judging

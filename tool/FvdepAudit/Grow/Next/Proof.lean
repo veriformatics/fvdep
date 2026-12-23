@@ -17,10 +17,10 @@ theorem runs_atNow (base : Plan (Except Outcome IndexFile)) (root : String) (cfg
     Plan.Runs (atNow base root cfg st snap) evs (some res) ↔
       NowRun base root cfg st snap evs res := by
   unfold atNow NowRun
-  refine runs_ask _ _ Grow.Response.now fit_now (fun _ => rfl) _ _ evs res _ fun now rest => ?_
-  cases clockStop st now with
-  | some m => exact runs_out _ rest res
-  | none => exact runs_selectRun base root cfg st snap now rest res
+  exact
+    runs_clockThen st _ _ evs res (fun x rest => rest = [] ∧ res = x) _
+      (fun x rest => runs_out x rest res) fun now rest =>
+      runs_selectRun base root cfg st snap now rest res
 
 theorem runs_withSnapshot (sha : ByteArray → String) (root : String) (st : State)
     (k : Option Snapshot → Plan Outcome) (evs : Evs) (res : Outcome)
@@ -54,45 +54,33 @@ theorem runs_run (sha : ByteArray → String) (base : String → Plan (Except Ou
     (root : String) (evs : Evs) (res : Outcome) :
     Plan.Runs (run sha base root) evs (some res) ↔ BodyRun sha base root evs res := by
   unfold run BodyRun
-  rw [runs_fit (fits_file _ _ _)]
-  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-  dsimp only
-  cases readState o with
-  | damaged why => exact runs_out _ rest res
-  | absent => exact runs_stateRun sha (base root) root State.empty rest res
-  | valid st => exact runs_stateRun sha (base root) root st rest res
+  exact
+    runs_withState root _ _ evs res (fun x rest => rest = [] ∧ res = x)
+      (fun _ st rest => StateRun sha (base root) root st rest res)
+      (fun x rest => runs_out x rest res) fun _ st rest =>
+      runs_stateRun sha (base root) root st rest res
 
 /-- C3: a completed run of `next` over the base read `base` = `NextRun` over it. -/
 theorem planWith_exact (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile))
     (evs : Evs) (code : UInt32) :
     Plan.Runs (Next.planWith sha base) evs (some code) ↔ NextRun sha base evs code := by
   unfold Next.planWith NextRun
-  rw [Plan.runs_bind_some]
   refine
-    exists_congr fun evs₁ =>
-      exists_congr fun evs₂ =>
-        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted false evs₁ r) ?_
-  cases r with
-  | dir root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ =>
-              and_congr (runs_run sha base root evs₃ o) (runs_emit o evs₄ code)
-  | absent root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ =>
-              and_congr (runs_atNow (base root) root Config.defaults State.empty none evs₃ o)
-                (runs_emit o evs₄ code)
-  | stop o => exact runs_emit o evs₂ code
+    runs_overRoot false _ _ evs code
+      (fun root rest =>
+        ∃ evs₃ evs₄ o,
+          rest = evs₃ ++ evs₄ ∧
+            NowRun (base root) root Config.defaults State.empty none evs₃ o ∧ Emitted o evs₄ code)
+      (fun root => BodyRun sha base root) (fun root rest => ?_) fun root rest o =>
+      runs_run sha base root rest o
+  rw [Plan.runs_bind_some]
+  exact
+    exists_congr fun evs₃ =>
+      exists_congr fun evs₄ =>
+        exists_congr fun o =>
+          and_congr_right fun _ =>
+            and_congr (runs_atNow (base root) root Config.defaults State.empty none evs₃ o)
+              (runs_emit o evs₄ code)
 
 theorem expired_eq (st : State) (now : Nat) :
     expired st now = st.attempts.filter fun a => a.ended = none ∧ a.lease ≤ now := by

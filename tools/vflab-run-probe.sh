@@ -101,6 +101,11 @@ check ignored-file "rc $rc, want 0 (absent remotely)" test "$rc" -eq 0
 rc=$?
 "$run" rm -f .gate/probe-kept >/dev/null 2>&1
 check ledger-kept "rc $rc, want 0 (kept across runs)" test "$rc" -eq 0
+# A killed gate leaves its probe copies in .gate/ (its exit trap never runs): the next run drops them.
+"$run" bash -c 'mkdir -p .gate/probe.left/tmp.a && printf left >.gate/probe.left/tmp.a/f' >/dev/null 2>&1
+"$run" test ! -e .gate/probe.left >/dev/null 2>&1
+rc=$?
+check probe-copies "rc $rc, want 0 (a killed gate's copies gone)" test "$rc" -eq 0
 printf '#!/bin/sh\n' >"$root/probe-exec.sh"
 chmod +x "$root/probe-exec.sh"
 ln -s probe-exec.sh "$root/probe-link"
@@ -128,6 +133,18 @@ check sync-stdout "rc $rc, stdout \"$out\", stderr \"$err\", want 0 + only + non
 rc=$?
 check sync-perishable "rc $rc, want 0 (the stale directory gone, a listed directory's .lake/ kept)" \
     test "$rc" -eq 0
+
+# An edit that keeps a file's size + its mtime's second reaches the run (the sync compares bytes),
+# and a killed run's leftover index.lock in the workspace's repository blocks nothing.
+printf 'old\n' >"$root/probe-bytes"
+touch -d @1700000000 "$root/probe-bytes"
+"$run" bash -c 'touch .git/index.lock' >/dev/null 2>&1
+printf 'new\n' >"$root/probe-bytes"
+touch -d @1700000000 "$root/probe-bytes"
+out="$("$run" cat probe-bytes 2>/dev/null)"
+rc=$?
+rm -f "$root/probe-bytes"
+check sync-bytes "rc $rc, read \"$out\", want 0 + new" test "$rc" -eq 0 -a "$out" = new
 
 # Runs of one worktree serialize: two 3 s runs take ≥ 6 s together.
 start=$SECONDS

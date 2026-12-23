@@ -1,0 +1,74 @@
+{
+ "attempts": [
+  {
+   "base": "1111111111111111111111111111111111111111",
+   "end": null,
+   "files": [],
+   "inputs": [
+    {
+     "at": 1784449800,
+     "bytes": 23,
+     "name": "registry.json",
+     "sha256": "dc35b852e34544cd925f2aa69ac1336c94cdf1653d3375494ad39e0173e530e9",
+     "url": "https://registry.npmjs.org/fixture-grow/latest"
+    },
+    {
+     "at": 1784449800,
+     "bytes": 13,
+     "name": "package.tgz",
+     "sha256": "2e547448dcd0f2fcd9dbc386d33f1553369883451898177559bcf3e3b1083d16",
+     "url": "https://registry.npmjs.org/fixture-grow/-/fixture-grow-1.2.3.tgz"
+    },
+    {
+     "absent": "the source archive could not be fetched: HTTP 404",
+     "at": 1784449800,
+     "name": "source.tgz",
+     "url": "https://codeload.github.com/fixtures/growth/tar.gz/4444444444444444444444444444444444444444"
+    },
+    {
+     "absent": "the package records no repository",
+     "at": 1784449800,
+     "name": "upstream.tgz",
+     "url": null
+    }
+   ],
+   "lease": 1784450400,
+   "n": 7,
+   "queued": 1,
+   "ranking": null,
+   "reserved": 10,
+   "source": "queue",
+   "started": 1784449800,
+   "stops": [
+    {
+     "at": 1784449860,
+     "detail": "the draft changes tests/x.py outside the growth file set",
+     "kind": "growth",
+     "tip": "3333333333333333333333333333333333333333"
+    }
+   ],
+   "target": "npm:fixture-grow@1.2.3"
+  }
+ ],
+ "next": 8,
+ "qnext": 5,
+ "queue": [
+  {
+   "added": 1784449800,
+   "id": 1,
+   "target": "npm:fixture-grow"
+  },
+  {
+   "added": 1784449801,
+   "id": 2,
+   "target": "npm:is-number@7.0.0"
+  },
+  {
+   "added": 1784449802,
+   "id": 3,
+   "target": "npm:@scope/pkg#strict"
+  }
+ ],
+ "ranking": null,
+ "schema": 1
+}

@@ -17,34 +17,7 @@ open FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Finish.Spec FvdepAudit.Grow.Downlo
 
 /-- An event fit for a `finish` | `attach` run: its effect allowed, a text write = escaped
 lines. -/
-def FinishEv (n : Nat) (e : FvdepCore.Eff) : Prop := FinishAllowed n e ∧ LinesE e
-
-theorem finishEv_quiet {n : Nat} {e : FvdepCore.Eff} (ha : FinishAllowed n e) (ho : ∀ s, e ≠ .out s)
-    (he : ∀ s, e ≠ .err s) : FinishEv n e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem finishEv_grow {n : Nat} {e : Grow.Eff} (ha : FinishAllowed n (.grow e)) :
-    FinishEv n (.grow e) := finishEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem finishEv_file {n : Nat} {d m : String} {c : Nat} (ha : FinishAllowed n (.file d m c)) :
-    FinishEv n (.file d m c) := finishEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem finishEv_out (n : Nat) (ms : List String) : FinishEv n (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [FinishAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem finishEv_err (n : Nat) (ms : List String) : FinishEv n (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [FinishAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
+abbrev FinishEv (n : Nat) : FvdepCore.Eff → Prop := EvOf (FinishAllowed n)
 
 /-! ## The allowed effects, one per kind -/
 
@@ -60,7 +33,7 @@ theorem allows_list (n : Nat) (root : String) (sub : List String)
         | refine Or.inr ?_)
 
 theorem allows_read (n : Nat) (root x : String) :
-    FinishAllowed n (.file (Overview.pathOf root (Drop.dropRel n)) x Drop.fileCap) := by
+    FinishAllowed n (.file (pathOf root (Drop.dropRel n)) x Drop.fileCap) := by
   unfold FinishAllowed
   repeat
     (first
@@ -153,10 +126,10 @@ theorem ops_allowed (n : Nat) (root : String) (a : Attempt) (ha : a.n = n) (d : 
   rcases List.mem_append.mp hop with hr | hc
   · obtain ⟨rel, rfl, hs⟩ := FvdepAudit.Grow.Download.Proof.removals_paths hr
     rw [ha] at hs
-    exact finishEv_grow (allows_remove n root rel hs)
+    exact evOf_grow (allows_remove n root rel hs)
   · rcases copies_paths hc with rfl | ⟨x, b, rfl⟩
-    · exact finishEv_grow (allows_mkdir n root)
-    · exact finishEv_grow (allows_put n root x b)
+    · exact evOf_grow (allows_mkdir n root)
+    · exact evOf_grow (allows_put n root x b)
 
 /-! ## The plan -/
 
@@ -165,20 +138,19 @@ theorem only_admitted (sha : ByteArray → String) (root : String) (cfg : Config
   unfold Finish.admitted
   refine
     FvdepAudit.Grow.Overview.Proof.only_dirsOf root n _
-      ⟨finishEv_grow (allows_list n root ["inputs"] (Or.inl rfl)),
-        finishEv_grow (allows_list n root ["record"] (Or.inr (Or.inl rfl))),
-        finishEv_grow (allows_list n root ["record", "files"] (Or.inr (Or.inr (Or.inl rfl))))⟩
+      ⟨evOf_grow (allows_list n root ["inputs"] (Or.inl rfl)),
+        evOf_grow (allows_list n root ["record"] (Or.inr (Or.inl rfl))),
+        evOf_grow (allows_list n root ["record", "files"] (Or.inr (Or.inr (Or.inl rfl))))⟩
       fun d => ?_
   refine
     FvdepAudit.Grow.Drop.Proof.only_intake sha root n _
-      (finishEv_grow (allows_list n root ["drop"] (Or.inr (Or.inr (Or.inr rfl)))))
-      (fun x => finishEv_file (allows_read n root x)) fun items => ?_
+      (evOf_grow (allows_list n root ["drop"] (Or.inr (Or.inr (Or.inr rfl)))))
+      (fun x => evOf_file (allows_read n root x)) fun items => ?_
   refine
-    only_commitOn root _ _ _ _ (finishEv_grow (allows_lock n root))
-      (finishEv_grow (allows_unlock n root)) (finishEv_file (by simp [FinishAllowed]))
-      (finishEv_grow (by simp [FinishAllowed])) (finishEv_grow (by simp [FinishAllowed]))
-      (fun _ => finishEv_grow (by simp [FinishAllowed])) (finishEv_grow (by simp [FinishAllowed]))
-      (.pure _) ?_ ?_
+    only_commitOn root _ _ _ _ (evOf_grow (allows_lock n root)) (evOf_grow (allows_unlock n root))
+      (evOf_file (by simp [FinishAllowed])) (evOf_grow (by simp [FinishAllowed]))
+      (fun _ => evOf_grow (by simp [FinishAllowed])) (fun _ => evOf_grow (by simp [FinishAllowed]))
+      (fun _ => evOf_grow (by simp [FinishAllowed])) (.pure _) ?_ ?_
   · intro st now next ops refs out hd
     obtain ⟨a, new, ha, rfl, _⟩ := decide_write hd
     exact ops_allowed n root a ha d new
@@ -190,47 +162,37 @@ theorem only_fromState (sha : ByteArray → String) (root : String) (m : Finish.
     (st : State) : Only (FinishEv n) (Finish.fromState sha root m n st) := by
   unfold Finish.fromState
   refine
-    only_withConfig root _ _ (finishEv_file (by simp [FinishAllowed])) (fun _ => .pure _) fun cfg =>
-      ?_
-  refine only_ask _ _ _ _ (finishEv_grow (by simp [FinishAllowed])) (.pure _) fun now => ?_
+    only_withConfig root _ _ (evOf_file (by simp [FinishAllowed])) (fun _ => .pure _) fun cfg => ?_
+  refine
+    only_clockThen st _ _ (evOf_grow (by simp [FinishAllowed])) (fun _ => .pure _) fun now => ?_
   split
   · exact .pure _
-  · split
-    · exact .pure _
-    · exact only_admitted sha root cfg m n
+  · exact only_admitted sha root cfg m n
 
 theorem only_run (sha : ByteArray → String) (root : String) (m : Finish.Mode) (n : Nat) :
     Only (FinishEv n) (Finish.run sha root m n) := by
   unfold Finish.run
-  refine .step _ _ (finishEv_file (by simp [FinishAllowed])) fun r _ => ?_
-  split
-  · split
-    · exact .pure _
-    · exact only_fromState sha root m n _
-    · exact only_fromState sha root m n _
-  · exact .pure _
+  exact
+    only_withState root _ _ (evOf_file (by simp [FinishAllowed])) (fun _ => .pure _) fun _ st =>
+      only_fromState sha root m n st
 
 /-- Every effect of `finish <n> …` | `attach <n>` = one `FinishAllowed` names, every text write
 = escaped lines. -/
 theorem only_plan (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) :
     Only (FinishEv n) (Finish.plan sha m n) := by
   unfold Finish.plan
-  refine
-    only_bind
-      (only_rooted true (finishEv_grow (by simp [FinishAllowed]))
-        (fun _ => finishEv_grow (by simp [FinishAllowed])) fun _ =>
-        finishEv_grow (by simp [FinishAllowed]))
-      fun r => ?_
-  split
-  · exact only_bind (only_run sha _ m n) (only_emit (finishEv_out n) (finishEv_err n))
-  · exact only_emit (finishEv_out n) (finishEv_err n) _
-  · exact only_emit (finishEv_out n) (finishEv_err n) _
+  exact
+    only_overRoot true _ _ (evOf_grow (by simp [FinishAllowed]))
+      (fun _ => evOf_grow (by simp [FinishAllowed]))
+      (fun _ _ => evOf_grow (by simp [FinishAllowed])) (evOf_out fun _ => by simp [FinishAllowed])
+      (evOf_err fun _ => by simp [FinishAllowed]) (fun _ => .pure _) fun root =>
+      only_run sha root m n
 
 /-- A6 + A8 + N2 (`finishAllowed`): every effect of every run of `finish <n> …` | `attach <n>`,
 completed or interrupted, = one `FinishAllowed` names. -/
 theorem finish_allowed (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) (evs : Evs)
     (r : Option UInt32) : Plan.Runs (Finish.plan sha m n) evs r → ∀ x ∈ evs, FinishAllowed n x.1 :=
-  fun hr x hx => (only_runs (only_plan sha m n) hr x hx).1
+  only_allowed (only_plan sha m n)
 
 /-- Interface §1's line rule for `finish` + `attach` (`finishLines`): every text write = lines,
 each ending in LF, with no Unicode `Cc` character inside a line. -/
@@ -242,16 +204,7 @@ theorem finish_lines (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) (e
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha m n) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m', _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m' c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha m n) hr
 
 end FvdepAudit.Grow.Finish.Proof

@@ -463,6 +463,80 @@ theorem runs_withConfig {α : Type} (root : String) (stop : Outcome → Plan α)
   | io d => exact hs _ rest
   | refused d => exact hs _ rest
 
+theorem runs_noRoot (root : String) (evs : Evs) (code : UInt32) :
+    Plan.Runs ((noRoot root).bind emit) evs (some code) ↔
+      Emitted (refusal [internalText "the root"]) evs code :=
+  runs_emit (refusal [internalText "the root"]) evs code
+
+/-- A command's shell: S1's root, `run` (`Q`) or `absent` (`N`, its writes included), the writes. -/
+theorem runs_overRoot (writing : Bool) (absent run : String → Plan Outcome) (evs : Evs)
+    (code : UInt32) (N : String → Evs → Prop) (Q : String → Evs → Outcome → Prop)
+    (hn : ∀ root rest, Plan.Runs ((absent root).bind emit) rest (some code) ↔ N root rest)
+    (hq : ∀ root rest o, Plan.Runs (run root) rest (some o) ↔ Q root rest o) :
+    Plan.Runs (overRoot writing absent run) evs (some code) ↔
+      ∃ evs₁ evs₂ r,
+        evs = evs₁ ++ evs₂ ∧
+          RootedRun writing evs₁ r ∧
+          match r with
+          | .dir root => ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ Q root evs₃ o ∧ Emitted o evs₄ code
+          | .absent root => N root evs₂
+          | .stop o => Emitted o evs₂ code := by
+  unfold overRoot
+  rw [Plan.runs_bind_some]
+  refine
+    exists_congr fun evs₁ =>
+      exists_congr fun evs₂ =>
+        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted writing evs₁ r) ?_
+  cases r with
+  | dir root =>
+    dsimp only
+    rw [Plan.runs_bind_some]
+    exact
+      exists_congr fun evs₃ =>
+        exists_congr fun evs₄ =>
+          exists_congr fun o =>
+            and_congr_right fun _ => and_congr (hq root evs₃ o) (runs_emit o evs₄ code)
+  | absent root => exact hn root evs₂
+  | stop o => exact runs_emit o evs₂ code
+
+theorem runs_withState {α : Type} (root : String) (stop : Outcome → Plan α)
+    (k : FvdepCore.Project.FileObs → State → Plan α) (evs : Evs) (v : α) (S : Outcome → Evs → Prop)
+    (Q : FvdepCore.Project.FileObs → State → Evs → Prop)
+    (hs : ∀ o rest, Plan.Runs (stop o) rest (some v) ↔ S o rest)
+    (hk : ∀ o st rest, Plan.Runs (k o st) rest (some v) ↔ Q o st rest) :
+    Plan.Runs (withState root stop k) evs (some v) ↔
+      ∃ o rest,
+        evs = (.file root "state.json" stateCap, .file o) :: rest ∧
+          match readState o with
+          | .damaged why => S (refusal [damagedText root why]) rest
+          | .absent => Q o State.empty rest
+          | .valid st => Q o st rest := by
+  unfold withState
+  rw [runs_fit (fits_file _ _ _)]
+  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
+  dsimp only
+  cases readState o with
+  | damaged why => exact hs _ rest
+  | absent => exact hk o _ rest
+  | valid st => exact hk o st rest
+
+theorem runs_clockThen {α : Type} (st : State) (stop : Outcome → Plan α) (k : Nat → Plan α)
+    (evs : Evs) (v : α) (S : Outcome → Evs → Prop) (Q : Nat → Evs → Prop)
+    (hs : ∀ o rest, Plan.Runs (stop o) rest (some v) ↔ S o rest)
+    (hk : ∀ now rest, Plan.Runs (k now) rest (some v) ↔ Q now rest) :
+    Plan.Runs (clockThen st stop k) evs (some v) ↔
+      Asked .now Grow.Response.now evs fun now rest =>
+        match clockStop st now with
+        | some m => S (refusal [m]) rest
+        | none => Q now rest := by
+  unfold clockThen
+  refine
+    runs_ask _ Grow.Response.now? Grow.Response.now fit_now (fun _ => rfl) _ _ evs v _
+      fun now rest => ?_
+  cases clockStop st now with
+  | some m => exact hs _ rest
+  | none => exact hk now rest
+
 theorem floorStop_none (root : String) (m f : Nat) :
     floorStop root m (.ok f) = none ↔ FloorOkS m f := by
   unfold floorStop FloorOkS
@@ -702,16 +776,12 @@ theorem runs_decideOn (root : String) (g : Guard) (decide : State → Nat → Ch
       DecideOnRun root g decide st evs res := by
   unfold decideOn DecideOnRun
   refine
-    runs_ask _ Grow.Response.now? Grow.Response.now fit_now (fun _ => rfl) _ _ evs res _
-      fun now rest => ?_
-  cases clockStop st now with
-  | some m => exact runs_release root _ res rest
-  | none =>
-    dsimp only
-    cases decide st now with
-    | stop ls code => exact runs_release root _ res rest
-    | keep out => exact runs_release root _ res rest
-    | write next ops refs out => exact runs_writeOn root g next ops refs out rest res
+    runs_clockThen st _ _ evs res (fun o rest => Unlocked root rest res o) _
+      (fun o rest => runs_release root o res rest) fun now rest => ?_
+  cases decide st now with
+  | stop ls code => exact runs_release root _ res rest
+  | keep out => exact runs_release root _ res rest
+  | write next ops refs out => exact runs_writeOn root g next ops refs out rest res
 
 /-- A2: a completed run of `commitOn` = `CommitOnRun`, the changed state's continuation `changed`
 run by `Changed`. -/
@@ -729,14 +799,17 @@ theorem runs_commitOn (root : String) (g : Guard) (same : FvdepCore.Project.File
   | fault why => simp only [Plan.runs_pure_iff, Option.some.injEq]
   | held =>
     dsimp only
-    rw [runs_fit (fits_file _ _ _)]
+    rw [runs_withState root _ _ rest res (fun o rest2 => Unlocked root rest2 res o)
+        (fun o st rest2 =>
+          Plan.Runs (if same o then decideOn root g decide st else releaseThen root changed) rest2
+            (some res))
+        (fun o rest2 => runs_release root o res rest2) fun _ _ _ => Iff.rfl]
     refine exists_congr fun o => exists_congr fun rest2 => and_congr_right fun _ => ?_
-    dsimp only
     cases hs : same o with
     | true =>
       simp only [↓reduceIte, true_and, Bool.true_eq_false, false_and, or_false]
       cases readState o with
-      | damaged why => exact runs_release root _ res rest2
+      | damaged why => exact Iff.rfl
       | absent => exact runs_decideOn root g decide _ rest2 res
       | valid st => exact runs_decideOn root g decide st rest2 res
     | false =>
@@ -760,7 +833,7 @@ theorem runs_commitOn (root : String) (g : Guard) (same : FvdepCore.Project.File
               ⟨.grow (.written u), rest3, rfl,
                 (fits_grow _ _).mpr ⟨_, rfl, (fit_unlock _ _).mpr ⟨u, rfl⟩⟩, (hc rest3).mpr h⟩
       cases readState o with
-      | damaged why => exact runs_release root _ res rest2
+      | damaged why => exact Iff.rfl
       | absent => exact hch
       | valid st => exact hch
 
@@ -921,6 +994,61 @@ theorem only_ask {P : FvdepCore.Eff → Prop} {α β : Type} (e : Grow.Eff)
 def LinesE (e : FvdepCore.Eff) : Prop :=
   ∀ s, e = .out s ∨ e = .err s → ∃ ms, s = Index.Command.lines ms
 
+/-- An event fit for a command's run: an effect `A` names, a text write = escaped lines. -/
+def EvOf (A : FvdepCore.Eff → Prop) (e : FvdepCore.Eff) : Prop := A e ∧ LinesE e
+
+theorem evOf_quiet {A : FvdepCore.Eff → Prop} {e : FvdepCore.Eff} (ha : A e) (ho : ∀ s, e ≠ .out s)
+    (he : ∀ s, e ≠ .err s) : EvOf A e :=
+  ⟨ha, fun s hs => hs.elim (fun h => absurd h (ho s)) fun h => absurd h (he s)⟩
+
+theorem evOf_grow {A : FvdepCore.Eff → Prop} {e : Grow.Eff} (ha : A (.grow e)) :
+    EvOf A (.grow e) := evOf_quiet ha (fun _ h => by cases h) fun _ h => by cases h
+
+theorem evOf_file {A : FvdepCore.Eff → Prop} {d n : String} {c : Nat} (ha : A (.file d n c)) :
+    EvOf A (.file d n c) := evOf_quiet ha (fun _ h => by cases h) fun _ h => by cases h
+
+theorem evOf_out {A : FvdepCore.Eff → Prop} (h : ∀ s, A (.out s)) (ms : List String) :
+    EvOf A (.out (Index.Command.lines ms)) := by
+  refine ⟨h _, fun s hs => ⟨ms, ?_⟩⟩
+  rcases hs with hs | hs
+  · cases hs
+    rfl
+  · cases hs
+
+theorem evOf_err {A : FvdepCore.Eff → Prop} (h : ∀ s, A (.err s)) (ms : List String) :
+    EvOf A (.err (Index.Command.lines ms)) := by
+  refine ⟨h _, fun s hs => ⟨ms, ?_⟩⟩
+  rcases hs with hs | hs
+  · cases hs
+  · cases hs
+    rfl
+
+/-- Every effect of a run of such a plan, completed or interrupted, = one `A` names. -/
+theorem only_allowed {A : FvdepCore.Eff → Prop} {α : Type} {p : Plan α} (h : Only (EvOf A) p)
+    {evs : Evs} {r : Option α} (hr : Plan.Runs p evs r) : ∀ x ∈ evs, A x.1 := fun x hx =>
+  (only_runs h hr x hx).1
+
+/-- Interface §1's line rule over such a plan's runs: every text write = lines, each ending in LF,
+with no Unicode `Cc` character inside a line. -/
+theorem only_lines {A : FvdepCore.Eff → Prop} {α : Type} {p : Plan α} (h : Only (EvOf A) p)
+    {evs : Evs} {r : Option α} (hr : Plan.Runs p evs r) :
+    ∀ x ∈ evs,
+      ∀ s,
+        (x.1 = .out s ∨ x.1 = .err s) →
+          ∃ ls : List String,
+            s = String.join (ls.map (· ++ "\n")) ∧
+              ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
+  intro x hx s hs
+  obtain ⟨ms, rfl⟩ := (only_runs h hr x hx).2 s hs
+  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
+  · rw [List.map_map]
+    rfl
+  · intro l hl c hc
+    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl
+    exact
+      FvdepAudit.Index.Command.Proof.isControl_false.mp
+        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+
 theorem only_emit {P : FvdepCore.Eff → Prop} (hout : ∀ ms, P (.out (Index.Command.lines ms)))
     (herr : ∀ ms, P (.err (Index.Command.lines ms))) (o : Outcome) : Only P (emit o) := by
   unfold emit Index.Command.stop
@@ -936,7 +1064,8 @@ theorem only_emit {P : FvdepCore.Eff → Prop} (hout : ∀ ms, P (.out (Index.Co
 /-! ## Every effect of the shared pieces -/
 
 theorem only_rooted {P : FvdepCore.Eff → Prop} (w : Bool) (hs : P (.grow .setting))
-    (he : ∀ r, P (.grow (.examine r))) (hm : ∀ r, P (.grow (.mkroot r))) : Only P (rooted w) := by
+    (he : ∀ r, P (.grow (.examine r))) (hm : w = true → ∀ r, P (.grow (.mkroot r))) :
+    Only P (rooted w) := by
   unfold rooted
   refine only_ask _ _ _ _ hs (.pure _) fun v => ?_
   dsimp only
@@ -947,12 +1076,47 @@ theorem only_rooted {P : FvdepCore.Eff → Prop} (w : Bool) (hs : P (.grow .sett
     · exact .pure _
     · exact .pure _
     · split
-      · refine only_ask _ _ _ _ (hm _) (.pure _) fun x => ?_
+      · rename_i hw
+        refine only_ask _ _ _ _ (hm hw _) (.pure _) fun x => ?_
         split
         · exact .pure _
         · exact .pure _
       · exact .pure _
   · exact .pure _
+
+theorem only_overRoot {P : FvdepCore.Eff → Prop} (w : Bool) (absent run : String → Plan Outcome)
+    (hs : P (.grow .setting)) (he : ∀ r, P (.grow (.examine r)))
+    (hm : w = true → ∀ r, P (.grow (.mkroot r))) (hout : ∀ ms, P (.out (Index.Command.lines ms)))
+    (herr : ∀ ms, P (.err (Index.Command.lines ms))) (hn : ∀ root, Only P (absent root))
+    (hr : ∀ root, Only P (run root)) : Only P (overRoot w absent run) := by
+  unfold overRoot
+  refine only_bind (only_rooted w hs he hm) fun r => ?_
+  split
+  · exact only_bind (hr _) (only_emit hout herr)
+  · exact only_bind (hn _) (only_emit hout herr)
+  · exact only_emit hout herr _
+
+theorem only_withState {P : FvdepCore.Eff → Prop} {α : Type} (root : String)
+    (stop : Outcome → Plan α) (k : FvdepCore.Project.FileObs → State → Plan α)
+    (hr : P (.file root "state.json" stateCap)) (hs : ∀ o, Only P (stop o))
+    (hk : ∀ o st, Only P (k o st)) : Only P (withState root stop k) := by
+  unfold withState
+  refine .step _ _ hr fun r _ => ?_
+  split
+  · split
+    · exact hs _
+    · exact hk _ _
+    · exact hk _ _
+  · exact hs _
+
+theorem only_clockThen {P : FvdepCore.Eff → Prop} {α : Type} (st : State) (stop : Outcome → Plan α)
+    (k : Nat → Plan α) (hn : P (.grow .now)) (hs : ∀ o, Only P (stop o))
+    (hk : ∀ now, Only P (k now)) : Only P (clockThen st stop k) := by
+  unfold clockThen
+  refine only_ask _ _ _ _ hn (hs _) fun now => ?_
+  split
+  · exact hs _
+  · exact hk _
 
 theorem only_withConfig {P : FvdepCore.Eff → Prop} {α : Type} (root : String)
     (stop : Outcome → Plan α) (k : Config → Plan α) (hr : P (.file root "config.toml" configCap))
@@ -1079,8 +1243,9 @@ theorem only_commitOn {P : FvdepCore.Eff → Prop} (root : String) (g : Guard)
     (same : FvdepCore.Project.FileObs → Bool) (changed : Plan Outcome)
     (decide : State → Nat → Choice) (hl : P (.grow (.lock (lockPath root))))
     (hu : P (.grow (.unlock (lockPath root)))) (hr : P (.file root "state.json" stateCap))
-    (hn : P (.grow .now)) (hf : P (.grow (.free root))) (hp : ∀ b, P (.grow (.putState root b)))
-    (hw : P (.grow (.sweep root))) (hc : Only P changed)
+    (hn : P (.grow .now)) (hf : g.floor ≠ none → P (.grow (.free root)))
+    (hp : ∀ b, P (.grow (.putState root b))) (hw : g.sweep = true → P (.grow (.sweep root)))
+    (hc : Only P changed)
     (hops :
       ∀ st now next ops refs out,
         decide st now = .write next ops refs out → ∀ op ∈ ops, P (.grow (opEff root op)))
@@ -1092,56 +1257,49 @@ theorem only_commitOn {P : FvdepCore.Eff → Prop} (root : String) (g : Guard)
   have hdec : ∀ st, Only P (decideOn root g decide st) := by
     intro st
     unfold decideOn
-    refine only_ask _ _ _ _ hn (only_release root _ hu) fun now => ?_
+    refine only_clockThen st _ _ hn (fun o => only_release root o hu) fun now => ?_
     split
     · exact only_release root _ hu
-    · split
-      · exact only_release root _ hu
-      · exact only_release root _ hu
-      · rename_i next ops refs out hd
-        have hput : Only P (putOn root g.sweep next ops refs out) := by
-          unfold putOn
-          split
-          · exact only_release root _ hu
-          · split
-            · exact only_release root _ hu
-            · refine only_opsThen root _ hu ?_ ops (hops st now next ops refs out hd)
-              refine only_refsThen root _ hu ?_ refs (hrefs st now next ops refs out hd)
-              refine only_ask _ _ _ _ (hp _) (only_release root _ hu) fun x => ?_
-              split
-              · unfold sweepThen
-                split
-                · exact .step _ _ hw fun _ _ => only_release root _ hu
-                · exact only_release root _ hu
-              · exact only_release root _ hu
-        unfold writeOn
+    · exact only_release root _ hu
+    · rename_i next ops refs out hd
+      have hput : Only P (putOn root g.sweep next ops refs out) := by
+        unfold putOn
         split
-        · exact hput
-        · exact only_floorThen root _ _ _ hf (fun o => only_release root o hu) hput
+        · exact only_release root _ hu
+        · split
+          · exact only_release root _ hu
+          · refine only_opsThen root _ hu ?_ ops (hops st now next ops refs out hd)
+            refine only_refsThen root _ hu ?_ refs (hrefs st now next ops refs out hd)
+            refine only_ask _ _ _ _ (hp _) (only_release root _ hu) fun x => ?_
+            split
+            · unfold sweepThen
+              split
+              · rename_i hsw
+                exact .step _ _ (hw hsw) fun _ _ => only_release root _ hu
+              · exact only_release root _ hu
+            · exact only_release root _ hu
+      unfold writeOn
+      split
+      · exact hput
+      · rename_i m hm
+        exact only_floorThen root _ _ _ (hf (by simp [hm])) (fun o => only_release root o hu) hput
   unfold commitOn
   refine only_ask _ _ _ _ hl (.pure _) fun l => ?_
   split
   · exact .pure _
   · exact .pure _
-  · refine .step _ _ hr fun r _ => ?_
+  · refine only_withState root _ _ hr (fun o => only_release root o hu) fun o st => ?_
     split
-    · split
-      · split
-        · exact only_release root _ hu
-        · exact hdec _
-        · exact hdec _
-      · split
-        · exact only_release root _ hu
-        · exact .step _ _ hu fun _ _ => hc
-    · exact only_release root _ hu
+    · exact hdec st
+    · exact .step _ _ hu fun _ _ => hc
 
 /-- Every effect of A2's commit step is one of its own: the state lock + its release, the state's
 read + replace, the clock, F1's `statvfs`, F3's sweep, + each publish a write decision names. -/
 theorem only_commit {P : FvdepCore.Eff → Prop} (root : String) (g : Guard)
     (decide : State → Nat → Decision) (hl : P (.grow (.lock (lockPath root))))
     (hu : P (.grow (.unlock (lockPath root)))) (hr : P (.file root "state.json" stateCap))
-    (hn : P (.grow .now)) (hf : P (.grow (.free root))) (hp : ∀ b, P (.grow (.putState root b)))
-    (hw : P (.grow (.sweep root)))
+    (hn : P (.grow .now)) (hf : g.floor ≠ none → P (.grow (.free root)))
+    (hp : ∀ b, P (.grow (.putState root b))) (hw : g.sweep = true → P (.grow (.sweep root)))
     (hpub :
       ∀ st now next pubs out,
         decide st now = .write next pubs out →

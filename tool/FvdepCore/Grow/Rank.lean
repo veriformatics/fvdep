@@ -458,9 +458,6 @@ def run (sha : ByteArray → String) (file : Option String) (root : String) : Pl
 
 /-- `fvdep-grow rank [--candidates <file>]`: S1's root (created when absent), `run`, the writes. -/
 def plan (sha : ByteArray → String) (file : Option String) : Plan UInt32 :=
-  (rooted true).bind fun
-    | .dir root => (run sha file root).bind emit
-    | .absent _ => emit (refusal [internalText "the root"])
-    | .stop o => emit o
+  overRoot true noRoot (run sha file)
 
 end FvdepCore.Grow.Rank

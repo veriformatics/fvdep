@@ -27,7 +27,7 @@ cd -- "$root"
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
     lifecycle-decode lifecycle-record scan-cargo scan-uv scan-lake scan-npm scan-pnpm growth-delta
-    growth-refs sha256 sha512 sys-actions c-shim)
+    growth-refs growth-state growth-ranking growth-registry sha256 sha512 sys-actions c-shim)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -69,6 +69,9 @@ lean_target() {
     scan-pnpm) echo "FvdepFuzz.Scan fvdep_fuzz_scan_pnpm 0" ;;
     growth-delta) echo "FvdepFuzz.Grow fvdep_fuzz_growth_delta 0" ;;
     growth-refs) echo "FvdepFuzz.Grow fvdep_fuzz_growth_refs 0" ;;
+    growth-state) echo "FvdepFuzz.Grow fvdep_fuzz_growth_state 0" ;;
+    growth-ranking) echo "FvdepFuzz.Grow fvdep_fuzz_growth_ranking 0" ;;
+    growth-registry) echo "FvdepFuzz.Grow fvdep_fuzz_growth_registry 0" ;;
     *) return 1 ;;
     esac
 }
@@ -394,7 +397,8 @@ engine_run() {
     in="$out/seeds/$t"
     rm -rf -- "$dir" "$in"
     mkdir -p "$dir" "$in"
-    while IFS= read -r f; do cp -- "$f" "$in/"; done < <(seed_files "$t")
+    # Prefixed: afl-fuzz reads <in>/queue as a resumed run's directory when a seed has that name.
+    while IFS= read -r f; do cp -- "$f" "$in/seed-${f##*/}"; done < <(seed_files "$t")
     AFL_SKIP_CPUFREQ=1 AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES=1 AFL_NO_UI=1 AFL_NO_AFFINITY=1 \
         LEAN_ABORT_ON_PANIC=1 "$afl/afl-fuzz" -V "$secs" "${tmo[@]}" -i "$in" -o "$dir" -- "$bin" \
         >"$dir/log" 2>&1 || {

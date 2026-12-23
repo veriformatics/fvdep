@@ -248,10 +248,7 @@ def fromState (sha sha512 : ByteArray → String) (root : String) (memo : Answer
   if st.next < maxNext then
     withConfig root .pure fun cfg =>
       Next.withSnapshot sha root st fun snap =>
-        ask .now Response.now? (.pure (refusal [internalText "the clock"])) fun now =>
-          match clockStop st now with
-          | some m => .pure (refusal [m])
-          | none => selected sha sha512 root cfg s0 st snap now memo onChanged
+        clockThen st .pure fun now => selected sha sha512 root cfg s0 st snap now memo onChanged
   else .pure (refusal [exhaustedText])
 
 /-- One round of A3 from the command's earlier answers `memo`: S4's state read (damaged = `io`;
@@ -259,24 +256,14 @@ absent = the empty state), then `fromState`; `onChanged` = what a changed state 
 (the second round, or `busy`). -/
 def round (sha sha512 : ByteArray → String) (root : String) (memo : Answers)
     (onChanged : Answers → Plan Outcome) : Plan Outcome :=
-  .step (.file root "state.json" stateCap) fun
-    | .file o =>
-      match readState o with
-      | .damaged why => .pure (refusal [damagedText root why])
-      | .absent => fromState sha sha512 root memo onChanged o State.empty
-      | .valid st => fromState sha sha512 root memo onChanged o st
-    | _ => .pure (refusal [internalText "the state's read"])
+  withState root .pure (fromState sha sha512 root memo onChanged)
 
 /-- `fvdep-grow start` (A3): S1's root (created when absent), the first round from no earlier
 answer; a state changed under its commit = the second round from the first one's answers, whose own
 change = `busy`; the writes. -/
 def plan (sha sha512 : ByteArray → String) : Plan UInt32 :=
-  (rooted true).bind fun
-    | .dir root =>
-      (round sha sha512 root [] fun ans =>
-            round sha sha512 root ans fun _ => .pure (refusal [changedText])).bind
-        emit
-    | .absent _ => emit (refusal [internalText "the root"])
-    | .stop o => emit o
+  overRoot true noRoot fun root =>
+    round sha sha512 root [] fun ans =>
+      round sha sha512 root ans fun _ => .pure (refusal [changedText])
 
 end FvdepCore.Grow.Start

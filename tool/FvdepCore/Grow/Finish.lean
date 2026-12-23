@@ -84,30 +84,18 @@ its reading (a refusal = its line), then `admitted`. -/
 def fromState (sha : ByteArray → String) (root : String) (m : Mode) (n : Nat) (st : State) :
     Plan Outcome :=
   withConfig root .pure fun cfg =>
-    ask .now Response.now? (.pure (refusal [internalText "the clock"])) fun now =>
-      match clockStop st now with
-      | some l => .pure (refusal [l])
-      | none =>
-        match fence m.attaches st.attempts n now with
-        | .error s => .pure (refusal [fenceText n s])
-        | .ok _ => admitted sha root cfg m n
+    clockThen st .pure fun now =>
+      match fence m.attaches st.attempts n now with
+      | .error s => .pure (refusal [fenceText n s])
+      | .ok _ => admitted sha root cfg m n
 
 /-- Over the state root: S4's state (damaged = `io`; absent = the empty state), then
 `fromState`. -/
 def run (sha : ByteArray → String) (root : String) (m : Mode) (n : Nat) : Plan Outcome :=
-  .step (.file root "state.json" stateCap) fun
-    | .file o =>
-      match readState o with
-      | .damaged why => .pure (refusal [damagedText root why])
-      | .absent => fromState sha root m n State.empty
-      | .valid st => fromState sha root m n st
-    | _ => .pure (refusal [internalText "the state's read"])
+  withState root .pure fun _ => fromState sha root m n
 
 /-- `fvdep-grow finish` | `attach` (A6, A8): S1's root (created when absent), `run`, the writes. -/
 def plan (sha : ByteArray → String) (m : Mode) (n : Nat) : Plan UInt32 :=
-  (rooted true).bind fun
-    | .dir root => (run sha root m n).bind emit
-    | .absent _ => emit (refusal [internalText "the root"])
-    | .stop o => emit o
+  overRoot true noRoot fun root => run sha root m n
 
 end FvdepCore.Grow.Finish

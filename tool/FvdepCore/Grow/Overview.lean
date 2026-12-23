@@ -426,8 +426,6 @@ def repoRead (root : String) (k : Repo → Plan Outcome) : Plan Outcome :=
                   | .error l => .pure (refusal [l])
                   | .ok ms => k (.read (some h) refs ms)
 
-def pathOf (root : String) (rel : List String) : String := String.intercalate "/" (root :: rel)
-
 def overText (root : String) (rel : List String) (cap : Nat) : String :=
   s!"io: {pathOf root rel} holds more than {cap} entries"
 
@@ -462,40 +460,26 @@ def dirsGo (root : String) (k : List Dirs → Plan Outcome) : List Attempt → L
 /-- C4 past S6: the clock (B6), the free space, the repository (G4), the listings (F3), then the
 report's lines. -/
 def atNow (root : String) (cfg : Config) (st : State) (snap : Option Snapshot) : Plan Outcome :=
-  ask .now Response.now? (.pure (refusal [internalText "the clock"])) fun now =>
-    match clockStop st now with
-    | some m => .pure (refusal [m])
-    | none =>
-      ask (.free root) Response.free? (.pure (refusal [internalText "the free space"])) fun
-        | .error why => .pure (refusal [freeText root why])
-        | .ok f =>
-          repoRead root fun repo =>
-            listing root ["attempts"] attemptsCap fun la =>
-              dirsGo root (fun ds => .pure (render root (judge cfg st snap ⟨now, f, repo, la, ds⟩)))
-                st.attempts []
+  clockThen st .pure fun now =>
+    ask (.free root) Response.free? (.pure (refusal [internalText "the free space"])) fun
+      | .error why => .pure (refusal [freeText root why])
+      | .ok f =>
+        repoRead root fun repo =>
+          listing root ["attempts"] attemptsCap fun la =>
+            dirsGo root (fun ds => .pure (render root (judge cfg st snap ⟨now, f, repo, la, ds⟩)))
+              st.attempts []
 
 /-- C4 over the state root: S4's state (absent = the empty state; damaged = `io`), S5's settings,
 S6's snapshot, then `atNow`. -/
 def run (sha : ByteArray → String) (root : String) : Plan Outcome :=
-  .step (.file root "state.json" stateCap) fun
-    | .file o =>
-      match readState o with
-      | .damaged why => .pure (refusal [damagedText root why])
-      | .absent =>
-        withConfig root .pure fun cfg =>
-          Next.withSnapshot sha root State.empty (atNow root cfg State.empty)
-      | .valid st =>
-        withConfig root .pure fun cfg => Next.withSnapshot sha root st (atNow root cfg st)
-    | _ => .pure (refusal [internalText "the state's read"])
+  withState root .pure fun _ st =>
+    withConfig root .pure fun cfg => Next.withSnapshot sha root st (atNow root cfg st)
 
 def absentText (root : String) : String := "no growth state at " ++ root
 
 /-- `fvdep-grow status` (C4): S1's root (absent = its line, exit 0, nothing created), `run`, the
 writes. -/
 def plan (sha : ByteArray → String) : Plan UInt32 :=
-  (rooted false).bind fun
-    | .dir root => (run sha root).bind emit
-    | .absent root => emit ⟨[absentText root], [], 0⟩
-    | .stop o => emit o
+  overRoot false (fun root => .pure ⟨[absentText root], [], 0⟩) (run sha)
 
 end FvdepCore.Grow.Overview

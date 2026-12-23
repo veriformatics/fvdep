@@ -43,23 +43,11 @@ theorem removeDecide_eq (t : String) : removeDecide t = removeS t := by
 theorem runs_edit (decide : State → Nat → Decision) (evs : Evs) (code : UInt32) :
     Plan.Runs (edit decide) evs (some code) ↔ EditRun decide evs code := by
   unfold edit EditRun
-  rw [Plan.runs_bind_some]
-  refine
-    exists_congr fun evs₁ =>
-      exists_congr fun evs₂ =>
-        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted true evs₁ r) ?_
-  cases r with
-  | dir root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ =>
-              and_congr (runs_commit root {} decide evs₃ o) (runs_emit o evs₄ code)
-  | absent _ => exact runs_emit _ evs₂ code
-  | stop o => exact runs_emit o evs₂ code
+  exact
+    runs_overRoot true _ _ evs code
+      (fun _ rest => Emitted (refusal [internalText "the root"]) rest code)
+      (fun root => CommitRun root {} decide) (fun root rest => runs_noRoot root rest code)
+      fun root rest o => runs_commit root {} decide rest o
 
 theorem runs_list (evs : Evs) (code : UInt32) :
     Plan.Runs listPlan evs (some code) ↔ ListRun evs code := by
@@ -71,14 +59,10 @@ theorem runs_list (evs : Evs) (code : UInt32) :
         exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted false evs₁ r) ?_
   cases r with
   | dir root =>
-    dsimp only
-    rw [runs_fit (fits_file _ _ _)]
-    refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-    dsimp only
-    cases readState o with
-    | damaged why => exact runs_emit _ rest code
-    | absent => exact runs_emit _ rest code
-    | valid st => exact runs_emit _ rest code
+    exact
+      runs_withState root _ _ evs₂ code (fun x rest => Emitted x rest code)
+        (fun _ st rest => Emitted ⟨st.queue.map listLine, [], 0⟩ rest code)
+        (fun x rest => runs_emit x rest code) fun _ _ rest => runs_emit _ rest code
   | absent _ => exact runs_emit _ evs₂ code
   | stop o => exact runs_emit o evs₂ code
 
@@ -111,93 +95,7 @@ theorem queue_prefix :
   · obtain ⟨rest, code, hc⟩ := runs_extends h
     exact ⟨rest, code, (runs_list _ code).mp hc⟩
 
-/-! ## The trace: allowed effects + escaped lines -/
-
-/-- An event fit for a queue run: its effect allowed, a text write = escaped lines. -/
-def QEv (x : FvdepCore.Eff × FvdepCore.Response) : Prop :=
-  QueueAllowed x.1 ∧ ∀ s, x.1 = .out s ∨ x.1 = .err s → ∃ ms, s = Index.Command.lines ms
-
-theorem allowed_lock (r : String) : QueueAllowed (.grow (.lock (lockPath r))) :=
-  Or.inr (Or.inr (Or.inr (Or.inl ⟨r, rfl⟩)))
-
-theorem allowed_unlock (r : String) : QueueAllowed (.grow (.unlock (lockPath r))) :=
-  Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, rfl⟩))))
-
-theorem qev_quiet {e : FvdepCore.Eff} (r : FvdepCore.Response) (ha : QueueAllowed e)
-    (ho : ∀ s, e ≠ .out s) (he : ∀ s, e ≠ .err s) : QEv (e, r) := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem qev_grow (e : Grow.Eff) (r : FvdepCore.Response) (ha : QueueAllowed (.grow e)) :
-    QEv (.grow e, r) := qev_quiet r ha (fun _ h => by cases h) (fun _ h => by cases h)
-
-theorem emitted_ev {o : Outcome} {evs : Evs} {code : UInt32} (h : Emitted o evs code) :
-    ∀ x ∈ evs, QEv x := by
-  obtain ⟨rfl, -⟩ := h
-  intro x hx
-  simp only [List.mem_append] at hx
-  rcases hx with hx | hx
-  · split at hx
-    · cases hx
-    · rw [List.mem_singleton] at hx
-      subst hx
-      refine ⟨by simp [QueueAllowed], fun s hs => ?_⟩
-      rcases hs with hs | hs
-      · cases hs
-        exact ⟨o.out, rfl⟩
-      · cases hs
-  · split at hx
-    · cases hx
-    · rw [List.mem_singleton] at hx
-      subst hx
-      refine ⟨by simp [QueueAllowed], fun s hs => ?_⟩
-      rcases hs with hs | hs
-      · cases hs
-      · cases hs
-        exact ⟨o.err, rfl⟩
-
-theorem rootedRun_ev {w : Bool} {evs : Evs} {r : Rooted} (h : RootedRun w evs r) :
-    ∀ x ∈ evs, QEv x := by
-  obtain ⟨v, rest, rfl, h⟩ := h
-  intro x hx
-  rw [List.mem_cons] at hx
-  rcases hx with rfl | hx
-  · exact qev_grow _ _ (by simp [QueueAllowed])
-  rcases h with ⟨-, rfl, -⟩ | ⟨-, k, rest2, rfl, h⟩
-  · cases hx
-  rw [List.mem_cons] at hx
-  rcases hx with rfl | hx
-  · exact qev_grow _ _ (by simp [QueueAllowed])
-  cases k with
-  | dir =>
-    obtain ⟨rfl, -⟩ := h
-    cases hx
-  | other =>
-    obtain ⟨rfl, -⟩ := h
-    cases hx
-  | fault why =>
-    obtain ⟨rfl, -⟩ := h
-    cases hx
-  | absent =>
-    cases w with
-    | false =>
-      obtain ⟨rfl, -⟩ := h
-      cases hx
-    | true =>
-      obtain ⟨u, rest3, rfl, rfl, -⟩ := h
-      rw [List.mem_singleton] at hx
-      subst hx
-      exact qev_grow _ _ (by simp [QueueAllowed])
-
-theorem unlocked_ev {root : String} {evs : Evs} {res o : Outcome} (h : Unlocked root evs res o) :
-    ∀ x ∈ evs, QEv x := by
-  obtain ⟨u, rfl, -⟩ := h
-  intro x hx
-  rw [List.mem_singleton] at hx
-  subst hx
-  exact qev_grow _ _ (allowed_unlock root)
+/-! ## The effects + the escaped lines -/
 
 /-- A queue decision publishes nothing. -/
 def NoPub (decide : State → Nat → Decision) : Prop :=
@@ -253,127 +151,61 @@ theorem writeRun_queue (root : String) (next : State) (out : List String) (evs :
         exact Iff.rfl
       | error why => exact Iff.rfl
 
-theorem writeRun_ev {root : String} {next : State} {out : List String} {evs : Evs} {res : Outcome}
-    (h : WriteRun root {} next [] out evs res) : ∀ x ∈ evs, QEv x := by
-  rw [writeRun_queue] at h
-  split at h
-  · exact unlocked_ev h
-  · split at h
-    · exact unlocked_ev h
-    · obtain ⟨w, rest, rfl, h⟩ := h
-      intro x hx
-      rw [List.mem_cons] at hx
-      rcases hx with rfl | hx
-      · exact qev_grow _ _ (by simp [QueueAllowed])
-      · split at h
-        · exact unlocked_ev h x hx
-        · exact unlocked_ev h x hx
+abbrev QueueEv : FvdepCore.Eff → Prop := EvOf QueueAllowed
 
-theorem decideRun_ev {root : String} {decide : State → Nat → Decision} {st : State} {evs : Evs}
-    {res : Outcome} (hd : NoPub decide) (h : DecideRun root {} decide st evs res) :
-    ∀ x ∈ evs, QEv x := by
-  obtain ⟨now, rest, rfl, h⟩ := h
-  intro x hx
-  rw [List.mem_cons] at hx
-  rcases hx with rfl | hx
-  · exact qev_grow _ _ (by simp [QueueAllowed])
-  split at h
-  · exact unlocked_ev h x hx
-  · rename_i hc
-    cases hde : decide st now with
-    | stop ls code =>
-      rw [hde] at h
-      exact unlocked_ev h x hx
-    | keep out =>
-      rw [hde] at h
-      exact unlocked_ev h x hx
-    | write next pubs out =>
-      rw [hde] at h
-      have hp : pubs = [] := hd _ _ _ _ _ hde
-      subst hp
-      exact writeRun_ev h x hx
+theorem allowed_lock (r : String) : QueueAllowed (.grow (.lock (lockPath r))) :=
+  Or.inr (Or.inr (Or.inr (Or.inl ⟨r, rfl⟩)))
 
-theorem commitRun_ev {root : String} {decide : State → Nat → Decision} {evs : Evs} {res : Outcome}
-    (hd : NoPub decide) (h : CommitRun root {} decide evs res) : ∀ x ∈ evs, QEv x := by
-  obtain ⟨l, rest, rfl, h⟩ := h
-  intro x hx
-  rw [List.mem_cons] at hx
-  rcases hx with rfl | hx
-  · exact qev_grow _ _ (allowed_lock root)
-  cases l with
-  | busy =>
-    obtain ⟨rfl, -⟩ := h
-    cases hx
-  | fault why =>
-    obtain ⟨rfl, -⟩ := h
-    cases hx
-  | held =>
-    obtain ⟨o, rest2, rfl, h⟩ := h
-    rw [List.mem_cons] at hx
-    rcases hx with rfl | hx
-    · exact qev_quiet _ (by simp [QueueAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
-    split at h
-    · exact unlocked_ev h x hx
-    · exact decideRun_ev hd h x hx
-    · exact decideRun_ev hd h x hx
+theorem allowed_unlock (r : String) : QueueAllowed (.grow (.unlock (lockPath r))) :=
+  Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, rfl⟩))))
 
-theorem editRun_ev {decide : State → Nat → Decision} {evs : Evs} {code : UInt32} (hd : NoPub decide)
-    (h : EditRun decide evs code) : ∀ x ∈ evs, QEv x := by
-  obtain ⟨evs₁, evs₂, r, rfl, h1, h2⟩ := h
-  intro x hx
-  rw [List.mem_append] at hx
-  rcases hx with hx | hx
-  · exact rootedRun_ev h1 x hx
-  cases r with
-  | dir root =>
-    obtain ⟨evs₃, evs₄, o, rfl, h3, h4⟩ := h2
-    rw [List.mem_append] at hx
-    rcases hx with hx | hx
-    · exact commitRun_ev hd h3 x hx
-    · exact emitted_ev h4 x hx
-  | absent _ => exact emitted_ev h2 x hx
-  | stop o => exact emitted_ev h2 x hx
+theorem only_edit (decide : State → Nat → Decision) (hd : NoPub decide) :
+    Only QueueEv (edit decide) := by
+  unfold edit
+  refine
+    only_overRoot true _ _ (evOf_grow (by simp [QueueAllowed]))
+      (fun _ => evOf_grow (by simp [QueueAllowed])) (fun _ _ => evOf_grow (by simp [QueueAllowed]))
+      (evOf_out fun _ => by simp [QueueAllowed]) (evOf_err fun _ => by simp [QueueAllowed])
+      (fun _ => .pure _) fun root => ?_
+  refine
+    only_commit root _ _ (evOf_grow (allowed_lock root)) (evOf_grow (allowed_unlock root))
+      (evOf_file (by simp [QueueAllowed])) (evOf_grow (by simp [QueueAllowed]))
+      (fun h => absurd rfl h) (fun _ => evOf_grow (by simp [QueueAllowed])) (fun h => by cases h)
+      fun st now next pubs out hw d n b hm => ?_
+  rw [hd st now next pubs out hw] at hm
+  cases hm
 
-theorem listRun_ev {evs : Evs} {code : UInt32} (h : ListRun evs code) : ∀ x ∈ evs, QEv x := by
-  obtain ⟨evs₁, evs₂, r, rfl, h1, h2⟩ := h
-  intro x hx
-  rw [List.mem_append] at hx
-  rcases hx with hx | hx
-  · exact rootedRun_ev h1 x hx
-  cases r with
-  | dir root =>
-    obtain ⟨o, rest, rfl, h⟩ := h2
-    rw [List.mem_cons] at hx
-    rcases hx with rfl | hx
-    · exact qev_quiet _ (by simp [QueueAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
-    split at h
-    · exact emitted_ev h x hx
-    · exact emitted_ev h x hx
-    · exact emitted_ev h x hx
-  | absent _ => exact emitted_ev h2 x hx
-  | stop o => exact emitted_ev h2 x hx
+theorem only_list : Only QueueEv listPlan := by
+  have he : ∀ o, Only QueueEv (emit o) :=
+    only_emit (evOf_out fun _ => by simp [QueueAllowed]) (evOf_err fun _ => by simp [QueueAllowed])
+  unfold listPlan
+  refine
+    only_bind
+      (only_rooted false (evOf_grow (by simp [QueueAllowed]))
+        (fun _ => evOf_grow (by simp [QueueAllowed])) fun h => by cases h)
+      fun r => ?_
+  split
+  · exact only_withState _ _ _ (evOf_file (by simp [QueueAllowed])) he fun _ _ => he _
+  · exact he _
+  · exact he _
 
-/-- Every run of a queue command, completed or interrupted, lies inside a completed one's events. -/
-theorem queue_covered (p : Plan UInt32) (evs : Evs) (r : Option UInt32)
-    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) (hr : Plan.Runs p evs r) :
-    ∃ rest, ∀ x ∈ evs ++ rest, QEv x := by
-  obtain ⟨rest, code, hc⟩ : ∃ rest code, Plan.Runs p (evs ++ rest) (some code) := by
-    cases r with
-    | none => exact runs_extends hr
-    | some code => exact ⟨[], code, by simpa using hr⟩
-  refine ⟨rest, ?_⟩
+/-- Every effect of a queue command = one `QueueAllowed` names, every text write = escaped lines. -/
+theorem only_plan (p : Plan UInt32)
+    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) : Only QueueEv p := by
   rcases hp with ⟨t, rfl⟩ | ⟨t, rfl⟩ | rfl
-  · exact editRun_ev (addS_noPub t) ((add_exact t _ code).mp hc)
-  · exact editRun_ev (removeS_noPub t) ((remove_exact t _ code).mp hc)
-  · exact listRun_ev ((runs_list _ code).mp hc)
+  · unfold addPlan
+    rw [addDecide_eq]
+    exact only_edit _ (addS_noPub t)
+  · unfold removePlan
+    rw [removeDecide_eq]
+    exact only_edit _ (removeS_noPub t)
+  · exact only_list
 
 /-- Every effect of every run of a queue command = one `QueueAllowed` names. -/
 theorem queue_allowed (p : Plan UInt32)
     (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) (evs : Evs)
-    (r : Option UInt32) : Plan.Runs p evs r → ∀ x ∈ evs, QueueAllowed x.1 := by
-  intro hr x hx
-  obtain ⟨rest, h⟩ := queue_covered p evs r hp hr
-  exact (h x (List.mem_append_left _ hx)).1
+    (r : Option UInt32) : Plan.Runs p evs r → ∀ x ∈ evs, QueueAllowed x.1 :=
+  only_allowed (only_plan p hp)
 
 /-- Interface §1's line rule for the queue commands: every text write = lines, each ending in LF,
 with no Unicode `Cc` character inside a line. -/
@@ -386,18 +218,8 @@ theorem queue_lines (p : Plan UInt32)
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨rest, h⟩ := queue_covered p evs r hp hr
-  obtain ⟨ms, rfl⟩ := (h x (List.mem_append_left _ hx)).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  only_lines (only_plan p hp)
 
 /-! ## A2's commit window -/
 
@@ -409,7 +231,6 @@ theorem unlocked_no_put {root : String} {evs : Evs} {res o : Outcome} (h : Unloc
 theorem emitted_no_put {o : Outcome} {evs : Evs} {code : UInt32} (h : Emitted o evs code)
     (r : String) (b : ByteArray) (x : FvdepCore.Response) : (.grow (.putState r b), x) ∉ evs := by
   intro hx
-  have := (emitted_ev h _ hx).2
   obtain ⟨rfl, -⟩ := h
   simp only [List.mem_append] at hx
   rcases hx with hx | hx <;> (split at hx <;> simp at hx)

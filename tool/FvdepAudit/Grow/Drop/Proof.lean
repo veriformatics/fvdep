@@ -125,7 +125,7 @@ theorem runs_intake (sha : ByteArray → String) (root : String) (n : Nat)
 
 theorem only_reads {P : FvdepCore.Eff → Prop} (sha : ByteArray → String) (root : String) (n : Nat)
     (k : List Drop.Item → Plan Outcome)
-    (hr : ∀ x, P (.file (Overview.pathOf root (Drop.dropRel n)) x Drop.fileCap))
+    (hr : ∀ x, P (.file (pathOf root (Drop.dropRel n)) x Drop.fileCap))
     (hk : ∀ items, Only P (k items)) :
     ∀ names total acc, Only P (Drop.reads sha root n k names total acc)
   | [], _, _ => by
@@ -146,7 +146,7 @@ then `k`'s. -/
 theorem only_intake {P : FvdepCore.Eff → Prop} (sha : ByteArray → String) (root : String) (n : Nat)
     (k : List Drop.Item → Plan Outcome)
     (hl : P (.grow (.list root (Drop.dropRel n) Overview.dirCap)))
-    (hr : ∀ x, P (.file (Overview.pathOf root (Drop.dropRel n)) x Drop.fileCap))
+    (hr : ∀ x, P (.file (pathOf root (Drop.dropRel n)) x Drop.fileCap))
     (hk : ∀ items, Only P (k items)) : Only P (Drop.intake sha root n k) := by
   unfold Drop.intake
   refine only_listing _ _ _ _ hl fun l => ?_

@@ -927,6 +927,14 @@ plant_scan_case() {
 probe scan-suite plant_scan_case "FAIL errors.no-lockfile" \
     env FVDEP_SCAN_CASE=errors.no-lockfile bash -c 'source tools/gate.sh; scan_suite'
 
+# growth-suite: the schema-first case expecting another cause fails, named (one case, no build).
+plant_growth_case() {
+    sed -i 's#^    state_refusal(c, end, names="/attempts/0/end bad_value")$#    state_refusal(c, end, names="/attempts/0/ending bad_value")#' \
+        tests/growth/state_cases.py
+}
+probe growth-suite plant_growth_case "FAIL codec.end-at-member" \
+    env FVDEP_GROWTH_CASE=codec.end-at-member bash -c 'source tools/gate.sh; growth_suite'
+
 # clib-suite: the no-project case expecting another line fails, named (one case, no build).
 plant_clib_case() {
     sed -i "s/^NO_PROJECT = 'No fvdep.toml found/NO_PROJECT = 'No fvdep.toml here/" tests/clib/run.py

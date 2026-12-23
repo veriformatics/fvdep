@@ -12,34 +12,7 @@ open FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Rank.Spec FvdepAudit.Grow.Next.Spe
   FvdepAudit.Grow.Run.Proof
 
 /-- An event fit for a `next` run: its effect allowed, a text write = escaped lines. -/
-def NextEv (e : FvdepCore.Eff) : Prop := NextAllowed e ∧ LinesE e
-
-theorem nextEv_quiet {e : FvdepCore.Eff} (ha : NextAllowed e) (ho : ∀ s, e ≠ .out s)
-    (he : ∀ s, e ≠ .err s) : NextEv e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem nextEv_grow {e : Grow.Eff} (ha : NextAllowed (.grow e)) : NextEv (.grow e) :=
-  nextEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem nextEv_file {d n : String} {c : Nat} (ha : NextAllowed (.file d n c)) :
-    NextEv (.file d n c) := nextEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem nextEv_out (ms : List String) : NextEv (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [NextAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem nextEv_err (ms : List String) : NextEv (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [NextAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
+abbrev NextEv : FvdepCore.Eff → Prop := EvOf NextAllowed
 
 theorem allowed_gitRead {e : FvdepCore.Eff} (h : GitReadS e) : NextAllowed e := by
   unfold NextAllowed
@@ -185,20 +158,20 @@ theorem registry_request :
 theorem only_plan (sha : ByteArray → String) : Only NextEv (Next.plan sha) := by
   unfold Next.plan
   exact
-    only_planWith sha Base.read (nextEv_grow (by simp [NextAllowed]))
-      (fun _ => nextEv_grow (by simp [NextAllowed])) nextEv_out nextEv_err
-      (fun _ => nextEv_file (by simp [NextAllowed])) (fun _ => nextEv_file (by simp [NextAllowed]))
-      (fun root d => nextEv_file (allowed_snapshot root d)) (nextEv_grow (by simp [NextAllowed]))
-      only_read (fun _ => nextEv_grow (by simp [NextAllowed]))
-      (fun root u hP => nextEv_grow (allowed_unstage root u hP))
-      (fun root u hP r => nextEv_grow (allowed_http root u hP r)) fun root u hP =>
-      nextEv_file (allowed_answer root u hP)
+    only_planWith sha Base.read (evOf_grow (by simp [NextAllowed]))
+      (fun _ => evOf_grow (by simp [NextAllowed])) (evOf_out fun _ => by simp [NextAllowed])
+      (evOf_err fun _ => by simp [NextAllowed]) (fun _ => evOf_file (by simp [NextAllowed]))
+      (fun _ => evOf_file (by simp [NextAllowed]))
+      (fun root d => evOf_file (allowed_snapshot root d)) (evOf_grow (by simp [NextAllowed]))
+      only_read (fun _ => evOf_grow (by simp [NextAllowed]))
+      (fun root u hP => evOf_grow (allowed_unstage root u hP))
+      (fun root u hP r => evOf_grow (allowed_http root u hP r)) fun root u hP =>
+      evOf_file (allowed_answer root u hP)
 
 /-- N2 (`nextAllowed`): every effect of every run of `next`, completed or interrupted, = one
 `NextAllowed` names. -/
 theorem next_allowed (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Next.plan sha) evs r → ∀ x ∈ evs, NextAllowed x.1 := fun hr x hx =>
-  (only_runs (only_plan sha) hr x hx).1
+    Plan.Runs (Next.plan sha) evs r → ∀ x ∈ evs, NextAllowed x.1 := only_allowed (only_plan sha)
 
 /-- Interface §1's line rule for `next` (`nextLines`): every text write = lines, each ending in LF,
 with no Unicode `Cc` character inside a line. -/
@@ -209,16 +182,7 @@ theorem next_lines (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) 
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha) hr
 
 end FvdepAudit.Grow.Next.Proof

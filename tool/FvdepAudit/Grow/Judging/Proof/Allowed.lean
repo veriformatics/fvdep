@@ -25,37 +25,10 @@ open FvdepAudit.Index.Command.Proof (Every)
 open FvdepAudit.Grow.Rank.Spec (PlainS)
 
 /-- An event fit for an `admit` run: its effect allowed, a text write = escaped lines. -/
-def AdmitEv (n : Nat) (e : FvdepCore.Eff) : Prop := GrowAdmitAllowed n e ∧ LinesE e
-
-theorem admitEv_quiet {n : Nat} {e : FvdepCore.Eff} (ha : GrowAdmitAllowed n e)
-    (ho : ∀ s, e ≠ .out s) (he : ∀ s, e ≠ .err s) : AdmitEv n e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem admitEv_grow {n : Nat} {e : Grow.Eff} (ha : GrowAdmitAllowed n (.grow e)) :
-    AdmitEv n (.grow e) := admitEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem admitEv_file {n : Nat} {d m : String} {c : Nat} (ha : GrowAdmitAllowed n (.file d m c)) :
-    AdmitEv n (.file d m c) := admitEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
+abbrev AdmitEv (n : Nat) : FvdepCore.Eff → Prop := EvOf (GrowAdmitAllowed n)
 
 theorem admitEv_admit (n : Nat) (a : Admit.Eff) : AdmitEv n (.admit a) :=
-  admitEv_quiet (by simp [GrowAdmitAllowed]) (fun _ h => by cases h) fun _ h => by cases h
-
-theorem admitEv_out (n : Nat) (ms : List String) : AdmitEv n (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [GrowAdmitAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem admitEv_err (n : Nat) (ms : List String) : AdmitEv n (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [GrowAdmitAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
+  evOf_quiet (by simp [GrowAdmitAllowed]) (fun _ h => by cases h) fun _ h => by cases h
 
 /-! ## The allowed effects, one per kind -/
 
@@ -93,10 +66,9 @@ theorem allows_unstage (n : Nat) (root u : String) (hu : PlainS u) :
   exact Or.inl ⟨root, u, rfl, hu⟩
 
 theorem allows_input (n : Nat) (root : String) :
-    GrowAdmitAllowed n
-        (.file (Overview.pathOf root (Judging.inputsRel n)) "registry.json" Registry.cap) ∧
+    GrowAdmitAllowed n (.file (pathOf root (Judging.inputsRel n)) "registry.json" Registry.cap) ∧
       GrowAdmitAllowed n
-        (.file (Overview.pathOf root (Judging.inputsRel n)) "package.tgz" Start.archiveCap) := by
+        (.file (pathOf root (Judging.inputsRel n)) "package.tgz" Start.archiveCap) := by
   unfold GrowAdmitAllowed
   refine ⟨?_, ?_⟩
   · iterate 10 refine Or.inr ?_
@@ -116,7 +88,7 @@ theorem allows_list (n : Nat) (root : String) (sub : List String)
         | refine Or.inr ?_)
 
 theorem allows_read (n : Nat) (root x : String) :
-    GrowAdmitAllowed n (.file (Overview.pathOf root (Drop.dropRel n)) x Drop.fileCap) := by
+    GrowAdmitAllowed n (.file (pathOf root (Drop.dropRel n)) x Drop.fileCap) := by
   unfold GrowAdmitAllowed
   iterate 16 refine Or.inr ?_
   exact Or.inl ⟨root, x, rfl⟩
@@ -262,14 +234,14 @@ theorem ops_allowed (n : Nat) (root : String) (a : Attempt) (ha : a.n = n) (d : 
   · rcases List.mem_append.mp hop with hr | hm
     · obtain ⟨rel, rfl, hs⟩ := FvdepAudit.Grow.Download.Proof.removals_paths hr
       rw [ha] at hs
-      exact admitEv_grow (allows_remove n root rel hs)
+      exact evOf_grow (allows_remove n root rel hs)
     · rcases List.mem_cons.mp hm with rfl | hm
-      · exact admitEv_grow (allows_record n root record).1
+      · exact evOf_grow (allows_record n root record).1
       · rcases List.mem_singleton.mp hm with rfl
-        exact admitEv_grow (allows_record n root record).2
+        exact evOf_grow (allows_record n root record).2
   · rcases copies_paths hc with rfl | ⟨x, b, rfl⟩
-    · exact admitEv_grow (allows_files n root "" ByteArray.empty).1
-    · exact admitEv_grow (allows_files n root x b).2
+    · exact evOf_grow (allows_files n root "" ByteArray.empty).1
+    · exact evOf_grow (allows_files n root x b).2
 
 theorem refs_allowed (root : String) (n : Nat) (tip : Commit) (c : Class) :
     ∀ name o, RefOp.create name o ∈ Judging.refsOf n tip c → RefEffs (AdmitEv n) root name o := by
@@ -278,15 +250,15 @@ theorem refs_allowed (root : String) (n : Nat) (tip : Commit) (c : Class) :
   subst hn
   refine ⟨?_, fun o' => ?_, ?_⟩
   · exact
-      admitEv_grow
+      evOf_grow
         (allows_ref ⟨root, refListArgs (Judging.admittedRef n), refCap, rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · exact
-      admitEv_grow
+      evOf_grow
         (allows_ref
           ⟨root, refDeleteArgs (Judging.admittedRef n) o', updateCap, rfl,
             Or.inr (Or.inl ⟨⟨o', rfl⟩, rfl⟩)⟩)
   · exact
-      admitEv_grow
+      evOf_grow
         (allows_ref
           ⟨root, refCreateArgs (Judging.admittedRef n) o, updateCap, rfl,
             Or.inr (Or.inr ⟨⟨o, rfl⟩, rfl⟩)⟩)
@@ -299,11 +271,11 @@ theorem only_committed (root : String) (cfg : Config) (n : Nat) (tip : Commit) (
   unfold Judging.committed
   refine only_bind ?_ fun _ => .pure _
   refine
-    only_commitOn root _ _ _ _ (admitEv_grow (allows_simple n root).2.2.2.2.2.1)
-      (admitEv_grow (allows_simple n root).2.2.2.2.2.2) (admitEv_file (by simp [GrowAdmitAllowed]))
-      (admitEv_grow (by simp [GrowAdmitAllowed])) (admitEv_grow (by simp [GrowAdmitAllowed]))
-      (fun _ => admitEv_grow (by simp [GrowAdmitAllowed]))
-      (admitEv_grow (by simp [GrowAdmitAllowed])) (.pure _) ?_ ?_
+    only_commitOn root _ _ _ _ (evOf_grow (allows_simple n root).2.2.2.2.2.1)
+      (evOf_grow (allows_simple n root).2.2.2.2.2.2) (evOf_file (by simp [GrowAdmitAllowed]))
+      (evOf_grow (by simp [GrowAdmitAllowed])) (fun _ => evOf_grow (by simp [GrowAdmitAllowed]))
+      (fun _ => evOf_grow (by simp [GrowAdmitAllowed]))
+      (fun _ => evOf_grow (by simp [GrowAdmitAllowed])) (.pure _) ?_ ?_
   · intro st now next ops refs lines hd
     rcases decide_write hd with ⟨rfl, _⟩ | ⟨a, new, ha, rfl, _⟩
     · intro op hop
@@ -329,7 +301,7 @@ theorem only_judged (sha : ByteArray → String) (root : String) (cfg : Config) 
     .step _ _ hu fun _ _ => only_committed root cfg n tip _ _ _ _ items d
   split
   · exact hk
-  · exact .step _ _ (admitEv_err n _) fun _ _ => hk
+  · exact .step _ _ (evOf_err (fun _ => by simp [GrowAdmitAllowed]) _) fun _ _ => hk
 
 theorem only_cloned (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat)
     (a : Attempt) (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item)
@@ -337,7 +309,7 @@ theorem only_cloned (sha : ByteArray → String) (root : String) (cfg : Config) 
     Only (AdmitEv n)
       (Judging.cloned sha root cfg n a tip idx hex items d (root ++ "/admit/" ++ u)) := by
   have hun : AdmitEv n (.grow (.unstage (root ++ "/admit/" ++ u))) :=
-    admitEv_grow (allows_unstage n root u hu)
+    evOf_grow (allows_unstage n root u hu)
   have hgone {o : Outcome} :
     Only (AdmitEv n) (Start.unstageThen (root ++ "/admit/" ++ u) (.pure o)) := by
     unfold Start.unstageThen
@@ -345,16 +317,15 @@ theorem only_cloned (sha : ByteArray → String) (root : String) (cfg : Config) 
   unfold Judging.cloned Judging.gitRun
   dsimp only
   refine
-    only_ask _ _ _ _ (admitEv_grow (allows_git (Or.inr ⟨root, u, hu, Or.inl rfl⟩))) hgone fun o =>
-      ?_
+    only_ask _ _ _ _ (evOf_grow (allows_git (Or.inr ⟨root, u, hu, Or.inl rfl⟩))) hgone fun o => ?_
   split
   · exact hgone
   · refine
-      only_ask _ _ _ _ (admitEv_grow (allows_git (Or.inr ⟨root, u, hu, Or.inr ⟨_, rfl⟩⟩))) hgone
+      only_ask _ _ _ _ (evOf_grow (allows_git (Or.inr ⟨root, u, hu, Or.inr ⟨_, rfl⟩⟩))) hgone
         fun o2 => ?_
     split
     · exact hgone
-    · refine only_ask _ _ _ _ (admitEv_grow (allows_simple n root).2.2.2.2.1) hgone fun w => ?_
+    · refine only_ask _ _ _ _ (evOf_grow (allows_simple n root).2.2.2.2.1) hgone fun w => ?_
       split
       · exact
           only_bind (only_judge n sha _ _) fun j =>
@@ -381,24 +352,24 @@ theorem only_prepared (sha : ByteArray → String) (root : String) (cfg : Config
   unfold Judging.prepared
   refine
     FvdepAudit.Grow.Overview.Proof.only_dirsOf root n _
-      ⟨admitEv_grow (allows_list n root ["inputs"] (Or.inl rfl)),
-        admitEv_grow (allows_list n root ["record"] (Or.inr (Or.inl rfl))),
-        admitEv_grow (allows_list n root ["record", "files"] (Or.inr (Or.inr (Or.inl rfl))))⟩
+      ⟨evOf_grow (allows_list n root ["inputs"] (Or.inl rfl)),
+        evOf_grow (allows_list n root ["record"] (Or.inr (Or.inl rfl))),
+        evOf_grow (allows_list n root ["record", "files"] (Or.inr (Or.inr (Or.inl rfl))))⟩
       fun d => ?_
   refine
     FvdepAudit.Grow.Drop.Proof.only_intake sha root n _
-      (admitEv_grow (allows_list n root ["drop"] (Or.inr (Or.inr (Or.inr rfl)))))
-      (fun x => admitEv_file (allows_read n root x)) fun items => ?_
+      (evOf_grow (allows_list n root ["drop"] (Or.inr (Or.inr (Or.inr rfl)))))
+      (fun x => evOf_file (allows_read n root x)) fun items => ?_
   refine
-    only_floorThen root cfg.minFree _ _ (admitEv_grow (by simp [GrowAdmitAllowed]))
-      (fun _ => .pure _) ?_
+    only_floorThen root cfg.minFree _ _ (evOf_grow (by simp [GrowAdmitAllowed])) (fun _ => .pure _)
+      ?_
   exact
-    only_ask _ _ _ _ (admitEv_grow (allows_simple n root).2.2.2.1) (.pure _)
+    only_ask _ _ _ _ (evOf_grow (allows_simple n root).2.2.2.1) (.pure _)
       (only_staged sha root cfg n a tip idx hex items d)
 
 theorem only_readInput (sha : ByteArray → String) (root : String) (n : Nat) (a : Attempt)
     (name : String) (cap : Nat) (k : ByteArray → Plan Outcome)
-    (hr : AdmitEv n (.file (Overview.pathOf root (Judging.inputsRel n)) name cap))
+    (hr : AdmitEv n (.file (pathOf root (Judging.inputsRel n)) name cap))
     (hk : ∀ b, Only (AdmitEv n) (k b)) :
     Only (AdmitEv n) (Judging.readInput sha root n a name cap k) := by
   unfold Judging.readInput
@@ -417,13 +388,11 @@ theorem only_rehash (sha sha512 : ByteArray → String) (root : String) (n : Nat
     Only (AdmitEv n) (Judging.rehash sha sha512 root n a k) := by
   unfold Judging.rehash
   refine
-    only_readInput sha root n a "registry.json" _ _ (admitEv_file (allows_input n root).1) fun r =>
-      ?_
+    only_readInput sha root n a "registry.json" _ _ (evOf_file (allows_input n root).1) fun r => ?_
   split
   · exact .pure _
   · refine
-      only_readInput sha root n a "package.tgz" _ _ (admitEv_file (allows_input n root).2) fun t =>
-        ?_
+      only_readInput sha root n a "package.tgz" _ _ (evOf_file (allows_input n root).2) fun t => ?_
     split
     · exact hk _
     · exact .pure _
@@ -434,7 +403,7 @@ theorem only_indexAt {α : Type} (n : Nat) (root what c : String) (k : String �
   unfold Base.indexAt Base.git
   refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
   · exact
-      admitEv_grow
+      evOf_grow
         (allows_git
           (Or.inl
             ⟨root, Base.listArgs c, Base.listCap, rfl,
@@ -444,7 +413,7 @@ theorem only_indexAt {α : Type} (n : Nat) (root what c : String) (k : String �
   · rename_i bl hbl
     refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
     · exact
-        admitEv_grow
+        evOf_grow
           (allows_git
             (Or.inl
               ⟨root, Base.blobArgs (String.ofList (bl.oid.map Library.charOf)), bl.size, rfl,
@@ -471,23 +440,22 @@ theorem only_held (sha sha512 : ByteArray → String) (root : String) (cfg : Con
     (a : Attempt) : Only (AdmitEv n) (Judging.held sha sha512 root cfg n a) := by
   unfold Judging.held Judging.gitRun
   dsimp only
-  refine .step _ _ (admitEv_grow (allows_simple n root).2.2.1) fun _ _ => ?_
+  refine .step _ _ (evOf_grow (allows_simple n root).2.2.1) fun _ _ => ?_
   refine
-    only_ask _ _ _ _ (admitEv_grow (allows_git (Or.inl ⟨root, _, 64, rfl, Or.inl ⟨rfl, rfl⟩⟩)))
+    only_ask _ _ _ _ (evOf_grow (allows_git (Or.inl ⟨root, _, 64, rfl, Or.inl ⟨rfl, rfl⟩⟩)))
       (.pure _) fun o => ?_
   split
   · exact .pure _
   · rename_i tip _
     refine
       only_ask _ _ _ _
-        (admitEv_grow
-          (allows_git (Or.inl ⟨root, _, 4096, rfl, Or.inr (Or.inl ⟨⟨_, _, rfl⟩, rfl⟩)⟩)))
+        (evOf_grow (allows_git (Or.inl ⟨root, _, 4096, rfl, Or.inr (Or.inl ⟨⟨_, _, rfl⟩, rfl⟩)⟩)))
         (.pure _) fun o2 => ?_
     split
     · exact .pure _
     · refine
         only_ask _ _ _ _
-          (admitEv_grow
+          (evOf_grow
             (allows_git
               (Or.inl ⟨root, _, 16777216, rfl, Or.inr (Or.inr (Or.inl ⟨⟨_, _, rfl⟩, rfl⟩))⟩)))
           (.pure _) fun o3 => ?_
@@ -499,60 +467,51 @@ theorem only_held (sha sha512 : ByteArray → String) (root : String) (cfg : Con
 theorem only_locked (sha sha512 : ByteArray → String) (root : String) (cfg : Config) (n : Nat)
     (a : Attempt) : Only (AdmitEv n) (Judging.locked sha sha512 root cfg n a) := by
   unfold Judging.locked
-  refine only_ask _ _ _ _ (admitEv_grow (allows_simple n root).1) (.pure _) fun l => ?_
+  refine only_ask _ _ _ _ (evOf_grow (allows_simple n root).1) (.pure _) fun l => ?_
   split
   · exact .pure _
   · exact .pure _
   · exact
       only_bind (only_held sha sha512 root cfg n a) fun _ =>
-        .step _ _ (admitEv_grow (allows_simple n root).2.1) fun _ _ => .pure _
+        .step _ _ (evOf_grow (allows_simple n root).2.1) fun _ _ => .pure _
 
 theorem only_fromState (sha sha512 : ByteArray → String) (root : String) (n : Nat) (st : State) :
     Only (AdmitEv n) (Judging.fromState sha sha512 root n st) := by
   unfold Judging.fromState
   refine
-    only_withConfig root _ _ (admitEv_file (by simp [GrowAdmitAllowed])) (fun _ => .pure _)
-      fun cfg => ?_
-  refine only_ask _ _ _ _ (admitEv_grow (by simp [GrowAdmitAllowed])) (.pure _) fun now => ?_
+    only_withConfig root _ _ (evOf_file (by simp [GrowAdmitAllowed])) (fun _ => .pure _) fun cfg =>
+      ?_
+  refine
+    only_clockThen st _ _ (evOf_grow (by simp [GrowAdmitAllowed])) (fun _ => .pure _) fun now => ?_
   split
   · exact .pure _
-  · split
-    · exact .pure _
-    · exact only_locked sha sha512 root _ n _
+  · exact only_locked sha sha512 root _ n _
 
 theorem only_run (sha sha512 : ByteArray → String) (root : String) (n : Nat) :
     Only (AdmitEv n) (Judging.run sha sha512 root n) := by
   unfold Judging.run
-  refine .step _ _ (admitEv_file (by simp [GrowAdmitAllowed])) fun r _ => ?_
-  split
-  · split
-    · exact .pure _
-    · exact only_fromState sha sha512 root n _
-    · exact only_fromState sha sha512 root n _
-  · exact .pure _
+  exact
+    only_withState root _ _ (evOf_file (by simp [GrowAdmitAllowed])) (fun _ => .pure _) fun _ st =>
+      only_fromState sha sha512 root n st
 
 /-- Every effect of `admit <n>` = one `GrowAdmitAllowed` names, every text write = escaped
 lines. -/
 theorem only_plan (sha sha512 : ByteArray → String) (n : Nat) :
     Only (AdmitEv n) (Judging.plan sha sha512 n) := by
   unfold Judging.plan
-  refine
-    only_bind
-      (only_rooted true (admitEv_grow (by simp [GrowAdmitAllowed]))
-        (fun _ => admitEv_grow (by simp [GrowAdmitAllowed])) fun _ =>
-        admitEv_grow (by simp [GrowAdmitAllowed]))
-      fun r => ?_
-  split
-  · exact only_bind (only_run sha sha512 _ n) (only_emit (admitEv_out n) (admitEv_err n))
-  · exact only_emit (admitEv_out n) (admitEv_err n) _
-  · exact only_emit (admitEv_out n) (admitEv_err n) _
+  exact
+    only_overRoot true _ _ (evOf_grow (by simp [GrowAdmitAllowed]))
+      (fun _ => evOf_grow (by simp [GrowAdmitAllowed]))
+      (fun _ _ => evOf_grow (by simp [GrowAdmitAllowed]))
+      (evOf_out fun _ => by simp [GrowAdmitAllowed]) (evOf_err fun _ => by simp [GrowAdmitAllowed])
+      (fun _ => .pure _) fun root => only_run sha sha512 root n
 
 /-- A5 + N2 (`growAdmitAllowed`): every effect of every run of `admit <n>`, completed or
 interrupted, = one `GrowAdmitAllowed` names. -/
 theorem grow_admit_allowed (sha sha512 : ByteArray → String) (n : Nat) (evs : Evs)
     (r : Option UInt32) :
     Plan.Runs (Judging.plan sha sha512 n) evs r → ∀ x ∈ evs, GrowAdmitAllowed n x.1 :=
-  fun hr x hx => (only_runs (only_plan sha sha512 n) hr x hx).1
+  only_allowed (only_plan sha sha512 n)
 
 /-- Interface §1's line rule for `admit` (`growAdmitLines`): every text write = lines, each ending
 in LF, with no Unicode `Cc` character inside a line. -/
@@ -564,16 +523,7 @@ theorem grow_admit_lines (sha sha512 : ByteArray → String) (n : Nat) (evs : Ev
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha sha512 n) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m', _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m' c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha sha512 n) hr
 
 end FvdepAudit.Grow.Judging.Proof

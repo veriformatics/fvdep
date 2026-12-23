@@ -100,56 +100,37 @@ theorem runs_fromState (sha : ByteArray → String) (root : String) (n : Nat) (u
   unfold Download.fromState FromS
   refine runs_withConfig root _ _ evs res _ _ (fun o rest => runs_out o rest res) fun cfg rest => ?_
   refine
-    runs_ask _ Grow.Response.now? Grow.Response.now fit_now (fun _ => rfl) _ _ rest res _
-      fun now rest2 => ?_
-  cases clockStop st now with
-  | some m => exact runs_out _ rest2 res
-  | none =>
-    dsimp only
-    rw [exists_admits]
-    cases Download.admits st n now with
-    | error l =>
-      dsimp only [Except.map]
-      exact runs_out _ rest2 res
-    | ok a =>
-      dsimp only [Except.map]
-      exact runs_admitted sha root cfg n url rest2 res
+    runs_clockThen st _ _ rest res (fun x rest2 => rest2 = [] ∧ res = x) _
+      (fun x rest2 => runs_out x rest2 res) fun now rest2 => ?_
+  rw [exists_admits]
+  cases Download.admits st n now with
+  | error l =>
+    dsimp only [Except.map]
+    exact runs_out _ rest2 res
+  | ok a =>
+    dsimp only [Except.map]
+    exact runs_admitted sha root cfg n url rest2 res
 
 /-- A7 over the root = `RunS`. -/
 theorem runs_run (sha : ByteArray → String) (root : String) (n : Nat) (url : String) (evs : Evs)
     (res : Outcome) :
     Plan.Runs (Download.run sha root n url) evs (some res) ↔ RunS sha root n url evs res := by
   unfold Download.run RunS
-  rw [runs_fit (fits_file _ _ _)]
-  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-  dsimp only
-  cases readState o with
-  | damaged why => exact runs_out _ rest res
-  | absent => exact runs_fromState sha root n url State.empty rest res
-  | valid st => exact runs_fromState sha root n url st rest res
+  exact
+    runs_withState root _ _ evs res (fun x rest => rest = [] ∧ res = x)
+      (fun _ st rest => FromS sha root n url st rest res) (fun x rest => runs_out x rest res)
+      fun _ st rest => runs_fromState sha root n url st rest res
 
 /-- A7 (`inputOrder`): a completed run of `input <n> <url>` = `InputRun`. -/
 theorem input_exact (sha : ByteArray → String) (n : Nat) (url : String) (evs : Evs)
     (code : UInt32) :
     Plan.Runs (Download.plan sha n url) evs (some code) ↔ InputRun sha n url evs code := by
   unfold Download.plan InputRun
-  rw [Plan.runs_bind_some]
-  refine
-    exists_congr fun evs₁ =>
-      exists_congr fun evs₂ =>
-        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted true evs₁ r) ?_
-  cases r with
-  | dir root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ =>
-              and_congr (runs_run sha root n url evs₃ o) (runs_emit o evs₄ code)
-  | absent _ => exact runs_emit _ evs₂ code
-  | stop o => exact runs_emit o evs₂ code
+  exact
+    runs_overRoot true _ _ evs code
+      (fun _ rest => Emitted (refusal [internalText "the root"]) rest code)
+      (fun root => RunS sha root n url) (fun root rest => runs_noRoot root rest code)
+      fun root rest o => runs_run sha root n url rest o
 
 /-- A7 (`inputPrefix`): an interrupted run of `input <n> <url>` = a prefix of a completed one. -/
 theorem input_prefix (sha : ByteArray → String) (n : Nat) (url : String) (evs : Evs)

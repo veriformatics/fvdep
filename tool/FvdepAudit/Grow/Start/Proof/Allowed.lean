@@ -14,34 +14,7 @@ open FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Rank.Spec FvdepAudit.Grow.Next.Spe
   FvdepAudit.Grow.Start.Spec FvdepAudit.Grow.Run.Proof FvdepAudit.Grow.Next.Proof
 
 /-- An event fit for a `start` run: its effect allowed, a text write = escaped lines. -/
-def StartEv (e : FvdepCore.Eff) : Prop := StartAllowed e ∧ LinesE e
-
-theorem startEv_quiet {e : FvdepCore.Eff} (ha : StartAllowed e) (ho : ∀ s, e ≠ .out s)
-    (he : ∀ s, e ≠ .err s) : StartEv e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem startEv_grow {e : Grow.Eff} (ha : StartAllowed (.grow e)) : StartEv (.grow e) :=
-  startEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem startEv_file {d n : String} {c : Nat} (ha : StartAllowed (.file d n c)) :
-    StartEv (.file d n c) := startEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem startEv_out (ms : List String) : StartEv (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [StartAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem startEv_err (ms : List String) : StartEv (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [StartAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
+abbrev StartEv : FvdepCore.Eff → Prop := EvOf StartAllowed
 
 /-! ## The allowed effects, one per kind -/
 
@@ -293,11 +266,11 @@ theorem ops_allowed (root : String) (n : Nat) (s : Staged) :
   intro op hop
   simp only [Start.ops, List.cons_append, List.nil_append, List.mem_cons, List.mem_map] at hop
   rcases hop with rfl | rfl | rfl | rfl | ⟨g, _, rfl⟩
-  · exact startEv_grow (allows_remove root n)
-  · exact startEv_grow (allows_mkdir root n "inputs" (Or.inl rfl))
-  · exact startEv_grow (allows_mkdir root n "drop" (Or.inr (Or.inl rfl)))
-  · exact startEv_grow (allows_mkdir root n "record" (Or.inr (Or.inr rfl)))
-  · exact startEv_grow (allows_put root n g.name g.bytes)
+  · exact evOf_grow (allows_remove root n)
+  · exact evOf_grow (allows_mkdir root n "inputs" (Or.inl rfl))
+  · exact evOf_grow (allows_mkdir root n "drop" (Or.inr (Or.inl rfl)))
+  · exact evOf_grow (allows_mkdir root n "record" (Or.inr (Or.inr rfl)))
+  · exact evOf_grow (allows_put root n g.name g.bytes)
 
 theorem refs_allowed (root : String) (n : Nat) (oid : String) :
     ∀ name o,
@@ -307,14 +280,13 @@ theorem refs_allowed (root : String) (n : Nat) (oid : String) :
   obtain ⟨h1, h2⟩ := h
   rw [h1, h2]
   refine ⟨?_, fun o' => ?_, ?_⟩
+  · exact evOf_grow (allows_ref ⟨root, n, refListArgs (refName n), refCap, rfl, Or.inl ⟨rfl, rfl⟩⟩)
   · exact
-      startEv_grow (allows_ref ⟨root, n, refListArgs (refName n), refCap, rfl, Or.inl ⟨rfl, rfl⟩⟩)
-  · exact
-      startEv_grow
+      evOf_grow
         (allows_ref
           ⟨root, n, refDeleteArgs (refName n) o', updateCap, rfl, Or.inr (Or.inl ⟨⟨o', rfl⟩, rfl⟩)⟩)
   · exact
-      startEv_grow
+      evOf_grow
         (allows_ref
           ⟨root, n, refCreateArgs (refName n) oid, updateCap, rfl,
             Or.inr (Or.inr ⟨⟨oid, rfl⟩, rfl⟩)⟩)
@@ -324,10 +296,10 @@ theorem only_committed (root : String) (cfg : Config) (s0 : FvdepCore.Project.Fi
     ∀ r, Only StartEv (committed root cfg s0 base p changed r)
   | .error _ => .pure _
   | .ok s =>
-    only_commitOn root _ _ _ _ (startEv_grow (allows_lock root)) (startEv_grow (allows_unlock root))
-      (startEv_file (by simp [StartAllowed])) (startEv_grow (by simp [StartAllowed]))
-      (startEv_grow (by simp [StartAllowed])) (fun _ => startEv_grow (by simp [StartAllowed]))
-      (startEv_grow (by simp [StartAllowed])) hc
+    only_commitOn root _ _ _ _ (evOf_grow (allows_lock root)) (evOf_grow (allows_unlock root))
+      (evOf_file (by simp [StartAllowed])) (evOf_grow (by simp [StartAllowed]))
+      (fun _ => evOf_grow (by simp [StartAllowed])) (fun _ => evOf_grow (by simp [StartAllowed]))
+      (fun _ => evOf_grow (by simp [StartAllowed])) hc
       (fun st _ _ _ _ _ hd => by
         rw [(decide_write hd).1]
         exact ops_allowed root st.next s)
@@ -349,14 +321,13 @@ theorem only_picked (sha sha512 : ByteArray → String) (root : String) (cfg : C
     (d : Out Registry.Doc × Answers) :
     Only StartEv (picked sha sha512 root cfg s0 base now (root ++ "/stage/" ++ u) onChanged d) := by
   have hun : StartEv (.grow (.unstage (root ++ "/stage/" ++ u))) :=
-    startEv_grow (allows_unstage root u hP)
+    evOf_grow (allows_unstage root u hP)
   unfold picked
   split
   · refine
       only_bind
-        (only_archives sha sha512 _ _ _
-          (fun url hA => startEv_grow (allows_archive url root u hA hP))
-          (startEv_file (allows_answer root u _ hP (Or.inr rfl))))
+        (only_archives sha sha512 _ _ _ (fun url hA => evOf_grow (allows_archive url root u hA hP))
+          (evOf_file (allows_answer root u _ hP (Or.inr rfl))))
         fun r => ?_
     exact .step _ _ hun fun _ _ => only_committed root cfg s0 base _ _ (hc _) r
   · exact .step _ _ hun fun _ _ => .pure _
@@ -374,8 +345,8 @@ theorem only_stagedIn (sha sha512 : ByteArray → String) (root : String) (cfg :
       have hP := (plain_iff u).mp hp
       exact
         only_bind
-          (only_drive _ b (fun r => startEv_grow (allows_registry root u hP r))
-            (startEv_file (allows_answer root u _ hP (Or.inl rfl))) sel [])
+          (only_drive _ b (fun r => evOf_grow (allows_registry root u hP r))
+            (evOf_file (allows_answer root u _ hP (Or.inl rfl))) sel [])
           (only_picked sha sha512 root cfg s0 base now u hP onChanged hc)
     · exact .pure _
 
@@ -386,8 +357,8 @@ theorem only_staged (sha sha512 : ByteArray → String) (root : String) (cfg : C
     Only StartEv (staged sha sha512 root cfg s0 base b now sel onChanged) := by
   unfold staged
   exact
-    only_floorThen root _ _ _ (startEv_grow (by simp [StartAllowed])) (fun _ => .pure _)
-      (only_ask _ _ _ _ (startEv_grow (by simp [StartAllowed])) (.pure _)
+    only_floorThen root _ _ _ (evOf_grow (by simp [StartAllowed])) (fun _ => .pure _)
+      (only_ask _ _ _ _ (evOf_grow (by simp [StartAllowed])) (.pure _)
         (only_stagedIn sha sha512 root cfg s0 base b now sel onChanged hc))
 
 theorem only_based (sha sha512 : ByteArray → String) (root : String) (cfg : Config)
@@ -421,51 +392,37 @@ theorem only_fromState (sha sha512 : ByteArray → String) (root : String) (memo
   unfold fromState
   split
   · refine
-      only_withConfig root _ _ (startEv_file (by simp [StartAllowed])) (fun _ => .pure _) fun cfg =>
-        ?_
+      only_withConfig root _ _ (evOf_file (by simp [StartAllowed])) (fun _ => .pure _) fun cfg => ?_
     refine
-      only_withSnapshot sha root st _ (fun d => startEv_file (allows_snapshot root d)) fun snap =>
-        ?_
-    refine only_ask _ _ _ _ (startEv_grow (by simp [StartAllowed])) (.pure _) fun now => ?_
-    split
-    · exact .pure _
-    · exact only_selected sha sha512 root cfg s0 st snap now memo onChanged hc
+      only_withSnapshot sha root st _ (fun d => evOf_file (allows_snapshot root d)) fun snap => ?_
+    exact
+      only_clockThen st _ _ (evOf_grow (by simp [StartAllowed])) (fun _ => .pure _) fun now =>
+        only_selected sha sha512 root cfg s0 st snap now memo onChanged hc
   · exact .pure _
 
 theorem only_round (sha sha512 : ByteArray → String) (root : String) (memo : Answers)
     (onChanged : Answers → Plan Outcome) (hc : ∀ a, Only StartEv (onChanged a)) :
     Only StartEv (round sha sha512 root memo onChanged) := by
   unfold round
-  refine .step _ _ (startEv_file (by simp [StartAllowed])) fun r _ => ?_
-  split
-  · split
-    · exact .pure _
-    · exact only_fromState sha sha512 root memo onChanged hc _ _
-    · exact only_fromState sha sha512 root memo onChanged hc _ _
-  · exact .pure _
+  exact
+    only_withState root _ _ (evOf_file (by simp [StartAllowed])) (fun _ => .pure _) fun s0 st =>
+      only_fromState sha sha512 root memo onChanged hc s0 st
 
 /-- Every effect of `start` = one `StartAllowed` names, every text write = escaped lines. -/
 theorem only_plan (sha sha512 : ByteArray → String) : Only StartEv (Start.plan sha sha512) := by
   unfold Start.plan
-  refine
-    only_bind
-      (only_rooted true (startEv_grow (by simp [StartAllowed]))
-        (fun _ => startEv_grow (by simp [StartAllowed])) fun _ =>
-        startEv_grow (by simp [StartAllowed]))
-      fun r => ?_
-  split
-  · exact
-      only_bind
-        (only_round sha sha512 _ [] _ fun ans => only_round sha sha512 _ ans _ fun _ => .pure _)
-        (only_emit startEv_out startEv_err)
-  · exact only_emit startEv_out startEv_err _
-  · exact only_emit startEv_out startEv_err _
+  exact
+    only_overRoot true _ _ (evOf_grow (by simp [StartAllowed]))
+      (fun _ => evOf_grow (by simp [StartAllowed])) (fun _ _ => evOf_grow (by simp [StartAllowed]))
+      (evOf_out fun _ => by simp [StartAllowed]) (evOf_err fun _ => by simp [StartAllowed])
+      (fun _ => .pure _) fun root =>
+      only_round sha sha512 root [] _ fun ans => only_round sha sha512 root ans _ fun _ => .pure _
 
 /-- N2 (`startAllowed`): every effect of every run of `start`, completed or interrupted, = one
 `StartAllowed` names. -/
 theorem start_allowed (sha sha512 : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Start.plan sha sha512) evs r → ∀ x ∈ evs, StartAllowed x.1 := fun hr x hx =>
-  (only_runs (only_plan sha sha512) hr x hx).1
+    Plan.Runs (Start.plan sha sha512) evs r → ∀ x ∈ evs, StartAllowed x.1 :=
+  only_allowed (only_plan sha sha512)
 
 /-- Interface §1's line rule for `start` (`startLines`): every text write = lines, each ending in
 LF, with no Unicode `Cc` character inside a line. -/
@@ -476,16 +433,7 @@ theorem start_lines (sha sha512 : ByteArray → String) (evs : Evs) (r : Option 
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha sha512) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha sha512) hr
 
 end FvdepAudit.Grow.Start.Proof

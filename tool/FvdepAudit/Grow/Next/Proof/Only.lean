@@ -80,20 +80,6 @@ theorem only_selectRun {P : FvdepCore.Eff → Prop} (base : Plan (Except Outcome
       · exact .pure _
       · exact .pure _
 
-theorem only_rooted_ro {P : FvdepCore.Eff → Prop} (hs : P (.grow .setting))
-    (he : ∀ r, P (.grow (.examine r))) : Only P (rooted false) := by
-  unfold rooted
-  refine only_ask _ _ _ _ hs (.pure _) fun v => ?_
-  dsimp only
-  split
-  · refine only_ask _ _ _ _ (he _) (.pure _) fun k => ?_
-    split
-    · exact .pure _
-    · exact .pure _
-    · exact .pure _
-    · exact .pure _
-  · exact .pure _
-
 theorem only_atNow {P : FvdepCore.Eff → Prop} (base : Plan (Except Outcome IndexFile))
     (root : String) (cfg : Config) (st : State) (snap : Option Snapshot) (hn : P (.grow .now))
     (hb : Only P base) (hs : P (.grow (.stage root)))
@@ -106,10 +92,9 @@ theorem only_atNow {P : FvdepCore.Eff → Prop} (base : Plan (Except Outcome Ind
     (hf : ∀ u, PlainS u → P (.file (root ++ "/stage/" ++ u) Rank.answerName Registry.cap)) :
     Only P (atNow base root cfg st snap) := by
   unfold atNow
-  refine only_ask _ _ _ _ hn (.pure _) fun now => ?_
-  split
-  · exact .pure _
-  · exact only_selectRun base root cfg st snap now hb hs hu hh hf
+  exact
+    only_clockThen st _ _ hn (fun _ => .pure _) fun now =>
+      only_selectRun base root cfg st snap now hb hs hu hh hf
 
 theorem only_withSnapshot {P : FvdepCore.Eff → Prop} (sha : ByteArray → String) (root : String)
     (st : State) (k : Option Snapshot → Plan Outcome)
@@ -140,17 +125,10 @@ theorem only_run {P : FvdepCore.Eff → Prop} (sha : ByteArray → String)
     (hf : ∀ u, PlainS u → P (.file (root ++ "/stage/" ++ u) Rank.answerName Registry.cap)) :
     Only P (run sha base root) := by
   unfold run
-  refine .step _ _ hst fun o _ => ?_
-  split
-  · split
-    · exact .pure _
-    · exact
-        only_withConfig root _ _ hc (fun _ => .pure _) fun _ =>
-          only_withSnapshot sha root _ _ hr fun _ => only_atNow _ _ _ _ _ hn hb hs hu hh hf
-    · exact
-        only_withConfig root _ _ hc (fun _ => .pure _) fun _ =>
-          only_withSnapshot sha root _ _ hr fun _ => only_atNow _ _ _ _ _ hn hb hs hu hh hf
-  · exact .pure _
+  exact
+    only_withState root _ _ hst (fun _ => .pure _) fun _ st =>
+      only_withConfig root _ _ hc (fun _ => .pure _) fun _ =>
+        only_withSnapshot sha root _ _ hr fun _ => only_atNow _ _ _ _ _ hn hb hs hu hh hf
 
 /-- Every effect of `next` over the base read `base` satisfies `P`, given each kind it may issue
 (the base read's: `hb`). -/
@@ -171,19 +149,12 @@ theorem only_planWith {P : FvdepCore.Eff → Prop} (sha : ByteArray → String)
     (hf : ∀ root u, PlainS u → P (.file (root ++ "/stage/" ++ u) Rank.answerName Registry.cap)) :
     Only P (Next.planWith sha base) := by
   unfold Next.planWith
-  refine only_bind (only_rooted_ro hset hex) fun r => ?_
-  split
-  · rename_i root
-    exact
-      only_bind
-        (only_run sha base root (hst root) (hc root) (hr root) hn (hb root) (hs root) (hu root)
-          (hh root) (hf root))
-        (only_emit hout herr)
-  · rename_i root
-    exact
-      only_bind
-        (only_atNow (base root) root _ _ _ hn (hb root) (hs root) (hu root) (hh root) (hf root))
-        (only_emit hout herr)
-  · exact only_emit hout herr _
+  exact
+    only_overRoot false _ _ hset hex (fun h => by cases h) hout herr
+      (fun root =>
+        only_atNow (base root) root _ _ _ hn (hb root) (hs root) (hu root) (hh root) (hf root))
+      fun root =>
+      only_run sha base root (hst root) (hc root) (hr root) hn (hb root) (hs root) (hu root)
+        (hh root) (hf root)
 
 end FvdepAudit.Grow.Next.Proof

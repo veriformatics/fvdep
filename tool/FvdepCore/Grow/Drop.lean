@@ -43,7 +43,7 @@ structure Item where
 
 /-- An entry's path (its name as shown). -/
 def pathText (root : String) (n : Nat) (shown : String) : String :=
-  Overview.pathOf root (dropRel n ++ [shown])
+  pathOf root (dropRel n ++ [shown])
 
 /-- An entry's refusal: its path (a name's bytes outside UTF-8 = U+FFFD each: `Delta.shown`; `emit`
 escapes every Unicode `Cc`) + its cause. -/
@@ -62,13 +62,13 @@ def kindCause : FvdepCore.Phase.Kind → String
   | _ => "is not a regular file"
 
 def notDirText (root : String) (n : Nat) : String :=
-  s!"io: {Overview.pathOf root (dropRel n)} is not a directory"
+  s!"io: {pathOf root (dropRel n)} is not a directory"
 
 def countText (root : String) (n : Nat) : String :=
-  s!"io: {Overview.pathOf root (dropRel n)}: holds more than 64 files"
+  s!"io: {pathOf root (dropRel n)}: holds more than 64 files"
 
 def batchText (root : String) (n : Nat) : String :=
-  s!"io: {Overview.pathOf root (dropRel n)}: holds more than 256 MiB"
+  s!"io: {pathOf root (dropRel n)}: holds more than 256 MiB"
 
 /-- R3: a read that gave no bytes — the file gone since its listing, another kind, past 64 MiB or a
 fault. -/
@@ -146,7 +146,7 @@ def reads (sha : ByteArray → String) (root : String) (n : Nat) (k : List Item 
     List String → Nat → List Item → Plan Outcome
   | [], _, acc => k acc.reverse
   | name :: rest, total, acc =>
-    .step (.file (Overview.pathOf root (dropRel n)) name fileCap) fun
+    .step (.file (pathOf root (dropRel n)) name fileCap) fun
       | .file (.bytes b) =>
         if batchCap < total + b.size then .pure (refusal [batchText root n])
         else reads sha root n k rest (total + b.size) (⟨name, b, sha b⟩ :: acc)

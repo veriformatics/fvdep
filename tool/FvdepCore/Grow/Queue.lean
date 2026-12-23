@@ -40,10 +40,7 @@ def removeDecide (t : String) (st : State) (now : Nat) : Decision :=
 /-- A writing queue command: S1's root (created when absent), then A2's commit step with
 `decide`. -/
 def edit (decide : State → Nat → Decision) : Plan UInt32 :=
-  (rooted true).bind fun
-    | .dir root => (commit root {} decide).bind emit
-    | .absent _ => emit (refusal [internalText "the root"])
-    | .stop o => emit o
+  overRoot true noRoot fun root => commit root {} decide
 
 /-- Q2: `queue add <t>`. -/
 def addPlan (t : String) : Plan UInt32 := edit (addDecide t)
@@ -55,14 +52,7 @@ def removePlan (t : String) : Plan UInt32 := edit (removeDecide t)
 damaged = `io`), one line per entry in queue order; no lock (S3), no clock. -/
 def listPlan : Plan UInt32 :=
   (rooted false).bind fun
-    | .dir root =>
-      .step (.file root "state.json" stateCap) fun
-        | .file o =>
-          match readState o with
-          | .damaged why => emit (refusal [damagedText root why])
-          | .absent => emit ⟨[], [], 0⟩
-          | .valid st => emit ⟨st.queue.map listLine, [], 0⟩
-        | _ => emit (refusal [internalText "the state's read"])
+    | .dir root => withState root emit fun _ st => emit ⟨st.queue.map listLine, [], 0⟩
     | .absent _ => emit ⟨[], [], 0⟩
     | .stop o => emit o
 

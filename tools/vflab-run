@@ -103,9 +103,13 @@ ssh "${ssh_opts[@]}" "$host" "[ -e /etc/systemd/system/$slice ] && systemctl is-
 # Runs inside the unit, under the workspace lock: sync from the tar stream on stdin, then the
 # command with stdin from /dev/null. Exit 125 before the command = sync refused or failed. A
 # `.lake/` stays in a directory of the incoming set alone (`-p` = perishable: rsync ignores the rule
-# in a directory it deletes, so a run's leftover directory never blocks the sync). The
-# sync's own output goes to stderr: stdout carries the command's alone (rsync prints `cannot
-# delete non-empty directory` there for a remote directory whose excluded `.lake/` stays, and
+# in a directory it deletes, so a run's leftover directory never blocks the sync). Bytes decide
+# (`--checksum`): the tar stream keeps whole-second mtimes, so an edit that keeps a file's size
+# within the second of its last sync looks unchanged to rsync's quick check + the run would grade
+# the old file. A killed run's leftovers go first (this shell holds the workspace lock: nothing else
+# writes there): the repository's `index.lock` + the gate's probe copies (`.gate/probe.*`, 6-15 GB a
+# run). The sync's own output goes to stderr: stdout carries the command's alone (rsync prints
+# `cannot delete non-empty directory` there for a remote directory whose excluded `.lake/` stays, and
 # `tools/ledger-doc.sh` + `tools/update-index.sh` write a run's stdout as their file).
 # shellcheck disable=SC2016
 inner='set -uo pipefail
@@ -121,13 +125,15 @@ printf "%s\n" "$origin" >"$ws.origin" || fail "cannot record the workspace origi
 if [ ! -d "$ws/.git" ]; then
     mkdir -p "$ws" && git -C "$ws" init -q || fail "workspace init failed"
 fi
+rm -f "$ws/.git/index.lock"
+rm -rf "$ws"/.gate/probe.*
 git -C "$ws" fetch -q "$bundle" HEAD || fail "fetch from the run bundle failed"
 [ "$(git -C "$ws" rev-parse FETCH_HEAD)" = "$head" ] || fail "bundle HEAD is not $head"
 git -C "$ws" reset -q --hard FETCH_HEAD || fail "reset failed"
 rm -rf "$ws/.incoming" && mkdir "$ws/.incoming" || fail "staging failed"
 tar -C "$ws/.incoming" -xf - || fail "file stream truncated"
-rsync -a --delete --exclude=/.git/ --filter="-p .lake/" --exclude=/.tools/ --exclude=/.gate/ \
-    --exclude=/.incoming/ "$ws/.incoming/" "$ws/" >&2 || fail "file sync failed"
+rsync -a --checksum --delete --exclude=/.git/ --filter="-p .lake/" --exclude=/.tools/ \
+    --exclude=/.gate/ --exclude=/.incoming/ "$ws/.incoming/" "$ws/" >&2 || fail "file sync failed"
 rm -rf "$ws/.incoming"
 cd "$ws" || fail "workspace missing"
 "$@" </dev/null'

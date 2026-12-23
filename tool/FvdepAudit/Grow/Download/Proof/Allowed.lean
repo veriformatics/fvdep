@@ -17,37 +17,7 @@ open FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Rank.Spec FvdepAudit.Grow.Download
   FvdepAudit.Grow.Run.Proof
 
 /-- An event fit for an `input` run: its effect allowed, a text write = escaped lines. -/
-def InputEv (n : Nat) (url : String) (e : FvdepCore.Eff) : Prop := InputAllowed n url e ∧ LinesE e
-
-theorem inputEv_quiet {n : Nat} {url : String} {e : FvdepCore.Eff} (ha : InputAllowed n url e)
-    (ho : ∀ s, e ≠ .out s) (he : ∀ s, e ≠ .err s) : InputEv n url e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem inputEv_grow {n : Nat} {url : String} {e : Grow.Eff} (ha : InputAllowed n url (.grow e)) :
-    InputEv n url (.grow e) := inputEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem inputEv_file {n : Nat} {url : String} {d m : String} {c : Nat}
-    (ha : InputAllowed n url (.file d m c)) : InputEv n url (.file d m c) :=
-  inputEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem inputEv_out (n : Nat) (url : String) (ms : List String) :
-    InputEv n url (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [InputAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem inputEv_err (n : Nat) (url : String) (ms : List String) :
-    InputEv n url (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [InputAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
+abbrev InputEv (n : Nat) (url : String) : FvdepCore.Eff → Prop := EvOf (InputAllowed n url)
 
 /-! ## The allowed effects, one per kind -/
 
@@ -198,11 +168,11 @@ theorem ops_allowed (n : Nat) (url root : String) (a : Attempt) (ha : a.n = n) (
   rcases List.mem_append.mp hop with hr | hm
   · obtain ⟨rel, rfl, hs⟩ := removals_paths hr
     rw [ha] at hs
-    exact inputEv_grow (allows_remove n url root rel hs)
+    exact evOf_grow (allows_remove n url root rel hs)
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hm
     rcases hm with rfl | rfl
-    · exact inputEv_grow (allows_mkdir n url root)
-    · exact inputEv_grow (allows_put n url root x b)
+    · exact evOf_grow (allows_mkdir n url root)
+    · exact evOf_grow (allows_put n url root x b)
 
 /-! ## The plan -/
 
@@ -210,14 +180,14 @@ theorem only_fetched (sha : ByteArray → String) (root : String) (cfg : Config)
     (url : String) (d : Dirs) (u : String) (hP : PlainS u) (r : Except String ByteArray) :
     Only (InputEv n url) (Download.fetched sha root cfg n url d (root ++ "/stage/" ++ u) r) := by
   unfold Download.fetched Start.unstageThen
-  refine .step _ _ (inputEv_grow (allows_unstage n url root u hP)) fun _ _ => ?_
+  refine .step _ _ (evOf_grow (allows_unstage n url root u hP)) fun _ _ => ?_
   split
   · exact .pure _
   · refine
-      only_commitOn root _ _ _ _ (inputEv_grow (allows_lock n url root))
-        (inputEv_grow (allows_unlock n url root)) (inputEv_file (by simp [InputAllowed]))
-        (inputEv_grow (by simp [InputAllowed])) (inputEv_grow (by simp [InputAllowed]))
-        (fun _ => inputEv_grow (by simp [InputAllowed])) (inputEv_grow (by simp [InputAllowed]))
+      only_commitOn root _ _ _ _ (evOf_grow (allows_lock n url root))
+        (evOf_grow (allows_unlock n url root)) (evOf_file (by simp [InputAllowed]))
+        (evOf_grow (by simp [InputAllowed])) (fun _ => evOf_grow (by simp [InputAllowed]))
+        (fun _ => evOf_grow (by simp [InputAllowed])) (fun _ => evOf_grow (by simp [InputAllowed]))
         (.pure _) ?_ ?_
     · intro st now next ops refs out hd
       obtain ⟨a, x, ha, rfl, _⟩ := decide_write hd
@@ -237,8 +207,7 @@ theorem only_stagedIn (sha : ByteArray → String) (root : String) (cfg : Config
       exact
         only_bind
           (FvdepAudit.Grow.Rank.Proof.only_request _ _ _ _ url
-            (inputEv_grow (allows_http n url root u hP))
-            (inputEv_file (allows_answer n url root u hP)))
+            (evOf_grow (allows_http n url root u hP)) (evOf_file (allows_answer n url root u hP)))
           (only_fetched sha root cfg n url d u hP)
     · exact .pure _
 
@@ -247,61 +216,49 @@ theorem only_admitted (sha : ByteArray → String) (root : String) (cfg : Config
   unfold Download.admitted
   refine
     FvdepAudit.Grow.Overview.Proof.only_dirsOf root n _
-      ⟨inputEv_grow (allows_list n url root ["inputs"] (Or.inl rfl)),
-        inputEv_grow (allows_list n url root ["record"] (Or.inr (Or.inl rfl))),
-        inputEv_grow (allows_list n url root ["record", "files"] (Or.inr (Or.inr rfl)))⟩
+      ⟨evOf_grow (allows_list n url root ["inputs"] (Or.inl rfl)),
+        evOf_grow (allows_list n url root ["record"] (Or.inr (Or.inl rfl))),
+        evOf_grow (allows_list n url root ["record", "files"] (Or.inr (Or.inr rfl)))⟩
       fun d => ?_
   exact
-    only_floorThen root _ _ _ (inputEv_grow (by simp [InputAllowed])) (fun _ => .pure _)
-      (only_ask _ _ _ _ (inputEv_grow (by simp [InputAllowed])) (.pure _)
+    only_floorThen root _ _ _ (evOf_grow (by simp [InputAllowed])) (fun _ => .pure _)
+      (only_ask _ _ _ _ (evOf_grow (by simp [InputAllowed])) (.pure _)
         (only_stagedIn sha root cfg n url d))
 
 theorem only_fromState (sha : ByteArray → String) (root : String) (n : Nat) (url : String)
     (st : State) : Only (InputEv n url) (Download.fromState sha root n url st) := by
   unfold Download.fromState
   refine
-    only_withConfig root _ _ (inputEv_file (by simp [InputAllowed])) (fun _ => .pure _) fun cfg =>
-      ?_
-  refine only_ask _ _ _ _ (inputEv_grow (by simp [InputAllowed])) (.pure _) fun now => ?_
+    only_withConfig root _ _ (evOf_file (by simp [InputAllowed])) (fun _ => .pure _) fun cfg => ?_
+  refine only_clockThen st _ _ (evOf_grow (by simp [InputAllowed])) (fun _ => .pure _) fun now => ?_
   split
   · exact .pure _
-  · split
-    · exact .pure _
-    · exact only_admitted sha root cfg n url
+  · exact only_admitted sha root cfg n url
 
 theorem only_run (sha : ByteArray → String) (root : String) (n : Nat) (url : String) :
     Only (InputEv n url) (Download.run sha root n url) := by
   unfold Download.run
-  refine .step _ _ (inputEv_file (by simp [InputAllowed])) fun r _ => ?_
-  split
-  · split
-    · exact .pure _
-    · exact only_fromState sha root n url _
-    · exact only_fromState sha root n url _
-  · exact .pure _
+  exact
+    only_withState root _ _ (evOf_file (by simp [InputAllowed])) (fun _ => .pure _) fun _ st =>
+      only_fromState sha root n url st
 
 /-- Every effect of `input <n> <url>` = one `InputAllowed` names, every text write = escaped
 lines. -/
 theorem only_plan (sha : ByteArray → String) (n : Nat) (url : String) :
     Only (InputEv n url) (Download.plan sha n url) := by
   unfold Download.plan
-  refine
-    only_bind
-      (only_rooted true (inputEv_grow (by simp [InputAllowed]))
-        (fun _ => inputEv_grow (by simp [InputAllowed])) fun _ =>
-        inputEv_grow (by simp [InputAllowed]))
-      fun r => ?_
-  split
-  · exact only_bind (only_run sha _ n url) (only_emit (inputEv_out n url) (inputEv_err n url))
-  · exact only_emit (inputEv_out n url) (inputEv_err n url) _
-  · exact only_emit (inputEv_out n url) (inputEv_err n url) _
+  exact
+    only_overRoot true _ _ (evOf_grow (by simp [InputAllowed]))
+      (fun _ => evOf_grow (by simp [InputAllowed])) (fun _ _ => evOf_grow (by simp [InputAllowed]))
+      (evOf_out fun _ => by simp [InputAllowed]) (evOf_err fun _ => by simp [InputAllowed])
+      (fun _ => .pure _) fun root => only_run sha root n url
 
 /-- A7 + N2 (`inputAllowed`): every effect of every run of `input <n> <url>`, completed or
 interrupted, = one `InputAllowed` names. -/
 theorem input_allowed (sha : ByteArray → String) (n : Nat) (url : String) (evs : Evs)
     (r : Option UInt32) :
-    Plan.Runs (Download.plan sha n url) evs r → ∀ x ∈ evs, InputAllowed n url x.1 := fun hr x hx =>
-  (only_runs (only_plan sha n url) hr x hx).1
+    Plan.Runs (Download.plan sha n url) evs r → ∀ x ∈ evs, InputAllowed n url x.1 :=
+  only_allowed (only_plan sha n url)
 
 /-- Interface §1's line rule for `input` (`inputLines`): every text write = lines, each ending in
 LF, with no Unicode `Cc` character inside a line. -/
@@ -313,17 +270,8 @@ theorem input_lines (sha : ByteArray → String) (n : Nat) (url : String) (evs :
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha n url) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha n url) hr
 
 /-- I4 + I7 (`inputRequest`): an input request's cap = 64 MiB, its time = 300 s, its accepted
 status = 200 alone. -/

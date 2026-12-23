@@ -125,11 +125,7 @@ def selectRun (base : Plan (Except Outcome IndexFile)) (root : String) (cfg : Co
 /-- B6 + E5: the clock (its reading against the state's latest time + S4's last `<t>`), then
 `selectRun`. -/
 def atNow (base : Plan (Except Outcome IndexFile)) (root : String) (cfg : Config) (st : State)
-    (snap : Option Snapshot) : Plan Outcome :=
-  ask .now Response.now? (.pure (refusal [internalText "the clock"])) fun now =>
-    match clockStop st now with
-    | some m => .pure (refusal [m])
-    | none => selectRun base root cfg st snap now
+    (snap : Option Snapshot) : Plan Outcome := clockThen st .pure (selectRun base root cfg st snap)
 
 def snapMissingText (root d : String) : String :=
   s!"io: the ranking snapshot {root}/rankings/{d}.json does not exist"
@@ -156,25 +152,15 @@ def withSnapshot (sha : ByteArray → String) (root : String) (st : State)
 S6's snapshot, then `atNow`. -/
 def run (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile))
     (root : String) : Plan Outcome :=
-  .step (.file root "state.json" stateCap) fun
-    | .file o =>
-      match readState o with
-      | .damaged why => .pure (refusal [damagedText root why])
-      | .absent =>
-        withConfig root .pure fun cfg =>
-          withSnapshot sha root State.empty (atNow (base root) root cfg State.empty)
-      | .valid st =>
-        withConfig root .pure fun cfg => withSnapshot sha root st (atNow (base root) root cfg st)
-    | _ => .pure (refusal [internalText "the state's read"])
+  withState root .pure fun _ st =>
+    withConfig root .pure fun cfg => withSnapshot sha root st (atNow (base root) root cfg st)
 
 /-- `fvdep-grow next` over the base read `base` (`plan`'s: G2's): S1's root (absent = the empty
 state with every default, nothing created), `run`, the writes. -/
 def planWith (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile)) :
     Plan UInt32 :=
-  (rooted false).bind fun
-    | .dir root => (run sha base root).bind emit
-    | .absent root => (atNow (base root) root Config.defaults State.empty none).bind emit
-    | .stop o => emit o
+  overRoot false (fun root => atNow (base root) root Config.defaults State.empty none)
+    (run sha base)
 
 /-- `fvdep-grow next` (C3): `planWith` over G2's base read (`Base.read`: `index.json` at the
 growth repository's `main`). -/

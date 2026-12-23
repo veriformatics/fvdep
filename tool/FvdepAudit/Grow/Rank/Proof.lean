@@ -290,23 +290,11 @@ theorem runs_run (sha : ByteArray → String) (file : Option String) (root : Str
 theorem rank_exact (sha : ByteArray → String) (file : Option String) (evs : Evs) (code : UInt32) :
     Plan.Runs (Rank.plan sha file) evs (some code) ↔ RankRun sha file evs code := by
   unfold Rank.plan RankRun
-  rw [Plan.runs_bind_some]
-  refine
-    exists_congr fun evs₁ =>
-      exists_congr fun evs₂ =>
-        exists_congr fun r => and_congr_right fun _ => and_congr (runs_rooted true evs₁ r) ?_
-  cases r with
-  | dir root =>
-    dsimp only
-    rw [Plan.runs_bind_some]
-    exact
-      exists_congr fun evs₃ =>
-        exists_congr fun evs₄ =>
-          exists_congr fun o =>
-            and_congr_right fun _ =>
-              and_congr (runs_run sha file root evs₃ o) (runs_emit o evs₄ code)
-  | absent _ => exact runs_emit _ evs₂ code
-  | stop o => exact runs_emit o evs₂ code
+  exact
+    runs_overRoot true _ _ evs code
+      (fun _ rest => Emitted (refusal [internalText "the root"]) rest code)
+      (fun root => BodyRun sha file root) (fun root rest => runs_noRoot root rest code)
+      fun root rest o => runs_run sha file root rest o
 
 /-- An interrupted run of `rank` = a prefix of a completed one. -/
 theorem rank_prefix (sha : ByteArray → String) (file : Option String) (evs : Evs)
@@ -397,42 +385,13 @@ theorem allowed_unlock (r : String) : RankAllowed (.grow (.unlock (lockPath r)))
               (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨r, rfl⟩))))))))))))
 
 /-- An event fit for a `rank` run: its effect allowed, a text write = escaped lines. -/
-def RankEv (e : FvdepCore.Eff) : Prop := RankAllowed e ∧ LinesE e
-
-theorem rankEv_quiet {e : FvdepCore.Eff} (ha : RankAllowed e) (ho : ∀ s, e ≠ .out s)
-    (he : ∀ s, e ≠ .err s) : RankEv e := by
-  refine ⟨ha, fun s hs => ?_⟩
-  rcases hs with hs | hs
-  · exact absurd hs (ho s)
-  · exact absurd hs (he s)
-
-theorem rankEv_grow {e : Grow.Eff} (ha : RankAllowed (.grow e)) : RankEv (.grow e) :=
-  rankEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem rankEv_file {d n : String} {c : Nat} (ha : RankAllowed (.file d n c)) :
-    RankEv (.file d n c) := rankEv_quiet ha (fun _ h => by cases h) fun _ h => by cases h
-
-theorem rankEv_out (ms : List String) : RankEv (.out (Index.Command.lines ms)) := by
-  refine ⟨by simp [RankAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-    rfl
-  · cases hs
-
-theorem rankEv_err (ms : List String) : RankEv (.err (Index.Command.lines ms)) := by
-  refine ⟨by simp [RankAllowed], fun s hs => ⟨ms, ?_⟩⟩
-  rcases hs with hs | hs
-  · cases hs
-  · cases hs
-    rfl
-
-theorem only_emitR (o : Outcome) : Only RankEv (emit o) := only_emit rankEv_out rankEv_err o
+abbrev RankEv : FvdepCore.Eff → Prop := EvOf RankAllowed
 
 theorem fetchS_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
     (h : FetchS (root ++ "/stage/" ++ u) e) : RankEv e := by
   rcases h with rfl | ⟨url, cap, rfl, hu⟩ | ⟨cap, rfl, hc⟩
-  · exact rankEv_grow (by simp [RankAllowed])
-  · refine rankEv_grow ?_
+  · exact evOf_grow (by simp [RankAllowed])
+  · refine evOf_grow ?_
     unfold RankAllowed
     exact
       Or.inr
@@ -441,7 +400,7 @@ theorem fetchS_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
             (Or.inr
               (Or.inr
                 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨url, cap, root, u, rfl, hP, hu⟩)))))))))
-  · refine rankEv_file ?_
+  · refine evOf_file ?_
     unfold RankAllowed
     exact
       Or.inr
@@ -455,7 +414,7 @@ theorem fetchS_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
 theorem only_staged (sha : ByteArray → String) (root : String) (cfg : Config) (src : Cands) :
     Only RankEv (staged sha root cfg src) := by
   unfold staged
-  refine only_ask _ _ _ _ (rankEv_grow (by simp [RankAllowed])) (.pure _) fun s => ?_
+  refine only_ask _ _ _ _ (evOf_grow (by simp [RankAllowed])) (.pure _) fun s => ?_
   split
   · exact .pure _
   · rename_i u
@@ -464,7 +423,7 @@ theorem only_staged (sha : ByteArray → String) (root : String) (cfg : Config) 
       have hP : PlainS u := (plainName_iff u).mp hp
       refine only_bind (only_mono (only_fetch _ _ _) (fetchS_rank hP)) fun r => ?_
       unfold Rank.settle
-      refine .step _ _ (rankEv_grow ?_) fun _ _ => ?_
+      refine .step _ _ (evOf_grow ?_) fun _ _ => ?_
       · unfold RankAllowed
         exact
           Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨root, u, rfl, hP⟩)))))))
@@ -473,54 +432,49 @@ theorem only_staged (sha : ByteArray → String) (root : String) (cfg : Config) 
       · split
         · exact .pure _
         · refine
-            only_commit root _ _ (rankEv_grow (allowed_lock root))
-              (rankEv_grow (allowed_unlock root)) (rankEv_file (by simp [RankAllowed]))
-              (rankEv_grow (by simp [RankAllowed])) (rankEv_grow (by simp [RankAllowed]))
-              (fun b => rankEv_grow (by simp [RankAllowed])) (rankEv_grow (by simp [RankAllowed]))
-              fun st now next pubs out hd d n b hm => ?_
+            only_commit root _ _ (evOf_grow (allowed_lock root)) (evOf_grow (allowed_unlock root))
+              (evOf_file (by simp [RankAllowed])) (evOf_grow (by simp [RankAllowed]))
+              (fun _ => evOf_grow (by simp [RankAllowed]))
+              (fun b => evOf_grow (by simp [RankAllowed]))
+              (fun _ => evOf_grow (by simp [RankAllowed])) fun st now next pubs out hd d n b hm =>
+              ?_
           obtain ⟨snap, b', -, -, rfl, -⟩ := rank_decide _ _ _ _ _ _ _ _ _ _ hd
           rw [List.mem_singleton] at hm
           cases hm
-          exact rankEv_grow (by simp [RankAllowed])
+          exact evOf_grow (by simp [RankAllowed])
     · exact .pure _
 
 theorem only_plan (sha : ByteArray → String) (file : Option String) :
     Only RankEv (Rank.plan sha file) := by
   unfold Rank.plan
   refine
-    only_bind
-      (only_rooted true (rankEv_grow (by simp [RankAllowed]))
-        (fun _ => rankEv_grow (by simp [RankAllowed])) fun _ => rankEv_grow (by simp [RankAllowed]))
-      fun r => ?_
-  split
-  · rename_i root
-    refine only_bind ?_ only_emitR
-    unfold run
-    refine
-      only_withConfig root _ _ (rankEv_file (by simp [RankAllowed])) (fun _ => .pure _) fun cfg =>
-        ?_
-    refine only_bind ?_ fun c => ?_
-    · cases file with
-      | none => exact .pure _
-      | some f =>
-        refine .step _ _ (rankEv_file ?_) fun r _ => ?_
-        · unfold RankAllowed
-          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))))
-        split
-        · exact .pure _
-        · exact .pure _
-    · split
+    only_overRoot true _ _ (evOf_grow (by simp [RankAllowed]))
+      (fun _ => evOf_grow (by simp [RankAllowed])) (fun _ _ => evOf_grow (by simp [RankAllowed]))
+      (evOf_out fun _ => by simp [RankAllowed]) (evOf_err fun _ => by simp [RankAllowed])
+      (fun _ => .pure _) fun root => ?_
+  unfold run
+  refine
+    only_withConfig root _ _ (evOf_file (by simp [RankAllowed])) (fun _ => .pure _) fun cfg => ?_
+  refine only_bind ?_ fun c => ?_
+  · cases file with
+    | none => exact .pure _
+    | some f =>
+      refine .step _ _ (evOf_file ?_) fun r _ => ?_
+      · unfold RankAllowed
+        exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))))
+      split
       · exact .pure _
-      · exact
-          only_floorThen root _ _ _ (rankEv_grow (by simp [RankAllowed])) (fun _ => .pure _)
-            (only_staged sha root cfg _)
-  · exact only_emitR _
-  · exact only_emitR _
+      · exact .pure _
+  · split
+    · exact .pure _
+    · exact
+        only_floorThen root _ _ _ (evOf_grow (by simp [RankAllowed])) (fun _ => .pure _)
+          (only_staged sha root cfg _)
 
 /-- Every effect of every run of `rank`, completed or interrupted, = one `RankAllowed` names. -/
 theorem rank_allowed (sha : ByteArray → String) (file : Option String) (evs : Evs)
     (r : Option UInt32) : Plan.Runs (Rank.plan sha file) evs r → ∀ x ∈ evs, RankAllowed x.1 :=
-  fun hr x hx => (only_runs (only_plan sha file) hr x hx).1
+  only_allowed (only_plan sha file)
 
 /-- Interface §1's line rule for `rank`: every text write = lines, each ending in LF, with no
 Unicode `Cc` character inside a line. -/
@@ -532,16 +486,7 @@ theorem rank_lines (sha : ByteArray → String) (file : Option String) (evs : Ev
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
-                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) := by
-  intro hr x hx s hs
-  obtain ⟨ms, rfl⟩ := (only_runs (only_plan sha file) hr x hx).2 s hs
-  refine ⟨ms.map FvdepCore.Doc.escapeControls, ?_, ?_⟩
-  · rw [List.map_map]
-    rfl
-  · intro l hl' c hc
-    obtain ⟨m, _, rfl⟩ := List.mem_map.mp hl'
-    exact
-      FvdepAudit.Index.Command.Proof.isControl_false.mp
-        (FvdepAudit.Index.Command.Proof.escapeControls_clean m c hc)
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
+  fun hr => only_lines (only_plan sha file) hr
 
 end FvdepAudit.Grow.Rank.Proof
