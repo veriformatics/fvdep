@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vendors HACL*'s scalar SHA-256 C (docs/contracts/U3-codecs.md S1): fetches exactly COMMIT from
+# Vendors HACL*'s scalar SHA-2 C (SHA-256, SHA-512; docs/contracts/U3-codecs.md S1): fetches exactly COMMIT from
 # upstream git (content authenticated by the object ids; codeload tarball bytes are not stable),
 # checks out the allowlist alone into vendor/hacl-star/ and rewrites vendor/hacl-star/lock.json
 # (upstream, commit, per-file sha256 = the gate's pin). Idempotent.

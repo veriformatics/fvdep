@@ -214,6 +214,7 @@ def protocol_requests(case_file: Path) -> Reqs:
         bad = ['not json', json.dumps({"op": op}), json.dumps({"op": op, "args": []}),
                json.dumps({"op": "frobnicate", "args": ["00"]}), json.dumps({"op": op, "args": [1]})]
         bad.append('{"op": "%s", "args": ["\\ud800"]}' % op if decoder else json.dumps({"op": op, "args": ["0A"]}))
+        bad.append('{"op": "%s", "args": ["\\u+0300"]}' % op)  # a sign is no hex digit
         invalid: dict[str, object] = {"invalid": None}
         out[stem] += [(b, invalid) for b in bad]
     return out

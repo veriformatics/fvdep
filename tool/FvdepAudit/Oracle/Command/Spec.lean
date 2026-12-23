@@ -16,10 +16,10 @@ request (record order, each partition's replies read + charged before the next),
 position, the batch budget. Messages are written here from the contract. Shared with the shipped
 code: the claimed functions (`selectProject`, `textStage`, `validate`, `toolchainRefusal`,
 `decodeIndex`, `rowOf`, `coherence`, `entrySpec`, `specSig`, `Export.read`, `decodeRequest`,
-`encodeArgs`, `merge`, `encodeReply`, `Protocol.lines`; U10 C4: `profileRowOf`,
+`encodeArgs`, `merge`, `encodeReply`, `Protocol.lines`, `escapeControls`; U10 C4: `profileRowOf`,
 `profileCoherence`, `profileEntry`, `modelRoots`, `modelParts`, `decodeAmong`), the tested
-presentation (`escapeControls`, the U3 + index + export refusal renderings, `textOfBytes`), the
-module naming, the driver text (residue `oracle-driver`), the effect vocabulary. -/
+presentation (the U3 + index + export refusal renderings, `textOfBytes`), the module naming, the
+driver text (residue `oracle-driver`), the effect vocabulary. -/
 
 namespace FvdepAudit.Oracle.Command.Spec
 

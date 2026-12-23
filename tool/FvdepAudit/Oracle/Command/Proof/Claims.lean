@@ -413,8 +413,8 @@ theorem oracle_files (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.
   exact ⟨hs.1, hs.2.1⟩
 
 /-- Interface §1's line rule for `fvdep oracle`, structurally: every text write of every run = one
-or more lines, each ending in LF, with no Unicode `Cc` character inside a line (the escaping's
-spelling = `escapeControls`, tested presentation, bound to each message by `oracleExact`). -/
+or more lines, each ending in LF, with no Unicode `Cc` character inside a line (the
+spelling = `LineClaims.escapeExact`, bound to each message by `oracleExact`). -/
 theorem oracle_lines (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits)
     (t : FvdepCore.Oracle.Target) (explicit : Option String) (evs : List (Eff × Response))
     (r : Option UInt32) :

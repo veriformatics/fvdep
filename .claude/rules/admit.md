@@ -1,7 +1,6 @@
 ---
 paths:
   - "tool/FvdepCore/Admit/**"
-  - "tool/FvdepCore/Admit.lean"
   - "tool/FvdepIO/Admit.lean"
   - "tool/FvdepIO/Admit/**"
   - "tool/FvdepIO/Observe.lean"
@@ -18,4 +17,4 @@ paths:
 - Q2 (`.claude/rules/judge.md`): `fvdep-dev admit <lib> --measure <file>` runs the shipped plan + interpreter + records each effect, kernel, export, statement + walk; `fvdep-dev admit <lib> --limit <name>=<n>…` = the plan under overridden T limits (dev only); `--candidate` = B5's index.
 - The verification freeze's closure includes admission's statement policy (`statementsOf`, `requestOf`, `templateOf`, `keyOf`, `candidateRoots`, `roots1`, `roots2` + the helpers they reach) → an edit there moves `docs/verification-freeze.txt` = a new verification profile id (receipts exist since U8: Decisions U7-B) + Q's requalification.
 - B4's provisional read (before C2's authoritative one): `guessedModule` takes a user-named private name (`_private.<M>.0.<n>`) for its encoded module `M` (a generated, macro-scoped one falls to the other rules), `<M>.entry` for `M`'s entry iff `M` is a library module of the phase-1 closure, any other name by its first component (`FvdepPreview` → `FvdepPreview.Registry`, else `Fvdep.Registry`) — never admits: its result selects the candidate roots + the observation questions (a guess can cost work or stop admission earlier), and B5 accepts only an authoritative read over observed origins equal to it in all five lists; it agrees with the observed module on the readable forms the controls pin (a helper declared in its registry module, a user-named private helper, a closure module's entry), known residual = a list helper named `<M>.entry` for a closure module `M` other than its list's registry module (contract U7 B4) → a guess change keeps V1's reason for a misplaced entry module (`controls.py` `misplaced-entry`) + the preview helpers' outcomes (`preview-helper`, `-entry` + `-private` admitted; `-unowned` + `-elsewhere` refused).
-- Stage `admit` (`tests/admit/run.sh`) = the launch library end to end + B6's proof failures + B10's cache cases + B9's base + B5's oracle + B4a's request cap + B·G's fixture controls (`controls.py`); the IO-routed controls are credited by interpreter mutants (a mutant per routing decision), the pure-decided ones are smoke of proved paths.
+- Stage `admit` (`tests/admit/run.sh`) = the library end to end + B6's proof failures + B10's cache cases + B9's base + B5's oracle + B4a's request cap + B·G's fixture controls (`controls.py`); the IO-routed controls are credited by interpreter mutants (a mutant per routing decision), the pure-decided ones are smoke of proved paths.

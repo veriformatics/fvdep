@@ -17,7 +17,7 @@ Source = `docs/contracts/U3-codecs.md` F1–F6 + Acceptance evidence; `docs/inte
 
 ### Run + evidence
 
-From `/home/developer/Projects/fvdep/.scratch/worktrees/tester-4`:
+From the repository's root:
 
 ```sh
 tools/vflab-run bash tests/sys/run.sh

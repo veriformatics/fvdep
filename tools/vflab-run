@@ -12,7 +12,7 @@
 # (fvapi's bootstrap): systemd would otherwise create an empty one on demand.
 # The unit is Type=oneshot (a simple service counts SIGTERM as success → a false green) with
 # --expand-environment=no (arguments stay literal) and IgnoreSIGPIPE=no (local shell semantics);
-# its own MemoryMax (below the slice's 40 GiB) keeps an OOM kill inside this run. PrivatePIDs=yes
+# its own MemoryMax (below the slice's cap) keeps an OOM kill inside this run. PrivatePIDs=yes
 # (systemd ≥ 257): the unit = its own PID namespace (flock = PID 1, the job's shell = PID 2), so no
 # process of a run can signal fvapi's or another job's processes, a sandbox step helper's
 # `kill(-1)` included (`.claude/rules/sandbox.md`); the job's shell checks that it is PID 2 before

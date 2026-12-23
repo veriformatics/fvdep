@@ -4,7 +4,7 @@ Requirement: Decisions "Conformance method" (2) — before any build, a trusted 
 
 Inputs: `.scratch/researcher-15/parse.md` (the parse API), `.scratch/researcher-16/inventory.md` (Lean 4.35.0's kinds, attributes, options + escape hatches), `.scratch/u6/plan.md` (measurements + design record), the residue dumps `fvdep-dev profile kinds|owned|positions|idents|stats|grammar|modules|scoped` (D4).
 
-## Layers (each claim lives in one)
+## Layers (each claim lives in one; tiers: 1 + 2 = kernel, 3 = residue)
 
 1. Proved (kernel; astra review before credit): the profile's contextual walk is exact against a spec over trees — acceptance + the first typed violation, every `choice` arm included (C); the header + name policy (I); the record reader + the attribution of a record to its request, the step's disposition + the outcome mapping (B2, B3, P5). B1's order = a claim on its caller's plan (U8's `check`, U7's admission: U2's effect plan runs the barrier before any compile, fill, roots check or view), realized for tests by D2.
 2. Reviewed table + regressions (kernel data): each admitted structural role of the v1 table is safe, by review against researcher-16's lists + what the admitted forms dispatch to (K), + every refusal class has a planted module refused, named, with context, position, shape + budget controls (R).

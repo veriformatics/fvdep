@@ -59,6 +59,7 @@ import FvdepAudit.Library.Proof.Feed
 import FvdepAudit.Library.Proof.Plan
 import FvdepAudit.Lifecycle.Record.Proof.Transition
 import FvdepAudit.Lifecycle.Transport.Proof
+import FvdepAudit.Line.Proof
 import FvdepAudit.Manifest.Proof.Denote
 import FvdepAudit.Manifest.Proof.Lake
 import FvdepAudit.Manifest.Proof.Text
@@ -3646,9 +3647,9 @@ def checkNoWrite : Prop :=
     Plan.Runs (Check.plan h lim a) evs r → ∀ x ∈ evs, Allowed x.1
 
 /-- Interface §1's line rule for `fvdep check`, its structural half: every text write of every run
-(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line. Which
-message each line carries + its escape spelling (`escapeControls`, one pass) = shared tested
-presentation (U4 C's line rule; reviewer-29 R10). `--json`'s envelope = the one `outBytes` write,
+(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line, each
+message spelled by `escapeExact`; which message each line carries = shared tested presentation
+(reviewer-29 R10). `--json`'s envelope = the one `outBytes` write,
 outside this premise: J's canonical text (U3 J4: no raw LF, C0 escaped; U4 C: JSON keeps J4's
 escaping) + LF — `checkOrder` + `jsonResults`. -/
 def checkLines : Prop :=
@@ -3954,7 +3955,7 @@ def lockNoWriteBeforeDecision : Prop :=
 
 /-- Interface §1's line rule for `fvdep lock`, its structural half: every text write of every run
 (`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line (each
-message's spelling = `escapeControls`: shared tested presentation); `--json`'s envelope = the one
+message's spelling = `escapeExact`'s); `--json`'s envelope = the one
 `outBytes` write, outside this premise (`lockOrder` + `lockResults`). -/
 def lockLines : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args) (evs : Evs)
@@ -4047,7 +4048,7 @@ def statusNoBuild : Prop :=
 
 /-- Interface §1's line rule for `fvdep status`, its structural half: every text write of every
 run (`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line (each
-message's spelling = `escapeControls`: shared tested presentation); `--json`'s envelope = the one
+message's spelling = `escapeExact`'s); `--json`'s envelope = the one
 `outBytes` write, outside this premise (`statusOrder` + `statusResults`). -/
 def statusLines : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Status.Args) (evs : Evs)
@@ -5033,8 +5034,8 @@ def pairRendered : Prop :=
 /-- U8 C10 + E7: `render`'s typed choices (its fault texts aside) — a comparison = E7's `compare`
 under the frame's digest + the op, its input's display text = `inputTextS` (the request's `args` as
 canonical J text — `valLayout` + `printExact` claimed —, §1-escaped + cut at J4's cap by the shared
-helpers `escapeControls` + `cutDetail`, whose exact bytes are tested, the cut's bound claimed:
-`detailBytes`; E7's comparison key, so two requests share a key only when these texts agree), its
+helpers `escapeControls` + `cutDetail`, both spelled apart: `escapeExact`, `cutExact`; E7's
+comparison key, so two requests share a key only when these texts agree), its
 verdict = `compareOne`'s; an adapter's fault = infra `adapter`; the oracle's shortfall = infra
 `io`. -/
 def renderKind : Prop :=
@@ -5110,7 +5111,7 @@ def admitNoWrite : Prop :=
 
 /-- Interface §1's line rule for `fvdep admit`: every output write of every run = lines, each
 ending in LF, with no Unicode `Cc` character inside a line (the partition; each message's own
-escaping = `escapeControls`, U4's tested presentation — reviewer-27 A18). -/
+spelling = `escapeExact`'s). -/
 def admitLines : Prop :=
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
     (dir : String) (rev : Option String) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -6655,8 +6656,8 @@ def oracleFiles : Prop :=
       ∀ x ∈ evs, (∀ f, x.1 ≠ .read f) ∧ ∀ f b, x.1 ≠ .replace f b
 
 /-- Interface §1's line rule for `fvdep oracle`, structurally: every text write of every run = one
-or more lines, each ending in LF, with no Unicode `Cc` character inside a line (the escaping's
-spelling = `escapeControls`, tested presentation, bound to each message by `oracleExact`). -/
+or more lines, each ending in LF, with no Unicode `Cc` character inside a line (the
+spelling = `escapeExact`'s, bound to each message by `oracleExact`). -/
 def oracleLines : Prop :=
   ∀ (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits) (t : FvdepCore.Oracle.Target)
     (explicit : Option String) (evs : List (Eff × Response)) (r : Option UInt32),
@@ -6884,6 +6885,22 @@ def verdictOfExact : Prop :=
 
 end FvdepLedger.Rows.BarrierClaims
 
+/-! The text rules every printed line meets. -/
+
+namespace FvdepLedger.Rows.LineClaims
+
+/-- Interface §1's line rule: a message's text (`escapeControls`) = its characters' spellings in
+order — TAB, LF + CR = `\t`, `\n` + `\r`, each other Unicode `Cc` character = `\u00` + its two
+uppercase hexadecimal digits, every other character as is. -/
+def escapeExact : Prop :=
+  ∀ (s : String), FvdepCore.Doc.escapeControls s = FvdepAudit.Line.Spec.escape s
+
+/-- U6 T + U7 J4: a recorded cause (`cutDetail`) = the text whole within 1,024 UTF-8 bytes, else its
+longest prefix within 1,021 bytes (whole characters) + `...`. -/
+def cutExact : Prop := ∀ (s : String), FvdepCore.Profile.cutDetail s = FvdepAudit.Line.Spec.cut s
+
+end FvdepLedger.Rows.LineClaims
+
 namespace FvdepLedger.Rows.CLibClaims
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.CLib FvdepAudit.CLib.Spec
@@ -7080,9 +7097,9 @@ def scanSnapshot : Prop :=
       evs.countP snapshotEv ≤ 1 ∧ evs.countP recordEv ≤ 1
 
 /-- Interface §1's line rule for `fvdep scan`, its structural half: every text write of every run
-(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line. Which
-message each line carries + its escape spelling (`escapeControls`, one pass) = shared tested
-presentation (as `checkLines`). -/
+(`out` + `err`) = lines, each ending in LF, with no Unicode `Cc` character inside a line, each
+message spelled by `escapeExact`; which message each line carries = shared tested presentation
+(as `checkLines`). -/
 def scanLines : Prop :=
   ∀ (lim : Limits) (a : Args) (evs : Evs) (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.Scan.plan lim a) evs r →
@@ -11206,7 +11223,7 @@ def checkPlanRow : Row :=
         "interrupted run " ++
         "a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write " ++
         "(`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; " ++
-        "each message's spelling = §1's `escapeControls`, shared tested presentation; the " ++
+        "each message's spelling = `escapeExact`; the " ++
         "envelope's bytes = the canonical J text of its D6 layout + LF: `jsonLineExact`), each " ++
         "proof entry's later effects after its barrier accepted (`checkBarrierFirst`; a " ++
         "differential entry's view + exports = effects of their own kind, C7), at most one " ++
@@ -11415,9 +11432,9 @@ def fetchPlanRow : Row :=
         "drops its handle before `unlock`, so the descriptor's close releases the `flock` " ++
         "lock) = residue `workflow-io`. Tested presentation, shared with the spec (data): " ++
         "`outsideText`, `overCapText`, `writeText`, `encodeText`, `noCommitText`, " ++
-        "`lockText`, the store's `damaged` + `stayedLocked` texts + §1's escaping. The " ++
-        "store's other writers are fvdep processes under the same lock (L5): a process " ++
-        "outside fvdep writing the store is outside the model."
+        "`lockText`, the store's `damaged` + `stayedLocked` texts (each line's spelling = " ++
+        "`escapeExact`). The store's other writers are fvdep processes under the same lock " ++
+        "(L5): a process outside fvdep writing the store is outside the model."
     claims :=
       [(``FetchPlanClaims.refreshExact, ``FvdepAudit.Workflow.Fetch.Proof.refresh_exact),
         (``FetchPlanClaims.fetchOrder, ``FvdepAudit.Workflow.Fetch.Proof.fetch_exact),
@@ -11904,7 +11921,7 @@ def adapterInputsRow : Row :=
     unproven := [] }
 
 /-- U8 C10 + E7: the adapter's run read as E7's observations (`paired` + `compareOne`'s verdict
-claimed; the texts = tested presentation). -/
+claimed, an input's display text included; the fault + mismatch texts = tested presentation). -/
 def differentialRow : Row :=
   { component := `FvdepCore.Workflow.Differential
     contract := "U8 C7, C10"
@@ -11922,8 +11939,8 @@ def differentialRow : Row :=
         "fault; `compareOne`'s verdict (`compareVerdict`); `render`'s typed choices " ++
         "(`renderKind`: a comparison under the frame's digest + the op, its input's display " ++
         "text = `inputTextS` (E7's key: two requests share one only when these texts agree; " ++
-        "its escape + cut = the shared helpers `escapeControls` + `cutDetail`, their exact " ++
-        "bytes tested), its verdict = `compareOne`'s; an adapter fault = infra `adapter`, the " ++
+        "its escape + cut spelled apart: `escapeExact`, `cutExact`), its " ++
+        "verdict = `compareOne`'s; an adapter fault = infra `adapter`, the " ++
         "oracle's shortfall = infra `io`). Tested: the step's execution controls " ++
         "(`helperArgs`, `limits`, `pathCandidate`) under residue `adapter-step`; the fault " ++
         "texts (`faultText`, `render`'s fault strings: argv[0], a failed run's stderr line) = " ++
@@ -12049,17 +12066,33 @@ def profileGrammarRow : Row :=
     residue := []
     unproven := [] }
 
+/-- Interface §1: the line rule. -/
+def lineRuleRow : Row :=
+  { component := `FvdepCore.Doc
+    contract := "interface §1"
+    claim :=
+      "`escapeControls`: a message's text = its characters' spellings in order: TAB, LF + CR as " ++
+        "`\\t`, `\\n` + `\\r`, each other Unicode `Cc` character as `\\u00` + its two " ++
+        "uppercase hexadecimal digits, every other character as is (`escapeExact`)."
+    claims := [(``LineClaims.escapeExact, ``FvdepAudit.Line.Proof.escape_exact)]
+    subject := ``FvdepCore.Doc.escapeControls
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U6 T: a finding's detail cap. -/
 def profileDetailRow : Row :=
   { component := `FvdepCore.Profile.Check
     contract := "U6 T"
     claim :=
-      "`cutDetail`: its output stays within 1,024 UTF-8 bytes (`detailBytes`), the cut = the " ++
-        "longest prefix within 1,021 bytes + `...` (`lake test` ProfileC); every recorded " ++
+      "`cutDetail`: a text within 1,024 UTF-8 bytes whole, else its longest prefix within " ++
+        "1,021 bytes + `...` (`cutExact`; its bound `detailBytes`); every recorded " ++
         "refusal's detail stays within the cap (`outcomeDetails`; `outcomeOf` cuts each, a " ++
         "parse or cap event's text included)."
     claims :=
-      [(``ProfileClaims.detailBytes, ``FvdepAudit.Profile.Proof.detail_bytes),
+      [(``LineClaims.cutExact, ``FvdepAudit.Line.Proof.cut_exact),
+        (``ProfileClaims.detailBytes, ``FvdepAudit.Profile.Proof.detail_bytes),
         (``ProfileClaims.outcomeDetails, ``FvdepAudit.Profile.Proof.outcome_details)]
     subject := ``FvdepCore.Profile.cutDetail
     path := []
@@ -13478,7 +13511,7 @@ def growRefsRow : Row :=
         "lowercase hex, SP, a `refs/heads/` name of bytes above the space but DEL, LF), in " ++
         "the listing's order, anything outside the layout refused (`refsReadExact`; the names' " ++
         "ascending order = git's, measured, not checked); an attempt number = exactly the " ++
-        "canonical digits (`Ids.decimal`, shared) of a number ≥ 1 (`refsDecimalExact`); " ++
+        "canonical digits (`Ids.decimal`, shared) of a number >= 1 (`refsDecimalExact`); " ++
         "growth's ref names = exactly " ++
         "`refs/heads/attempt/<n>` + `refs/heads/admitted/<n>` (`refsOursExact`). Tested " ++
         "(`lake test` GrowStatusT): the reader's refusal classes, the names."
@@ -13644,8 +13677,8 @@ def scanPlanRow : Row :=
         "sentences = the spec's (`scanOrder`); R1's stops, E2's damaged-record wrapper " ++
         "(`Library.damaged`, U11), a reader's cause (A6), the rows' lines (`lineOf`), the " ++
         "status line (`StatusHead.line`) + the alternatives notice (`altLines`) = tested " ++
-        "presentation; which message each line carries + its escaping = shared tested " ++
-        "presentation (`escapeControls`)."
+        "presentation; which message each line carries = shared tested presentation, " ++
+        "its spelling = `escapeExact`."
     claims :=
       [(``ScanPlanClaims.scanOrder, ``FvdepAudit.Workflow.Scan.Proof.scan_exact),
         (``ScanPlanClaims.scanPrefix, ``FvdepAudit.Workflow.Scan.Proof.scan_prefix),
@@ -13675,13 +13708,13 @@ def ledger : Ledger :=
     rows :=
       [cliRow, trustRow, planRow, interpreterRow, versionRow, idsRow, evidenceRow, statusRow,
         jsonValueRow, jsonDecodeRow, jsonPrintRow, docReceiptRow, docLockRow, docEnvelopeRow,
-        docClipRow, hashFrameRow, sha256DigestRow, sha256StreamRow, sha512Row, manifestTextRow,
-        manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow, sysCreateRow, sysWriterRow,
-        sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow, sysLockAtRow, sysRemoveRow,
-        sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow, indexEncodeRow,
-        lifecycleDecodeRow, lifecycleEncodeRow, lifecycleProjectionRow, lifecycleLocatorRow,
-        recordDecodeRow, recordEncodeRow, recordReadRow, recordTransitionRow, packageGrammarRow,
-        profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
+        docClipRow, lineRuleRow, hashFrameRow, sha256DigestRow, sha256StreamRow, sha512Row,
+        manifestTextRow, manifestValidateRow, manifestPrintRow, tomlReadRow, sysNamesRow,
+        sysCreateRow, sysWriterRow, sysDirectoryRow, sysReplaceRow, sysReadRow, sysLockRow,
+        sysLockAtRow, sysRemoveRow, sysNativeRow, protocolRow, protocolSigRow, indexDecodeRow,
+        indexEncodeRow, lifecycleDecodeRow, lifecycleEncodeRow, lifecycleProjectionRow,
+        lifecycleLocatorRow, recordDecodeRow, recordEncodeRow, recordReadRow, recordTransitionRow,
+        packageGrammarRow, profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
         registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
         statusesRow, profileStatusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow,
         indexFillerRow, sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow,

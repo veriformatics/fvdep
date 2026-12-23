@@ -168,6 +168,19 @@ def abi_build(c: Context) -> None:
     unchanged(project, before)
 
 
+@case("transport.generated-name", "T6 T8", "a consumer theorem under the generated proof's name fails phase 2's build, never a pass", setup="variants")
+def taken_name(c: Context) -> None:
+    _, pin = library(c, versions=True)
+    project = consumer(c, pin, version="1.1.0", proof_for=V0)
+    proof = project / "Proof.lean"
+    proof.write_text(proof.read_text() + "\ntheorem FvdepTransport.proof : True := trivial\n")
+    before = project_bytes(project)
+    d, m = checked(c, project, rc=1)
+    assert m["verdict"] == "not_proven" and m["receipt"] is None and d["result"]["wrote"] == []
+    assert [reason["code"] for reason in m["reasons"]] == ["build_failed"], m["reasons"]
+    unchanged(project, before)
+
+
 @case("transport.descriptor-nonplain-name", "T3 T10", "transport rejects nonplain proof constant before barrier", setup="variants-light")
 def nonplain(c: Context) -> None:
     _, pin = library(c, versions=True)

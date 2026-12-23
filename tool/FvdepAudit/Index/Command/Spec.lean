@@ -10,7 +10,7 @@ the file effects: `--check` reads `index.json`, then (when equal) `lifecycle-v1.
 `index.json` is replaced, then `lifecycle-v1.json`. Messages + record fields are written here from
 C9 + A2 + A3. Shared with the shipped code: the claimed functions (`readRaw`, `Lists.ofRaw`,
 `certificate`, `validate`, `assemble`, `IndexFile.ofJson`, `encodeIndex`, `statuses`, `locator`,
-`lifecycleOf`, `encodeLifecycle`), the tested presentation (`escapeControls`, `render`,
+`lifecycleOf`, `encodeLifecycle`, `escapeControls`), the tested presentation (`render`,
 `Warning.render`, `DocError.render`), the effect vocabulary. -/
 
 namespace FvdepAudit.Index.Command.Spec

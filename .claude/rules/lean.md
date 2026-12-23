@@ -43,6 +43,7 @@ paths:
 - An `exact` against a hypothesis that came through `simp … at h` + repeats large terms can time out in `whnf` though both print alike → `generalize <term> = x at h ⊢` for each large term first.
 - `check`'s monitor lemma `mon_served` elaborates costly (`served`'s matches) → the declaration applying it takes `set_option maxHeartbeats 1000000 in`.
 - Inside `⟨…⟩`, `fun _ h => nomatch h, x` reads `nomatch h, x` as one multi-discriminant `nomatch` → parenthesize the lambda. `∃ x y (z : T), p` does not parse → `∃ (x y : A) (z : T), p`.
+- A list literal of 33 elements or more (elements + commas >= 64) elaborates in `have`-bound chunks whose tail loses the element type (pairs holding a lambda, `String × (Unit → Bool)`, then fail) → two lists appended.
 - A mutant leaving a binder unused fails the build (`linter.unusedVariables` under `warningAsError`) before its test runs = no verdict → write the binder `_` in the mutant.
 - A name an `open` brings in can collide with a root export (`read` vs `MonadReader.read`): `simp [read]` then fails (`Ambiguous term`, `Invalid simp theorem`) → qualify it (`FvdepCore.Step.read`). A declaration of the enclosing namespace shadows an `open`ed one (`FvdepLedger.Step` hid `FvdepCore.Phase.Step` inside `FvdepLedger.Rows`) → give the new one a distinct name.
 - `split at h` on a `match` over a pair's component leaves the case equation unreduced (`(a, b).snd = x :: xs`): `rw [he]` finds no occurrence → `simp only at he`, then `subst he`.

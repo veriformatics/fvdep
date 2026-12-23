@@ -860,7 +860,7 @@ renovate() { python3 -I tools/check-renovate.py; }
 # One version in Fvdep/Version.lean + both lakefiles; the target lists above = every lean_lib +
 # lean_exe the lakefiles declare; every rule file's frontmatter keeps the quoted `paths:` list.
 meta() {
-    local rc=0 lean root_v tool_v f declared listed lake_opts core_opts
+    local rc=0 lean root_v tool_v f glob declared listed lake_opts core_opts
     lean="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
     root_v="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' lakefile.lean)"
     tool_v="$(sed -n 's/^  version := v!"\(.*\)"$/\1/p' tool/lakefile.lean)"
@@ -897,6 +897,12 @@ meta() {
             fm && paths && !/^  - "[^"]+"$/ { printf "meta: %s:%d: paths entry is not a quoted glob\n", f, NR; bad = 1 }
             END { if (fm && !closed) { printf "meta: %s: frontmatter not closed\n", f; bad = 1 } exit bad }
         ' "$f" >&2 || rc=1
+        # A glob matching no file loads its rule nowhere (a renamed path leaves it behind).
+        while read -r glob; do
+            [[ -n "$(git ls-files -co --exclude-standard -- ":(glob)$glob" | head -1)" ]] && continue
+            printf 'meta: %s: paths entry "%s" matches no file\n' "$f" "$glob" >&2
+            rc=1
+        done < <(sed -n '1{/^---$/!q}; 2,/^---$/s/^  - "\([^"]*\)"$/\1/p' "$f")
     done
     return $rc
 }

@@ -1,3 +1,4 @@
+import FvdepAudit.Line.Spec
 import FvdepAudit.Protocol.Spec
 import FvdepCore.Workflow.Differential
 
@@ -81,12 +82,10 @@ def PairRun (sig : Sig) (reqs : List (List Val)) (oracle : List Reply)
 /-- C10 + E7: an input's display text — its request's `args` as canonical J text (the array of the
 values' encodings), §1-escaped, cut at J4's cap. E7 keys a comparison by (op, this text, the
 comparison) ⇒ two requests share a key only when these texts agree (a cut at the cap can make two
-agree). The escape + the cut = the shared helpers `escapeControls` (§1's spelling) + `cutDetail`
-(J4's longest prefix; its bound = `detailBytes`): their exact bytes are tested, not restated here.
--/
+agree). The escape + the cut = `Line.Spec`'s. -/
 def inputTextS (xs : List Val) : String :=
-  FvdepCore.Profile.cutDetail
-    (FvdepCore.Doc.escapeControls
+  FvdepAudit.Line.Spec.cut
+    (FvdepAudit.Line.Spec.escape
       (FvdepCore.Index.Command.textOfBytes (Json.print (.arr (xs.map encodeVal)))))
 
 end FvdepAudit.Workflow.Differential.Spec

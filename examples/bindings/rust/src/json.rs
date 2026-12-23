@@ -151,8 +151,11 @@ fn number(b: &[u8], i: &mut usize) -> Result<Value, &'static str> {
 
 fn hex4(b: &[u8], i: &mut usize) -> Result<u32, &'static str> {
     let h = b.get(*i..*i + 4).ok_or("a \\u escape needs four hex digits")?;
-    let s = std::str::from_utf8(h).map_err(|_| "a \\u escape needs four hex digits")?;
-    let v = u32::from_str_radix(s, 16).map_err(|_| "a \\u escape needs four hex digits")?;
+    let mut v = 0;
+    for c in h {
+        // from_str_radix would take a leading + as well
+        v = v * 16 + char::from(*c).to_digit(16).ok_or("a \\u escape needs four hex digits")?;
+    }
     *i += 4;
     Ok(v)
 }

@@ -173,6 +173,7 @@ transport.descriptor-origin-unlisted	T2 T3 T4 T10	origin-unlisted descriptor ref
 transport.descriptor-quoted-locator	T2 T3 T4 T10	quoted-locator descriptor refusal before barrier or any build
 transport.explicit-open	T3 T5 T6 T8	explicit proof_for over open edge is judged and refused, not accepted by metadata
 transport.explicit-trusts	T3 T5 T6 T8	explicit proof_for over trusts edge is judged and refused, not accepted by metadata
+transport.generated-name	T6 T8	a consumer theorem under the generated proof's name fails phase 2's build, never a pass
 transport.manifest-differential	T1 T10	invalid proof_for (differential) is schema refusal before source capture
 transport.manifest-equal	T1 T10	invalid proof_for (equal) is schema refusal before source capture
 transport.manifest-malformed	T1 T10	invalid proof_for (malformed) is schema refusal before source capture

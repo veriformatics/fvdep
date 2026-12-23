@@ -3,7 +3,7 @@ name = "fvdep-base64-example"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
-description = "Example Rust binding over fvdep's proven base64 C libraries"
+description = "Example Rust binding over the C libraries that fvdep builds from its proven base64 implementations"
 license = "Apache-2.0 WITH LLVM-exception"
 publish = false
 

@@ -1,4 +1,5 @@
 import FvdepAudit.Export.Proof
+import FvdepAudit.Line.Proof
 import FvdepAudit.Workflow.Differential.Spec
 
 /-! Proofs of the pairing claims (contract `docs/contracts/U8-workflow.md` C10 + E7; statements =
@@ -237,7 +238,8 @@ theorem render_kind (sig : Sig) (argv : List String) (o : FvdepCore.Workflow.Ada
       (∀ f, p = .fault f → ∃ d, render sig argv o p = .infra .adapter d) ∧
       (p = .oracleShort → ∃ d, render sig argv o p = .infra .io d) := by
   refine ⟨fun r a w h => ?_, fun f h => ?_, fun h => ?_⟩ <;> subst h
-  · rfl
+  · rw [inputTextS, ← FvdepAudit.Line.Proof.escape_exact, ← FvdepAudit.Line.Proof.cut_exact]
+    rfl
   · exact ⟨_, rfl⟩
   · exact ⟨_, rfl⟩
 

@@ -1,10 +1,10 @@
-# Evidence branches (IMPLEMENT; local only, never pushed; kept until phase close)
+# Evidence branches of IMPLEMENT (never pushed)
 
-A unit's red revisions, mutant scripts + review snapshots; a new one = a new entry here. Close: `.agent/spec.md` U15 row.
+A unit's red revisions, mutant scripts + review snapshots. Retired at the phase close: each branch below = a head of one git bundle on the maintainer's machine (it holds the old history with its personal labels → never public); `git fetch <bundle> <branch>:<branch>` restores one.
 
 ## Teammate branches
 
-Teammate branches (local, clean worktrees, unmerged; their merged suites rerun by every full gate): `wt/builder-1` 8af3a11, `wt/builder-2` 448e4a6, `wt/tester-1` 8d6be76 (unmerged cases: `tests/acceptance/MANIFEST.tsv`), `wt/tester-2` 0bb9bce, `wt/tester-3` aab6695, `wt/tester-4` e4c26e3, `wt/tester-5` 0cb568c, `wt/tester-5-c` 7d71809, `wt/tester-6` 87bc993, `wt/tester-7` 0cb8507, `wt/tester-8` 2bdf269, `wt/tester-9` 56d3cb8, `wt/tester-10` a86d23d (a partial blind judge suite, unmerged: `.agent/review.md` deviation row), `wt/tester-11` 06acb58, `wt/tester-12` 57cc852, `wt/tester-13` 2a7f43a, `wt/tester-14` 92a7c3e, `wt/tester-15` 26589e1 (U12's blind suite: merged at U12-C as stage `scan-suite`, 452/452), `wt/tester-16` 6b2e2545 (U13's blind suite: merged whole at U13-X; last run = its corrected copy @ 15c7d90a on P6's tree, `wip/u13p6-dev2`: 254/255); `wip/u4-c-rules-b` @ 8ef0928 → delete at phase close.
+Teammate branches (their merged suites rerun by every full gate): `wt/builder-1` 8af3a11, `wt/builder-2` 448e4a6, `wt/tester-1` 8d6be76 (unmerged cases: `tests/acceptance/MANIFEST.tsv`), `wt/tester-2` 0bb9bce, `wt/tester-3` aab6695, `wt/tester-4` e4c26e3, `wt/tester-5` 0cb568c, `wt/tester-5-c` 7d71809, `wt/tester-6` 87bc993, `wt/tester-7` 0cb8507, `wt/tester-8` 2bdf269, `wt/tester-9` 56d3cb8, `wt/tester-10` a86d23d (a partial blind judge suite, unmerged: `.agent/review.md` deviation row), `wt/tester-11` 06acb58, `wt/tester-12` 57cc852, `wt/tester-13` 2a7f43a, `wt/tester-14` 92a7c3e, `wt/tester-15` 26589e1 (U12's blind suite: merged at U12-C as stage `scan-suite`, 452/452), `wt/tester-16` 6b2e2545 (U13's blind suite: merged whole at U13-X; last run = its corrected copy @ 15c7d90a on P6's tree, `wip/u13p6-dev2`: 254/255); `wip/u4-c-rules-b` @ 8ef0928.
 
 ## Red + evidence branches
 

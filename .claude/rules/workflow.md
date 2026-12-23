@@ -1,7 +1,6 @@
 ---
 paths:
   - "tool/FvdepCore/Workflow/**"
-  - "tool/FvdepCore/Workflow.lean"
   - "tool/FvdepIO/Workflow.lean"
   - "tool/FvdepIO/Run.lean"
   - "tool/FvdepAudit/Workflow/**"
