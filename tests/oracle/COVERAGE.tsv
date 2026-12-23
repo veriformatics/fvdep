@@ -42,7 +42,7 @@ L.redact-url	L	L1, L3	synthetic URL userinfo never reaches diagnostics or a succ
 L.publish-blobs	L	L2, L4–L5; I3	publish allowed raw blobs (no checkout filters; 100755 becomes 0644)
 L.rebuild-incomplete	L	L2, L5–L6	replace a pre-existing tree without .complete, never read its bytes
 L.damaged-head	L	L5–L6	corrupt/noncanonical record, missing tree, or incomplete tree are store faults
-L.head-then-pin	L	L2–L6; P2	distinct shallow direct refspecs, private fetch repos, pin never rewrites last head
+L.head-then-pin	L	L2–L6; P2	distinct shallow direct refspecs, a pin's history fetch, private fetch repos, pin never rewrites last head
 L.pin-offline	L	L6; P2	warm pin serves without fetch; uncached pin never reuses the stored head
 L.offline-head	L	L5–L6	local transport loss serves last fetched head + its exact stored UTC time
 L.never-fetched	L	L6; §3	unreachable local source with no head says never, exit 2

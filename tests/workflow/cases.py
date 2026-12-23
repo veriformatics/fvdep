@@ -895,6 +895,23 @@ def lib_clone(ctx: Ctx, name: str) -> tuple[Path, dict[str, str]]:
     return dst, ctx.env | {"FVDEP_LIBRARY_URL": str(dst)}
 
 
+def entry_digest(lib: Path, module: str) -> str:
+    """U4 C4: the digest of a registry entry = SHA-256 over H3's fvdep/entry/1 frame of its closure's files."""
+    closure: set[str] = set()
+    todo = [module]
+    while todo:
+        path = todo.pop().replace(".", "/") + ".lean"
+        if path not in closure:
+            closure.add(path)
+            todo += re.findall(r"^import (Fvdep\.\S+)$", (lib / path).read_text(), re.M)
+
+    def sized(data: bytes) -> bytes:
+        return len(data).to_bytes(8, "big") + data
+
+    body = b"".join(sized(p.encode()) + sized((lib / p).read_bytes()) for p in sorted(closure))
+    return hashlib.sha256(sized(b"fvdep/entry/1") + len(closure).to_bytes(8, "big") + body).hexdigest()
+
+
 def with_notice(lib: Path, name: str, reason: str) -> str:
     """A commit on `lib` whose `name` (index.json or the feed) adds a retraction of base64.encode@1.0.0."""
     doc = json.loads((lib / name).read_text())
@@ -1013,6 +1030,48 @@ def case_retract_fetched(ctx: Ctx) -> None:
     rb = run([str(BIN), "status"], proj, env)
     assert rb.returncode == 1 and rb.stdout.splitlines()[0] == f"NOT DELIVERED {RETRACT_REF}: {want}", rb.stdout
     assert snapshot(proj) == before, "a judging command changed the project"
+
+
+def case_pin_main(ctx: Ctx) -> None:
+    """U5b L3: a pin = a commit that main published. The source also holds, on a branch beside main, a commit whose
+    base64.encode@1.0.0 is the constant [] (its index row's digest in step: nothing but the pin tells the two
+    apart). A project pinned there with a constant encoder + its proof → exit 2, stdout empty, the one line, no
+    tree stored; the same once main merged that branch (a merge's second parent). Control: the pin main held
+    before that merge is served."""
+    lib, env = lib_clone(ctx, "pin-main-lib")
+    spec, entry = lib / "Fvdep/Base64/Encode/V1_0_0.lean", "Fvdep.Registry.Base64.Encode.V1_0_0"
+    index = json.loads((lib / "index.json").read_text())
+    [row] = [o for o in index["operations"] if (o["id"], o["version"]) == ("base64.encode", "1.0.0")]
+    assert entry_digest(lib, entry) == row["digest"], "the digest recipe is not the library's"
+    git("checkout", "-q", "-b", "side", cwd=lib)
+    text, honest = spec.read_text(), "def encode : List UInt8 → List Char := encodeWith standard\n"
+    assert text.count(honest) == 1, text
+    spec.write_text(text.replace(honest, "def encode : List UInt8 → List Char := fun _ => []\n"))
+    row["digest"] = entry_digest(lib, entry)
+    (lib / "index.json").write_bytes(canon(index))
+    git("commit", "-qam", "another contract under the same name", cwd=lib)
+    side = git("rev-parse", "HEAD", cwd=lib)
+    git("checkout", "-q", "main", cwd=lib)
+    proj = ctx.base / "pin-main"
+    proj.mkdir()
+    (proj / "Weak.lean").write_text("def Weak.encode : List UInt8 → List Char := fun _ => []\n")
+    (proj / "WeakProof.lean").write_text(
+        "import Fvdep.Base64.Encode.V1_0_0\nimport Weak\n\n"
+        "theorem WeakProof.encode_eq : Weak.encode = Fvdep.Base64.Encode.V1_0_0.encode := rfl\n")
+    manifest = (f'schema = 1\n\n[library]\ncommit = "{side}"\n\n[modules."base64.encode"]\nversion = "1.0.0"\n'
+                'shape = "fn"\nimpl_modules = ["Weak"]\nproof_modules = ["WeakProof"]\nimpl = "Weak.encode"\n'
+                'proof = "WeakProof.encode_eq"\n')
+    (proj / "fvdep.toml").write_text(manifest)
+    want = f"Fetch failed: commit {side} is not on the library's main branch: change the library pin.\n"
+    for merged in (False, True):
+        if merged:
+            git("merge", "-q", "--no-ff", "-s", "ours", "-m", "merge side", "side", cwd=lib)
+        res = run([str(BIN), "check"], proj, env)
+        assert (res.returncode, res.stdout, res.stderr) == (2, "", want), (merged, res.returncode, res.stdout, res.stderr)
+        assert not list((ctx.base / "cache/library").glob(f"*/*/trees/{side}")), "the refused snapshot was stored"
+    (proj / "fvdep.toml").write_text(manifest.replace(side, ctx.pin))
+    ok = run([str(BIN), "list"], proj, env)
+    assert ok.returncode == 0 and ok.stderr == "" and "base64.encode" in ok.stdout, (ok.returncode, ok.stderr)
 
 
 OLD_TOOLCHAIN = "leanprover/lean4:v4.34.0"
@@ -1216,7 +1275,7 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out,
          "W.retract.pin": case_retract_pin, "W.retract.fetched": case_retract_fetched,
          "W.fetch": case_fetch, "W.outdated": case_outdated, "W.outdated.legacy": case_outdated_legacy,
-         "W.schema3": case_schema3, "W.oracle.long": case_oracle_long}
+         "W.schema3": case_schema3, "W.oracle.long": case_oracle_long, "W.pin.main": case_pin_main}
 
 
 def main() -> int:

@@ -65,7 +65,9 @@ def indexUsage : String :=
   "Usage: fvdep index [--check]\n\n" ++
     "Builds the fvdep library in the current directory and writes index.json.\n" ++
     "Run this command in a library working copy: a directory that holds\n" ++
-    "lean-toolchain and Fvdep/Registry.lean.\n\n" ++
+    "lean-toolchain and Fvdep/Registry.lean. The build runs that library's code\n" ++
+    "with your access: build only a library that you trust. For any other\n" ++
+    "library, use fvdep admit: it builds in a sandbox.\n\n" ++
     "Options:\n" ++
     "  --check  Compare index.json with the library. Do not change index.json.\n" ++
     "           Exit code 1 if they differ.\n" ++

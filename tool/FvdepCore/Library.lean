@@ -417,12 +417,15 @@ def refspec : Option String → String
 /-- L3: `git init` of the private repository `repo`. -/
 def initArgs (repo : String) : List String := ["init", "--bare", "-q", "--template=", repo]
 
+/-- L3: every fetch's flags, after its depth or filter. -/
+def fetchFlags : List String :=
+  ["--atomic", "--no-tags", "--no-prune", "--no-recurse-submodules", "--no-auto-maintenance",
+    "--no-write-commit-graph", "--no-write-fetch-head", "--refmap="]
+
 /-- L3: the fetch (each `-c` value its own element; the source + refspec last). -/
 def fetchArgs (repo source : String) (pin : Option String) : List String :=
-  fetchConfig.flatMap (fun c => ["-c", c]) ++
-    ["-C", repo, "fetch", "--depth=1", "--atomic", "--no-tags", "--no-prune",
-      "--no-recurse-submodules", "--no-auto-maintenance", "--no-write-commit-graph",
-      "--no-write-fetch-head", "--refmap=", "--", source, refspec pin]
+  fetchConfig.flatMap (fun c => ["-c", c]) ++ ["-C", repo, "fetch", "--depth=1"] ++ fetchFlags ++
+    ["--", source, refspec pin]
 
 /-- L3–L4: a read of the private repository (no replacement objects, no lazy fetch). -/
 def readArgs (repo : String) (rest : List String) : List String :=
@@ -432,6 +435,31 @@ def readArgs (repo : String) (rest : List String) : List String :=
 def typeArgs (repo ref : String) : List String := readArgs repo ["cat-file", "-t", ref]
 
 def revArgs (repo ref : String) : List String := readArgs repo ["rev-parse", "--verify", ref]
+
+/-- L3: a pin's history fetch: `main`'s commits down to the pin. A URL = the remote `fvdep`, named
+by `-c` alone (under its own name git writes the URL, userinfo included, into the repository's
+config) + asked for commits without their trees; a local path = itself, whole objects (git takes no
+promisor remote named by an absolute path). `--no-lazy-fetch`: a dumb-HTTP remote asked with a
+filter otherwise fetches itself without end. -/
+def historyArgs (repo source : String) : List String :=
+  let named :=
+    ["remote.fvdep.url=" ++ source, "remote.fvdep.promisor=true",
+      "remote.fvdep.partialclonefilter=tree:0"]
+  let (config, filter, remote) :=
+    if isUrl source then (fetchConfig ++ named, ["--filter=tree:0"], "fvdep")
+    else (fetchConfig, [], source)
+  config.flatMap (fun c => ["-c", c]) ++ ["--no-lazy-fetch", "-C", repo, "fetch"] ++ filter ++
+    fetchFlags ++
+    ["--", remote, "+refs/heads/main:refs/fvdep/main"]
+
+/-- L3: the commit `main`'s first-parent chain ends at: the pin (a shallow boundary here, so
+without a parent) exactly when the chain passes through it. -/
+def chainArgs (repo : String) : List String :=
+  readArgs repo ["rev-list", "--first-parent", "--max-parents=0", "refs/fvdep/main"]
+
+/-- L3: the refusal of a pin `main` never published. -/
+def offMain (pin : String) : String :=
+  s!"commit {pin} is not on the library's main branch: change the library pin"
 
 /-- L4: the top listing over the roots. -/
 def topArgs (repo commit : String) : List String :=
@@ -545,12 +573,16 @@ def scrub (source line : String) : String :=
   | some u => replaceAll l u "***"
   | none => l
 
-/-- L3: what a failed git command leaves: the first nonblank line of its kept stderr (`none`: no
-such line), its trailing CR + blanks dropped, scrubbed + through §1's line rule. -/
+/-- git's line about a server without filters: the history fetch takes whole objects then. -/
+def unfiltered : String := "warning: filtering not recognized by server, ignoring"
+
+/-- L3: what a failed git command leaves: the first nonblank line of its kept stderr but
+`unfiltered` (`none`: no such line), its trailing CR + blanks dropped, scrubbed + through §1's line
+rule. -/
 def firstLine (source : String) (err : ByteArray) : Option String :=
-  let lines := (FvdepCore.Index.Command.textOfBytes err).splitOn "\n"
-  (lines.find? fun l => (trimEnd l).any fun c => !c.isWhitespace).map fun l =>
-    FvdepCore.Doc.escapeControls (scrub source (trimEnd l))
+  let lines := ((FvdepCore.Index.Command.textOfBytes err).splitOn "\n").map trimEnd
+  (lines.find? fun l => l != unfiltered && l.any fun c => !c.isWhitespace).map fun l =>
+    FvdepCore.Doc.escapeControls (scrub source l)
 
 /-- L2 + L5: a store fault's detail (its line `infra io: <detail>`, exit 2). -/
 def damaged (source why : String) : String :=

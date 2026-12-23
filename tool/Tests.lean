@@ -9661,8 +9661,31 @@ def cases (seed : UInt64) : List (String × (Unit → Bool)) :=
         initArgs "/r.git" == ["init", "--bare", "-q", "--template=", "/r.git"] &&
         (subArgs "/r" "c" "Fvdep").getLast? == some "Fvdep" &&
         !((topArgs "/r" "c" ++ subArgs "/r" "c" "Fvdep" ++ batchArgs "/r" ++ typeArgs "/r" "x" ++
-                revArgs "/r" "x").any
+                revArgs "/r" "x" ++
+                chainArgs "/r").any
             fun x => x == "fetch" || x == "init")),
+    ("library: L3's history fetch argv — a path whole, a URL as the remote `fvdep` named by -c " ++
+        "alone, commits only; the server's line about a filter it ignores is no reason",
+      fun _ =>
+      let flags :=
+        ["--atomic", "--no-tags", "--no-prune", "--no-recurse-submodules", "--no-auto-maintenance",
+          "--no-write-commit-graph", "--no-write-fetch-head", "--refmap=", "--"]
+      let settings := fetchConfig.flatMap fun c => ["-c", c]
+      let refs := "+refs/heads/main:refs/fvdep/main"
+      historyArgs "/r.git" "/src" ==
+          settings ++ ["--no-lazy-fetch", "-C", "/r.git", "fetch"] ++ flags ++ ["/src", refs] &&
+        historyArgs "/r.git" "https://h/p" ==
+          settings ++
+            ["-c", "remote.fvdep.url=https://h/p", "-c", "remote.fvdep.promisor=true", "-c",
+              "remote.fvdep.partialclonefilter=tree:0", "--no-lazy-fetch", "-C", "/r.git", "fetch",
+              "--filter=tree:0"] ++
+            flags ++
+            ["fvdep", refs] &&
+        chainArgs "/r.git" ==
+          ["--no-replace-objects", "--no-lazy-fetch", "-C", "/r.git", "rev-list", "--first-parent",
+            "--max-parents=0", "refs/fvdep/main"] &&
+        firstLine "/s" (unfiltered ++ "\nfatal: early EOF\n").toUTF8 == some "fatal: early EOF" &&
+        firstLine "/s" (unfiltered ++ "\r\n").toUTF8 == none),
     ("library: the listings combine into one entry list (each root directory once)", fun _ =>
       let top := [entry "Fvdep" true, entry "index.json", entry "FvdepProofs" true]
       let fv := [entry "Fvdep" true, entry "Fvdep/A.lean"]
@@ -10023,6 +10046,64 @@ def ioCases : List (String × IO Bool) :=
               #["-c", "printf x > \"$1/Fvdep/bad$(printf '\\377').txt\"", "sh", src.toString]
         let e ← refusedAs "holds a path that is not valid UTF-8"
         return made && a && b && c && t && made2 && e),
+    ("library: a pin `main` published is served (an earlier commit, a merge, the head); another " ++
+        "branch's tip or a merged side's commit is refused, nothing stored (a path, file://, a " ++
+        "server that filters)",
+      withTmp fun d => do
+        let src := d / "src"
+        let (first, second) ← library src
+        discard <| git src #["checkout", "-q", "-b", "side", first]
+        Snapshot.put src "Fvdep/Side.lean" "-- side\n".toUTF8
+        let inner ← commitAll src "side, one"
+        Snapshot.put src "Fvdep/Side.lean" "-- side, again\n".toUTF8
+        let tip ← commitAll src "side, two"
+        discard <| git src #["checkout", "-q", "-b", "other", first]
+        Snapshot.put src "Fvdep/Other.lean" "-- other\n".toUTF8
+        let other ← commitAll src "other"
+        discard <| git src #["checkout", "-q", "main"]
+        discard <| git src #["merge", "-q", "--no-ff", "-m", "merge side", "side"]
+        let merge := FvdepCore.Index.Assemble.trimText (← git src #["rev-parse", "HEAD"])
+        Snapshot.put src "Fvdep/Third.lean" "-- third\n".toUTF8
+        let head ← commitAll src "three"
+        discard <| git d #["clone", "-q", "--bare", src.toString, "bare.git"]
+        discard <| git (d / "bare.git") #["config", "uploadpack.allowFilter", "true"]
+        let sources := [src.toString, s!"file://{src}", s!"file://{d / "bare.git"}"]
+        sources.allM fun source => do
+            let s ← FvdepIO.Library.Store.of (d / "cache") source {}
+            let served ←
+              [first, second, merge, head].allM fun c => do
+                  match ← FvdepIO.Library.snapshot s (some c) with
+                  | .ok sv =>
+                    return sv.commit == c && sv.notice.isNone
+                  | .error e =>
+                    IO.eprintln s!"  pin on main: {source}: {e.line}"
+                    return false
+            let refused ←
+              [inner, tip, other].allM fun c => do
+                  let r ← FvdepIO.Library.snapshot s (some c)
+                  return errIs r
+                        (s!"Fetch failed: commit {c} is not on the library's main branch: " ++
+                          "change the library pin.") &&
+                      !(← (s.trees / c).pathExists)
+            return served && refused && (← s.tmp.readDir).isEmpty),
+    ("library: a pin's history fetch writes nothing into the private repository's config; a " ++
+        "source without `main` refuses the pin",
+      withTmp fun d => do
+        let src := d / "src"
+        let (first, _) ← library src
+        let log := d / "config"
+        script (d / "git")
+            ("for a in \"$@\"; do if [ \"$a\" = rev-list ]; then cat \"$HOME/config\" >> '" ++
+              log.toString ++
+              "'; fi; done\nexec git \"$@\"\n")
+        let s ← FvdepIO.Library.Store.of (d / "cache") s!"file://{src}" {} (d / "git").toString
+        let r ← FvdepIO.Library.snapshot s (some first)
+        let config ← IO.FS.readFile log
+        discard <| git src #["branch", "-m", "main", "side"]
+        let noMain ← FvdepIO.Library.snapshot (← store d src) (some first)
+        return (r matches .ok _) && (config.splitOn "[core]").length == 2 &&
+            (config.splitOn "[").length == 2 &&
+            errIs noMain "Fetch failed: fatal: couldn't find remote ref refs/heads/main."),
     ("library: an incomplete tree is rebuilt + stale temps removed under the lock",
       withTmp fun d => do
         let src := d / "src"

@@ -275,7 +275,7 @@ FETCH_ENV = {
 }
 
 
-@case("L.head-then-pin", "L2–L6; P2", "distinct shallow direct refspecs, private fetch repos, pin never rewrites last head")
+@case("L.head-then-pin", "L2–L6; P2", "distinct shallow direct refspecs, a pin's history fetch, private fetch repos, pin never rewrites last head")
 def head_pin(c: Context) -> None:
     src = c.lib()
     f = c.need_fixture()
@@ -287,18 +287,23 @@ def head_pin(c: Context) -> None:
     c.published(f.first)
     need(c.head()[0] == before, "pin fetch overwrote the head record")
     fetches = fetch_calls(log)
-    need(len(fetches) == 2, f"expected two fetches, got {len(fetches)}")
+    need(len(fetches) == 3, f"expected the head's, the pin's + the pin's history fetch, got {len(fetches)}")
     private = []
-    for row, ref in zip(fetches, ("+refs/heads/main:refs/fvdep/head", f"+{f.first}:refs/fvdep/pin"), strict=True):
+    history = "+refs/heads/main:refs/fvdep/main"
+    for row, ref in zip(fetches, ("+refs/heads/main:refs/fvdep/head", f"+{f.first}:refs/fvdep/pin", history), strict=True):
         args = row["argv"]
         need(args[-3:] == ["--", str(src), ref], f"wrong fetch source/refspec: {args[-3:]!r}")
-        need(set(FETCH_FLAGS + FETCH_CONFIG) <= set(args), f"missing isolation/bounded-fetch flags: {args!r}")
+        # L3's chain check reads main's history: no depth + no lazy fetch; every other flag as the fetches before it.
+        flags = FETCH_FLAGS if ref != history else (*(x for x in FETCH_FLAGS if x != "--depth=1"), "--no-lazy-fetch")
+        need(set(flags + FETCH_CONFIG) <= set(args), f"missing isolation/bounded-fetch flags: {args!r}")
+        need(ref != history or not any(x.startswith("--depth") for x in args), "the history fetch is shallow")
         need(set(row["env"]) == FETCH_ENV, f"git received ambient or missing environment keys: {row['env']!r}")
         repo = Path(args[args.index("-C") + 1]) if "-C" in args else Path(row["cwd"])
         need(repo.parent == c.store() / "tmp" and re.fullmatch(r"[0-9]+\.[0-9]+\.git", repo.name),
              f"fetch did not run in its private bare repository: {repo.name}")
         private.append(repo)
-    need(len(set(private)) == 2 and not any(p.exists() for p in private), "fetch repositories were reused or leaked")
+    need(private[0] != private[1] == private[2], "a pin's fetches share its own private repository")
+    need(not any(p.exists() for p in private), "fetch repositories were leaked")
     inits = [row["argv"] for row in proxy_entries(log) if "init" in row["argv"]]
     need(len(inits) == 2 and all({"--bare", "-q", "--template="} <= set(x) for x in inits),
          "fresh bare init did not disable ambient templates")

@@ -103,15 +103,9 @@ def reason (s : Store) (r : FvdepIO.Git.Run) : String :=
 def outText (r : FvdepIO.Git.Run) : String :=
   FvdepCore.Index.Command.textOfBytes (FvdepCore.Index.dropFinalLF r.out)
 
-/-- L3: init + fetch + the fixed ref's check → the fetched commit. -/
-def fetchStep (s : Store) (repo : String) (pin : Option String) : IO (Except Fetch String) := do
-  match ← s.run repo (initArgs repo) s.limits.gitBytes with
-  | .error why =>
-    return .error (.localFault why)
-  | .ok r =>
-    unless r.exit == some 0 do
-      return .error (.localFault s!"git init failed: {reason s r}")
-  match ← s.run repo (fetchArgs repo s.source pin) s.limits.gitBytes with
+/-- L3: one fetch into `repo`; a failure in L6's class. -/
+def fetchRun (s : Store) (repo : String) (args : List String) : IO (Except Fetch Unit) := do
+  match ← s.run repo args s.limits.gitBytes with
   | .error why =>
     return .error (.localFault why)
   | .ok r =>
@@ -121,6 +115,33 @@ def fetchStep (s : Store) (repo : String) (pin : Option String) : IO (Except Fet
     unless r.exit == some 0 do
       return .error
           (if transport r.err then .transport (reason s r) else .unclassified (reason s r))
+    return .ok ()
+
+/-- L3: a fetched pin's chain check: `main`'s history, then its first-parent chain ends at the
+pin. -/
+def chainStep (s : Store) (repo pin : String) : IO (Except Fetch Unit) := do
+  if let .error f← fetchRun s repo (historyArgs repo s.source) then
+    return .error f
+  match ← s.run repo (chainArgs repo) 64 with
+  | .error why =>
+    return .error (.localFault why)
+  | .ok r =>
+    unless r.exit == some 0 do
+      return .error (.received s!"the library's main branch could not be read: {reason s r}")
+    unless outText r == pin do
+      return .error (.received (offMain pin))
+    return .ok ()
+
+/-- L3: init + fetch + the fixed ref's check + a pin's chain check → the fetched commit. -/
+def fetchStep (s : Store) (repo : String) (pin : Option String) : IO (Except Fetch String) := do
+  match ← s.run repo (initArgs repo) s.limits.gitBytes with
+  | .error why =>
+    return .error (.localFault why)
+  | .ok r =>
+    unless r.exit == some 0 do
+      return .error (.localFault s!"git init failed: {reason s r}")
+  if let .error f← fetchRun s repo (fetchArgs repo s.source pin) then
+    return .error f
   let ref := refOf pin
   match ← s.run repo (typeArgs repo ref) 64 with
   | .error why =>
@@ -142,6 +163,8 @@ def fetchStep (s : Store) (repo : String) (pin : Option String) : IO (Except Fet
     if let some p := pin then
       unless c == p do
         return .error (.received s!"the fetched pin is commit {c}, not {p}")
+      if let .error f← chainStep s repo p then
+        return .error f
     return .ok c
 
 /-- L4: the listings (top + each root directory's) → the path-bytes cap over every record →
@@ -245,10 +268,10 @@ def recordHead (s : Store) (commit : String) : IO (Except String Unit) := do
   | _, _ =>
     return .error s!"the library store of {redact s.source} has a path with NUL"
 
-/-- L3–L5: one attempt (`pin`, else the head) in a fresh private bare repository: fetch + ref check,
-then — unless `trees/<commit>/` is published — the reads, staging + publication; a head's success
-replaces `head.json`. The repository, the requests + the staged tree are removed afterwards whatever
-the result (after the runs: each run ends only once its pipes did). -/
+/-- L3–L5: one attempt (`pin`, else the head) in a fresh private bare repository: fetch + its
+checks, then — unless `trees/<commit>/` is published — the reads, staging + publication; a head's
+success replaces `head.json`. The repository, the requests + the staged tree are removed afterwards
+whatever the result (after the runs: each run ends only once its pipes did). -/
 def attempt (s : Store) (pin : Option String) : IO Fetch := do
   let n ← s.counter.modifyGet fun n => (n, n + 1)
   let pid ← IO.Process.getPID

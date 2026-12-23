@@ -114,10 +114,10 @@ def original_pin_notice(c: Context) -> None:
     n = notice(id=OTHER, reason="original pin restriction")
     index["notices"] = [n]
     old = pin_index(c, root, index)
+    # A pin is a commit main published (U5b L3): main = base, the noticed pin, then the latest tree again.
+    latest = c.git(root, "commit-tree", f"{latest}^{{tree}}", "-p", old, "-m", "the latest tree over the noticed pin")
     c.git(root, "checkout", "main")
-    # Git fetch can serve detached commits only while reachable from a ref. Keep the old fixture branch.
-    c.git(root, "branch", "old-project", old)
-    assert c.git(root, "rev-parse", "HEAD") == latest
+    c.git(root, "reset", "--hard", latest)
     project = consumer(c, old, shape="abi", both=True)
     before = project_bytes(project)
     result = upgrade(c, project, "--to", "1.1.0", rc=1)
@@ -379,8 +379,9 @@ def head_race(c: Context) -> None:
     bindir, trace = c.path("trace-bin"), c.path("head-observation")
     bindir.mkdir()
     wrapper = bindir / "git"
-    # Run the real git with its normal argv. After its first main-ref fetch completes,
-    # change only the local fixture branch. No git result or blob data is supplied by the observer.
+    # Run the real git with its normal argv. After its first head fetch completes (a pin's history
+    # fetch reads main too: U5b L3), change only the local fixture branch. No git result or blob data
+    # is supplied by the observer.
     wrapper.write_text(f'''#!/usr/bin/python3 -I
 import subprocess
 import sys
@@ -388,7 +389,7 @@ from pathlib import Path
 real = {real!r}
 args = sys.argv[1:]
 rc = subprocess.run([real, *args], check=False).returncode
-if rc == 0 and "fetch" in args and any("refs/heads/main" in arg for arg in args):
+if rc == 0 and "+refs/heads/main:refs/fvdep/head" in args:
     trace = Path({str(trace)!r})
     if not trace.exists():
         subprocess.run([real, "-C", {str(root)!r}, "update-ref", "refs/heads/main", {later!r}, {acquired!r}], check=True)
