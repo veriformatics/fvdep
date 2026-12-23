@@ -8,11 +8,11 @@ snapshot, the clock (B6), E5's selection from the command's earlier answers — 
 `busy`, B2's stop or an empty queue + snapshot = `NOTHING TO DO` —, then G2's base (`main`'s commit
 + its index), F1's floor, one staging directory holding each new registry answer (I5) + the pick's
 archives (I3: the package, its SHA-512 checked against the registry's token; the source, or why it
-is absent), the staging removed, then A2's commit (`commitOn`): the re-read state the same read as
-the premise, else the second round over fresh reads from the first one's answers (E2's limit counts
-them), whose own change = `busy`; under the lock `step`'s checks, the leftover `attempts/<n>/`
-removed, the attempt's directories + stored inputs, its ref at the base, the state. Every time the
-new attempt records = the commit's clock reading. -/
+is absent), the staging's removal issued, then A2's commit (`commitOn`): the re-read state the same
+read as the premise, else the second round over fresh reads from the first one's answers (E2's limit
+counts them), whose own change = `busy`; under the lock `step`'s checks, the leftover
+`attempts/<n>/` removed, the attempt's directories + stored inputs, its ref at the base, the state.
+Every time the new attempt records = the commit's clock reading. -/
 
 namespace FvdepCore.Grow.Start
 
@@ -181,8 +181,8 @@ def committed (root : String) (cfg : Config) (s0 : FvdepCore.Project.FileObs) (b
   | .ok s => commitOn root ⟨some cfg.minFree, true⟩ (sameObs s0) changed (decide root cfg p base s)
 
 /-- A3 past the drive in the staging `dir` (`d` = the outcome + the round's answers): a pick = its
-archives, the staging removed, then `committed` (a changed state = `onChanged` with the round's
-answers); any other outcome = the staging removed, the round's report. -/
+archives, the staging's removal issued, then `committed` (a changed state = `onChanged` with the
+round's answers); any other outcome = the staging's removal issued, the round's report. -/
 def picked (sha sha512 : ByteArray → String) (root : String) (cfg : Config)
     (s0 : FvdepCore.Project.FileObs) (base : Commit) (now : Nat) (dir : String)
     (onChanged : Answers → Plan Outcome) (d : Out Registry.Doc × Answers) : Plan Outcome :=

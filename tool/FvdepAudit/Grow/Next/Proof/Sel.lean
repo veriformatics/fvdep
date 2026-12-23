@@ -1,9 +1,9 @@
 import FvdepAudit.Grow.Next.Proof.Drive
 import FvdepAudit.Grow.Rank.Proof
 
-/-! E5 driven past the clock (contract `docs/contracts/U13-growth.md` C3, E5, G2, I5): `selectRun`
-= `SelRun` — the local result at once, else the base read, then the staging + the requests (none
-for a selection decided by the base alone), the staging removed. -/
+/-! E5 driven past the clock (contract `docs/contracts/U13-growth.md` C3, E5, G2, I5): `selectRun` =
+`SelRun` — the local result at once, else the base read, then the staging + the requests (none for a
+selection decided by the base alone), the staging's removal issued. -/
 
 namespace FvdepAudit.Grow.Next.Proof
 
@@ -55,7 +55,7 @@ theorem select_base (c : Config) (st : State) (snap : Option Snapshot) (now : Na
     (memo : List (Req × Answer Registry.Doc)) {k : IndexFile → Sel Registry.Doc}
     (hk : select c st snap now memo = .base k) : (∀ b, BaseFree (k b)) ∧ ∀ b, Fresh [] (k b) := by
   refine ⟨fun b => ?_, fun b => ?_⟩
-  · rcases select_shape c st snap now memo with ⟨o, ho, _⟩ | ⟨k', hk', hbf⟩
+  · rcases select_shape c st snap now memo with ⟨o, ho, _⟩ | ⟨_, _, _, k', hk', hbf⟩
     · rw [hk] at ho
       cases ho
     · rw [hk] at hk'
@@ -83,7 +83,7 @@ theorem plain_iff (u : String) : Rank.plainName u = true ↔ PlainS u :=
   FvdepAudit.Grow.Rank.Proof.plainName_iff u
 
 /-- The staging + the requests of a selection waiting on request `r`: the staging asked (a fault =
-io; a non-plain answer = internal), the drive in it, the staging removed. -/
+io; a non-plain answer = internal), the drive in it, the staging's removal issued. -/
 theorem runs_requests_ask (root : String) (b : IndexFile) (r : Req)
     (k : Answer Registry.Doc → Sel Registry.Doc) (evs : Evs)
     (x : Except Outcome (Out Registry.Doc)) :

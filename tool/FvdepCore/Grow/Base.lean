@@ -2,11 +2,12 @@ import FvdepCore.Grow.Run
 
 /-! G2's base (contract `docs/contracts/U13-growth.md` G1, G2, E3): `index.json` at the growth
 repository's `main`, read by three git calls (`rev-parse` of `main`'s commit, `ls-tree` of its
-`index.json` — one regular `100644` blob of at most 1 MiB, its size checked before any byte is
-read —, `cat-file` of that blob), then U10's decode (schema 1 or 2). Every growth git call =
-`args` under `env` (G1: `Repo.lean`).
-Tier: data (contract G2) — E3's listing feeds `start`'s pick, and admission's C7 refuses a changed
-published identity whatever growth read. -/
+`index.json` — one regular `100644` blob of at most 1 MiB, its size checked before any byte is read
+—, `cat-file` of that blob), then U10's decode (schema 1 or 2); `admit` reads the same file at the
+attempt's base (`indexAt`, its texts labeled `base`). Every growth read + ref write = `args` under
+`env` (G1: `Repo.lean`); `admit`'s clone + checkout name their own repositories (A5). Tier: data
+(contract G2) — E3's listing feeds `start`'s pick, and admission's C7 refuses a changed published
+identity whatever growth read. -/
 
 namespace FvdepCore.Grow.Base
 
@@ -36,7 +37,10 @@ def noMainText : String := "the growth repository has no main: push main first"
 /-- A commit's first 12 characters. -/
 def short (c : String) : String := String.ofList (c.toList.take 12)
 
-def indexText (c why : String) : String := s!"io: the growth repository's main {short c} {why}"
+/-- A refusal over commit `c`'s `index.json`, the commit named by its role `what` (`main` |
+`base`). -/
+def indexText (what c why : String) : String :=
+  s!"io: the growth repository's {what} {short c} {why}"
 
 /-- 40 lowercase hex bytes + LF → the commit's text. -/
 def commitLine (b : ByteArray) : Option String :=
@@ -67,47 +71,48 @@ def mainOf (root : String) (o : Grow.GitObs) : Except String String :=
   | .ok none => .error noMainText
   | .error l => .error l
 
-/-- G2: `index.json` in `main`'s listing — exactly one record at `index.json`: a regular `100644`
-blob of at most 1 MiB (its listed size checked before any byte is read); none = absent; another kind
-= named. -/
-def indexEntry (c : String) : List TreeEntry → Except String Blob
-  | [] => .error (indexText c "holds no index.json")
+/-- G2: `index.json` in commit `c`'s listing — exactly one record at `index.json`: a regular
+`100644` blob of at most 1 MiB (its listed size checked before any byte is read); none = absent;
+another kind = named. -/
+def indexEntry (what c : String) : List TreeEntry → Except String Blob
+  | [] => .error (indexText what c "holds no index.json")
   | [e] =>
-    if e.path != "index.json" then .error (indexText c s!"lists {e.path} for index.json")
+    if e.path != "index.json" then .error (indexText what c s!"lists {e.path} for index.json")
     else
       if e.kind == .blob && e.mode == modeFile then
         match e.size with
         | some n =>
           if n ≤ indexCap then .ok ⟨e.path, e.oid, n⟩
-          else .error (indexText c "holds an index.json over 1 MiB")
-        | none => .error (indexText c "lists index.json without a size")
-      else .error (indexText c s!"holds index.json as {entryKindText e}")
-  | _ => .error (indexText c "lists index.json more than once")
+          else .error (indexText what c "holds an index.json over 1 MiB")
+        | none => .error (indexText what c "lists index.json without a size")
+      else .error (indexText what c s!"holds index.json as {entryKindText e}")
+  | _ => .error (indexText what c "lists index.json more than once")
 
 /-- G2: the listing's run → `index.json`'s blob. -/
-def listOf (root c : String) (o : Grow.GitObs) : Except String Blob :=
+def listOf (root what c : String) (o : Grow.GitObs) : Except String Blob :=
   match ended o with
   | .error why => .error (readText root why)
   | .ok (0, out, _) =>
     match parseTree out with
-    | some es => indexEntry c es
-    | none => .error (indexText c (listingReason out))
+    | some es => indexEntry what c es
+    | none => .error (indexText what c (listingReason out))
   | .ok (n, _, err) => .error (readText root (exitText n err))
 
 /-- G2: the blob's run → its bytes, exactly the listed size (the run's cap). -/
-def blobOf (root c : String) (bl : Blob) (o : Grow.GitObs) : Except String ByteArray :=
+def blobOf (root what c : String) (bl : Blob) (o : Grow.GitObs) : Except String ByteArray :=
   match ended o with
   | .error why => .error (readText root why)
   | .ok (0, out, _) =>
     if out.size == bl.size then .ok out
-    else .error (indexText c "holds an index.json other than its listing")
+    else .error (indexText what c "holds an index.json other than its listing")
   | .ok (n, _, err) => .error (readText root (exitText n err))
 
 /-- G2 + U10: the bytes' index (schema 1 or 2). -/
-def indexOf (c : String) (b : ByteArray) : Except String IndexFile :=
+def indexOf (what c : String) (b : ByteArray) : Except String IndexFile :=
   match decodeIndex b with
   | .ok i => .ok i
-  | .error e => .error (indexText c s!"holds an index.json outside schemas 1 and 2: {e.render}")
+  | .error e =>
+    .error (indexText what c s!"holds an index.json outside schemas 1 and 2: {e.render}")
 
 /-- One growth git read of `sub` (`cap` bytes of stdout) → `k` with its observation. -/
 def git {α : Type} (root : String) (sub : List String) (cap : Nat)
@@ -115,24 +120,29 @@ def git {α : Type} (root : String) (sub : List String) (cap : Nat)
   ask (.git (repo root) (args root sub) cap secs) Response.git?
     (.pure (.error (refusal [internalText "git"]))) k
 
-/-- G2: `index.json` at the growth repository's `main` — `rev-parse`, `ls-tree`, `cat-file`, U10's
-decode; each refusal = exit 2; `k` = what a read returns of `main`'s commit + its index. -/
+/-- G2: `index.json` at commit `c` (its role `what` in the texts) — `ls-tree`, `cat-file`, U10's
+decode; each refusal = exit 2; `k` = what a read returns of `c` + its index. -/
+def indexAt {α : Type} (root what c : String) (k : String → IndexFile → α) :
+    Plan (Except Outcome α) :=
+  git root (listArgs c) listCap fun o =>
+    match listOf root what c o with
+    | .error l => .pure (.error (refusal [l]))
+    | .ok bl =>
+      git root (blobArgs (String.ofList (bl.oid.map charOf))) bl.size fun o =>
+        match blobOf root what c bl o with
+        | .error l => .pure (.error (refusal [l]))
+        | .ok b =>
+          match indexOf what c b with
+          | .error l => .pure (.error (refusal [l]))
+          | .ok i => .pure (.ok (k c i))
+
+/-- G2: `index.json` at the growth repository's `main` — `rev-parse`, then `indexAt`; each refusal
+= exit 2; `k` = what a read returns of `main`'s commit + its index. -/
 def readWith {α : Type} (root : String) (k : String → IndexFile → α) : Plan (Except Outcome α) :=
   git root mainArgs mainCap fun o =>
     match mainOf root o with
     | .error l => .pure (.error (refusal [l]))
-    | .ok c =>
-      git root (listArgs c) listCap fun o =>
-        match listOf root c o with
-        | .error l => .pure (.error (refusal [l]))
-        | .ok bl =>
-          git root (blobArgs (String.ofList (bl.oid.map charOf))) bl.size fun o =>
-            match blobOf root c bl o with
-            | .error l => .pure (.error (refusal [l]))
-            | .ok b =>
-              match indexOf c b with
-              | .error l => .pure (.error (refusal [l]))
-              | .ok i => .pure (.ok (k c i))
+    | .ok c => indexAt root "main" c k
 
 /-- G2's base for `next` (its index). -/
 def read (root : String) : Plan (Except Outcome IndexFile) := readWith root fun _ i => i

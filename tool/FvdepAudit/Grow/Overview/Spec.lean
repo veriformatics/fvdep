@@ -6,13 +6,14 @@ import FvdepCore.Grow.Overview
 /-! `fvdep-grow status` written apart (contract `docs/contracts/U13-growth.md` C4, G4, F2, F3, S1,
 S4–S6, B1, B6): a run = S1's root (absent = its one line, exit 0, nothing created), S4's state read,
 S5's settings (`ConfigRun`), S6's snapshot (`SnapRun`), the clock (B6), the free space, the
-repository (`RepoRun`: absent, else G4's three git reads), the listings (`ListRun`, `DirsRun`),
-then the report's lines + its exit (`Reported`). The report = `reportS`: the budget (B1), the open
-attempt + its lost ref (F2), the 10 latest ends, G4's verdicts, the oldest unmerged age, the queue,
-the snapshot, F3's orphans + damaged records. Shared with the shipped code: `main`'s reading
-(`Base.mainSeen`: G2's data tier), the ref listings' reading (`Overview.refsSeen` over `Refs.read`:
-`refsReadExact`), growth's ref names + attempt directories (`Refs.ours`, `Refs.decimal`:
-`refsOursExact`, `refsDecimalExact`), the lines (`render`: tested presentation). -/
+repository (`RepoRun`: absent, else G4's git reads: `main`, the refs, then with `main` the merged
+ones), the listings (`ListRun`, `DirsRun`), then the report's lines + its exit (`Reported`). The
+report = `reportS`: the budget (B1), the open attempt + its lost ref (F2), the 10 latest ends, G4's
+verdicts, the oldest unmerged age, the queue, the snapshot, F3's orphans + damaged records. Shared
+with the shipped code: `main`'s reading (`Base.mainSeen`: G2's data tier; its commit line =
+`commitLineExact`), the ref listings' reading (`Overview.refsSeen`: `refsSeenExact`, over
+`Refs.read`: `refsReadExact`), growth's ref names + attempt directories (`Refs.ours`,
+`Refs.decimal`: `refsOursExact`, `refsDecimalExact`), the lines (`render`: tested presentation). -/
 
 namespace FvdepAudit.Grow.Overview.Spec
 

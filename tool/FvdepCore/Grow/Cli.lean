@@ -1,5 +1,6 @@
 import Fvdep.Version
 import FvdepCore.Grow.Finish
+import FvdepCore.Grow.Judging
 import FvdepCore.Grow.Overview
 import FvdepCore.Grow.Queue
 import FvdepCore.Grow.Rank
@@ -169,7 +170,8 @@ def attachHelp : List String :=
 def statusHelp : List String :=
   ["Usage: fvdep-grow status", "",
       "Shows the budget of today, the open attempt, the recent attempts, the merge",
-      "state of each admitted draft and the queue. status changes nothing."] ++
+      "state of each recent or unmerged admitted draft and the queue. status changes",
+      "nothing."] ++
     helpOption
 
 /-- C1: the commands' help texts (`<command> --help`), by command word. -/
@@ -215,21 +217,6 @@ def fixed : List String → Outcome
     | none => ⟨[], [usageLine [c, "--help"]], 2⟩
   | args => ⟨[], [usageLine args], 2⟩
 
-/-- A command's word (the interim stop names it). -/
-def Cmd.word : Cmd → String
-  | .queueAdd _ | .queueRemove _ | .queueList => "queue"
-  | .rank _ => "rank"
-  | .next => "next"
-  | .start => "start"
-  | .input _ _ => "input"
-  | .admit _ => "admit"
-  | .finish _ _ _ => "finish"
-  | .attach _ => "attach"
-  | .status => "status"
-
-/-- A parsed command whose plan lands in a later sub-unit of U13 (interim). -/
-def pendingLine (c : Cmd) : String := s!"fvdep-grow {c.word} is not available in this build"
-
 /-- K3's + S6's digest: SHA-256 (HACL*, residue `sha`) as lowercase hex. -/
 def sha (b : ByteArray) : String := FvdepIO.Hash.sha256Hex b
 
@@ -239,8 +226,8 @@ def sha512 (b : ByteArray) : String := FvdepIO.Hash.sha512Hex b
 
 /-- The whole command line as a plan: a parsed command = its plan (`queue`: Q2–Q4; `rank`: K;
 `next`: C3 over G2's base read; `start`: A3 over SHA-256 + SHA-512; `input`: A7 over SHA-256;
-`finish` + `attach`: A6 + A8 over SHA-256; `status`: C4; `admit` = the interim refusal until its
-plan lands), every other line = `fixed`'s outcome. -/
+`admit`: A5 over SHA-256 + SHA-512; `finish` + `attach`: A6 + A8 over SHA-256; `status`: C4),
+every other line = `fixed`'s outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match parse args with
   | some (.queueAdd t) => Queue.addPlan t
@@ -250,10 +237,10 @@ def plan (args : List String) : Plan UInt32 :=
   | some .next => Next.plan sha
   | some .start => Start.plan sha sha512
   | some (.input n u) => Download.plan sha n u
+  | some (.admit n) => Judging.plan sha sha512 n
   | some (.finish n h r) => Finish.plan sha (h.mode r) n
   | some (.attach n) => Finish.plan sha .attach n
   | some .status => Overview.plan sha
-  | some c => emit (refusal [pendingLine c])
   | none => emit (fixed args)
 
 end FvdepCore.Grow.Cli

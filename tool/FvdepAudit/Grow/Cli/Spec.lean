@@ -5,7 +5,8 @@ import FvdepCore.Grow.Cli
 grammar (`GrowLine`: each command's exact arity + operand forms — `<n>` = `AttemptS`), the lines
 outside it (help, `--version`, the one-line usage refusal: `FixedS`). The operand forms' checks
 (Q1's target, S4's `<url>` + `<text>`) = the shipped `Text.isTarget`, `Text.isUrl`, `Doc.isText`
-(claimed apart: `GrowTextClaims`, U4 C6); the help texts = tested presentation. -/
+(claimed apart: `GrowTextClaims`, U4 C6), a number's canonical spelling = the shipped `Ids.decimal`
+(U2's reference recursion, shared by every spec); the help texts = tested presentation. -/
 
 namespace FvdepAudit.Grow.Cli.Spec
 

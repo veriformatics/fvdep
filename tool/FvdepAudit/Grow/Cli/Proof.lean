@@ -215,7 +215,7 @@ theorem fixed_exact (args : List String) : FixedS args (fixed args) := by
 /-- C1: the plan of a line = its command's plan (`queue`: Q2–Q4; `rank`: K over SHA-256; `next`:
 C3 over SHA-256; `start`: A3 over SHA-256 + SHA-512; `input`: A7 over SHA-256; `finish`: A6 over
 SHA-256, its mode = the end + the reason; `attach`: A8 over SHA-256; `status`: C4 over SHA-256;
-`admit`: the interim refusal), every line outside the grammar = `fixed`'s outcome written. -/
+`admit`: A5 over SHA-256 + SHA-512), every line outside the grammar = `fixed`'s outcome written. -/
 theorem plan_routes (args : List String) :
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
       (∀ t, parse args = some (.queueRemove t) → plan args = Queue.removePlan t) ∧
@@ -224,6 +224,7 @@ theorem plan_routes (args : List String) :
       (parse args = some .next → plan args = Next.plan sha) ∧
       (parse args = some .start → plan args = Start.plan sha sha512) ∧
       (∀ n u, parse args = some (.input n u) → plan args = Download.plan sha n u) ∧
+      (∀ n, parse args = some (.admit n) → plan args = Judging.plan sha sha512 n) ∧
       (∀ n r,
         parse args = some (.finish n .decline r) → plan args = Finish.plan sha (.decline r) n) ∧
       (∀ n r,
@@ -233,8 +234,8 @@ theorem plan_routes (args : List String) :
       (parse args = none → plan args = emit (fixed args)) :=
   ⟨(fun t h => by simp [plan, h]), (fun t h => by simp [plan, h]), (fun h => by simp [plan, h]),
     (fun f h => by simp [plan, h]), (fun h => by simp [plan, h]), (fun h => by simp [plan, h]),
-    (fun n u h => by simp [plan, h]), (fun n r h => by simp [plan, h, How.mode]),
-    (fun n r h => by simp [plan, h, How.mode]), (fun n h => by simp [plan, h]),
-    (fun h => by simp [plan, h]), (fun h => by simp [plan, h])⟩
+    (fun n u h => by simp [plan, h]), (fun n h => by simp [plan, h]),
+    (fun n r h => by simp [plan, h, How.mode]), (fun n r h => by simp [plan, h, How.mode]),
+    (fun n h => by simp [plan, h]), (fun h => by simp [plan, h]), (fun h => by simp [plan, h])⟩
 
 end FvdepAudit.Grow.Cli.Proof

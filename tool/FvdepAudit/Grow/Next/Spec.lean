@@ -7,9 +7,12 @@ S1, S4–S6): a run = S1's root (absent = the empty state with every default, no
 state read, S5's settings (`ConfigRun`), S6's snapshot (`SnapRun`), the clock (B6: `NowRun`), then
 E5's local result (`localS`: decided before any base read or request) or G2's base read, then the
 selection over the base + the run's answers (`SelectS` from no earlier answer: `SelRun`) — each
-request in one staging directory (`ReqsRun`), the staging removed —; the lines (`report`) + the
-writes (`NextRun`). Shared with the shipped code: G2's base read + one registry request
-(`fetchAnswer`: data tier, tested), the texts (tested presentation). -/
+request in one staging directory (`ReqsRun`), the staging's removal issued —; the lines (`report`) +
+the writes (`NextRun`). Shared with the shipped code: G2's base read (data tier, tested; its git
+runs = `GitReadAt`, `baseAllowed`), one registry request (`fetchAnswer`: its effects + outcome =
+`AnswerRun`, `fetchShape`; the document's reading = data tier, tested), the result's lines (`report`
+= `nextLinesS`, `nextReport`; the texts = tested presentation), the literals + small readings
+`GrowPinClaims` pin. -/
 
 namespace FvdepAudit.Grow.Next.Spec
 
@@ -27,8 +30,33 @@ def localS (c : Config) (st : State) (now : Nat) : Option (Out Registry.Doc) :=
     | .error s => some ⟨[], .budget s⟩
     | .ok _ => if st.queue = [] ∧ st.ranking = none then some ⟨[], .empty⟩ else none
 
+/-- C3 + C2: the outcome's lines written apart — a fault = its `fetch` line on stderr alone, exit 2;
+else on stdout each open attempt's past its lease at `now`, each skip's in order, the result's, exit
+0 (the texts shared: tested presentation). -/
+def nextLinesS (st : State) (now : Nat) (o : Out Registry.Doc) : Outcome :=
+  match o.res with
+  | .fault r c => ⟨[], [Rank.fetchLine (Registry.url r) c], 2⟩
+  | res =>
+    ⟨(st.attempts.filter fun a => a.ended = none ∧ a.lease ≤ now).map expiredLine ++
+        o.skips.map skipLine ++
+        [resText now res],
+      [], 0⟩
+
+/-- I2 + I5 + I7: one registry request of `r` in `dir` answered `a` — one curl run (16 MiB, 60 s);
+status 200 or 404 (`StatusS`) = one read of its answer (at most 16 MiB) → the typed answer
+(`Registry.answerOf`: data tier), or a fault for a read that gives none; any other end = a fault,
+nothing read. -/
+def AnswerRun (dir : String) (r : Req) (evs : Evs) (a : Answer Registry.Doc) : Prop :=
+  Asked (.http (Registry.url r) 16777216 60 dir) Grow.Response.http evs fun o rest =>
+    (∃ code fo,
+        StatusS [200, 404] o code ∧
+          rest = [(.file dir "answer" 16777216, .file fo)] ∧
+          ((∃ b, BodyS fo b ∧ a = Registry.answerOf r.pkg code b) ∨
+            (¬∃ b, BodyS fo b) ∧ ∃ c, a = .fault c)) ∨
+      (¬∃ code, StatusS [200, 404] o code) ∧ rest = [] ∧ ∃ c, a = .fault c
+
 /-- I5 + I7: the requests `rs` in order, each one registry request in `dir` answered `ans r`
-(shared: `fetchAnswer`). -/
+(shared: `fetchAnswer` = `AnswerRun`, `fetchShape`). -/
 def ReqsRun (dir : String) (ans : Req → Answer Registry.Doc) : List Req → Evs → Prop
   | [], evs => evs = []
   | r :: rs, evs =>
@@ -39,7 +67,7 @@ def ReqsRun (dir : String) (ans : Req → Answer Registry.Doc) : List Req → Ev
 G2's base read (`base`: its refusal ends the run), then the selection over the base `b` + answers
 `ans` (`SelectS` from no earlier answer): no request = its lines; else one staging directory under
 `<root>/stage` (its fault = `io`; an answer outside `PlainS` = internal), the requests in order
-answered `ans` (`ReqsRun`), the staging removed (whatever it answers), the lines. -/
+answered `ans` (`ReqsRun`), the staging's removal issued (whatever it answers), the lines. -/
 def SelRun (base : Plan (Except Outcome IndexFile)) (root : String) (cfg : Config) (st : State)
     (snap : Option Snapshot) (now : Nat) (evs : Evs) (res : Outcome) : Prop :=
   match localS cfg st now with
@@ -127,12 +155,12 @@ def NextRun (sha : ByteArray → String) (base : String → Plan (Except Outcome
             NowRun (base root) root Config.defaults State.empty none evs₃ o ∧ Emitted o evs₄ code
       | .stop o => Emitted o evs₂ code
 
-/-- G1 + G2: a git read of `next` — the repository `<root>/repo.git` named by G1's options first
-(hooks off, then `--git-dir=<root>/repo.git`: no discovery), then one of G2's three reads: `main`'s
-commit (at most 64 bytes of output), `index.json` in a commit's listing (at most 4,096), a blob (at
-most 1 MiB); 60 s each. -/
-def GitReadS (e : FvdepCore.Eff) : Prop :=
-  ∃ root sub cap,
+/-- G1 + G2: a git read under the root `root` — the repository `<root>/repo.git` named by G1's
+options first (hooks off, then `--git-dir=<root>/repo.git`: no discovery), then one of G2's three
+reads: `main`'s commit (at most 64 bytes of output), `index.json` in a commit's listing (at most
+4,096), a blob (at most 1 MiB); 60 s each. -/
+def GitReadAt (root : String) (e : FvdepCore.Eff) : Prop :=
+  ∃ sub cap,
     e =
         .grow
           (.git (root ++ "/repo.git")
@@ -142,6 +170,9 @@ def GitReadS (e : FvdepCore.Eff) : Prop :=
           cap = 64 ∨
         (∃ c, sub = ["ls-tree", "-l", "-z", c, "--", "index.json"]) ∧ cap = 4096 ∨
         (∃ o, sub = ["cat-file", "blob", o]) ∧ cap ≤ 1048576)
+
+/-- G1 + G2: a git read under some root (`GitReadAt`). -/
+def GitReadS (e : FvdepCore.Eff) : Prop := ∃ root, GitReadAt root e
 
 /-- The effects a `next` run may issue — read-only: no lock, root creation, state write, publish,
 sweep, floor or monotonic clock. The setting, the root's `lstat`, `state.json`'s, the settings' + a

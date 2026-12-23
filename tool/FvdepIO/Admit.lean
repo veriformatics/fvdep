@@ -32,8 +32,17 @@ structure State where
   views : List (String × System.FilePath × System.FilePath) := []
   /-- The parse child staged in `<run>/step` (once per command). -/
   parse : Bool := false
+  /-- The cache root set by the command (`fvdep-grow admit`: U13 A5's `<state>/cache`); none =
+  `FvdepIO.Tools.cacheRoot`'s. -/
+  cache : Option System.FilePath := none
 
 def noCache : String := "no cache directory (FVDEP_CACHE, XDG_CACHE_HOME + HOME unset)"
+
+/-- The command's cache root: its own when set (`State.cache`), else `FvdepIO.Tools.cacheRoot`'s. -/
+def cacheOf (st : State) : IO (Option System.FilePath) :=
+  match st.cache with
+  | some c => pure (some c)
+  | none => FvdepIO.Tools.cacheRoot
 
 /-- `p` canonicalized, nothing created: a relative path taken under the working directory; its
 longest existing prefix by `realpath`, the absent rest appended by name (`.` dropped, `..` = the
@@ -56,11 +65,11 @@ def canonical (p : System.FilePath) : IO System.FilePath := do
 
 /-- B10 + U8 W1: `<dir>` + the cache root (`canonical`: an absent root = where it will be created) +
 every existing write-bearing cache subtree, canonicalized; a failure = its reason. -/
-def destOf (dir : String) : IO (Except String Dest) := do
+def destOf (st : State) (dir : String) : IO (Except String Dest) := do
   tryCatch
       (do
         let lib ← IO.FS.realPath dir
-        let some root ← FvdepIO.Tools.cacheRoot | return .error noCache
+        let some root ← cacheOf st | return .error noCache
         let mut cs := #[(← canonical root).toString]
         for s in
           [root / "runs", root / "build" / "v1" / "entries", root / "build" / "v1" / "tmp",
@@ -71,8 +80,8 @@ def destOf (dir : String) : IO (Except String Dest) := do
       fun e => return .error s!"{dir} could not be resolved: {e}"
 
 /-- B10: `destOf`, a failure as admission's `infra io` line. -/
-def dest (dir : String) : IO Admit.Response := do
-  return .dest ((← destOf dir).mapError ("infra io: " ++ ·))
+def dest (st : State) (dir : String) : IO Admit.Response := do
+  return .dest ((← destOf st dir).mapError ("infra io: " ++ ·))
 
 /-- The command's run directory (created once, on the cache's filesystem). -/
 def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := do
@@ -87,7 +96,7 @@ def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := 
 /-- T1 (bwrap, the toolchain, the helper, the fingerprint) + K4 (the kernels' pins against
 `verification`) when `pins`. -/
 def toolsWith (st : IO.Ref State) (pins : Bool) : IO (Except Cause String) := do
-  let some root ← FvdepIO.Tools.cacheRoot | return .error ⟨.io, noCache⟩
+  let some root ← cacheOf (← st.get) | return .error ⟨.io, noCache⟩
   let bwrap ←
     match ← FvdepIO.Tools.preflightBwrap with
     | .ok b =>
@@ -466,7 +475,7 @@ def isOid (o : String) : Bool := o.length == 40 && o.all fun c => c.isDigit || (
 
 /-- B9: `--base <rev>` → its commit + `index.json` there (`none` = absent). -/
 def base (st : IO.Ref State) (dir rev : String) : IO Admit.Response := do
-  let some root ← FvdepIO.Tools.cacheRoot | return .base (.error (.infra s!"infra io: {noCache}"))
+  let some root ← cacheOf (← st.get) | return .base (.error (.infra s!"infra io: {noCache}"))
   let run ← runDir st root
   let lib ←
     tryCatch
@@ -532,7 +541,8 @@ def base (st : IO.Ref State) (dir rev : String) : IO Admit.Response := do
 
 /-- One admission effect. -/
 def perform (st : IO.Ref State) : Admit.Eff → IO Admit.Response
-  | .dest dir => dest dir
+  | .dest dir => do
+    dest (← st.get) dir
   | .base dir rev => base st dir rev
   | .tools => tools st
   | .capture dir => capture dir

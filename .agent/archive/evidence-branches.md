@@ -142,7 +142,10 @@ Teammate branches (local, clean worktrees, unmerged; their merged suites rerun b
 - `wip/u13p5-red` (3a797205 = U13-P5 + tester-16's suite + `red/u13p5/mutants.py`: run 1, 76 mutants — 67 killed by `lake test`'s grow cases, DR-read-cap, FI-dec-fence + FI-dec-fenced by the proofs alone, DT-name survived, 5 no verdict)
 - `wip/u13p5-red2` (bf13b53e = + the cases for DT-name, DR-read-cap + FI-dec-fence, the 5 rewritten: run 2 — all killed by the cases but FI-dec-fenced (the proofs alone: ruled equivalent) + DT-fault)
 - `wip/u13p5-red3` (bf341b33 = + the read-fault case's reason in lower case: run 3, DT-fault killed; no survivor)
-- `wip/u13p6-dev` (U13-P6's development branch: the RESUME row)
+- `wip/u13p6-dev` (U13-P6's development branch + the U13 close round 1 fixes: 3ada6cda)
 - `wip/u13p6-dev2` (1bcfe0d3 = an earlier U13-P6 tree + tester-16's suite: 254/255)
-- `wip/u13p6-red` (5b49ea31 = U13-P6 + tester-16's suite + `red/u13p6/mutants.py`: run 1 — the RESUME row)
+- `wip/u13p6-red` (5b49ea31 = U13-P6 + tester-16's suite + `red/u13p6/mutants.py`: runs 1 + 2)
+- `wip/u13p6-red2` (59cf8353 = 10926419 + tester-16's suite + the mutants with round 1's: runs A, A2, B)
+- `wip/u13close-review` (157acd6b = 07d644b5 + P6: U13 close round 1's snapshot), `wip/u13close-review2` (10e29b72 = + the fixes: round 2's)
+- `wip/u13x-dev` (U13-X's development branch), `wip/deps` (the dependency refresh's pins), `wip/u15-dev` (U15's gate + rule wiring): retired as each lands
 - `wip/u13p4-pause` (f2e3a1f4 = 86fe7b32 + P4a's new files as left untracked in the main checkout)

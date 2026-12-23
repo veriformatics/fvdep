@@ -26,7 +26,135 @@ theorem rank_decide (sha : ByteArray → String) (root : String) (size : Nat) (s
     cases h
     exact ⟨_, b, rfl, hb, rfl, rfl⟩
 
+/-- K3 (`rankWrites`): the commit's decision — a snapshot fetched at the commit's clock reading that
+encodes = the write of exactly those bytes under their digest; one that does not = one line, exit
+2. -/
+theorem rank_writes (sha : ByteArray → String) (root : String) (size : Nat) (source : String)
+    (f : Fetched) (st : State) (now : Nat) :
+    (∃ b out,
+        encodeSnapshot (snapshotOf size source f now) = .ok b ∧
+          rankDecide sha root size source f st now =
+            .write { st with ranking := some (sha b) }
+              [.file (root ++ "/rankings") (sha b ++ ".json") b] out) ∨
+      ∃ e l,
+        encodeSnapshot (snapshotOf size source f now) = .error e ∧
+          rankDecide sha root size source f st now = .stop [l] 2 := by
+  unfold rankDecide
+  cases h : encodeSnapshot (snapshotOf size source f now) with
+  | error e => exact Or.inr ⟨e, _, rfl, rfl⟩
+  | ok b => exact Or.inl ⟨b, _, rfl, rfl⟩
+
 /-! ## One request (I3, I4, I7) -/
+
+theorem digitOf_iff (x : UInt8) (n : Nat) : digitOf x = some n ↔ n ≤ 9 ∧ x.toNat = 48 + n := by
+  unfold digitOf
+  split
+  · simp only [Option.some.injEq]
+    omega
+  · simp only [reduceCtorEq, false_iff]
+    omega
+
+/-- I7: curl's written status, whatever its text. -/
+theorem statusOf_iff (b : ByteArray) (code : Nat) :
+    (∃ t, statusOf b = some (code, t)) ↔
+      ∃ x y z : Nat,
+        x ≤ 9 ∧
+          y ≤ 9 ∧
+          z ≤ 9 ∧
+          b.data.toList.map UInt8.toNat = [48 + x, 48 + y, 48 + z] ∧
+          code = 100 * x + 10 * y + z := by
+  unfold statusOf
+  generalize b.data.toList = l
+  constructor
+  · rintro ⟨t, h⟩
+    split at h
+    · split at h
+      · rename_i x y z ha hb hc
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨h1, h1'⟩ := (digitOf_iff _ _).mp ha
+        obtain ⟨h2, h2'⟩ := (digitOf_iff _ _).mp hb
+        obtain ⟨h3, h3'⟩ := (digitOf_iff _ _).mp hc
+        exact
+          ⟨x, y, z, h1, h2, h3, by simp only [List.map_cons, List.map_nil, h1', h2', h3'], h.1.symm⟩
+      · cases h
+    · cases h
+  · rintro ⟨x, y, z, h1, h2, h3, hl, rfl⟩
+    rcases l with _ | ⟨u, _ | ⟨v, _ | ⟨w, _ | ⟨_, _⟩⟩⟩⟩ <;>
+      simp only [List.map_cons, List.map_nil, List.cons.injEq, reduceCtorEq, and_false, and_true,
+        List.nil_eq] at hl
+    obtain ⟨hu, hv, hw⟩ := hl
+    exact
+      ⟨String.ofList ([u, v, w].map fun u => Char.ofNat u.toNat), by
+        simp only [(digitOf_iff u x).mpr ⟨h1, hu⟩, (digitOf_iff v y).mpr ⟨h2, hv⟩,
+          (digitOf_iff w z).mpr ⟨h3, hw⟩]⟩
+
+theorem statusCause_ok (accepts : List Nat) (o : HttpObs) (code : Nat) :
+    statusCause accepts o = .ok code ↔ StatusS accepts o code := by
+  constructor
+  · intro h
+    unfold statusCause at h
+    split at h
+    · cases h
+    · rename_i exit killed out err
+      split at h
+      · cases h
+      · rename_i hk
+        split at h
+        · cases h
+        · split at h
+          · cases h
+          · rename_i c t hs
+            split at h
+            · rename_i hm
+              cases h
+              obtain ⟨x, y, z, h1, h2, h3, hl, hv⟩ := (statusOf_iff out code).mp ⟨t, hs⟩
+              have hk' : killed = false := by simpa using hk
+              exact ⟨out, err, x, y, z, by rw [hk'], h1, h2, h3, hl, hv, by simpa using hm⟩
+            · cases h
+        · split at h <;> cases h
+  · rintro ⟨out, err, x, y, z, rfl, h1, h2, h3, hl, hv, hm⟩
+    obtain ⟨t, ht⟩ := (statusOf_iff out code).mpr ⟨x, y, z, h1, h2, h3, hl, hv⟩
+    simp [statusCause, ht, hm]
+
+theorem bodyCause_ok (cap : Nat) (fo : FvdepCore.Project.FileObs) (b : ByteArray) :
+    bodyCause cap fo = .ok b ↔ BodyS fo b := by
+  unfold BodyS
+  cases fo <;> simp [bodyCause, eq_comm]
+
+/-- I3 + I4 + I7 (`requestShape`): a completed request = `RequestRun`. -/
+theorem request_shape (cap secs : Nat) (accepts : List Nat) (dir url : String) (evs : Evs)
+    (r : Except String ByteArray) :
+    Plan.Runs (Rank.request cap secs accepts dir url) evs (some r) →
+      RequestRun cap secs accepts dir url evs r := by
+  intro h
+  unfold request at h
+  replace h :=
+    (runs_ask _ Grow.Response.http? Grow.Response.http (fit_http _ _ _ _) (fun _ => rfl) _ _ evs r _
+          fun _ _ => Iff.rfl).mp
+      h
+  obtain ⟨o, rest, rfl, h⟩ := h
+  refine ⟨o, rest, rfl, ?_⟩
+  split at h
+  · rename_i c hc
+    obtain ⟨rfl, hr⟩ := (Plan.runs_pure_iff _ _ _).mp h
+    refine Or.inr ⟨?_, rfl, c, Option.some.inj hr⟩
+    rintro ⟨code, hs⟩
+    rw [(statusCause_ok accepts o code).mpr hs] at hc
+    cases hc
+  · rename_i code hc
+    rw [runs_fit (fits_file _ _ _)] at h
+    obtain ⟨fo, rest', rfl, h⟩ := h
+    dsimp only at h
+    obtain ⟨rfl, hr⟩ := (Plan.runs_pure_iff _ _ _).mp h
+    have hr := Option.some.inj hr
+    refine Or.inl ⟨code, fo, (statusCause_ok accepts o code).mp hc, rfl, ?_⟩
+    cases hb : bodyCause cap fo with
+    | ok b => exact Or.inl ⟨b, (bodyCause_ok cap fo b).mp hb, hr.trans hb⟩
+    | error c =>
+      refine Or.inr ⟨?_, c, hr.trans hb⟩
+      rintro ⟨b, hb'⟩
+      rw [(bodyCause_ok cap fo b).mpr hb'] at hb
+      cases hb
 
 /-- Every effect of one request: its curl run + the answer's read, both in the staging `dir`. -/
 theorem only_request {P : FvdepCore.Eff → Prop} (cap secs : Nat) (accepts : List Nat)
@@ -189,25 +317,20 @@ theorem rank_prefix (sha : ByteArray → String) (file : Option String) (evs : E
 
 /-! ## Every effect -/
 
-/-- K's fetch in the staging directory `dir`: the monotonic clock, a request to one of K's hosts
-into `dir` (60 s; 16 MiB or 1 MiB), its answer's read there. -/
-def FetchEv (dir : String) (e : FvdepCore.Eff) : Prop :=
-  e = .grow .mono ∨
-    (∃ url cap, e = .grow (.http url cap 60 dir) ∧ HostS url ∧ (cap = 16777216 ∨ cap = 1048576)) ∨
-    ∃ cap, e = .file dir "answer" cap
-
 theorem only_get {α : Type} (dir : String) (t0 : Nat) (url : String) (cap : Nat) (accept : List Nat)
-    (k : Nat → ByteArray → Plan (Except Outcome α)) (hu : HostS url)
-    (hc : cap = 16777216 ∨ cap = 1048576) (hk : ∀ c b, Only (FetchEv dir) (k c b)) :
-    Only (FetchEv dir) (get dir t0 url cap accept k) := by
+    (k : Nat → ByteArray → Plan (Except Outcome α)) (hu : HostS url cap)
+    (hk : ∀ c b, Only (FetchS dir) (k c b)) : Only (FetchS dir) (get dir t0 url cap accept k) := by
   unfold Rank.get
   refine only_ask _ _ _ _ (Or.inl rfl) (.pure _) fun t => ?_
   split
   · exact .pure _
-  · refine only_ask _ _ _ _ (Or.inr (Or.inl ⟨url, cap, rfl, hu, hc⟩)) (.pure _) fun o => ?_
+  · refine only_ask _ _ _ _ (Or.inr (Or.inl ⟨url, cap, rfl, hu⟩)) (.pure _) fun o => ?_
     split
     · exact .pure _
-    · refine .step _ _ (Or.inr (Or.inr ⟨cap, rfl⟩)) fun r _ => ?_
+    · refine .step _ _ (Or.inr (Or.inr ⟨cap, rfl, ?_⟩)) fun r _ => ?_
+      · rcases hu with ⟨_, h⟩ | ⟨_, h⟩
+        · exact Or.inl h
+        · exact Or.inr h
       split
       · split
         · exact .pure _
@@ -216,19 +339,19 @@ theorem only_get {α : Type} (dir : String) (t0 : Nat) (url : String) (cap : Nat
 
 theorem only_counts (dir : String) (t0 : Nat) (start stop : String) :
     ∀ (rs : List Req) (acc : List (String × Nat)),
-      Only (FetchEv dir) (counts dir t0 start stop rs acc)
+      Only (FetchS dir) (counts dir t0 start stop rs acc)
   | [], _ => .pure _
   | r :: rs, acc => by
     rw [counts]
-    refine only_get _ _ _ _ _ _ (Or.inr ⟨_, rfl⟩) (Or.inr rfl) fun c b => ?_
+    refine only_get _ _ _ _ _ _ (Or.inr ⟨⟨_, rfl⟩, rfl⟩) fun c b => ?_
     split
     · exact .pure _
     · exact only_counts dir t0 start stop rs _
 
 theorem only_window (dir : String) (t0 : Nat) (names : List String) :
-    Only (FetchEv dir) (window dir t0 names) := by
+    Only (FetchS dir) (window dir t0 names) := by
   unfold window
-  refine only_get _ _ _ _ _ _ (Or.inr ⟨_, rfl⟩) (Or.inr rfl) fun _ b => ?_
+  refine only_get _ _ _ _ _ _ (Or.inr ⟨⟨_, rfl⟩, rfl⟩) fun _ b => ?_
   split
   · exact .pure _
   · refine only_bind (only_counts _ _ _ _ _ _) fun r => ?_
@@ -237,15 +360,22 @@ theorem only_window (dir : String) (t0 : Nat) (names : List String) :
     · exact .pure _
 
 theorem only_fetch (dir : String) (size : Nat) (src : Cands) :
-    Only (FetchEv dir) (fetch dir size src) := by
+    Only (FetchS dir) (fetch dir size src) := by
   unfold fetch
   refine only_ask _ _ _ _ (Or.inl rfl) (.pure _) fun t0 => ?_
   split
   · exact only_window _ _ _
-  · refine only_get _ _ _ _ _ _ (Or.inl ⟨_, rfl⟩) (Or.inl rfl) fun _ b => ?_
+  · refine only_get _ _ _ _ _ _ (Or.inl ⟨⟨_, rfl⟩, rfl⟩) fun _ b => ?_
     split
     · exact .pure _
     · exact only_window _ _ _
+
+/-- K1 + K2 + I7 (`fetchAllowed`): every effect of every run of the fetch in `dir`, completed or
+interrupted, = one `FetchS` names. -/
+theorem fetch_allowed (dir : String) (size : Nat) (src : Cands) (evs : Evs)
+    (r : Option (Except Outcome Fetched)) :
+    Plan.Runs (Rank.fetch dir size src) evs r → ∀ x ∈ evs, FetchS dir x.1 := fun hr x hx =>
+  only_runs (only_fetch dir size src) hr x hx
 
 theorem allowed_lock (r : String) : RankAllowed (.grow (.lock (lockPath r))) := by
   unfold RankAllowed
@@ -298,9 +428,9 @@ theorem rankEv_err (ms : List String) : RankEv (.err (Index.Command.lines ms)) :
 
 theorem only_emitR (o : Outcome) : Only RankEv (emit o) := only_emit rankEv_out rankEv_err o
 
-theorem fetchEv_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
-    (h : FetchEv (root ++ "/stage/" ++ u) e) : RankEv e := by
-  rcases h with rfl | ⟨url, cap, rfl, hu, hc⟩ | ⟨cap, rfl⟩
+theorem fetchS_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
+    (h : FetchS (root ++ "/stage/" ++ u) e) : RankEv e := by
+  rcases h with rfl | ⟨url, cap, rfl, hu⟩ | ⟨cap, rfl, hc⟩
   · exact rankEv_grow (by simp [RankAllowed])
   · refine rankEv_grow ?_
     unfold RankAllowed
@@ -310,8 +440,7 @@ theorem fetchEv_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
           (Or.inr
             (Or.inr
               (Or.inr
-                (Or.inr
-                  (Or.inr (Or.inr (Or.inr (Or.inl ⟨url, cap, root, u, rfl, hP, hu, hc⟩)))))))))
+                (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨url, cap, root, u, rfl, hP, hu⟩)))))))))
   · refine rankEv_file ?_
     unfold RankAllowed
     exact
@@ -320,7 +449,8 @@ theorem fetchEv_rank {root u : String} (hP : PlainS u) (e : FvdepCore.Eff)
           (Or.inr
             (Or.inr
               (Or.inr
-                (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨root, u, cap, rfl, hP⟩))))))))))
+                (Or.inr
+                  (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨root, u, cap, rfl, hP, hc⟩))))))))))
 
 theorem only_staged (sha : ByteArray → String) (root : String) (cfg : Config) (src : Cands) :
     Only RankEv (staged sha root cfg src) := by
@@ -332,7 +462,7 @@ theorem only_staged (sha : ByteArray → String) (root : String) (cfg : Config) 
     split
     · rename_i hp
       have hP : PlainS u := (plainName_iff u).mp hp
-      refine only_bind (only_mono (only_fetch _ _ _) (fetchEv_rank hP)) fun r => ?_
+      refine only_bind (only_mono (only_fetch _ _ _) (fetchS_rank hP)) fun r => ?_
       unfold Rank.settle
       refine .step _ _ (rankEv_grow ?_) fun _ _ => ?_
       · unfold RankAllowed

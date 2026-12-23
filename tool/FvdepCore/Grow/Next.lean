@@ -5,11 +5,10 @@ import FvdepCore.Grow.Registry
 read-only — S1's root (absent = the empty state, nothing created), S4's state, S5's settings, S6's
 current snapshot, the clock (B6), then E5's selection driven: its local checks decide at once; else
 G2's base (`index.json` at the growth repository's `main`: `Base.read`, `planWith`'s parameter),
-then each new registry request (I5) in
-one staging directory under `<state>/stage` (no floor: `next` keeps nothing; the staging removed
-once created, whatever the requests answered). The lines: an expired open attempt's, the skips, the
-result (`NEXT …` | `NOTHING TO DO: …`), exit 0; a transport fault = its `fetch` line alone (exit 2,
-stdout empty). -/
+then each new registry request (I5) in one staging directory under `<state>/stage` (no floor: `next`
+keeps nothing; the staging's removal issued once created, whatever the requests answered). The
+lines: an expired open attempt's, the skips, the result (`NEXT …` | `NOTHING TO DO: …`), exit 0; a
+transport fault = its `fetch` line alone (exit 2, stdout empty). -/
 
 namespace FvdepCore.Grow.Next
 
@@ -90,7 +89,7 @@ def drive (dir : String) (b : IndexFile) :
   | .ask r k, acc => (fetchAnswer dir r).bind fun a => drive dir b (k a) ((r, a) :: acc)
 
 /-- E5 past the base `b`: decided = no staging; else one staging directory (its answer a plain
-name), the requests driven in it, then the staging removed. -/
+name), the requests driven in it, then the staging's removal issued. -/
 def requests (root : String) (b : IndexFile) :
     Sel Registry.Doc → Plan (Except Outcome (Out Registry.Doc))
   | .done o => .pure (.ok o)

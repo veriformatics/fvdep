@@ -3,20 +3,22 @@ import FvdepAudit.Grow.Next.Spec
 import FvdepCore.Grow.Start
 
 /-! `fvdep-grow start` written apart (contract `docs/contracts/U13-growth.md` A2, A3, B2, B6, E5,
-E6, F1–F3, G1, G2, I2, I3, I7): S1's root (created when absent), then at most two rounds
-(`RoundS`). A round: S4's state read (its observation = the round's premise), `next` = 2^31 =
-exhausted before any other effect, S5's settings, S6's snapshot, the clock (B6), then E5's local
-result (`localS`: a live open attempt = `busy`, B2's stop or an empty queue + snapshot = its line)
-or G2's base (`main`'s commit + its index) + the selection over it from the round's earlier answers
-(`SelectS`): no request + no pick = its lines; else F1's floor, one staging directory, the requests
-(`ReqsRun`), a pick's archives (`ArchivesS`: I3's package archive under the registry's origin + its
-SHA-512 against the registry token, then the source or why it stays absent), the staging removed,
+E6, F1–F3, G1, G2, I2, I3, I7): S1's root (created when absent), then at most two rounds (`RoundS`).
+A round: S4's state read (its observation = the round's premise), `next` = 2^31 = exhausted before
+any other effect, S5's settings, S6's snapshot, the clock (B6), then E5's local result (`localS`: a
+live open attempt = `busy`, B2's stop or an empty queue + snapshot = its line) or G2's base
+(`main`'s commit + its index) + the selection over it from the round's earlier answers (`SelectS`):
+no request + no pick = its lines; else F1's floor, one staging directory, the requests (`ReqsRun`),
+a pick's archives (`ArchivesS`: I3's package archive under the registry's origin + its SHA-512
+against the registry token, then the source or why it stays absent), the staging's removal issued,
 then A2's commit over the premise (`CommitOnRun`: another read = the second round from the first
 one's answers, whose own change = `busy`) deciding `decideS` — A3's change (`stepS`) at the commit's
 reading, the attempt's files (`opsS`), its ref at the base. Shared with the shipped code: G2's base
-read (`Base.readPair`), one registry request (`fetchAnswer`) + one archive request (`archive`: data
-tier, tested), the source's URL (`Source.urlOf`: data tier, tested), the texts (tested
-presentation). -/
+read (`Base.readPair`: data tier, tested; its git runs = `baseAllowed`), one registry request
+(`fetchAnswer`: `fetchShape`), one archive request (`archive` = `Rank.request` at I3's bounds,
+`archiveRequest`; its shape `requestShape`), a round's lines (`report` = `startLinesS`,
+`startReport`), the source's URL (`Source.urlOf`: data tier, tested), the texts (tested
+presentation), the literals `GrowPinClaims` pins. -/
 
 namespace FvdepAudit.Grow.Start.Spec
 
@@ -125,6 +127,15 @@ the latest first. -/
 def memoS (asks : List Req) (ans : Req → Answer Registry.Doc) : List (Req × Answer Registry.Doc) :=
   (asks.map fun q => (q, ans q)).reverse
 
+/-- E5 + C2: a round's outcome as lines, written apart — a fault = its `fetch` line, a live open
+attempt = `busy` (both on stderr alone, exit 2); else on stdout each skip's line in order, the
+result's, exit 0 (the texts shared: tested presentation). -/
+def startLinesS (now : Nat) (o : Out Registry.Doc) : Outcome :=
+  match o.res with
+  | .fault r c => ⟨[], [Rank.fetchLine (Registry.url r) c], 2⟩
+  | .live a => ⟨[], [liveText a], 2⟩
+  | res => ⟨o.skips.map Next.skipLine ++ [Next.resText now res], [], 0⟩
+
 /-! ## The relations -/
 
 /-- I3 in the staging `dir` for the pick's document `doc`: `dist.tarball` under the registry's
@@ -155,10 +166,10 @@ def ArchivesS (sha512 : ByteArray → String) (dir : String) (doc : Registry.Doc
                       | .error c => x = .ok (pkg, .absent (Source.fetchText c) (some u))
                       | .ok b => x = .ok (pkg, .stored u b)
 
-/-- A3 past the requests in the staging `dir`: a pick = its archives (`ArchivesS`), the staging
-removed (whatever it answers), then a refusal as it stands or A2's commit over the premise `s0`
-(another read = `Changed` with the round's answers `memo`) deciding `decideS`; any other outcome =
-the staging removed, its lines. -/
+/-- A3 past the requests in the staging `dir`: a pick = its archives (`ArchivesS`), the staging's
+removal issued (whatever it answers), then a refusal as it stands or A2's commit over the premise
+`s0` (another read = `Changed` with the round's answers `memo`) deciding `decideS`; any other
+outcome = the staging's removal issued, its lines. -/
 def PickedS (sha sha512 : ByteArray → String) (root : String) (cfg : Config)
     (s0 : FvdepCore.Project.FileObs) (base : Commit) (now : Nat) (dir : String)
     (memo : List (Req × Answer Registry.Doc))

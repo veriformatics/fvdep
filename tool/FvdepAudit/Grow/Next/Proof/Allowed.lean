@@ -87,8 +87,8 @@ theorem allowed_answer (root u : String) (hP : PlainS u) :
             (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨root, u, rfl, hP⟩))))))))))
 
 /-- G2: a listed `index.json`'s size is at most 1 MiB. -/
-theorem indexEntry_size {c : String} {es : List Library.TreeEntry} {bl : Library.Blob}
-    (h : Base.indexEntry c es = .ok bl) : bl.size ≤ 1048576 := by
+theorem indexEntry_size {what c : String} {es : List Library.TreeEntry} {bl : Library.Blob}
+    (h : Base.indexEntry what c es = .ok bl) : bl.size ≤ 1048576 := by
   unfold Base.indexEntry at h
   rcases es with _ | ⟨e, _ | ⟨e', es⟩⟩
   · cases h
@@ -107,8 +107,8 @@ theorem indexEntry_size {c : String} {es : List Library.TreeEntry} {bl : Library
   · cases h
 
 /-- G2: the blob `cat-file` reads = a listed one of at most 1 MiB. -/
-theorem listOf_size {root c : String} {o : GitObs} {bl : Library.Blob}
-    (h : Base.listOf root c o = .ok bl) : bl.size ≤ 1048576 := by
+theorem listOf_size {root what c : String} {o : GitObs} {bl : Library.Blob}
+    (h : Base.listOf root what c o = .ok bl) : bl.size ≤ 1048576 := by
   unfold Base.listOf at h
   split at h
   · cases h
@@ -117,47 +117,53 @@ theorem listOf_size {root c : String} {o : GitObs} {bl : Library.Blob}
     · cases h
   · cases h
 
-/-- G1 + G2: every effect of a base read (any continuation `k` over `main`'s commit + its index)
-= one of G2's three git reads under G1's options. -/
-theorem readWith_git {α : Type} (root : String) (k : String → IndexFile → α) :
-    Only GitReadS (Base.readWith root k) := by
-  unfold Base.readWith Base.git
+/-- G1 + G2: every effect of an index read at a commit (any role, any continuation `k`) = one of
+G2's listing + blob reads under G1's options at the read's own root. -/
+theorem indexAt_git {α : Type} (root what c : String) (k : String → IndexFile → α) :
+    Only (GitReadAt root) (Base.indexAt root what c k) := by
+  unfold Base.indexAt Base.git
   refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
-  · exact ⟨root, Base.mainArgs, Base.mainCap, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  · exact ⟨Base.listArgs c, Base.listCap, rfl, Or.inr (Or.inl ⟨⟨c, rfl⟩, rfl⟩)⟩
   split
   · exact .pure _
-  · rename_i c _
+  · rename_i bl hbl
     refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
-    · exact ⟨root, Base.listArgs c, Base.listCap, rfl, Or.inr (Or.inl ⟨⟨c, rfl⟩, rfl⟩)⟩
+    · exact
+        ⟨Base.blobArgs (String.ofList (bl.oid.map Library.charOf)), bl.size, rfl,
+          Or.inr (Or.inr ⟨⟨_, rfl⟩, listOf_size hbl⟩)⟩
     split
     · exact .pure _
-    · rename_i bl hbl
-      refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
-      · exact
-          ⟨root, Base.blobArgs (String.ofList (bl.oid.map Library.charOf)), bl.size, rfl,
-            Or.inr (Or.inr ⟨⟨_, rfl⟩, listOf_size hbl⟩)⟩
-      split
+    · split
       · exact .pure _
-      · split
-        · exact .pure _
-        · exact .pure _
+      · exact .pure _
+
+/-- G1 + G2: every effect of a base read (any continuation `k` over `main`'s commit + its index)
+= one of G2's three git reads under G1's options at the read's own root. -/
+theorem readWith_git {α : Type} (root : String) (k : String → IndexFile → α) :
+    Only (GitReadAt root) (Base.readWith root k) := by
+  unfold Base.readWith Base.git
+  refine only_ask _ _ _ _ ?_ (.pure _) fun o => ?_
+  · exact ⟨Base.mainArgs, Base.mainCap, rfl, Or.inl ⟨rfl, rfl⟩⟩
+  split
+  · exact .pure _
+  · exact indexAt_git root "main" _ k
 
 /-- `next`'s base read (`readWith_git` at the index alone). -/
-theorem read_git (root : String) : Only GitReadS (Base.read root) := readWith_git root _
+theorem read_git (root : String) : Only (GitReadAt root) (Base.read root) := readWith_git root _
 
 /-- G1 + G2 (`baseAllowed`): every effect of every run of a base read, completed or interrupted,
 whatever its continuation (`next`'s index alone, `start`'s commit + index), = one of G2's three
-git reads under G1's options. -/
+git reads under G1's options at the read's own root. -/
 theorem base_allowed {α : Type} (root : String) (k : String → FvdepCore.Index.IndexFile → α)
     (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option (Except FvdepCore.Grow.Outcome α)) :
-    Plan.Runs (FvdepCore.Grow.Base.readWith root k) evs r → ∀ x ∈ evs, GitReadS x.1 :=
+    Plan.Runs (FvdepCore.Grow.Base.readWith root k) evs r → ∀ x ∈ evs, GitReadAt root x.1 :=
   fun hr x hx => only_runs (readWith_git root k) hr x hx
 
 /-- The base read's effects as `next`'s events (`read_git`: a git run writes no text). -/
 theorem only_read (root : String) : Only NextEv (Base.read root) :=
   only_mono (read_git root) fun _ h =>
-    ⟨allowed_gitRead h, fun s hs => by
-      obtain ⟨_, _, _, rfl, _⟩ := h
+    ⟨allowed_gitRead ⟨root, h⟩, fun s hs => by
+      obtain ⟨_, _, rfl, _⟩ := h
       rcases hs with hs | hs <;> cases hs⟩
 
 /-- I1 + I5 + I7 (`registryRequest`): every registry request's URL lies under

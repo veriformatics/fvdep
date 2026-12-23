@@ -728,6 +728,14 @@ inductive Eff where
   /-- A3: `<root>/<rel>/<name>` = `bytes` (U3 F2's replace: temp, fsync, rename, directory fsync),
   then mode 0600. -/
   | put (root : String) (rel : List String) (name : String) (bytes : ByteArray)
+  /-- A5: a fresh admission directory `<root>/admit/<n>-<unique>/` (`admit/` + it mode 0700), its
+  `.owner` lock held until `unstage` or the run's end; the answer = `<n>-<unique>`. -/
+  | admitDir (root : String) (n : Nat)
+  /-- A5 + F3: attempt `n`'s leftover admission directories removed — each `<root>/admit/<n>-…`
+  entry (not dot-led, not a link) whose `.owner` lock is free. -/
+  | reclaim (root : String) (n : Nat)
+  /-- A5: the cache root of the admission effects that follow (`FVDEP_CACHE`'s place) = `dir`. -/
+  | admitCache (dir : String)
 
 /-- What a growth effect answered. -/
 inductive Response where
@@ -765,6 +773,9 @@ def Fits : Eff → Response → Prop
   | .remove _ _, .written _ => True
   | .mkdir _ _, .written _ => True
   | .put _ _ _ _, .written _ => True
+  | .admitDir _ _, .staged _ => True
+  | .reclaim _ _, .written _ => True
+  | .admitCache _, .written _ => True
   | _, _ => False
 
 /-! Each response kind's payload (`none` = another kind). -/

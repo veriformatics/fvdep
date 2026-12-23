@@ -5,13 +5,15 @@ import FvdepIO.Run
 /-! `fvdep-grow`'s interpreter (contract `docs/contracts/U13-growth.md` S1–S4, A2, B6, F1, F3, G1,
 K2; ledger residues `growth-io`, `http` + `git`): each growth effect → its IO primitive —
 `FVDEP_GROWTH_STATE`, the root's `lstat` + `mkdir` (mode 0750), the clock (the system's; the dev
-seam's list: each read the next time, the last repeating), the lock files (a node that is no
-regular file refused by `lstat` first; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking,
-held until its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644),
-`statvfs`, the staging directories (created with their `.owner` lock held before they become
-visible, removed — `stage/` too when that leaves it empty —, swept), curl (`FvdepIO.Http`), git
-(`FvdepIO.Git.run`), the monotonic clock, the immutable files' publish; every other effect =
-`FvdepIO.perform`'s (the streams, U5 S1's file read). Tested, never proved. -/
+seam's list: each read the next time, the last repeating), the lock files (a node that is no regular
+file refused by `lstat` first; `open` with `O_CREAT | O_NOFOLLOW`, `flock` non-blocking, held until
+its `unlock` or the run's end), `state.json`'s replace (U3 F2, then mode 0644), `statvfs`, the
+staging directories (created with their `.owner` lock held before they become visible, removed —
+`stage/` too when that leaves it empty —, swept), curl (`FvdepIO.Http`), git (`FvdepIO.Git.run`),
+the monotonic clock, the immutable files' publish, F3's listing, the attempt files (removal,
+directories, private files), the admission directories + their leftovers' removal, the admission's
+cache root; every other effect = `FvdepIO.perform`'s (the streams, U5 S1's file read). Tested, never
+proved. -/
 
 namespace FvdepIO.Grow
 
@@ -174,15 +176,16 @@ def ensureDir (path : String) (mode : IO.AccessRight) : IO (Option String) := do
         return none
 
 /-- A2: one try at a fresh staging directory under `sdir` (see `stage`), `mk` creating each
-dot-led candidate; `none` = `sdir` vanished before the new directory was in it (another command's
-`unstage` removed it while empty: `ENOENT`). -/
+dot-led candidate, its name led by `pre` (A5: `<n>-`); `none` = `sdir` vanished before the new
+directory was in it (another command's `unstage` removed it while empty: `ENOENT`). -/
 def stageIn (gs : IO.Ref State) (sdir : String)
-    (mk : String → IO Unit := fun p => IO.FS.createDir p) : IO (Option Grow.Response) := do
+    (mk : String → IO Unit := fun p => IO.FS.createDir p) (pre : String := "") :
+    IO (Option Grow.Response) := do
   if let some why := (← ensureDir sdir {}) then
     return some (.staged (.error why))
   let pid := (← IO.Process.getPID).toNat
   for k in List.range 1000 do
-    let name := s!"{pid}-{k}"
+    let name := s!"{pre}{pid}-{k}"
     if (← FvdepIO.Library.kind (sdir ++ "/" ++ name)).isSome then
       continue
     let tmp := sdir ++ "/." ++ name
@@ -252,32 +255,41 @@ def unstage (gs : IO.Ref State) (dir : String) : IO Grow.Response := do
   | .error e =>
     return .written (.error (toString e))
 
-/-- F3: under `<root>/stage/` + `<root>/admit/`, each directory (not dot-led, reached through no
-link) whose `.owner` lock is free (its creator gone) removed under that lock; a held, absent or
+/-- F3: under `d`, each directory whose name `pick` takes (not dot-led, reached through no link)
+whose `.owner` lock is free (its creator gone) removed under that lock; a held, absent or
 unreadable owner = kept. -/
+def sweepArea (gs : IO.Ref State) (d : String) (pick : String → Bool) : IO Unit := do
+  unless (← FvdepIO.Library.kind d) matches some .dir do
+    return ()
+  let entries :=
+    match ← (System.FilePath.mk d).readDir.toBaseIO with
+    | .ok es => es
+    | .error _ => #[]
+  for e in entries do
+    let p := d ++ "/" ++ e.fileName
+    if e.fileName.startsWith "." || !pick e.fileName then
+      continue
+    unless (← FvdepIO.Library.kind p) matches some .dir do
+      continue
+    unless (← FvdepIO.Library.kind (p ++ "/.owner")) matches some .file do
+      continue
+    match ← lock gs (p ++ "/.owner") with
+    | .lock .held =>
+      discard <| (FvdepIO.Library.removeAll p).toBaseIO
+      discard <| unlock gs (p ++ "/.owner")
+    | _ =>
+      pure ()
+
+/-- F3: `sweepArea` over `<root>/stage/` + `<root>/admit/`, every name. -/
 def sweep (gs : IO.Ref State) (root : String) : IO Grow.Response := do
   for area in ["stage", "admit"] do
-    let d := root ++ "/" ++ area
-    unless (← FvdepIO.Library.kind d) matches some .dir do
-      continue
-    let entries :=
-      match ← (System.FilePath.mk d).readDir.toBaseIO with
-      | .ok es => es
-      | .error _ => #[]
-    for e in entries do
-      let p := d ++ "/" ++ e.fileName
-      if e.fileName.startsWith "." then
-        continue
-      unless (← FvdepIO.Library.kind p) matches some .dir do
-        continue
-      unless (← FvdepIO.Library.kind (p ++ "/.owner")) matches some .file do
-        continue
-      match ← lock gs (p ++ "/.owner") with
-      | .lock .held =>
-        discard <| (FvdepIO.Library.removeAll p).toBaseIO
-        discard <| unlock gs (p ++ "/.owner")
-      | _ =>
-        pure ()
+    sweepArea gs (root ++ "/" ++ area) fun _ => true
+  return .written (.ok ())
+
+/-- A5 + F3: attempt `n`'s leftover admission directories — `sweepArea` over `<root>/admit/`, the
+names led by `<n>-`. -/
+def reclaim (gs : IO.Ref State) (root : String) (n : Nat) : IO Grow.Response := do
+  sweepArea gs (root ++ "/admit") fun name => name.startsWith s!"{n}-"
   return .written (.ok ())
 
 /-- A2: the immutable file `<dir>/<name>` — `dir` created when absent (mode 0750); present =
@@ -468,8 +480,10 @@ def put (root : String) (rel : List String) (name : String) (b : ByteArray) : IO
   | _, _ =>
     return .written (.error "the path holds a NUL character")
 
-/-- One growth effect → its IO (an exception = a fault of that effect's kind). -/
-def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
+/-- One growth effect → its IO (an exception = a fault of that effect's kind); `as` = the
+admission's state (A5: its cache root). -/
+def perform (gs : IO.Ref State) (as : IO.Ref FvdepIO.Admit.State) (e : Grow.Eff) :
+    IO Grow.Response := do
   let act : IO Grow.Response :=
     match e with
     | .setting => do
@@ -494,6 +508,11 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
     | .remove root rel => remove root rel
     | .mkdir root rel => mkdirs root rel
     | .put root rel name b => put root rel name b
+    | .admitDir root n => retry (root ++ "/admit") (stageIn gs (root ++ "/admit") (pre := s!"{n}-"))
+    | .reclaim root n => reclaim gs root n
+    | .admitCache d => do
+      as.modify fun s => { s with cache := some (System.FilePath.mk d) }
+      return .written (.ok ())
   tryCatch act fun ex =>
       pure <|
         match e with
@@ -503,6 +522,7 @@ def perform (gs : IO.Ref State) (e : Grow.Eff) : IO Grow.Response := do
         | .now => .now 0
         | .free _ => .free (.error (toString ex))
         | .stage _ => .staged (.error (toString ex))
+        | .admitDir _ _ => .staged (.error (toString ex))
         | .http _ _ _ _ => .http (.unstarted (toString ex))
         | .mono => .mono 0
         | .publish _ _ _ => .published (.fault (toString ex))
@@ -522,7 +542,7 @@ def runPlan {α : Type} (gs : IO.Ref State) (st : IO.Ref FvdepIO.Index.State)
     (ws : IO.Ref FvdepIO.Workflow.State) : Plan α → IO α
   | .pure a => pure a
   | .step (.grow e) k => do
-    let r ← perform gs e
+    let r ← perform gs as e
     runPlan gs st os as ws (k (.grow r))
   | .step e k => do
     let r ← FvdepIO.perform st os as ws e

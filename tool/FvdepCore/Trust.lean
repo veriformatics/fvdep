@@ -77,9 +77,9 @@ def residues : List (String × String) :=
         "it has them, or the tool's exit code when it reports no error, for the report. No " ++
         "verdict depends on it. Tests check it."),
     ("git",
-      "git, which fetches library snapshots, reads earlier revisions and reads fvdep-grow's " ++
-        "repository, and fvdep's code that runs it under a time limit and stops it when fvdep " ++
-        "is interrupted. fvdep trusts git's answers about a repository."),
+      "git, which fetches library snapshots, reads earlier revisions, and reads, updates and " ++
+        "clones fvdep-grow's repository, and fvdep's code that runs it under a time limit and " ++
+        "stops it when fvdep is interrupted. fvdep trusts git's answers about a repository."),
     ("library-store",
       "The filesystem operations of fvdep's local library store: fetched snapshots, locks, " ++
         "the recorded head and the record of the update feed: the retraction notices seen and " ++
@@ -125,12 +125,14 @@ def residues : List (String × String) :=
     ("growth-io",
       "The layer that turns each planned step of fvdep-grow into real operations on its growth " ++
         "state directory: the state root, its lock files, the clocks, the free space, the " ++
-        "staging directories, the snapshot files, the listings of its attempt directories and " ++
-        "the replace of state.json. Tests check it; no proof covers it."),
+        "staging and admission directories, the snapshot files, the files and the listings of " ++
+        "its attempt directories, and the replace of state.json. Tests check it; no proof " ++
+        "covers it."),
     ("http",
-      "The program curl that fvdep-grow runs for each download from npm and ecosyste.ms, and " ++
-        "the servers that answer. fvdep-grow checks the status and the size of each answer and " ++
-        "reads it as data; tests check the requests; no proof covers curl or the servers.")]
+      "The program curl that fvdep-grow runs for each download from npm, ecosyste.ms, GitHub " ++
+        "and the addresses that its user gives, and the servers that answer. fvdep-grow checks " ++
+        "the status and the size of each answer and reads it as data; tests check the " ++
+        "requests; no proof covers curl or the servers.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

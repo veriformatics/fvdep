@@ -74,8 +74,8 @@ theorem runs_committedOf (sha : ByteArray → String) (root : String) (cfg : Con
         _
     rw [hd, runs_commitOn root _ (sameObs s0) changed _ evs res Changed hc, hs]
 
-/-- A3 past the drive: a pick = its archives, the staging removed, the commit; else the staging
-removed, the report. -/
+/-- A3 past the drive: a pick = its archives, the staging's removal issued, the commit; else the
+staging's removal issued, the report. -/
 theorem runs_picked (sha sha512 : ByteArray → String) (root : String) (cfg : Config)
     (s0 : FvdepCore.Project.FileObs) (base : Commit) (now : Nat) (dir : String)
     (onChanged : Answers → Plan Outcome)
@@ -444,6 +444,12 @@ theorem runs_round (sha sha512 : ByteArray → String) (root : String) (memo : A
   | damaged why => exact runs_out _ rest res
   | absent => exact runs_fromState sha sha512 root memo onChanged Changed hc o State.empty rest res
   | valid st => exact runs_fromState sha sha512 root memo onChanged Changed hc o st rest res
+
+/-- E5 + C2 (`startReport`): a round's lines = `startLinesS`. -/
+theorem start_report (now : Nat) (o : Out Registry.Doc) :
+    Start.report now o = FvdepAudit.Grow.Start.Spec.startLinesS now o := by
+  rcases o with ⟨skips, res⟩
+  cases res <;> rfl
 
 /-- A3 (`startOrder`): a completed run of `start` = `StartRun`. -/
 theorem start_exact (sha sha512 : ByteArray → String) (evs : Evs) (code : UInt32) :

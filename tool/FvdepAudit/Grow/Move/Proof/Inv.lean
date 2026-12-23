@@ -400,13 +400,15 @@ theorem ids_ascend (c : Config) (st : State) (now : Nat) (m : Move) (st' : State
     exact upd n _ fun _ => rfl
 
 /-- I3: under unique numbers, an ended attempt's entry keeps its place + value through a committed
-step, except `attach` adding files to it. -/
+step, except `attach` to that attempt, ended other than `superseded`, adding files to it. -/
 theorem ended_kept (c : Config) (st : State) (now : Nat) (m : Move) (st' : State)
     (hnod : (st.attempts.map (·.n)).Nodup) (h : step c st now m = .ok st') (i : Nat) (a : Attempt)
     (e : End) (hi : st.attempts[i]? = some a) (he : a.ended = some e) :
     st'.attempts[i]? = some a ∨
       ∃ (n : Nat) (fs : List FvdepCore.Grow.Rec),
-        m = .attach n fs ∧ st'.attempts[i]? = some { a with files := a.files ++ fs } := by
+        m = .attach n fs ∧
+          n = a.n ∧
+          e.result ≠ .superseded ∧ st'.attempts[i]? = some { a with files := a.files ++ fs } := by
   have ha : a ∈ st.attempts := List.mem_of_getElem? hi
   have other :
     ∀ (n : Nat) (a0 : Attempt) (f : Attempt → Attempt),
@@ -452,7 +454,16 @@ theorem ended_kept (c : Config) (st : State) (now : Nat) (m : Move) (st' : State
     simp only
     rw [atS_get hi]
     by_cases hn : a.n = n
-    · exact Or.inr ⟨n, fs, rfl, by simp [hn]⟩
+    · have h0 : a = a0 :=
+        eq_of_n hnod ha (firstN_mem (fence_attach hf).1).1
+          (hn.trans (firstN_mem (fence_attach hf).1).2.symm)
+      subst h0
+      rcases (fence_attach hf).2 with ⟨hopen, _⟩ | ⟨e', he', hr⟩
+      · rw [hopen] at he
+        cases he
+      · rw [he'] at he
+        cases he
+        exact Or.inr ⟨n, fs, rfl, hn.symm, hr, by simp [hn]⟩
     · exact Or.inl (by simp [hn])
 
 /-! ## B5 -/

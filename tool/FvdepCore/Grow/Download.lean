@@ -2,14 +2,14 @@ import FvdepCore.Grow.Overview
 import FvdepCore.Grow.Start
 
 /-! `fvdep-grow input <n> <url>` = one input downloaded into attempt `n` (contract
-`docs/contracts/U13-growth.md` A2, A4, A7, B6, F1–F3, I4, I7): S1's root (created when absent);
-the preflight — S4's state (damaged = `io`; absent = the empty state), S5's settings, the clock
-(B6), then attempt `n` open + live at that reading with a free input slot (A4's first check + A7's
-16 slots: a refusal makes no request) —; F3's listings of the attempt's `inputs/`, `record/` +
+`docs/contracts/U13-growth.md` A2, A4, A7, B6, F1–F3, I4, I7): S1's root (created when absent); the
+preflight — S4's state (damaged = `io`; absent = the empty state), S5's settings, the clock (B6),
+then attempt `n` open + live at that reading with a free input slot (A4's first check + A7's 16
+slots: a refusal makes no request) —; F3's listings of the attempt's `inputs/`, `record/` +
 `record/files/`; F1's floor, one staging directory holding I4's request (64 MiB, 300 s, 200 alone),
-the staging removed; then A2's commit: under the lock A7's change at the commit's clock reading
-(`step`'s `.input`: the fence again, the slots, a fresh name), the attempt's unnamed files removed
-(F3), `inputs/` ensured, the input put in `inputs/<k>-<seg>`, the state, then its line. The
+the staging's removal issued; then A2's commit: under the lock A7's change at the commit's clock
+reading (`step`'s `.input`: the fence again, the slots, a fresh name), the attempt's unnamed files
+removed (F3), `inputs/` ensured, the input put in `inputs/<k>-<seg>`, the state, then its line. The
 input's time = the commit's clock reading; its URL = the operator's, whole. -/
 
 namespace FvdepCore.Grow.Download
@@ -86,8 +86,9 @@ def decide (cfg : Config) (n : Nat) (url : String) (b : ByteArray) (h : String) 
 
 /-! ## The plan -/
 
-/-- A7 past the request in the staging `dir`: the staging removed, then a failure = its `fetch`
-line; else A2's commit (every read its premise) deciding `decide` over the bytes + their SHA-256. -/
+/-- A7 past the request in the staging `dir`: the staging's removal issued, then a failure = its
+`fetch` line; else A2's commit (every read its premise) deciding `decide` over the bytes + their
+SHA-256. -/
 def fetched (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat) (url : String)
     (d : Overview.Dirs) (dir : String) (r : Except String ByteArray) : Plan Outcome :=
   Start.unstageThen dir <|

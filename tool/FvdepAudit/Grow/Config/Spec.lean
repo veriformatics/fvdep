@@ -2,12 +2,19 @@ import FvdepCore.Grow.Config
 
 /-! U13 S5 `config.toml` written apart from `FvdepCore.Grow.Config` (contract
 `docs/contracts/U13-growth.md` S5): a member's acceptance, the settings a tree denotes. Shared with
-the code (data): `Config`, M's tree type + the key table `keyRule` (S5's bounds + defaults). -/
+the code (data): `Config`, M's tree type + the key table `keyRule` (= `rulesS`: `configKeys`). -/
 
 namespace FvdepAudit.Grow.Config.Spec
 
 open FvdepCore.Grow
 open FvdepCore.Scan.Toml (Value)
+
+/-- S5: the keys after `schema`, each with its least + greatest value + its default. -/
+def rulesS : List (String × KeyRule) :=
+  [("daily_minutes", ⟨1, 1440, 480⟩), ("attempt_minutes", ⟨1, 1440, 240⟩),
+    ("backoff_hours", ⟨1, 8760, 24⟩), ("backoff_max_hours", ⟨1, 87600, 768⟩),
+    ("min_free_mib", ⟨0, 1048576, 1024⟩), ("ranking_size", ⟨1, 10000, 200⟩),
+    ("resolve_limit", ⟨1, 1000, 50⟩)]
 
 /-- S5: a member — `schema`, or a known key whose value is an integer inside its bounds. -/
 def MemberOkS (kv : String × Value) : Prop :=

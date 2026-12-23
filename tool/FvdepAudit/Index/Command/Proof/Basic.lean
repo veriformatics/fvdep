@@ -462,6 +462,9 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
     | remove => exact ⟨.grow (.written (.error "")), trivial⟩
     | mkdir => exact ⟨.grow (.written (.error "")), trivial⟩
     | put => exact ⟨.grow (.written (.error "")), trivial⟩
+    | admitDir => exact ⟨.grow (.staged (.error "")), trivial⟩
+    | reclaim => exact ⟨.grow (.written (.error "")), trivial⟩
+    | admitCache => exact ⟨.grow (.written (.error "")), trivial⟩
 
 theorem runs_completes {α : Type} (p : Plan α) : ∃ evs a, Plan.Runs p evs (some a) := by
   induction p with

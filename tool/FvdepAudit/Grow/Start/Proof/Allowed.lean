@@ -231,15 +231,16 @@ theorem urlOf_codeload {ms : List (String × FvdepCore.Json.Value)} {u : String}
       | (dsimp only at h))
   all_goals (cases h; try exact ⟨_, rfl⟩)
 
-/-- I3 + I7 (`archiveRequest`): an archive request's cap = 256 MiB, its time = 300 s, its accepted
-status = 200 alone; a source archive's URL lies under `https://codeload.github.com/`. -/
+/-- I3 + I7 (`archiveRequest`): an archive request = one `Rank.request` of 256 MiB, 300 s, status
+200 alone; a source archive's URL lies under `https://codeload.github.com/`. -/
 theorem archive_request :
     Start.archiveCap = 268435456 ∧
       Start.archiveSecs = 300 ∧
       Start.archiveAccepts = [200] ∧
+      (∀ dir url : String, Start.archive dir url = Rank.request 268435456 300 [200] dir url) ∧
       ∀ (ms : List (String × FvdepCore.Json.Value)) (u : String),
         Source.urlOf ms = .ok u → ∃ q, u = "https://codeload.github.com/" ++ q :=
-  ⟨rfl, rfl, rfl, fun _ _ h => urlOf_codeload h⟩
+  ⟨rfl, rfl, rfl, fun _ _ => rfl, fun _ _ h => urlOf_codeload h⟩
 
 theorem only_archive (dir url : String)
     (hh : StartEv (.grow (.http url archiveCap archiveSecs dir)))
@@ -338,8 +339,8 @@ theorem only_committed (root : String) (cfg : Config) (s0 : FvdepCore.Project.Fi
 
 theorem only_readPair (root : String) : Only StartEv (Base.readPair root) :=
   only_mono (readWith_git root _) fun _ h =>
-    ⟨allows_git h, fun s hs => by
-      obtain ⟨_, _, _, rfl, _⟩ := h
+    ⟨allows_git ⟨root, h⟩, fun s hs => by
+      obtain ⟨_, _, rfl, _⟩ := h
       rcases hs with hs | hs <;> cases hs⟩
 
 theorem only_picked (sha sha512 : ByteArray → String) (root : String) (cfg : Config)

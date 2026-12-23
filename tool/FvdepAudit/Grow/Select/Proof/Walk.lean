@@ -535,26 +535,34 @@ theorem local_budget {α : Type} (s : BudgetStop) : LocalS (⟨[], .budget s⟩ 
 theorem local_empty {α : Type} : LocalS (⟨[], .empty⟩ : Out α) := ⟨rfl, Or.inr (Or.inr rfl)⟩
 
 /-- E5 (`selectShape`): a live attempt, B2's stop + E2's empty check decide before the base read;
-past them the selection waits on the base, and each request's every answer leads on without
-another base read. -/
+the selection waits on the base only with no live attempt, a reservation B2 grants + a queue or a
+snapshot, and each request's every answer leads on without another base read. -/
 theorem select_shape {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
     (memo : List (Req × Answer α)) :
     (∃ o, select c st snap now memo = .done o ∧ LocalS o) ∨
-      ∃ k, select c st snap now memo = .base k ∧ ∀ b, BaseFree (k b) := by
+      liveS now st = none ∧
+        (∃ r, budgetS c (st.attempts.map (settledS now)) now = .ok r) ∧
+        (st.queue ≠ [] ∨ st.ranking ≠ none) ∧
+        ∃ k, select c st snap now memo = .base k ∧ ∀ b, BaseFree (k b) := by
   unfold select
-  rcases liveAt now st.attempts with _ | a
-  · rcases budgetCheck c st.attempts now with s | r
+  rcases hl : liveAt now st.attempts with _ | a
+  · rcases hb : budgetCheck c st.attempts now with s | r
     · exact Or.inl ⟨_, rfl, local_budget s⟩
     · by_cases he : (st.queue.isEmpty && st.ranking.isNone) = true
       · refine Or.inl ⟨_, ?_, local_empty⟩
         simp only [he, ↓reduceIte]
       · refine
           Or.inr
-            ⟨fun b =>
+            ⟨(live_eq now st).symm.trans hl, ⟨r, ?_⟩, ?_, fun b =>
               walk c st b now r st.queue.length (snapCands st snap).length (candsOf st snap) memo 0
                 [],
               ?_, fun b => walk_baseFree c st b now _ _ _ _ _ _ _⟩
-        simp only [he, Bool.false_eq_true, ↓reduceIte]
+        · rw [budget_settled, ← FvdepAudit.Grow.Budget.Proof.budget_eq]
+          exact hb
+        · by_cases hq : st.queue = []
+          · exact Or.inr fun hr => he (by simp [hq, hr])
+          · exact Or.inl hq
+        · simp only [he, Bool.false_eq_true, ↓reduceIte]
   · exact Or.inl ⟨_, rfl, local_live a⟩
 
 /-- E2 (`selectAsks`): the selection's requests are distinct, none among the command's earlier

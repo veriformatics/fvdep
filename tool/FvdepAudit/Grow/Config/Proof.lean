@@ -101,4 +101,34 @@ theorem read_config_ok (path : String) (o : FvdepCore.Project.FileObs) (c : Conf
     · rintro ⟨b', t, rfl, ht, hc⟩
       simp only [ht, (config_ok t c).mpr hc]
 
+/-- S5 (`configKeys`): the key table = `rulesS`. -/
+theorem key_rules (k : String) (r : KeyRule) : keyRule k = some r ↔ (k, r) ∈ rulesS := by
+  constructor
+  · intro h
+    unfold keyRule at h
+    split at h <;> cases h <;> simp [rulesS]
+  · intro h
+    simp only [rulesS, List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at h
+    rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+        ⟨rfl, rfl⟩ <;>
+      rfl
+
+/-- S5 (`configReadIo`): the read is an `io` fault exactly for a link or a special file, a file past
+the cap, or a fault. -/
+theorem read_config_io (path : String) (o : FvdepCore.Project.FileObs) :
+    (∃ d, readConfig path o = .io d) ↔
+      (∃ k, o = .nonregular k) ∨ o = .tooLarge ∨ ∃ why, o = .fault why := by
+  cases o with
+  | absent => simp [readConfig]
+  | nonregular k => simp [readConfig]
+  | tooLarge => simp [readConfig]
+  | fault why => simp [readConfig]
+  | bytes
+    b =>
+    simp only [readConfig, reduceCtorEq, exists_false, or_self, iff_false, not_exists]
+    intro d h
+    split at h
+    · cases h
+    · split at h <;> cases h
+
 end FvdepAudit.Grow.Config.Proof

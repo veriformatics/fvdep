@@ -7,11 +7,12 @@ import FvdepCore.Grow.Download
 B6, F1–F3, I4, I7): S1's root (created when absent); S4's state read (damaged = `io`; absent = the
 empty state); S5's settings; the clock (B6); attempt `n` open + live at that reading with fewer than
 16 inputs (`AdmitsS`: else its line, no other effect); F3's three listings of the attempt
-(`ListRun`); F1's floor; one staging directory; I4's request (`Rank.request`: data tier, tested);
-the staging removed; then A2's commit (`CommitOnRun`, every read its premise) deciding `decideS` —
-A7's change (`stepS`) at the commit's reading, the next state's attempt's unnamed entries removed
-(`attemptStraysS`), `inputs/` ensured, the input put. Shared with the shipped code: the request, the
-name (`Download.nameOf`: data tier, tested), the texts (tested presentation). -/
+(`ListRun`); F1's floor; one staging directory; I4's request (`Rank.request` at I4's bounds:
+`inputRequest`, `requestShape`); the staging's removal issued; then A2's commit (`CommitOnRun`,
+every read its premise) deciding `decideS` — A7's change (`stepS`) at the commit's reading, the next
+state's attempt's unnamed entries removed (`attemptStraysS`), `inputs/` ensured, the input put.
+Shared with the shipped code: the request, the name (`Download.nameOf`: data tier, tested), the
+texts (tested presentation). -/
 
 namespace FvdepAudit.Grow.Download.Spec
 
@@ -100,7 +101,7 @@ def InputCommitS (n : Nat) (url : String) (b : ByteArray) (h : String) (d : Dirs
 
 /-! ## The relations -/
 
-/-- A7 past I4's request outcome `r` in the staging `dir`: the staging removed (whatever it
+/-- A7 past I4's request outcome `r` in the staging `dir`: the staging's removal issued (whatever it
 answers), then a failure = its `fetch` line; else A2's commit (every read its premise) deciding
 `decideS` over the bytes + their SHA-256 (`sha`). -/
 def FetchedS (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat) (url : String)

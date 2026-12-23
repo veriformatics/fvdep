@@ -619,7 +619,7 @@ def perform (ws : IO.Ref State) (as : IO.Ref Admit.State) (e : Eff) : IO Respons
     act
 where go : Eff → IO Response
     | .dest dir => do
-      return .dest (← FvdepIO.Admit.destOf dir)
+      return .dest (← FvdepIO.Admit.destOf (← as.get) dir)
     | .capture dir mods => capture dir mods
     | .tools pins => do
       return .tools (← FvdepIO.Admit.toolsWith as pins)

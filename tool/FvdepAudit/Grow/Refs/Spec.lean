@@ -3,7 +3,9 @@ import FvdepCore.Grow.Refs
 
 /-! Spec for G4's ref listing (contract `docs/contracts/U13-growth.md` G4), written from the
 contract apart from `FvdepCore.Grow.Refs`: git's measured `for-each-ref` layout under the format
-`%(objectname) %(refname)`. -/
+`%(objectname) %(refname)`. The ascending order of git's lines = measured, no part of the layout; a
+number's canonical spelling = the shipped `Ids.decimal` (U2's reference recursion, shared by every
+spec). -/
 
 namespace FvdepAudit.Grow.Refs.Spec
 

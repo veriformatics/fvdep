@@ -5,10 +5,10 @@ import Std.Data.HashMap
 /-! `fvdep-grow rank [--candidates <file>]` (contract `docs/contracts/U13-growth.md` K1–K3, I7, F1,
 A2): S1's root, S5's settings, K1's candidates (a file's names, else the page fetched below), F1's
 floor, one staging directory, the requests in order — each after K2's deadline check: the page, the
-window, the counts —, the staging removed, then A2's commit (F1 again, the snapshot published once,
-the state's `ranking`, F3's sweep). Tiers: the readers, the requests + the ranking = data (S6's
-encoder re-checks the snapshot; every reader of it decodes it again); the effect order + the commit
-= kernel (`GrowRankClaims`). -/
+window, the counts —, the staging's removal issued, then A2's commit (F1 again, the snapshot
+published once, the state's `ranking`, F3's sweep). Tiers: the readers, the requests + the ranking =
+data (S6's encoder re-checks the snapshot; every reader of it decodes it again); the effect order +
+the commit = kernel (`GrowRankClaims`). -/
 
 namespace FvdepCore.Grow.Rank
 
@@ -426,8 +426,8 @@ def plainName (u : String) : Bool := plainComp u.toList && !u.toList.contains '/
 def stageText (root why : String) : String :=
   s!"io: a staging directory in {root}/stage could not be created: {why}"
 
-/-- K after the fetch: the staging removed (on every path), then K3 — none kept = its refusal,
-else A2's commit (F1's floor again, F3's sweep). -/
+/-- K after the fetch: the staging's removal issued (on every path), then K3 — none kept = its
+refusal, else A2's commit (F1's floor again, F3's sweep). -/
 def settle (sha : ByteArray → String) (root dir : String) (cfg : Config) (src : Cands)
     (r : Except Outcome Fetched) : Plan Outcome :=
   .step (.grow (.unstage dir)) fun _ =>

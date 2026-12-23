@@ -101,8 +101,8 @@ theorem live_filter (now : Nat) (st : State) :
   exact FvdepAudit.Grow.Select.Proof.settled_live now a (by simpa using (List.mem_filter.mp ha).2)
 
 /-- E6 (`nextStartAgree`): the selection's pick (from any earlier answers, over the base + the
-answers) = the attempt `start`'s commit opens over the same state + clock — A3's change succeeds
-with the pick's reservation + premises. -/
+answers) = the attempt `start`'s commit opens over the same state + clock — an attempt number
+available, A3's change succeeds with the pick's reservation + premises. -/
 theorem next_start_agree {α : Type} (c : Config) (st : State) (snap : Option Snapshot) (now : Nat)
     (memo : List (Req × Answer α)) (b : IndexFile) (ans : Req → Answer α) (asks : List Req)
     (skips : List (Cand × Skip)) (cand : Cand) (key : String) (r : Nat) (x : α) (base : Commit)

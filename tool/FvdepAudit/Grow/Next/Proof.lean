@@ -10,6 +10,7 @@ namespace FvdepAudit.Grow.Next.Proof
 open FvdepCore FvdepCore.Grow FvdepCore.Grow.Next FvdepCore.Index
 open FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Next.Spec FvdepAudit.Grow.Run.Proof
 open FvdepAudit.Index.Command.Proof (runs_fit runs_extends)
+open FvdepAudit.Grow.Rank.Proof (statusCause_ok bodyCause_ok)
 
 theorem runs_atNow (base : Plan (Except Outcome IndexFile)) (root : String) (cfg : Config)
     (st : State) (snap : Option Snapshot) (evs : Evs) (res : Outcome) :
@@ -92,6 +93,54 @@ theorem planWith_exact (sha : ByteArray → String) (base : String → Plan (Exc
               and_congr (runs_atNow (base root) root Config.defaults State.empty none evs₃ o)
                 (runs_emit o evs₄ code)
   | stop o => exact runs_emit o evs₂ code
+
+theorem expired_eq (st : State) (now : Nat) :
+    expired st now = st.attempts.filter fun a => a.ended = none ∧ a.lease ≤ now := by
+  unfold expired
+  refine List.filter_congr fun a _ => ?_
+  cases a.ended <;> simp
+
+/-- C3 (`nextReport`): the result's lines = `nextLinesS`. -/
+theorem next_report (st : State) (now : Nat) (o : Out Registry.Doc) :
+    Next.report st now o = nextLinesS st now o := by
+  unfold Next.report nextLinesS
+  rw [expired_eq]
+  rcases o with ⟨skips, res⟩
+  cases res <;> rfl
+
+/-- I2 + I5 + I7 (`fetchShape`): a completed registry request = `AnswerRun`. -/
+theorem fetch_shape (dir : String) (r : Req) (evs : Evs) (a : Answer Registry.Doc) :
+    Plan.Runs (fetchAnswer dir r) evs (some a) → AnswerRun dir r evs a := by
+  intro h
+  unfold fetchAnswer at h
+  replace h :=
+    (runs_ask _ Grow.Response.http? Grow.Response.http (fit_http _ _ _ _) (fun _ => rfl) _ _ evs a _
+          fun _ _ => Iff.rfl).mp
+      h
+  obtain ⟨o, rest, rfl, h⟩ := h
+  refine ⟨o, rest, rfl, ?_⟩
+  split at h
+  · rename_i c hc
+    obtain ⟨rfl, hr⟩ := (Plan.runs_pure_iff _ _ _).mp h
+    refine Or.inr ⟨?_, rfl, c, Option.some.inj hr⟩
+    rintro ⟨code, hs⟩
+    rw [Registry.accepts, (statusCause_ok _ _ _).mpr hs] at hc
+    cases hc
+  · rename_i code hc
+    rw [runs_fit (fits_file _ _ _)] at h
+    obtain ⟨fo, rest', rfl, h⟩ := h
+    dsimp only at h
+    refine Or.inl ⟨code, fo, (statusCause_ok _ _ _).mp hc, ?_⟩
+    split at h
+    · rename_i c hb
+      obtain ⟨rfl, hr⟩ := (Plan.runs_pure_iff _ _ _).mp h
+      refine ⟨rfl, Or.inr ⟨?_, c, Option.some.inj hr⟩⟩
+      rintro ⟨b, hb'⟩
+      rw [(bodyCause_ok _ _ _).mpr hb'] at hb
+      cases hb
+    · rename_i b hb
+      obtain ⟨rfl, hr⟩ := (Plan.runs_pure_iff _ _ _).mp h
+      exact ⟨rfl, Or.inl ⟨b, (bodyCause_ok _ _ _).mp hb, Option.some.inj hr⟩⟩
 
 /-- C3 (`nextOrder`): a completed run of `next` = `NextRun` over G2's base read. -/
 theorem next_exact (sha : ByteArray → String) (evs : Evs) (code : UInt32) :
