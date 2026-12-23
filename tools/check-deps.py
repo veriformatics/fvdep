@@ -5,8 +5,8 @@ Pins: the Lean toolchain of every `lean-toolchain`, each tools/tools.lock tool +
 tree, each workflow action (`uses: owner/repo[/path]@…`), each git package of every tracked
 `lake-manifest.json`, each vendored upstream (`vendor/*/lock.json`) + the fuzz engine
 (tools/afl.lock), the last three by GitHub `owner/repo`, + each package an example binding declares
-(`package.json` dependencies, `Cargo.toml` dependencies; `tests/` + `prototype/` aside). A row = the name in backticks somewhere in the table. Prints each missing name (+ an
-afl.lock without its pin line). Usage: python3 -I tools/check-deps.py
+(`package.json` dependencies, `Cargo.toml` dependencies; `tests/` aside). A row = the name in
+backticks somewhere in the table. Prints each missing name (+ an afl.lock without its pin line). Usage: python3 -I tools/check-deps.py
 """
 
 import json
@@ -38,7 +38,7 @@ def pins() -> set[str]:
             if len(cols) == 5 and not line.startswith("#"):
                 names.add(cols[0])
     for f in tracked("package.json", "*/package.json", "Cargo.toml", "*/Cargo.toml"):
-        if str(f.relative_to(ROOT)).startswith(("tests/", "prototype/")):
+        if str(f.relative_to(ROOT)).startswith("tests/"):
             continue
         text = f.read_text(encoding="utf-8")
         doc = json.loads(text) if f.name == "package.json" else tomllib.loads(text)

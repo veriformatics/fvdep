@@ -209,7 +209,7 @@ class Context:
             names = raw_run(["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others",
                              "--exclude-standard"], cwd=self.base).code(0).stdout.split("\0")
             for name in names:
-                if not name or name.split("/", 1)[0] in {".scratch", ".git", "prototype", "tests", "tool"}:
+                if not name or name.split("/", 1)[0] in {".scratch", ".git", "tests", "tool"}:
                     continue
                 src = ROOT / name
                 if not src.exists() and not src.is_symlink():

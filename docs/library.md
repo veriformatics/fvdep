@@ -1,6 +1,6 @@
 # fvdep library API v1 (contract; agent-read)
 
-Binding source = `.agent/spec.md` `Decisions` (Spec modularity, Domains + deviation algebra, C ABI, Launch set, Library layout + identity, Profile shape). Names + types below = public + immutable once published; definitions (bodies) + obligations = unit U4. Every version starts at 1.0.0 (the prototype library was never published).
+Binding source = `.agent/spec.md` `Decisions` (Spec modularity, Domains + deviation algebra, C ABI, Launch set, Library layout + identity, Profile shape). Names + types below = public + immutable once published; definitions (bodies) + obligations = unit U4. Every version starts at 1.0.0.
 
 ## Naming
 

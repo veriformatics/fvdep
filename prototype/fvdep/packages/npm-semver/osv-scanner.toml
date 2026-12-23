@@ -1,5 +1,0 @@
-# osv-scanner config (gate stage `vulns`) for the prototype's measured npm semver 7.7.3.
-[[IgnoredVulns]]
-id = "GHSA-rfgr-cjwv-66j6"
-ignoreUntil = 2027-02-01
-reason = "ReDoS in range parsing alone (Range, validRange, satisfies, …); adapter.mjs calls valid + compare alone, which the advisory leaves unaffected; 7.7.3 = the measured package of the prototype's npm:semver@7.7.3 profile (a bump measures another version); local-only prototype, retired at U14 (git rm -r prototype/fvdep)."

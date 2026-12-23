@@ -28,9 +28,10 @@ lake build
 .lake/build/bin/fvdep --version
 ```
 
-The last command prints `fvdep 0.1.0`. The build puts three programs in `tool/.lake/build/bin/`:
-`fvdep`, `fvdep-step` and `fvdep-parse`. Keep them in the same directory. To run `fvdep` from
-anywhere, add that directory to your `PATH`.
+The last command prints `fvdep 0.1.0`. The build puts `fvdep` and its two helper programs,
+`fvdep-step` and `fvdep-parse`, in `tool/.lake/build/bin/`. Keep the three in the same directory. To
+run `fvdep` from anywhere, add that directory to your `PATH`. The build also makes `fvdep-grow`,
+which adds packages to the library: see [`docs/growth.md`](docs/growth.md).
 
 ## Check an implementation
 
@@ -60,7 +61,9 @@ anywhere, add that directory to your `PATH`.
 
    The output gives the rules for implementation files, a template for `Proof.lean` and the entry
    to add to `fvdep.toml`.
-4. Write the implementation and the proof, and add the entry to `fvdep.toml`.
+4. Write the implementation and the proof, and add the entry to `fvdep.toml`. The guide
+   [`docs/implementing.md`](docs/implementing.md) explains this step in detail. It also tells you
+   how to give the work to a coding agent.
 5. Check the module:
 
    ```sh
@@ -86,6 +89,65 @@ anywhere, add that directory to your `PATH`.
 
 `fvdep trust` lists the parts that fvdep trusts without a proof, such as the Lean compiler and the
 operating system, with the reason for each. Each command prints its options with `--help`.
+
+## Follow library updates
+
+The library changes over time. A published version never changes: a correction is a new version, and
+a version with a defect gets a retraction notice. Your project stays on the library commit that
+`fvdep.toml` pins until you change it.
+
+1. See which of your modules have a newer version, and which ones the library retracted:
+
+   ```sh
+   fvdep outdated
+   ```
+
+   `same behaviour (proven)` means that the library holds a proof that the two versions behave the
+   same. Your proof then carries over to the new version. For each other result, you must prove your
+   implementation again. The last line gives the time of the status. When the download fails, fvdep
+   says so, and it never reports an old status as up to date.
+2. See what changed between two versions. For example, when the library has version 1.1.0 of
+   `base64.encode`:
+
+   ```sh
+   fvdep diff base64.encode 1.0.0 1.1.0
+   ```
+
+3. Move to the new version:
+
+   ```sh
+   fvdep upgrade base64.encode
+   ```
+
+   fvdep checks every module of the project again. It changes `fvdep.toml` and `fvdep.lock` only
+   when every module meets the proof policy.
+
+`fvdep fetch` downloads the retraction notices without a report. `fvdep status` then uses them.
+
+## Find covered dependencies in a project
+
+```sh
+fvdep scan path/to/project
+```
+
+`fvdep scan` reads the lock files in that directory: `pnpm-lock.yaml`, `package-lock.json`,
+`Cargo.lock`, `uv.lock` and `lake-manifest.json`. It lists each dependency and tells you whether
+the library has a profile for its exact version.
+
+- `covered`: the library has a published profile for this version, and the lock file confirms every
+  condition of the profile.
+- `conditional`: the library has a published profile, but the lock file does not record some of its
+  conditions, for example the version of Node.js. fvdep prints them after `assumes:`.
+- `not covered`: the library has no profile for this version. If it has one for another version,
+  fvdep suggests it.
+
+The two numbers after `covered` or `conditional` count the proven operations and the size of the
+package API that the profile lists. The scan does not change the directory and does not run code
+from it.
+
+To compare a profile with the real package on your machine, run `fvdep profile <profile> --check`
+with an adapter. An adapter is a small program that calls the package. The directory `profiles` holds
+one for each profile of the library. This comparison is test evidence, not a proof.
 
 ## Build a C library
 
@@ -140,8 +202,12 @@ base64 reference and with the specification.
   you work offline.
 - `FVDEP_CACHE`: the directory for library snapshots and builds. The default is
   `$XDG_CACHE_HOME/fvdep`, or `~/.cache/fvdep` when `XDG_CACHE_HOME` is not set.
+- The proof policy, in `fvdep.toml`: `proof = "required"` accepts only proven modules, and it is
+  the default. `proof = "development"` also accepts a module that passed tests against its
+  specification. fvdep never calls such a module delivered. `fvdep init --development` creates a
+  project with this policy.
 - `--project <dir>`: use the project in `<dir>`. Without it, fvdep uses the working directory, or
-  the nearest directory above it, that holds `fvdep.toml`. `build-lib` does not take this option.
+  the nearest directory above it, that holds `fvdep.toml`.
 
 ## Exit codes
 
@@ -149,6 +215,15 @@ base64 reference and with the specification.
 - 1: a negative result, for example `NOT PROVEN` or a module that is not delivered.
 - 2: the command could not run as asked, for example a usage error, a missing tool or a failed
   download.
+
+## More documents
+
+- [`docs/implementing.md`](docs/implementing.md): how to write an implementation and its proof.
+- [`docs/library.md`](docs/library.md): the names, types and versions in the library.
+- [`docs/interface.md`](docs/interface.md): the exact behaviour of every command, the `--json` output
+  and the file formats.
+- [`docs/verification.md`](docs/verification.md): what is proven about fvdep itself, and what is not.
+- [`docs/growth.md`](docs/growth.md): how new packages enter the library.
 
 ## Licence
 

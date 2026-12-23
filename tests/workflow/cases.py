@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = Path(__file__).resolve().parents[2]
 BIN = Path(os.environ.get("FVDEP_BIN", ROOT / "tool/.lake/build/bin/fvdep"))
 DEV = ROOT / "tool/.lake/build/bin/fvdep-dev"
-SKIP = {".scratch", ".git", "prototype", "tests", "tool", "examples"}
+SKIP = {".scratch", ".git", "tests", "tool", "examples"}
 TRUST_PREFIX = "Trusted base: "
 
 
@@ -478,6 +478,41 @@ def case_brief(ctx: Ctx) -> None:
     b64_proof = b64_proof.replace("Launch.Base64.", "Impl.Core.")
     brief_trip(ctx, "abi", "base64.encode", "abi", b64, b64_proof,
                "simp only [Impl.encode, Launch.Proof.Base64.encode_eq]")
+
+
+def guide_blocks() -> dict[str, list[str]]:
+    """docs/implementing.md's fenced blocks by language, in order (a list item's indent stripped)."""
+    found: dict[str, list[str]] = {}
+    text = (ROOT / "docs/implementing.md").read_text()
+    for m in re.finditer(r"^( *)~~~(\w+)\n(.*?)^\1~~~$".replace("~", chr(96)), text, re.M | re.S):
+        pad = m.group(1)
+        lines = [x.removeprefix(pad) for x in m.group(3).splitlines()]
+        found.setdefault(m.group(2), []).append("\n".join(lines) + "\n")
+    return found
+
+
+def case_guide(ctx: Ctx) -> None:
+    """The guide for implementers as a reader follows it: its Impl.lean + Proof.lean + entry PROVEN,
+    then its Python adapter + entry = MISMATCH, exit 1 (the text beside each says so)."""
+    found = guide_blocks()
+    impl, proof = found["lean"]
+    entry = next(x for x in found["toml"] if "proof_modules" in x)
+    adapter = next(x for x in found["toml"] if "adapter" in x)
+    proj = ctx.base / "guide"
+    proj.mkdir()
+    res = run([str(BIN), "init"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    (proj / "Impl.lean").write_text(impl)
+    (proj / "Proof.lean").write_text(proof)
+    (proj / "decode.py").write_text(found["python"][0])
+    with (proj / "fvdep.toml").open("a") as f:
+        f.write("\n" + entry + "\n" + adapter)
+    res = ctx.check(proj, "base64.encode")
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    assert blocks(res.stdout) == ["PROVEN base64.encode@1.0.0 Impl.encode"], res.stdout
+    res = ctx.check(proj, "base64.decode")
+    assert res.returncode == 1, (res.returncode, res.stdout, res.stderr)
+    assert res.stdout.startswith("MISMATCH base64.decode@1.0.0 "), res.stdout
 
 
 def case_adapter_setup(ctx: Ctx) -> None:
@@ -1266,7 +1301,7 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
          "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status,
-         "W.show": case_show, "W.brief": case_brief,
+         "W.show": case_show, "W.brief": case_brief, "W.guide": case_guide,
          "W.adapter.setup": case_adapter_setup, "W.repair.parse": case_repair_parse,
          "W.repair.elaboration": case_repair_elaboration, "W.repair.profile": case_repair_profile,
          "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed,

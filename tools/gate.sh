@@ -690,14 +690,13 @@ preview() { bash tools/check-imports.sh preview; }
 
 spec() { sh .agent/spec-lint .agent/spec.md; }
 
-# Every shell script outside prototype/ (disposable, outside the gate until retired): `*.sh` +
-# each other file whose shebang names sh or bash.
+# Every shell script: `*.sh` + each other file whose shebang names sh or bash.
 shell() {
     local files=() shellcheck
     shellcheck="$(pinned shellcheck)" || return 1
     mapfile -t files < <(
-        git ls-files -co --exclude-standard -- '*.sh' ':!prototype/'
-        git ls-files -co --exclude-standard -z -- ':!*.sh' ':!prototype/' | xargs -0 -r awk 'FNR == 1 {
+        git ls-files -co --exclude-standard -- '*.sh'
+        git ls-files -co --exclude-standard -z -- ':!*.sh' | xargs -0 -r awk 'FNR == 1 {
             if (/^#!(\/usr)?\/bin\/(env +)?(ba)?sh([ \t]|$)/) print FILENAME
             nextfile }'
     )

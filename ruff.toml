@@ -1,6 +1,5 @@
 target-version = "py314"
 include = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py"]
-extend-exclude = ["prototype"]
 
 [lint]
 # Correctness rules; compact statements + layout follow the surrounding agent-read code.

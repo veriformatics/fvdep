@@ -55,7 +55,7 @@ def extract(path: Path, as_name: str):
 def tracked(*patterns: str) -> list[str]:
     out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", *patterns],
                          cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    return [line for line in out.splitlines() if line and not line.startswith("prototype/")]
+    return [line for line in out.splitlines() if line]
 
 
 def main() -> int:

@@ -981,10 +981,10 @@ plant_profile_differs() {
 probe profile-check plant_profile_differs "MODEL DIFFERS npm:base64-js@1.5.1@1.0.0 fromByteArray" \
     env FVDEP_PROFILE_CHECK_ENTRY=npm:base64-js@1.5.1@1.0.0 bash -c 'source tools/gate.sh; profile_check'
 
-# profile-check-runtime: the semver harness expects another architecture → it refuses before any reply,
+# profile-check-runtime: the npm harnesses expect another architecture → it refuses before any reply,
 # fvdep's adapter fault (exit 2) names the entry.
 plant_profile_runtime() {
-    sed -i "s/process.arch !== 'x64'/process.arch !== 'arm64'/" profiles/npm/semver/7.7.3/adapter.js
+    sed -i "s/process.arch !== 'x64'/process.arch !== 'arm64'/" profiles/npm/protocol.js
 }
 probe profile-check-runtime plant_profile_runtime "FAIL npm:semver@7.7.3@1.0.0: exit 2" \
     env FVDEP_PROFILE_CHECK_ENTRY=npm:semver@7.7.3@1.0.0 bash -c 'source tools/gate.sh; profile_check'

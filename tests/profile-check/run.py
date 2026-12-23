@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "tests/profile-check"
 FVDEP = ROOT / "tool/.lake/build/bin/fvdep"
 WORK = ROOT / ".gate/profile-check"
-SKIP = {".scratch", ".git", ".gate", ".tools", "prototype", "tests", "tool", "examples"}
+SKIP = {".scratch", ".git", ".gate", ".tools", "tests", "tool", "examples"}
 TREES = ("profile-node", "profile-rust", "base64-js", "semver", "semver-7.8.6", "base64-crate", "cpython",
          "escape-string-regexp")
 # The library's profiles (contract U10 L1–L4 + the growth merges' rows, U13 M2): each id's operations over its

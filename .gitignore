@@ -54,9 +54,6 @@ target/
 *.pdb
 **/mutants.out*/
 rustc-ice-*.txt
-# prototype runtime state
-*.sqlite
-*.db
 # OS / editor
 .DS_Store
 .localized
@@ -94,8 +91,6 @@ nohup.out
 .idea/
 .vscode/
 http-client.private.env.json
-# fvdep prototype state (audit cache, request log)
-.state/
 # Node / pnpm: github/gitignore Node template, applicable runtime + package-manager output
 node_modules/
 .pnpm-store/

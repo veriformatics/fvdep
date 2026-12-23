@@ -6,8 +6,7 @@
   ],
   "ignorePaths": [
     "**/node_modules/**",
-    "**/tests/**",
-    "prototype/**"
+    "**/tests/**"
   ],
   "minimumReleaseAge": "7 days",
   "rangeStrategy": "pin",

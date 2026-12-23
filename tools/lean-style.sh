@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lean layout (gate stage `lean-style`): tracked Lean sources outside prototype/ keep no tab, no
+# Lean layout (gate stage `lean-style`): tracked Lean sources keep no tab, no
 # trailing whitespace, lines ≤ 100 characters + a final newline; then the pinned lean-fmt
 # (tools/lean-fmt: a Lake package pinned by commit) reports no format drift (`format --check`) +
 # no lint finding (`check`) in both packages. lean-fmt elaborates each file, so the packages must
@@ -10,7 +10,7 @@ set -uo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root" || exit 1
 
-mapfile -t files < <(git ls-files -co --exclude-standard -- '*.lean' ':!prototype/')
+mapfile -t files < <(git ls-files -co --exclude-standard -- '*.lean')
 if [[ ${#files[@]} -eq 0 ]]; then
     printf 'lean-style: no Lean source found\n' >&2
     exit 1

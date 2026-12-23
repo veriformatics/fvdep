@@ -1,0 +1,218 @@
+# Write an implementation and its proof
+
+This guide is for you when you want your own implementation of a library operation, and for a coding
+agent that does the work for you. The [README](../README.md) shows how to install fvdep and how to
+create a project.
+
+## The idea
+
+A module of the library is one operation, for example `base64.encode`. Its specification is a Lean
+function. Your implementation is another Lean function of the same type. Your proof shows that the
+two functions are equal, so they give the same result for every input.
+
+You choose the algorithm and the data structures. fvdep does not look at how the implementation
+works. It looks only at the proof of the equation.
+
+## Start from the specification
+
+Run `fvdep brief <id>`. The output holds everything that you need for one operation:
+
+- the specification and its type;
+- the rules for the implementation;
+- a template for the proof file, for each shape;
+- the entry for `fvdep.toml`, for each shape.
+
+A specification is a function that runs, so the shortest implementation uses the specification
+itself. This is a good first step, because it shows that your setup works.
+
+`Impl.lean`:
+
+```lean
+import Fvdep.Base64.Encode.V1_0_0
+
+namespace Impl
+
+def encode : List UInt8 → List Char := Fvdep.Base64.Encode.V1_0_0.encode
+
+end Impl
+```
+
+`Proof.lean`:
+
+```lean
+import Impl
+import Fvdep.Base64.Encode.V1_0_0
+
+theorem Proof.encode_eq :
+    @Eq (type_of% @Fvdep.Base64.Encode.V1_0_0.encode) @Impl.encode
+      @Fvdep.Base64.Encode.V1_0_0.encode := by
+  rfl
+```
+
+`fvdep.toml`, after the lines that `fvdep init` wrote:
+
+```toml
+[modules."base64.encode"]
+version = "1.0.0"
+shape = "fn"
+impl_modules = ["Impl"]
+proof_modules = ["Proof"]
+impl = "Impl.encode"
+proof = "Proof.encode_eq"
+```
+
+`fvdep check base64.encode` then prints `PROVEN`. Now replace the body of `Impl.encode` with your
+own algorithm, and replace `rfl` with a proof.
+
+The directory [`examples/launch`](../examples/launch) holds complete examples: the four base64
+operations and the two semver operations, with faster algorithms than the specifications have.
+
+## Rules for the implementation
+
+`fvdep brief` prints the full list. The most important rules are:
+
+- The implementation uses ordinary Lean definitions. It has no attributes, no macros, no `unsafe`
+  or `partial` code and no calls to foreign code. This makes sure that the code that runs is the
+  code that the proof is about.
+- It imports only `Init`, `Std`, the fvdep library and your own implementation modules.
+- A function that calls itself must end for every input, and Lean must accept the reason. When Lean
+  does not find the reason, write `termination_by` and `decreasing_by`.
+
+The proof has more freedom. It can use all of Lean's tactics and your own macros. It cannot use
+another package, and it cannot use `sorry` or `native_decide`.
+
+A file can be in the list of implementation modules or in the list of proof modules, but not in
+both. Put each helper function of the implementation in an implementation module, and each lemma in a
+proof module.
+
+## Find the proof
+
+The equation is between two functions. `funext x` changes the goal to one input `x`. After that,
+three steps solve many cases:
+
+1. State what each helper function does for every value of its arguments. When a helper collects its
+   result in an extra argument, the statement must hold for every value of that argument.
+   `encodeAcc_eq` in [`examples/launch/Launch/Proof/Base64.lean`](../examples/launch/Launch/Proof/Base64.lean)
+   is an example.
+2. Prove that statement by recursion in the same pattern as the helper function.
+3. Use the statement to change the implementation into the specification.
+
+The library also proves facts about each specification, for example that `decode` returns the input
+of `encode`. `fvdep show <id>` lists them.
+
+To work in an editor, make the project a Lake package that uses the library at the commit of
+`fvdep.toml`. For example, `lakefile.toml`:
+
+```toml
+name = "my-project"
+
+[[require]]
+name = "fvdep"
+git = "https://github.com/veriformatics/fvdep"
+rev = "<the commit in fvdep.toml>"
+
+[[lean_lib]]
+name = "Impl"
+
+[[lean_lib]]
+name = "Proof"
+```
+
+Use the same Lean version as the library, in the file `lean-toolchain`. The Lake package is only for
+your own work: `fvdep check` reads your source files and never uses the results of your build. When
+the two commits differ, `fvdep check` prints a warning.
+
+## Read the result
+
+`fvdep check` builds the implementation and the proof in a sandbox without a network. Then three
+independent proof checkers examine the proof. The first line for a module gives the result:
+
+- `PROVEN`: the implementation equals the specification.
+- `NOT PROVEN`: a step failed. The line names the first reason, and the lines below it give the
+  others.
+
+Frequent reasons and what to do:
+
+| Reason | What to do |
+|---|---|
+| `implementation uses … (Impl.lean:12)` | The implementation uses a construct that the rules do not allow. Change that line. |
+| `the proof depends on axiom «sorryAx»` | The proof still contains `sorry`. Complete it. |
+| `the proof depends on axiom …` | The proof uses something that Lean does not check, for example `native_decide`. Prove that part in another way. |
+| `the proof does not prove the required statement` | The theorem has another statement. Copy the statement from `fvdep brief`. |
+| `proof build failed (Proof.lean:7: …)` | Lean reports an error in the proof. The text is Lean's first error. |
+| `kernel … rejected the proof` | A proof checker does not accept the proof. Look for code that changes Lean's checks. |
+| `kernel … timed out after … s` | The proof is too large for the time limit. Divide it into smaller lemmas. |
+
+A line that starts with `infra` is different. It means that fvdep could not finish the check, for
+example because a tool is missing. It says nothing about your proof.
+
+## Give the work to a coding agent
+
+A coding agent can write both the implementation and the proof. You do not need to read or trust the
+code that it writes, because the check does not depend on how the code was made. You must be sure of
+only three things: the operation, its version, and that the last check was yours. The last check
+must run with your own copy of fvdep, in a place where the agent cannot write.
+
+1. Run `fvdep init`.
+2. Give the agent the output of `fvdep brief <id>`, this guide and your own requirements, for example
+   speed or memory use. fvdep does not check these requirements: test them yourself.
+3. Tell the agent to run `fvdep check` until it prints `PROVEN`.
+4. Look at `fvdep.toml`. Make sure that it lists the operation and the version that you want, and
+   that `proof` is `"required"`. You do not need to examine the library commit: fvdep accepts only a
+   commit of the library's main branch.
+5. Do the last check yourself. Use a computer or an account where the agent cannot write, for example
+   your CI. An agent that works in your account can also change fvdep itself or its stored files.
+   Run `fvdep fetch` to get the retraction notices. Then run `fvdep lock`, which checks every module
+   again and records the results.
+
+## Use the implementation from another language
+
+Shape `fn` is for Lean programs. Shape `abi` is for a C library that other languages call. Its
+implementation takes and returns bytes, and its specification is the same operation over bytes.
+`fvdep brief` prints the template and the `fvdep.toml` entry for both shapes. The module of
+`abi` shape becomes a C library with `fvdep build-lib`: see the README.
+
+You can have one entry for each operation in one project. When you need both shapes of an operation,
+use two projects.
+
+## Test an implementation that has no proof
+
+During development, you can compare a program in any language with the specification. This finds
+errors early, but it is not a proof: fvdep prints `MATCHED` and never calls the module delivered.
+
+1. Write an adapter. An adapter is a program that reads one JSON request from each input line and
+   writes one JSON reply line for each request. This one is for `base64.decode`:
+
+   ```python
+   import base64, binascii, json, sys
+
+   for line in sys.stdin:
+       request = json.loads(line)
+       if request["op"] != "decode":
+           print(json.dumps({"unsupported": True}))
+           continue
+       try:
+           result = base64.b64decode(request["args"][0], validate=True)
+           print(json.dumps({"ok": result.hex()}))
+       except (binascii.Error, ValueError) as error:
+           print(json.dumps({"err": str(error)}))
+   ```
+
+   Section 8 of [`interface.md`](interface.md) gives the format of every value.
+2. Add the entry to `fvdep.toml`:
+
+   ```toml
+   [modules."base64.decode"]
+   version = "1.0.0"
+   evidence = "differential"
+   adapter = ["python3", "decode.py"]
+   ```
+
+3. Run `fvdep check base64.decode`. `MISMATCH` names an input for which the two results differ.
+
+For this adapter, fvdep prints `MISMATCH`. Python's decoder accepts some text that the standard does
+not allow, and the specification rejects it. The profile `cpython:base64@3.14` describes these
+differences.
+
+The default policy accepts only proven modules, so `fvdep check` also gives exit code 1 for a
+`MATCHED` module. Create the project with `fvdep init --development` to accept test evidence.

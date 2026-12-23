@@ -1,4 +1,4 @@
-exclude = ["examples/**", "prototype/**", "tests/**", "tool/**", "tools/**"]
+exclude = ["examples/**", "tests/**", "tool/**", "tools/**"]
 
 [format]
 line-width = 100

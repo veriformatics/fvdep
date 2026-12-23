@@ -34,7 +34,7 @@ reference = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(reference)
 
 FVDEP = ROOT / "tool/.lake/build/bin/fvdep"
-SKIP = {".scratch", ".git", "prototype", "tests", "tool", "examples"}
+SKIP = {".scratch", ".git", "tests", "tool", "examples"}
 OPS = ("encode", "decode", "encode_url", "decode_url")
 # library stem -> (protocol op, decoder?, url alphabet?)
 STEMS = {
