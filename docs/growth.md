@@ -42,7 +42,7 @@ call = `tools/vflab-run tool/.lake/build/bin/fvdep-grow <command>`: the binary =
 13. `admitted` | `drafted` → G4's merge: MAIN pulls `admitted/<n>` over SSH + merges it into `main` with M2's rows in the
     merge commit (several tips = one merge commit with every tip as a parent; never squash or rebase); the shared
     lists (`Fvdep/Registry.lean`, `FvdepProofs.lean`, `tools/trees.lock`, the two doc tables) merge by hand,
-    `bash tools/update-index.sh` writes the index; the full gate + the CI gate on that commit, the push of `main`, then
+    `bash tools/update-index.sh` writes the index; that commit's gate (`.claude/rules/gate.md`), the push of `main`, then
     of `main` to the growth repository ("admitted, not published" until then).
 
 A key the session will not draft (no deterministic pure operation, or beyond reach now) → `finish <n> --decline
