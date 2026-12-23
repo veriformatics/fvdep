@@ -292,11 +292,13 @@ class Context:
         assert bwrap and python
         wrapper = self.bin / "bwrap"
         # Forward exactly; log the launch vector outside the sandbox, not its child output.
-        wrapper.write_text("#!/bin/sh\nexec " + shlex.quote(python) + " -I -c " + shlex.quote(
+        script = ("#!/bin/sh\nexec " + shlex.quote(python) + " -I -c " + shlex.quote(
             "import json, os, sys\n"
             "with open(sys.argv[1], 'a') as f: f.write(json.dumps(sys.argv[3:]) + '\\n')\n"
             "os.execv(sys.argv[2], sys.argv[2:])\n"
-        ) + " " + shlex.quote(str(self.log)) + " " + shlex.quote(bwrap) + ' "$@"\n', encoding="utf-8")
+        ) + " " + shlex.quote(str(self.log)) + " " + shlex.quote(bwrap) + ' "$@"\n')
+        # A child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`).
+        subprocess.run(["tee", str(wrapper)], input=script.encode(), stdout=subprocess.DEVNULL, check=True)
         wrapper.chmod(0o700)
         return {"PATH": str(self.bin) + ":" + self.env["PATH"]}
 

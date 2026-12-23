@@ -5,6 +5,7 @@ import hashlib
 from collections import Counter
 from pathlib import Path
 import shutil
+import subprocess
 from typing import Any
 
 
@@ -34,14 +35,16 @@ def trace_kernels(ctx: Any, refuse_lean: int = 0) -> tuple[dict[str, str], Path]
     bindir.mkdir()
     trace = ctx.work / "kernel-starts"
     script = bindir / "bwrap"
-    script.write_text("#!/usr/bin/python3 -I\nimport os, pathlib, sys\n"
+    # A child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`).
+    subprocess.run(["tee", str(script)], stdout=subprocess.DEVNULL, check=True, input=(
+                      "#!/usr/bin/python3 -I\nimport os, pathlib, sys\n"
                       f"trace = pathlib.Path({str(trace)!r})\n"
                       "for name in ('leanchecker', 'con-leche', 'nanoda_bin'):\n"
                       "    if '/fvdep/sysroot/bin/' + name in sys.argv[1:]:\n"
                       "        with trace.open('a') as out: out.write(name + '\\n')\n"
                       f"        if name == 'leanchecker' and trace.read_text().splitlines().count(name) == {refuse_lean}:\n"
                       "            print('fixture: refused start', file=sys.stderr)\n            sys.exit(1)\n"
-                      f"os.execv({real!r}, [{real!r}, *sys.argv[1:]])\n")
+                      f"os.execv({real!r}, [{real!r}, *sys.argv[1:]])\n").encode())
     script.chmod(0o755)
     return {"PATH": str(bindir) + ":" + ctx.env["PATH"]}, trace
 

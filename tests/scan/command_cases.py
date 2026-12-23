@@ -111,7 +111,9 @@ def effects(ctx: Context) -> None:
     bindir.mkdir()
     for name in ("lake", "lean", "bwrap", "fvdep-step", "fvdep-parse", "pnpm", "npm", "cargo", "uv", "node"):
         p = bindir / name
-        p.write_text(f"#!/bin/sh\nprintf '%s\\n' {name} >> {shlex.quote(str(markers))}\nexit 77\n", encoding="utf-8")
+        script = f"#!/bin/sh\nprintf '%s\\n' {name} >> {shlex.quote(str(markers))}\nexit 77\n"
+        # A child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`).
+        subprocess.run(["tee", str(p)], input=script.encode(), stdout=subprocess.DEVNULL, check=True)
         p.chmod(0o700)
     trap_env = {"PATH": str(bindir) + os.pathsep + os.environ["PATH"]}
     # Positive control on the same tripwire, before fs and subprocess observations.

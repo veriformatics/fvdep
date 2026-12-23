@@ -836,8 +836,18 @@ fanout() {
 vendor() { bash tools/check-vendor.sh; }
 
 # The locked upstream commit's allowlisted blobs = the lock + the tree (network: a fresh fetch by
-# commit id; a Renovate bump of `commit` alone stays red here until relocked).
-vendor_upstream() { bash tools/vendor-hacl.sh --check; }
+# commit id; a Renovate bump of `commit` alone stays red here until relocked). git exits 128 on a
+# network failure (GitHub refuses an anonymous fetch now and then: HTTP 403, 5xx) → five tries over
+# 75 s; a difference (1) is final at once.
+vendor_upstream() {
+    local rc wait
+    for wait in 5 10 20 40 0; do
+        bash tools/vendor-hacl.sh --check
+        rc=$?
+        [[ $rc -eq 128 && $wait -gt 0 ]] || return "$rc"
+        sleep "$wait"
+    done
+}
 
 # Every pin (lean-toolchain, tools/tools.lock, workflow actions, Lake packages, vendored
 # upstreams) has a row in docs/dependencies.md naming its update path + scanner.

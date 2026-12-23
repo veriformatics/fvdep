@@ -121,7 +121,12 @@ def log_rows(path: Path) -> list[dict[str, Any]]:
 
 
 def shim(bindir: Path, name: str) -> None:
-    put(bindir / name, f"#!{sys.executable} -I\n".encode() + (HERE / "shim.py").read_bytes()).chmod(0o755)
+    """A program a case runs: a child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`)."""
+    path = bindir / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = f"#!{sys.executable} -I\n".encode() + (HERE / "shim.py").read_bytes()
+    subprocess.run(["tee", str(path)], input=data, stdout=subprocess.DEVNULL, check=True)
+    path.chmod(0o755)
 
 
 class Http:

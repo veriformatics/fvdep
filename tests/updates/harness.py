@@ -108,6 +108,12 @@ def unchanged(project: Path, before: tuple[bytes | None, bytes | None]) -> None:
     assert project_bytes(project) == before, "fvdep.toml or fvdep.lock changed"
 
 
+def executable(path: Path, text: str) -> None:
+    """A program a case runs: a child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`)."""
+    subprocess.run(["tee", str(path)], input=text.encode(), stdout=subprocess.DEVNULL, check=True)
+    path.chmod(0o755)
+
+
 def raw(argv: list[str | Path], *, cwd: Path, env: dict[str, str], data: str | None = None,
         timeout: float = 900) -> Result:
     proc = subprocess.run([str(x) for x in argv], cwd=cwd, env=env, input=data, text=True,
@@ -216,9 +222,8 @@ class Context:
         script = directory / "bwrap"
         # T1's `bwrap --version` probe (U5: bwrap >= 0.8.0) runs before any module of `check` or
         # `lock`; it launches no sandbox (MAIN's tests/workflow `launches` skips it the same way).
-        script.write_text("#!/bin/sh\n[ \"$*\" = --version ] || printf 'launch\\n' >> " +
-                          shlex.quote(str(log)) + "\nexec " + shlex.quote(actual) + ' "$@"\n')
-        script.chmod(0o755)
+        executable(script, "#!/bin/sh\n[ \"$*\" = --version ] || printf 'launch\\n' >> " +
+                   shlex.quote(str(log)) + "\nexec " + shlex.quote(actual) + ' "$@"\n')
         # Controls: the probe alone goes unlogged, any other call is logged (`--help` starts no
         # sandbox) ⇒ a "no launch" assertion can fail.
         subprocess.run([str(script), "--version"], capture_output=True, check=False)

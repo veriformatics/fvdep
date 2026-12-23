@@ -76,6 +76,12 @@ def snapshot(proj: Path) -> dict[str, bytes]:
     return {str(p.relative_to(proj)): p.read_bytes() for p in sorted(proj.rglob("*")) if p.is_file()}
 
 
+def executable(path: Path, text: str) -> None:
+    """A program a case runs: a child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`)."""
+    subprocess.run(["tee", str(path)], input=text.encode(), stdout=subprocess.DEVNULL, check=True)
+    path.chmod(0o755)
+
+
 def bwrap_logger(base: Path, name: str) -> tuple[dict[str, str], Path]:
     """A PATH whose `bwrap` logs each launch's argv (one line) + runs the real one."""
     real = shutil.which("bwrap")
@@ -83,8 +89,7 @@ def bwrap_logger(base: Path, name: str) -> tuple[dict[str, str], Path]:
     shim = base / f"shim-{name}"
     shim.mkdir()
     log = base / f"bwrap-{name}.log"
-    (shim / "bwrap").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\nexec "{real}" "$@"\n')
-    (shim / "bwrap").chmod(0o755)
+    executable(shim / "bwrap", f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\nexec "{real}" "$@"\n')
     return {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}, log
 
 
@@ -529,11 +534,10 @@ def case_adapter_setup(ctx: Ctx) -> None:
     assert real, "bwrap is not on PATH"
     shim = ctx.base / "shim-adapter-setup"
     shim.mkdir()
-    (shim / "bwrap").write_text(
-        '#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = --stdin ]; then\n'
-        '    echo "bwrap: planted refusal" >&2\n    exit 1\n  fi\ndone\n'
-        f'exec "{real}" "$@"\n')
-    (shim / "bwrap").chmod(0o755)
+    executable(shim / "bwrap",
+               '#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = --stdin ]; then\n'
+               '    echo "bwrap: planted refusal" >&2\n    exit 1\n  fi\ndone\n'
+               f'exec "{real}" "$@"\n')
     before = snapshot(proj)
     res = ctx.check(proj, "--json", env={"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"})
     doc = envelope(res, 2)

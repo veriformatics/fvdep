@@ -76,6 +76,15 @@ def put(directory: Path, name: str, data: str | bytes) -> Path:
     return path
 
 
+def executable(directory: Path, name: str, text: str) -> Path:
+    """A program a case runs: a child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`)."""
+    path = directory / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["tee", str(path)], input=text.encode(), stdout=subprocess.DEVNULL, check=True)
+    path.chmod(0o700)
+    return path
+
+
 def sources(data: Mapping[str, str | bytes]) -> Sources:
     return {m: s.encode() if isinstance(s, str) else s for m, s in data.items()}
 
@@ -254,7 +263,7 @@ proof = "ProfileTrial.agrees"
         change = (str(edit[0]), edit[1]) if edit is not None else None
         real = shutil.which("bwrap")
         assert real is not None, "bwrap required by U5 T1"
-        script = put(self.directory, f"{stem}-path/bwrap", f'''#!/usr/bin/python3 -I
+        script = executable(self.directory, f"{stem}-path/bwrap", f'''#!/usr/bin/python3 -I
 import json, os, sys
 args = sys.argv[1:]
 with open({str(log)!r}, "a", encoding="utf-8") as f:
@@ -271,7 +280,6 @@ if edit is not None and any(os.path.basename(a) == "fvdep-parse" for a in args):
         f.write(edit[1])
 os.execv({real!r}, [{real!r}, *args])
 ''')
-        script.chmod(0o700)
         return script.parent
 
     def call(self, argv: list[str], *, observe: bool = False, fault: str = "",
@@ -318,9 +326,7 @@ os.execv({real!r}, [{real!r}, *args])
         return self.call(argv, observe=True, fault=fault, edit=edit)
 
     def child(self, script: str) -> Path:
-        path = put(self.directory, "child.sh", "#!/bin/sh\nset -eu\n" + script + "\n")
-        path.chmod(0o700)
-        return path
+        return executable(self.directory, "child.sh", "#!/bin/sh\nset -eu\n" + script + "\n")
 
 
 def options(library: Path | None, limits: dict[str, int] | None, result: Path | None,

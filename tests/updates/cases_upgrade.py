@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .fixtures import OLD_TOOLCHAIN, OP, OTHER, V0, consumer, differential_project, document, head, library, notice, operation, pin_index, projection, read_manifest
-from .harness import Context, case, project_bytes, put_json, read_json, unchanged
+from .harness import Context, case, executable, project_bytes, put_json, read_json, unchanged
 from .cases_status import checked, status
 
 
@@ -382,7 +382,7 @@ def head_race(c: Context) -> None:
     # Run the real git with its normal argv. After its first head fetch completes (a pin's history
     # fetch reads main too: U5b L3), change only the local fixture branch. No git result or blob data
     # is supplied by the observer.
-    wrapper.write_text(f'''#!/usr/bin/python3 -I
+    executable(wrapper, f'''#!/usr/bin/python3 -I
 import subprocess
 import sys
 from pathlib import Path
@@ -397,7 +397,6 @@ if rc == 0 and "+refs/heads/main:refs/fvdep/head" in args:
         stream.write("fetched main\\n")
 sys.exit(rc)
 ''')
-    wrapper.chmod(0o755)
     env = {"PATH": f"{bindir}:{c.env['PATH']}"}
     project = differential_project(c, old)
     d = upgrade(c, project, "--to", "1.1.0", env=env)

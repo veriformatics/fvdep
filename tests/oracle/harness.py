@@ -64,6 +64,15 @@ def put(root: Path, name: str, data: str | bytes) -> Path:
     return p
 
 
+def executable(root: Path, name: str, text: str) -> Path:
+    """A program a case runs: a child writes it (ETXTBSY otherwise: `.claude/rules/tests.md`)."""
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["tee", str(path)], input=text.encode(), stdout=subprocess.DEVNULL, check=True)
+    path.chmod(0o700)
+    return path
+
+
 def sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
@@ -441,7 +450,7 @@ class Context:
         real = shutil.which(name)
         need(real is not None, f"fixture command unavailable: {name}")
         log = self.home / f"{name}.jsonl"
-        script = put(self.home, f"shims/{name}", f"""#!/usr/bin/python3 -I
+        script = executable(self.home, f"shims/{name}", f"""#!/usr/bin/python3 -I
 import json, os, sys, time
 
 args = sys.argv[1:]
@@ -453,7 +462,6 @@ os.close(fd)
 {before_exec}
 os.execv(real, [real, *args])
 """)
-        script.chmod(0o700)
         self.env["PATH"] = f"{script.parent}:{os.environ['PATH']}"
         return log
 
