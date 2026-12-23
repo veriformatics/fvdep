@@ -196,7 +196,7 @@ selftest() {
     cfg="$scratch/selftest.gitconfig"
     printf '[gc]\n\tauto = 1\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n' >"$cfg"
     dir="$(GIT_CONFIG_GLOBAL="$cfg" copy)"
-    if git -C "$dir" count-objects -v | grep -qx 'packs: 0'; then
+    if grep -qx 'packs: 0' <<<"$(git -C "$dir" count-objects -v)"; then
         printf 'SELFTEST copy: no auto maintenance (no pack)\n'
     else
         printf "SELFTEST copy: FAILED: a probe copy runs git's auto maintenance (its objects packed)\n"
@@ -582,6 +582,7 @@ plant_masked() {
     sed -i 's/^\(      - name: Run the gate shard\)$/\1\n        continue-on-error: true/' .github/workflows/gate.yml
 }
 with_build=0 probe fanout-masked plant_masked "unconditional, unmasked" fanout_stage
+# shellcheck disable=SC2016  # the workflow's expression is literal on purpose
 plant_unbound() { sed -i '/^      SHARD: \${{ matrix.shard }}$/d' .github/workflows/gate.yml; }
 with_build=0 probe fanout-unbound plant_unbound "SHARD bound" fanout_stage
 plant_failfast() { sed -i 's/^      fail-fast: false$/      fail-fast: true/' .github/workflows/gate.yml; }
@@ -1064,6 +1065,7 @@ probe isolation plant_isolation_case "FAIL G1.env" \
 # isolation's containment check: a job that sees kthreadd (= the host's PID namespace) refuses
 # before it builds or runs a step (tools/pidns-check.sh, the default proc root planted + the
 # GitHub runner's pass dropped: a CI copy runs the check itself).
+# shellcheck disable=SC2016  # the script's own parameters are literal on purpose
 plant_isolation_pidns() {
     mkdir -p .planted-proc/1 .planted-proc/2 && echo flock >.planted-proc/1/comm &&
         echo kthreadd >.planted-proc/2/comm &&

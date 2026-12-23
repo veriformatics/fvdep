@@ -125,8 +125,8 @@ while IFS=$'\t' read -r id label fixture want code spec action; do
             mv "$ct/changed" "$doc"
             cp "$doc" "$ct/before"
             call check --check "$doc" "${options[@]}"
-            if judge && sed -n 's/^ledger: [^:]*: doc: //p' "$ct/err" |
-                grep -Eq '(^|[^[:digit:]])1([^[:digit:]]|$)'; then
+            if judge && grep -Eq '(^|[^[:digit:]])1([^[:digit:]]|$)' \
+                <<<"$(sed -n 's/^ledger: [^:]*: doc: //p' "$ct/err")"; then
                 ok=1
             fi
         fi
