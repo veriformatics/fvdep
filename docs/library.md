@@ -19,6 +19,7 @@ Binding source = `.agent/spec.md` `Decisions` (Spec modularity, Domains + deviat
 | `base64.decode_url@1.0.0` | `Fvdep.Base64.DecodeUrl.V1_0_0` | `decodeUrl : List Char → Option (List UInt8)` | RFC 4648 §5, strict as `base64.decode` |
 | `semver.parse@1.0.0` | `Fvdep.Semver.Parse.V1_0_0` | `parse : List Char → Option Fvdep.Semver.Version.V1_0_0.Version` | SemVer 2.0.0 §2, §9, §10 grammar; no `v` prefix, no whitespace |
 | `semver.compare@1.0.0` | `Fvdep.Semver.Compare.V1_0_0` | `compare : Version → Version → Ordering` | SemVer 2.0.0 §11 precedence, extended to the whole type (below) |
+| `regexp.escape@1.0.0` | `Fvdep.Regexp.Escape.V1_0_0` | `escape : List Char → List Char` | ECMA-262 §22.2.5.1 `RegExp.escape` over text (no lone surrogate) |
 
 Shared type module `Fvdep.Semver.Version.V1_0_0`: `inductive Ident | num (n : Nat) | alnum (s : List Char)`; `structure Version where major minor patch : Nat; pre : List Ident; build : List (List Char)` (deriving `DecidableEq`, `Repr`).
 
@@ -64,5 +65,6 @@ Phase-aware: everything an entry's identity covers builds in phase 1 under the i
 | `npm:base64-js@1.5.1` | 1.0.0 published, 1.1.0 preview | `fromByteArray` → `base64.encode` (published); `toByteArray` → `base64.decode`, six deviations, exact relation open (preview) | JS strings = UTF-16 code units (adapter in the statement) |
 | `crates:base64@0.22.1` | 1.0.0 published | `STANDARD.encode`/`decode` → `base64.encode`/`decode`, `URL_SAFE.encode`/`decode` → `base64.encode_url`/`decode_url` | engine = the operation name; byte inputs read through `latin1` |
 | `npm:semver@7.7.3` | 1.0.0 published | `parse` (4 deviations) + `valid` (5) → `semver.parse`, `compare` (`numeric-ids-rounded`) → `semver.compare` | numbers > 2^53−1, `trim`, a leading `v`, length > 256 = deviations; `valid`'s dropped build metadata = a deviation; loose mode uncovered |
+| `npm:escape-string-regexp@5.0.0` | 1.0.0 published | `escapeStringRegexp` → `regexp.escape` (`lone-surrogate-kept`, `fewer-escapes`) | the package escapes the syntax characters and `-` alone; the standard also a leading ASCII letter or digit, `/`, the other ASCII punctuation but `_`, white space, line terminators and lone surrogates (these the contract leaves out) |
 
 Exact operation names, domains, deviation lists + the typed exact relations (models, domains, guards, behaviours, adapters) = each entry's record + the U10 contract's L (algebra in Decisions); `fvdep profile <p>@<v> --check -- <adapter>` samples each model against its package (stage `profile-check`: the harnesses under `profiles/`).
