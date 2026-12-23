@@ -1,5 +1,5 @@
 import Fvdep.Version
-import FvdepCore.Grow.Download
+import FvdepCore.Grow.Finish
 import FvdepCore.Grow.Overview
 import FvdepCore.Grow.Queue
 import FvdepCore.Grow.Rank
@@ -21,6 +21,11 @@ inductive How where
   | decline
   | abandon
   deriving DecidableEq, Repr
+
+/-- A6: the end + its reason as `finish`'s mode. -/
+def How.mode : How → String → Finish.Mode
+  | .decline, r => .decline r
+  | .abandon, r => .abandon r
 
 /-- C1's commands, their operands checked. -/
 inductive Cmd where
@@ -234,8 +239,8 @@ def sha512 (b : ByteArray) : String := FvdepIO.Hash.sha512Hex b
 
 /-- The whole command line as a plan: a parsed command = its plan (`queue`: Q2–Q4; `rank`: K;
 `next`: C3 over G2's base read; `start`: A3 over SHA-256 + SHA-512; `input`: A7 over SHA-256;
-`status`: C4; the others = the interim refusal until their plans land), every other line =
-`fixed`'s outcome. -/
+`finish` + `attach`: A6 + A8 over SHA-256; `status`: C4; `admit` = the interim refusal until its
+plan lands), every other line = `fixed`'s outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match parse args with
   | some (.queueAdd t) => Queue.addPlan t
@@ -245,6 +250,8 @@ def plan (args : List String) : Plan UInt32 :=
   | some .next => Next.plan sha
   | some .start => Start.plan sha sha512
   | some (.input n u) => Download.plan sha n u
+  | some (.finish n h r) => Finish.plan sha (h.mode r) n
+  | some (.attach n) => Finish.plan sha .attach n
   | some .status => Overview.plan sha
   | some c => emit (refusal [pendingLine c])
   | none => emit (fixed args)

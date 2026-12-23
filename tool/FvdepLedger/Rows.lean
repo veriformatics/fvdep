@@ -19,6 +19,10 @@ import FvdepAudit.Grow.Delta.Proof
 import FvdepAudit.Grow.Download.Proof.Allowed
 import FvdepAudit.Grow.Download.Proof.Commit
 import FvdepAudit.Grow.Download.Proof.Run
+import FvdepAudit.Grow.Drop.Proof
+import FvdepAudit.Grow.Finish.Proof.Allowed
+import FvdepAudit.Grow.Finish.Proof.Commit
+import FvdepAudit.Grow.Finish.Proof.Run
 import FvdepAudit.Grow.Move.Proof.Valid
 import FvdepAudit.Grow.Next.Proof
 import FvdepAudit.Grow.Overview.Proof
@@ -2286,6 +2290,28 @@ def fenceInput : Prop :=
     Download.decide cfg n url b h d st now = .write next ops refs out →
       ∃ a, FirstN st.attempts n a ∧ a.ended = none ∧ now < a.lease
 
+/-- U13 A4 `fenceFinish` (`fenceExact` for `finish`): a write decision of `finish`'s commit
+(either end, any reason) follows the fence passing at the commit's clock reading — the first
+attempt numbered `n` open, its lease after `now`. -/
+def fenceFinish : Prop :=
+  ∀ (cfg : Config) (why : String) (m : Finish.Mode) (n : Nat) (items : List Drop.Item)
+    (d : Overview.Dirs) (st : State) (now : Nat) (next : State) (ops : List Op) (refs : List RefOp)
+    (out : List String),
+    (m = .decline why ∨ m = .abandon why) →
+      Finish.decide cfg m n items d st now = .write next ops refs out →
+      ∃ a, FirstN st.attempts n a ∧ a.ended = none ∧ now < a.lease
+
+/-- U13 A4 + A8 `fenceAttach` (`fenceExact` for `attach`, its ended case apart): a write
+decision of `attach`'s commit follows the fence passing at the commit's clock reading — the first
+attempt numbered `n` open with its lease after `now`, or ended other than `superseded`. -/
+def fenceAttach : Prop :=
+  ∀ (cfg : Config) (n : Nat) (items : List Drop.Item) (d : Overview.Dirs) (st : State) (now : Nat)
+    (next : State) (ops : List Op) (refs : List RefOp) (out : List String),
+    Finish.decide cfg .attach n items d st now = .write next ops refs out →
+      ∃ a,
+        FirstN st.attempts n a ∧
+          (a.ended = none ∧ now < a.lease ∨ ∃ e, a.ended = some e ∧ e.result ≠ .superseded)
+
 end FvdepLedger.Rows.FenceClaims
 
 namespace FvdepLedger.Rows.AdmissionClaims
@@ -2546,9 +2572,10 @@ stdout, exit 0; every other line = one usage line on stderr, stdout empty, exit 
 def cliGrowFixed : Prop := ∀ args : List String, FixedS args (fixed args)
 
 /-- U13 C1 `cliGrowRoutes`: a parsed queue command runs its plan, a parsed `rank` line runs K's
-plan, a parsed `next` line C3's, a parsed `input` line A7's + a parsed `status` line C4's, each over
-SHA-256 (`sha`), a parsed `start` line A3's over SHA-256 + SHA-512 (`sha512`); a line outside the
-grammar runs `fixed`'s outcome. -/
+plan, a parsed `next` line C3's, a parsed `input` line A7's, a parsed `finish` line A6's (its mode =
+the end + the reason), a parsed `attach` line A8's + a parsed `status` line C4's, each over SHA-256
+(`sha`), a parsed `start` line A3's over SHA-256 + SHA-512 (`sha512`); a line outside the grammar
+runs `fixed`'s outcome. -/
 def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
@@ -2558,6 +2585,11 @@ def cliGrowRoutes : Prop :=
       (parse args = some .next → plan args = Next.plan sha) ∧
       (parse args = some .start → plan args = Start.plan sha sha512) ∧
       (∀ n u, parse args = some (.input n u) → plan args = Download.plan sha n u) ∧
+      (∀ n r,
+        parse args = some (.finish n .decline r) → plan args = Finish.plan sha (.decline r) n) ∧
+      (∀ n r,
+        parse args = some (.finish n .abandon r) → plan args = Finish.plan sha (.abandon r) n) ∧
+      (∀ n, parse args = some (.attach n) → plan args = Finish.plan sha .attach n) ∧
       (parse args = some .status → plan args = Overview.plan sha) ∧
       (parse args = none → plan args = emit (fixed args))
 
@@ -2812,6 +2844,93 @@ def inputRequest : Prop :=
   Download.inputCap = 67108864 ∧ Download.inputSecs = 300 ∧ Download.inputAccepts = [200]
 
 end FvdepLedger.Rows.InputClaims
+
+namespace FvdepLedger.Rows.FinishClaims
+
+open FvdepCore FvdepCore.Grow FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Finish.Spec
+
+/-- U13 A6 + A8 `finishOrder`: a completed run of `finish <n> --decline|--abandon <reason>` (mode
+`.decline` | `.abandon` with the reason) | `attach <n>` (mode `.attach`) = `FinishRun` (S1's
+root, created when absent; S4's state, S5's settings, B6's clock, then A4's fence at that reading
+— a refusal = its line —; F3's listings of the attempt's directories, R3's intake of its
+`drop/`, then A2's commit with F1's floor + F3's sweep, every read its premise; then the
+lines). -/
+def finishOrder : Prop :=
+  ∀ (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (code : UInt32), Plan.Runs (Finish.plan sha m n) evs (some code) ↔ FinishRun sha m n evs code
+
+/-- U13 N2 `finishPrefix`: an interrupted run of `finish` | `attach` = a prefix of a completed
+one. -/
+def finishPrefix : Prop :=
+  ∀ (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Finish.plan sha m n) evs none → ∃ rest code, FinishRun sha m n (evs ++ rest) code
+
+/-- U13 N2 + A6 + A8 + R3 `finishAllowed`: every effect of every run of `finish` | `attach`,
+completed or interrupted, is one `FinishAllowed` names — attempt `n`'s four listings, a read of
+one of its drop files (64 MiB), the commit step's lock, read, replace + sweep, a removal of one
+name in attempt `n`'s `inputs/`, `record/` or `record/files/`, its `record/files/` ensured + a
+copy put there; no request, no git call. -/
+def finishAllowed : Prop :=
+  ∀ (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32), Plan.Runs (Finish.plan sha m n) evs r → ∀ x ∈ evs, FinishAllowed n x.1
+
+/-- U13 A6 + A8 + A2 + R3 `finishCommit`: a write decision of the commit (over the re-read state
+`st` at the commit's clock reading `now`, the drop's items, the listings `d`) =
+`FinishCommitS`: A4's fence passing at `now`; the drop's new items (a recorded name with other
+bytes = the batch refused), at least one for `attach`; the mode's change (`finish`: the end at
+`now` with the new files recorded; `attach`: the new files appended); the attempt's unnamed
+files removed + the new files copied into `record/files/`; no ref; the mode's lines. -/
+def finishCommit : Prop :=
+  ∀ (cfg : Config) (m : Finish.Mode) (n : Nat) (items : List Drop.Item) (d : Overview.Dirs)
+    (st : State) (now : Nat) (next : State) (ops : List Op) (refs : List RefOp) (out : List String),
+    Finish.decide cfg m n items d st now = .write next ops refs out →
+      FinishCommitS cfg m n items d st now next ops refs out
+
+/-- U13 A8 `attachKeep`: nothing written at the commit = an `attach` whose drop holds no new
+file for an attempt passing A4's `attach` fence; no line. -/
+def attachKeep : Prop :=
+  ∀ (cfg : Config) (m : Finish.Mode) (n : Nat) (items : List Drop.Item) (d : Overview.Dirs)
+    (st : State) (now : Nat) (out : List String),
+    Finish.decide cfg m n items d st now = .keep out → KeepS m n items st now out
+
+/-- Interface §1's line rule for `finish` + `attach` `finishLines`: every text write of every
+run = lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def finishLines : Prop :=
+  ∀ (sha : ByteArray → String) (m : Finish.Mode) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32),
+    Plan.Runs (Finish.plan sha m n) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+end FvdepLedger.Rows.FinishClaims
+
+namespace FvdepLedger.Rows.GrowDropClaims
+
+open FvdepCore FvdepCore.Grow
+
+/-- U13 R3 `dropIntake`: the intake of an attempt's `drop/`, whatever continues it, runs exactly
+as `DropS` (the listing without following a link, the entries checked in name-byte order, the
+count + the batch's listed bytes, then each file read once within the caps), the continuation's
+runs following with the items read. -/
+def dropIntake : Prop :=
+  ∀ (sha : ByteArray → String) (root : String) (n : Nat) (k : List Drop.Item → Plan Outcome)
+    (evs : FvdepAudit.Grow.Run.Spec.Evs) (res : Outcome)
+    (P : List Drop.Item → FvdepAudit.Grow.Run.Spec.Evs → Prop),
+    (∀ items rest, Plan.Runs (k items) rest (some res) ↔ P items rest) →
+      (Plan.Runs (Drop.intake sha root n k) evs (some res) ↔
+        FvdepAudit.Grow.Drop.Spec.DropS sha root n evs res P)
+
+/-- U13 R3 `dropFresh`: at the commit the items meet the attempt's recorded files as `freshS`: a
+recorded name with the same size + SHA-256 = nothing, with others = the batch refused, a new name
+kept. -/
+def dropFresh : Prop :=
+  ∀ (fs : List Rec) (is : List Drop.Item), Drop.fresh fs is = FvdepAudit.Grow.Drop.Spec.freshS fs is
+
+end FvdepLedger.Rows.GrowDropClaims
 
 namespace FvdepLedger.Rows.GrowStatusClaims
 
@@ -12960,6 +13079,68 @@ def growInputRow : Row :=
     residue := ["growth-io", "http", "sha", "project-snapshot", "sys-shim", "os"]
     unproven := [] }
 
+/-- U13 A6 + A8: `finish` + `attach` as one pure effect plan over the mode. -/
+def growFinishRow : Row :=
+  { component := `FvdepCore.Grow.Finish
+    contract := "U13 A2, A4, A6, A8, B6, F1, F3, R3, S1, S4, S5, S7"
+    claim :=
+      "A completed run of `finish <n> --decline|--abandon <reason>` | `attach <n>` = " ++
+        "`FinishRun` (`finishOrder`: S1's root, created when absent; S4's state, S5's " ++
+        "settings, B6's clock, then A4's fence at that reading — `finish`: attempt `n` open " ++
+        "+ live; `attach`: open + live, or ended other than `superseded` —, a refusal = its " ++
+        "line; F3's listings of the attempt's directories, R3's intake of its `drop/` (the " ++
+        "names + kinds + sizes checked, then each file read whole), then A2's commit with F1's " ++
+        "floor + F3's sweep, every read its premise); an interrupted run = a prefix of a " ++
+        "completed one (`finishPrefix`); every effect = one `FinishAllowed` names: attempt " ++
+        "`n`'s listings + drop reads, the commit step's lock, read, replace + sweep, a removal " ++
+        "of one of attempt `n`'s unnamed files, its `record/files/` + a copy there, no request " ++
+        "or git call (`finishAllowed`); a commit's write = the mode's change at the commit's " ++
+        "clock reading over the re-read state — the fence passing, the drop's new files (at " ++
+        "least one for `attach`) —, the removals + copies, no ref (`finishCommit`); nothing " ++
+        "written = an `attach` whose drop holds no new file (`attachKeep`); a write follows " ++
+        "the fence passing at that reading (`fenceFinish`, `fenceAttach`); every text write = " ++
+        "escaped lines (`finishLines`); a parsed `finish` | `attach` line runs this plan over " ++
+        "SHA-256 (`cliGrowRoutes`). Data tier, tested (`lake test` GrowFinishT, tester-16's " ++
+        "attempt + drop groups): the drop's refusal texts, the lines."
+    claims :=
+      [(``FinishClaims.finishOrder, ``FvdepAudit.Grow.Finish.Proof.finish_exact),
+        (``FinishClaims.finishPrefix, ``FvdepAudit.Grow.Finish.Proof.finish_prefix),
+        (``FinishClaims.finishAllowed, ``FvdepAudit.Grow.Finish.Proof.finish_allowed),
+        (``FinishClaims.finishCommit, ``FvdepAudit.Grow.Finish.Proof.finish_commit),
+        (``FinishClaims.attachKeep, ``FvdepAudit.Grow.Finish.Proof.attach_keep),
+        (``FinishClaims.finishLines, ``FvdepAudit.Grow.Finish.Proof.finish_lines),
+        (``FenceClaims.fenceFinish, ``FvdepAudit.Grow.Finish.Proof.fence_finish),
+        (``FenceClaims.fenceAttach, ``FvdepAudit.Grow.Finish.Proof.fence_attach),
+        (``GrowRunClaims.commitOnExact, ``FvdepAudit.Grow.Run.Proof.runs_commitOn),
+        (``GrowCliClaims.cliGrowRoutes, ``FvdepAudit.Grow.Cli.Proof.plan_routes)]
+    subject := ``FvdepCore.Grow.Finish.plan
+    path := [``FvdepIO.Grow.main, ``FvdepCore.Grow.Cli.plan, ``FvdepCore.Grow.Finish.plan]
+    noCaller := ""
+    residue := ["growth-io", "sha", "project-snapshot", "sys-shim", "os"]
+    unproven := [] }
+
+/-- U13 R3: the drop intake (`finish`, `attach`; `admit` at U13-P6). -/
+def growDropRow : Row :=
+  { component := `FvdepCore.Grow.Drop
+    contract := "U13 R3, F3"
+    claim :=
+      "R3's intake of an attempt's `drop/`: the entries checked in name order (`judge` = " ++
+        "`judgeS`: plain UTF-8 names, `admission.txt` reserved, regular files of at most " ++
+        "64 MiB; `check` = `checkS`: at most 64 names, 256 MiB in all), each file read whole " ++
+        "(`DropS`), then at the commit the items against the attempt's recorded files " ++
+        "(`fresh` = `freshS`: a recorded name with the same size + SHA-256 = nothing, with " ++
+        "others = the batch refused) + the copies (`copies` = `copiesS`) (`dropIntake`, " ++
+        "`dropFresh`; `finishOrder` + `finishCommit` build on them). The texts = tested " ++
+        "presentation (`lake test` GrowFinishT, tester-16's drop group)."
+    claims :=
+      [(``GrowDropClaims.dropIntake, ``FvdepAudit.Grow.Drop.Proof.runs_intake),
+        (``GrowDropClaims.dropFresh, ``FvdepAudit.Grow.Drop.Proof.fresh_eq)]
+    subject := ``FvdepCore.Grow.Drop.intake
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U13 G4 + F3: the ref listing's reader + growth's names. -/
 def growRefsRow : Row :=
   { component := `FvdepCore.Grow.Refs
@@ -13200,8 +13381,8 @@ def ledger : Ledger :=
         growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
         growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
         growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growInputRow,
-        growRefsRow, growStatusRow, growRootRow, growCommitRow, growEmitRow, growExecuteRow,
-        growHttpRow]
+        growFinishRow, growDropRow, growRefsRow, growStatusRow, growRootRow, growCommitRow,
+        growEmitRow, growExecuteRow, growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
