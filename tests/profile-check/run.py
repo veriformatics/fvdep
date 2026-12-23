@@ -31,7 +31,8 @@ FVDEP = ROOT / "tool/.lake/build/bin/fvdep"
 WORK = ROOT / ".gate/profile-check"
 SKIP = {".scratch", ".git", ".gate", ".tools", "prototype", "tests", "tool", "examples"}
 TREES = ("profile-node", "profile-rust", "base64-js", "semver", "base64-crate", "cpython")
-# The launch set (contract U10 L1–L4): each id's operations over its nonempty entries.
+# The library's profiles (contract U10 L1–L4 + the growth merges' rows, U13 M2): each id's operations over its
+# nonempty entries.
 LAUNCH = {
     "crates:base64@0.22.1": {"STANDARD.encode", "STANDARD.decode", "URL_SAFE.encode", "URL_SAFE.decode"},
     "cpython:base64@3.14": {"b64encode", "urlsafe_b64encode", "b64decode_validate"},

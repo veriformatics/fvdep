@@ -827,8 +827,6 @@ def register_cli_schema(ctx: Any) -> None:
     def schema_launch() -> None:
         obs = ctx.observe("launch-schema", launch=True)
         value = ctx.document(obs)
-        # Contract U10 C3: n = operations + profile rows (contract L: five launch profile entries).
-        ctx.eq(obs.proc.stdout, b"Wrote index.json (11 entries)\n", "one stdout line + count")
         ctx.eq(set(value), {"notices", "operations", "profiles", "removed", "schema", "toolchain"},
                "root keys")
         ctx.eq(value["schema"], 2, "schema")
@@ -873,6 +871,9 @@ def register_cli_schema(ctx: Any) -> None:
                  [(o["name"], o["contract"], [d["name"] for d in o["deviations"]])
                   for o in x["operations"]]) for x in value["profiles"]],
                launch, "launch profile entries")
+        # Contract U10 C3: n = operations + profile rows.
+        ctx.eq(obs.proc.stdout, f"Wrote index.json ({len(ctx.fx.LAUNCH) + len(launch)} entries)\n".encode(),
+               "one stdout line + count")
         for row in value["profiles"]:
             ctx.eq(set(row), {"area", "artifact", "digest", "id", "module", "notes", "operations",
                               "options", "runtime", "uncovered", "version"}, "profile row fields")

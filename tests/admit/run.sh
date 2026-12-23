@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # U7 Part B G (contract docs/contracts/U7-judge.md, stage `admit`): `fvdep admit` end to end —
-# `admit.launch` = the repo root admits exactly the launch library (stdout = the six
-# `ADMITTED <id>@1.0.0` lines in registry order, then the launch profiles' lines — contract U10 L: the four
-# published entries `ADMITTED`, the preview's `PREVIEW` + its open exact relation —, nothing else, exit 0;
+# `admit.launch` = the repo root admits exactly the library (stdout = each operation's
+# `ADMITTED <id>@1.0.0` line in registry order, then the profiles' lines — contract U10 B2: each
+# published entry's `ADMITTED`, the preview's `PREVIEW` + its open exact relation —, nothing else, exit 0;
 # stderr holds the scope line);
 # `admit.proof-failures` = a copy whose proof build fails each way B6 names (a header that does not
 # parse, an import of a proof module Σ lacks, an import cycle, an importer of a failed module, a
 # compile error under one proof registry): each module fails alone, so only `semver.parse` is
-# refused (`proof build failed (<its compile's reason>)`), the other five admitted, exit 1;
+# refused (`proof build failed (<its compile's reason>)`), the others admitted, exit 1;
 # `admit.cache-inside` + `admit.cache-beside` = B10 (a relative cache inside `<dir>` refused, an
 # absent one beside it passed); `admit.base-unknown` = B9 (`--base` naming no commit);
 # `admit.candidate` = B5's oracle (`fvdep-dev admit . --candidate` vs `index.json`);
@@ -30,7 +30,7 @@ scope='^Admitted scope: library snapshot [0-9a-f]{64}, verification profile fvde
 scope+='checked = each entry'"'"'s statement closure; not published, not delivered; trusted base: '
 scope+='fvdep trust$'
 admitted() { printf 'ADMITTED %s@1.0.0\n' "$@"; }
-# The launch profiles' lines (U10 B2: the published entries, then the previews, registry order each).
+# The profiles' lines (U10 B2: the published entries, then the previews, registry order each).
 profiles() {
     printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
         'ADMITTED npm:base64-js@1\.5\.1@1\.0\.0' 'ADMITTED npm:semver@7\.7\.3@1\.0\.0' \
