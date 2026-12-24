@@ -1,6 +1,6 @@
 # Evidence branches of IMPLEMENT (never pushed)
 
-A unit's red revisions, mutant scripts + review snapshots. Retired at the phase close: each branch below = a head of one git bundle on the maintainer's machine (it holds the old history with its personal labels → never public); `git fetch <bundle> <branch>:<branch>` restores one.
+A unit's red revisions, mutant scripts + review snapshots. Retired at the phase close: each branch below = a head of one git bundle on the maintainer's machine (it holds the old history with its personal labels → never public); `git fetch <bundle> <branch>:<branch>` restores one. A head without an entry here (most of U10's `-red` branches, review + development snapshots): `git bundle list-heads <bundle>`.
 
 ## Teammate branches
 
