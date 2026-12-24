@@ -3,21 +3,22 @@ import FvdepAudit.Workflow.Lock.Spec
 import FvdepAudit.Workflow.Outdated.Spec
 import FvdepCore.Workflow.Upgrade
 
-/-! `fvdep upgrade <id> [--to <ver>] [--json]` written apart (contract
+/-! `fvdep upgrade <id>… [--to <ver>] [--json]` written apart (contract
 `docs/contracts/U11-updates.md` U1–U4, S1, T9): a complete run as a relation over the observation
-answers, parametrized by where it ends (`Tails`) — Q1's project, K1's guard, Q3 (the id a manifest
-module), Q4, W1, Q5's pinned snapshot, the target (a `--to` version the pinned snapshot lists reads
-no head; else F2's `RefreshRun` + the target over its record, the pin moved to exactly the record's
-commit when the pinned snapshot lacks the target), T9's `proof_for` over the final tree's feed, M′,
+answers, parametrized by where it ends (`Tails`) — Q1's project, K1's guard, Q3 (every id a manifest
+module), Q4, W1, Q5's pinned snapshot, the targets (a `--to` version that a pinned snapshot of this
+toolchain lists reads no head; else F2's `RefreshRun` + each target over its record, the pin moved
+to exactly the record's commit when the pinned snapshot is on another toolchain or lacks a target),
+T9's `proof_for` per target over the final tree's feed, M′,
 `check`'s chain over M′ (`ServedRun` without a refresh, else `LakeRun` with the refresh's record;
 then `CaptureRun`, `LoopRun`), the clock once, the commit step (P9, the receipts, the lock's bytes,
 M′'s printed bytes read back by Q3's reader, J2's layout over every outcome the step can reach), the
 replaces (the lock, then the manifest when it changed), the writes. `UpgradeRun` = a complete run
 (`runTails`); `Decided` = the prefix before a replace (`decTails`). Shared with the shipped code:
 `check`'s + `lock`'s pieces + their claims, F2's `RefreshRun`, O1's `pinFeedS`, the target
-(`targetOf`: claim `upgradeTarget`), T9's choice (`transportChoice`: claim `transportChoiceExact`),
+(`targetsOf`: claim `upgradeTarget`), T9's choices (`movesOf`: claim `transportChoiceExact`),
 M′ (`upgraded`: `upgradeTarget`), J2's layout check (`layoutOk`) + the writes' layouts
-(`upgradeResults`), the texts (`doneLine`, `unlistedText`, `noneText`, `disagreeText`: claimed
+(`upgradeResults`), the texts (`doneLines`, `unlistedText`, `noneText`, `disagreeText`: claimed
 apart, `upgradeTextsExact`; `commitLine` + `present`: tested presentation). -/
 
 namespace FvdepAudit.Workflow.Upgrade.Spec
@@ -27,7 +28,7 @@ open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workf
 open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Lifecycle (Feed Record Step)
 open FvdepCore.Workflow.Fetch (Refreshed failedLine)
-open FvdepCore.Workflow.Upgrade (Base Outcome targetOf transportChoice upgraded doneLine layoutOk
+open FvdepCore.Workflow.Upgrade (Base Move Outcome targetsOf movesOf upgraded doneLines layoutOk
   layoutStop unlistedText noneText disagreeText texts envelope)
 open FvdepCore.Project (FileObs selectProject)
 open FvdepAudit.Workflow.Check.Spec
@@ -46,6 +47,16 @@ def ListedS (i : FvdepCore.Index.IndexFile) (m : ModuleId) (w : EntryVersion) : 
 instance (i : FvdepCore.Index.IndexFile) (m : ModuleId) (w : EntryVersion) :
     Decidable (ListedS i m w) :=
   inferInstanceAs (Decidable (∃ o ∈ i.operations, o.id = m ∧ o.version = w))
+
+/-- U1's targets: each requested entry + its version. -/
+abbrev Targets := List (FvdepCore.Manifest.Entry × EntryVersion)
+
+/-- U1: the index lists every target. -/
+def ListsAllS (i : FvdepCore.Index.IndexFile) (ts : Targets) : Prop :=
+  ∀ t ∈ ts, ListedS i t.1.decl.module t.2
+
+instance (i : FvdepCore.Index.IndexFile) (ts : Targets) : Decidable (ListsAllS i ts) :=
+  inferInstanceAs (Decidable (∀ t ∈ ts, ListedS i t.1.decl.module t.2))
 
 /-- U1: the feed lists `m`@`w` as an operation. -/
 def FeedListsS (f : Feed) (m : ModuleId) (w : EntryVersion) : Prop :=
@@ -67,29 +78,43 @@ def TargetS (m : ModuleId) (i : FvdepCore.Index.IndexFile) (to : Option EntryVer
     | none =>
       LatestS r.document (snapshotS (some r) i) m none ∧ st = plainS .usage (noneText m r.commit)
 
-/-- U1's M′ entry written apart: an entry of `m` takes version `w` + `proof_for` `pf`, every other
-field kept; another entry stays as it is. -/
-def EntryUpS (m : ModuleId) (w : EntryVersion) (pf : Option EntryVersion)
-    (e e' : FvdepCore.Manifest.Entry) : Prop :=
-  if e.decl.module = m then
-    e'.decl.module = e.decl.module ∧
-      e'.decl.version = w ∧
-      e'.decl.shape = e.decl.shape ∧
-      e'.decl.kind = e.decl.kind ∧
-      e'.decl.impl = e.decl.impl ∧
-      e'.decl.proof = e.decl.proof ∧
-      e'.decl.adapter = e.decl.adapter ∧
-      e'.implModules = e.implModules ∧ e'.proofModules = e.proofModules ∧ e'.proofFor = pf
-  else e' = e
+/-- U1's targets written apart (`upgradeTarget`): one per requested entry, in order, each as
+`TargetS` says; a refusal = the first entry's without a target. -/
+def TargetsS (es : List FvdepCore.Manifest.Entry) (i : FvdepCore.Index.IndexFile)
+    (to : Option EntryVersion) (r : Record) : Except Stop Targets → Prop
+  | .ok ts => ts.map (·.1) = es ∧ ∀ t ∈ ts, TargetS t.1.decl.module i to r (.ok t.2)
+  | .error st =>
+    ∃ pre e post,
+      es = pre ++ e :: post ∧
+        (∀ x ∈ pre, ∃ w, TargetS x.decl.module i to r (.ok w)) ∧
+        TargetS e.decl.module i to r (.error st)
+
+/-- U1's M′ entry written apart: an entry of a moved module takes that module's first move's version
++ `proof_for`, every other field kept; another entry stays as it is. -/
+def EntryUpS (ms : List Move) (e e' : FvdepCore.Manifest.Entry) : Prop :=
+  (∃ pre x post,
+      ms = pre ++ x :: post ∧
+        (∀ y ∈ pre, y.module ≠ e.decl.module) ∧
+        x.module = e.decl.module ∧
+        e'.decl.module = e.decl.module ∧
+        e'.decl.version = x.version ∧
+        e'.decl.shape = e.decl.shape ∧
+        e'.decl.kind = e.decl.kind ∧
+        e'.decl.impl = e.decl.impl ∧
+        e'.decl.proof = e.decl.proof ∧
+        e'.decl.adapter = e.decl.adapter ∧
+        e'.implModules = e.implModules ∧
+        e'.proofModules = e.proofModules ∧ e'.proofFor = x.proofFor) ∨
+    (∀ x ∈ ms, x.module ≠ e.decl.module) ∧ e' = e
 
 /-- U1's M′ written apart (`upgradeTarget`): the pin `pin`, the policy kept, the entries
 pointwise (`EntryUpS`), in order. -/
-def UpgradedS (mf : FvdepCore.Manifest.ManifestFile) (m : ModuleId) (w : EntryVersion)
-    (pf : Option EntryVersion) (pin : Commit) (mf' : FvdepCore.Manifest.ManifestFile) : Prop :=
+def UpgradedS (mf : FvdepCore.Manifest.ManifestFile) (ms : List Move) (pin : Commit)
+    (mf' : FvdepCore.Manifest.ManifestFile) : Prop :=
   mf'.library = pin ∧
     mf'.policy = mf.policy ∧
     mf'.modules.length = mf.modules.length ∧
-    ∀ (k : Nat) e e', mf.modules[k]? = some e → mf'.modules[k]? = some e' → EntryUpS m w pf e e'
+    ∀ (k : Nat) e e', mf.modules[k]? = some e → mf'.modules[k]? = some e' → EntryUpS ms e e'
 
 /-- U11 S1 (`upgrade`): the original pin's operation notices, kept after the pin moved. -/
 def pinNoticesS (i : FvdepCore.Index.IndexFile) : List FvdepCore.Status.Notice :=
@@ -121,6 +146,39 @@ def ChoiceS (f : Feed) (e : FvdepCore.Manifest.Entry) (w : EntryVersion)
     (pf : Option EntryVersion) : Prop :=
   CarriesS f e w ∧ pf = some (originS e) ∨ ¬CarriesS f e w ∧ pf = none
 
+/-- T9 per target written apart (`movesOf`): one move per target, in order — its module, its
+version, `proof_for` as `ChoiceS` says over the feed; none without a feed. -/
+def MovesS (f : Option Feed) (ts : Targets) (ms : List Move) : Prop :=
+  ms.length = ts.length ∧
+    ∀ (k : Nat) t x,
+      ts[k]? = some t →
+        ms[k]? = some x →
+        x.module = t.1.decl.module ∧
+          x.version = t.2 ∧
+          match f with
+          | some f => ChoiceS f t.1 t.2 x.proofFor
+          | none => x.proofFor = none
+
+/-- U1: the pin's move after a result line — its two commits' first 12 hex digits; no move =
+nothing. -/
+def pinMoveS : Option (Commit × Commit) → String
+  | none => ""
+  | some (a, z) =>
+    " (library commit " ++ toString ((toString a).take 12) ++ " → " ++
+      toString ((toString z).take 12) ++
+      ")"
+
+/-- U1's result line of one target written apart (`upgradeTextsExact`): its version stays = `already
+at`, else its move; then the pin's move. -/
+def doneLineS (moved : Option (Commit × Commit)) (t : FvdepCore.Manifest.Entry × EntryVersion) :
+    String :=
+  if t.1.decl.version = t.2 then
+    toString t.1.decl.module ++ " is already at " ++ toString t.2 ++ pinMoveS moved
+  else
+    "Upgraded " ++ toString t.1.decl.module ++ " from " ++ toString t.1.decl.version ++ " to " ++
+      toString t.2 ++
+      pinMoveS moved
+
 /-! ## The ends of a run -/
 
 /-- Where a run ends, written apart: a stop (`stop`), the clock's refusal after the loop (`clock`),
@@ -129,10 +187,10 @@ the first replace), the replaces over the decided files + bytes, then the writes
 structure Tails where
   stop : Stop → Evs → UInt32 → Prop
   clock : List Stop → Evs → UInt32 → Prop
-  fin : Report → Outcome → Option (Commit × Commit) → String → Evs → UInt32 → Prop
+  fin : Report → Outcome → Option (Commit × Commit) → List String → Evs → UInt32 → Prop
   replace :
     Report →
-      Option (Commit × Commit) → String → List (ProjectFile × ByteArray) → Evs → UInt32 → Prop
+      Option (Commit × Commit) → List String → List (ProjectFile × ByteArray) → Evs → UInt32 → Prop
 
 /-- A stop's writes under `upgrade`: its line on stderr; `--json` (J1): then its envelope, the
 last write. -/
@@ -157,7 +215,7 @@ def ClockStopped (json : Bool) (errs : List Stop) (evs : Evs) : Prop :=
 /-- U1–U3's writes after the commit step: text — stdout, then stderr when it holds a line, the
 exit; `--json` (J1) — that stderr, then the envelope (the last write), exit = the envelope's. -/
 def Finished (json : Bool) (r : Report) (k : Outcome) (moved : Option (Commit × Commit))
-    (done : String) (evs : Evs) (code : UInt32) : Prop :=
+    (done : List String) (evs : Evs) (code : UInt32) : Prop :=
   let errs := if (texts r k done).2.1 = [] then [] else [(.err (Out (texts r k done).2.1), .done)]
   if json then
     evs = errs ++ [(.outBytes (jsonLine (envelope r k moved)), .done)] ∧
@@ -205,7 +263,7 @@ def decTails (e : FvdepCore.Eff) : Tails where
 
 /-- J2's layout over every outcome the step can reach (`layoutOk`: `upgradeResults`), then the
 replaces; a failure = the typed no-write stop `layoutStop`. -/
-def LaidOutS (T : Tails) (r : Report) (moved : Option (Commit × Commit)) (done : String)
+def LaidOutS (T : Tails) (r : Report) (moved : Option (Commit × Commit)) (done : List String)
     (fs : List (ProjectFile × ByteArray)) (evs : Evs) (code : UInt32) : Prop :=
   if layoutOk r moved (fs.map (·.1)) = true then T.replace r moved done fs evs code
   else T.fin r (.failed [] layoutStop) moved done evs code
@@ -216,7 +274,7 @@ def readBackStopS : Stop := plainS .internal "internal: the upgraded fvdep.toml 
 /-- U1: Q3's reader over M′'s printed bytes — the text stage, Lake's parse, `validate` — gives M′
 back (else `readBackStopS`, before any replace); then `LaidOutS`. -/
 def ReadBackS (T : Tails) (dir : String) (r : Report) (moved : Option (Commit × Commit))
-    (done : String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
+    (done : List String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
     (fs : List (ProjectFile × ByteArray)) (evs : Evs) (code : UInt32) : Prop :=
   match manifestTextS dir (.bytes mb) with
   | .error _ => T.fin r (.failed [] readBackStopS) moved done evs code
@@ -234,11 +292,10 @@ results under S1's snapshot (`ctxSnapshotS`; refused = nothing written), each mo
 lock = the final pin + the receipts within schema 1 + 1 MiB, then — M′ = M — the lock alone, else
 M′'s printed bytes within 64 KiB read back as M′ (`ReadBackS`), the lock then the manifest; J2's
 layout (`LaidOutS`); every failure a typed stop before any replace (`fin`). -/
-def CommitS (T : Tails) (b : Base) (moved : Option (Commit × Commit)) (w : EntryVersion) (c : Ctx)
+def CommitS (T : Tails) (b : Base) (moved : Option (Commit × Commit)) (done : List String) (c : Ctx)
     (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs) (code : UInt32) :
     Prop :=
   let r := reportS { c with lock := none } t outs
-  let done := doneLine b c.mf w moved
   if
       ((outs.map fun x =>
               (resultS x.2, retraction (ctxSnapshotS c) x.1.decl.module x.1.decl.version)).all
@@ -284,12 +341,12 @@ def CommitS (T : Tails) (b : Base) (moved : Option (Commit × Commit)) (w : Entr
 /-- U1 + S1 after M′: `check`'s chain over M′ — L3's read of the record when no refresh ran
 (`ServedRun`), else Q6 with the refresh's record (`LakeRun`); the capture; every module; the clock
 once (outside D2's UTC = the clock's refusal after the loop's exit-2 causes); the commit step. -/
-def ChainS (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (w : EntryVersion)
+def ChainS (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (ts : Targets)
     (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
-    (prior : List FvdepCore.Status.Notice) (rec : Option Record) (pf : Option EntryVersion)
-    (evs : Evs) (code : UInt32) : Prop :=
+    (prior : List FvdepCore.Status.Notice) (rec : Option Record) (feed : Option Feed) (evs : Evs)
+    (code : UInt32) : Prop :=
   let moved := if pin = b.mf.library then none else some (b.mf.library, pin)
-  let mf' := upgraded b.mf b.entry.decl.module w pf pin
+  let mf' := upgraded b.mf (movesOf feed ts) pin
   ∃ evs₁ evs₂ r,
     evs = evs₁ ++ evs₂ ∧
       (match rec with
@@ -313,22 +370,23 @@ def ChainS (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (w :
             Asked .clock Workflow.Response.clock evs₄ fun t rest =>
               ¬FvdepAudit.Doc.Spec.UtcText t ∧
                   T.clock (outs.filterMap fun x => errS x.1 x.2) rest code ∨
-                FvdepAudit.Doc.Spec.UtcText t ∧ CommitS T b moved w c t outs rest code
+                FvdepAudit.Doc.Spec.UtcText t ∧
+                  CommitS T b moved (doneLines ts moved) c t outs rest code
 
-/-- U1 + T9 after the target `w` + the final snapshot `s` (index `i`, pin `pin`): the final tree's
-`lifecycle-v1.json` when T9 needs it (a proof entry whose origin differs from `w`: O1's
-`pinFeedS`, a refusal = its stop), T9's choice (none without the read), then `ChainS`. -/
-def WithTargetS (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (w : EntryVersion)
+/-- U1 + T9 after the targets `ts` + the final snapshot `s` (index `i`, pin `pin`): the final tree's
+`lifecycle-v1.json` when T9 needs it (a target whose proof entry's origin differs from its version:
+O1's `pinFeedS`, a refusal = its stop), then `ChainS` (T9's choices: none without the read). -/
+def WithTargetsS (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (ts : Targets)
     (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
     (prior : List FvdepCore.Status.Notice) (rec : Option Record) (evs : Evs) (code : UInt32) :
     Prop :=
-  if b.entry.decl.kind = .proof ∧ originS b.entry ≠ w then
+  if ∃ t ∈ ts, t.1.decl.kind = .proof ∧ originS t.1 ≠ t.2 then
     ∃ o rest,
       evs = (.file s.tree "lifecycle-v1.json" FvdepCore.Index.Command.feedCap, .file o) :: rest ∧
         match pinFeedS s o with
-        | .ok f => ChainS T h lim b w s i pin prior rec (transportChoice f b.entry w) rest code
+        | .ok f => ChainS T h lim b ts s i pin prior rec (some f) rest code
         | .error st => T.stop st rest code
-  else ChainS T h lim b w s i pin prior rec none evs code
+  else ChainS T h lim b ts s i pin prior rec none evs code
 
 /-- A snapshot's notice first on stderr (when it carries one), then `P`. -/
 def NoticeThen (n : Option String) (evs : Evs) (P : Evs → Prop) : Prop :=
@@ -336,20 +394,38 @@ def NoticeThen (n : Option String) (evs : Evs) (P : Evs → Prop) : Prop :=
   | some l => ∃ rest, evs = (.err (Out [l]), .done) :: rest ∧ P rest
   | none => P evs
 
-/-- U1 after `refresh`: its record → the target (`targetOf`; a refusal = its stop); listed in the
-pinned snapshot `s` → no move (the refresh's record, the pin); else the pin moves to exactly the
-record's commit — U5b L's pin path (its notice first; L's refusal = its stop), its toolchain +
-`index.json` (`libraryOfS`), the target listed there (else `schema`), the original pin's notices
-kept (S1). F3's failure = its line (`fetch_failed`); F2's stop = its stop. -/
+/-- U1: the snapshot is on this fvdep's toolchain (§1). -/
+def HereS (s : FvdepCore.Oracle.Snap) : Prop :=
+  FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
+      FvdepCore.Index.Command.toolchain =
+    none
+
+instance (s : FvdepCore.Oracle.Snap) : Decidable (HereS s) := inferInstanceAs (Decidable (_ = none))
+
+/-- U1: a snapshot's `index.json` whatever its toolchain (outside schemas 1 and 2 = `schema`). -/
+def indexOfS (s : FvdepCore.Oracle.Snap) : Except Stop FvdepCore.Index.IndexFile :=
+  match FvdepCore.Index.decodeIndex s.index with
+  | .ok i => .ok i
+  | .error e =>
+    .error
+      (infraS .schema
+        (s!"the library snapshot {s.commit} holds an index.json outside schemas 1 and 2: " ++
+          e.render))
+
+/-- U1 after `refresh`: its record → the targets (`targetsOf`; a refusal = its stop); all of them
+listed in a pinned snapshot `s` of this toolchain → no move (the refresh's record, the pin); else
+the pin moves to exactly the record's commit — U5b L's pin path (its notice first; L's refusal = its
+stop), its toolchain + `index.json` (`libraryOfS`), every target listed there (else `schema`), the
+original pin's notices kept (S1). F3's failure = its line (`fetch_failed`); F2's stop = its stop. -/
 def AfterS (T : Tails) (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args)
     (b : Base) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) :
     Refreshed → Evs → UInt32 → Prop
   | .ok r, evs, code =>
-    match targetOf b.entry.decl.module i a.to r with
+    match targetsOf b.entries i a.to r with
     | .error st => T.stop st evs code
-    | .ok w =>
-      if ListedS i b.entry.decl.module w then
-        WithTargetS T h lim b w s i b.mf.library [] (some r) evs code
+    | .ok ts =>
+      if HereS s ∧ ListsAllS i ts then
+        WithTargetsS T h lim b ts s i b.mf.library [] (some r) evs code
       else
         ∃ sr rest,
           evs = (.snapshot (some (toString r.commit)) lim.library, .snapshot sr) :: rest ∧
@@ -360,8 +436,8 @@ def AfterS (T : Tails) (h : ByteArray → String) (lim : Limits) (a : FvdepCore.
                 match libraryOfS s' with
                 | .error st => T.stop st rest2 code
                 | .ok i' =>
-                  if ListedS i' b.entry.decl.module w then
-                    WithTargetS T h lim b w s' i' r.commit (pinNoticesS i) (some r) rest2 code
+                  if ListsAllS i' ts then
+                    WithTargetsS T h lim b ts s' i' r.commit (pinNoticesS i) (some r) rest2 code
                   else T.stop (infraS .schema (disagreeText r.commit)) rest2 code
   | .failed why prev, evs, code => T.stop (plainS .fetchFailed (failedLine why prev)) evs code
   | .stop st, evs, code => T.stop st evs code
@@ -373,9 +449,9 @@ def RefreshedS (T : Tails) (h : ByteArray → String) (lim : Limits)
   ∃ evs₁ evs₂ res,
     evs = evs₁ ++ evs₂ ∧ RefreshRun lim.library evs₁ res ∧ AfterS T h lim a b s i res evs₂ code
 
-/-- Q5: the pinned snapshot (L's typed refusal = its stop), its notice first, its toolchain +
-`index.json` (`libraryOfS`), then the target: `--to w` listed there reads no head; else
-`RefreshedS`. -/
+/-- Q5: the pinned snapshot (L's typed refusal = its stop), its notice first, its `index.json`
+(`indexOfS`: another toolchain is no stop, the pin then moves), then the targets: `--to w` listed
+there for every id, on this toolchain, reads no head; else `RefreshedS`. -/
 def PinnedS (T : Tails) (h : ByteArray → String) (lim : Limits)
     (a : FvdepCore.Workflow.Upgrade.Args) (b : Base)
     (sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap) (evs : Evs) (code : UInt32) :
@@ -384,13 +460,13 @@ def PinnedS (T : Tails) (h : ByteArray → String) (lim : Limits)
   | .error x => T.stop (snapStopS x) evs code
   | .ok s =>
     NoticeThen s.notice evs fun rest =>
-      match libraryOfS s with
+      match indexOfS s with
       | .error st => T.stop st rest code
       | .ok i =>
         match a.to with
         | some w =>
-          if ListedS i b.entry.decl.module w then
-            WithTargetS T h lim b w s i b.mf.library [] none rest code
+          if HereS s ∧ ListsAllS i (b.entries.map (·, w)) then
+            WithTargetsS T h lim b (b.entries.map (·, w)) s i b.mf.library [] none rest code
           else RefreshedS T h lim a b s i rest code
         | none => RefreshedS T h lim a b s i rest code
 
@@ -409,8 +485,9 @@ def DestS (T : Tails) (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
         evs = (.snapshot (some (toString b.mf.library)) lim.library, .snapshot sr) :: rest ∧
           PinnedS T h lim a b sr rest code
 
-/-- Q3 → U1's membership → Q4 → W1 → …: the manifest's text, Lake's parse, `validate`, the id's
-entry (none = `usage` naming it), the lock (absent = none), W1's destinations. -/
+/-- Q3 → C1's membership → Q4 → W1 → …: the manifest's text, Lake's parse, `validate`, the ids'
+entries (`requestedS`: an id outside the manifest = `usage` naming it), the lock (absent = none),
+W1's destinations. -/
 def ManifestS (T : Tails) (h : ByteArray → String) (lim : Limits)
     (a : FvdepCore.Workflow.Upgrade.Args) (dir : String) (o : FileObs) (evs : Evs) (code : UInt32) :
     Prop :=
@@ -422,16 +499,16 @@ def ManifestS (T : Tails) (h : ByteArray → String) (lim : Limits)
         match manifestOfS dir pr with
         | .error st => T.stop st rest code
         | .ok mf =>
-          match mf.modules.find? fun e => decide (e.decl.module = a.id) with
-          | none => T.stop (plainS .usage s!"{a.id} is not a module of fvdep.toml") rest code
-          | some e =>
+          match requestedS mf a.ids with
+          | .error st => T.stop st rest code
+          | .ok es =>
             ∃ lo rest2,
               rest = (.file dir "fvdep.lock" lockBytes, .file lo) :: rest2 ∧
                 match lockOfS dir lo with
                 | .error st => T.stop st rest2 code
                 | .ok lock =>
                   Asked (.dest dir) Workflow.Response.dest rest2 fun d rest3 =>
-                    DestS T h lim a ⟨dir, mf, lock, e⟩ d rest3 code
+                    DestS T h lim a ⟨dir, mf, lock, es⟩ d rest3 code
 
 /-- U1: a run of `fvdep upgrade` ending as `T` says — Q1's project, K1's guard (its refusal a stop
 before any project file is read), then `ManifestS` over the manifest's read. -/
@@ -497,12 +574,12 @@ def fileNameS : ProjectFile → String
   | .lifecycle => "lifecycle-v1.json"
 
 /-- The text after the commit step, apart: P9's refusal = the blocks + the causes (`present`,
-`check`'s renderer: tested presentation); every replace acknowledged = + U1's last line `done`; a
+`check`'s renderer: tested presentation); every replace acknowledged = + U1's last lines `done`; a
 stop inside the step = the blocks, the causes + the stop's line, exit 2. -/
-def textsUS (r : Report) (k : Outcome) (done : String) : List String × List String × UInt32 :=
+def textsUS (r : Report) (k : Outcome) (done : List String) : List String × List String × UInt32 :=
   match k with
   | .refused => present r
-  | .wrote _ => ((present r).1 ++ [done], (present r).2.1, (present r).2.2)
+  | .wrote _ => ((present r).1 ++ done, (present r).2.1, (present r).2.2)
   | .failed _ st => ((present r).1, (present r).2.1 ++ [st.line], 2)
 
 /-- J2 under `upgrade`, apart (U3): `check`'s layout over the report (each module's `lock` null: the
@@ -560,47 +637,54 @@ def ReachableS (fs : List ProjectFile) (k : Outcome) : Prop :=
 
 /-! ## The command line (U1 + P1 + U8 A3: claim `cliUpgradeArgs`) -/
 
-/-- U1's token state: the module id, `--to`'s version, `--json`, the command-local `--project`. -/
-abbrev Toks := Option ModuleId × Option EntryVersion × Bool × Option String
+/-- U1's token state: the module ids in order, `--to`'s version, `--json`, the command-local
+`--project`. -/
+abbrev Toks := List ModuleId × Option EntryVersion × Bool × Option String
 
-/-- U1's tokens read from `a` to `b`: the module id once (U2's grammar, a token naming no option),
-`--to <ver>` once (an entry version), `--json` once, one command-local `--project <dir>`; no
-other token. -/
+/-- U1's tokens read from `a` to `b`: each module id (U2's grammar, a token naming no option) after
+the ids before it, `--to <ver>` once (an entry version), `--json` once, one command-local
+`--project <dir>`; no other token. -/
 inductive UpgradeTokens : Toks → List String → Toks → Prop
   | done (a : Toks) : UpgradeTokens a [] a
   |
-  json (m : Option ModuleId) (t : Option EntryVersion) (p : Option String) (b : Toks)
+  json (ms : List ModuleId) (t : Option EntryVersion) (p : Option String) (b : Toks)
     (rest : List String) :
-    UpgradeTokens (m, t, true, p) rest b → UpgradeTokens (m, t, false, p) ("--json" :: rest) b
+    UpgradeTokens (ms, t, true, p) rest b → UpgradeTokens (ms, t, false, p) ("--json" :: rest) b
   |
-  toVer (m : Option ModuleId) (j : Bool) (p : Option String) (b : Toks) (v : String)
+  toVer (ms : List ModuleId) (j : Bool) (p : Option String) (b : Toks) (v : String)
     (w : EntryVersion) (rest : List String) :
     EntryVersion.parse v = some w →
-      UpgradeTokens (m, some w, j, p) rest b → UpgradeTokens (m, none, j, p) ("--to" :: v :: rest) b
+      UpgradeTokens (ms, some w, j, p) rest b →
+      UpgradeTokens (ms, none, j, p) ("--to" :: v :: rest) b
   |
-  project (m : Option ModuleId) (t : Option EntryVersion) (j : Bool) (b : Toks) (d : String)
+  project (ms : List ModuleId) (t : Option EntryVersion) (j : Bool) (b : Toks) (d : String)
     (rest : List String) :
-    UpgradeTokens (m, t, j, some d) rest b →
-      UpgradeTokens (m, t, j, none) ("--project" :: d :: rest) b
+    UpgradeTokens (ms, t, j, some d) rest b →
+      UpgradeTokens (ms, t, j, none) ("--project" :: d :: rest) b
   |
-  operand (t : Option EntryVersion) (j : Bool) (p : Option String) (b : Toks) (s : String)
-    (x : ModuleId) (rest : List String) :
+  operand (ms : List ModuleId) (t : Option EntryVersion) (j : Bool) (p : Option String) (b : Toks)
+    (s : String) (x : ModuleId) (rest : List String) :
     s ≠ "--json" →
       s ≠ "--to" →
       s ≠ "--project" →
       ModuleId.parse s = some x →
-      UpgradeTokens (some x, t, j, p) rest b → UpgradeTokens (none, t, j, p) (s :: rest) b
+      UpgradeTokens (ms ++ [x], t, j, p) rest b → UpgradeTokens (ms, t, j, p) (s :: rest) b
 
-/-- U1 + P1 + A3: a well-formed `upgrade` line — `upgrade` + its tokens from the empty state holding
-the module id, or a leading `--project <dir>` + `upgrade` + tokens holding the id + no command-local
-`--project`. -/
+/-- U1: at least one module id; `--to` = the version of exactly one. -/
+def IdsS (ms : List ModuleId) (t : Option EntryVersion) : Prop :=
+  ms ≠ [] ∧ (t ≠ none → ms.length = 1)
+
+/-- U1 + P1 + A3: a well-formed `upgrade` line — `upgrade` + its tokens from the empty state, or a
+leading `--project <dir>` + `upgrade` + tokens without a command-local `--project` —, its ids as
+`IdsS` says. -/
 def UpgradeLine (args : List String) (a : FvdepCore.Workflow.Upgrade.Args) : Prop :=
-  (∃ rest,
-      args = "upgrade" :: rest ∧
-        UpgradeTokens (none, none, false, none) rest (some a.id, a.to, a.json, a.project)) ∨
-    ∃ d rest,
-      args = "--project" :: d :: "upgrade" :: rest ∧
-        UpgradeTokens (none, none, false, none) rest (some a.id, a.to, a.json, none) ∧
-        a.project = some d
+  IdsS a.ids a.to ∧
+    ((∃ rest,
+        args = "upgrade" :: rest ∧
+          UpgradeTokens ([], none, false, none) rest (a.ids, a.to, a.json, a.project)) ∨
+      ∃ d rest,
+        args = "--project" :: d :: "upgrade" :: rest ∧
+          UpgradeTokens ([], none, false, none) rest (a.ids, a.to, a.json, none) ∧
+          a.project = some d)
 
 end FvdepAudit.Workflow.Upgrade.Spec

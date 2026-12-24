@@ -15,7 +15,7 @@ open FvdepAudit.Workflow.Upgrade.Spec
 open FvdepAudit.Workflow.Check.Proof (envelopeOf_eq checked_wf checked_id emptyResult_fits
   moduleJson_eq receiptsOk_iff)
 
-theorem texts_eq (r : Report) (k : Outcome) (done : String) :
+theorem texts_eq (r : Report) (k : Outcome) (done : List String) :
     FvdepCore.Workflow.Upgrade.texts r k done = textsUS r k done := by cases k <;> rfl
 
 theorem acked_eq (k : Outcome) : FvdepCore.Workflow.Upgrade.acked k = ackedS k := by cases k <;> rfl
@@ -68,7 +68,7 @@ whenever that layout is + every receipt it carries is within D2 + D3, else fvdep
 fetched); a stop's envelope = its layout + well-formed; J2's check before the first replace =
 every receipt within D2 + D3 + the layout of every outcome the commit step can reach well-formed. -/
 theorem upgrade_results :
-    (∀ (r : Report) (k : Outcome) (done : String),
+    (∀ (r : Report) (k : Outcome) (done : List String),
         FvdepCore.Workflow.Upgrade.texts r k done = textsUS r k done) ∧
       (∀ (r : Report) (k : Outcome) (moved : Option (Commit × Commit)),
         (FvdepCore.Workflow.Upgrade.envelope r k moved).wellFormed = true ∧

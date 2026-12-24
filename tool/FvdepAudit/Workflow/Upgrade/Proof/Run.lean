@@ -17,12 +17,12 @@ open FvdepCore.Lifecycle (Feed Record)
 open FvdepCore.Workflow.Fetch (Refreshed)
 open FvdepCore.Workflow.Upgrade (Base Outcome)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked ServedRun LakeRun CaptureRun LoopRun ctxSnapshotS
-  reportS resultS freshS errS projectS manifestTextS manifestOfS lockOfS libraryOfS snapStopS plainS
-  infraS)
+  reportS resultS freshS errS projectS manifestTextS manifestOfS requestedS lockOfS libraryOfS
+  snapStopS plainS infraS)
 open FvdepAudit.Workflow.Upgrade.Spec
 open FvdepAudit.Workflow.Check.Proof (lines_eq runs_ask runs_loop fit_clock fit_dest fits_file
-  fits_parse fits_snapshot fits_project projectDir_eq manifestText_eq manifestOf_eq lockOf_eq
-  libraryOf_eq runs_projectStep runs_manifestStep runs_lockStep runs_destStep runs_pinStep
+  fits_parse fits_snapshot fits_project projectDir_eq manifestText_eq manifestOf_eq requested_eq
+  lockOf_eq libraryOf_eq runs_projectStep runs_manifestStep runs_lockStep runs_destStep runs_pinStep
   runs_served runs_lakeStep runs_captureStage)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then runs_last runs_stop)
 open FvdepAudit.Index.Command.Spec (Out)
@@ -83,7 +83,7 @@ theorem runs_clockStopped (json : Bool) (errs : List Stop) (evs : Evs) (code : U
 
 /-- U1–U3's writes after the commit step: text, or `--json`'s stderr + envelope. -/
 theorem runs_finish (json : Bool) (r : Report) (k : Outcome) (moved : Option (Commit × Commit))
-    (done : String) (evs : Evs) (code : UInt32) :
+    (done : List String) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Upgrade.finish json r k moved done) evs (some code) ↔
       FvdepAudit.Workflow.Upgrade.Spec.Finished json r k moved done evs code := by
   unfold FvdepCore.Workflow.Upgrade.finish FvdepAudit.Workflow.Upgrade.Spec.Finished
@@ -155,7 +155,7 @@ theorem runs_finish (json : Bool) (r : Report) (k : Outcome) (moved : Option (Co
 
 /-- U2: the replaces in order, then the writes. -/
 theorem runs_replaces (json : Bool) (r : Report) (moved : Option (Commit × Commit))
-    (done : String) :
+    (done : List String) :
     ∀ (fs : List (ProjectFile × ByteArray)) (acked : List ProjectFile) (evs : Evs) (code : UInt32),
       Plan.Runs (FvdepCore.Workflow.Upgrade.replaces json r moved done fs acked) evs (some code) ↔
         ∃ e₁ e₂ k,
@@ -199,7 +199,7 @@ theorem runs_replaces (json : Bool) (r : Report) (moved : Option (Commit × Comm
 
 /-- U1 + U2: J2's layout over every reachable outcome, then the replaces. -/
 theorem runs_replaceAll (json : Bool) (r : Report) (moved : Option (Commit × Commit))
-    (done : String) (fs : List (ProjectFile × ByteArray)) (evs : Evs) (code : UInt32) :
+    (done : List String) (fs : List (ProjectFile × ByteArray)) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Upgrade.replaceAll json r moved done fs) evs (some code) ↔
       LaidOutS (runTails json) r moved done fs evs code := by
   unfold FvdepCore.Workflow.Upgrade.replaceAll LaidOutS
@@ -213,7 +213,7 @@ theorem runs_replaceAll (json : Bool) (r : Report) (moved : Option (Commit × Co
 
 /-- U1: Q3's reader over M′'s printed bytes, then the layout + the replaces. -/
 theorem runs_readBack (json : Bool) (dir : String) (r : Report) (moved : Option (Commit × Commit))
-    (done : String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
+    (done : List String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
     (fs : List (ProjectFile × ByteArray)) (evs : Evs) (code : UInt32) :
     Plan.Runs
         (FvdepCore.Workflow.Upgrade.readBack json dir r moved done mf' mb
@@ -242,13 +242,13 @@ theorem runs_readBack (json : Bool) (dir : String) (r : Report) (moved : Option 
 
 /-- U1 + U2 + U3: the commit step + its writes = `CommitS` over the run's ends; a clock answer
 outside D2's UTC = the clock's refusal after the loop's exit-2 causes. -/
-theorem runs_commit (json : Bool) (b : Base) (w : EntryVersion) (moved : Option (Commit × Commit))
+theorem runs_commit (json : Bool) (b : Base) (done : List String) (moved : Option (Commit × Commit))
     (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs)
     (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Upgrade.commit json b w moved c t outs) evs (some code) ↔
+    Plan.Runs (FvdepCore.Workflow.Upgrade.commit json b done moved c t outs) evs (some code) ↔
       ¬FvdepAudit.Doc.Spec.UtcText t ∧
           (runTails json).clock (outs.filterMap fun x => errS x.1 x.2) evs code ∨
-        FvdepAudit.Doc.Spec.UtcText t ∧ CommitS (runTails json) b moved w c t outs evs code := by
+        FvdepAudit.Doc.Spec.UtcText t ∧ CommitS (runTails json) b moved done c t outs evs code := by
   unfold FvdepCore.Workflow.Upgrade.commit
   by_cases hu : FvdepCore.Doc.isUtc t = true
   case neg =>
@@ -328,14 +328,14 @@ theorem runs_commit (json : Bool) (b : Base) (w : EntryVersion) (moved : Option 
     simp only [hd, hall2, Bool.false_eq_true, ↓reduceIte]
     exact runs_finish json _ _ moved _ evs code
 
-/-- U1 + S1 after T9's choice: M′'s chain, every module, the clock, the commit step. -/
+/-- U1 + S1 after T9's choices: M′'s chain, every module, the clock, the commit step. -/
 theorem runs_chainOver (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Upgrade.Args)
-    (b : Base) (w : EntryVersion) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile)
-    (pin : Commit) (prior : List FvdepCore.Status.Notice) (rec : Option Record)
-    (pf : Option EntryVersion) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Upgrade.chainOver h lim a b w s i pin prior rec pf) evs
+    (b : Base) (ts : Targets) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile)
+    (pin : Commit) (prior : List FvdepCore.Status.Notice) (rec : Option Record) (feed : Option Feed)
+    (evs : Evs) (code : UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Upgrade.chainOver h lim a b ts s i pin prior rec feed) evs
         (some code) ↔
-      ChainS (runTails a.json) h lim b w s i pin prior rec pf evs code := by
+      ChainS (runTails a.json) h lim b ts s i pin prior rec feed evs code := by
   unfold FvdepCore.Workflow.Upgrade.chainOver ChainS
   simp only
   rw [Plan.runs_bind_some]
@@ -355,30 +355,44 @@ theorem runs_chainOver (h : ByteArray → String) (lim : Limits) (a : FvdepCore.
       refine and_congr_right fun _ => ?_
       exact
         runs_ask _ Workflow.Response.clock? Workflow.Response.clock fit_clock (fun _ => rfl) _ _
-          evs₄ code _ fun t rest => runs_commit a.json b w _ c t outs rest code
+          evs₄ code _ fun t rest => runs_commit a.json b _ _ c t outs rest code
 
-/-- U1 + T9 after the target: the final tree's feed when T9 needs it, then `chainOver`. -/
-theorem runs_withTarget (h : ByteArray → String) (lim : Limits)
-    (a : FvdepCore.Workflow.Upgrade.Args) (b : Base) (w : EntryVersion) (s : FvdepCore.Oracle.Snap)
+theorem needsAny_iff (ts : Targets) :
+    (ts.any fun t => FvdepCore.Workflow.Upgrade.needsFeed t.1 t.2) = true ↔
+      ∃ t ∈ ts, t.1.decl.kind = .proof ∧ originS t.1 ≠ t.2 := by
+  simp only [List.any_eq_true, needsFeed_iff]
+
+theorem listsAll_iff (i : FvdepCore.Index.IndexFile) (ts : Targets) :
+    FvdepCore.Workflow.Upgrade.listsAll i ts = true ↔ ListsAllS i ts := by
+  simp only [FvdepCore.Workflow.Upgrade.listsAll, List.all_eq_true, listed_iff, ListsAllS]
+
+theorem indexOf_eq (s : FvdepCore.Oracle.Snap) : indexOf s = indexOfS s := rfl
+
+theorem here_iff (s : FvdepCore.Oracle.Snap) : (toolchainOf s).isNone = true ↔ HereS s := by
+  simp [toolchainOf, HereS]
+
+/-- U1 + T9 after the targets: the final tree's feed when T9 needs it, then `chainOver`. -/
+theorem runs_withTargets (h : ByteArray → String) (lim : Limits)
+    (a : FvdepCore.Workflow.Upgrade.Args) (b : Base) (ts : Targets) (s : FvdepCore.Oracle.Snap)
     (i : FvdepCore.Index.IndexFile) (pin : Commit) (prior : List FvdepCore.Status.Notice)
     (rec : Option Record) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Upgrade.withTarget h lim a b w s i pin prior rec) evs
+    Plan.Runs (FvdepCore.Workflow.Upgrade.withTargets h lim a b ts s i pin prior rec) evs
         (some code) ↔
-      WithTargetS (runTails a.json) h lim b w s i pin prior rec evs code := by
-  unfold FvdepCore.Workflow.Upgrade.withTarget WithTargetS
-  by_cases hn : b.entry.decl.kind = .proof ∧ originS b.entry ≠ w
-  · rw [ite_eq_left_of_eq_true _ _ (eq_true ((needsFeed_iff b.entry w).mpr hn)),
+      WithTargetsS (runTails a.json) h lim b ts s i pin prior rec evs code := by
+  unfold FvdepCore.Workflow.Upgrade.withTargets WithTargetsS
+  by_cases hn : ∃ t ∈ ts, t.1.decl.kind = .proof ∧ originS t.1 ≠ t.2
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true ((needsAny_iff ts).mpr hn)),
       ite_eq_left_of_eq_true _ _ (eq_true hn)]
     rw [runs_fit (fits_file _ _ _)]
     refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
     simp only
     rw [FvdepAudit.Workflow.Outdated.Proof.pinFeed_eq]
     cases pinFeedS s o with
-    | ok f => exact runs_chainOver h lim a b w s i pin prior rec _ rest code
+    | ok f => exact runs_chainOver h lim a b ts s i pin prior rec _ rest code
     | error st => exact runs_stopped a.json st rest code
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt (needsFeed_iff b.entry w).mp hn)),
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt (needsAny_iff ts).mp hn)),
       ite_eq_right_of_eq_false _ _ (eq_false hn)]
-    exact runs_chainOver h lim a b w s i pin prior rec none evs code
+    exact runs_chainOver h lim a b ts s i pin prior rec none evs code
 
 theorem pinNotices_eq (i : FvdepCore.Index.IndexFile) :
     FvdepCore.Workflow.Upgrade.pinNotices i = pinNoticesS i := rfl
@@ -387,20 +401,26 @@ theorem pinNotices_eq (i : FvdepCore.Index.IndexFile) :
 theorem runs_afterRefresh (h : ByteArray → String) (lim : Limits)
     (a : FvdepCore.Workflow.Upgrade.Args) (b : Base) (s : FvdepCore.Oracle.Snap)
     (i : FvdepCore.Index.IndexFile) (res : Refreshed) (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Upgrade.afterRefresh h lim a b s i res) evs (some code) ↔
+    Plan.Runs (FvdepCore.Workflow.Upgrade.afterRefresh h lim a b s i (toolchainOf s).isNone res) evs
+        (some code) ↔
       AfterS (runTails a.json) h lim a b s i res evs code := by
   cases res with
   | ok r =>
     simp only [FvdepCore.Workflow.Upgrade.afterRefresh, AfterS]
-    cases FvdepCore.Workflow.Upgrade.targetOf b.entry.decl.module i a.to r with
+    cases FvdepCore.Workflow.Upgrade.targetsOf b.entries i a.to r with
     | error st => exact runs_stopped a.json st evs code
-    | ok w =>
+    | ok
+      ts =>
+      have hb :
+        ((toolchainOf s).isNone && FvdepCore.Workflow.Upgrade.listsAll i ts) = true ↔
+          HereS s ∧ ListsAllS i ts := by
+        rw [Bool.and_eq_true, here_iff, listsAll_iff]
       simp only
-      by_cases hl : ListedS i b.entry.decl.module w
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true ((listed_iff _ _ _).mpr hl)),
+      by_cases hl : HereS s ∧ ListsAllS i ts
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true (hb.mpr hl)),
           ite_eq_left_of_eq_true _ _ (eq_true hl)]
-        exact runs_withTarget h lim a b w s i b.mf.library [] (some r) evs code
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt (listed_iff _ _ _).mp hl)),
+        exact runs_withTargets h lim a b ts s i b.mf.library [] (some r) evs code
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt hb.mp hl)),
           ite_eq_right_of_eq_false _ _ (eq_false hl)]
         refine
           runs_pinStep _ _ (runs_stopped a.json) lim _ _
@@ -408,8 +428,8 @@ theorem runs_afterRefresh (h : ByteArray → String) (lim : Limits)
               match libraryOfS s' with
               | .error st => (runTails a.json).stop st evs code
               | .ok i' =>
-                if ListedS i' b.entry.decl.module w then
-                  WithTargetS (runTails a.json) h lim b w s' i' r.commit (pinNoticesS i) (some r)
+                if ListsAllS i' ts then
+                  WithTargetsS (runTails a.json) h lim b ts s' i' r.commit (pinNoticesS i) (some r)
                     evs code
                 else
                   (runTails a.json).stop
@@ -420,11 +440,11 @@ theorem runs_afterRefresh (h : ByteArray → String) (lim : Limits)
         | error st => exact runs_stopped a.json st evs code
         | ok i' =>
           simp only
-          by_cases hl' : ListedS i' b.entry.decl.module w
-          · rw [ite_eq_left_of_eq_true _ _ (eq_true ((listed_iff _ _ _).mpr hl')),
+          by_cases hl' : ListsAllS i' ts
+          · rw [ite_eq_left_of_eq_true _ _ (eq_true ((listsAll_iff _ _).mpr hl')),
               ite_eq_left_of_eq_true _ _ (eq_true hl')]
-            exact runs_withTarget h lim a b w s' i' r.commit _ (some r) evs code
-          · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt (listed_iff _ _ _).mp hl')),
+            exact runs_withTargets h lim a b ts s' i' r.commit _ (some r) evs code
+          · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt (listsAll_iff _ _).mp hl')),
               ite_eq_right_of_eq_false _ _ (eq_false hl')]
             exact runs_stopped a.json _ evs code
   | failed why prev =>
@@ -440,7 +460,7 @@ theorem runs_refreshed (h : ByteArray → String) (lim : Limits) (a : FvdepCore.
     (code : UInt32) :
     Plan.Runs
         ((FvdepCore.Workflow.Fetch.refresh lim.library).bind
-          (FvdepCore.Workflow.Upgrade.afterRefresh h lim a b s i))
+          (FvdepCore.Workflow.Upgrade.afterRefresh h lim a b s i (toolchainOf s).isNone))
         evs (some code) ↔
       RefreshedS (runTails a.json) h lim a b s i evs code := by
   unfold RefreshedS
@@ -453,35 +473,44 @@ theorem runs_refreshed (h : ByteArray → String) (lim : Limits) (a : FvdepCore.
             and_congr (FvdepAudit.Workflow.Fetch.Proof.refresh_exact _ _ _)
               (runs_afterRefresh h lim a b s i res evs₂ code)
 
-/-- Q5 over the pinned snapshot: its library, then the target. -/
+/-- Q5 over the pinned snapshot: its index, then the targets. -/
 theorem runs_pinnedSnap (h : ByteArray → String) (lim : Limits)
     (a : FvdepCore.Workflow.Upgrade.Args) (b : Base) (s : FvdepCore.Oracle.Snap) (evs : Evs)
     (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Upgrade.pinned h lim a b s) evs (some code) ↔
-      match libraryOfS s with
+      match indexOfS s with
       | .error st => (runTails a.json).stop st evs code
       | .ok i =>
         match a.to with
         | some w =>
-          if ListedS i b.entry.decl.module w then
-            WithTargetS (runTails a.json) h lim b w s i b.mf.library [] none evs code
+          if HereS s ∧ ListsAllS i (b.entries.map (·, w)) then
+            WithTargetsS (runTails a.json) h lim b (b.entries.map (·, w)) s i b.mf.library [] none
+              evs code
           else RefreshedS (runTails a.json) h lim a b s i evs code
         | none => RefreshedS (runTails a.json) h lim a b s i evs code := by
   unfold FvdepCore.Workflow.Upgrade.pinned
-  rw [libraryOf_eq]
-  cases libraryOfS s with
+  rw [indexOf_eq]
+  cases indexOfS s with
   | error st => exact runs_stopped a.json st evs code
   | ok i =>
     simp only
     cases a.to with
-    | none => exact runs_refreshed h lim a b s i evs code
-    | some w =>
-      simp only
-      by_cases hl : ListedS i b.entry.decl.module w
-      · rw [ite_eq_left_of_eq_true _ _ (eq_true ((listed_iff _ _ _).mpr hl)),
+    | none =>
+      simp only [Option.map_none, Option.filter_none]
+      exact runs_refreshed h lim a b s i evs code
+    | some
+      w =>
+      have hb :
+        ((toolchainOf s).isNone && FvdepCore.Workflow.Upgrade.listsAll i (b.entries.map (·, w))) =
+            true ↔
+          HereS s ∧ ListsAllS i (b.entries.map (·, w)) := by
+        rw [Bool.and_eq_true, here_iff, listsAll_iff]
+      simp only [Option.map_some, Option.filter_some]
+      by_cases hl : HereS s ∧ ListsAllS i (b.entries.map (·, w))
+      · rw [ite_eq_left_of_eq_true _ _ (eq_true (hb.mpr hl)),
           ite_eq_left_of_eq_true _ _ (eq_true hl)]
-        exact runs_withTarget h lim a b w s i b.mf.library [] none evs code
-      · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt (listed_iff _ _ _).mp hl)),
+        exact runs_withTargets h lim a b _ s i b.mf.library [] none evs code
+      · rw [ite_eq_right_of_eq_false _ _ (eq_false (mt hb.mp hl)),
           ite_eq_right_of_eq_false _ _ (eq_false hl)]
         exact runs_refreshed h lim a b s i evs code
 
@@ -498,28 +527,27 @@ theorem upgrade_exact (h : ByteArray → String) (lim : Limits) (a : FvdepCore.W
         FvdepAudit.Workflow.Lock.Proof.runs_guardStep _ _ hs dir _ _
           (runs_manifestStep _ _ hs dir _
             (fun mf evs code =>
-              match mf.modules.find? fun e => decide (e.decl.module = a.id) with
-              | none =>
-                (runTails a.json).stop (plainS .usage s!"{a.id} is not a module of fvdep.toml") evs
-                  code
-              | some e =>
+              match requestedS mf a.ids with
+              | .error st => (runTails a.json).stop st evs code
+              | .ok es =>
                 ∃ lo rest,
                   evs = (.file dir "fvdep.lock" lockBytes, .file lo) :: rest ∧
                     match lockOfS dir lo with
                     | .error st => (runTails a.json).stop st rest code
                     | .ok lock =>
                       Asked (.dest dir) Workflow.Response.dest rest fun d rest2 =>
-                        DestS (runTails a.json) h lim a ⟨dir, mf, lock, e⟩ d rest2 code)
+                        DestS (runTails a.json) h lim a ⟨dir, mf, lock, es⟩ d rest2 code)
             fun mf evs code => ?_))
       evs code
-  cases mf.modules.find? fun e => decide (e.decl.module = a.id) with
-  | none => exact hs _ evs code
-  | some e =>
+  simp only [requested_eq]
+  cases requestedS mf a.ids with
+  | error st => exact hs st evs code
+  | ok es =>
     exact
       runs_lockStep _ _ hs dir _ _
         (fun lock =>
           runs_destStep _ _ hs dir _ _
-            (runs_pinStep _ _ hs lim _ _ _ (runs_pinnedSnap h lim a ⟨dir, mf, lock, e⟩)))
+            (runs_pinStep _ _ hs lim _ _ _ (runs_pinnedSnap h lim a ⟨dir, mf, lock, es⟩)))
         evs code
 
 /-- U11 U1 `upgradePrefix`: an interrupted run of `fvdep upgrade` = a prefix of a complete one. -/

@@ -156,13 +156,13 @@ here="$tmp/empty" case_ "status outside a project" 2 stderr "$no_project" status
 
 # `fvdep upgrade` (contract U11 U1 + P1 + U8 A3): its help, the usage refusals of a line outside
 # the grammar, the §1 line outside a project (before any writer lock: no project directory to guard)
-upgrade_line='Usage: fvdep upgrade <id> [--to <version>] [--json] [--project <dir>]'
+upgrade_line='Usage: fvdep upgrade <id>... [--to <version>] [--json] [--project <dir>]'
 case_ "upgrade --help" 0 stdout "$upgrade_line" upgrade --help
 case_ "help upgrade" 0 stdout "$upgrade_line" help upgrade
 case_ "--project <dir> upgrade --help" 0 stdout "$upgrade_line" --project x upgrade --help
 case_ "upgrade without an id" 2 stderr "$upgrade_line" upgrade
 case_ "upgrade unknown option" 2 stderr "$upgrade_line" upgrade base64.encode --frobnicate
-case_ "upgrade two ids" 2 stderr "$upgrade_line" upgrade base64.encode base64.decode
+case_ "upgrade two ids with --to" 2 stderr "$upgrade_line" upgrade base64.encode base64.decode --to 1.0.0
 case_ "upgrade --to without a version" 2 stderr "$upgrade_line" upgrade base64.encode --to
 case_ "upgrade --to not a version" 2 stderr "$upgrade_line" upgrade base64.encode --to 1.1
 case_ "upgrade two --project options" 2 stderr "$upgrade_line" \

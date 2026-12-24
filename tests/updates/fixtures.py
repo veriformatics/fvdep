@@ -1,7 +1,9 @@
 """Local library fixtures. Hand-written feeds label metadata tests; proof cases use built registries."""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
 import tomllib
 from pathlib import Path
@@ -239,6 +241,55 @@ end {proof}
     registry.write_text("".join(f"import {entry}\n" for entry in entries) + source.replace(anchor2, insertion + anchor2))
     root_proofs = root / "FvdepProofs.lean"
     root_proofs.write_text("".join(f"import {proof}\n" for proof in proofs) + root_proofs.read_text())
+
+
+def entry_digest(root: Path, entry: str) -> str:
+    """Contract U4 C4 apart from fvdep: SHA-256 over the entry's framed `Fvdep` source closure."""
+    def field(data: bytes) -> bytes:
+        return len(data).to_bytes(8, "big") + data
+    files: dict[bytes, bytes] = {}
+    todo = [entry]
+    while todo:
+        name = todo.pop()
+        path = name.replace(".", "/") + ".lean"
+        if name.split(".")[0] != "Fvdep" or path.encode() in files:
+            continue
+        files[path.encode()] = data = (root / path).read_bytes()
+        todo += re.findall(r"(?m)^import ([A-Za-z0-9_.]+)\s*$", data.decode())
+    frame = field(b"fvdep/entry/1") + len(files).to_bytes(8, "big")
+    return hashlib.sha256(frame + b"".join(field(p) + field(files[p]) for p in sorted(files))).hexdigest()
+
+
+def add_decode(root: Path, version: str) -> None:
+    """`base64.decode@<version>` = the launch contract under a new name (its index row = the caller's)."""
+    q = chr(96) * 2
+    old = "Fvdep.Base64.Decode.V1_0_0"
+    spec, entry = f"Fvdep.Base64.Decode.{suffix(version)}", f"Fvdep.Registry.Base64.Decode.{suffix(version)}"
+    proof = f"FvdepProofs.Registry.Base64.Decode.{suffix(version)}"
+    module(root, spec, f"import {old}\nnamespace {spec}\ndef decode : List Char → Option (List UInt8) := {old}.decode\n"
+                       f"def total : Prop := True\nend {spec}\n")
+    module(root, entry, f'''import {spec}
+import Fvdep.Registry.Types.V1
+namespace {entry}
+def entry : Fvdep.Registry.Types.V1.Module := {{
+  id := "{OTHER}", version := "{version}", spec := {q}{spec}.decode,
+  obligations := [{q}{spec}.total], abi := none, compat := none }}
+end {entry}
+''')
+    module(root, proof, f'''import {entry}
+namespace {proof}
+theorem total_proof : {spec}.total := True.intro
+def proofs : Fvdep.Registry.Types.V1.Proofs := {{
+  obligations := [({q}{spec}.total, {q}{proof}.total_proof)], compat := none }}
+end {proof}
+''')
+    registry = root / "Fvdep/Registry.lean"
+    source = registry.read_text()
+    anchor = "Module := updatesBaseModules ++ ["
+    assert source.count(anchor) == 1
+    registry.write_text(f"import {entry}\n" + source.replace(anchor, f"{anchor}{entry}.entry, "))
+    proofs = root / "FvdepProofs.lean"
+    proofs.write_text(f"import {proof}\n" + proofs.read_text())
 
 
 def build_variants(fvdep: Path, dev: Path, workspace: Path) -> Path:

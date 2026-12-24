@@ -74,13 +74,13 @@ theorem lockOf_eq (dir : String) (o : FileObs) : lockOf dir o = lockOfS dir o :=
 theorem snapStop_eq (r : FvdepCore.Library.Refusal) : snapStop r = snapStopS r := by cases r <;> rfl
 
 theorem libraryOf_eq (s : Snap) : libraryOf s = libraryOfS s := by
-  unfold libraryOf libraryOfS
+  unfold libraryOf toolchainOf indexOf libraryOfS
   cases
     FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
       FvdepCore.Index.Command.toolchain with
   | some r => rfl
   | none =>
-    simp only
+    simp only [Option.map_none]
     cases FvdepCore.Index.decodeIndex s.index <;> rfl
 
 theorem lakeLine_eq (pin : String) (o : FileObs) : lakeLine pin o = lakeLineS pin o := by

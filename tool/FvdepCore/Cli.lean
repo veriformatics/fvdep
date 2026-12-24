@@ -55,7 +55,7 @@ def usage : String :=
     "  show <target>     Show one library operation or one package profile.\n" ++
     "  status            Show whether each module of the project is delivered.\n" ++
     "  trust             Show what fvdep trusts, and why.\n" ++
-    "  upgrade <id>      Move one module of the project to another version.\n\n" ++
+    "  upgrade <id>...   Move modules of the project to other versions.\n\n" ++
     "Options:\n" ++
     "  --help            Show this help.\n" ++
     "  --version         Show the fvdep version.\n"
@@ -467,39 +467,40 @@ def diffArgs : List String → Option Workflow.Report.DiffArgs
     if a.startsWith "--" || b.startsWith "--" || c.startsWith "--" then none else some ⟨a, b, c⟩
   | _ => none
 
-/-- U1's tokens after `upgrade`, read into (the module id, `--to`, `--json`, `--project`): one
-operand = the module id (`ModuleId.parse`), `--to <ver>` once (`EntryVersion.parse`), `--json`
-once, one command-local `--project <dir>` (U8 A3); anything else (a second operand, a malformed id
-or version, a missing value, an unknown option) = `none`. -/
+/-- U1's tokens after `upgrade`, read into (the module ids, `--to`, `--json`, `--project`): each
+operand = a module id (`ModuleId.parse`), after the ids before it, `--to <ver>` once
+(`EntryVersion.parse`), `--json` once, one command-local `--project <dir>` (U8 A3); anything else (a
+malformed id or version, a missing value, an unknown option) = `none`. -/
 def upgradeToks :
     List String →
-      Option Ids.ModuleId × Option Ids.EntryVersion × Bool × Option String →
-      Option (Option Ids.ModuleId × Option Ids.EntryVersion × Bool × Option String)
+      List Ids.ModuleId × Option Ids.EntryVersion × Bool × Option String →
+      Option (List Ids.ModuleId × Option Ids.EntryVersion × Bool × Option String)
   | [], s => some s
-  | "--json" :: rest, (m, t, j, p) => if j then none else upgradeToks rest (m, t, true, p)
-  | "--to" :: v :: rest, (m, t, j, p) =>
+  | "--json" :: rest, (ms, t, j, p) => if j then none else upgradeToks rest (ms, t, true, p)
+  | "--to" :: v :: rest, (ms, t, j, p) =>
     if t.isSome then none
-    else (Ids.EntryVersion.parse v).bind fun w => upgradeToks rest (m, some w, j, p)
-  | "--project" :: d :: rest, (m, t, j, p) =>
-    if p.isSome then none else upgradeToks rest (m, t, j, some d)
+    else (Ids.EntryVersion.parse v).bind fun w => upgradeToks rest (ms, some w, j, p)
+  | "--project" :: d :: rest, (ms, t, j, p) =>
+    if p.isSome then none else upgradeToks rest (ms, t, j, some d)
   | ["--to"], _ => none
   | ["--project"], _ => none
-  | s :: rest, (m, t, j, p) =>
-    if m.isSome then none
-    else (Ids.ModuleId.parse s).bind fun x => upgradeToks rest (some x, t, j, p)
+  | s :: rest, (ms, t, j, p) =>
+    (Ids.ModuleId.parse s).bind fun x => upgradeToks rest (ms ++ [x], t, j, p)
 
-/-- A well-formed `fvdep upgrade` line (contract U11 U1 + P1 + U8 A3): `upgrade` + its tokens
-holding the module id, or a leading `--project <dir>` + `upgrade` + tokens holding the id + no
-second `--project`. -/
+/-- U1: at least one module id; `--to` = the version of exactly one. -/
+def upgradeIds (ms : List Ids.ModuleId) (t : Option Ids.EntryVersion) : Bool :=
+  !ms.isEmpty && (t.isNone || ms.length == 1)
+
+/-- A well-formed `fvdep upgrade` line (contract U11 U1 + P1 + U8 A3): `upgrade` + its tokens, or a
+leading `--project <dir>` + `upgrade` + tokens without a second `--project`; its ids as `upgradeIds`
+says. -/
 def upgradeArgs : List String → Option Workflow.Upgrade.Args
   | "upgrade" :: rest =>
-    match upgradeToks rest (none, none, false, none) with
-    | some (some m, t, j, p) => some ⟨m, t, j, p⟩
-    | _ => none
+    (upgradeToks rest ([], none, false, none)).bind fun (ms, t, j, p) =>
+      if upgradeIds ms t then some ⟨ms, t, j, p⟩ else none
   | "--project" :: d :: "upgrade" :: rest =>
-    match upgradeToks rest (none, none, false, none) with
-    | some (some m, t, j, none) => some ⟨m, t, j, some d⟩
-    | _ => none
+    (upgradeToks rest ([], none, false, none)).bind fun (ms, t, j, p) =>
+      if upgradeIds ms t && p.isNone then some ⟨ms, t, j, some d⟩ else none
   | _ => none
 
 /-- A1's tokens after `scan`, read from `a`: at most one directory operand (not starting with `-`:

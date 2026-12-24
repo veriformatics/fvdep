@@ -43,18 +43,61 @@ theorem target_exact (m : ModuleId) (i : FvdepCore.Index.IndexFile) (to : Option
       rw [hh] at hL
       exact ⟨hL, rfl⟩
 
+/-- U1's targets: one per requested entry, in order; the first refusal. -/
+theorem targets_exact (i : FvdepCore.Index.IndexFile) (to : Option EntryVersion) (r : Record) :
+    ∀ es : List FvdepCore.Manifest.Entry,
+      TargetsS es i to r (FvdepCore.Workflow.Upgrade.targetsOf es i to r)
+  | [] => ⟨rfl, fun _ ht => nomatch ht⟩
+  | e :: es => by
+    have he := target_exact e.decl.module i to r
+    have ih := targets_exact i to r es
+    unfold FvdepCore.Workflow.Upgrade.targetsOf at ih ⊢
+    rw [List.mapM_cons]
+    cases ht : FvdepCore.Workflow.Upgrade.targetOf e.decl.module i to r with
+    | error st =>
+      rw [ht] at he
+      exact ⟨[], e, es, rfl, fun _ hx => (nomatch hx), he⟩
+    | ok w =>
+      rw [ht] at he
+      cases hs :
+        es.mapM fun e => (FvdepCore.Workflow.Upgrade.targetOf e.decl.module i to r).map (e, ·) with
+      | error st =>
+        rw [hs] at ih
+        obtain ⟨pre, x, post, rfl, hp, hx⟩ := ih
+        refine ⟨e :: pre, x, post, rfl, fun y hy => ?_, hx⟩
+        rcases List.mem_cons.mp hy with rfl | hy
+        · exact ⟨w, he⟩
+        · exact hp y hy
+      | ok ts =>
+        rw [hs] at ih
+        obtain ⟨h1, h2⟩ := ih
+        refine ⟨congrArg (List.cons e) h1, fun t ht => ?_⟩
+        rcases List.mem_cons.mp ht with rfl | ht
+        · exact he
+        · exact h2 t ht
+
 /-- U1's M′. -/
-theorem upgraded_exact (mf : FvdepCore.Manifest.ManifestFile) (m : ModuleId) (w : EntryVersion)
-    (pf : Option EntryVersion) (pin : Commit) :
-    UpgradedS mf m w pf pin (FvdepCore.Workflow.Upgrade.upgraded mf m w pf pin) := by
+theorem upgraded_exact (mf : FvdepCore.Manifest.ManifestFile)
+    (ms : List FvdepCore.Workflow.Upgrade.Move) (pin : Commit) :
+    UpgradedS mf ms pin (FvdepCore.Workflow.Upgrade.upgraded mf ms pin) := by
   refine ⟨rfl, rfl, by simp [FvdepCore.Workflow.Upgrade.upgraded], fun k e e' he he' => ?_⟩
   simp only [FvdepCore.Workflow.Upgrade.upgraded, List.getElem?_map, he, Option.map_some,
     Option.some.injEq] at he'
   subst he'
   unfold EntryUpS
-  by_cases hm : e.decl.module = m
-  · simp [hm]
-  · simp [hm]
+  cases hf : ms.find? fun x => x.module == e.decl.module with
+  | none =>
+    refine .inr ⟨fun x hx => ?_, rfl⟩
+    have := List.find?_eq_none.mp hf x hx
+    simpa using this
+  | some x =>
+    obtain ⟨hx, pre, post, hms, hpre⟩ := List.find?_eq_some_iff_append.mp hf
+    refine
+      .inl
+        ⟨pre, x, post, hms, fun y hy => ?_, by simpa using hx, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl⟩
+    have := hpre y hy
+    simpa using this
 
 theorem usable_iff (f : Feed) (m : ModuleId) (w : EntryVersion) :
     FvdepCore.Workflow.Upgrade.usable f m w = true ↔ UsableS f m w := by
@@ -138,18 +181,37 @@ theorem choice_exact (f : Feed) (e : FvdepCore.Manifest.Entry) (w : EntryVersion
       cases h1
       exact ha'
 
-/-- U11 U1 + S1 `upgradeTarget`: the target, M′ + S1's original-pin notices = their specs written
+/-- T9 per target: one move each, in order. -/
+theorem moves_exact (f : Option Feed) (ts : Targets) :
+    MovesS f ts (FvdepCore.Workflow.Upgrade.movesOf f ts) := by
+  refine ⟨by simp [FvdepCore.Workflow.Upgrade.movesOf], fun k t x ht hx => ?_⟩
+  simp only [FvdepCore.Workflow.Upgrade.movesOf, List.getElem?_map, ht, Option.map_some,
+    Option.some.injEq] at hx
+  subst hx
+  refine ⟨rfl, rfl, ?_⟩
+  cases f with
+  | none => rfl
+  | some f => exact choice_exact f t.1 t.2
+
+/-- U11 T9 `transportChoiceExact`. -/
+theorem transport_choice :
+    (∀ (f : Feed) (e : FvdepCore.Manifest.Entry) (w : EntryVersion),
+        ChoiceS f e w (FvdepCore.Workflow.Upgrade.transportChoice f e w)) ∧
+      ∀ (f : Option Feed) (ts : Targets), MovesS f ts (FvdepCore.Workflow.Upgrade.movesOf f ts) :=
+  ⟨choice_exact, moves_exact⟩
+
+/-- U11 U1 + S1 `upgradeTarget`: the targets, M′ + S1's original-pin notices = their specs written
 apart. -/
 theorem upgrade_target :
-    (∀ (m : ModuleId) (i : FvdepCore.Index.IndexFile) (to : Option EntryVersion) (r : Record),
-        TargetS m i to r (FvdepCore.Workflow.Upgrade.targetOf m i to r)) ∧
-      (∀ (mf : FvdepCore.Manifest.ManifestFile) (m : ModuleId) (w : EntryVersion)
-        (pf : Option EntryVersion) (pin : Commit),
-        UpgradedS mf m w pf pin (FvdepCore.Workflow.Upgrade.upgraded mf m w pf pin)) ∧
+    (∀ (es : List FvdepCore.Manifest.Entry) (i : FvdepCore.Index.IndexFile)
+        (to : Option EntryVersion) (r : Record),
+        TargetsS es i to r (FvdepCore.Workflow.Upgrade.targetsOf es i to r)) ∧
+      (∀ (mf : FvdepCore.Manifest.ManifestFile) (ms : List FvdepCore.Workflow.Upgrade.Move)
+        (pin : Commit), UpgradedS mf ms pin (FvdepCore.Workflow.Upgrade.upgraded mf ms pin)) ∧
       ∀ i : FvdepCore.Index.IndexFile, FvdepCore.Workflow.Upgrade.pinNotices i = pinNoticesS i :=
-  ⟨target_exact, upgraded_exact, fun _ => rfl⟩
+  ⟨fun es i to r => targets_exact i to r es, upgraded_exact, fun _ => rfl⟩
 
-/-- U1 + U4 (U11 close) `upgradeTextsExact`: the target's + the last line's texts written apart. -/
+/-- U1 + U4 (U11 close) `upgradeTextsExact`: the target's + the last lines' texts written apart. -/
 theorem upgrade_texts :
     (∀ (m : ModuleId) (w : EntryVersion) (c : Commit),
         FvdepCore.Workflow.Upgrade.unlistedText m w c =
@@ -160,38 +222,12 @@ theorem upgrade_texts :
       (∀ (c : Commit),
         FvdepCore.Workflow.Upgrade.disagreeText c =
           "library commit " ++ toString c ++ "'s lifecycle-v1.json disagrees with its index.json") ∧
-      (∀ (b : FvdepCore.Workflow.Upgrade.Base) (w : EntryVersion)
-        (moved : Option (Commit × Commit)),
-        FvdepCore.Workflow.Upgrade.doneLine b b.mf w moved =
-          toString b.entry.decl.module ++ " is already at " ++ toString w) ∧
-      (∀ (b : FvdepCore.Workflow.Upgrade.Base) (mf' : FvdepCore.Manifest.ManifestFile)
-        (w : EntryVersion),
-        mf' ≠ b.mf →
-          FvdepCore.Workflow.Upgrade.doneLine b mf' w none =
-            "Upgraded " ++ toString b.entry.decl.module ++ " from " ++
-              toString b.entry.decl.version ++
-              " to " ++
-              toString w ++
-              "") ∧
-      ∀ (b : FvdepCore.Workflow.Upgrade.Base) (mf' : FvdepCore.Manifest.ManifestFile)
-        (w : EntryVersion) (a z : Commit),
-        mf' ≠ b.mf →
-          FvdepCore.Workflow.Upgrade.doneLine b mf' w (some (a, z)) =
-            "Upgraded " ++ toString b.entry.decl.module ++ " from " ++
-              toString b.entry.decl.version ++
-              " to " ++
-              toString w ++
-              (" (library commit " ++ toString ((toString a).take 12) ++ " → " ++
-                toString ((toString z).take 12) ++
-                ")") := by
-  refine
-    ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun b _ _ => ?_, fun b mf' _ h => ?_,
-      fun b mf' _ _ _ h => ?_⟩
-  · show (if b.mf = b.mf then _ else _) = _
-    exact (ite_eq_left rfl).trans rfl
-  · show (if mf' = b.mf then _ else _) = _
-    exact (ite_eq_right h).trans rfl
-  · show (if mf' = b.mf then _ else _) = _
-    exact (ite_eq_right h).trans rfl
+      ∀ (ts : Targets) (moved : Option (Commit × Commit)),
+        FvdepCore.Workflow.Upgrade.doneLines ts moved = ts.map (doneLineS moved) := by
+  refine ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun ts moved => ?_⟩
+  unfold FvdepCore.Workflow.Upgrade.doneLines
+  refine List.map_congr_left fun t _ => ?_
+  unfold doneLineS pinMoveS
+  rcases moved with _ | ⟨a, z⟩ <;> rfl
 
 end FvdepAudit.Workflow.Upgrade.Proof

@@ -122,6 +122,11 @@ a version with a defect gets a retraction notice. Your project stays on the libr
    fvdep checks every module of the project again. It changes `fvdep.toml` and `fvdep.lock` only
    when every module meets the proof policy.
 
+   A new fvdep version can check a new Lean version. The library commit that your project pins then
+   uses the old one, and `fvdep upgrade` moves the pin to the latest library commit. If that commit
+   removed the versions of more than one of your modules, name all these modules in one command,
+   for example `fvdep upgrade base64.encode base64.decode`.
+
 `fvdep fetch` downloads the retraction notices without a report. `fvdep status` then uses them.
 
 ## Find covered dependencies in a project

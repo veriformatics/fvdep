@@ -2,13 +2,14 @@ import FvdepCore.Workflow.Fetch
 import FvdepCore.Workflow.Lock
 import FvdepCore.Workflow.Outdated
 
-/-! `fvdep upgrade <id> [--to <ver>] [--json]` as a plan (contract
+/-! `fvdep upgrade <id>… [--to <ver>] [--json]` as a plan (contract
 `docs/contracts/U11-updates.md` U1–U4, S1, T9): Q1's project, K1's writer lock (held through every
-effect of the plan's rest), Q3 (the id a manifest module), Q4, W1, Q5's pinned snapshot; the target
-— `--to w` listed in the pinned snapshot reads no head; else `refresh` (F2) + the target over its
-record's document, the pin moving iff the target is not listed in the pinned snapshot, then to
-exactly the record's commit (U5b L's pin path, its toolchain, its `index.json` listing the target);
-T9's `proof_for` over the final tree's feed; M′; `check`'s chain over M′ from the status record on
+effect of the plan's rest), Q3 (every id a manifest module), Q4, W1, Q5's pinned snapshot; the
+targets — `--to w` listed in a pinned snapshot of this fvdep's toolchain reads no head; else
+`refresh` (F2) + each id's target over its record's document, the pin moving iff the pinned
+snapshot is on another toolchain or lacks a target, then to exactly the record's commit (U5b L's pin
+path, its toolchain, its `index.json` listing every target); T9's `proof_for` per target over the
+final tree's feed; M′; `check`'s chain over M′ from the status record on
 (L3's read when no refresh ran, else the refresh's record — never re-read —, Q6 against the final
 pin, the capture, every module); the clock once; P9's decision; the decision's bytes before the
 first replace (the receipts' lock, M′'s printed bytes read back by Q3's reader, J2's layout over
@@ -23,21 +24,21 @@ open FvdepCore.Index.Command (lines)
 open FvdepCore.Lifecycle (Feed Record nodesOf transportPath)
 open FvdepCore.Workflow.Fetch (Refreshed failedLine refresh)
 
-/-- U1: a parsed `upgrade` line — the module id, `--to <ver>`, `--json`, `--project <dir>`. -/
+/-- U1: a parsed `upgrade` line — the module ids, `--to <ver>`, `--json`, `--project <dir>`. -/
 structure Args where
-  id : ModuleId
+  ids : List ModuleId
   to : Option EntryVersion := none
   json : Bool := false
   project : Option String := none
   deriving DecidableEq, Repr
 
 /-- The run's fixed inputs after Q4: the project directory, M, the lock (absent = none), the
-target module's entry. -/
+target modules' entries (manifest order). -/
 structure Base where
   dir : String
   mf : FvdepCore.Manifest.ManifestFile
   lock : Option Lock
-  entry : FvdepCore.Manifest.Entry
+  entries : List FvdepCore.Manifest.Entry
 
 /-! ## Stops -/
 
@@ -97,6 +98,17 @@ def targetOf (m : ModuleId) (i : FvdepCore.Index.IndexFile) (to : Option EntryVe
     | some w => .ok w
     | none => .error (.plain .usage (noneText m r.commit))
 
+/-- U1: every requested entry's target over the refresh's record, in order; the first refusal = the
+stop. -/
+def targetsOf (es : List FvdepCore.Manifest.Entry) (i : FvdepCore.Index.IndexFile)
+    (to : Option EntryVersion) (r : Record) :
+    Except Stop (List (FvdepCore.Manifest.Entry × EntryVersion)) :=
+  es.mapM fun e => (targetOf e.decl.module i to r).map (e, ·)
+
+/-- U1: the index lists every target as an operation. -/
+def listsAll (i : FvdepCore.Index.IndexFile) (ts : List (FvdepCore.Manifest.Entry × EntryVersion)) :
+    Bool := ts.all fun t => listed i t.1.decl.module t.2
+
 /-- T9: the compat edge of `m`@`w` (its first row in `f`) is `proven` + carries a locator. -/
 def usable (f : Feed) (m : ModuleId) (w : EntryVersion) : Bool :=
   match (f.operations.find? fun o => o.id == m && o.version == w).bind (·.compat) with
@@ -123,34 +135,47 @@ def transportChoice (f : Feed) (e : FvdepCore.Manifest.Entry) (w : EntryVersion)
 def needsFeed (e : FvdepCore.Manifest.Entry) (w : EntryVersion) : Bool :=
   decide (e.decl.kind = .proof ∧ e.proofFor.getD e.decl.version ≠ w)
 
-/-- U1: M′ = `mf` with `m`'s version := `w`, its `proof_for` := `pf`, the pin := `pin`. -/
-def upgraded (mf : FvdepCore.Manifest.ManifestFile) (m : ModuleId) (w : EntryVersion)
-    (pf : Option EntryVersion) (pin : Commit) : FvdepCore.Manifest.ManifestFile :=
+/-- U1: one target decided — its module, its version, T9's `proof_for`. -/
+structure Move where
+  module : ModuleId
+  version : EntryVersion
+  proofFor : Option EntryVersion
+  deriving DecidableEq, Repr
+
+/-- T9: each target's move over the final pin's feed (`none` = no target needs it). -/
+def movesOf (f : Option Feed) (ts : List (FvdepCore.Manifest.Entry × EntryVersion)) : List Move :=
+  ts.map fun t => ⟨t.1.decl.module, t.2, f.bind (transportChoice · t.1 t.2)⟩
+
+/-- U1: M′ = `mf` with each move's module at its version + `proof_for`, the pin := `pin`. -/
+def upgraded (mf : FvdepCore.Manifest.ManifestFile) (ms : List Move) (pin : Commit) :
+    FvdepCore.Manifest.ManifestFile :=
   { mf with
     library := pin
     modules :=
       mf.modules.map fun e =>
-        if e.decl.module == m then
+        match ms.find? fun x => x.module == e.decl.module with
+        | some x =>
           { e with
-            decl := { e.decl with version := w }
-            proofFor := pf }
-        else e }
+            decl := { e.decl with version := x.version }
+            proofFor := x.proofFor }
+        | none => e }
 
 /-- S1: a snapshot's operation notices (P8's form). -/
 def pinNotices (i : FvdepCore.Index.IndexFile) : List FvdepCore.Status.Notice :=
   i.notices.filterMap fun n => opNotice n.id n.version n.reason n.replacement
 
-/-- U1's last line: `<id> is already at <w>` when M′ = M, else `Upgraded <id> from <old> to <w>` +
-the pin's move (12 hex digits each) when it moved. -/
-def doneLine (b : Base) (mf' : FvdepCore.Manifest.ManifestFile) (w : EntryVersion)
-    (moved : Option (Commit × Commit)) : String :=
-  let m := b.entry.decl.module
-  if mf' = b.mf then s!"{m} is already at {w}"
-  else
-    s!"Upgraded {m} from {b.entry.decl.version} to {w}" ++
-      match moved with
-      | some (a, z) => s!" (library commit {(toString a).take 12} → {(toString z).take 12})"
-      | none => ""
+/-- U1's last lines, one per target: `<id> is already at <w>` when its version stays, else `Upgraded
+<id> from <old> to <w>`; + the pin's move (12 hex digits each) when it moved. -/
+def doneLines (ts : List (FvdepCore.Manifest.Entry × EntryVersion))
+    (moved : Option (Commit × Commit)) : List String :=
+  let pin :=
+    match moved with
+    | some (a, z) => s!" (library commit {(toString a).take 12} → {(toString z).take 12})"
+    | none => ""
+  ts.map fun t =>
+    let m := t.1.decl.module
+    if t.1.decl.version = t.2 then s!"{m} is already at {t.2}{pin}"
+    else s!"Upgraded {m} from {t.1.decl.version} to {t.2}{pin}"
 
 /-! ## The commit step (U1 + U2 + U3) -/
 
@@ -201,19 +226,19 @@ before the first replace: `layoutOk`). -/
 def envelope (r : Report) (k : Outcome) (moved : Option (Commit × Commit)) :
     FvdepCore.Doc.Envelope := checked (envelopeOf r k moved) (receiptsOk r)
 
-/-- The text after the commit step: stdout = the blocks (+ U1's last line after every replace
+/-- The text after the commit step: stdout = the blocks (+ U1's last lines after every replace
 acknowledged), stderr = the exit-2 causes (+ a failed step's line), the exit (2 after a failed
 step, else the report's). -/
-def texts (r : Report) (k : Outcome) (done : String) : List String × List String × UInt32 :=
+def texts (r : Report) (k : Outcome) (done : List String) : List String × List String × UInt32 :=
   match k with
   | .refused => present r
-  | .wrote _ => ((present r).1 ++ [done], (present r).2.1, (present r).2.2)
+  | .wrote _ => ((present r).1 ++ done, (present r).2.1, (present r).2.2)
   | .failed _ st => ((present r).1, (present r).2.1 ++ [st.line], 2)
 
 /-- The writes after the commit step: text — stdout, then stderr when it holds a line; `--json`
 (J1) — that stderr, then the envelope, the last write. -/
 def finish (json : Bool) (r : Report) (k : Outcome) (moved : Option (Commit × Commit))
-    (done : String) : Plan UInt32 :=
+    (done : List String) : Plan UInt32 :=
   if json then
     let last : Plan UInt32 :=
       .step (.outBytes (jsonLine (envelope r k moved))) fun _ =>
@@ -242,7 +267,7 @@ def layoutStop : Stop :=
 /-- U2: the replaces over the decided bytes, in order (`acked` = the files acknowledged so far):
 every one acknowledged = `wrote`; the first failure = `commit_io` naming its file (§2's line), the
 replaces before it acknowledged, none after it. -/
-def replaces (json : Bool) (r : Report) (moved : Option (Commit × Commit)) (done : String) :
+def replaces (json : Bool) (r : Report) (moved : Option (Commit × Commit)) (done : List String) :
     List (ProjectFile × ByteArray) → List ProjectFile → Plan UInt32
   | [], acked => finish json r (.wrote acked) moved done
   | (f, b) :: fs, acked =>
@@ -255,7 +280,7 @@ def replaces (json : Bool) (r : Report) (moved : Option (Commit × Commit)) (don
 
 /-- U1 + U2: J2's layout over every outcome the step can reach (a failure = a typed no-write stop),
 then the replaces. -/
-def replaceAll (json : Bool) (r : Report) (moved : Option (Commit × Commit)) (done : String)
+def replaceAll (json : Bool) (r : Report) (moved : Option (Commit × Commit)) (done : List String)
     (fs : List (ProjectFile × ByteArray)) : Plan UInt32 :=
   if !layoutOk r moved (fs.map (·.1)) then finish json r (.failed [] layoutStop) moved done
   else replaces json r moved done fs []
@@ -263,8 +288,8 @@ def replaceAll (json : Bool) (r : Report) (moved : Option (Commit × Commit)) (d
 /-- U1: Q3's reader over M′'s printed bytes (the text stage, Lake's parse, `validate`) = M′, else a
 typed no-write stop; then `k`. -/
 def readBack (json : Bool) (dir : String) (r : Report) (moved : Option (Commit × Commit))
-    (done : String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray) (k : Plan UInt32) :
-    Plan UInt32 :=
+    (done : List String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
+    (k : Plan UInt32) : Plan UInt32 :=
   let bad :=
     finish json r
       (.failed [] (.plain .internal "internal: the upgraded fvdep.toml does not read back")) moved
@@ -284,12 +309,11 @@ decision's bytes — the receipts' lock (schema 1, ≤ 1 MiB), M′'s printed by
 (≤ 64 KiB, read back = M′), J2's layout — then the commit step (`fvdep.lock`, then `fvdep.toml`
 when it changed). A refusal or a stop before the first replace writes nothing; a clock answer
 outside D2's UTC = `clockStopped` over the loop's exit-2 causes. -/
-def commit (json : Bool) (b : Base) (w : EntryVersion) (moved : Option (Commit × Commit)) (c : Ctx)
-    (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) : Plan UInt32 :=
+def commit (json : Bool) (b : Base) (done : List String) (moved : Option (Commit × Commit))
+    (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) : Plan UInt32 :=
   if !FvdepCore.Doc.isUtc t then clockStopped json (outs.filterMap fun x => errOf x.1 x.2)
   else
     let r := report { c with lock := none } t outs
-    let done := doneLine b c.mf w moved
     let fail (st : Stop) : Plan UInt32 := finish json r (.failed [] st) moved done
     let rs := outs.map fun x => (resultOf x.2, retraction c.status x.1.decl.module x.1.decl.version)
     match lockDecision c.mf.policy rs with
@@ -315,16 +339,16 @@ def commit (json : Bool) (b : Base) (w : EntryVersion) (moved : Option (Commit �
 
 /-! ## The chain over M′ -/
 
-/-- U1 + S1 after T9's choice `pf`: M′ (the target `w`, `pf`, the final pin), then `check`'s chain
-over M′ — the status record (`rec` = the refresh's, never re-read; none = no refresh ran: L3's
+/-- U1 + S1 after T9's choices: M′ (the moves over the targets `ts`, the final pin), then `check`'s
+chain over M′ — the status record (`rec` = the refresh's, never re-read; none = no refresh ran: L3's
 read), Q6 against the final pin, the capture — every module, the clock once, then the commit step.
 `prior` = the original pin's notices when the pin moved (S1). -/
-def chainOver (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base) (w : EntryVersion)
-    (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
-    (prior : List FvdepCore.Status.Notice) (rec : Option Record) (pf : Option EntryVersion) :
-    Plan UInt32 :=
+def chainOver (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base)
+    (ts : List (FvdepCore.Manifest.Entry × EntryVersion)) (s : FvdepCore.Oracle.Snap)
+    (i : FvdepCore.Index.IndexFile) (pin : Commit) (prior : List FvdepCore.Status.Notice)
+    (rec : Option Record) (feed : Option Feed) : Plan UInt32 :=
   let moved := if pin = b.mf.library then none else some (b.mf.library, pin)
-  let mf' := upgraded b.mf b.entry.decl.module w pf pin
+  let mf' := upgraded b.mf (movesOf feed ts) pin
   let chain : P :=
     match rec with
     | some r =>
@@ -343,90 +367,93 @@ def chainOver (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base) (w
     | .ok c =>
       (loop h lim c 0 c.entries).bind fun outs =>
         ask .clock Workflow.Response.clock? (stopped a.json (internalStop "the clock"))
-          (commit a.json b w moved c · outs)
+          (commit a.json b (doneLines ts moved) moved c · outs)
 
-/-- U1 + T9 after the target `w` + the final snapshot `s` (index `i`, pin `pin`): the final tree's
-`lifecycle-v1.json` when T9 needs it (`Outdated.pinFeed`; a refusal = its stop), T9's choice, then
-`chainOver`. -/
-def withTarget (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base) (w : EntryVersion)
-    (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
-    (prior : List FvdepCore.Status.Notice) (rec : Option Record) : Plan UInt32 :=
-  if needsFeed b.entry w then
+/-- U1 + T9 after the targets `ts` + the final snapshot `s` (index `i`, pin `pin`): the final tree's
+`lifecycle-v1.json` when T9 needs it for one of them (`Outdated.pinFeed`; a refusal = its stop),
+then `chainOver`. -/
+def withTargets (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base)
+    (ts : List (FvdepCore.Manifest.Entry × EntryVersion)) (s : FvdepCore.Oracle.Snap)
+    (i : FvdepCore.Index.IndexFile) (pin : Commit) (prior : List FvdepCore.Status.Notice)
+    (rec : Option Record) : Plan UInt32 :=
+  if ts.any fun t => needsFeed t.1 t.2 then
     .step (.file s.tree "lifecycle-v1.json" FvdepCore.Index.Command.feedCap) fun
       | .file o =>
         match Outdated.pinFeed s o with
-        | .ok f => chainOver h lim a b w s i pin prior rec (transportChoice f b.entry w)
+        | .ok f => chainOver h lim a b ts s i pin prior rec (some f)
         | .error st => stopped a.json st
       | _ => stopped a.json (internalStop "the final pin's lifecycle feed")
-  else chainOver h lim a b w s i pin prior rec none
+  else chainOver h lim a b ts s i pin prior rec none
 
-/-- U1 after `refresh`: the target (`targetOf`); listed in the pinned snapshot `s` → no move
-(the refresh's record, the pin); else the pin moves to exactly the record's commit — U5b L's pin
-path for it (its notice first, as Q5's), its toolchain + `index.json` (`libraryOf`), the target
-listed there (else `schema`), the original pin's notices kept (S1). F3's failure = its line
-(`fetch_failed`), exit 2; a stop = its line. -/
+/-- U1 after `refresh`: the targets (`targetsOf`); every one listed in a pinned snapshot `s` of this
+toolchain (`here`) → no move (the refresh's record, the pin); else the pin moves to exactly the
+record's commit — U5b L's pin path for it (its notice first, as Q5's), its toolchain + `index.json`
+(`libraryOf`), every target listed there (else `schema`), the original pin's notices kept (S1). F3's
+failure = its line (`fetch_failed`), exit 2; a stop = its line. -/
 def afterRefresh (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base)
-    (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) : Refreshed → Plan UInt32
+    (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (here : Bool) :
+    Refreshed → Plan UInt32
   | .ok r =>
-    let m := b.entry.decl.module
-    match targetOf m i a.to r with
+    match targetsOf b.entries i a.to r with
     | .error st => stopped a.json st
-    | .ok w =>
-      if listed i m w then withTarget h lim a b w s i b.mf.library [] (some r)
+    | .ok ts =>
+      if here && listsAll i ts then withTargets h lim a b ts s i b.mf.library [] (some r)
       else
         pinStep (stopped a.json) lim (toString r.commit) fun s' =>
           match libraryOf s' with
           | .error st => stopped a.json st
           | .ok i' =>
-            if listed i' m w then withTarget h lim a b w s' i' r.commit (pinNotices i) (some r)
+            if listsAll i' ts then withTargets h lim a b ts s' i' r.commit (pinNotices i) (some r)
             else stopped a.json (.infra .schema (disagreeText r.commit))
   | .failed why prev => stopped a.json (.plain .fetchFailed (failedLine why prev))
   | .stop st => stopped a.json st
 
 /-! ## The preflight (Q1 → Q5) -/
 
-/-- Q5 over the pinned snapshot `s`: its toolchain + `index.json`, then the target: `--to w` listed
-there reads no head; else `refresh`. -/
+/-- Q5 over the pinned snapshot `s`: its `index.json` — a snapshot on another toolchain has its
+notices alone, its pin must move —, then the targets: `--to w` listed there for every requested id
+(this toolchain's snapshot alone) reads no head; else `refresh`. -/
 def pinned (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base)
     (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
-  match libraryOf s with
+  match indexOf s with
   | .error st => stopped a.json st
   | .ok i =>
-    match a.to with
-    | some w =>
-      if listed i b.entry.decl.module w then withTarget h lim a b w s i b.mf.library [] none
-      else (refresh lim.library).bind (afterRefresh h lim a b s i)
-    | none => (refresh lim.library).bind (afterRefresh h lim a b s i)
+    let here := (toolchainOf s).isNone
+    let ts := a.to.map fun w => b.entries.map (·, w)
+    match ts.filter fun ts => here && listsAll i ts with
+    | some ts => withTargets h lim a b ts s i b.mf.library [] none
+    | none => (refresh lim.library).bind (afterRefresh h lim a b s i here)
 
-/-- `fvdep upgrade <id> [--to <ver>] [--json]` (`h` = the digest function; IO: SHA-256 hex): Q1's
-project, K1's guard, Q3, U1's membership (the id a manifest module, else `usage`), Q4, W1, Q5's
+/-- `fvdep upgrade <id>… [--to <ver>] [--json]` (`h` = the digest function; IO: SHA-256 hex): Q1's
+project, K1's guard, Q3, C1's membership (every id a manifest module, else `usage`), Q4, W1, Q5's
 pinned snapshot, then `pinned`. -/
 def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
   let stop := stopped a.json
   projectStep stop a.project fun dir =>
     Lock.guardStep stop dir
       (manifestStep stop dir fun mf =>
-        match mf.modules.find? fun e => decide (e.decl.module = a.id) with
-        | none => stop (.plain .usage s!"{a.id} is not a module of fvdep.toml")
-        | some e =>
+        match requested mf a.ids with
+        | .error st => stop st
+        | .ok es =>
           lockStep stop dir fun lock =>
             destStep stop dir
-              (pinStep stop lim (toString mf.library) (pinned h lim a ⟨dir, mf, lock, e⟩)))
+              (pinStep stop lim (toString mf.library) (pinned h lim a ⟨dir, mf, lock, es⟩)))
 
 /-- Human-facing usage text of `fvdep upgrade`. -/
 def usage : String :=
-  "Usage: fvdep upgrade <id> [--to <version>] [--json] [--project <dir>]\n\n" ++
-    "Moves the module <id> of fvdep.toml to another version, then checks every module again.\n" ++
+  "Usage: fvdep upgrade <id>... [--to <version>] [--json] [--project <dir>]\n\n" ++
+    "Moves each module <id> of fvdep.toml to another version, then checks every module again.\n" ++
     "Without --to, the target is the latest version that is not retracted.\n" ++
-    "Unless the pinned library commit lists the --to version, fvdep first records the\n" ++
-    "library's latest versions and retractions, as fvdep fetch does.\n" ++
-    "If the target is not in the library commit that fvdep.toml pins, the pin moves to the\n" ++
-    "latest library commit.\n" ++
+    "If the pinned library commit uses the Lean version of this fvdep and lists the --to\n" ++
+    "version, fvdep reads that commit alone. Otherwise, it first records the library's latest\n" ++
+    "versions and retractions, as fvdep fetch does.\n" ++
+    "The library commit that fvdep.toml pins moves to the latest library commit if it does\n" ++
+    "not contain a target, or if it uses a Lean version that this fvdep does not check.\n" ++
     "If every module meets the proof policy of fvdep.toml, writes fvdep.lock, then fvdep.toml\n" ++
     "when it changes.\n" ++
     "If a module does not meet the policy, fvdep.toml and fvdep.lock do not change.\n\n" ++
     "Options:\n" ++
-    "  --to <version>   Use this version as the target.\n" ++
+    "  --to <version>   Use this version as the target. Requires exactly one <id>.\n" ++
     "  --json           Print the result as one JSON document (schema 1).\n" ++
     "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"

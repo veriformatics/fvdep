@@ -121,21 +121,27 @@ def lockOf (dir : String) : FileObs → Except Stop (Option FvdepCore.Status.Loc
     | .ok l => .ok (some l)
     | .error e => .error (.infra .schema s!"{dir}/fvdep.lock: {e.render}")
 
-/-- Q5 after the snapshot: the toolchain check (§1's message, `toolchain`), then the pinned tree's
-`index.json` (U4 C6 + U10 I4: outside schemas 1 and 2 = `schema`). -/
+/-- Q5: a snapshot's toolchain refusal (§1's message, `toolchain`; `none` = this fvdep's). -/
+def toolchainOf (s : FvdepCore.Oracle.Snap) : Option Stop :=
+  (FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
+        FvdepCore.Index.Command.toolchain).map
+    (.plain .toolchain ·)
+
+/-- Q5: a snapshot's `index.json` (U4 C6 + U10 I4: outside schemas 1 and 2 = `schema`). -/
+def indexOf (s : FvdepCore.Oracle.Snap) : Except Stop FvdepCore.Index.IndexFile :=
+  match FvdepCore.Index.decodeIndex s.index with
+  | .ok i => .ok i
+  | .error e =>
+    .error
+      (.infra .schema
+        (s!"the library snapshot {s.commit} holds an index.json outside schemas 1 and 2: " ++
+          e.render))
+
+/-- Q5 after the snapshot: the toolchain check, then the pinned tree's `index.json`. -/
 def libraryOf (s : FvdepCore.Oracle.Snap) : Except Stop FvdepCore.Index.IndexFile :=
-  match
-    FvdepCore.Library.toolchainRefusal s.commit (FvdepCore.Index.Command.textOfBytes s.toolchain)
-      FvdepCore.Index.Command.toolchain with
-  | some r => .error (.plain .toolchain r)
-  | none =>
-    match FvdepCore.Index.decodeIndex s.index with
-    | .ok i => .ok i
-    | .error e =>
-      .error
-        (.infra .schema
-          (s!"the library snapshot {s.commit} holds an index.json outside schemas 1 and 2: " ++
-            e.render))
+  match toolchainOf s with
+  | some st => .error st
+  | none => indexOf s
 
 /-- Q6: Lake's lock names `fvdep` at `rev` when its first `packages` entry named `fvdep` is a git
 package whose `rev` is 40 lowercase hex. -/

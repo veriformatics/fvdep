@@ -14,11 +14,11 @@ namespace FvdepAudit.Workflow.Upgrade.Proof
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
   FvdepCore.Workflow.Check
-open FvdepCore.Lifecycle (Record)
+open FvdepCore.Lifecycle (Feed Record)
 open FvdepCore.Workflow.Fetch (Refreshed)
-open FvdepCore.Workflow.Upgrade (Base Outcome targetOf)
+open FvdepCore.Workflow.Upgrade (Base Outcome targetsOf)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked Allowed checkWf LakeRun ServedRun CaptureRun LoopRun
-  projectS manifestTextS manifestOfS lockOfS libraryOfS)
+  projectS manifestTextS manifestOfS requestedS lockOfS libraryOfS)
 open FvdepAudit.Workflow.Check.Proof (Mon MonV Vpre monV_runs monV_value mon_served mon_lakeStep
   runs_served runs_lakeStep runs_captureStage runs_loop)
 open FvdepAudit.Workflow.Upgrade.Spec
@@ -144,9 +144,9 @@ theorem lake_quiet (h : ByteArray → String) (c : Ctx) (evs : Evs) (r : Except 
 inductive Call where
   | stop (st : Stop)
   | clock (errs : List Stop)
-  | fin (r : Report) (k : Outcome) (moved : Option (Commit × Commit)) (done : String)
+  | fin (r : Report) (k : Outcome) (moved : Option (Commit × Commit)) (done : List String)
   |
-  replace (r : Report) (moved : Option (Commit × Commit)) (done : String)
+  replace (r : Report) (moved : Option (Commit × Commit)) (done : List String)
     (fs : List (ProjectFile × ByteArray))
 
 /-- The tails' end for the call. -/
@@ -235,7 +235,7 @@ theorem zip_notice {n : Option String} {P : Tails → Evs → UInt32 → Prop} {
 
 /-! ## The stages, from the commit step up -/
 
-theorem zip_laidOut (T : Tails) (r : Report) (moved : Option (Commit × Commit)) (done : String)
+theorem zip_laidOut (T : Tails) (r : Report) (moved : Option (Commit × Commit)) (done : List String)
     (fs : List (ProjectFile × ByteArray)) (hfs : (Call.replace r moved done fs).Files) (evs : Evs)
     (code : UInt32) (hr : LaidOutS T r moved done fs evs code) :
     Zip (fun T' evs code => LaidOutS T' r moved done fs evs code) T evs code := by
@@ -251,7 +251,7 @@ theorem zip_laidOut (T : Tails) (r : Report) (moved : Option (Commit × Commit))
         fun _ _ _ hc => hc
 
 theorem zip_readBack (T : Tails) (dir : String) (r : Report) (moved : Option (Commit × Commit))
-    (done : String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
+    (done : List String) (mf' : FvdepCore.Manifest.ManifestFile) (mb : ByteArray)
     (fs : List (ProjectFile × ByteArray)) (hfs : (Call.replace r moved done fs).Files) (evs : Evs)
     (code : UInt32) (hr : ReadBackS T dir r moved done mf' mb fs evs code) :
     Zip (fun T' evs code => ReadBackS T' dir r moved done mf' mb fs evs code) T evs code := by
@@ -276,10 +276,10 @@ theorem zip_readBack (T : Tails) (dir : String) (r : Report) (moved : Option (Co
       simp only [hm] at hr ⊢
       exact zip_call (.fin r (.failed [] readBackStopS) moved done) trivial hr fun _ _ _ hc => hc
 
-theorem zip_commit (T : Tails) (b : Base) (moved : Option (Commit × Commit)) (w : EntryVersion)
+theorem zip_commit (T : Tails) (b : Base) (moved : Option (Commit × Commit)) (done : List String)
     (c : Ctx) (t : String) (outs : List (FvdepCore.Manifest.Entry × ModOut)) (evs : Evs)
-    (code : UInt32) (hr : CommitS T b moved w c t outs evs code) :
-    Zip (fun T' evs code => CommitS T' b moved w c t outs evs code) T evs code := by
+    (code : UInt32) (hr : CommitS T b moved done c t outs evs code) :
+    Zip (fun T' evs code => CommitS T' b moved done c t outs evs code) T evs code := by
   unfold CommitS at hr ⊢
   simp only at hr ⊢
   by_cases hall :
@@ -319,18 +319,18 @@ theorem zip_commit (T : Tails) (b : Base) (moved : Option (Commit × Commit)) (w
       exact zip_call (.fin _ _ moved _) trivial hr fun _ _ _ hc => hc
     simp only [eq_false hp, ↓reduceIte] at hr ⊢
     generalize FvdepAudit.Workflow.Check.Spec.reportS { c with lock := none } t outs = rr at hr ⊢
-    generalize FvdepCore.Workflow.Upgrade.doneLine b c.mf w moved = dd at hr ⊢
     generalize FvdepCore.Manifest.printManifest c.mf = mb at hr ⊢
     generalize FvdepCore.Doc.encodeLock ((⟨c.mf.library, recs⟩ : FvdepCore.Status.Lock).normalize) =
       lb at hr ⊢
     exact
-      zip_readBack T b.dir rr moved dd c.mf mb [(.lock, lb), (.manifest, mb)] (.inr rfl) evs code hr
+      zip_readBack T b.dir rr moved done c.mf mb [(.lock, lb), (.manifest, mb)] (.inr rfl) evs code
+        hr
 
-theorem zip_chain (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (w : EntryVersion)
+theorem zip_chain (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base) (ts : Targets)
     (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
-    (prior : List FvdepCore.Status.Notice) (rec : Option Record) (pf : Option EntryVersion)
-    (evs : Evs) (code : UInt32) (hr : ChainS T h lim b w s i pin prior rec pf evs code) :
-    Zip (fun T' evs code => ChainS T' h lim b w s i pin prior rec pf evs code) T evs code := by
+    (prior : List FvdepCore.Status.Notice) (rec : Option Record) (feed : Option Feed) (evs : Evs)
+    (code : UInt32) (hr : ChainS T h lim b ts s i pin prior rec feed evs code) :
+    Zip (fun T' evs code => ChainS T' h lim b ts s i pin prior rec feed evs code) T evs code := by
   unfold ChainS at hr ⊢
   simp only at hr ⊢
   obtain ⟨evs₁, evs₂, r, rfl, h1, h2⟩ := hr
@@ -363,7 +363,7 @@ theorem zip_chain (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Bas
       · exact hc1.1 x hx
       · exact hq3 x hx
       · exact hqc
-    · obtain ⟨pre, post, cl, rfl, hq, hf, hc, hk⟩ := zip_commit T b _ w c t outs rest code hcm
+    · obtain ⟨pre, post, cl, rfl, hq, hf, hc, hk⟩ := zip_commit T b _ _ c t outs rest code hcm
       refine
         ⟨evs₁ ++ (evs₃ ++ (.workflow .clock, .workflow (.clock t)) :: pre), post, cl, by simp,
           fun x hx => ?_, hf, hc, fun T' post' code' h' =>
@@ -376,25 +376,25 @@ theorem zip_chain (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Bas
       · exact hqc
       · exact hq x hx
 
-theorem zip_withTarget (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base)
-    (w : EntryVersion) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
+theorem zip_withTargets (T : Tails) (h : ByteArray → String) (lim : Limits) (b : Base)
+    (ts : Targets) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (pin : Commit)
     (prior : List FvdepCore.Status.Notice) (rec : Option Record) (evs : Evs) (code : UInt32)
-    (hr : WithTargetS T h lim b w s i pin prior rec evs code) :
-    Zip (fun T' evs code => WithTargetS T' h lim b w s i pin prior rec evs code) T evs code := by
-  unfold WithTargetS at hr ⊢
-  by_cases hn : b.entry.decl.kind = .proof ∧ originS b.entry ≠ w
+    (hr : WithTargetsS T h lim b ts s i pin prior rec evs code) :
+    Zip (fun T' evs code => WithTargetsS T' h lim b ts s i pin prior rec evs code) T evs code := by
+  unfold WithTargetsS at hr ⊢
+  by_cases hn : ∃ t ∈ ts, t.1.decl.kind = .proof ∧ originS t.1 ≠ t.2
   · simp only [eq_true hn, ↓reduceIte] at hr ⊢
     obtain ⟨o, rest, rfl, hr⟩ := hr
     refine zip_ex (quiet_file _) ?_
     cases hp : pinFeedS s o with
     | ok f =>
       simp only [hp] at hr ⊢
-      exact zip_chain T h lim b w s i pin prior rec _ rest code hr
+      exact zip_chain T h lim b ts s i pin prior rec _ rest code hr
     | error st =>
       simp only [hp] at hr ⊢
       exact zip_call (.stop st) trivial hr fun _ _ _ hc => hc
   · simp only [eq_false hn, ↓reduceIte] at hr ⊢
-    exact zip_chain T h lim b w s i pin prior rec none evs code hr
+    exact zip_chain T h lim b ts s i pin prior rec none evs code hr
 
 theorem zip_after (T : Tails) (h : ByteArray → String) (lim : Limits)
     (a : FvdepCore.Workflow.Upgrade.Args) (b : Base) (s : FvdepCore.Oracle.Snap)
@@ -410,15 +410,15 @@ theorem zip_after (T : Tails) (h : ByteArray → String) (lim : Limits)
     exact zip_call (.stop st) trivial hr fun _ _ _ hc => hc
   | ok r =>
     simp only [AfterS] at hr ⊢
-    cases ht : targetOf b.entry.decl.module i a.to r with
+    cases ht : targetsOf b.entries i a.to r with
     | error st =>
       simp only [ht] at hr ⊢
       exact zip_call (.stop st) trivial hr fun _ _ _ hc => hc
-    | ok w =>
+    | ok ts =>
       simp only [ht] at hr ⊢
-      by_cases hl : ListedS i b.entry.decl.module w
+      by_cases hl : HereS s ∧ ListsAllS i ts
       · simp only [eq_true hl, ↓reduceIte] at hr ⊢
-        exact zip_withTarget T h lim b w s i b.mf.library [] (some r) evs code hr
+        exact zip_withTargets T h lim b ts s i b.mf.library [] (some r) evs code hr
       simp only [eq_false hl, ↓reduceIte] at hr ⊢
       obtain ⟨sr, rest, rfl, hr⟩ := hr
       refine zip_ex (quiet_snapshot _) ?_
@@ -436,9 +436,9 @@ theorem zip_after (T : Tails) (h : ByteArray → String) (lim : Limits)
           exact zip_call (.stop st) trivial hr2 fun _ _ _ hc => hc
         | ok i' =>
           simp only [hli] at hr2 ⊢
-          by_cases hl' : ListedS i' b.entry.decl.module w
+          by_cases hl' : ListsAllS i' ts
           · simp only [eq_true hl', ↓reduceIte] at hr2 ⊢
-            exact zip_withTarget T h lim b w s' i' r.commit _ (some r) rest2 code hr2
+            exact zip_withTargets T h lim b ts s' i' r.commit _ (some r) rest2 code hr2
           · simp only [eq_false hl', ↓reduceIte] at hr2 ⊢
             exact zip_call (.stop _) trivial hr2 fun _ _ _ hc => hc
 
@@ -466,7 +466,7 @@ theorem zip_pinned (T : Tails) (h : ByteArray → String) (lim : Limits)
     simp only at hr ⊢
     refine zip_notice ?_ fun rest hr2 => ?_
     · exact hr
-    cases hli : libraryOfS s with
+    cases hli : indexOfS s with
     | error st =>
       simp only [hli] at hr2 ⊢
       exact zip_call (.stop st) trivial hr2 fun _ _ _ hc => hc
@@ -478,9 +478,9 @@ theorem zip_pinned (T : Tails) (h : ByteArray → String) (lim : Limits)
         exact zip_refreshed T h lim a b s i rest code hr2
       | some w =>
         simp only [hto] at hr2 ⊢
-        by_cases hl : ListedS i b.entry.decl.module w
+        by_cases hl : HereS s ∧ ListsAllS i (b.entries.map (·, w))
         · simp only [eq_true hl, ↓reduceIte] at hr2 ⊢
-          exact zip_withTarget T h lim b w s i b.mf.library [] none rest code hr2
+          exact zip_withTargets T h lim b _ s i b.mf.library [] none rest code hr2
         · simp only [eq_false hl, ↓reduceIte] at hr2 ⊢
           exact zip_refreshed T h lim a b s i rest code hr2
 
@@ -523,11 +523,11 @@ theorem zip_manifest (T : Tails) (h : ByteArray → String) (lim : Limits)
       exact zip_call (.stop st) trivial hr fun _ _ _ hc => hc
     | ok mf =>
       simp only [hm] at hr ⊢
-      cases hf : mf.modules.find? fun e => decide (e.decl.module = a.id) with
-      | none =>
+      cases hf : requestedS mf a.ids with
+      | error st =>
         simp only [hf] at hr ⊢
-        exact zip_call (.stop _) trivial hr fun _ _ _ hc => hc
-      | some e =>
+        exact zip_call (.stop st) trivial hr fun _ _ _ hc => hc
+      | ok es =>
         simp only [hf] at hr ⊢
         obtain ⟨lo, rest2, rfl, hr⟩ := hr
         refine zip_ex (quiet_file _) ?_
@@ -540,7 +540,7 @@ theorem zip_manifest (T : Tails) (h : ByteArray → String) (lim : Limits)
           obtain ⟨d, rest3, rfl, hr⟩ := hr
           exact
             zip_asked (quiet_wf _ _ (by rfl))
-              (zip_dest T h lim a ⟨dir, mf, lock, e⟩ d rest3 code hr)
+              (zip_dest T h lim a ⟨dir, mf, lock, es⟩ d rest3 code hr)
 
 theorem zip_run (T : Tails) (h : ByteArray → String) (lim : Limits)
     (a : FvdepCore.Workflow.Upgrade.Args) (evs : Evs) (code : UInt32)
@@ -687,7 +687,7 @@ theorem clockStopped_ev (json : Bool) (errs : List Stop) (evs : Evs)
     exact quiet_err _ _
 
 theorem finished_ev (json : Bool) (r : Report) (k : Outcome) (moved : Option (Commit × Commit))
-    (done : String) (evs : Evs) (code : UInt32)
+    (done : List String) (evs : Evs) (code : UInt32)
     (hf : FvdepAudit.Workflow.Upgrade.Spec.Finished json r k moved done evs code) :
     ∀ x ∈ evs, Quiet x := by
   intro x hx

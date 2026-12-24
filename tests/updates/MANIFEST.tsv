@@ -204,3 +204,5 @@ upgrade.non-target-broken	U1 U2 U3 U4	non-target proof failure prevents pair com
 upgrade.origin-lineage	T2 T4 T5 T9 T10 U1 U3	successive upgrades retain ORIGINAL proof_for, return to original drops it
 upgrade.original-pin-retraction	S1 U1 U2 U3 U4	original pin's retracted non-target remains a policy refusal after pin move
 upgrade.refresh-required	F3 U1 U2	default upgrade cannot use cached lifecycle when refresh fails
+upgrade.several-ids	U1 U2 U3 U4	two ids in one command: the one already at its latest version stays, the pin does not move; --to takes one id
+upgrade.toolchain-migration	U1 U2 U3 M2	a pin on another toolchain moves to this toolchain's head in one command, over two ids whose pinned versions the head removed

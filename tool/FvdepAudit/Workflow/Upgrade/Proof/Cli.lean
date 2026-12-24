@@ -12,11 +12,9 @@ open FvdepCore FvdepCore.Ids FvdepAudit.Workflow.Upgrade.Spec
 theorem upgradeToks_other (s : String) (rest : List String) (st : Toks) (hj : s ≠ "--json")
     (ht : s ≠ "--to") (hp : s ≠ "--project") :
     Cli.upgradeToks (s :: rest) st =
-      if st.1.isSome then none
-      else
-        (ModuleId.parse s).bind fun x =>
-          Cli.upgradeToks rest (some x, st.2.1, st.2.2.1, st.2.2.2) := by
-  obtain ⟨m, t, j, p⟩ := st
+      (ModuleId.parse s).bind fun x =>
+        Cli.upgradeToks rest (st.1 ++ [x], st.2.1, st.2.2.1, st.2.2.2) := by
+  obtain ⟨ms, t, j, p⟩ := st
   rw [Cli.upgradeToks.eq_def]
   split <;> simp_all
 
@@ -28,7 +26,7 @@ theorem upgradeToks_sound {a b : Toks} {rest : List String} (h : UpgradeTokens a
   | json m t p b rest _ ih => simp [Cli.upgradeToks, ih]
   | toVer m j p b v w rest hw _ ih => simp [Cli.upgradeToks, hw, ih]
   | project m t j b d rest _ ih => simp [Cli.upgradeToks, ih]
-  | operand t j p b s x rest h1 h2 h3 hx _
+  | operand ms t j p b s x rest h1 h2 h3 hx _
     ih =>
     rw [upgradeToks_other s rest _ h1 h2 h3]
     simp [hx, ih]
@@ -70,18 +68,20 @@ theorem upgradeToks_complete :
           exact .project m t j b d rest' (upgradeToks_complete rest' _ b h)
         | some _ => simp [Cli.upgradeToks] at h
     rw [upgradeToks_other s rest _ hj ht hp] at h
-    cases m with
-    | some _ => simp at h
-    | none =>
-      simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.bind_eq_some_iff] at h
-      obtain ⟨x, hx, h⟩ := h
-      exact .operand t j p b s x rest hj ht hp hx (upgradeToks_complete rest _ b h)
+    simp only [Option.bind_eq_some_iff] at h
+    obtain ⟨x, hx, h⟩ := h
+    exact .operand m t j p b s x rest hj ht hp hx (upgradeToks_complete rest _ b h)
 termination_by rest => rest.length
 decreasing_by all_goals (simp_all; try omega)
 
 theorem upgradeToks_iff (rest : List String) (a b : Toks) :
     Cli.upgradeToks rest a = some b ↔ UpgradeTokens a rest b :=
   ⟨upgradeToks_complete rest a b, upgradeToks_sound⟩
+
+theorem upgradeIds_iff (ms : List ModuleId) (t : Option EntryVersion) :
+    Cli.upgradeIds ms t = true ↔ IdsS ms t := by
+  unfold Cli.upgradeIds IdsS
+  cases t <;> cases ms <;> simp
 
 /-- U11 U1 + P1 + U8 A3: `upgradeArgs` = the grammar written apart. -/
 theorem upgrade_args_eq (args : List String) (a : FvdepCore.Workflow.Upgrade.Args) :
@@ -92,36 +92,25 @@ theorem upgrade_args_eq (args : List String) (a : FvdepCore.Workflow.Upgrade.Arg
     unfold Cli.upgradeArgs at h
     split at h
     · rename_i rest
-      cases hm : Cli.upgradeToks rest (none, none, false, none) with
-      | none => simp [hm] at h
-      | some s =>
-        obtain ⟨m, t, j, p⟩ := s
-        cases m with
-        | none => simp [hm] at h
-        | some m =>
-          simp only [hm, Option.some.injEq] at h
-          subst h
-          exact .inl ⟨rest, rfl, (upgradeToks_iff rest _ _).mp hm⟩
+      rw [Option.bind_eq_some_iff] at h
+      obtain ⟨⟨ms, t, j, p⟩, hm, h⟩ := h
+      simp only [Option.ite_none_right_eq_some, Option.some.injEq] at h
+      obtain ⟨hi, rfl⟩ := h
+      exact ⟨(upgradeIds_iff ms t).mp hi, .inl ⟨rest, rfl, (upgradeToks_iff rest _ _).mp hm⟩⟩
     · rename_i d rest
-      cases hm : Cli.upgradeToks rest (none, none, false, none) with
-      | none => simp [hm] at h
-      | some s =>
-        obtain ⟨m, t, j, p⟩ := s
-        cases m with
-        | none => simp [hm] at h
-        | some m =>
-          cases p with
-          | some _ => simp [hm] at h
-          | none =>
-            simp only [hm, Option.some.injEq] at h
-            subst h
-            exact .inr ⟨d, rest, rfl, (upgradeToks_iff rest _ _).mp hm, rfl⟩
+      rw [Option.bind_eq_some_iff] at h
+      obtain ⟨⟨ms, t, j, p⟩, hm, h⟩ := h
+      simp only [Option.ite_none_right_eq_some, Option.some.injEq, Bool.and_eq_true,
+        Option.isNone_iff_eq_none] at h
+      obtain ⟨⟨hi, rfl⟩, rfl⟩ := h
+      exact
+        ⟨(upgradeIds_iff ms t).mp hi, .inr ⟨d, rest, rfl, (upgradeToks_iff rest _ _).mp hm, rfl⟩⟩
     · cases h
-  · obtain ⟨id, to, json, project⟩ := a
-    rintro (⟨rest, rfl, ht⟩ | ⟨d, rest, rfl, ht, hd⟩)
-    · simp [Cli.upgradeArgs, upgradeToks_sound ht]
+  · obtain ⟨ids, to, json, project⟩ := a
+    rintro ⟨hi, ⟨rest, rfl, ht⟩ | ⟨d, rest, rfl, ht, hd⟩⟩
+    · simp [Cli.upgradeArgs, upgradeToks_sound ht, (upgradeIds_iff ids to).mpr hi]
     · simp only at hd ht
       subst hd
-      simp [Cli.upgradeArgs, upgradeToks_sound ht]
+      simp [Cli.upgradeArgs, upgradeToks_sound ht, (upgradeIds_iff ids to).mpr hi]
 
 end FvdepAudit.Workflow.Upgrade.Proof

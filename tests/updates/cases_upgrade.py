@@ -6,7 +6,9 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from .fixtures import OLD_TOOLCHAIN, OP, OTHER, V0, consumer, differential_project, document, head, library, notice, operation, pin_index, projection, read_manifest
+from .fixtures import (OLD_TOOLCHAIN, OP, OTHER, V0, add_decode, consumer, differential, differential_project,
+                       document, entry_digest, from_index, head, library, notice, operation, pin_index, projection,
+                       read_manifest, removed)
 from .harness import Context, case, executable, project_bytes, put_json, read_json, unchanged
 from .cases_status import checked, status
 
@@ -198,6 +200,80 @@ def head_toolchain(c: Context) -> None:
     d = c.call("upgrade", OP, "--to", "1.1.0", "--json", cwd=project).stderr(f"Library commit {new} uses Lean").error("upgrade", "toolchain")
     wrote(d, [])
     unchanged(project, before)
+
+
+@case("upgrade.toolchain-migration", "U1 U2 U3 M2", "a pin on another toolchain moves to this toolchain's head in one command, over two ids whose pinned versions the head removed", setup="variants")
+def toolchain_migration(c: Context) -> None:
+    root, latest = library(c, versions=True)
+    base = c.git(root, "rev-parse", "HEAD^")
+    current = (root / "lean-toolchain").read_text()
+    c.git(root, "checkout", "--detach", base)
+    index = read_json(root / "index.json")
+    gone = [from_index(index, OP), from_index(index, OTHER)]
+    index["toolchain"] = OLD_TOOLCHAIN
+    (root / "lean-toolchain").write_text(OLD_TOOLCHAIN + "\n")
+    old = pin_index(c, root, index)
+    # A pin is a commit main published (U5b L3): main = base, the old toolchain's pin, then the migration.
+    new = c.git(root, "commit-tree", f"{latest}^{{tree}}", "-p", old, "-m", "the latest tree over the old pin")
+    c.git(root, "checkout", "main")
+    c.git(root, "reset", "--hard", new)
+    assert (root / "lean-toolchain").read_text() == current
+    add_decode(root, "1.1.0")
+    index = read_json(root / "index.json")
+    row = {**from_index(index, OTHER), "version": "1.1.0", "digest": entry_digest(root, "Fvdep.Registry.Base64.Decode.V1_1_0"), "compat": None}
+    # The surviving `encode` version stands apart: every row whose edge reaches the removed one leaves with it.
+    kept = {**from_index(index, OP, "1.1.0"), "compat": None}
+    index["operations"] = [o for o in index["operations"] if o["id"] not in (OP, OTHER)] + [row, kept]
+    index["operations"].sort(key=lambda o: o["id"])
+    index["profiles"] = []
+    index["removed"] = [removed(r, old, OLD_TOOLCHAIN) for r in sorted(gone, key=lambda r: r["id"])]
+    index["notices"] = [notice(id=r["id"], reason="not proven on the new toolchain") for r in index["removed"]]
+    new = pin_index(c, root, index)
+    project = differential_project(c, old)
+    c.manifest(old, {OP: differential(), OTHER: differential()}, policy="development", project=project)
+    (project / "adapter.py").write_text('''import base64
+import json
+import sys
+for line in sys.stdin:
+    request = json.loads(line)
+    value = request["args"][0]
+    if request["op"] == "encode":
+        reply = {"ok": base64.b64encode(bytes.fromhex(value)).decode("ascii")}
+    else:
+        try:
+            data = base64.b64decode(value.encode("ascii"), validate=True)
+            reply = {"ok": data.hex()} if base64.b64encode(data).decode("ascii") == value else {"err": "canonical"}
+        except ValueError:
+            reply = {"err": "alphabet"}
+    print(json.dumps(reply))
+''')
+    before = project_bytes(project)
+    c.call("check", "--json", cwd=project).stderr(f"Library commit {old} uses Lean").error("check", "toolchain")
+    c.call("upgrade", OP, cwd=project).code(2).stderr(f"{OTHER}@{V0}", "was removed")
+    unchanged(project, before)
+    r = c.call("upgrade", OP, OTHER, cwd=project).code(0)
+    move = f" (library commit {old[:12]} → {new[:12]})"
+    r.stdout(f"Upgraded {OP} from {V0} to 1.1.0{move}\n", f"Upgraded {OTHER} from {V0} to 1.1.0{move}\n")
+    manifest = read_manifest(project)
+    assert manifest["library"]["commit"] == new, manifest
+    assert {k: v["version"] for k, v in manifest["modules"].items()} == {OP: "1.1.0", OTHER: "1.1.0"}, manifest
+    c.call("check", cwd=project).code(0)
+
+
+@case("upgrade.several-ids", "U1 U2 U3 U4", "two ids in one command: the one already at its latest version stays, the pin does not move; --to takes one id", setup="variants")
+def several_ids(c: Context) -> None:
+    root, _ = library(c, versions=True)
+    index = read_json(root / "index.json")
+    index["notices"] = [notice("2.0.0", reason="highest major withdrawn")]
+    pin = pin_index(c, root, index)
+    project = consumer(c, pin, shape="abi", both=True)
+    before = project_bytes(project)
+    c.call("upgrade", OP, OTHER, "--to", "1.1.0", cwd=project).code(2).stderr("Usage: fvdep upgrade")
+    unchanged(project, before)
+    c.call("upgrade", OTHER, OP, cwd=project).code(0).stdout(
+        f"Upgraded {OP} from {V0} to 1.10.0\n", f"{OTHER} is already at {V0}\n")
+    assert_manifest(project, pin, "1.10.0", V0)
+    assert read_manifest(project)["modules"][OTHER]["version"] == V0
 
 
 @case("upgrade.refresh-required", "F3 U1 U2", "default upgrade cannot use cached lifecycle when refresh fails")
