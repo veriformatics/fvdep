@@ -540,9 +540,6 @@ theorem result_keyed (c : ChallengeKey) (os : List Observation) :
     result c os = result c (os.filter fun o => o.key == c) := by
   simp [result, attributedObs, keyed, List.filter_filter]
 
-theorem kernelReason_none (k : Kernel) (st : KernelStatus) :
-    kernelReason k st = none ↔ st = .accept := by cases st <;> simp [kernelReason]
-
 /-- `kernel_decline` + `kernel_reject` stay apart: each code names its own status. -/
 theorem kernelReason_code (k : Kernel) (st : KernelStatus) :
     ((kernelReason k st).map (·.code) = some .kernelReject ↔ st = .reject) ∧

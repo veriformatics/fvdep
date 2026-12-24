@@ -14,6 +14,7 @@ import FvdepCore.Scan.Toml
 import FvdepCore.Scan.Uv
 import FvdepCore.Scan.Yaml
 import FvdepCore.Workflow.Adapter
+import FvdepDev.Project
 import FvdepIO.Admit
 import FvdepIO.Admit.Driver
 import FvdepIO.CLib
@@ -10477,16 +10478,16 @@ def ioCases : List (String × IO Bool) :=
         let m := s!"schema = 1\n\n[library]\ncommit = \"{pin}\"\n"
         let file := s!"{d}/fvdep.toml"
         Snapshot.put d "fvdep.toml" m.toUTF8
-        let ok ← FvdepIO.Project.pin d.toString
+        let ok ← FvdepDev.Project.pin d.toString
         Snapshot.put d "fvdep.toml" "schema = [\n".toUTF8
-        let syn ← FvdepIO.Project.pin d.toString
+        let syn ← FvdepDev.Project.pin d.toString
         Snapshot.put d "fvdep.toml" (m.replace "schema = 1" "schema = 2").toUTF8
-        let schema ← FvdepIO.Project.pin d.toString
+        let schema ← FvdepDev.Project.pin d.toString
         let body := m.toUTF8 ++ "#".toUTF8
         Snapshot.put d "fvdep.toml" (body ++ ⟨(List.replicate (65537 - body.size) 0x78).toArray⟩)
-        let big ← FvdepIO.Project.pin d.toString
+        let big ← FvdepDev.Project.pin d.toString
         Snapshot.put d "fvdep.toml" (body ++ ⟨(List.replicate (200000 - body.size) 0x78).toArray⟩)
-        let huge ← FvdepIO.Project.pin d.toString
+        let huge ← FvdepDev.Project.pin d.toString
         let tooLarge := s!"infra schema: {file}: too_large (more than 65536 bytes)"
         return (match ok with
             | .ok p => p == pin
@@ -10499,7 +10500,7 @@ def ioCases : List (String × IO Bool) :=
             | .ok _ => false) &&
             strErrIs big tooLarge &&
             strErrIs huge tooLarge &&
-            strErrIs (← FvdepIO.Project.pin (d / "none").toString)
+            strErrIs (← FvdepDev.Project.pin (d / "none").toString)
               s!"No fvdep.toml found in {d}/none."),
     ("library: fvdep-dev library fetch end to end — a project's pin under umask 077 still " ++
         "writes 0644 files; git through PATH, no inherited descriptor; stdout = served <commit>",

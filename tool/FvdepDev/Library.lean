@@ -1,6 +1,7 @@
 import FvdepCore.Library
 import FvdepCore.Oracle.Command
 import FvdepDev.Cache
+import FvdepDev.Project
 import FvdepIO.Library
 import FvdepIO.Project
 
@@ -54,7 +55,7 @@ def fetch (args : List String) : IO UInt32 := do
       say [FvdepCore.Oracle.Command.refusedLine r]
       return 2
     | .project d =>
-      match ← FvdepIO.Project.pin d with
+      match ← FvdepDev.Project.pin d with
       | .ok p =>
         pure (some p)
       | .error r =>

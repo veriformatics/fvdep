@@ -30,17 +30,6 @@ theorem Sym.ofChar?_char : ∀ s : Sym, Sym.ofChar? s.char = some s := by decide
 theorem Sym.parse_char (s : Sym) : Sym.parse s.char = some s := by
   simp [Sym.parse, Sym.ofChar?_char s]
 
-theorem Sym.char_of_parse {c : Char} {s : Sym} (h : Sym.parse c = some s) : s.char = c := by
-  unfold Sym.parse at h
-  cases hc : Sym.ofChar? c with
-  | none => simp [hc] at h
-  | some t =>
-    simp only [hc, Option.filter_some] at h
-    split at h
-    · cases h
-      simp_all
-    · cases h
-
 /-- No id symbol is `.` or `_`, and none is an upper-case letter. -/
 theorem Sym.char_ne :
     ∀ s : Sym,
@@ -83,46 +72,9 @@ theorem mapM_parse_map (t : List Sym) : (t.map Sym.char).mapM Sym.parse = some t
   | nil => rfl
   | cons s t ih => simp [List.mapM_cons, Sym.parse_char, ih]
 
-theorem map_of_mapM_parse {cs : List Char} {t : List Sym} (h : cs.mapM Sym.parse = some t) :
-    t.map Sym.char = cs := by
-  induction cs generalizing t with
-  | nil =>
-    simp at h
-    subst h
-    rfl
-  | cons c cs ih =>
-    simp only [List.mapM_cons] at h
-    cases hc : Sym.parse c with
-    | none => simp [hc] at h
-    | some s =>
-      cases hr : cs.mapM Sym.parse with
-      | none => simp [hc, hr] at h
-      | some r =>
-        simp [hc, hr] at h
-        subst h
-        simp [Sym.char_of_parse hc, ih hr]
-
 theorem Seg.parse_chars (g : Seg) : Seg.parse g.chars = some g := by
   unfold Seg.chars
   simp only [Seg.parse, Sym.parse_char, mapM_parse_map, g.head.isLt, ↓reduceDIte]
-
-theorem Seg.chars_of_parse {cs : List Char} {g : Seg} (h : Seg.parse cs = some g) :
-    g.chars = cs := by
-  cases cs with
-  | nil => simp [Seg.parse] at h
-  | cons c cs =>
-    simp only [Seg.parse] at h
-    cases hc : Sym.parse c with
-    | none => simp [hc] at h
-    | some s =>
-      cases hr : cs.mapM Sym.parse with
-      | none => simp [hc, hr] at h
-      | some t =>
-        simp only [hc, hr] at h
-        split at h
-        · cases h
-          simp [Seg.chars, Sym.char_of_parse hc, map_of_mapM_parse hr]
-        · cases h
 
 /-! ## Cutting text at a separator -/
 

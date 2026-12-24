@@ -858,22 +858,4 @@ inductive Holds (f : ProjectFile) : ByteArray → List (Eff × Response) → Byt
   other (b : ByteArray) (x : Eff × Response) (rest : List (Eff × Response)) (c : ByteArray) :
     (∀ b' r', x ≠ (.replace f b', r')) → Holds f b rest c → Holds f b (x :: rest) c
 
-theorem holds_old_or_new (f : ProjectFile) (new : ByteArray) (evs : List (Eff × Response))
-    (hw : ∀ b r, (Eff.replace f b, r) ∈ evs → b = new) (old c : ByteArray) (h : Holds f old evs c) :
-    c = old ∨ c = new := by
-  induction h with
-  | done b => exact .inl rfl
-  | ok b b' rest c _ ih =>
-    have hb := hw b' _ (List.mem_cons_self ..)
-    rcases ih (fun x r hx => hw x r (List.mem_cons_of_mem _ hx)) with h | h
-    · exact .inr (h ▸ hb)
-    · exact .inr h
-  | keep b b' e rest c _ ih => exact ih fun x r hx => hw x r (List.mem_cons_of_mem _ hx)
-  | land b b' e rest c _ ih =>
-    have hb := hw b' _ (List.mem_cons_self ..)
-    rcases ih (fun x r hx => hw x r (List.mem_cons_of_mem _ hx)) with h | h
-    · exact .inr (h ▸ hb)
-    · exact .inr h
-  | other b x rest c _ _ ih => exact ih fun y r hy => hw y r (List.mem_cons_of_mem _ hy)
-
 end FvdepCore.Status

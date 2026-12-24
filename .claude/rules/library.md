@@ -6,6 +6,7 @@ paths:
   - "tool/FvdepIO/Project.lean"
   - "tool/FvdepCore/Library.lean"
   - "tool/FvdepDev/Library.lean"
+  - "tool/FvdepDev/Project.lean"
 ---
 
 # Library snapshots (contract `docs/contracts/U5b-oracle.md` P + L)
