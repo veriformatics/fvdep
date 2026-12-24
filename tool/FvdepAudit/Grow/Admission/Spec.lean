@@ -1,5 +1,5 @@
 import FvdepAudit.Admit.Run.Spec
-import FvdepCore.Grow.Admission
+import FvdepCore.Admit.Bridge
 
 /-! The admission bridge written apart (contract `docs/contracts/U13-growth.md` A10): a complete run
 of `judge` = the admission spec's global stage (`GlobalRun`), then its stop as the result, or B6's
@@ -13,7 +13,7 @@ admission (`admitOrder`, `AdmitStageClaims`), and U4's line text `Out`. -/
 namespace FvdepAudit.Grow.Admission.Spec
 
 open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepAudit.Admit.Run.Spec
-open FvdepCore.Grow.Admission
+open FvdepCore.Admit.Bridge
 
 /-- B6 after the global stage, its writes left out. -/
 def JudgedRun (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfile) (c : Ctx)
@@ -26,7 +26,7 @@ def JudgedRun (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfile
     else
       Asked (.compile c.view (proj2S c.mods)) Admit.Response.compile evs fun a rest =>
         match a with
-        | .error k => rest = [] ∧ j = .build (causeMsg k)
+        | .error k => rest = [] ∧ j = .build (causeStopS k)
         | .ok cp => ∃ rs, LoopRun h lim p c cp ts rest rs ∧ j = .results c p.id rs
 
 /-- A complete run of `judge`: the global stage, then its stop or the entries. -/

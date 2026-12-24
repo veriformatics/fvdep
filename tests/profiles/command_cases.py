@@ -370,12 +370,13 @@ def register(suite: Any) -> None:
                 result.expect(2, b"", f"the library snapshot {head} is incoherent: {ps['pub'].subject}'s entry differs from its index row")
         suite.add("oracle.incoherent-" + edit, "C4 I1", "reject digest/represented field disagreement before replies", incoherent)
 
-    def checked(ctx: Any, mode: str, target: str | None = None, project_flag: str = "none") -> tuple[Any, str]:
+    def checked(ctx: Any, mode: str, target: str | None = None, project_flag: str = "none",
+                json_out: bool = False) -> tuple[Any, str]:
         lib, head, ps = ctx.shared("model-library", models)
         project = adapter_project(ctx)
         # The default profile target chooses the published area, while show without a version prints both.
         target = target or f.ID
-        args = ["profile", target, "--check"]
+        args = ["profile", target, "--check", *(["--json"] if json_out else [])]
         cwd = project
         if project_flag != "none":
             manifest(project, head)
@@ -422,6 +423,21 @@ def register(suite: Any) -> None:
     for mode in ("diff", "multi", "foreign"):
         suite.add("check." + mode, "C5 §8", "first mismatch per operation in record order; wrong-type ok counted as mismatch",
                   lambda ctx, mode=mode: mismatch(ctx, mode))
+
+    def typed(ctx: Any, mode: str, code: int, matches: bool | None, inputs: int, differing: list[dict[str, Any]]) -> None:
+        result, p = checked(ctx, mode, json_out=True)
+        result.expect(code)
+        envelope = json.loads(result.out)
+        assert result.out == f.doc_bytes(envelope) and envelope["command"] == "profile" and envelope["exit"] == code
+        assert envelope["result"] == {"inputs": inputs, "matches": matches, "mismatches": differing, "profile": p}, envelope["result"]
+        assert (envelope["error"] is None) == (code != 2), envelope["error"]
+        assert EVIDENCE in result.err.decode().splitlines()
+    step = {"input": "[0]", "model": "0", "operation": "step", "package": "99"}
+    combine = {"input": "[1,2]", "model": "5", "operation": "combine", "package": "98"}
+    suite.add("check.json-matches", "C5 §6", "--json: the compared inputs, matches = true, no mismatch",
+              lambda ctx: typed(ctx, "match", 0, True, 14, []))
+    suite.add("check.json-differs", "C5 §6", "--json: exit 1 with one typed mismatch per differing operation, no cause",
+              lambda ctx: typed(ctx, "multi", 1, False, 14, [step, combine]))
 
     def fault(ctx: Any, mode: str) -> None:
         result, p = checked(ctx, mode)

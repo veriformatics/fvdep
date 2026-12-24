@@ -86,32 +86,28 @@ theorem runs_onObserve (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tab
     Plan.Runs (onObserve x view b1 t1 q rd prov fmods a) evs (some r) ↔
       Observed1 x view b1 t1 q rd prov fmods a evs r := by
   rcases a with c | b
-  · simp only [onObserve, Observed1, runs_gfail, causeLine_eq]
+  · simp only [onObserve, Observed1, runs_gfail, causeStop_eq]
   · simp only [onObserve, Observed1]
     cases observeRead q rd b with
     | error e =>
-      simp only [runs_gfail, ioLine_eq]
+      simp only [runs_gfail, ioStop_eq]
       rfl
     | ok ans =>
       simp only [modFactsOf_eq, entryFilesOf_eq]
       cases observed t1 q ans (modFactsS x.mods fmods) (entryFilesS x.mods) with
-      | error why => simp only [runs_gfail, ioLine_eq]
+      | error why => simp only [runs_gfail, ioStop_eq]
       | ok o0 =>
         simp only [candidateIndex_eq, withFiles_eq]
         generalize withFilesS x.mods o0 = o
         cases largeS x.lim.decodeNodes o.facts with
-        | some c =>
-          simp only [Option.elim, runs_gfail]
-          rfl
+        | some c => simp only [Option.elim, runs_gfail]
         | none =>
           simp only [Option.elim]
           cases candidateS x.lim.decodeNodes x.h x.tc o prov with
           | error st =>
             cases st with
-            | refused s m =>
-              simp only [runs_gfail]
-              rfl
-            | infra d => simp only [runs_gfail, ioLine_eq]
+            | refused s m => simp only [runs_gfail]
+            | infra d => simp only [runs_gfail, ioStop_eq]
           | ok il =>
             obtain ⟨i, l⟩ := il
             simp only
@@ -122,9 +118,7 @@ theorem runs_onObserve (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tab
               simp only [baseStops_eq]
               cases History.history (.ok (some i)) ⟨oid, bi.map .ok⟩ [] with
               | nil => exact runs_pure_ends _ _ _
-              | cons y ys =>
-                simp only [List.map_cons, List.map_map, runs_gfail]
-                rfl
+              | cons y ys => simp only [List.map_cons, runs_gfail]
 
 /-! ## B4 -/
 
@@ -134,7 +128,7 @@ theorem runs_onExport1 (x : Plan.Run) (view : String) (prov : RawLists)
     Plan.Runs (onExport1 x view prov fmods a) evs (some r) ↔
       Exported1 x view prov fmods a evs r := by
   rcases a with c | why | b1
-  · simp only [onExport1, Exported1, runs_gfail, causeLine_eq]
+  · simp only [onExport1, Exported1, runs_gfail, causeStop_eq]
   · simp only [onExport1, Exported1, runs_gfail]
     rfl
   · simp only [onExport1, Exported1]
@@ -145,11 +139,11 @@ theorem runs_onExport1 (x : Plan.Run) (view : String) (prov : RawLists)
     | ok t1 =>
       simp only
       cases questionsOf (e1Names t1) prov with
-      | none => simp only [runs_gfail, ioLine_eq]
+      | none => simp only [runs_gfail, ioStop_eq]
       | some q =>
         simp only
         split
-        · simp only [runs_gfail, ioLine_eq]
+        · simp only [runs_gfail, ioStop_eq]
           rfl
         · exact
             runs_ask _ Admit.Response.observe? _ (fit_observe _ _ _ _) (fun _ => rfl) _ _ _ _ _
@@ -161,7 +155,7 @@ theorem runs_onRoots1 (x : Plan.Run) (view : String) (prov : RawLists)
     Plan.Runs (onRoots1 x view prov fmods cands a) evs (some r) ↔
       Rooted1 x view prov fmods cands a evs r := by
   rcases a with c | _ | l
-  · simp only [onRoots1, Rooted1, runs_gfail, causeLine_eq]
+  · simp only [onRoots1, Rooted1, runs_gfail, causeStop_eq]
   · simp only [onRoots1, Rooted1, roots1_eq]
     exact
       runs_ask _ Admit.Response.leanexport? _ (fit_leanexport _ _ _) (fun _ => rfl) _ _ _ _ _
@@ -173,7 +167,7 @@ theorem runs_onExportA (x : Plan.Run) (view : String) (fmods : List (String × L
     (a : Except Cause (Except String ByteArray)) (evs : Evs) (r : Except GStop Ctx) :
     Plan.Runs (onExportA x view fmods a) evs (some r) ↔ ExportedA x view fmods a evs r := by
   rcases a with c | why | b
-  · simp only [onExportA, ExportedA, runs_gfail, causeLine_eq]
+  · simp only [onExportA, ExportedA, runs_gfail, causeStop_eq]
   · simp only [onExportA, ExportedA, runs_gfail]
     rfl
   · simp only [onExportA, ExportedA]
@@ -209,7 +203,7 @@ theorem runs_onRootsReg (x : Plan.Run) (view : String) (fmods : List (String × 
     (a : Except Cause (Option (Option Nat))) (evs : Evs) (r : Except GStop Ctx) :
     Plan.Runs (onRootsReg x view fmods a) evs (some r) ↔ RootedReg x view fmods a evs r := by
   rcases a with c | _ | l
-  · simp only [onRootsReg, RootedReg, runs_gfail, causeLine_eq]
+  · simp only [onRootsReg, RootedReg, runs_gfail, causeStop_eq]
   · simp only [onRootsReg, RootedReg]
     exact
       runs_ask _ Admit.Response.leanexport? _ (fit_leanexport _ _ _) (fun _ => rfl) _ _ _ _ _
@@ -220,7 +214,7 @@ theorem runs_onRootsReg (x : Plan.Run) (view : String) (fmods : List (String × 
 theorem runs_onFill (x : Plan.Run) (a : Except Cause Filled) (evs : Evs) (r : Except GStop Ctx) :
     Plan.Runs (onFill x a) evs (some r) ↔ Filled1 x a evs r := by
   rcases a with c | ⟨m, l⟩ | ⟨view, fmods⟩
-  · simp only [onFill, Filled1, runs_gfail, causeLine_eq]
+  · simp only [onFill, Filled1, runs_gfail, causeStop_eq]
   · simp only [onFill, Filled1, runs_gfail]
     rfl
   · simp only [onFill, Filled1]
@@ -232,7 +226,7 @@ theorem runs_onBarrier (x : Plan.Run) (req : FvdepCore.Profile.Request) (rd : St
     (a : Except (Infra × String) ByteArray) (evs : Evs) (r : Except GStop Ctx) :
     Plan.Runs (onBarrier x req rd a) evs (some r) ↔ Barred x req rd a evs r := by
   rcases a with ⟨c, d⟩ | b
-  · simp only [onBarrier, Barred, runs_gfail, infraLine_eq]
+  · simp only [onBarrier, Barred, runs_gfail, infraStop_eq]
   · simp only [onBarrier, Barred]
     cases FvdepCore.Profile.verdictOf req rd b with
     | accepted _ =>
@@ -243,18 +237,18 @@ theorem runs_onBarrier (x : Plan.Run) (req : FvdepCore.Profile.Request) (rd : St
     | refused _ f =>
       simp only [runs_gfail]
       rfl
-    | infra c d => simp only [runs_gfail, infraLine_eq]
+    | infra c d => simp only [runs_gfail, infraStop_eq]
 
 theorem runs_onCapture (h : ByteArray → String) (lim : Plan.Limits)
     (base : Option (String × Option IndexFile)) (fp : String) (a : Except Cause Sigma) (evs : Evs)
     (r : Except GStop Ctx) :
     Plan.Runs (onCapture h lim base fp a) evs (some r) ↔ Captured h lim base fp a evs r := by
   rcases a with c | s
-  · simp only [onCapture, Captured, runs_gfail, causeLine_eq]
+  · simp only [onCapture, Captured, runs_gfail, causeStop_eq]
   · simp only [onCapture, Captured]
     cases sigmaModules s with
     | error p =>
-      simp only [runs_gfail, ioLine_eq]
+      simp only [runs_gfail, ioStop_eq]
       rfl
     | ok mods =>
       simp only
@@ -275,7 +269,7 @@ theorem runs_tools (h : ByteArray → String) (lim : Plan.Limits) (dir : String)
   unfold tools Tooled
   refine runs_ask _ Admit.Response.tools? _ fit_tools (fun _ => rfl) _ _ _ _ _ fun a rest => ?_
   rcases a with c | fp
-  · simp only [onTools, runs_gfail, causeLine_eq]
+  · simp only [onTools, runs_gfail, causeStop_eq]
   · simp only [onTools]
     exact
       runs_ask _ Admit.Response.capture? _ (fit_capture _) (fun _ => rfl) _ _ _ _ _ fun a rest =>
@@ -288,6 +282,7 @@ theorem runs_global (h : ByteArray → String) (lim : Plan.Limits) (dir : String
   refine runs_ask _ Admit.Response.dest? _ (fit_dest _) (fun _ => rfl) _ _ _ _ _ fun a rest => ?_
   rcases a with why | d
   · simp only [onDest, runs_gfail]
+    rfl
   · simp only [onDest, overlap_eq]
     cases overlapS d with
     | some c =>
@@ -302,8 +297,10 @@ theorem runs_global (h : ByteArray → String) (lim : Plan.Limits) (dir : String
         refine
           runs_ask _ Admit.Response.base? _ (fit_base _ _) (fun _ => rfl) _ _ _ _ _ fun b post => ?_
         match b with
-        | .error (.usage l) => simp only [onBase, runs_gfail]
-        | .error (.infra l) => simp only [onBase, runs_gfail]
+        | .error (.usage l) =>
+          simp only [onBase, runs_gfail]
+          rfl
+        | .error (.infra d) => simp only [onBase, runs_gfail, ioStop_eq]
         | .ok (oid, none) =>
           simp only [onBase]
           exact runs_tools h lim dir _ post r
@@ -311,7 +308,7 @@ theorem runs_global (h : ByteArray → String) (lim : Plan.Limits) (dir : String
           simp only [onBase]
           cases decodeIndex bytes with
           | error e =>
-            simp only [runs_gfail, ioLine_eq]
+            simp only [runs_gfail, ioStop_eq]
             rfl
           | ok i =>
             simp only

@@ -45,6 +45,7 @@ UTC fetch time: `isUtc`, U3 D2). -/
 namespace FvdepAudit.Workflow.Check.Spec
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check
 open FvdepCore.Project (Choice FileObs selectProject)
 open FvdepCore.Oracle (Cause Snap Src)

@@ -48,12 +48,27 @@ def addPlan (t : String) : Plan UInt32 := edit (addDecide t)
 /-- Q3: `queue remove <t>`. -/
 def removePlan (t : String) : Plan UInt32 := edit (removeDecide t)
 
+open FvdepCore.Json (Value) in
+/-- Interface §6's `fvdep-grow queue list` result: the entries in queue order. -/
+def facts (es : List QEntry) : List (String × Value) :=
+  [("queue",
+      .arr
+        (es.map fun e =>
+          .obj [("added", .str (Library.utcText e.added)), ("target", .str e.target)]))]
+
+/-- Q4: the listing — one line per entry in queue order. -/
+def listed (es : List QEntry) : Outcome := ⟨es.map listLine, [], 0, facts es⟩
+
+/-- Interface §6: `fvdep-grow queue list --json` (its default result = a stop's). -/
+def asJson (json : Bool) : Option JsonAs := if json then some ⟨.growQueue, facts []⟩ else none
+
 /-- Q4: `queue list` — S1's root (absent = the empty state, nothing created), the state read (S4:
 damaged = `io`), one line per entry in queue order; no lock (S3), no clock. -/
-def listPlan : Plan UInt32 :=
+def listPlan (json : Bool := false) : Plan UInt32 :=
   (rooted false).bind fun
-    | .dir root => withState root emit fun _ st => emit ⟨st.queue.map listLine, [], 0⟩
-    | .absent _ => emit ⟨[], [], 0⟩
-    | .stop o => emit o
+    | .dir root =>
+      withState root (emitAs (asJson json)) fun _ st => emitAs (asJson json) (listed st.queue)
+    | .absent _ => emitAs (asJson json) (listed [])
+    | .stop o => emitAs (asJson json) o
 
 end FvdepCore.Grow.Queue

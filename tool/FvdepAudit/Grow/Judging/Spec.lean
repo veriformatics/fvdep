@@ -11,7 +11,7 @@ delta (`deltaS`: a refused path = R2's growth stop committed at once); the base'
 reads at the base: `Base.indexAt`, data tier, shared); the stored inputs re-hashed (`RehashS`); F3's
 three listings (`ListRun`); R3's intake (`DropS`); F1's floor; one admission directory (a plain name
 under `admit/`); R0 cloned + checked out (`doneS`: a failure = its line, the directory's removal
-issued); the admission's cache (the same on a fault); the admission (A10: `Admission.judge` under
+issued); the admission's cache (the same on a fault); the admission (A10: `Admit.Bridge.judge` under
 `fvdep admit`'s own arguments, shared — `judgeExact`); its stderr lines written at once; the
 directory's removal issued; R2 (`Classify.classify`, shared — `classifyExact`); A2's commit (every
 read its premise; F1's floor + F3's sweep there) deciding `decideS`; C2's exit for a written state
@@ -221,7 +221,7 @@ issued, R2's class over the base's index + the archive's SHA-512 hex, then `Comm
 = the admission's lines, `sha` its digest). -/
 def JudgedS (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat) (a : Attempt)
     (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item) (d : Dirs)
-    (dir : String) (j : Admission.Judged) (evs : Evs) (res : Outcome) : Prop :=
+    (dir : String) (j : Admit.Bridge.Judged) (evs : Evs) (res : Outcome) : Prop :=
   ProgressS j.text.2.1 evs fun rest =>
     ∃ w rest2,
       rest = (.grow (.unstage dir), .grow (.written w)) :: rest2 ∧
@@ -259,7 +259,7 @@ def ClonedS (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat
               ∃ evsJ rest4 j,
                 rest3 = evsJ ++ rest4 ∧
                   Plan.Runs
-                    (Admission.judge sha {} FvdepCore.Judge.verification (dir ++ "/tree")
+                    (Admit.Bridge.judge sha {} FvdepCore.Judge.verification (dir ++ "/tree")
                       (some (toString a.base)))
                     evsJ (some j) ∧
                   JudgedS sha root cfg n a tip idx hex items d dir j rest4 res

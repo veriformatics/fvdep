@@ -344,6 +344,76 @@ def causeText : Cause → String
 def damageLine (root : String) (d : Damage) : String :=
   s!"damaged record: {String.intercalate "/" (root :: d.path)}: {causeText d.cause}"
 
+/-! ### The report as data (interface §6) -/
+
+open FvdepCore.Json (Value)
+
+/-- A free text (U3 D1's `clip`). -/
+def textJson (s : String) : Value := .str (FvdepCore.Doc.clip s)
+
+/-- A moment. -/
+def utcJson (t : Nat) : Value := .str (Library.utcText t)
+
+/-- The open attempt (`lost` = its missing ref), null without one. -/
+def openJson (lost : Option Nat) : Option (Attempt × Bool) → Value
+  | none => .null
+  | some (a, live) =>
+    .obj
+      [("cutoff", utcJson a.lease), ("draft", .bool lost.isNone), ("live", .bool live),
+        ("minutes", .int a.reserved), ("n", .int a.n), ("started", utcJson a.started),
+        ("target", .str a.target)]
+
+/-- An ended attempt. -/
+def endJson (a : Attempt) : Option Value :=
+  a.ended.map fun e =>
+    .obj
+      [("charged", .int e.charged), ("ended", utcJson e.time), ("n", .int a.n),
+        ("reason", (e.reason.map textJson).getD .null), ("result", .str e.result.text),
+        ("started", utcJson a.started), ("target", .str a.target)]
+
+/-- G4's verdict on an admitted attempt. -/
+def mergeJson (p : Attempt × Verdict) : Value :=
+  let (state, age) : String × Value :=
+    match p.2 with
+    | .merged _ => ("merged", .null)
+    | .unmerged age => ("not_merged", .int age)
+    | .lost => ("lost", .null)
+  .obj [("n", .int p.1.n), ("state", .str state), ("target", .str p.1.target), ("unmerged_s", age)]
+
+/-- An orphan: its path under the state root, or its ref's name. -/
+def orphanJson (root : String) : Orphan → Value
+  | .path dir name => textJson (pathText root dir (Delta.shown name))
+  | .ref name => textJson (Delta.shown name)
+
+/-- The current ranking snapshot, null without one. -/
+def snapJson : Option (String × Snapshot) → Value
+  | none => .null
+  | some (d, s) =>
+    .obj
+      [("digest", .str d), ("fetched", utcJson s.fetched), ("from", .str s.periodStart),
+        ("ranked", .int s.entries.length), ("to", .str s.periodEnd)]
+
+/-- Interface §6's `fvdep-grow status` result over the state root. -/
+def facts (root : String) (r : Report) : List (String × Value) :=
+  [("report",
+      .obj
+        [("budget", .obj [("daily", .int r.daily), ("used", .int r.used)]),
+          ("damaged",
+            .arr
+              (r.damaged.map fun d =>
+                .obj
+                  [("cause", .str (causeText d.cause)),
+                    ("path", textJson (String.intercalate "/" (root :: d.path)))])),
+          ("ended", .arr (r.ends.filterMap endJson)), ("free_mib", .int (r.free / mib)),
+          ("merges", .arr (r.merges.map mergeJson)),
+          ("oldest_unmerged_s", (r.oldest.map fun s => .int s).getD .null),
+          ("open", openJson r.lost r.opened), ("orphans", .arr (r.orphans.map (orphanJson root))),
+          ("queue", .int r.queue),
+          ("repository",
+            (r.repo.map fun main => .obj [("main", (main.map .str).getD .null)]).getD .null),
+          ("snapshot", snapJson r.snap)]),
+    ("state", textJson root)]
+
 /-- C4's lines: the budget, the open attempt, its lost ref, the 10 latest ends, the repository,
 G4's verdicts, the oldest unmerged age, the queue, the snapshot, the orphans, the free space;
 stderr = the damaged records; the exit = `code`. -/
@@ -362,7 +432,7 @@ def render (root : String) (r : Report) : Outcome :=
       [s!"queue {r.queue} entries", snapLine r.snap] ++
       r.orphans.map (orphanLine root) ++
       [s!"free {r.free / mib} MiB on {root}"],
-    r.damaged.map (damageLine root), code r⟩
+    r.damaged.map (damageLine root), code r, facts root r⟩
 
 /-! ## The reads -/
 
@@ -477,9 +547,17 @@ def run (sha : ByteArray → String) (root : String) : Plan Outcome :=
 
 def absentText (root : String) : String := "no growth state at " ++ root
 
+/-- An absent state root: its line, no report. -/
+def absent (root : String) : Outcome :=
+  ⟨[absentText root], [], 0, [("report", .null), ("state", textJson root)]⟩
+
+/-- Interface §6: `fvdep-grow status --json` (its default result = a stop's before the report). -/
+def asJson (json : Bool) : Option JsonAs :=
+  if json then some ⟨.growStatus, [("report", .null), ("state", .null)]⟩ else none
+
 /-- `fvdep-grow status` (C4): S1's root (absent = its line, exit 0, nothing created), `run`, the
 writes. -/
-def plan (sha : ByteArray → String) : Plan UInt32 :=
-  overRoot false (fun root => .pure ⟨[absentText root], [], 0⟩) (run sha)
+def plan (sha : ByteArray → String) (json : Bool := false) : Plan UInt32 :=
+  overRoot false (fun root => .pure (absent root)) (run sha) (asJson json)
 
 end FvdepCore.Grow.Overview

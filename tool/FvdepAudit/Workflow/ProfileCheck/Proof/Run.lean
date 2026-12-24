@@ -10,8 +10,8 @@ namespace FvdepAudit.Workflow.ProfileCheck.Proof
 open FvdepCore FvdepCore.Status FvdepCore.Workflow
 open FvdepCore.Workflow.Check (Limits)
 open FvdepAudit.Workflow.ProfileCheck.Spec
-open FvdepAudit.Workflow.Report.Spec (StopRel ContRel SelectRun TextStopped stageStopS)
-open FvdepAudit.Workflow.Report.Proof (runs_textStop causeStop_eq runs_select ContOk)
+open FvdepAudit.Workflow.Report.Spec (StopRel ContRel SelectRun stageStopS)
+open FvdepAudit.Workflow.Report.Proof (causeStop_eq runs_select ContOk)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked)
 open FvdepAudit.Workflow.Check.Proof (runs_ask fit_tools fit_closure fit_view fit_leanexport
   fit_evaluate fit_adapter lines_eq publicOf_eq)
@@ -69,34 +69,75 @@ theorem runs_finish (out err : List String) (c : UInt32) (evs : Evs) (code : UIn
 
 theorem scopeOf_eq (acc : ProfileCheck.Acc) : ProfileCheck.scopeOf acc = scopeS acc := rfl
 
-theorem runs_stopped (acc : ProfileCheck.Acc) (st : Stop) (evs : Evs) (code : UInt32) :
-    Plan.Runs (ProfileCheck.stopped acc st) evs (some code) ↔ StoppedS acc st evs code := by
-  unfold ProfileCheck.stopped StoppedS
-  rw [scopeOf_eq]
-  exact runs_finish _ _ _ evs code
+theorem resultOf_eq (p : Option String) (b : Option Bool) (acc : ProfileCheck.Acc) :
+    ProfileCheck.resultOf p b acc = resultS p b acc := by
+  unfold ProfileCheck.resultOf resultS
+  cases p <;> cases b <;> rfl
 
-theorem runs_done (subject : String) (acc : ProfileCheck.Acc) (evs : Evs) (code : UInt32) :
-    Plan.Runs (ProfileCheck.done subject acc) evs (some code) ↔ DoneS subject acc evs code := by
+theorem empty_eq : ProfileCheck.resultOf none none {} = emptyS := rfl
+
+theorem empty_fits : FvdepCore.Doc.fits 31 (.obj emptyS) = true := by decide
+
+/-- J2 under `profile --check`: every envelope it prints is well-formed + = J2's layout whenever
+that layout is, else fvdep's `internal` fault. -/
+theorem check_results (e : FvdepCore.Doc.Envelope) :
+    FvdepAudit.Doc.Answer.Spec.SealedS emptyS e (ProfileCheck.sealedCheck e) := by
+  unfold ProfileCheck.sealedCheck
+  rw [empty_eq]
+  exact FvdepAudit.Doc.Answer.Proof.sealed_exact _ empty_fits e
+
+theorem lines_eq' (subject : String) (ms : List ProfileCheck.Mismatch) :
+    ms.map (ProfileCheck.Mismatch.line subject) = mismatchLinesS subject ms := rfl
+
+theorem runs_startStop (json : Bool) (subject : Option String) (st : Stop) (evs : Evs)
+    (code : UInt32) :
+    Plan.Runs (ProfileCheck.startStop json subject st) evs (some code) ↔
+      StartStopped json subject st evs code := by
+  unfold ProfileCheck.startStop StartStopped
+  rw [resultOf_eq]
+  exact FvdepAudit.Doc.Answer.Proof.runs_stopAs json _ _ evs code
+
+theorem runs_stopped (w : ProfileCheck.Sink) (subject : String) (acc : ProfileCheck.Acc) (st : Stop)
+    (evs : Evs) (code : UInt32) :
+    Plan.Runs (ProfileCheck.stopped w subject acc st) evs (some code) ↔
+      StoppedS w subject acc st evs code := by
+  unfold ProfileCheck.stopped StoppedS
+  rw [scopeOf_eq, resultOf_eq]
+  cases w.json with
+  | true => exact FvdepAudit.Doc.Answer.Proof.runs_document _ _ evs code
+  | false => exact runs_finish _ _ _ evs code
+
+theorem runs_done (w : ProfileCheck.Sink) (subject : String) (acc : ProfileCheck.Acc) (evs : Evs)
+    (code : UInt32) :
+    Plan.Runs (ProfileCheck.done w subject acc) evs (some code) ↔ DoneS w subject acc evs code := by
   unfold ProfileCheck.done DoneS
-  rw [scopeOf_eq]
+  rw [scopeOf_eq, resultOf_eq]
   by_cases h : acc.differs = []
-  · simp only [h, List.isEmpty_nil, ↓reduceIte]
-    exact runs_finish _ _ _ evs code
+  · simp only [h, List.isEmpty_nil, ↓reduceIte, decide_true]
+    cases w.json with
+    | true => exact FvdepAudit.Doc.Answer.Proof.runs_document _ _ evs code
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact runs_finish _ _ _ evs code
   · have he : acc.differs.isEmpty = false := by simpa using h
-    simp only [he, h, Bool.false_eq_true, ↓reduceIte]
-    exact runs_finish _ _ _ evs code
+    simp only [he, h, Bool.false_eq_true, ↓reduceIte, decide_false]
+    cases w.json with
+    | true => exact FvdepAudit.Doc.Answer.Proof.runs_document _ _ evs code
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact runs_finish _ _ _ evs code
 
 /-- C5's loop = `LoopRun`. -/
-theorem runs_loop (lim : Limits) (subject : String) (M : Lean.Name) (view dir : String)
-    (argv : List String) :
+theorem runs_loop (w : ProfileCheck.Sink) (lim : Limits) (subject : String) (M : Lean.Name)
+    (view dir : String) (argv : List String) :
     ∀ (k : Nat) (acc : ProfileCheck.Acc)
       (ops : List (FvdepCore.Index.Registry.ProfileOp × FvdepCore.Oracle.Part)) (evs : Evs)
       (code : UInt32),
-      Plan.Runs (ProfileCheck.loop lim subject M view dir argv k acc ops) evs (some code) ↔
-        LoopRun lim subject M view dir argv k acc ops evs code
+      Plan.Runs (ProfileCheck.loop w lim subject M view dir argv k acc ops) evs (some code) ↔
+        LoopRun w lim subject M view dir argv k acc ops evs code
   | k, acc, [], evs, code => by
     simp only [ProfileCheck.loop, LoopRun]
-    exact runs_done subject acc evs code
+    exact runs_done w subject acc evs code
   | k, acc, (o, p) :: rest, evs, code => by
     simp only [ProfileCheck.loop, LoopRun]
     refine
@@ -105,17 +146,17 @@ theorem runs_loop (lim : Limits) (subject : String) (M : Lean.Name) (view dir : 
     cases x with
     | error c =>
       simp only [ProfileCheck.stepStop]
-      exact runs_stopped _ _ rest1 code
+      exact runs_stopped _ _ _ _ rest1 code
     | ok b =>
       simp only
       cases FvdepCore.Oracle.SampleRead.read p.sig o.deviations.length b with
       | error f =>
         simp only [ProfileCheck.sampleStop]
-        exact runs_stopped _ _ rest1 code
+        exact runs_stopped _ _ _ _ rest1 code
       | ok recs =>
         simp only
         cases ProfileCheck.requests p.sig lim.oracle.requestBytes (recs.map (·.1)) with
-        | error q => exact runs_stopped _ _ rest1 code
+        | error q => exact runs_stopped _ _ _ _ rest1 code
         | ok batch =>
           simp only
           refine
@@ -124,83 +165,84 @@ theorem runs_loop (lim : Limits) (subject : String) (M : Lean.Name) (view dir : 
           cases y with
           | error c =>
             simp only [ProfileCheck.stepStop]
-            exact runs_stopped _ _ rest2 code
+            exact runs_stopped _ _ _ _ rest2 code
           | ok ob =>
             simp only
             cases
-              (ProfileCheck.opOut subject o.name
+              (ProfileCheck.opOut o.name
                   (Differential.pair p.sig argv (recs.map (·.1)) (recs.map (·.2)) ob)).infra with
             | some cd =>
               obtain ⟨cd, d⟩ := cd
               simp only [publicOf_eq]
-              exact runs_stopped _ _ rest2 code
-            | none => exact runs_loop lim subject M view dir argv (k + 1) _ rest rest2 code
+              exact runs_stopped _ _ _ _ rest2 code
+            | none => exact runs_loop w lim subject M view dir argv (k + 1) _ rest rest2 code
 
-theorem runs_onModels (lim : Limits) (t : FvdepCore.Oracle.Target) (c : String) (M : Lean.Name)
-    (view dir : String) (argv : List String) (ops : List FvdepCore.Index.Registry.ProfileOp)
-    (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) :
-    Plan.Runs (ProfileCheck.onModels lim t c M view dir argv ops r) evs (some code) ↔
-      ModelsRun lim t c M view dir argv ops r evs code := by
+theorem runs_onModels (w : ProfileCheck.Sink) (lim : Limits) (t : FvdepCore.Oracle.Target)
+    (c : String) (M : Lean.Name) (view dir : String) (argv : List String)
+    (ops : List FvdepCore.Index.Registry.ProfileOp) (r : Except FvdepCore.Oracle.Cause ByteArray)
+    (evs : Evs) (code : UInt32) :
+    Plan.Runs (ProfileCheck.onModels w lim t c M view dir argv ops r) evs (some code) ↔
+      ModelsRun w lim t c M view dir argv ops r evs code := by
   unfold ProfileCheck.onModels ModelsRun
   cases r with
   | error e =>
     simp only [causeStop_eq]
-    exact runs_textStop _ evs code
+    exact runs_startStop _ _ _ evs code
   | ok b =>
     simp only
     cases FvdepCore.Export.read Lean.githash Lean.versionString b with
-    | error x => exact runs_textStop _ evs code
+    | error x => exact runs_startStop _ _ _ evs code
     | ok ds =>
       simp only
       cases FvdepCore.Oracle.modelParts ds ops with
-      | error w => exact runs_textStop _ evs code
-      | ok parts => exact runs_loop lim t.text M view dir argv 0 {} _ evs code
+      | error y => exact runs_startStop _ _ _ evs code
+      | ok parts => exact runs_loop w lim t.text M view dir argv 0 {} _ evs code
 
-theorem runs_onEntry (lim : Limits) (t : FvdepCore.Oracle.Target) (x : FvdepCore.Index.ProfileRow)
-    (c : String) (M : Lean.Name) (view dir : String) (argv : List String)
-    (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) :
-    Plan.Runs (ProfileCheck.onEntry lim t x c M view dir argv r) evs (some code) ↔
-      EntryRun lim t x c M view dir argv r evs code := by
+theorem runs_onEntry (w : ProfileCheck.Sink) (lim : Limits) (t : FvdepCore.Oracle.Target)
+    (x : FvdepCore.Index.ProfileRow) (c : String) (M : Lean.Name) (view dir : String)
+    (argv : List String) (r : Except FvdepCore.Oracle.Cause ByteArray) (evs : Evs) (code : UInt32) :
+    Plan.Runs (ProfileCheck.onEntry w lim t x c M view dir argv r) evs (some code) ↔
+      EntryRun w lim t x c M view dir argv r evs code := by
   unfold ProfileCheck.onEntry EntryRun
   cases r with
   | error e =>
     simp only [causeStop_eq]
-    exact runs_textStop _ evs code
+    exact runs_startStop _ _ _ evs code
   | ok b =>
     simp only
     cases FvdepCore.Export.read Lean.githash Lean.versionString b with
-    | error y => exact runs_textStop _ evs code
+    | error y => exact runs_startStop _ _ _ evs code
     | ok ds =>
       simp only
       cases FvdepCore.Oracle.profileEntry lim.decodeNodes x M ds with
-      | error w => exact runs_textStop _ evs code
+      | error y => exact runs_startStop _ _ _ evs code
       | ok e =>
         simp only
         cases ProfileCheck.plainRefs e.operations with
-        | false => exact runs_textStop _ evs code
+        | false => exact runs_startStop _ _ _ evs code
         | true =>
           exact
             runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport
               (fit_leanexport _ _ _ _) (fun _ => rfl) _ _ evs code _ fun y rest =>
-              runs_onModels lim t c M view dir argv e.operations y rest code
+              runs_onModels w lim t c M view dir argv e.operations y rest code
 
-theorem runs_chain (h : ByteArray → String) (lim : Limits) (x : FvdepCore.Index.ProfileRow)
-    (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (dir : String) (argv : List String)
-    (evs : Evs) (code : UInt32) :
-    Plan.Runs (ProfileCheck.chain h lim x s i dir argv) evs (some code) ↔
-      ChainRun h lim x s i dir argv evs code := by
+theorem runs_chain (w : ProfileCheck.Sink) (h : ByteArray → String) (lim : Limits)
+    (x : FvdepCore.Index.ProfileRow) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile)
+    (dir : String) (argv : List String) (evs : Evs) (code : UInt32) :
+    Plan.Runs (ProfileCheck.chain w h lim x s i dir argv) evs (some code) ↔
+      ChainRun w h lim x s i dir argv evs code := by
   unfold ProfileCheck.chain ChainRun
   refine
     runs_ask _ Workflow.Response.closure? Workflow.Response.closure (fit_closure _ _ _)
       (fun _ => rfl) _ _ evs code _ fun y rest => ?_
   cases y with
-  | error why => exact runs_textStop _ rest code
+  | error why => exact runs_startStop _ _ _ rest code
   | ok srcs =>
     simp only
     cases
       FvdepCore.Oracle.profileCoherence h (FvdepCore.Index.Command.textOfBytes s.toolchain) i x
         (FvdepCore.Oracle.nameOf x.module) srcs with
-    | some why => exact runs_textStop _ rest code
+    | some why => exact runs_startStop _ _ _ rest code
     | none =>
       simp only
       refine
@@ -209,7 +251,7 @@ theorem runs_chain (h : ByteArray → String) (lim : Limits) (x : FvdepCore.Inde
       cases z with
       | error e =>
         simp only [causeStop_eq]
-        exact runs_textStop _ rest2 code
+        exact runs_startStop _ _ _ rest2 code
       | ok
         _ =>
         refine
@@ -218,29 +260,29 @@ theorem runs_chain (h : ByteArray → String) (lim : Limits) (x : FvdepCore.Inde
         cases v with
         | error e =>
           simp only [causeStop_eq]
-          exact runs_textStop _ rest3 code
+          exact runs_startStop _ _ _ rest3 code
         | ok view =>
           exact
             runs_ask _ Workflow.Response.leanexport? Workflow.Response.leanexport
-              (fit_leanexport _ _ _ _) (fun _ => rfl) _ _ rest3 code _ fun w rest4 =>
-              runs_onEntry lim _ x s.commit _ view dir argv w rest4 code
+              (fit_leanexport _ _ _ _) (fun _ => rfl) _ _ rest3 code _ fun y rest4 =>
+              runs_onEntry w lim _ x s.commit _ view dir argv y rest4 code
 
 theorem runs_served (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) :
     ContOk (ProfileCheck.served h lim a) (ServedCheck h lim a) := by
   intro c i s evs code
   unfold ProfileCheck.served ServedCheck
   cases ProfileCheck.checkTarget (i.profiles.getD []) a.target with
-  | none => exact runs_textStop _ evs code
+  | none => exact runs_startStop _ _ _ evs code
   | some x =>
     simp only
     by_cases he : x.operations = []
     · simp only [he, List.isEmpty_nil, ↓reduceIte]
-      exact runs_textStop _ evs code
+      exact runs_startStop _ _ _ evs code
     · have hb : x.operations.isEmpty = false := by simpa using he
       simp only [hb, he, Bool.false_eq_true, ↓reduceIte]
       cases a.argv with
-      | none => exact runs_textStop _ evs code
-      | some argv => exact runs_chain h lim x s i _ argv evs code
+      | none => exact runs_startStop _ _ _ evs code
+      | some argv => exact runs_chain _ h lim x s i _ argv evs code
 
 /-- U10 C5 `profileOrder`: a completed run of `fvdep profile … --check` = exactly
 `ProfileCheckRun`. -/
@@ -248,7 +290,7 @@ theorem profile_exact (h : ByteArray → String) (lim : Limits) (a : ProfileChec
     (code : UInt32) :
     Plan.Runs (ProfileCheck.plan h lim a) evs (some code) ↔ ProfileCheckRun h lim a evs code := by
   unfold ProfileCheck.plan ProfileCheckRun
-  exact runs_select runs_textStop (runs_served h lim a) lim a.project evs code
+  exact runs_select (runs_startStop a.json none) (runs_served h lim a) lim a.project evs code
 
 /-- U10 C5 `profilePrefix`: an interrupted run = a prefix of a complete one. -/
 theorem profile_prefix (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (evs : Evs)

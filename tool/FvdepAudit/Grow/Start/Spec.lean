@@ -132,9 +132,9 @@ attempt = `busy` (both on stderr alone, exit 2); else on stdout each skip's line
 result's, exit 0 (the texts shared: tested presentation). -/
 def startLinesS (now : Nat) (o : Out Registry.Doc) : Outcome :=
   match o.res with
-  | .fault r c => ⟨[], [Rank.fetchLine (Registry.url r) c], 2⟩
-  | .live a => ⟨[], [liveText a], 2⟩
-  | res => ⟨o.skips.map Next.skipLine ++ [Next.resText now res], [], 0⟩
+  | .fault r c => ⟨[], [Rank.fetchLine (Registry.url r) c], 2, []⟩
+  | .live a => ⟨[], [liveText a], 2, []⟩
+  | res => ⟨o.skips.map Next.skipLine ++ [Next.resText now res], [], 0, []⟩
 
 /-! ## The relations -/
 

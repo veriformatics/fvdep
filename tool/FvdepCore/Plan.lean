@@ -99,10 +99,10 @@ structure Compiled where
   view : String
   mods : List (String × ModResult)
 
-/-- B9's failure: the caller's argument (usage) or infrastructure, each its line. -/
+/-- B9's failure: the caller's argument (usage: its line) or infrastructure (`io`: its detail). -/
 inductive BaseFail where
   | usage (line : String)
-  | infra (line : String)
+  | infra (detail : String)
 
 /-- `fvdep admit`'s effects (contract U7 Part B): each answers its raw observation. -/
 inductive Eff where

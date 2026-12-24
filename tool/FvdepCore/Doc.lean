@@ -833,22 +833,36 @@ def decodeLock (b : ByteArray) : Except LockError Lock :=
 
 /-- D6: the `--json` commands (interface §3). -/
 inductive Command where
+  | admit
   | check
+  | growNext
+  | growQueue
+  | growStatus
   | list
   | lock
   | outdated
+  | profile
   | scan
+  | «show»
   | status
+  | trust
   | upgrade
   deriving DecidableEq, Repr
 
 def Command.spelling : Command → String
+  | .admit => "admit"
   | .check => "check"
+  | .growNext => "fvdep-grow next"
+  | .growQueue => "fvdep-grow queue list"
+  | .growStatus => "fvdep-grow status"
   | .list => "list"
   | .lock => "lock"
   | .outdated => "outdated"
+  | .profile => "profile"
   | .scan => "scan"
+  | .«show» => "show"
   | .status => "status"
+  | .trust => "trust"
   | .upgrade => "upgrade"
 
 /-- D6: interface §6's codes, in its order, + `busy`. -/

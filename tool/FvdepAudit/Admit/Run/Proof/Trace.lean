@@ -315,7 +315,7 @@ theorem every_finish (digest pid) (rs) : Every ASafe (finish digest pid rs) := b
 
 theorem every_gstop (g : GStop) : Every ASafe (gstop g) := by
   cases g with
-  | refused ls => exact ⟨.inr (.inl ⟨ls, rfl⟩), fun _ => trivial⟩
+  | refused ls => exact ⟨.inr (.inl ⟨_, rfl⟩), fun _ => trivial⟩
   | fail l => exact every_stop _ _
 
 theorem every_entries (h) (lim) (p) (c) : Every ASafe (entries h lim p c) := by

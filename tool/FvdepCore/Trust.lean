@@ -1,3 +1,4 @@
+import FvdepCore.Doc.Answer
 import FvdepCore.Judge.Profile
 
 /-! U7 Part B B·T: `fvdep trust` — T1's lines, rendered from the compiled-in verification profile
@@ -153,14 +154,32 @@ def text (p : VProfile) : String :=
           residues.map fun r => r.1 ++ ": " ++ r.2).map
       (· ++ "\n"))
 
+/-- Interface §6's `trust` result: the profile's persisted form (`docs/verification-profile.json`'s
+object, U7 V2) + each trusted residue with its reason. -/
+def result (p : VProfile) : List (String × FvdepCore.Json.Value) :=
+  [("profile", p.toJson),
+    ("residues", .arr (residues.map fun r => .obj [("id", .str r.1), ("reason", .str r.2)]))]
+
+/-- J2's default `trust` result (the layout check's fallback). -/
+def emptyResult : List (String × FvdepCore.Json.Value) :=
+  [("profile", .null), ("residues", .arr [])]
+
+/-- J2: `trust`'s envelope (no library snapshot read), behind the layout check. -/
+def envelope (p : VProfile) : FvdepCore.Doc.Envelope :=
+  FvdepCore.Doc.Answer.sealed emptyResult (FvdepCore.Doc.Answer.answerOf .trust .ok none (result p))
+
+/-- `fvdep trust --json`. -/
+def jsonPlan (p : VProfile) : Plan UInt32 := FvdepCore.Doc.Answer.document [] (envelope p)
+
 /-- Human-facing usage text of `fvdep trust`. -/
 def usage : String :=
-  "Usage: fvdep trust\n\n" ++
+  "Usage: fvdep trust [--json]\n\n" ++
     "Shows what fvdep trusts when it reports a result. First the verification profile:\n" ++
     "the Lean toolchain, the three proof checkers with their pinned digests, and the\n" ++
     "allowed axioms. Then each part of the system that fvdep does not prove, with the\n" ++
     "reason it is trusted.\n\n" ++
     "Options:\n" ++
+    "  --json  Print the result as one JSON document (schema 1).\n" ++
     "  --help  Show this help.\n"
 
 end FvdepCore.Trust

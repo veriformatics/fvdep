@@ -12,6 +12,7 @@ layout + well-formed; J2's `error` present exactly when the written-apart report
 namespace FvdepAudit.Workflow.Check.Proof
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check FvdepAudit.Workflow.Check.Spec
 
 theorem resultOf_eq (o : ModOut) : resultOf o = resultS o := by cases o <;> rfl

@@ -12,7 +12,7 @@ open FvdepAudit.Grow.Pin.Spec
 
 /-- C2 + C5 (`refusalExact`): a refusal = its lines on stderr alone, its exit; 2 unless named. -/
 theorem refusal_exact (ls : List String) (c : UInt32) :
-    refusal ls c = ⟨[], ls, c⟩ ∧ refusal ls = ⟨[], ls, 2⟩ := ⟨rfl, rfl⟩
+    refusal ls c = ⟨[], ls, c, []⟩ ∧ refusal ls = ⟨[], ls, 2, []⟩ := ⟨rfl, rfl⟩
 
 /-- S1 + S3 + S4 + S5 + A2 (`statePins`): the default root, the state lock's path, the empty state,
 the default settings, a commit's default options. -/

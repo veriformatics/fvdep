@@ -13,6 +13,7 @@ the new bytes (U3 F2). -/
 namespace FvdepCore.Workflow.Lock
 
 open FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Project (selectProject)
 open FvdepCore.Index.Command (lines)
 

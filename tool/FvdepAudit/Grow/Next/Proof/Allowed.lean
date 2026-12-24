@@ -155,13 +155,13 @@ theorem registry_request :
     rfl, rfl, rfl, fun _ _ => by simp [Registry.answerOf]⟩
 
 /-- Every effect of `next` = one `NextAllowed` names, every text write = escaped lines. -/
-theorem only_plan (sha : ByteArray → String) : Only NextEv (Next.plan sha) := by
+theorem only_plan (sha : ByteArray → String) (json : Bool) : Only NextEv (Next.plan sha json) := by
   unfold Next.plan
   exact
-    only_planWith sha Base.read (evOf_grow (by simp [NextAllowed]))
-      (fun _ => evOf_grow (by simp [NextAllowed])) (evOf_out fun _ => by simp [NextAllowed])
-      (evOf_err fun _ => by simp [NextAllowed]) (fun _ => evOf_file (by simp [NextAllowed]))
-      (fun _ => evOf_file (by simp [NextAllowed]))
+    only_planWith sha Base.read json (fun _ => evOf_outBytes (by simp [NextAllowed]))
+      (evOf_grow (by simp [NextAllowed])) (fun _ => evOf_grow (by simp [NextAllowed]))
+      (evOf_out fun _ => by simp [NextAllowed]) (evOf_err fun _ => by simp [NextAllowed])
+      (fun _ => evOf_file (by simp [NextAllowed])) (fun _ => evOf_file (by simp [NextAllowed]))
       (fun root d => evOf_file (allowed_snapshot root d)) (evOf_grow (by simp [NextAllowed]))
       only_read (fun _ => evOf_grow (by simp [NextAllowed]))
       (fun root u hP => evOf_grow (allowed_unstage root u hP))
@@ -170,19 +170,20 @@ theorem only_plan (sha : ByteArray → String) : Only NextEv (Next.plan sha) := 
 
 /-- N2 (`nextAllowed`): every effect of every run of `next`, completed or interrupted, = one
 `NextAllowed` names. -/
-theorem next_allowed (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Next.plan sha) evs r → ∀ x ∈ evs, NextAllowed x.1 := only_allowed (only_plan sha)
+theorem next_allowed (sha : ByteArray → String) (json : Bool) (evs : Evs) (r : Option UInt32) :
+    Plan.Runs (Next.plan sha json) evs r → ∀ x ∈ evs, NextAllowed x.1 :=
+  only_allowed (only_plan sha json)
 
 /-- Interface §1's line rule for `next` (`nextLines`): every text write = lines, each ending in LF,
 with no Unicode `Cc` character inside a line. -/
-theorem next_lines (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Next.plan sha) evs r →
+theorem next_lines (sha : ByteArray → String) (json : Bool) (evs : Evs) (r : Option UInt32) :
+    Plan.Runs (Next.plan sha json) evs r →
       ∀ x ∈ evs,
         ∀ s,
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
-  fun hr => only_lines (only_plan sha) hr
+  fun hr => only_lines (only_plan sha json) hr
 
 end FvdepAudit.Grow.Next.Proof

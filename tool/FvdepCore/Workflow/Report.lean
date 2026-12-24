@@ -16,6 +16,8 @@ verdict (no W1 check, as `init`). -/
 namespace FvdepCore.Workflow.Report
 
 open FvdepCore FvdepCore.Status FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
+open FvdepCore.Doc.Answer (sealed answerOf stopOf)
 open FvdepCore.Index.Command (lines)
 
 /-! ## R1: the snapshot -/
@@ -168,57 +170,30 @@ def profileJson (r : FvdepCore.Index.ProfileRow) : FvdepCore.Json.Value :=
                 ("status", .str r.area.text)])),
       ("version", .str (toString r.version))]
 
-/-- J2: the envelope of the rows + the current profile entries before its layout check — the
-served commit as the status snapshot's commit, no trusted base. -/
+/-- J2: the envelope of the rows + the current profile entries before its layout check. -/
 def envelopeOf (c : Ids.Commit) (rs : List Row) (ps : List FvdepCore.Index.ProfileRow) :
     FvdepCore.Doc.Envelope :=
-  { command := .list
-    exit := .ok
-    error := none
-    result := [("operations", .arr (rs.map Row.toJson)), ("profiles", .arr (ps.map profileJson))]
-    status := ⟨some c, none, none⟩
-    trusted := [] }
+  answerOf .list .ok (some c)
+    [("operations", .arr (rs.map Row.toJson)), ("profiles", .arr (ps.map profileJson))]
 
-/-- J2's layout check at the producer: a document outside schema 1's layout = fvdep's own fault —
-`internal`, exit 2, the default result, the served commit kept. Unreached in every tested run: the
+/-- J2's layout check at the producer (`sealed`). Its fault = unreached in every tested run: the
 decoded index's caps bound its strings. -/
 def envelope (c : Ids.Commit) (rs : List Row) (ps : List FvdepCore.Index.ProfileRow) :
-    FvdepCore.Doc.Envelope :=
-  let e := envelopeOf c rs ps
-  if e.wellFormed then e
-  else
-    { e with
-      exit := .failure
-      error := some ⟨.internal, "the --json document does not fit schema 1"⟩
-      result := emptyResult
-      status := ⟨e.status.commit, none, none⟩
-      trusted := [] }
+    FvdepCore.Doc.Envelope := sealed emptyResult (envelopeOf c rs ps)
 
 /-- J2: a stop's envelope (no status snapshot reached). -/
-def stopEnvelope (st : Stop) : FvdepCore.Doc.Envelope :=
-  { command := .list
-    exit := .failure
-    error := some ⟨st.code, st.detail⟩
-    result := emptyResult
-    status := ⟨none, none, none⟩
-    trusted := [] }
+def stopEnvelope (st : Stop) : FvdepCore.Doc.Envelope := stopOf .list emptyResult st.code st.detail
 
 /-- A stop: its line on stderr, exit 2; `--json` (J1): then its envelope, the last write. -/
 def stopped (json : Bool) (st : Stop) : Plan UInt32 :=
-  if json then
-    .step (.err (lines [st.line])) fun _ =>
-      .step (.outBytes (jsonLine (stopEnvelope st))) fun _ => .pure 2
-  else FvdepCore.Index.Command.stop [st.line] 2
+  FvdepCore.Doc.Answer.stop json (stopEnvelope st) st.line
 
 /-- R2's writes: text = the rows' lines, then the current profile entries' lines, on stdout, exit 0;
 `--json` = their envelope, its exit. -/
 def finish (json previews : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) : Plan UInt32 :=
   let ps := currentRows previews (i.profiles.getD [])
-  if json then
-    .step (.outBytes (jsonLine (envelope c (rows i.operations) ps))) fun _ =>
-      .pure (envelope c (rows i.operations) ps).exit.code
-  else
-    .step (.out (lines ((rows i.operations).map Row.line ++ ps.map profileLine))) fun _ => .pure 0
+  FvdepCore.Doc.Answer.write json (envelope c (rows i.operations) ps)
+    ((rows i.operations).map Row.line ++ ps.map profileLine)
 
 /-- `fvdep list [--previews] [--json]`: R1, then R2's writes. -/
 def listPlan (lim : Limits) (a : ListArgs) : Plan UInt32 :=
@@ -241,10 +216,12 @@ def listUsage : String :=
 
 /-! ## R3: `show` (+ R4's shared resolution) -/
 
-/-- R3 + R4: a parsed `show` or `brief` line — the target's text + `--project <dir>`. -/
+/-- R3 + R4: a parsed `show` or `brief` line — the target's text, `--project <dir>`, `show`'s
+`--json` (`brief`: always false). -/
 structure TargetArgs where
   target : String
   project : Option String := none
+  json : Bool := false
   deriving DecidableEq, Repr
 
 /-- R3's target: an operation id + an optional version, or a profile target (U10 C1). -/
@@ -502,16 +479,30 @@ def noticeText (n : FvdepCore.Index.Notice) : String :=
     | some v => s!"replacement {v}"
     | none => "no replacement"
 
-/-- The id's versions in the snapshot: its operations', then its removed records' (each marked). -/
+/-- The id's versions in the snapshot: its operations', then its removed records' (marked `true`).
+-/
+def versionsOf (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) :
+    List (Ids.EntryVersion × Bool) :=
+  ((i.operations.filter (·.id == m)).map fun o => (o.version, false)) ++
+    (i.removed.filter (·.id == .operation m)).map fun r => (r.version, true)
+
+/-- The versions' line. -/
 def versionsLine (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) : String :=
   "versions: " ++
     String.intercalate ", "
-      ((i.operations.filter (·.id == m)).map (fun o => toString o.version) ++
-        (i.removed.filter (·.id == .operation m)).map fun r => s!"{r.version} (removed)")
+      ((versionsOf i m).map fun v => if v.2 then s!"{v.1} (removed)" else toString v.1)
+
+/-- The notices of operation version (`m`, `v`), registry order. -/
+def opNotices (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (v : Ids.EntryVersion) :
+    List FvdepCore.Index.Notice := i.notices.filter fun n => n.id == .operation m && n.version == v
+
+/-- A constant's type through R3's printer, `none` outside it. -/
+def constType (ds : List Export.Decl) (n : Lean.Name) : Option String :=
+  (ds.find? (·.name == n)).bind fun d => typeText ds d.type
 
 /-- A constant's line: its name + its type's text, or that the type is outside the printer. -/
 def constLine (label : String) (ds : List Export.Decl) (n : Lean.Name) : String :=
-  match (ds.find? (·.name == n)).bind fun d => typeText ds d.type with
+  match constType ds n with
   | some t => s!"{label}: {n} : {t}"
   | none => s!"{label}: {n} (its type uses a form fvdep cannot print)"
 
@@ -523,8 +514,7 @@ def shownLines (i : FvdepCore.Index.IndexFile) (x : Shown) : List String :=
     x.op.obligations.map (fun b => s!"obligation {b.name}: {statusText b}") ++
     (x.op.compat.map fun cp =>
         s!"compat: equals {cp.version} ({statusText ⟨"", cp.status, cp.axioms⟩})").toList ++
-    (i.notices.filter fun n => n.id == .operation x.op.id && n.version == x.op.version).map
-      noticeText
+    (opNotices i x.op.id x.op.version).map noticeText
 
 /-- R3's lines for a removed record of operation `m`. -/
 def removedLines (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (r : FvdepCore.Index.Removed) :
@@ -532,7 +522,7 @@ def removedLines (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (r : FvdepCo
   [s!"{m}@{r.version} (removed)",
       s!"removed: digest {r.digest}, toolchain {r.toolchain}, last commit {r.lastCommit}",
       versionsLine i m] ++
-    (i.notices.filter fun n => n.id == .operation m && n.version == r.version).map noticeText
+    (opNotices i m r.version).map noticeText
 
 /-! ### U10 C3: a profile target -/
 
@@ -608,6 +598,80 @@ def removedProfileLines (i : FvdepCore.Index.IndexFile) (p : String) (r : FvdepC
       s!"  removed: digest {r.digest}, toolchain {r.toolchain}, last commit {r.lastCommit}"] ++
     (profileNotices i p r.version).map fun n => "  " ++ noticeText n
 
+/-! ### J2 under `show` -/
+
+/-- Interface §6's object of a constant: its name + its type's text (U3 D1's `clip`; null outside
+the printer). -/
+def constJson (ds : List Export.Decl) (n : Lean.Name) : FvdepCore.Json.Value :=
+  .obj
+    [("constant", .str (toString n)),
+      ("type", ((constType ds n).map fun t => .str (FvdepCore.Doc.clip t)).getD .null)]
+
+/-- What `show` prints, as data: an operation version (its row or its removed record, its spec + ABI
+shape where resolved, its id's versions) or a profile target (its entries or its removed record),
+each with its notices. -/
+structure ShowDoc where
+  abi : Option FvdepCore.Json.Value := none
+  notices : List FvdepCore.Index.Notice := []
+  operation : Option FvdepCore.Index.Operation := none
+  profiles : List FvdepCore.Index.ProfileRow := []
+  removed : Option FvdepCore.Index.Removed := none
+  spec : Option FvdepCore.Json.Value := none
+  versions : List (Ids.EntryVersion × Bool) := []
+
+/-- J2's `show` result (interface §6, keys ascending): `index.json`'s own objects. -/
+def ShowDoc.result (d : ShowDoc) : List (String × FvdepCore.Json.Value) :=
+  [("abi", d.abi.getD .null), ("notices", .arr (d.notices.map FvdepCore.Index.Notice.toJson)),
+    ("operation", (d.operation.map FvdepCore.Index.Operation.toJson).getD .null),
+    ("profiles", .arr (d.profiles.map FvdepCore.Index.ProfileRow.toJson)),
+    ("removed", (d.removed.map FvdepCore.Index.Removed.toJson).getD .null),
+    ("spec", d.spec.getD .null),
+    ("versions",
+      .arr
+        (d.versions.map fun v => .obj [("removed", .bool v.2), ("version", .str (toString v.1))]))]
+
+/-- `shownLines`' data. -/
+def shownDoc (i : FvdepCore.Index.IndexFile) (x : Shown) : ShowDoc :=
+  { abi := x.abi.map fun a => constJson x.decls a.2
+    notices := opNotices i x.op.id x.op.version
+    operation := some x.op
+    spec := some (constJson x.decls x.spec)
+    versions := versionsOf i x.op.id }
+
+/-- `removedLines`' data. -/
+def removedDoc (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (r : FvdepCore.Index.Removed) :
+    ShowDoc := {
+    notices := opNotices i m r.version
+    removed := some r
+    versions := versionsOf i m }
+
+/-- `profileEntryLines`' data over the shown entries. -/
+def profilesDoc (i : FvdepCore.Index.IndexFile) (xs : List FvdepCore.Index.ProfileRow) : ShowDoc :=
+  { notices := xs.flatMap fun x => profileNotices i x.id x.version
+    profiles := xs }
+
+/-- `removedProfileLines`' data. -/
+def removedProfileDoc (i : FvdepCore.Index.IndexFile) (p : String) (r : FvdepCore.Index.Removed) :
+    ShowDoc := {
+    notices := profileNotices i p r.version
+    removed := some r }
+
+/-- J2: `show`'s envelope over the served commit `c`, behind the layout check (`sealed`). -/
+def showEnvelope (c : Ids.Commit) (d : ShowDoc) : FvdepCore.Doc.Envelope :=
+  sealed ({} : ShowDoc).result (answerOf .«show» .ok (some c) d.result)
+
+/-- J2: a stop's envelope under `show` (no status snapshot reached). -/
+def showStopEnvelope (st : Stop) : FvdepCore.Doc.Envelope :=
+  stopOf .«show» ({} : ShowDoc).result st.code st.detail
+
+/-- `show`'s stop: its line on stderr, exit 2; `--json`: then its envelope. -/
+def showStop (json : Bool) (st : Stop) : Plan UInt32 :=
+  FvdepCore.Doc.Answer.stop json (showStopEnvelope st) st.line
+
+/-- `show`'s answer: its lines, or its envelope (`--json`). -/
+def showWrite (json : Bool) (c : Ids.Commit) (ls : List String) (d : ShowDoc) : Plan UInt32 :=
+  FvdepCore.Doc.Answer.write json (showEnvelope c d) ls
+
 /-- A target absent from the snapshot (R3: `usage`). -/
 def unknownStop (ref : String) (c : Ids.Commit) : Stop :=
   .plain .usage s!"{ref} is no operation of library commit {c}"
@@ -615,35 +679,37 @@ def unknownStop (ref : String) (c : Ids.Commit) : Stop :=
 /-- A text-only stop: its line on stderr, exit 2. -/
 def textStop (st : Stop) : Plan UInt32 := FvdepCore.Index.Command.stop [st.line] 2
 
-/-- R3 after R1: the lookup, then the lines (stdout, exit 0). -/
-def showServed (h : ByteArray → String) (lim : Limits) (t : Target) (c : Ids.Commit)
+/-- R3 after R1: the lookup, then its answer (text: the lines on stdout, exit 0; `--json`: the
+envelope). -/
+def showServed (h : ByteArray → String) (lim : Limits) (json : Bool) (t : Target) (c : Ids.Commit)
     (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
   match t with
   | .profile r =>
     match profileFind i r with
     | .unknown =>
-      textStop (.plain .usage s!"unknown target {r}: the library snapshot {c} does not list it")
-    | .removed x => .step (.out (lines (removedProfileLines i r.id x))) fun _ => .pure 0
-    | .rows xs => .step (.out (lines (xs.flatMap (profileEntryLines i)))) fun _ => .pure 0
+      showStop json
+        (.plain .usage s!"unknown target {r}: the library snapshot {c} does not list it")
+    | .removed x => showWrite json c (removedProfileLines i r.id x) (removedProfileDoc i r.id x)
+    | .rows xs => showWrite json c (xs.flatMap (profileEntryLines i)) (profilesDoc i xs)
   | .op m v =>
     match find i m v with
-    | .unknown => textStop (unknownStop (refText m v) c)
-    | .removed r => .step (.out (lines (removedLines i m r))) fun _ => .pure 0
+    | .unknown => showStop json (unknownStop (refText m v) c)
+    | .removed r => showWrite json c (removedLines i m r) (removedDoc i m r)
     | .active o =>
-      resolve h lim 0 textStop (fun x => .step (.out (lines (shownLines i x))) fun _ => .pure 0) c i
-        s o
+      resolve h lim 0 (showStop json) (fun x => showWrite json c (shownLines i x) (shownDoc i x)) c
+        i s o
 
-/-- `fvdep show <id>[@<ver>]` | `<profile>[@<ver>]`: the target's grammar (a malformed target =
-`show`'s usage, before any read), R1, then R3. -/
+/-- `fvdep show <id>[@<ver>]` | `<profile>[@<ver>]` [`--json`]: the target's grammar (a malformed
+target = `show`'s usage, before any read), R1, then R3. -/
 def showPlan (h : ByteArray → String) (lim : Limits) (a : TargetArgs) : Plan UInt32 :=
   match Target.parse a.target with
-  | none => textStop (.plain .usage s!"{a.target} is no operation id or profile target")
-  | some t => select textStop (showServed h lim t) lim a.project
+  | none => showStop a.json (.plain .usage s!"{a.target} is no operation id or profile target")
+  | some t => select (showStop a.json) (showServed h lim a.json t) lim a.project
 
 /-- Human-facing usage text of `fvdep show`. -/
 def showUsage : String :=
-  "Usage: fvdep show <id>[@<version>] [--project <dir>]\n" ++
-    "       fvdep show <profile>[@<version>] [--project <dir>]\n\n" ++
+  "Usage: fvdep show <id>[@<version>] [--json] [--project <dir>]\n" ++
+    "       fvdep show <profile>[@<version>] [--json] [--project <dir>]\n\n" ++
     "Shows one library operation: its spec and type, its versions, each obligation\n" ++
     "with its status, its compatibility edge and its notices. Without a version, it\n" ++
     "shows the latest.\n\n" ++
@@ -654,6 +720,7 @@ def showUsage : String :=
     "Inside a project, it reads the library commit that fvdep.toml pins; outside one,\n" ++
     "the current head of the library source (FVDEP_LIBRARY_URL).\n\n" ++
     "Options:\n" ++
+    "  --json           Print the result as one JSON document (schema 1).\n" ++
     "  --project <dir>  Use the project in <dir> (before or after the command).\n" ++
     "  --help           Show this help.\n"
 
@@ -734,7 +801,7 @@ def briefLines (i : FvdepCore.Index.IndexFile) (x : Shown) : List String :=
       briefEntry o shape names.1 names.2
   [s!"{o.id}@{o.version}", constLine "spec" x.decls x.spec] ++
     (x.abi.map fun a => constLine "abi" x.decls a.2).toList ++
-    (i.notices.filter fun n => n.id == .operation o.id && n.version == o.version).map noticeText ++
+    (opNotices i o.id o.version).map noticeText ++
     [""] ++
     briefSteps s!"{o.id}@{o.version}" (toString o.id) names.1 names.2 ++
     [""] ++
@@ -829,8 +896,7 @@ def sideLines (v : Ids.EntryVersion) : Side → List String
 /-- D2: version `v`'s notices, registry order. -/
 def diffNotices (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (v : Ids.EntryVersion) :
     List String :=
-  (i.notices.filter fun n => n.id == .operation m && n.version == v).map fun n =>
-    s!"  {v}: " ++ retractedText ⟨n.reason, n.replacement⟩
+  (opNotices i m v).map fun n => s!"  {v}: " ++ retractedText ⟨n.reason, n.replacement⟩
 
 /-- D2's lines: the relation, `u`'s lines, `v`'s lines, then `u`'s notices + `v`'s. -/
 def diffOut (i : FvdepCore.Index.IndexFile) (m : Ids.ModuleId) (u v : Ids.EntryVersion)

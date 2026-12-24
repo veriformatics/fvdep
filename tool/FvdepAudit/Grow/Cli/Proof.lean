@@ -77,7 +77,9 @@ theorem parse_sound (args : List String) (c : Cmd) (h : parse args = some c) : G
       exact Or.inr (Or.inl ⟨t, rfl, ht, rfl⟩)
     · cases h
   · cases h
-    exact Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))
+    exact Or.inr (Or.inr (Or.inl ⟨false, rfl, rfl⟩))
+  · cases h
+    exact Or.inr (Or.inr (Or.inl ⟨true, rfl, rfl⟩))
   · cases h
     exact Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))
   · rename_i f
@@ -88,7 +90,9 @@ theorem parse_sound (args : List String) (c : Cmd) (h : parse args = some c) : G
       exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨f, x, r, rfl, hxr, hx, rfl⟩))))
     · cases h
   · cases h
-    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩)))))
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨false, rfl, rfl⟩)))))
+  · cases h
+    exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨true, rfl, rfl⟩)))))
   · cases h
     exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))))))
   · rename_i s u
@@ -147,28 +151,37 @@ theorem parse_sound (args : List String) (c : Cmd) (h : parse args = some c) : G
         (Or.inr
           (Or.inr
             (Or.inr
-              (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))))))))))
+              (Or.inr
+                (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨false, rfl, rfl⟩)))))))))))
+  · cases h
+    exact
+      Or.inr
+        (Or.inr
+          (Or.inr
+            (Or.inr
+              (Or.inr
+                (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨true, rfl, rfl⟩)))))))))))
   · cases h
 
 theorem parse_complete (args : List String) (c : Cmd) (h : GrowLine args c) :
     parse args = some c := by
-  rcases h with ⟨t, rfl, ht, rfl⟩ | ⟨t, rfl, ht, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ |
-    ⟨f, x, r, rfl, hxr, hx, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨s, n, u, rfl, hs, hu, rfl⟩ |
+  rcases h with ⟨t, rfl, ht, rfl⟩ | ⟨t, rfl, ht, rfl⟩ | ⟨j, rfl, rfl⟩ | ⟨rfl, rfl⟩ |
+    ⟨f, x, r, rfl, hxr, hx, rfl⟩ | ⟨j, rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨s, n, u, rfl, hs, hu, rfl⟩ |
     ⟨s, n, rfl, hs, rfl⟩ | ⟨s, n, r, rfl, hs, hr, rfl⟩ | ⟨s, n, r, rfl, hs, hr, rfl⟩ |
-    ⟨s, n, rfl, hs, rfl⟩ | ⟨rfl, rfl⟩
+    ⟨s, n, rfl, hs, rfl⟩ | ⟨j, rfl, rfl⟩
   · simp [parse, ht]
   · simp [parse, ht]
-  · rfl
+  · cases j <;> rfl
   · rfl
   · simp [parse, (operand_iff f).mpr ⟨x, r, hxr, hx⟩]
-  · rfl
+  · cases j <;> rfl
   · rfl
   · simp [parse, (attemptArg_iff s n).mpr hs, hu]
   · simp [parse, (attemptArg_iff s n).mpr hs]
   · simp [parse, (attemptArg_iff s n).mpr hs, hr]
   · simp [parse, (attemptArg_iff s n).mpr hs, hr]
   · simp [parse, (attemptArg_iff s n).mpr hs]
-  · rfl
+  · cases j <;> rfl
 
 /-- C1: `parse` accepts exactly `GrowLine`. -/
 theorem parse_iff (args : List String) (c : Cmd) : parse args = some c ↔ GrowLine args c :=
@@ -219,9 +232,9 @@ SHA-256, its mode = the end + the reason; `attach`: A8 over SHA-256; `status`: C
 theorem plan_routes (args : List String) :
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
       (∀ t, parse args = some (.queueRemove t) → plan args = Queue.removePlan t) ∧
-      (parse args = some .queueList → plan args = Queue.listPlan) ∧
+      (∀ j, parse args = some (.queueList j) → plan args = Queue.listPlan j) ∧
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
-      (parse args = some .next → plan args = Next.plan sha) ∧
+      (∀ j, parse args = some (.next j) → plan args = Next.plan sha j) ∧
       (parse args = some .start → plan args = Start.plan sha sha512) ∧
       (∀ n u, parse args = some (.input n u) → plan args = Download.plan sha n u) ∧
       (∀ n, parse args = some (.admit n) → plan args = Judging.plan sha sha512 n) ∧
@@ -230,12 +243,12 @@ theorem plan_routes (args : List String) :
       (∀ n r,
         parse args = some (.finish n .abandon r) → plan args = Finish.plan sha (.abandon r) n) ∧
       (∀ n, parse args = some (.attach n) → plan args = Finish.plan sha .attach n) ∧
-      (parse args = some .status → plan args = Overview.plan sha) ∧
+      (∀ j, parse args = some (.status j) → plan args = Overview.plan sha j) ∧
       (parse args = none → plan args = emit (fixed args)) :=
-  ⟨(fun t h => by simp [plan, h]), (fun t h => by simp [plan, h]), (fun h => by simp [plan, h]),
-    (fun f h => by simp [plan, h]), (fun h => by simp [plan, h]), (fun h => by simp [plan, h]),
+  ⟨(fun t h => by simp [plan, h]), (fun t h => by simp [plan, h]), (fun j h => by simp [plan, h]),
+    (fun f h => by simp [plan, h]), (fun j h => by simp [plan, h]), (fun h => by simp [plan, h]),
     (fun n u h => by simp [plan, h]), (fun n h => by simp [plan, h]),
     (fun n r h => by simp [plan, h, How.mode]), (fun n r h => by simp [plan, h, How.mode]),
-    (fun n h => by simp [plan, h]), (fun h => by simp [plan, h]), (fun h => by simp [plan, h])⟩
+    (fun n h => by simp [plan, h]), (fun j h => by simp [plan, h]), (fun h => by simp [plan, h])⟩
 
 end FvdepAudit.Grow.Cli.Proof

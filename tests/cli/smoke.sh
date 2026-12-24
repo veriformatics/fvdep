@@ -79,7 +79,7 @@ fi
 
 # `fvdep admit` (contract U7 Part B B1): its help + the usage refusals of a line outside the grammar
 # (before any effect: no directory read, nothing written).
-admit_line='Usage: fvdep admit <dir> [--base <rev>]'
+admit_line='Usage: fvdep admit <dir> [--base <rev>] [--json]'
 case_ "admit --help" 0 stdout "$admit_line" admit --help
 case_ "help admit" 0 stdout "$admit_line" help admit
 case_ "admit without a directory" 2 stderr "$admit_line" admit
@@ -89,7 +89,7 @@ case_ "admit two directories" 2 stderr "$admit_line" admit a b
 
 # `fvdep trust` (contract U7 Part B B·T): the compiled-in profile + the trusted residue (no project,
 # no library), its help + a line outside the grammar.
-trust_line='Usage: fvdep trust'
+trust_line='Usage: fvdep trust [--json]'
 case_ "trust" 0 stdout "Verification profile fvdep/verification/3" trust
 case_ "trust --help" 0 stdout "$trust_line" trust --help
 case_ "help trust" 0 stdout "$trust_line" help trust
@@ -210,7 +210,7 @@ case_ "list two --project options" 2 stderr "$list_line" --project a list --proj
 case_ "list --json twice" 2 stderr "$list_line" list --json --json
 # `fvdep show` (contract U8 R3 + A3): its help + the usage refusals of a line outside the grammar
 # (a well-formed `show` fetches the library source's head outside a project: no such case here)
-show_line='Usage: fvdep show <id>[@<version>] [--project <dir>]'
+show_line='Usage: fvdep show <id>[@<version>] [--json] [--project <dir>]'
 case_ "show --help" 0 stdout "$show_line" show --help
 case_ "help show" 0 stdout "$show_line" help show
 case_ "--project <dir> show --help" 0 stdout "$show_line" --project x show --help
@@ -244,7 +244,7 @@ case_ "diff malformed version" 2 stderr "1.1 is no version of the form x.y.z" \
 case_ "diff equal versions" 2 stderr "fvdep diff compares two different versions." \
     diff base64.encode 1.0.0 1.0.0
 # `fvdep profile` (contract U10 C5 + A3): its help + the usage refusals of a line outside the grammar
-profile_line='Usage: fvdep profile <profile>[@<version>] --check [--project <dir>]'
+profile_line='Usage: fvdep profile <profile>[@<version>] --check [--json] [--project <dir>]'
 case_ "profile --help" 0 stdout "$profile_line" profile --help
 case_ "help profile" 0 stdout "$profile_line" help profile
 case_ "--project <dir> profile --help" 0 stdout "$profile_line" --project x profile --help

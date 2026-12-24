@@ -18,7 +18,8 @@ namespace FvdepCore.Workflow.Scan
 
 open FvdepCore FvdepCore.Scan
 open FvdepCore.Project (FileObs)
-open FvdepCore.Workflow.Check (ask internalStop StatusHead jsonLine keptState)
+open FvdepCore.Workflow.Check (ask internalStop StatusHead keptState)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Index.Command (lines)
 
 /-- A1: a parsed `scan` line — the directory operand, `--json`, `--project <dir>`. -/

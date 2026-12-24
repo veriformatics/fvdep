@@ -16,6 +16,7 @@ envelope `envelope` (their layouts: `lockResults`), `jsonLine`, a failed commit'
 namespace FvdepAudit.Workflow.Lock.Spec
 
 open FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepAudit.Workflow.Check.Spec
 open FvdepCore.Workflow.Lock (Commit texts)
 open FvdepCore.Project (selectProject)

@@ -1,3 +1,4 @@
+import FvdepAudit.Doc.Answer.Proof
 import FvdepAudit.Workflow.Check.Proof.Preflight
 import FvdepAudit.Workflow.Check.Proof.Pure
 import FvdepAudit.Workflow.Report.Spec
@@ -9,7 +10,7 @@ interrupted one a prefix of one. -/
 namespace FvdepAudit.Workflow.Report.Proof
 
 open FvdepCore FvdepCore.Status FvdepCore.Workflow
-open FvdepCore.Workflow.Check (Limits jsonLine)
+open FvdepCore.Workflow.Check (Limits)
 open FvdepCore.Workflow.Report (ListArgs Row)
 open FvdepAudit.Workflow.Report.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs projectS manifestTextS manifestOfS libraryOfS snapStopS)
@@ -118,56 +119,13 @@ theorem runs_select {stop : Stop → Plan UInt32}
 
 theorem runs_stopped (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Report.stopped json st) evs (some code) ↔
-      Stopped json st evs code := by
-  unfold FvdepCore.Workflow.Report.stopped Stopped
-  cases json with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [runs_stop _ (List.cons_ne_nil _ _)]
-    rfl
-  | true =>
-    simp only [↓reduceIte]
-    rw [runs_then (Plan.fits_err _)]
-    simp only [lines_eq]
-    constructor
-    · rintro ⟨rest, rfl, hr⟩
-      rw [runs_then (Plan.fits_outBytes _)] at hr
-      obtain ⟨rest2, rfl, hr⟩ := hr
-      rw [Plan.runs_pure_iff] at hr
-      obtain ⟨rfl, hr⟩ := hr
-      exact ⟨rfl, Option.some.inj hr⟩
-    · rintro ⟨rfl, rfl⟩
-      refine ⟨_, rfl, ?_⟩
-      rw [runs_then (Plan.fits_outBytes _)]
-      exact ⟨[], rfl, Plan.Runs.done _⟩
+      Stopped json st evs code := FvdepAudit.Doc.Answer.Proof.runs_stopAs json _ _ evs code
 
 theorem runs_finish (json previews : Bool) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile)
     (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Report.finish json previews c i) evs (some code) ↔
-      Finished json previews c i evs code := by
-  unfold FvdepCore.Workflow.Report.finish Finished
-  cases json with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [runs_then (Plan.fits_out _)]
-    simp only [lines_eq]
-    constructor
-    · rintro ⟨rest, rfl, hr⟩
-      rw [Plan.runs_pure_iff] at hr
-      obtain ⟨rfl, hr⟩ := hr
-      exact ⟨rfl, Option.some.inj hr⟩
-    · rintro ⟨rfl, rfl⟩
-      exact ⟨[], rfl, Plan.Runs.done _⟩
-  | true =>
-    simp only [↓reduceIte]
-    rw [runs_then (Plan.fits_outBytes _)]
-    constructor
-    · rintro ⟨rest, rfl, hr⟩
-      rw [Plan.runs_pure_iff] at hr
-      obtain ⟨rfl, hr⟩ := hr
-      exact ⟨rfl, Option.some.inj hr⟩
-    · rintro ⟨rfl, rfl⟩
-      exact ⟨[], rfl, Plan.Runs.done _⟩
+      Finished json previews c i evs code :=
+  FvdepAudit.Doc.Answer.Proof.runs_write json _ _ evs code
 
 /-- U8 R2: a completed run of `fvdep list` = exactly `ListRun`. -/
 theorem list_exact (lim : Limits) (a : ListArgs) (evs : Evs) (code : UInt32) :

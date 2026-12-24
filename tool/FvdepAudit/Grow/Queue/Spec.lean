@@ -45,10 +45,25 @@ def EditRun (decide : State → Nat → Decision) (evs : Evs) (code : UInt32) : 
       | .absent _ => Emitted (refusal [internalText "the root"]) evs₂ code
       | .stop o => Emitted o evs₂ code
 
+/-- Interface §6's `fvdep-grow queue list` result written apart: each entry's target + time added,
+in queue order. -/
+def queueS (es : List QEntry) : List (String × FvdepCore.Json.Value) :=
+  [("queue",
+      .arr
+        (es.map fun e =>
+          .obj [("added", .str (Library.utcText e.added)), ("target", .str e.target)]))]
+
+/-- Q4: the listing — one line per entry in queue order, exit 0, the same entries as data. -/
+def listedS (es : List QEntry) : Outcome := ⟨es.map listLine, [], 0, queueS es⟩
+
+/-- Interface §6: `--json` = the `fvdep-grow queue list` envelope; a stop = no entry. -/
+def queueAsS (json : Bool) : Option JsonAs :=
+  if json then some ⟨.growQueue, [("queue", .arr [])]⟩ else none
+
 /-- Q4: a complete run of `queue list` — S1's root (absent = no output, exit 0, nothing created),
-`state.json` read (S4: damaged = `io`; absent = no output), one line per entry in queue order; no
-lock, no clock. -/
-def ListRun (evs : Evs) (code : UInt32) : Prop :=
+`state.json` read (S4: damaged = `io`; absent = no output), one line per entry in queue order
+(`listedS`; `json`: interface §6's envelope); no lock, no clock. -/
+def ListRun (json : Bool) (evs : Evs) (code : UInt32) : Prop :=
   ∃ evs₁ evs₂ r,
     evs = evs₁ ++ evs₂ ∧
       RootedRun false evs₁ r ∧
@@ -57,11 +72,11 @@ def ListRun (evs : Evs) (code : UInt32) : Prop :=
         ∃ o rest,
           evs₂ = (.file root "state.json" stateCap, .file o) :: rest ∧
             match readState o with
-            | .damaged why => Emitted (refusal [damagedText root why]) rest code
-            | .absent => Emitted ⟨[], [], 0⟩ rest code
-            | .valid st => Emitted ⟨st.queue.map listLine, [], 0⟩ rest code
-      | .absent _ => Emitted ⟨[], [], 0⟩ evs₂ code
-      | .stop o => Emitted o evs₂ code
+            | .damaged why => EmittedAs (queueAsS json) (refusal [damagedText root why]) rest code
+            | .absent => EmittedAs (queueAsS json) (listedS []) rest code
+            | .valid st => EmittedAs (queueAsS json) (listedS st.queue) rest code
+      | .absent _ => EmittedAs (queueAsS json) (listedS []) evs₂ code
+      | .stop o => EmittedAs (queueAsS json) o evs₂ code
 
 /-- The state a `state.json` read leaves (absent = S4's empty state; a damaged read reaches no
 write). -/
@@ -79,6 +94,8 @@ def QueueAllowed (e : FvdepCore.Eff) : Prop :=
     (∃ r, e = .grow (.lock (lockPath r))) ∨
     (∃ r, e = .grow (.unlock (lockPath r))) ∨
     (∃ r, e = .file r "state.json" stateCap) ∨
-    e = .grow .now ∨ (∃ r b, e = .grow (.putState r b)) ∨ (∃ s, e = .out s) ∨ ∃ s, e = .err s
+    e = .grow .now ∨
+    (∃ r b, e = .grow (.putState r b)) ∨
+    (∃ s, e = .out s) ∨ (∃ s, e = .err s) ∨ ∃ b, e = .outBytes b
 
 end FvdepAudit.Grow.Queue.Spec

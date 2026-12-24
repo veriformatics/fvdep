@@ -62,6 +62,26 @@ def show_operation(ctx):
     assert "obligation" in result.stdout.lower(), result.stdout
 
 
+@case("library.show-json", "U8", "interface §§3/6", "show --json gives the text report's facts typed: an operation's row, spec and versions; a profile's index rows; an unlisted target's cause")
+def show_json(ctx):
+    root, pin = ctx.library()
+    index = json.loads((root / "index.json").read_bytes())
+    document = ctx.call("show", "base64.encode@1.0.0", "--json").code(0).document()
+    assert document["command"] == "show" and document["status"]["commit"] == pin, document
+    result = document["result"]
+    assert set(result) == {"abi", "notices", "operation", "profiles", "removed", "spec", "versions"}, result
+    assert result["operation"] == next(op for op in index["operations"] if (op["id"], op["version"]) == ("base64.encode", "1.0.0"))
+    assert set(result["spec"]) == {"constant", "type"} and result["spec"]["type"] == "List UInt8 → List Char", result["spec"]
+    assert set(result["abi"]) == {"constant", "type"} and result["abi"]["constant"].startswith("Fvdep.Abi.V1_0_0."), result["abi"]
+    assert result["versions"] == [{"removed": False, "version": "1.0.0"}] and result["profiles"] == [] and result["removed"] is None
+    rows = [row for row in index["profiles"] if row["id"] == "npm:base64-js@1.5.1"]
+    entry = ctx.call("show", "npm:base64-js@1.5.1", "--json").code(0).document()["result"]
+    assert entry["profiles"] and all(row in rows for row in entry["profiles"]), entry["profiles"]
+    assert entry["operation"] is None and entry["spec"] is None and entry["versions"] == []
+    absent = ctx.call("show", "missing.operation", "--json").code(2).document()
+    assert absent["error"]["code"] == "usage" and "missing.operation" in absent["error"]["detail"], absent["error"]
+
+
 @case("library.brief", "U8", "interface §3; Decisions Conformance method", "brief supplies the statement, profile rules, proof freedom, manifest entry, and check command")
 def brief(ctx):
     ctx.library()

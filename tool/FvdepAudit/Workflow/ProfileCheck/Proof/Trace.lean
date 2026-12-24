@@ -10,9 +10,9 @@ namespace FvdepAudit.Workflow.ProfileCheck.Proof
 open FvdepCore FvdepCore.Status FvdepCore.Workflow
 open FvdepCore.Workflow.Check (Limits)
 open FvdepAudit.Workflow.ProfileCheck.Spec
-open FvdepAudit.Workflow.Report.Spec (StopRel ContRel SelectRun TextStopped)
+open FvdepAudit.Workflow.Report.Spec (StopRel ContRel SelectRun)
 open FvdepAudit.Workflow.Report.Proof (LEv R1Fits StopFit ContFit lev_err lev_out lev_quiet
-  selectRun_ev lines_of_ev)
+  selectRun_ev lines_of_ev document_ev stoppedAs_ev)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -23,12 +23,11 @@ theorem profileR1 : R1Fits ProfileAllowed where
   snapshot _ _ := by simp [ProfileAllowed]
   err _ := by simp [ProfileAllowed]
 
-theorem pTextStopped_ev : StopFit ProfileAllowed TextStopped := by
-  intro st evs code h x hx
-  obtain ⟨rfl, -⟩ := h
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-  subst hx
-  exact lev_err profileR1.err _ _
+theorem envelope_allowed (b : ByteArray) : ProfileAllowed (.outBytes b) := by simp [ProfileAllowed]
+
+theorem startStopped_ev (json : Bool) (subject : Option String) :
+    StopFit ProfileAllowed (StartStopped json subject) := fun _ _ _ h =>
+  stoppedAs_ev profileR1.err envelope_allowed h
 
 theorem finished_ev {out err : List String} {c : UInt32} {L : Evs} {code : UInt32}
     (h : Finished out err c L code) : ∀ x ∈ L, LEv ProfileAllowed x := by
@@ -47,6 +46,23 @@ theorem finished_ev {out err : List String} {c : UInt32} {L : Evs} {code : UInt3
       subst hx
       exact lev_err profileR1.err _ _
 
+theorem stoppedS_ev {w : ProfileCheck.Sink} {subject : String} {acc : ProfileCheck.Acc} {st : Stop}
+    {L : Evs} {code : UInt32} (h : StoppedS w subject acc st L code) :
+    ∀ x ∈ L, LEv ProfileAllowed x := by
+  unfold StoppedS at h
+  split at h
+  · exact document_ev profileR1.err envelope_allowed h
+  · exact finished_ev h
+
+theorem doneS_ev {w : ProfileCheck.Sink} {subject : String} {acc : ProfileCheck.Acc} {L : Evs}
+    {code : UInt32} (h : DoneS w subject acc L code) : ∀ x ∈ L, LEv ProfileAllowed x := by
+  unfold DoneS at h
+  split at h
+  · exact document_ev profileR1.err envelope_allowed h
+  · split at h
+    · exact finished_ev h
+    · exact finished_ev h
+
 theorem pAsked_ev {β : Type} {e : Workflow.Eff} {inj : β → Workflow.Response} {L : Evs}
     {P : β → Evs → Prop} (he : ProfileAllowed (.workflow e))
     (hP : ∀ x rest, P x rest → ∀ y ∈ rest, LEv ProfileAllowed y) (h : Asked e inj L P) :
@@ -58,84 +74,82 @@ theorem pAsked_ev {β : Type} {e : Workflow.Eff} {inj : β → Workflow.Response
   · exact lev_quiet _ he (fun _ h => by cases h) (fun _ h => by cases h)
   · exact hP x rest h y hy
 
-theorem loopRun_ev (lim : Limits) (subject : String) (M : Lean.Name) (view dir : String)
-    (argv : List String) :
+theorem loopRun_ev (w : ProfileCheck.Sink) (lim : Limits) (subject : String) (M : Lean.Name)
+    (view dir : String) (argv : List String) :
     ∀ (k : Nat) (acc : ProfileCheck.Acc)
       (ops : List (FvdepCore.Index.Registry.ProfileOp × FvdepCore.Oracle.Part)) (L : Evs)
       (code : UInt32),
-      LoopRun lim subject M view dir argv k acc ops L code → ∀ y ∈ L, LEv ProfileAllowed y
+      LoopRun w lim subject M view dir argv k acc ops L code → ∀ y ∈ L, LEv ProfileAllowed y
   | k, acc, [], L, code, h => by
-    unfold LoopRun DoneS at h
-    split at h
-    · exact finished_ev h
-    · exact finished_ev h
+    unfold LoopRun at h
+    exact doneS_ev h
   | k, acc, (o, p) :: rest, L, code, h => by
     unfold LoopRun at h
     refine pAsked_ev (by simp [ProfileAllowed]) (fun x rest1 hx => ?_) h
     split at hx
-    · exact finished_ev hx
+    · exact stoppedS_ev hx
     · split at hx
-      · exact finished_ev hx
+      · exact stoppedS_ev hx
       · split at hx
-        · exact finished_ev hx
+        · exact stoppedS_ev hx
         · refine pAsked_ev (by simp [ProfileAllowed]) (fun y rest2 hy => ?_) hx
           split at hy
-          · exact finished_ev hy
+          · exact stoppedS_ev hy
           · dsimp only at hy
             split at hy
-            · exact finished_ev hy
-            · exact loopRun_ev lim subject M view dir argv (k + 1) _ rest rest2 code hy
+            · exact stoppedS_ev hy
+            · exact loopRun_ev w lim subject M view dir argv (k + 1) _ rest rest2 code hy
 
-theorem chainRun_ev (h : ByteArray → String) (lim : Limits) (x : FvdepCore.Index.ProfileRow)
-    (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile) (dir : String) (argv : List String)
-    (L : Evs) (code : UInt32) (hr : ChainRun h lim x s i dir argv L code) :
-    ∀ y ∈ L, LEv ProfileAllowed y := by
+theorem chainRun_ev (w : ProfileCheck.Sink) (h : ByteArray → String) (lim : Limits)
+    (x : FvdepCore.Index.ProfileRow) (s : FvdepCore.Oracle.Snap) (i : FvdepCore.Index.IndexFile)
+    (dir : String) (argv : List String) (L : Evs) (code : UInt32)
+    (hr : ChainRun w h lim x s i dir argv L code) : ∀ y ∈ L, LEv ProfileAllowed y := by
   refine pAsked_ev (by simp [ProfileAllowed]) (fun y rest hy => ?_) hr
   split at hy
-  · exact pTextStopped_ev _ _ _ hy
+  · exact startStopped_ev _ _ _ _ _ hy
   · split at hy
-    · exact pTextStopped_ev _ _ _ hy
+    · exact startStopped_ev _ _ _ _ _ hy
     · refine pAsked_ev (by simp [ProfileAllowed]) (fun z rest2 hz => ?_) hy
       split at hz
-      · exact pTextStopped_ev _ _ _ hz
+      · exact startStopped_ev _ _ _ _ _ hz
       · refine pAsked_ev (by simp [ProfileAllowed]) (fun v rest3 hv => ?_) hz
         split at hv
-        · exact pTextStopped_ev _ _ _ hv
-        · refine pAsked_ev (by simp [ProfileAllowed]) (fun w rest4 hw => ?_) hv
+        · exact startStopped_ev _ _ _ _ _ hv
+        · refine pAsked_ev (by simp [ProfileAllowed]) (fun q rest4 hw => ?_) hv
           unfold EntryRun at hw
           split at hw
-          · exact pTextStopped_ev _ _ _ hw
+          · exact startStopped_ev _ _ _ _ _ hw
           · split at hw
-            · exact pTextStopped_ev _ _ _ hw
+            · exact startStopped_ev _ _ _ _ _ hw
             · split at hw
-              · exact pTextStopped_ev _ _ _ hw
+              · exact startStopped_ev _ _ _ _ _ hw
               · split at hw
                 · refine pAsked_ev (by simp [ProfileAllowed]) (fun u rest5 hu => ?_) hw
                   unfold ModelsRun at hu
                   split at hu
-                  · exact pTextStopped_ev _ _ _ hu
+                  · exact startStopped_ev _ _ _ _ _ hu
                   · split at hu
-                    · exact pTextStopped_ev _ _ _ hu
+                    · exact startStopped_ev _ _ _ _ _ hu
                     · split at hu
-                      · exact pTextStopped_ev _ _ _ hu
-                      · exact loopRun_ev lim _ _ _ _ _ 0 _ _ rest5 code hu
-                · exact pTextStopped_ev _ _ _ hw
+                      · exact startStopped_ev _ _ _ _ _ hu
+                      · exact loopRun_ev w lim _ _ _ _ _ 0 _ _ rest5 code hu
+                · exact startStopped_ev _ _ _ _ _ hw
 
 theorem servedCheck_ev (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) :
     ContFit ProfileAllowed (ServedCheck h lim a) := by
   intro c i s evs code hr
   unfold ServedCheck at hr
   split at hr
-  · exact pTextStopped_ev _ _ _ hr
+  · exact startStopped_ev _ _ _ _ _ hr
   · split at hr
-    · exact pTextStopped_ev _ _ _ hr
+    · exact startStopped_ev _ _ _ _ _ hr
     · split at hr
-      · exact pTextStopped_ev _ _ _ hr
-      · exact chainRun_ev h lim _ s i _ _ evs code hr
+      · exact startStopped_ev _ _ _ _ _ hr
+      · exact chainRun_ev _ h lim _ s i _ _ evs code hr
 
 theorem profileRun_ev (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (L : Evs)
     (code : UInt32) (hr : ProfileCheckRun h lim a L code) : ∀ x ∈ L, LEv ProfileAllowed x :=
-  selectRun_ev profileR1 pTextStopped_ev (servedCheck_ev h lim a) hr
+  selectRun_ev profileR1 (startStopped_ev a.json none) (servedCheck_ev h lim a) hr
 
 theorem profile_covered (h : ByteArray → String) (lim : Limits) (a : ProfileCheck.Args) (evs : Evs)
     (r : Option UInt32) (hr : Plan.Runs (ProfileCheck.plan h lim a) evs r) :

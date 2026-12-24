@@ -66,6 +66,24 @@ def ioMsg (d : String) : String := infraMsg .io d
 
 def refusedMsg (s r : String) : String := "REFUSED " ++ s ++ ": " ++ r
 
+/-- A stop whose stderr line = its detail (interface §6's code `c`). -/
+def plainS (c : FvdepCore.Doc.PublicCode) (d : String) : Workflow.Stop := ⟨c, d, d⟩
+
+/-- An infrastructure cause's stop: interface §6's code of the same spelling, its detail, its line.
+-/
+def infraStopS (c : Infra) (d : String) : Workflow.Stop :=
+  ⟨match c with
+    | .sandboxSetup => .sandboxSetup
+    | .toolMissing => .toolMissing
+    | .adapter => .adapter
+    | .fetchFailed => .fetchFailed
+    | .io => .io,
+    d, infraMsg (infraCode c) d⟩
+
+def causeStopS (c : Cause) : Workflow.Stop := infraStopS c.code c.detail
+
+def ioStopS (d : String) : Workflow.Stop := infraStopS .io d
+
 def kindMsg (what : String) : String := "internal: " ++ what ++ " got another effect's response"
 
 /-! ## B10 -/
@@ -369,13 +387,13 @@ def Observed1 (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q :
     (rd : String) (prov : RawLists) (fmods : List (String × List String))
     (a : Except Cause ByteArray) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
   | .ok b =>
     match observeRead q rd b with
-    | .error e => Ends evs r (.error (.fail (ioMsg ("the observation " ++ e.text))))
+    | .error e => Ends evs r (.error (.fail (ioStopS ("the observation " ++ e.text))))
     | .ok ans =>
       match observed t1 q ans (modFactsS x.mods fmods) (entryFilesS x.mods) with
-      | .error why => Ends evs r (.error (.fail (ioMsg why)))
+      | .error why => Ends evs r (.error (.fail (ioStopS why)))
       | .ok o0 =>
         let o := withFilesS x.mods o0
         match largeS x.lim.decodeNodes o.facts with
@@ -383,13 +401,13 @@ def Observed1 (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q :
           Ends evs r
             (.error
               (.refused
-                [refusedMsg "library"
-                    (toString c ++ " passes its decode budget of " ++ toString x.lim.decodeNodes ++
+                [("library",
+                    toString c ++ " passes its decode budget of " ++ toString x.lim.decodeNodes ++
                       " nodes")]))
         | none =>
           match candidateS x.lim.decodeNodes x.h x.tc o prov with
-          | .error (.refused s m) => Ends evs r (.error (.refused [refusedMsg s m]))
-          | .error (.infra d) => Ends evs r (.error (.fail (ioMsg d)))
+          | .error (.refused s m) => Ends evs r (.error (.refused [(s, m)]))
+          | .error (.infra d) => Ends evs r (.error (.fail (ioStopS d)))
           | .ok (i, l) =>
             let ctx : Ctx := ⟨x.mods, x.digest, view, x.h b1, viewOf t1, o.facts, l, i⟩
             match x.base with
@@ -397,28 +415,27 @@ def Observed1 (x : Plan.Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q :
             | some (oid, bi) =>
               match History.history (.ok (some i)) ⟨oid, bi.map .ok⟩ [] with
               | [] => Ends evs r (.ok ctx)
-              | ls =>
-                Ends evs r (.error (.refused (ls.map fun y => refusedMsg (subjectS y) y.render)))
+              | ls => Ends evs r (.error (.refused (ls.map fun y => (subjectS y, y.render))))
 
 /-- B4: e1 → the questions → the observation step. -/
 def Exported1 (x : Plan.Run) (view : String) (prov : RawLists) (fmods : List (String × List String))
     (a : Except Cause (Except String ByteArray)) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
-  | .ok (.error why) => Ends evs r (.error (.fail (ioMsg ("the trusted export failed: " ++ why))))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
+  | .ok (.error why) => Ends evs r (.error (.fail (ioStopS ("the trusted export failed: " ++ why))))
   | .ok (.ok b1) =>
     match readTables Lean.githash Lean.versionString b1 with
     | .error f =>
       Ends evs r
         (.error
           (.fail
-            (ioMsg
+            (ioStopS
               ("the trusted export is unreadable: line " ++ toString f.line ++ ": " ++ f.reason))))
     | .ok t1 =>
       match questionsOf (e1Names t1) prov with
       | none =>
         Ends evs r
-          (.error (.fail (ioMsg "internal: a certificate literal outside the node tables")))
+          (.error (.fail (ioStopS "internal: a certificate literal outside the node tables")))
       | some q =>
         let rb := FvdepCore.Json.print q.toJson
         -- B4a: the request file ≤ the cap (B1: a cap passed = infrastructure), else not staged.
@@ -426,7 +443,7 @@ def Exported1 (x : Plan.Run) (view : String) (prov : RawLists) (fmods : List (St
           Ends evs r
             (.error
               (.fail
-                (ioMsg
+                (ioStopS
                   ("the observation request passes " ++ toString x.lim.requestBytes ++ " bytes"))))
         else
           Asked (.observe view (x.h rb) rb x.lim.observeSeconds) Admit.Response.observe evs
@@ -437,39 +454,38 @@ def Rooted1 (x : Plan.Run) (view : String) (prov : RawLists) (fmods : List (Stri
     (cands : List (String × Name)) (a : Except Cause (Option (Option Nat))) (evs : Evs)
     (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
   | .ok none =>
     Asked (.leanexport view rootsS (roots1S (cands.map (·.2)))) Admit.Response.leanexport evs
       (Exported1 x view prov fmods · · r)
   | .ok (some l) =>
     let m := missingS rootsS (cands.map fun y => dotted y.2) l
     let s := ((cands.find? fun y => dotted y.2 == m).map (·.1)).getD "library"
-    Ends evs r (.error (.refused [refusedMsg s (m ++ " names no declaration of the library")]))
+    Ends evs r (.error (.refused [(s, m ++ " names no declaration of the library")]))
 
 /-- B4: e1a → the provisional read → the candidate roots + their grammar → their roots check. -/
 def ExportedA (x : Plan.Run) (view : String) (fmods : List (String × List String))
     (a : Except Cause (Except String ByteArray)) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
-  | .ok (.error why) => Ends evs r (.error (.fail (ioMsg ("the registry export failed: " ++ why))))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
+  | .ok (.error why) =>
+    Ends evs r (.error (.fail (ioStopS ("the registry export failed: " ++ why))))
   | .ok (.ok b) =>
     match readTables Lean.githash Lean.versionString b with
     | .error f =>
       Ends evs r
         (.error
           (.fail
-            (ioMsg
+            (ioStopS
               ("the registry export is unreadable: line " ++ toString f.line ++ ": " ++ f.reason))))
     | .ok ta =>
       match readS x.lim.decodeNodes (provisionalS ta (modFactsS x.mods fmods)) with
-      | .error rf => Ends evs r (.error (.refused [refusedMsg "library" (readMsg rf)]))
+      | .error rf => Ends evs r (.error (.refused [("library", readMsg rf)]))
       | .ok prov =>
         match badS 0 (cands1S prov fmods) with
         | some (s, n) =>
           Ends evs r
-            (.error
-              (.refused
-                [refusedMsg s ("the name " ++ toString n ++ " is outside the export's names")]))
+            (.error (.refused [(s, "the name " ++ toString n ++ " is outside the export's names")]))
         | none =>
           Asked (.roots view rootsS ((cands1S prov fmods).map fun y => dotted y.2))
             Admit.Response.roots evs (Rooted1 x view prov fmods (cands1S prov fmods) · · r)
@@ -478,7 +494,7 @@ def ExportedA (x : Plan.Run) (view : String) (fmods : List (String × List Strin
 def RootedReg (x : Plan.Run) (view : String) (fmods : List (String × List String))
     (a : Except Cause (Option (Option Nat))) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
   | .ok none =>
     Asked (.leanexport view rootsS ((registryS ++ previewS fmods).map dotted))
       Admit.Response.leanexport evs (ExportedA x view fmods · · r)
@@ -486,16 +502,16 @@ def RootedReg (x : Plan.Run) (view : String) (fmods : List (String × List Strin
     Ends evs r
       (.error
         (.refused
-          [refusedMsg "library"
-              ("the registry uses a form fvdep cannot read: " ++
+          [("library",
+              "the registry uses a form fvdep cannot read: " ++
                 missingS rootsS ((registryS ++ previewS fmods).map dotted) l)]))
 
 /-- B4: the fills → the registry constants' roots check. -/
 def Filled1 (x : Plan.Run) (a : Except Cause Filled) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
   | .ok (.candidate m l) =>
-    Ends evs r (.error (.refused [refusedMsg "library" (m ++ " failed to build: " ++ l)]))
+    Ends evs r (.error (.refused [("library", m ++ " failed to build: " ++ l)]))
   | .ok (.ok view fmods) =>
     Asked (.roots view rootsS ((registryS ++ previewS fmods).map dotted)) Admit.Response.roots evs
       (RootedReg x view fmods · · r)
@@ -504,7 +520,7 @@ def Filled1 (x : Plan.Run) (a : Except Cause Filled) (evs : Evs) (r : Except GSt
 def Barred (x : Plan.Run) (req : FvdepCore.Profile.Request) (rd : String)
     (a : Except (Infra × String) ByteArray) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error (c, d) => Ends evs r (.error (.fail (infraMsg (infraCode c) d)))
+  | .error (c, d) => Ends evs r (.error (.fail (infraStopS c d)))
   | .ok b =>
     match FvdepCore.Profile.verdictOf req rd b with
     | .accepted _ => Asked (.fill (proj1S x.mods)) Admit.Response.fill evs (Filled1 x · · r)
@@ -512,21 +528,21 @@ def Barred (x : Plan.Run) (req : FvdepCore.Profile.Request) (rd : String)
       Ends evs r
         (.error
           (.refused
-            [refusedMsg "library"
-                (f.module ++ " " ++ toString f.line ++ ":" ++ toString f.column ++ " " ++
+            [("library",
+                f.module ++ " " ++ toString f.line ++ ":" ++ toString f.column ++ " " ++
                   " ".intercalate (f.rule :: f.detail))]))
-    | .infra c d => Ends evs r (.error (.fail (infraMsg (infraCode c) d)))
+    | .infra c d => Ends evs r (.error (.fail (infraStopS c d)))
 
 /-- B2: Σ's modules + toolchain → the barrier (P5a's request over the phase-1 projection). -/
 def Captured (h : ByteArray → String) (lim : Plan.Limits)
     (base : Option (String × Option IndexFile)) (fp : String) (a : Except Cause Sigma) (evs : Evs)
     (r : Except GStop Ctx) : Prop :=
   match a with
-  | .error c => Ends evs r (.error (.fail (causeMsg c)))
+  | .error c => Ends evs r (.error (.fail (causeStopS c)))
   | .ok s =>
     match sigmaModules s with
     | .error p =>
-      Ends evs r (.error (.fail (ioMsg (p ++ " is outside the library's module grammar"))))
+      Ends evs r (.error (.fail (ioStopS (p ++ " is outside the library's module grammar"))))
     | .ok mods =>
       let tc := FvdepCore.Index.Command.textOfBytes s.toolchain
       if FvdepCore.Index.Assemble.trimText tc = FvdepCore.Index.Command.toolchain then
@@ -538,14 +554,17 @@ def Captured (h : ByteArray → String) (lim : Plan.Limits)
         Asked (.barrier rb (proj1S mods)) Admit.Response.barrier evs (Barred x req (h rb) · · r)
       else
         Ends evs r
-          (.error (.fail (FvdepCore.Index.Command.mismatch (FvdepCore.Index.Assemble.trimText tc))))
+          (.error
+            (.fail
+              (plainS .toolchain
+                (FvdepCore.Index.Command.mismatch (FvdepCore.Index.Assemble.trimText tc)))))
 
 /-- T1 + K4 → the capture. -/
 def Tooled (h : ByteArray → String) (lim : Plan.Limits) (dir : String)
     (base : Option (String × Option IndexFile)) (evs : Evs) (r : Except GStop Ctx) : Prop :=
   Asked .tools Admit.Response.tools evs fun a rest =>
     match a with
-    | .error c => Ends rest r (.error (.fail (causeMsg c)))
+    | .error c => Ends rest r (.error (.fail (causeStopS c)))
     | .ok fp => Asked (.capture dir) Admit.Response.capture rest (Captured h lim base fp · · r)
 
 /-- B10 → B9 (with `--base`) → the tools. -/
@@ -553,19 +572,22 @@ def GlobalRun (h : ByteArray → String) (lim : Plan.Limits) (dir : String) (rev
     (evs : Evs) (r : Except GStop Ctx) : Prop :=
   Asked (.dest dir) Admit.Response.dest evs fun a rest =>
     match a with
-    | .error why => Ends rest r (.error (.fail why))
+    | .error why => Ends rest r (.error (.fail (plainS .io why)))
     | .ok d =>
       match overlapS d with
       | some c =>
         Ends rest r
-          (.error (.fail ("the cache directory " ++ c ++ " overlaps the library " ++ d.library)))
+          (.error
+            (.fail
+              (plainS .io ("the cache directory " ++ c ++ " overlaps the library " ++ d.library))))
       | none =>
         match rev with
         | none => Tooled h lim dir none rest r
         | some rv =>
           Asked (.base dir rv) Admit.Response.base rest fun b post =>
             match b with
-            | .error (.usage l) | .error (.infra l) => Ends post r (.error (.fail l))
+            | .error (.usage l) => Ends post r (.error (.fail (plainS .usage l)))
+            | .error (.infra d) => Ends post r (.error (.fail (ioStopS d)))
             | .ok (oid, none) => Tooled h lim dir (some (oid, none)) post r
             | .ok (oid, some bytes) =>
               match decodeIndex bytes with
@@ -573,7 +595,7 @@ def GlobalRun (h : ByteArray → String) (lim : Plan.Limits) (dir : String) (rev
                 Ends post r
                   (.error
                     (.fail
-                      (ioMsg
+                      (ioStopS
                         ("the index.json of " ++ oid ++ " is outside schemas 1 and 2: " ++
                           e.render))))
               | .ok i => Tooled h lim dir (some (oid, some i)) post r
@@ -1214,8 +1236,9 @@ def EntriesRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (c 
 
 /-- A global stop's writes. -/
 def Stopped : GStop → Evs → UInt32 → Prop
-  | .refused ls, evs, code => evs = [(.out (Out ls), .done)] ∧ code = 1
-  | .fail l, evs, code => evs = [(.err (Out [l]), .done)] ∧ code = 2
+  | .refused ss, evs, code =>
+    evs = [(.out (Out (ss.map fun y => refusedMsg y.1 y.2)), .done)] ∧ code = 1
+  | .fail st, evs, code => evs = [(.err (Out [st.line]), .done)] ∧ code = 2
 
 /-- B1–B10: a complete run of `fvdep admit` — the global stage, then its stop or the entries. -/
 def AdmitRun (h : ByteArray → String) (lim : Plan.Limits) (p : VProfile) (dir : String)

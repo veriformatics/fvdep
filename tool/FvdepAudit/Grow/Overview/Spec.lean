@@ -13,7 +13,8 @@ verdicts, the oldest unmerged age, the queue, the snapshot, F3's orphans + damag
 with the shipped code: `main`'s reading (`Base.mainSeen`: G2's data tier; its commit line =
 `commitLineExact`), the ref listings' reading (`Overview.refsSeen`: `refsSeenExact`, over
 `Refs.read`: `refsReadExact`), growth's ref names + attempt directories (`Refs.ours`,
-`Refs.decimal`: `refsOursExact`, `refsDecimalExact`), the lines (`render`: tested presentation). -/
+`Refs.decimal`: `refsOursExact`, `refsDecimalExact`), the lines (`render`: tested presentation).
+`--json`'s result = `statusS`: every member written apart. -/
 
 namespace FvdepAudit.Grow.Overview.Spec
 
@@ -276,11 +277,109 @@ def DirsRun (root : String) (res : Outcome) : List Attempt → (List Dirs → Ev
         ListRun root ["attempts", toString a.n, "record", "files"] 4096 rest2 res fun f rest3 =>
           DirsRun root res as (fun ds rest4 => P (⟨i, r, f⟩ :: ds) rest4) rest3
 
-/-- C4: the report's lines (`render`: tested presentation) + its exit — 2 while a record is
-damaged, else 0. -/
+/-! ### The report as data (interface §6), written apart -/
+
+/-- A free text (U3 D1's `clip`). -/
+def freeS (s : String) : FvdepCore.Json.Value := .str (FvdepCore.Doc.clip s)
+
+/-- A moment: U3's UTC text. -/
+def momentS (t : Nat) : FvdepCore.Json.Value := .str (Library.utcText t)
+
+/-- The open attempt `a` (`live` = its lease runs): its number, target, start, cutoff + reserved
+minutes; `draft` = its ref is there (`lost` = none). Null without an open attempt. -/
+def openValS (lost : Option Nat) : Option (Attempt × Bool) → FvdepCore.Json.Value
+  | some (a, live) =>
+    .obj
+      [("cutoff", momentS a.lease), ("draft", .bool (lost = none)), ("live", .bool live),
+        ("minutes", .int a.reserved), ("n", .int a.n), ("started", momentS a.started),
+        ("target", .str a.target)]
+  | none => .null
+
+/-- An attempt with an end: its number, target, start, end, charged minutes, result word + reason
+(null: none). -/
+def endValS (a : Attempt) : Option FvdepCore.Json.Value :=
+  match a.ended with
+  | some e =>
+    some
+      (.obj
+        [("charged", .int e.charged), ("ended", momentS e.time), ("n", .int a.n),
+          ("reason",
+            match e.reason with
+            | some r => freeS r
+            | none => .null),
+          ("result", .str e.result.text), ("started", momentS a.started),
+          ("target", .str a.target)])
+  | none => none
+
+/-- G4's verdict word on an admitted attempt + its age in seconds while unmerged (else null). -/
+def mergeWordS : Verdict → String × FvdepCore.Json.Value
+  | .merged _ => ("merged", .null)
+  | .unmerged age => ("not_merged", .int age)
+  | .lost => ("lost", .null)
+
+/-- An admitted attempt's verdict. -/
+def mergeValS (p : Attempt × Verdict) : FvdepCore.Json.Value :=
+  .obj
+    [("n", .int p.1.n), ("state", .str (mergeWordS p.2).1), ("target", .str p.1.target),
+      ("unmerged_s", (mergeWordS p.2).2)]
+
+/-- F3: an orphan — a path under the state root, or a ref's name. -/
+def orphanValS (root : String) : Orphan → FvdepCore.Json.Value
+  | .path dir name => freeS (pathText root dir (Delta.shown name))
+  | .ref name => freeS (Delta.shown name)
+
+/-- S6: the current ranking snapshot — its digest, fetch time, period + count of packages. Null
+without one. -/
+def snapValS : Option (String × Snapshot) → FvdepCore.Json.Value
+  | some (d, s) =>
+    .obj
+      [("digest", .str d), ("fetched", momentS s.fetched), ("from", .str s.periodStart),
+        ("ranked", .int s.entries.length), ("to", .str s.periodEnd)]
+  | none => .null
+
+/-- G4: the growth repository — `main`'s commit (null: no `main`). Null without a repository. -/
+def repoValS : Option (Option String) → FvdepCore.Json.Value
+  | some (some h) => .obj [("main", .str h)]
+  | some none => .obj [("main", .null)]
+  | none => .null
+
+/-- Interface §6's `fvdep-grow status` result: every part of the report under its member, the state
+root beside it. -/
+def statusS (root : String) (r : Report) : List (String × FvdepCore.Json.Value) :=
+  [("report",
+      .obj
+        [("budget", .obj [("daily", .int r.daily), ("used", .int r.used)]),
+          ("damaged",
+            .arr
+              (r.damaged.map fun d =>
+                .obj
+                  [("cause", .str (causeText d.cause)),
+                    ("path", freeS (String.intercalate "/" (root :: d.path)))])),
+          ("ended", .arr (r.ends.filterMap endValS)), ("free_mib", .int (r.free / 1048576)),
+          ("merges", .arr (r.merges.map mergeValS)),
+          ("oldest_unmerged_s",
+            match r.oldest with
+            | some s => .int s
+            | none => .null),
+          ("open", openValS r.lost r.opened), ("orphans", .arr (r.orphans.map (orphanValS root))),
+          ("queue", .int r.queue), ("repository", repoValS r.repo), ("snapshot", snapValS r.snap)]),
+    ("state", freeS root)]
+
+/-- S1 + interface §6: an absent root's one line; its result = no report, the root. -/
+def absentS (root : String) : Outcome :=
+  ⟨["no growth state at " ++ root], [], 0, [("report", .null), ("state", freeS root)]⟩
+
+/-- Interface §6: `--json` = the `fvdep-grow status` envelope; a stop before the report = neither a
+report nor a root. -/
+def statusAsS (json : Bool) : Option JsonAs :=
+  if json then some ⟨.growStatus, [("report", .null), ("state", .null)]⟩ else none
+
+/-- C4: the report's lines (`render`: tested presentation), its exit — 2 while a record is
+damaged, else 0 — + its typed result (`statusS`). -/
 def Reported (root : String) (r : Report) (res : Outcome) : Prop :=
   res.out = (render root r).out ∧
-    res.err = (render root r).err ∧ res.code = if r.damaged = [] then 0 else 2
+    res.err = (render root r).err ∧
+    (res.code = if r.damaged = [] then 0 else 2) ∧ res.facts = statusS root r
 
 /-- C4 past S6: the clock (B6: `clockStop`), the free space (unread = `io`), the repository, the
 listings (`attempts/` at most 2^20 entries, then each state attempt's), then the shipped report
@@ -320,16 +419,18 @@ def ReportRun (sha : ByteArray → String) (root : String) (evs : Evs) (res : Ou
           SnapRun sha root st rest2 res fun snap rest3 => AtRun root cfg st snap rest3 res
 
 /-- A complete run of `status`: S1's root (read-only: an absent root = `no growth state at
-<state>`, exit 0, nothing created), then `ReportRun`, then the writes. -/
-def StatusRun (sha : ByteArray → String) (evs : Evs) (code : UInt32) : Prop :=
+<state>`, exit 0, nothing created), then `ReportRun`, then the writes (`json`: interface §6's
+envelope). -/
+def StatusRun (json : Bool) (sha : ByteArray → String) (evs : Evs) (code : UInt32) : Prop :=
   ∃ evs₁ evs₂ r,
     evs = evs₁ ++ evs₂ ∧
       RootedRun false evs₁ r ∧
       match r with
       | .dir root =>
-        ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ ReportRun sha root evs₃ o ∧ Emitted o evs₄ code
-      | .absent root => Emitted ⟨["no growth state at " ++ root], [], 0⟩ evs₂ code
-      | .stop o => Emitted o evs₂ code
+        ∃ evs₃ evs₄ o,
+          evs₂ = evs₃ ++ evs₄ ∧ ReportRun sha root evs₃ o ∧ EmittedAs (statusAsS json) o evs₄ code
+      | .absent root => EmittedAs (statusAsS json) (absentS root) evs₂ code
+      | .stop o => EmittedAs (statusAsS json) o evs₂ code
 
 /-- G1 + G4: a git read of `status` — the repository `<root>/repo.git` named by G1's options first,
 then one of G4's three reads: `main`'s commit (at most 64 bytes), the ref listing or the merged
@@ -363,6 +464,6 @@ def StatusAllowed (e : FvdepCore.Eff) : Prop :=
       e = .grow (.list r ["attempts", n, "inputs"] 4096) ∨
         e = .grow (.list r ["attempts", n, "record"] 4096) ∨
         e = .grow (.list r ["attempts", n, "record", "files"] 4096)) ∨
-    (∃ s, e = .out s) ∨ ∃ s, e = .err s
+    (∃ s, e = .out s) ∨ (∃ s, e = .err s) ∨ ∃ b, e = .outBytes b
 
 end FvdepAudit.Grow.Overview.Spec

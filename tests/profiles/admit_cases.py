@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 import shutil
@@ -189,6 +190,31 @@ def register(suite: Any) -> None:
         assert f"PREVIEW {p.subject}: 1 of 1 claims unproven" in result.lines
         assert f"  detail: {p.claims()[0]}: has no proof" in result.lines
     suite.add("admit.preview-only-exit", "B2(iii)", "unproven preview alone does not cause exit 1", all_preview)
+
+    def typed(ctx: Any) -> None:
+        lib = library(ctx)
+        good = lib.add(f.Profile(id="npm:good@1", pname="Npm.Good", operations=[f.overlap_op()]))
+        missing = lib.add(f.Profile(id="npm:missing@1", pname="Npm.Missing", proofs_mode="none"))
+        draft = lib.add(f.Profile(id="npm:draft@1", pname="Npm.Draft", area="preview", proofs_mode="none"))
+        lib.finish()
+        result = admit(ctx, lib, args=["--json"])
+        result.expect(1)
+        envelope = json.loads(result.out)
+        assert result.out == f.doc_bytes(envelope) and envelope["command"] == "admit"
+        assert envelope["exit"] == 1 and envelope["error"] is None, envelope
+        got = envelope["result"]
+        assert set(got) == {"entries", "snapshot", "verification_profile"}, got
+
+        def row(entry: str, verdict: str, reason: str | None = None, claims: Any = None) -> dict[str, Any]:
+            return {"claims": claims, "details": [], "entry": entry, "reason": reason, "verdict": verdict}
+        assert got["entries"] == [
+            row("trial.step@1.0.0", "admitted"), row(good.subject, "admitted"),
+            row(missing.subject, "refused", f"{missing.claims()[0]} has no proof"),
+            row(draft.subject, "preview", claims={"total": 1, "unproven": [
+                {"claim": draft.claims()[0], "reason": "has no proof"}]})], got["entries"]
+        scope = f"library snapshot {got['snapshot']}, verification profile {got['verification_profile']};"
+        assert scope in result.err.decode(), result.last
+    suite.add("admit.json", "U7 B8 §6", "--json: one object per entry in the text's order with its verdict, reason and claims; stderr unchanged", typed)
 
     def proof_build(ctx: Any) -> None:
         lib = library(ctx)

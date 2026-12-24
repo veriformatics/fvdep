@@ -18,6 +18,7 @@ changed); the writes. -/
 namespace FvdepCore.Workflow.Upgrade
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Project (selectProject)
 open FvdepCore.Index.Command (lines)
 open FvdepCore.Lifecycle (Feed Record nodesOf transportPath)

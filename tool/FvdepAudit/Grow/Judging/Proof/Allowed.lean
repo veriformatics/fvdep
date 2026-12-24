@@ -133,15 +133,15 @@ theorem only_of_every {P : FvdepCore.Eff → Prop} {α : Type} {p : Plan α} (h 
 
 /-- A10: every effect of the bridge's judge = an admission effect (`fvdep admit`'s own). -/
 theorem every_judge (h) (lim) (p) (dir) (rev) :
-    Every FvdepAudit.Admit.Run.Proof.OnlyA (Admission.judge h lim p dir rev) := by
-  unfold Admission.judge
+    Every FvdepAudit.Admit.Run.Proof.OnlyA (Admit.Bridge.judge h lim p dir rev) := by
+  unfold Admit.Bridge.judge
   refine
     FvdepAudit.Admit.Run.Proof.every_bind (FvdepAudit.Admit.Run.Proof.every_global h lim dir rev)
       fun r => ?_
   cases r with
   | error g => trivial
   | ok c =>
-    unfold Admission.judgeEntries
+    unfold Admit.Bridge.judgeEntries
     rcases hts : FvdepCore.Admit.Plan.targets c.lists with _ | ⟨t, ts⟩
     · simp only [hts]
       trivial
@@ -289,7 +289,7 @@ theorem only_committed (root : String) (cfg : Config) (n : Nat) (tip : Commit) (
 
 theorem only_judged (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat)
     (a : Attempt) (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item)
-    (d : Dirs) (dir : String) (j : Admission.Judged) (hu : AdmitEv n (.grow (.unstage dir))) :
+    (d : Dirs) (dir : String) (j : Admit.Bridge.Judged) (hu : AdmitEv n (.grow (.unstage dir))) :
     Only (AdmitEv n) (Judging.judged sha root cfg n a tip idx hex items d dir j) := by
   unfold Judging.judged Judging.progress Start.unstageThen
   have hk :

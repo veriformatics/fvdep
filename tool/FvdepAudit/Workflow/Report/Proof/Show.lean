@@ -1,3 +1,4 @@
+import FvdepAudit.Workflow.Report.Proof.Results
 import FvdepAudit.Workflow.Report.Proof.Run
 
 /-! `fvdep show`'s runs (contract `docs/contracts/U8-workflow.md` R3): a complete run = `ShowRun`
@@ -156,26 +157,35 @@ theorem runs_out0 (ms : List String) (evs : Evs) (code : UInt32) :
   · rintro ⟨rfl, rfl⟩
     exact ⟨[], rfl, Plan.Runs.done _⟩
 
-theorem runs_showServed (h : ByteArray → String) (lim : Limits) (t : Target) :
-    ContOk (FvdepCore.Workflow.Report.showServed h lim t) (ShowServedRun h lim t) := by
+theorem runs_showStop (json : Bool) (st : Stop) (evs : Evs) (code : UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Report.showStop json st) evs (some code) ↔
+      ShowStopped json st evs code := FvdepAudit.Doc.Answer.Proof.runs_stopAs json _ _ evs code
+
+theorem runs_showWrite (json : Bool) (c : Ids.Commit) (ls : List String)
+    (d : FvdepCore.Workflow.Report.ShowDoc) (evs : Evs) (code : UInt32) :
+    Plan.Runs (FvdepCore.Workflow.Report.showWrite json c ls d) evs (some code) ↔
+      ShowWritten json c ls d evs code := FvdepAudit.Doc.Answer.Proof.runs_write json _ _ evs code
+
+theorem runs_showServed (h : ByteArray → String) (lim : Limits) (json : Bool) (t : Target) :
+    ContOk (FvdepCore.Workflow.Report.showServed h lim json t) (ShowServedRun h lim json t) := by
   intro c i s evs code
   unfold FvdepCore.Workflow.Report.showServed ShowServedRun
   cases t with
   | profile r =>
-    simp only
+    simp only [← removedProfileDoc_eq, ← profilesDoc_eq]
     cases FvdepCore.Workflow.Report.profileFind i r with
-    | unknown => exact runs_textStop _ evs code
-    | removed x => exact runs_out0 _ evs code
-    | rows xs => exact runs_out0 _ evs code
+    | unknown => exact runs_showStop json _ evs code
+    | removed x => exact runs_showWrite json c _ _ evs code
+    | rows xs => exact runs_showWrite json c _ _ evs code
   | op m v =>
-    simp only
+    simp only [← removedDoc_eq, ← shownDoc_eq]
     cases FvdepCore.Workflow.Report.find i m v with
-    | unknown => exact runs_textStop _ evs code
-    | removed r => exact runs_out0 _ evs code
+    | unknown => exact runs_showStop json _ evs code
+    | removed r => exact runs_showWrite json c _ _ evs code
     | active o =>
       exact
-        runs_resolve runs_textStop (fun x evs2 code2 => runs_out0 _ evs2 code2) h lim 0 c i s o evs
-          code
+        runs_resolve (runs_showStop json) (fun x evs2 code2 => runs_showWrite json c _ _ evs2 code2)
+          h lim 0 c i s o evs code
 
 /-- U8 R3: a completed run of `fvdep show` = exactly `ShowRun`. -/
 theorem show_exact (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)
@@ -184,8 +194,9 @@ theorem show_exact (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (e
       ShowRun h lim a evs code := by
   unfold FvdepCore.Workflow.Report.showPlan ShowRun
   cases Target.parse a.target with
-  | none => exact runs_textStop _ evs code
-  | some t => exact runs_select runs_textStop (runs_showServed h lim t) lim a.project evs code
+  | none => exact runs_showStop a.json _ evs code
+  | some t =>
+    exact runs_select (runs_showStop a.json) (runs_showServed h lim a.json t) lim a.project evs code
 
 /-- U8 R3: an interrupted run of `fvdep show` = a prefix of a complete one. -/
 theorem show_prefix (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)

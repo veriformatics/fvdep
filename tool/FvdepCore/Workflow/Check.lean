@@ -1,4 +1,5 @@
 import FvdepCore.Admit.Plan
+import FvdepCore.Doc.Answer
 import FvdepCore.Lifecycle.Record
 import FvdepCore.Lifecycle.Transport
 import FvdepCore.Oracle.Command
@@ -27,6 +28,7 @@ open FvdepCore.Index.Rules (entryModule)
 open FvdepCore.Project (Choice FileObs selectProject)
 open FvdepCore.Oracle (Cause Snap Src)
 open FvdepCore.Doc (PublicCode)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Index.Command (lines internal textOfBytes)
 
 /-- C1: a parsed `check` line — the requested ids (none = every manifest module), `--json`,
@@ -55,14 +57,6 @@ def ask {α β : Type} (e : Workflow.Eff) (proj : Workflow.Response → Option �
       | some x => k x
       | none => other
     | _ => other
-
-/-- Interface §6's code of an infrastructure cause. -/
-def publicOf : Infra → PublicCode
-  | .sandboxSetup => .sandboxSetup
-  | .toolMissing => .toolMissing
-  | .adapter => .adapter
-  | .fetchFailed => .fetchFailed
-  | .io => .io
 
 /-- A response of another kind (no fitting run gets one). -/
 def internalStop (what : String) : Stop := .plain .internal (internal what)
@@ -900,27 +894,6 @@ structure Report where
   head : StatusHead
   exit : Exit
 
-/-- Interface §6's code of a reason code (the spelling = `codeWord`'s). -/
-def publicCode : Code → PublicCode
-  | .profileConstruct => .profileConstruct
-  | .importNotAllowed => .importNotAllowed
-  | .reservedModule => .reservedModule
-  | .buildFailed => .buildFailed
-  | .statementMismatch => .statementMismatch
-  | .graphMismatch => .graphMismatch
-  | .axiom => .axiom
-  | .kernelReject => .kernelReject
-  | .kernelCrash => .kernelCrash
-  | .kernelTimeout => .kernelTimeout
-  | .kernelDecline => .kernelDecline
-  | .sandboxSetup => .sandboxSetup
-  | .toolMissing => .toolMissing
-  | .adapter => .adapter
-  | .fetchFailed => .fetchFailed
-  | .io => .io
-  | .internal => .internal
-  | .mismatch => .mismatch
-
 /-- C8: an exit-2 module's typed cause — its stop, or its infrastructure reason naming the module
 (`infra <code>: <id>@<ver>: <detail>`). -/
 def errOf (e : FvdepCore.Manifest.Entry) : ModOut → Option Stop
@@ -1127,9 +1100,6 @@ def receiptsOk (r : Report) : Bool := r.modules.all fun m => m.receipt.all (·.w
 
 /-- J1 + J2: the report's envelope. -/
 def envelope (r : Report) : FvdepCore.Doc.Envelope := checked (envelopeOf r) (receiptsOk r)
-
-/-- J1: an envelope on stdout = its canonical J text (U3 J4) + LF. -/
-def jsonLine (e : FvdepCore.Doc.Envelope) : ByteArray := (FvdepCore.Json.print e.toJson).push 0x0A
 
 /-! ### The writes -/
 

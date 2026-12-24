@@ -17,7 +17,7 @@ admission spec's targets (`targetsS`), outcome classes (`infraS`, `refusedS`) + 
 namespace FvdepAudit.Grow.Classify.Spec
 
 open FvdepCore FvdepCore.Admit FvdepCore.Index FvdepCore.Index.Registry FvdepAudit.Admit.Run.Spec
-open FvdepCore.Grow.Admission FvdepCore.Grow.Classify
+open FvdepCore.Admit.Bridge FvdepCore.Grow.Classify
 
 /-- A5's stop line: an empty line → the fallback; else §1-escaped, then cut to ≤ 1,024 bytes. -/
 def TextS (l : String) : String :=
@@ -76,11 +76,11 @@ def KeyedS (key : String) (base : IndexFile) (sha : String)
 
 /-- R2 (1)–(5): the class of a judged result. -/
 def ClassS (key : String) (base : IndexFile) (sha : String) : Judged → Class → Prop
-  | .global (.fail l), cl => cl = .infra (TextS l)
+  | .global (.fail st), cl => cl = .infra (TextS st.line)
   | .global (.refused []), cl => cl = .refused (TextS "")
-  | .global (.refused (l :: _)), cl => cl = .refused (TextS l)
+  | .global (.refused (y :: _)), cl => cl = .refused (TextS (refusedMsg y.1 y.2))
   | .empty, cl => cl = .growth (TextS ("the draft adds no entry of " ++ key))
-  | .build l, cl => cl = .infra (TextS l)
+  | .build st, cl => cl = .infra (TextS st.line)
   | .results c _ rs, cl =>
     (∃ pre x post,
         rs = pre ++ x :: post ∧

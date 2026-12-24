@@ -8,6 +8,7 @@ import FvdepAudit.Workflow.Check.Proof.Report
 namespace FvdepAudit.Workflow.Check.Proof
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check FvdepAudit.Workflow.Check.Spec
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then)
 open FvdepAudit.Index.Command.Spec (Out)

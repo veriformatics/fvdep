@@ -216,6 +216,7 @@ admit.order	B1 B2 U7 B8	operation entries, then published registry, then preview
 admit.kernel-census	B2(ii) B2(iii) B2(iv) U7 K1	each mapped valid entry replays once per kernel; no kernel for bad or unmapped claims
 admit.preview-emptied	P4 P5 B2(i)	empty latest preview has no proof registry or warning; earlier preview is history
 admit.preview-only-exit	B2(iii)	unproven preview alone does not cause exit 1
+admit.json	U7 B8 §6	--json: one object per entry in the text's order with its verdict, reason and claims; stderr unchanged
 admit.preview-proof-build	B2(ii)	compile refusal in one proof registry refuses that entry; later preview still judged
 admit.cap	I4 B1	oversize candidate index refused before any per-entry claim
 admit.base-history	I5 B1	--base binds a published profile's old closure; changed source is refused before entries
@@ -263,6 +264,8 @@ check.project-local	C5 §1	adapter cwd is explicit project; every token after --
 check.diff	C5 §8	first mismatch per operation in record order; wrong-type ok counted as mismatch
 check.multi	C5 §8	first mismatch per operation in record order; wrong-type ok counted as mismatch
 check.foreign	C5 §8	first mismatch per operation in record order; wrong-type ok counted as mismatch
+check.json-matches	C5 §6	--json: the compared inputs, matches = true, no mismatch
+check.json-differs	C5 §6	--json: exit 1 with one typed mismatch per differing operation, no cause
 check.fault-empty	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
 check.fault-runtime	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped
 check.fault-invalid	C5 §8 H1	adapter fault exits 2; earlier mismatch retained, later operations stopped

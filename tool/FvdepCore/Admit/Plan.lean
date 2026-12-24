@@ -1,5 +1,6 @@
 import FvdepCore.Admit.Entry
 import FvdepCore.Profile.Barrier
+import FvdepCore.Workflow.Files
 
 /-! `fvdep admit <dir> [--base <rev>]` as a plan (contract `docs/contracts/U7-judge.md` Part B
 B1–B10): the admission effects answer raw observations; the pure stages decide in B1's order —
@@ -19,6 +20,7 @@ open FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.Rules FvdepCore.In
 open FvdepCore.Index.Command (lines stop internal textOfBytes mismatch)
 open FvdepCore.Index.Assemble (trimText entryFrame profileFrame)
 open FvdepCore.Oracle (Cause)
+open FvdepCore.Workflow (publicOf)
 
 /-- T's admission limits (B·Q2 measures them; the dev seam overrides): B4a's request cap =
 `requestBytes` (B·Q2: the launch library's 180,589 bytes). -/
@@ -41,7 +43,14 @@ def infraLine (c : Code) (d : String) : String := s!"infra {codeWord c}: {d}"
 
 def causeLine (c : Cause) : String := infraLine (infraCode c.code) c.detail
 
-def ioLine (d : String) : String := infraLine .io d
+/-- An infrastructure cause as a stop: `infra <code>: <detail>`. -/
+def causeStop (c : Cause) : Workflow.Stop := .infra (publicOf c.code) c.detail
+
+/-- An `io` stop: `infra io: <detail>`. -/
+def ioStop (d : String) : Workflow.Stop := .infra .io d
+
+/-- A response of another kind (no fitting run gets one). -/
+def internalStop (what : String) : Workflow.Stop := .plain .internal (internal what)
 
 def scopeLine (digest pid : String) : String :=
   s!"Admitted scope: library snapshot {digest}, verification profile {pid}; checked = each " ++
@@ -81,10 +90,11 @@ structure Ctx where
   lists : Lists
   index : IndexFile
 
-/-- A global stop: `REFUSED` lines on stdout (exit 1), or one stderr line (exit 2). -/
+/-- A global stop: refusals — (subject, reason) each, `REFUSED` lines on stdout (exit 1) —, or one
+stop (its line on stderr, exit 2). -/
 inductive GStop where
-  | refused (ls : List String)
-  | fail (line : String)
+  | refused (ss : List (String × String))
+  | fail (st : Workflow.Stop)
 
 abbrev G := Plan (Except GStop Ctx)
 
@@ -151,15 +161,15 @@ def onObserve (x : Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q : Ques
     (prov : RawLists) (fmods : List (String × List String)) : Except Cause ByteArray → G
   | .ok b =>
     match observeRead q rd b with
-    | .error e => gfail (.fail (ioLine s!"the observation {e.text}"))
+    | .error e => gfail (.fail (ioStop s!"the observation {e.text}"))
     | .ok a =>
       match observed t1 q a (modFactsOf x.mods fmods) (entryFilesOf x.mods) with
-      | .error why => gfail (.fail (ioLine why))
+      | .error why => gfail (.fail (ioStop why))
       | .ok o0 =>
         let o := withFiles x.mods o0
         match candidateIndex x.lim.decodeNodes x.h x.tc o prov with
-        | .error (.refused s r) => gfail (.refused [refusedLine s r])
-        | .error (.infra d) => gfail (.fail (ioLine d))
+        | .error (.refused s r) => gfail (.refused [(s, r)])
+        | .error (.infra d) => gfail (.fail (ioStop d))
         | .ok (i, l) =>
           let ctx : Ctx := ⟨x.mods, x.digest, view, x.h b1, viewOf t1, o.facts, l, i⟩
           match x.base with
@@ -167,8 +177,8 @@ def onObserve (x : Run) (view : String) (b1 : ByteArray) (t1 : Tables) (q : Ques
           | some (oid, bi) =>
             match baseStops i oid bi with
             | [] => .pure (.ok ctx)
-            | ss => gfail (.refused (ss.map fun y => refusedLine y.1 y.2))
-  | .error c => gfail (.fail (causeLine c))
+            | ss => gfail (.refused ss)
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B4 after e1: the questions, then the observation step. -/
 def onExport1 (x : Run) (view : String) (prov : RawLists) (fmods : List (String × List String)) :
@@ -176,32 +186,32 @@ def onExport1 (x : Run) (view : String) (prov : RawLists) (fmods : List (String 
   | .ok (.ok b1) =>
     match readTables Lean.githash Lean.versionString b1 with
     | .error f =>
-      gfail (.fail (ioLine s!"the trusted export is unreadable: line {f.line}: {f.reason}"))
+      gfail (.fail (ioStop s!"the trusted export is unreadable: line {f.line}: {f.reason}"))
     | .ok t1 =>
       match questionsOf (e1Names t1) prov with
-      | none => gfail (.fail (ioLine "internal: a certificate literal outside the node tables"))
+      | none => gfail (.fail (ioStop "internal: a certificate literal outside the node tables"))
       | some q =>
         let rb := FvdepCore.Json.print q.toJson
         if x.lim.requestBytes < rb.size then
-          gfail (.fail (ioLine s!"the observation request passes {x.lim.requestBytes} bytes"))
+          gfail (.fail (ioStop s!"the observation request passes {x.lim.requestBytes} bytes"))
         else
           ask (.observe view (x.h rb) rb x.lim.observeSeconds) Admit.Response.observe?
-            (gfail (.fail (internal "the observation")))
+            (gfail (.fail (internalStop "the observation")))
             (onObserve x view b1 t1 q (x.h rb) prov fmods)
-  | .ok (.error why) => gfail (.fail (ioLine s!"the trusted export failed: {why}"))
-  | .error c => gfail (.fail (causeLine c))
+  | .ok (.error why) => gfail (.fail (ioStop s!"the trusted export failed: {why}"))
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B4: the candidate roots' check, then e1. -/
 def onRoots1 (x : Run) (view : String) (prov : RawLists) (fmods : List (String × List String))
     (cands : List (String × Name)) : Except Cause (Option (Option Nat)) → G
   | .ok none =>
     ask (.leanexport view libRoots (roots1 (cands.map (·.2)))) Admit.Response.leanexport?
-      (gfail (.fail (internal "export 1"))) (onExport1 x view prov fmods)
+      (gfail (.fail (internalStop "export 1"))) (onExport1 x view prov fmods)
   | .ok (some l) =>
     let m := missingRoot libRoots (cands.map fun y => dotted y.2) l
     let s := ((cands.find? fun y => dotted y.2 == m).map (·.1)).getD "library"
-    gfail (.refused [refusedLine s s!"{m} names no declaration of the library"])
-  | .error c => gfail (.fail (causeLine c))
+    gfail (.refused [(s, s!"{m} names no declaration of the library")])
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B4 after e1a: the provisional read under the budget, the candidate roots (U10 B1: + the preview
 list when present) + their grammar, then their roots check. -/
@@ -210,25 +220,24 @@ def onExportA (x : Run) (view : String) (fmods : List (String × List String)) :
   | .ok (.ok b) =>
     match readTables Lean.githash Lean.versionString b with
     | .error f =>
-      gfail (.fail (ioLine s!"the registry export is unreadable: line {f.line}: {f.reason}"))
+      gfail (.fail (ioStop s!"the registry export is unreadable: line {f.line}: {f.reason}"))
     | .ok ta =>
       match budgetedRaw x.lim.decodeNodes (provisionalFacts ta (modFactsOf x.mods fmods)) with
       | .error rf =>
         match readStop rf with
-        | .refused s r => gfail (.refused [refusedLine s r])
-        | .infra d => gfail (.fail (ioLine d))
+        | .refused s r => gfail (.refused [(s, r)])
+        | .infra d => gfail (.fail (ioStop d))
       | .ok prov =>
         let cands :=
           dedupRoots
             (candidateRoots prov ++ (previewRoots fmods).map ("library", ·) ++ profileRoots prov)
         match firstBadName 0 cands with
-        | some (s, n) =>
-          gfail (.refused [refusedLine s s!"the name {n} is outside the export's names"])
+        | some (s, n) => gfail (.refused [(s, s!"the name {n} is outside the export's names")])
         | none =>
           ask (.roots view libRoots (cands.map fun y => dotted y.2)) Admit.Response.roots?
-            (gfail (.fail (internal "the roots check"))) (onRoots1 x view prov fmods cands)
-  | .ok (.error why) => gfail (.fail (ioLine s!"the registry export failed: {why}"))
-  | .error c => gfail (.fail (causeLine c))
+            (gfail (.fail (internalStop "the roots check"))) (onRoots1 x view prov fmods cands)
+  | .ok (.error why) => gfail (.fail (ioStop s!"the registry export failed: {why}"))
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B4: the registry constants' roots check (an absent one = C2's form refusal), then e1a (U10 B1:
 the preview list joins both when its module is present). -/
@@ -236,22 +245,22 @@ def onRootsReg (x : Run) (view : String) (fmods : List (String × List String)) 
     Except Cause (Option (Option Nat)) → G
   | .ok none =>
     ask (.leanexport view libRoots ((registryRoots fmods).map dotted)) Admit.Response.leanexport?
-      (gfail (.fail (internal "the registry export"))) (onExportA x view fmods)
+      (gfail (.fail (internalStop "the registry export"))) (onExportA x view fmods)
   | .ok (some l) =>
     gfail
       (.refused
-        [refusedLine "library"
-            ("the registry uses a form fvdep cannot read: " ++
+        [("library",
+            "the registry uses a form fvdep cannot read: " ++
               missingRoot libRoots ((registryRoots fmods).map dotted) l)])
-  | .error c => gfail (.fail (causeLine c))
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B4: the fills + one view (a candidate's failure = its refusal), then the registry roots. -/
 def onFill (x : Run) : Except Cause Filled → G
   | .ok (.ok view fmods) =>
     ask (.roots view libRoots ((registryRoots fmods).map dotted)) Admit.Response.roots?
-      (gfail (.fail (internal "the roots check"))) (onRootsReg x view fmods)
-  | .ok (.candidate m l) => gfail (.refused [refusedLine "library" s!"{m} failed to build: {l}"])
-  | .error c => gfail (.fail (causeLine c))
+      (gfail (.fail (internalStop "the roots check"))) (onRootsReg x view fmods)
+  | .ok (.candidate m l) => gfail (.refused [("library", s!"{m} failed to build: {l}")])
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B3: P5b's intake + U6 B3 over the disposition, then the fills over the same projection. -/
 def onBarrier (x : Run) (req : FvdepCore.Profile.Request) (rd : String) :
@@ -260,17 +269,17 @@ def onBarrier (x : Run) (req : FvdepCore.Profile.Request) (rd : String) :
     match FvdepCore.Profile.verdictOf req rd b with
     | .accepted _ =>
       ask (.fill (phase1 x.mods)) Admit.Response.fill?
-        (gfail (.fail (internal "the library build"))) (onFill x)
-    | .refused _ f => gfail (.refused [refusedLine "library" (barrierText f)])
-    | .infra c d => gfail (.fail (infraLine (infraCode c) d))
-  | .error (c, d) => gfail (.fail (infraLine (infraCode c) d))
+        (gfail (.fail (internalStop "the library build"))) (onFill x)
+    | .refused _ f => gfail (.refused [("library", barrierText f)])
+    | .infra c d => gfail (.fail (.infra (publicOf c) d))
+  | .error (c, d) => gfail (.fail (.infra (publicOf c) d))
 
 /-- B2: Σ's modules + toolchain, then the barrier over its phase-1 projection. -/
 def onCapture (h : ByteArray → String) (lim : Limits) (base : Option (String × Option IndexFile))
     (fp : String) : Except Cause Sigma → G
   | .ok s =>
     match sigmaModules s with
-    | .error p => gfail (.fail (ioLine s!"{p} is outside the library's module grammar"))
+    | .error p => gfail (.fail (ioStop s!"{p} is outside the library's module grammar"))
     | .ok mods =>
       let tc := textOfBytes s.toolchain
       if trimText tc = FvdepCore.Index.Command.toolchain then
@@ -280,22 +289,23 @@ def onCapture (h : ByteArray → String) (lim : Limits) (base : Option (String �
             ((phase1 mods).map fun y => (y.1, h y.2)) fp
         let rb := FvdepCore.Json.print req.toJson
         ask (.barrier rb (phase1 mods)) Admit.Response.barrier?
-          (gfail (.fail (internal "the profile check"))) (onBarrier x req (h rb))
-      else gfail (.fail (mismatch (trimText tc)))
-  | .error c => gfail (.fail (causeLine c))
+          (gfail (.fail (internalStop "the profile check"))) (onBarrier x req (h rb))
+      else gfail (.fail (.plain .toolchain (mismatch (trimText tc))))
+  | .error c => gfail (.fail (causeStop c))
 
 /-- B1: T1 + K4, then the capture. -/
 def onTools (h : ByteArray → String) (lim : Limits) (dir : String)
     (base : Option (String × Option IndexFile)) : Except Cause String → G
   | .ok fp =>
-    ask (.capture dir) Admit.Response.capture? (gfail (.fail (internal "the library capture")))
+    ask (.capture dir) Admit.Response.capture? (gfail (.fail (internalStop "the library capture")))
       (onCapture h lim base fp)
-  | .error c => gfail (.fail (causeLine c))
+  | .error c => gfail (.fail (causeStop c))
 
 /-- The tools' step (after the destinations + the base). -/
 def tools (h : ByteArray → String) (lim : Limits) (dir : String)
     (base : Option (String × Option IndexFile)) : G :=
-  ask .tools Admit.Response.tools? (gfail (.fail (internal "the tools"))) (onTools h lim dir base)
+  ask .tools Admit.Response.tools? (gfail (.fail (internalStop "the tools")))
+    (onTools h lim dir base)
 
 /-- B9: the base commit + its index (decoded: an undecodable trusted baseline = infrastructure). -/
 def onBase (h : ByteArray → String) (lim : Limits) (dir : String) :
@@ -304,27 +314,28 @@ def onBase (h : ByteArray → String) (lim : Limits) (dir : String) :
   | .ok (oid, some b) =>
     match decodeIndex b with
     | .error e =>
-      gfail (.fail (ioLine s!"the index.json of {oid} is outside schemas 1 and 2: {e.render}"))
+      gfail (.fail (ioStop s!"the index.json of {oid} is outside schemas 1 and 2: {e.render}"))
     | .ok i => tools h lim dir (some (oid, some i))
-  | .error (.usage l) | .error (.infra l) => gfail (.fail l)
+  | .error (.usage l) => gfail (.fail (.plain .usage l))
+  | .error (.infra d) => gfail (.fail (ioStop d))
 
 /-- B10: the destinations, then the base (when given) or the tools. -/
 def onDest (h : ByteArray → String) (lim : Limits) (dir : String) (rev : Option String) :
     Except String Dest → G
   | .ok d =>
     match overlap d with
-    | some c => gfail (.fail (overlapLine c d.library))
+    | some c => gfail (.fail (.plain .io (overlapLine c d.library)))
     | none =>
       match rev with
       | some r =>
-        ask (.base dir r) Admit.Response.base? (gfail (.fail (internal "the base read")))
+        ask (.base dir r) Admit.Response.base? (gfail (.fail (internalStop "the base read")))
           (onBase h lim dir)
       | none => tools h lim dir none
-  | .error why => gfail (.fail why)
+  | .error why => gfail (.fail (.plain .io why))
 
 /-- The global stage: its first stop, or the context the entries need. -/
 def global (h : ByteArray → String) (lim : Limits) (dir : String) (rev : Option String) : G :=
-  ask (.dest dir) Admit.Response.dest? (gfail (.fail (internal "the destinations")))
+  ask (.dest dir) Admit.Response.dest? (gfail (.fail (internalStop "the destinations")))
     (onDest h lim dir rev)
 
 /-! ## Each entry (B6, B7) -/
@@ -675,8 +686,8 @@ def entries (h : ByteArray → String) (lim : Limits) (p : VProfile) (c : Ctx) :
 
 /-- A global stop's writes. -/
 def gstop : GStop → Plan UInt32
-  | .refused ls => .step (.out (lines ls)) fun _ => .pure 1
-  | .fail l => stop [l] 2
+  | .refused ss => .step (.out (lines (ss.map fun y => refusedLine y.1 y.2))) fun _ => .pure 1
+  | .fail st => stop [st.line] 2
 
 /-- `fvdep admit <dir> [--base <rev>]` (`h` = the digest function, IO: SHA-256 hex; `p` = the
 verification profile, `verification`). -/
@@ -690,7 +701,7 @@ def plan (h : ByteArray → String) (lim : Limits) (p : VProfile) (dir : String)
 
 /-- Human-facing usage text of `fvdep admit` (CLI help). -/
 def usage : String :=
-  "Usage: fvdep admit <dir> [--base <rev>]\n\n" ++
+  "Usage: fvdep admit <dir> [--base <rev>] [--json]\n\n" ++
     "Checks a library working copy for admission to the fvdep library.\n" ++
     "Reads the library sources in <dir> once and builds them in the sandbox.\n" ++
     "Then checks the proofs of each entry under the verification profile.\n\n" ++
@@ -700,6 +711,7 @@ def usage : String :=
     "Options:\n" ++
     "  --base <rev>  Also check that no published entry changes against the\n" ++
     "                index.json of commit <rev>.\n" ++
+    "  --json        Print the result as one JSON document (schema 1).\n" ++
     "  --help        Show this help.\n"
 
 end FvdepCore.Admit.Plan

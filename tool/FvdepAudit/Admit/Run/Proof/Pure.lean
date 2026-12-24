@@ -33,7 +33,13 @@ theorem causeLine_eq (c : Cause) : causeLine c = causeMsg c := by
   unfold causeLine causeMsg
   rw [infraLine_eq]
 
-theorem ioLine_eq (d : String) : ioLine d = ioMsg d := infraLine_eq _ _
+theorem infraStop_eq (c : Infra) (d : String) :
+    FvdepCore.Workflow.Stop.infra (FvdepCore.Workflow.publicOf c) d = infraStopS c d := by
+  cases c <;> rfl
+
+theorem causeStop_eq (c : Cause) : causeStop c = causeStopS c := infraStop_eq _ _
+
+theorem ioStop_eq (d : String) : ioStop d = ioStopS d := infraStop_eq .io d
 
 theorem refusedLine_eq (s r : String) : refusedLine s r = refusedMsg s r := rfl
 

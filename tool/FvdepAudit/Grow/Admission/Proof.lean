@@ -8,7 +8,7 @@ print `Judged.text` (`text_exact`). -/
 namespace FvdepAudit.Grow.Admission.Proof
 
 open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepAudit.Admit.Run.Spec
-open FvdepAudit.Admit.Run.Proof FvdepCore.Grow.Admission FvdepAudit.Grow.Admission.Spec
+open FvdepAudit.Admit.Run.Proof FvdepCore.Admit.Bridge FvdepAudit.Grow.Admission.Spec
 
 theorem bind_assoc {α β γ : Type} (p : Plan α) (f : α → Plan β) (g : β → Plan γ) :
     (p.bind f).bind g = p.bind fun a => (f a).bind g := by
@@ -34,6 +34,11 @@ theorem ask_bind {α β γ : Type} (e : Admit.Eff) (proj : Admit.Response → Op
     | ( rename_i r
         dsimp only
         cases proj r <;> rfl)
+
+/-- A cause's stop prints the cause's line. -/
+theorem causeStop_line (k : Oracle.Cause) : (causeStop k).line = causeLine k := by
+  obtain ⟨c, d⟩ := k
+  cases c <;> rfl
 
 /-- A10 `admissionBridge`. -/
 theorem bridge (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfile) (dir : String)
@@ -68,7 +73,12 @@ theorem bridge (h : ByteArray → String) (lim : Plan.Limits) (p : Judge.VProfil
                 writeJudged
           rw [bind_assoc]
           rfl
-        | error k => rfl
+        | error
+          k =>
+          show
+            FvdepCore.Index.Command.stop [causeLine k] 2 =
+              FvdepCore.Index.Command.stop [(causeStop k).line] 2
+          rw [causeStop_line]
 
 theorem runs_pure_judged (v j : Judged) (evs : Evs) :
     Plan.Runs (.pure v) evs (some j) ↔ evs = [] ∧ j = v := by
@@ -104,7 +114,7 @@ theorem runs_judgeEntries (h : ByteArray → String) (lim : Plan.Limits) (p : Ju
         runs_ask _ Admit.Response.compile? _ (fit_compile _ _) (fun _ => rfl) _ _ _ _ _
           fun a rest => ?_
       rcases a with k | cp
-      · simp only [causeLine_eq]
+      · simp only [causeStop_eq]
         exact runs_pure_judged _ _ _
       · simp only
         rw [Plan.runs_bind_some]
@@ -237,7 +247,8 @@ theorem text_exact (j : Judged) (evs : Evs) (code : UInt32)
     | refused ls =>
       obtain ⟨rfl, rfl⟩ := (runs_gstop _ _ _).mp hr
       refine ⟨by simp [WriteS], ?_, ?_, rfl⟩ <;>
-        simp [OutS, ErrS, outOf, errOf, Judged.text, FvdepAudit.Index.Command.Spec.Out]
+        simp [OutS, ErrS, outOf, errOf, Judged.text, FvdepAudit.Index.Command.Spec.Out,
+          refusedLine_eq]
     | fail l =>
       obtain ⟨rfl, rfl⟩ := (runs_gstop _ _ _).mp hr
       refine ⟨by simp [WriteS], ?_, ?_, rfl⟩ <;>

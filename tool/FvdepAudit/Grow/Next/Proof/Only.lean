@@ -133,8 +133,9 @@ theorem only_run {P : FvdepCore.Eff → Prop} (sha : ByteArray → String)
 /-- Every effect of `next` over the base read `base` satisfies `P`, given each kind it may issue
 (the base read's: `hb`). -/
 theorem only_planWith {P : FvdepCore.Eff → Prop} (sha : ByteArray → String)
-    (base : String → Plan (Except Outcome IndexFile)) (hset : P (.grow .setting))
-    (hex : ∀ r, P (.grow (.examine r))) (hout : ∀ ms, P (.out (Index.Command.lines ms)))
+    (base : String → Plan (Except Outcome IndexFile)) (json : Bool) (hbytes : ∀ b, P (.outBytes b))
+    (hset : P (.grow .setting)) (hex : ∀ r, P (.grow (.examine r)))
+    (hout : ∀ ms, P (.out (Index.Command.lines ms)))
     (herr : ∀ ms, P (.err (Index.Command.lines ms)))
     (hst : ∀ root, P (.file root "state.json" stateCap))
     (hc : ∀ root, P (.file root "config.toml" configCap))
@@ -147,10 +148,11 @@ theorem only_planWith {P : FvdepCore.Eff → Prop} (sha : ByteArray → String)
           ∀ r,
             P (.grow (.http (Registry.url r) Registry.cap Registry.secs (root ++ "/stage/" ++ u))))
     (hf : ∀ root u, PlainS u → P (.file (root ++ "/stage/" ++ u) Rank.answerName Registry.cap)) :
-    Only P (Next.planWith sha base) := by
+    Only P (Next.planWith sha base json) := by
   unfold Next.planWith
   exact
-    only_overRoot false _ _ hset hex (fun h => by cases h) hout herr
+    only_overRootAs false _ _ (asJson json) (fun _ => hbytes) hset hex (fun h => by cases h) hout
+      herr
       (fun root =>
         only_atNow (base root) root _ _ _ hn (hb root) (hs root) (hu root) (hh root) (hf root))
       fun root =>

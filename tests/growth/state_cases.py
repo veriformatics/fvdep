@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import json
 import os
 from pathlib import Path
 from random import Random
@@ -30,6 +31,48 @@ def absent_reads(c: Context) -> None:
     c.call("next", now=None).expect(0, out="NOTHING TO DO: no ranking snapshot and an empty queue\n")
     c.call("status", now=None).expect(0, out=f"no growth state at {c.state}\n")
     assert not c.state.exists(), "read-only commands created absent root"
+
+
+def document(r: Result, command: str, code: int = 0) -> dict[str, Any]:
+    r.expect(code)
+    envelope = json.loads(r.out)
+    equal(r.out.encode(), json_bytes(envelope), "canonical document + LF")
+    equal(sorted(envelope), ["command", "error", "exit", "result", "schema", "status", "trusted"], "envelope")
+    equal((envelope["command"], envelope["exit"], envelope["schema"]), (command, code, 1), "envelope head")
+    equal(envelope["error"] is None, code != 2, "a cause exactly on exit 2")
+    return envelope
+
+
+def json_reads(c: Context) -> None:
+    equal(document(c.call("queue", "list", "--json", now=None), "fvdep-grow queue list")["result"], {"queue": []}, "absent root")
+    idle = document(c.call("next", "--json", now=None), "fvdep-grow next")["result"]
+    equal(idle, {"expired": [], "next": None, "nothing": "no ranking snapshot and an empty queue", "skipped": []}, "absent root")
+    equal(document(c.call("status", "--json", now=None), "fvdep-grow status")["result"],
+          {"report": None, "state": str(c.state)}, "absent root")
+    assert not c.state.exists(), "read-only commands created absent root"
+    c.config()
+    live = attempt(3, queued=2)
+    ended = [attempt(1, key="npm:prior@1.2.3", started=NOW - 86400, result="abandoned", queued=None),
+             attempt(2, key="npm:other@1.0.0", started=NOW - 86400, result="declined", queued=None)]
+    before = c.seed(queue=queue("npm:a", FIXTURE_KEY), qnext=3, attempts=[*ended, live], next=4)
+    rows = document(c.call("queue", "list", "--json"), "fvdep-grow queue list")["result"]["queue"]
+    equal([row["target"] for row in rows], ["npm:a", FIXTURE_KEY], "queue order")
+    r = c.call("status", "--json").expect(0)
+    result = document(r, "fvdep-grow status")["result"]
+    report = result["report"]
+    equal([(a["n"], a["target"], a["result"]) for a in report["ended"]],
+          [(2, "npm:other@1.0.0", "declined"), (1, "npm:prior@1.2.3", "abandoned")], "ends, newest first")
+    equal((report["open"]["n"], report["open"]["target"], report["open"]["cutoff"], report["open"]["live"]),
+          (3, live["target"], utc(live["lease"]), True), "open attempt")
+    equal((report["queue"], report["repository"], report["snapshot"], result["state"]), (2, None, None, str(c.state)), "facts")
+    held = document(c.call("next", "--json"), "fvdep-grow next")["result"]
+    assert held["next"] is None and held["nothing"].startswith("attempt 3 ("), held
+    equal(c.doc.read_bytes(), before, "reports write nothing")
+    put(c.doc, b"{bad")
+    for argv, command in ((("queue", "list"), "fvdep-grow queue list"), (("next",), "fvdep-grow next"), (("status",), "fvdep-grow status")):
+        bad = document(c.call(*argv, "--json"), command, 2)
+        equal(bad["error"]["code"], "io", "damaged state")
+        assert "state.json is damaged" in bad["error"]["detail"], bad
 
 
 def root_kind(c: Context, link: bool) -> None:
@@ -315,9 +358,10 @@ def register(cases: list[Case]) -> None:
         add(cases, id, clause, desc, test)
 
     case("cli.absent-reads", "S1 Q4 E2 C3 C4", "all three read-only commands leave an absent root absent", absent_reads)
+    case("cli.json-reports", "C1 C3 C4 Q4", "queue list, next and status --json: one canonical document, the text's facts, a stop's cause", json_reads)
     case("cli.version", "C1", "growth executable labels the same product version as fvdep", version)
     case("cli.help", "C1 C5", "global and command help are successful stdout before state access", help_cases)
-    for name, argv in [("empty", ()), ("unrecognized", ("not-a-command",)), ("json", ("status", "--json")),
+    for name, argv in [("empty", ()), ("unrecognized", ("not-a-command",)), ("json", ("start", "--json")),
                        ("mixed-finish", ("finish", "1", "--abandon", "x", "--decline", "y")),
                        ("extra", ("queue", "list", "extra")), ("missing", ("rank", "--candidates")),
                        ("multiple-candidates", ("rank", "--candidates", "a", "--candidates", "b")),

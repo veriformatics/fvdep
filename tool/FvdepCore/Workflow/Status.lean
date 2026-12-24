@@ -13,6 +13,7 @@ lock or clock. -/
 namespace FvdepCore.Workflow.Status
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Index.Command (lines textOfBytes)
 
 /-- S1: a parsed `status` line — `--json`, `--project <dir>`. -/

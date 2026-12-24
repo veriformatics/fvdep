@@ -17,7 +17,8 @@ names + order, B1's cap, O2's labels, E2's notices + head. -/
 namespace FvdepAudit.Workflow.Scan.Spec
 
 open FvdepCore FvdepCore.Workflow
-open FvdepCore.Workflow.Check (Limits jsonLine StatusHead)
+open FvdepCore.Workflow.Check (Limits StatusHead)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Workflow.Scan (Args Format)
 open FvdepAudit.Workflow.Check.Spec (Evs Asked plainS infraS internalS)
 open FvdepAudit.Workflow.Report.Spec (SelectRun)

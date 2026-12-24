@@ -94,7 +94,7 @@ theorem runs_committed (root : String) (cfg : Config) (n : Nat) (tip : Commit) (
 /-- A5 past the admission = `JudgedS`. -/
 theorem runs_judged (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat)
     (a : Attempt) (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item)
-    (d : Dirs) (dir : String) (j : Admission.Judged) (evs : Evs) (res : Outcome) :
+    (d : Dirs) (dir : String) (j : Admit.Bridge.Judged) (evs : Evs) (res : Outcome) :
     Plan.Runs (Judging.judged sha root cfg n a tip idx hex items d dir j) evs (some res) ↔
       JudgedS sha root cfg n a tip idx hex items d dir j evs res := by
   unfold Judging.judged JudgedS

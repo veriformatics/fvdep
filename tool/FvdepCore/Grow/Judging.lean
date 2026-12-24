@@ -302,14 +302,14 @@ def rehash (sha sha512 : ByteArray → String) (root : String) (n : Nat) (a : At
 
 /-- A10: `fvdep admit <tree> --base <base>` up to its writes, under `fvdep admit`'s own arguments
 (`FvdepCore.Cli`'s route: the default limits, the verification profile). -/
-def judgeOf (sha : ByteArray → String) (tree base : String) : Plan Admission.Judged :=
-  Admission.judge sha {} FvdepCore.Judge.verification tree (some base)
+def judgeOf (sha : ByteArray → String) (tree base : String) : Plan Admit.Bridge.Judged :=
+  Admit.Bridge.judge sha {} FvdepCore.Judge.verification tree (some base)
 
 /-- A5 past the admission (its result `j`): its stderr lines written at once, the clone removed,
 R2 over the base's index + the archive's SHA-512 hex, then `committed` (the record's SHA-256). -/
 def judged (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat) (a : Attempt)
     (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item) (d : Overview.Dirs)
-    (dir : String) (j : Admission.Judged) : Plan Outcome :=
+    (dir : String) (j : Admit.Bridge.Judged) : Plan Outcome :=
   progress j.text.2.1 <|
     Start.unstageThen dir <|
     committed root cfg n tip (Classify.classify a.target idx hex j) j.text.1

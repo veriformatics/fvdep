@@ -33,17 +33,22 @@ def srcText : Cand → String
   | .queued .. => "queue"
   | .ranked _ => "ranking"
 
+/-- C3 + E5: why nothing starts (a choice + a fault have no such reason). -/
+def whyText : Res Registry.Doc → String
+  | .live a => s!"attempt {a.n} ({a.target}) is live until {Library.utcText a.lease}"
+  | .budget (.budget u d) => s!"budget ({u} of {d} minutes used today)"
+  | .budget .dayEnds => "the UTC day ends in under a minute"
+  | .empty => "no ranking snapshot and an empty queue"
+  | .limit k j => s!"resolve limit {k} reached ({j} candidates walked)"
+  | .none q r => s!"no eligible candidate ({q} queued, {r} ranked)"
+  | .pick .. | .fault .. => ""
+
 /-- C3 + E5: the result's line at `now` (a fault's = its `fetch` line). -/
 def resText (now : Nat) : Res Registry.Doc → String
-  | .live a => s!"NOTHING TO DO: attempt {a.n} ({a.target}) is live until {Library.utcText a.lease}"
-  | .budget (.budget u d) => s!"NOTHING TO DO: budget ({u} of {d} minutes used today)"
-  | .budget .dayEnds => "NOTHING TO DO: the UTC day ends in under a minute"
-  | .empty => "NOTHING TO DO: no ranking snapshot and an empty queue"
-  | .limit k j => s!"NOTHING TO DO: resolve limit {k} reached ({j} candidates walked)"
-  | .none q r => s!"NOTHING TO DO: no eligible candidate ({q} queued, {r} ranked)"
   | .pick c key r _ =>
     s!"NEXT {key} ({srcText c}, {r} minutes until {Library.utcText (now + 60 * r)})"
   | .fault r c => Rank.fetchLine (Registry.url r) c
+  | res => "NOTHING TO DO: " ++ whyText res
 
 /-- C3: an expired open attempt's line (A1: read as `superseded` at its lease). -/
 def expiredLine (a : Attempt) : String :=
@@ -54,12 +59,50 @@ def expiredLine (a : Attempt) : String :=
 def expired (st : State) (now : Nat) : List Attempt :=
   st.attempts.filter fun a => a.ended.isNone && decide (a.lease ≤ now)
 
+open FvdepCore.Json (Value) in
+/-- Interface §6's `fvdep-grow next` result: the open attempts past their lease (`late`), the
+choice at `now` or why there is none, the skips. -/
+def facts (late : List Attempt) (now : Nat) (o : Out Registry.Doc) : List (String × Value) :=
+  let choice : Value :=
+    match o.res with
+    | .pick c key r _ =>
+      .obj
+        [("cutoff", .str (Library.utcText (now + 60 * r))), ("minutes", .int r),
+          ("source", .str (srcText c)), ("target", .str key)]
+    | _ => .null
+  let why : Value :=
+    match o.res with
+    | .pick .. | .fault .. => .null
+    | res => .str (whyText res)
+  [("expired",
+      .arr
+        (late.map fun a =>
+          .obj
+            [("cutoff", .str (Library.utcText a.lease)), ("n", .int a.n),
+              ("target", .str a.target)])),
+    ("next", choice), ("nothing", why),
+    ("skipped",
+      .arr
+        (o.skips.map fun p =>
+          .obj
+            [("reason", .str (FvdepCore.Doc.clip (skipText p.2))),
+              ("target", .str p.1.target.text)]))]
+
+/-- Interface §6: `fvdep-grow next --json` (its default result = a stop's). -/
+def asJson (json : Bool) : Option JsonAs :=
+  if json then
+    some
+      ⟨.growNext, [("expired", .arr []), ("next", .null), ("nothing", .null), ("skipped", .arr [])]⟩
+  else none
+
 /-- C3 + C2: the selection's outcome as lines — a fault = its `fetch` line on stderr alone (exit
 2); else the expired attempt's line, the skips, the result (exit 0). -/
 def report (st : State) (now : Nat) (o : Out Registry.Doc) : Outcome :=
   match o.res with
   | .fault r c => refusal [Rank.fetchLine (Registry.url r) c]
-  | res => ⟨(expired st now).map expiredLine ++ o.skips.map skipLine ++ [resText now res], [], 0⟩
+  | res =>
+    ⟨(expired st now).map expiredLine ++ o.skips.map skipLine ++ [resText now res], [], 0,
+      facts (expired st now) now o⟩
 
 /-! ## The requests (I2, I5, I7) -/
 
@@ -157,13 +200,14 @@ def run (sha : ByteArray → String) (base : String → Plan (Except Outcome Ind
 
 /-- `fvdep-grow next` over the base read `base` (`plan`'s: G2's): S1's root (absent = the empty
 state with every default, nothing created), `run`, the writes. -/
-def planWith (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile)) :
-    Plan UInt32 :=
+def planWith (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile))
+    (json : Bool := false) : Plan UInt32 :=
   overRoot false (fun root => atNow (base root) root Config.defaults State.empty none)
-    (run sha base)
+    (run sha base) (asJson json)
 
 /-- `fvdep-grow next` (C3): `planWith` over G2's base read (`Base.read`: `index.json` at the
 growth repository's `main`). -/
-def plan (sha : ByteArray → String) : Plan UInt32 := planWith sha Base.read
+def plan (sha : ByteArray → String) (json : Bool := false) : Plan UInt32 :=
+  planWith sha Base.read json
 
 end FvdepCore.Grow.Next

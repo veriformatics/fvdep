@@ -49,8 +49,8 @@ theorem runs_edit (decide : State → Nat → Decision) (evs : Evs) (code : UInt
       (fun root => CommitRun root {} decide) (fun root rest => runs_noRoot root rest code)
       fun root rest o => runs_commit root {} decide rest o
 
-theorem runs_list (evs : Evs) (code : UInt32) :
-    Plan.Runs listPlan evs (some code) ↔ ListRun evs code := by
+theorem runs_list (json : Bool) (evs : Evs) (code : UInt32) :
+    Plan.Runs (listPlan json) evs (some code) ↔ ListRun json evs code := by
   unfold listPlan ListRun
   rw [Plan.runs_bind_some]
   refine
@@ -60,11 +60,12 @@ theorem runs_list (evs : Evs) (code : UInt32) :
   cases r with
   | dir root =>
     exact
-      runs_withState root _ _ evs₂ code (fun x rest => Emitted x rest code)
-        (fun _ st rest => Emitted ⟨st.queue.map listLine, [], 0⟩ rest code)
-        (fun x rest => runs_emit x rest code) fun _ _ rest => runs_emit _ rest code
-  | absent _ => exact runs_emit _ evs₂ code
-  | stop o => exact runs_emit o evs₂ code
+      runs_withState root _ _ evs₂ code (fun x rest => EmittedAs (queueAsS json) x rest code)
+        (fun _ st rest => EmittedAs (queueAsS json) (listedS st.queue) rest code)
+        (fun x rest => runs_emitAs (asJson json) x rest code) fun _ _ rest =>
+        runs_emitAs (asJson json) _ rest code
+  | absent _ => exact runs_emitAs (asJson json) _ evs₂ code
+  | stop o => exact runs_emitAs (asJson json) o evs₂ code
 
 /-- Q2: a completed run of `queue add <t>` = `EditRun (addS t)`. -/
 theorem add_exact (t : String) (evs : Evs) (code : UInt32) :
@@ -86,14 +87,15 @@ theorem queue_prefix :
         Plan.Runs (addPlan t) evs none → ∃ rest code, EditRun (addS t) (evs ++ rest) code) ∧
       (∀ (t : String) (evs : Evs),
         Plan.Runs (removePlan t) evs none → ∃ rest code, EditRun (removeS t) (evs ++ rest) code) ∧
-      ∀ (evs : Evs), Plan.Runs listPlan evs none → ∃ rest code, ListRun (evs ++ rest) code := by
-  refine ⟨fun t evs h => ?_, fun t evs h => ?_, fun evs h => ?_⟩
+      ∀ (json : Bool) (evs : Evs),
+        Plan.Runs (listPlan json) evs none → ∃ rest code, ListRun json (evs ++ rest) code := by
+  refine ⟨fun t evs h => ?_, fun t evs h => ?_, fun json evs h => ?_⟩
   · obtain ⟨rest, code, hc⟩ := runs_extends h
     exact ⟨rest, code, (add_exact t _ code).mp hc⟩
   · obtain ⟨rest, code, hc⟩ := runs_extends h
     exact ⟨rest, code, (remove_exact t _ code).mp hc⟩
   · obtain ⟨rest, code, hc⟩ := runs_extends h
-    exact ⟨rest, code, (runs_list _ code).mp hc⟩
+    exact ⟨rest, code, (runs_list json _ code).mp hc⟩
 
 /-! ## The effects + the escaped lines -/
 
@@ -132,7 +134,7 @@ theorem writeRun_queue (root : String) (next : State) (out : List String) (evs :
         | none =>
           Asked (.putState root b) Grow.Response.written evs fun w rest =>
             match w with
-            | .ok () => Unlocked root rest res ⟨out, [], 0⟩
+            | .ok () => Unlocked root rest res ⟨out, [], 0, []⟩
             | .error why => Unlocked root rest res (refusal [writeText root why]) := by
   simp only [WriteRun, PutRun, PublishRun, SweptRun, Bool.false_eq_true, ↓reduceIte]
   cases encodeState next with
@@ -175,9 +177,10 @@ theorem only_edit (decide : State → Nat → Decision) (hd : NoPub decide) :
   rw [hd st now next pubs out hw] at hm
   cases hm
 
-theorem only_list : Only QueueEv listPlan := by
-  have he : ∀ o, Only QueueEv (emit o) :=
-    only_emit (evOf_out fun _ => by simp [QueueAllowed]) (evOf_err fun _ => by simp [QueueAllowed])
+theorem only_list (json : Bool) : Only QueueEv (listPlan json) := by
+  have he : ∀ o, Only QueueEv (emitAs (asJson json) o) :=
+    only_emitAs _ (fun _ _ => evOf_outBytes (by simp [QueueAllowed]))
+      (evOf_out fun _ => by simp [QueueAllowed]) (evOf_err fun _ => by simp [QueueAllowed])
   unfold listPlan
   refine
     only_bind
@@ -191,26 +194,27 @@ theorem only_list : Only QueueEv listPlan := by
 
 /-- Every effect of a queue command = one `QueueAllowed` names, every text write = escaped lines. -/
 theorem only_plan (p : Plan UInt32)
-    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) : Only QueueEv p := by
-  rcases hp with ⟨t, rfl⟩ | ⟨t, rfl⟩ | rfl
+    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ ∃ json, p = listPlan json) :
+    Only QueueEv p := by
+  rcases hp with ⟨t, rfl⟩ | ⟨t, rfl⟩ | ⟨json, rfl⟩
   · unfold addPlan
     rw [addDecide_eq]
     exact only_edit _ (addS_noPub t)
   · unfold removePlan
     rw [removeDecide_eq]
     exact only_edit _ (removeS_noPub t)
-  · exact only_list
+  · exact only_list json
 
 /-- Every effect of every run of a queue command = one `QueueAllowed` names. -/
 theorem queue_allowed (p : Plan UInt32)
-    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) (evs : Evs)
+    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ ∃ json, p = listPlan json) (evs : Evs)
     (r : Option UInt32) : Plan.Runs p evs r → ∀ x ∈ evs, QueueAllowed x.1 :=
   only_allowed (only_plan p hp)
 
 /-- Interface §1's line rule for the queue commands: every text write = lines, each ending in LF,
 with no Unicode `Cc` character inside a line. -/
 theorem queue_lines (p : Plan UInt32)
-    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) (evs : Evs)
+    (hp : (∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ ∃ json, p = listPlan json) (evs : Evs)
     (r : Option UInt32) :
     Plan.Runs p evs r →
       ∀ x ∈ evs,

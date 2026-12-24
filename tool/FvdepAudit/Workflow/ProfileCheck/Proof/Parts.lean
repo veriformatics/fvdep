@@ -54,11 +54,11 @@ theorem takeWhile_keep {x : Evidence.Obs} (xs : List Evidence.Obs) (hx : infraS 
   simp [hx]
 
 /-- U10 C5 (`profileVerdict`): `opOut` = `OpOutS`. -/
-theorem opOut_exact (subject op : String) :
-    ∀ obs : List Evidence.Obs, OpOutS subject op obs (ProfileCheck.opOut subject op obs)
+theorem opOut_exact (op : String) :
+    ∀ obs : List Evidence.Obs, OpOutS op obs (ProfileCheck.opOut op obs)
   | [] => by simp [OpOutS, ProfileCheck.opOut]
   | x :: xs => by
-    obtain ⟨h1, h2, h3⟩ := opOut_exact subject op xs
+    obtain ⟨h1, h2, h3⟩ := opOut_exact op xs
     cases x with
     | infra k d => refine ⟨?_, ?_, ?_⟩ <;> simp [ProfileCheck.opOut, infraS, List.findSome?_cons]
     | compare a o i c =>
@@ -69,17 +69,17 @@ theorem opOut_exact (subject op : String) :
       | matched =>
         refine ⟨?_, ?_, ?_⟩
         · simp [ProfileCheck.opOut, List.filter_cons, supportedS, h1]
-        · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchLineS, h2]
+        · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchS, h2]
         · simp [ProfileCheck.opOut, hx, h3]
       | mismatch got want =>
         refine ⟨?_, ?_, ?_⟩
         · simp [ProfileCheck.opOut, List.filter_cons, supportedS, h1]
-        · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchLineS, ProfileCheck.differsLine]
+        · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchS]
         · simp [ProfileCheck.opOut, hx, h3]
       | unsupported =>
         refine ⟨?_, ?_, ?_⟩
         · simp [ProfileCheck.opOut, supportedS, h1]
-        · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchLineS, h2]
+        · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchS, h2]
         · simp [ProfileCheck.opOut, hx, h3]
     | implProfile _
     | phase1 _
@@ -92,7 +92,7 @@ theorem opOut_exact (subject op : String) :
       rw [takeWhile_keep xs rfl]
       refine ⟨?_, ?_, ?_⟩
       · simp [ProfileCheck.opOut, supportedS, h1]
-      · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchLineS, h2]
+      · simp [ProfileCheck.opOut, List.findSome?_cons, mismatchS, h2]
       · simp [ProfileCheck.opOut, List.findSome?_cons, infraS, h3]
 
 /-- C6 + P6 (`plainRefsExact`): `plainRefs` = `PlainRefsS`. -/

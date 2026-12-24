@@ -154,37 +154,54 @@ theorem listR1 : R1Fits ListAllowed where
   snapshot _ _ := by simp [ListAllowed]
   err _ := by simp [ListAllowed]
 
-theorem stopped_ev (json : Bool) : StopFit ListAllowed (Stopped json) := by
-  intro st evs code h x hx
+/-- An envelope's writes: fit where stderr lines + an envelope are allowed. -/
+theorem document_ev {A : FvdepCore.Eff → Prop} (he : ∀ s, A (.err s)) (hb : ∀ b, A (.outBytes b))
+    {err : List String} {e : FvdepCore.Doc.Envelope} {evs : Evs} {code : UInt32}
+    (h : FvdepAudit.Doc.Answer.Spec.Document err e evs code) : ∀ x ∈ evs, LEv A x := by
   obtain ⟨rfl, -⟩ := h
-  cases json with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hx
+  intro x hx
+  rw [List.mem_append] at hx
+  rcases hx with hx | hx
+  · split at hx
+    · cases hx
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+      subst hx
+      exact lev_err he _ _
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     subst hx
-    exact lev_err listR1.err _ _
-  | true =>
-    simp only [↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl
-    · exact lev_err listR1.err _ _
-    · exact lev_quiet _ (by simp [ListAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
+    exact lev_quiet _ (hb _) (fun _ h => by cases h) (fun _ h => by cases h)
+
+theorem stoppedAs_ev {A : FvdepCore.Eff → Prop} (he : ∀ s, A (.err s)) (hb : ∀ b, A (.outBytes b))
+    {json : Bool} {e : FvdepCore.Doc.Envelope} {line : String} {evs : Evs} {code : UInt32}
+    (h : FvdepAudit.Doc.Answer.Spec.Stopped json e line evs code) : ∀ x ∈ evs, LEv A x := by
+  unfold FvdepAudit.Doc.Answer.Spec.Stopped at h
+  split at h
+  · exact document_ev he hb h
+  · obtain ⟨rfl, -⟩ := h
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    subst hx
+    exact lev_err he _ _
+
+theorem writtenAs_ev {A : FvdepCore.Eff → Prop} (ho : ∀ s, A (.out s)) (he : ∀ s, A (.err s))
+    (hb : ∀ b, A (.outBytes b)) {json : Bool} {e : FvdepCore.Doc.Envelope} {ls : List String}
+    {evs : Evs} {code : UInt32} (h : FvdepAudit.Doc.Answer.Spec.Written json e ls evs code) :
+    ∀ x ∈ evs, LEv A x := by
+  unfold FvdepAudit.Doc.Answer.Spec.Written at h
+  split at h
+  · exact document_ev he hb h
+  · obtain ⟨rfl, -⟩ := h
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    subst hx
+    exact lev_out ho _ _
+
+theorem stopped_ev (json : Bool) : StopFit ListAllowed (Stopped json) := fun _ _ _ h =>
+  stoppedAs_ev listR1.err (fun _ => by simp [ListAllowed]) h
 
 theorem finished_ev (json previews : Bool) :
-    ContFit ListAllowed fun c i _ => Finished json previews c i := by
-  intro c i s evs code h x hx
-  unfold Finished at h
-  cases json with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨rfl, -⟩ := h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    subst hx
-    exact lev_out (fun _ => by simp [ListAllowed]) _ _
-  | true =>
-    simp only [↓reduceIte] at h
-    obtain ⟨rfl, -⟩ := h
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    subst hx
-    exact lev_quiet _ (by simp [ListAllowed]) (fun _ h => by cases h) (fun _ h => by cases h)
+    ContFit ListAllowed fun c i _ => Finished json previews c i := fun _ _ _ _ _ h =>
+  writtenAs_ev (fun _ => by simp [ListAllowed]) listR1.err (fun _ => by simp [ListAllowed]) h
 
 theorem list_covered (lim : Limits) (a : ListArgs) (evs : Evs) (r : Option UInt32)
     (hr : Plan.Runs (FvdepCore.Workflow.Report.listPlan lim a) evs r) :
@@ -221,30 +238,37 @@ theorem list_lines (lim : Limits) (a : ListArgs) (evs : Evs) (r : Option UInt32)
 
 /-! ### `show` -/
 
-theorem showR1 : R1Fits ShowAllowed where
-  project _ := by simp [ShowAllowed]
-  file _ _ := by simp [ShowAllowed]
-  parse _ := by simp [ShowAllowed]
-  snapshot _ _ := by simp [ShowAllowed]
-  err _ := by simp [ShowAllowed]
+theorem textR1 : R1Fits TextAllowed where
+  project _ := by simp [TextAllowed]
+  file _ _ := by simp [TextAllowed]
+  parse _ := by simp [TextAllowed]
+  snapshot _ _ := by simp [TextAllowed]
+  err _ := by simp [TextAllowed]
 
-theorem textStopped_ev : StopFit ShowAllowed TextStopped := by
+theorem showR1 : R1Fits ShowAllowed where
+  project x := .inl (textR1.project x)
+  file d c := .inl (textR1.file d c)
+  parse t := .inl (textR1.parse t)
+  snapshot p l := .inl (textR1.snapshot p l)
+  err s := .inl (textR1.err s)
+
+theorem textStopped_ev : StopFit TextAllowed TextStopped := by
   intro st evs code h x hx
   obtain ⟨rfl, -⟩ := h
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
   subst hx
-  exact lev_err showR1.err _ _
+  exact lev_err textR1.err _ _
 
 /-- A shown relation's events are all fit. -/
-abbrev ShownFit (K : ShownRel) : Prop := ∀ x evs code, K x evs code → ∀ y ∈ evs, LEv ShowAllowed y
+abbrev ShownFit (K : ShownRel) : Prop := ∀ x evs code, K x evs code → ∀ y ∈ evs, LEv TextAllowed y
 
 theorem out0_ev (ms : List String) (evs : Evs) (code : UInt32)
-    (h : evs = [(.out (Out ms), .done)] ∧ code = 0) : ∀ y ∈ evs, LEv ShowAllowed y := by
+    (h : evs = [(.out (Out ms), .done)] ∧ code = 0) : ∀ y ∈ evs, LEv TextAllowed y := by
   obtain ⟨rfl, -⟩ := h
   intro y hy
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hy
   subst hy
-  exact lev_out (fun _ => by simp [ShowAllowed]) _ _
+  exact lev_out (fun _ => by simp [TextAllowed]) _ _
 
 /-- `A` admits R3's resolution at module index `n` (T1 without kernel pins, the discovery, the
 view, an export) + a stop's stderr line. -/
@@ -273,69 +297,95 @@ theorem askedIn_ev {A : FvdepCore.Eff → Prop} {β : Type} {e : Workflow.Eff}
   · exact lev_quiet _ he (fun _ h => by cases h) (fun _ h => by cases h)
   · exact hP x rest h y hy
 
-/-- R3's resolution at module index `n`: its events are fit under every `A` admitting them. -/
-theorem resolveRunIn_ev {A : FvdepCore.Eff → Prop} {n : Nat} (hA : ResolveFits A n) {K : ShownRel}
-    (hK : ∀ x evs code, K x evs code → ∀ y ∈ evs, LEv A y) (h : ByteArray → String) (lim : Limits)
-    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
-    (o : FvdepCore.Index.Operation) (L : Evs) (code : UInt32)
-    (hr : ResolveRun h lim n TextStopped K c i s o L code) : ∀ y ∈ L, LEv A y := by
+/-- R3's resolution at module index `n`, any fit stop: its events are fit under every `A` admitting
+them. -/
+theorem resolveRunWith_ev {A : FvdepCore.Eff → Prop} {n : Nat} (hA : ResolveFits A n) {S : StopRel}
+    (hS : StopFit A S) {K : ShownRel} (hK : ∀ x evs code, K x evs code → ∀ y ∈ evs, LEv A y)
+    (h : ByteArray → String) (lim : Limits) (c : Ids.Commit) (i : FvdepCore.Index.IndexFile)
+    (s : FvdepCore.Oracle.Snap) (o : FvdepCore.Index.Operation) (L : Evs) (code : UInt32)
+    (hr : ResolveRun h lim n S K c i s o L code) : ∀ y ∈ L, LEv A y := by
   refine askedIn_ev hA.tools (fun x rest hx => ?_) hr
   cases x with
-  | error e => exact textStoppedIn_ev hA.err _ _ _ hx
+  | error e => exact hS _ _ _ hx
   | ok _ =>
     refine askedIn_ev (hA.closure _ _) (fun y rest2 hy => ?_) hx
     unfold ClosureRun at hy
     split at hy
-    · exact textStoppedIn_ev hA.err _ _ _ hy
+    · exact hS _ _ _ hy
     · split at hy
-      · exact textStoppedIn_ev hA.err _ _ _ hy
+      · exact hS _ _ _ hy
       · refine askedIn_ev (hA.view _ _) (fun z rest3 hz => ?_) hy
         unfold ViewRun at hz
         split at hz
-        · exact textStoppedIn_ev hA.err _ _ _ hz
+        · exact hS _ _ _ hz
         · refine askedIn_ev (hA.leanexport _ _ _) (fun w rest4 hw => ?_) hz
           unfold EntryExportRun at hw
           split at hw
-          · exact textStoppedIn_ev hA.err _ _ _ hw
+          · exact hS _ _ _ hw
           · split at hw
-            · exact textStoppedIn_ev hA.err _ _ _ hw
+            · exact hS _ _ _ hw
             · split at hw
               · refine askedIn_ev (hA.leanexport _ _ _) (fun u rest5 hu => ?_) hw
                 unfold SpecExportRun at hu
                 split at hu
-                · exact textStoppedIn_ev hA.err _ _ _ hu
+                · exact hS _ _ _ hu
                 · split at hu
-                  · exact textStoppedIn_ev hA.err _ _ _ hu
+                  · exact hS _ _ _ hu
                   · exact hK _ _ _ hu
-              · exact textStoppedIn_ev hA.err _ _ _ hw
-              · exact textStoppedIn_ev hA.err _ _ _ hw
+              · exact hS _ _ _ hw
+              · exact hS _ _ _ hw
+
+/-- `resolveRunWith_ev` under a text command's stop. -/
+theorem resolveRunIn_ev {A : FvdepCore.Eff → Prop} {n : Nat} (hA : ResolveFits A n) {K : ShownRel}
+    (hK : ∀ x evs code, K x evs code → ∀ y ∈ evs, LEv A y) (h : ByteArray → String) (lim : Limits)
+    (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
+    (o : FvdepCore.Index.Operation) (L : Evs) (code : UInt32)
+    (hr : ResolveRun h lim n TextStopped K c i s o L code) : ∀ y ∈ L, LEv A y :=
+  resolveRunWith_ev hA (textStoppedIn_ev hA.err) hK h lim c i s o L code hr
+
+theorem textResolve : ResolveFits TextAllowed 0 where
+  tools := by simp [TextAllowed]
+  closure _ _ := by simp [TextAllowed]
+  view _ _ := by simp [TextAllowed]
+  leanexport _ _ _ := by simp [TextAllowed]
+  err _ := by simp [TextAllowed]
 
 theorem showResolve : ResolveFits ShowAllowed 0 where
-  tools := by simp [ShowAllowed]
-  closure _ _ := by simp [ShowAllowed]
-  view _ _ := by simp [ShowAllowed]
-  leanexport _ _ _ := by simp [ShowAllowed]
-  err _ := by simp [ShowAllowed]
+  tools := .inl textResolve.tools
+  closure t rs := .inl (textResolve.closure t rs)
+  view t rs := .inl (textResolve.view t rs)
+  leanexport v im rs := .inl (textResolve.leanexport v im rs)
+  err s := .inl (textResolve.err s)
 
 theorem resolveRun_ev {K : ShownRel} (hK : ShownFit K) (h : ByteArray → String) (lim : Limits)
     (c : Ids.Commit) (i : FvdepCore.Index.IndexFile) (s : FvdepCore.Oracle.Snap)
     (o : FvdepCore.Index.Operation) (L : Evs) (code : UInt32)
-    (hr : ResolveRun h lim 0 TextStopped K c i s o L code) : ∀ y ∈ L, LEv ShowAllowed y :=
-  resolveRunIn_ev showResolve hK h lim c i s o L code hr
+    (hr : ResolveRun h lim 0 TextStopped K c i s o L code) : ∀ y ∈ L, LEv TextAllowed y :=
+  resolveRunIn_ev textResolve hK h lim c i s o L code hr
 
-theorem showServed_ev (h : ByteArray → String) (lim : Limits) (t : Target) :
-    ContFit ShowAllowed (ShowServedRun h lim t) := by
+theorem showStopped_ev (json : Bool) : StopFit ShowAllowed (ShowStopped json) := fun _ _ _ h =>
+  stoppedAs_ev showR1.err (fun b => .inr ⟨b, rfl⟩) h
+
+theorem showWritten_ev {json : Bool} {c : Ids.Commit} {ls : List String}
+    {d : FvdepCore.Workflow.Report.ShowDoc} {evs : Evs} {code : UInt32}
+    (h : ShowWritten json c ls d evs code) : ∀ y ∈ evs, LEv ShowAllowed y :=
+  writtenAs_ev (fun _ => .inl (by simp [TextAllowed])) showR1.err (fun b => .inr ⟨b, rfl⟩) h
+
+theorem showServed_ev (h : ByteArray → String) (lim : Limits) (json : Bool) (t : Target) :
+    ContFit ShowAllowed (ShowServedRun h lim json t) := by
   intro c i s evs code hr
   unfold ShowServedRun at hr
   split at hr
   · split at hr
-    · exact textStopped_ev _ _ _ hr
-    · exact out0_ev _ _ _ hr
-    · exact out0_ev _ _ _ hr
+    · exact showStopped_ev json _ _ _ hr
+    · exact showWritten_ev hr
+    · exact showWritten_ev hr
   · split at hr
-    · exact textStopped_ev _ _ _ hr
-    · exact out0_ev _ _ _ hr
-    · exact resolveRun_ev (fun x evs2 code2 h2 => out0_ev _ evs2 code2 h2) h lim c i s _ evs code hr
+    · exact showStopped_ev json _ _ _ hr
+    · exact showWritten_ev hr
+    · exact
+        resolveRunWith_ev showResolve (showStopped_ev json)
+          (fun x evs2 code2 h2 => showWritten_ev h2) h lim c i s _ evs code hr
 
 theorem show_covered (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs)
     (r : Option UInt32) (hr : Plan.Runs (FvdepCore.Workflow.Report.showPlan h lim a) evs r) :
@@ -348,8 +398,8 @@ theorem showRun_ev (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (L
     (code : UInt32) (hr : ShowRun h lim a L code) : ∀ x ∈ L, LEv ShowAllowed x := by
   unfold ShowRun at hr
   split at hr
-  · exact textStopped_ev _ _ _ hr
-  · exact selectRun_ev showR1 textStopped_ev (showServed_ev h lim _) hr
+  · exact showStopped_ev a.json _ _ _ hr
+  · exact selectRun_ev showR1 (showStopped_ev a.json) (showServed_ev h lim a.json _) hr
 
 /-- U8 R3 `showAllowed`: every effect of every run of `fvdep show`, completed or interrupted, is
 one `ShowAllowed` names. -/
@@ -377,7 +427,7 @@ theorem show_lines (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (e
 /-! ### `brief` -/
 
 theorem briefServed_ev (h : ByteArray → String) (lim : Limits) (m : Ids.ModuleId)
-    (v : Option Ids.EntryVersion) : ContFit ShowAllowed (BriefServedRun h lim m v) := by
+    (v : Option Ids.EntryVersion) : ContFit TextAllowed (BriefServedRun h lim m v) := by
   intro c i s evs code hr
   unfold BriefServedRun at hr
   split at hr
@@ -393,11 +443,11 @@ theorem brief_covered (h : ByteArray → String) (lim : Limits) (a : TargetArgs)
   | some code => exact ⟨[], code, by simpa using (brief_exact h lim a evs code).mp hr⟩
 
 theorem briefRun_ev (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (L : Evs)
-    (code : UInt32) (hr : BriefRun h lim a L code) : ∀ x ∈ L, LEv ShowAllowed x := by
+    (code : UInt32) (hr : BriefRun h lim a L code) : ∀ x ∈ L, LEv TextAllowed x := by
   unfold BriefRun at hr
   split at hr
   · exact textStopped_ev _ _ _ hr
-  · exact selectRun_ev showR1 textStopped_ev (briefServed_ev h lim _ _) hr
+  · exact selectRun_ev textR1 textStopped_ev (briefServed_ev h lim _ _) hr
 
 /-- U8 R4 `briefAllowed`: every effect of every run of `fvdep brief`, completed or interrupted, is
 one `BriefAllowed` names. -/

@@ -8,6 +8,7 @@ import FvdepAudit.Workflow.Lock.Spec
 namespace FvdepAudit.Workflow.Lock.Proof
 
 open FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepAudit.Workflow.Check.Spec FvdepAudit.Workflow.Lock.Spec
 open FvdepAudit.Workflow.Check.Proof (lines_eq runs_ask runs_loop runs_fromDir fit_clock)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then)

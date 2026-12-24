@@ -10,7 +10,8 @@ interrupted one a prefix of one. -/
 namespace FvdepAudit.Workflow.Scan.Proof
 
 open FvdepCore FvdepCore.Workflow
-open FvdepCore.Workflow.Check (Limits jsonLine StatusHead)
+open FvdepCore.Workflow.Check (Limits StatusHead)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Workflow.Scan (Args Format)
 open FvdepAudit.Workflow.Scan.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs Asked plainS infraS internalS)

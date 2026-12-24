@@ -475,7 +475,7 @@ def isOid (o : String) : Bool := o.length == 40 && o.all fun c => c.isDigit || (
 
 /-- B9: `--base <rev>` → its commit + `index.json` there (`none` = absent). -/
 def base (st : IO.Ref State) (dir rev : String) : IO Admit.Response := do
-  let some root ← cacheOf (← st.get) | return .base (.error (.infra s!"infra io: {noCache}"))
+  let some root ← cacheOf (← st.get) | return .base (.error (.infra s!"{noCache}"))
   let run ← runDir st root
   let lib ←
     tryCatch
@@ -489,10 +489,9 @@ def base (st : IO.Ref State) (dir rev : String) : IO Admit.Response := do
     return .base (.error notTop)
   let shallow := gitOut (← git run ["-C", dir, "rev-parse", "--is-shallow-repository"] 64)
   if shallow == some "true" then
-    return .base
-        (.error (.infra s!"infra io: {dir} is a shallow clone: C7 needs the base's history"))
+    return .base (.error (.infra s!"{dir} is a shallow clone: C7 needs the base's history"))
   if shallow != some "false" then
-    return .base (.error (.infra s!"infra io: git could not inspect {dir}"))
+    return .base (.error (.infra s!"git could not inspect {dir}"))
   let noCommit := BaseFail.usage s!"--base {rev} names no commit of {dir}"
   let some oid :=
     gitOut
@@ -510,18 +509,18 @@ def base (st : IO.Ref State) (dir rev : String) : IO Admit.Response := do
     | .ok x => if x.exit == some 0 && !x.outOver then FvdepCore.Library.parseTree x.out else none
     | .error _ => none
   let some entries := listed
-    | return .base (.error (.infra s!"infra io: the tree of {oid} could not be listed"))
+    | return .base (.error (.infra s!"the tree of {oid} could not be listed"))
   match entries with
   | [] =>
     return .base (.ok (oid, none))
   | [e] =>
     let regular := e.mode == "100644".toUTF8.toList || e.mode == "100755".toUTF8.toList
     if !(e.path == "index.json" && e.kind == .blob && regular) then
-      return .base (.error (.infra s!"infra io: index.json at {oid} is not a regular file"))
+      return .base (.error (.infra s!"index.json at {oid} is not a regular file"))
     let some size := e.size
-      | return .base (.error (.infra s!"infra io: index.json at {oid} has no size"))
+      | return .base (.error (.infra s!"index.json at {oid} has no size"))
     if 1048576 < size then
-      return .base (.error (.infra s!"infra io: index.json at {oid} passes 1 MiB"))
+      return .base (.error (.infra s!"index.json at {oid} passes 1 MiB"))
     let req := run / "base-request"
     IO.FS.writeBinFile req (⟨e.oid.toArray⟩ ++ ⟨#[0]⟩)
     match
@@ -533,11 +532,11 @@ def base (st : IO.Ref State) (dir rev : String) : IO Admit.Response := do
       | some [b], some 0 =>
         return .base (.ok (oid, some b))
       | _, _ =>
-        return .base (.error (.infra s!"infra io: git's batch output for {oid} is malformed"))
+        return .base (.error (.infra s!"git's batch output for {oid} is malformed"))
     | .error why =>
-      return .base (.error (.infra s!"infra io: {why}"))
+      return .base (.error (.infra s!"{why}"))
   | _ =>
-    return .base (.error (.infra s!"infra io: the tree of {oid} lists more than index.json"))
+    return .base (.error (.infra s!"the tree of {oid} lists more than index.json"))
 
 /-- One admission effect. -/
 def perform (st : IO.Ref State) : Admit.Eff → IO Admit.Response

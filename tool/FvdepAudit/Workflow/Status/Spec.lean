@@ -17,7 +17,8 @@ from the code's `Tag.spelling`. -/
 namespace FvdepAudit.Workflow.Status.Spec
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
-open FvdepCore.Workflow.Check (Ctx Limits jsonLine)
+open FvdepCore.Workflow.Check (Ctx Limits)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS
   captureModsS snapshotS ctxSnapshotS statusHeadS headStateS)

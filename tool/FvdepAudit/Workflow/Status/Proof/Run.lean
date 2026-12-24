@@ -8,7 +8,8 @@ import FvdepAudit.Workflow.Status.Spec
 namespace FvdepAudit.Workflow.Status.Proof
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
-open FvdepCore.Workflow.Check (Ctx Limits jsonLine)
+open FvdepCore.Workflow.Check (Ctx Limits)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Workflow.Status
 open FvdepAudit.Workflow.Status.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs Ends Asked PreflightRunWith infraS subjectS projS

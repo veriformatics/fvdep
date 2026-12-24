@@ -30,17 +30,65 @@ def localS (c : Config) (st : State) (now : Nat) : Option (Out Registry.Doc) :=
     | .error s => some ⟨[], .budget s⟩
     | .ok _ => if st.queue = [] ∧ st.ranking = none then some ⟨[], .empty⟩ else none
 
+/-- Interface §6: the choice as data — its target, where it came from, its minutes + its cutoff (the
+minutes past `now`); null while nothing starts. -/
+def choiceS (now : Nat) : Res Registry.Doc → FvdepCore.Json.Value
+  | .pick c key minutes _ =>
+    .obj
+      [("cutoff", .str (Library.utcText (now + 60 * minutes))), ("minutes", .int minutes),
+        ("source",
+          .str
+            (match c with
+            | .queued .. => "queue"
+            | .ranked _ => "ranking")),
+        ("target", .str key)]
+  | _ => .null
+
+/-- Interface §6: why nothing starts (`whyText`: tested presentation); null beside a choice + a
+transport fault. -/
+def nothingS : Res Registry.Doc → FvdepCore.Json.Value
+  | .pick .. => .null
+  | .fault .. => .null
+  | .live a => .str (whyText (.live a))
+  | .budget s => .str (whyText (.budget s))
+  | .empty => .str (whyText .empty)
+  | .limit k j => .str (whyText (.limit k j))
+  | .none q r => .str (whyText (.none q r))
+
+/-- Interface §6's `fvdep-grow next` result written apart: each open attempt past its lease
+(`late`), the choice, why there is none, each skip with its reason, in order. -/
+def nextS (late : List Attempt) (now : Nat) (o : Out Registry.Doc) :
+    List (String × FvdepCore.Json.Value) :=
+  [("expired",
+      .arr
+        (late.map fun a =>
+          .obj
+            [("cutoff", .str (Library.utcText a.lease)), ("n", .int a.n),
+              ("target", .str a.target)])),
+    ("next", choiceS now o.res), ("nothing", nothingS o.res),
+    ("skipped",
+      .arr
+        (o.skips.map fun p =>
+          .obj
+            [("reason", .str (FvdepCore.Doc.clip (skipText p.2))),
+              ("target", .str p.1.target.text)]))]
+
+/-- Interface §6: `--json` = the `fvdep-grow next` envelope; a stop = no member set. -/
+def nextAsS (json : Bool) : Option JsonAs :=
+  if json then
+    some
+      ⟨.growNext, [("expired", .arr []), ("next", .null), ("nothing", .null), ("skipped", .arr [])]⟩
+  else none
+
 /-- C3 + C2: the outcome's lines written apart — a fault = its `fetch` line on stderr alone, exit 2;
 else on stdout each open attempt's past its lease at `now`, each skip's in order, the result's, exit
-0 (the texts shared: tested presentation). -/
+0, its typed result over the same three (`nextS`; the texts shared: tested presentation). -/
 def nextLinesS (st : State) (now : Nat) (o : Out Registry.Doc) : Outcome :=
   match o.res with
-  | .fault r c => ⟨[], [Rank.fetchLine (Registry.url r) c], 2⟩
+  | .fault r c => ⟨[], [Rank.fetchLine (Registry.url r) c], 2, []⟩
   | res =>
-    ⟨(st.attempts.filter fun a => a.ended = none ∧ a.lease ≤ now).map expiredLine ++
-        o.skips.map skipLine ++
-        [resText now res],
-      [], 0⟩
+    let late := st.attempts.filter fun a => a.ended = none ∧ a.lease ≤ now
+    ⟨late.map expiredLine ++ o.skips.map skipLine ++ [resText now res], [], 0, nextS late now o⟩
 
 /-- I2 + I5 + I7: one registry request of `r` in `dir` answered `a` — one curl run (16 MiB, 60 s);
 status 200 or 404 (`StatusS`) = one read of its answer (at most 16 MiB) → the typed answer
@@ -140,20 +188,22 @@ def BodyRun (sha : ByteArray → String) (base : String → Plan (Except Outcome
 
 /-- A complete run of `next`: S1's root (read-only: an absent root = nothing created), then
 `BodyRun`, or for an absent root `NowRun` with every default over the empty state + no snapshot,
-then the writes. -/
-def NextRun (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile)) (evs : Evs)
-    (code : UInt32) : Prop :=
+then the writes (`json`: interface §6's envelope). -/
+def NextRun (json : Bool) (sha : ByteArray → String)
+    (base : String → Plan (Except Outcome IndexFile)) (evs : Evs) (code : UInt32) : Prop :=
   ∃ evs₁ evs₂ r,
     evs = evs₁ ++ evs₂ ∧
       RootedRun false evs₁ r ∧
       match r with
       | .dir root =>
-        ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ BodyRun sha base root evs₃ o ∧ Emitted o evs₄ code
+        ∃ evs₃ evs₄ o,
+          evs₂ = evs₃ ++ evs₄ ∧ BodyRun sha base root evs₃ o ∧ EmittedAs (nextAsS json) o evs₄ code
       | .absent root =>
         ∃ evs₃ evs₄ o,
           evs₂ = evs₃ ++ evs₄ ∧
-            NowRun (base root) root Config.defaults State.empty none evs₃ o ∧ Emitted o evs₄ code
-      | .stop o => Emitted o evs₂ code
+            NowRun (base root) root Config.defaults State.empty none evs₃ o ∧
+            EmittedAs (nextAsS json) o evs₄ code
+      | .stop o => EmittedAs (nextAsS json) o evs₂ code
 
 /-- G1 + G2: a git read under the root `root` — the repository `<root>/repo.git` named by G1's
 options first (hooks off, then `--git-dir=<root>/repo.git`: no discovery), then one of G2's three
@@ -193,6 +243,6 @@ def NextAllowed (e : FvdepCore.Eff) : Prop :=
       e = .grow (.http ("https://registry.npmjs.org/" ++ q) 16777216 60 (r ++ "/stage/" ++ u)) ∧
         PlainS u) ∨
     (∃ r u, e = .file (r ++ "/stage/" ++ u) "answer" 16777216 ∧ PlainS u) ∨
-    (∃ s, e = .out s) ∨ ∃ s, e = .err s
+    (∃ s, e = .out s) ∨ (∃ s, e = .err s) ∨ ∃ b, e = .outBytes b
 
 end FvdepAudit.Grow.Next.Spec

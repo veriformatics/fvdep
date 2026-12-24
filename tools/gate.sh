@@ -615,7 +615,7 @@ stage_key() { # NAME
         ;;
     acceptance | acceptance-library-1 | acceptance-library-2)
         shipped_closure tests/acceptance tool/Main.lean tool/StepMain.lean tool/ParseMain.lean \
-            tool/GrowMain.lean
+            tool/GrowMain.lean index.json docs/verification-profile.json
         ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)

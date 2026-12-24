@@ -1,4 +1,4 @@
-import FvdepCore.Grow.Admission
+import FvdepCore.Admit.Bridge
 
 /-! R2's classification (contract `docs/contracts/U13-growth.md` R2) over the bridge's typed result,
 the base index (G2) + the staged archive's verified SHA-512 hex (A5's re-hash): an infrastructure
@@ -9,7 +9,7 @@ an empty line = `noMessage`: an S4 `<text>` holds ≥ 1 byte). -/
 namespace FvdepCore.Grow.Classify
 
 open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Index FvdepCore.Index.Registry
-open FvdepCore.Grow.Admission
+open FvdepCore.Admit.Bridge
 
 /-- R2's classes: a growth stop or an infrastructure stop (each keeps the attempt open: A5), a
 refusal, or an end of the key's (R1). -/
@@ -97,10 +97,10 @@ def refusedOf (r : Admit.Outcome × List String) : Option String :=
 
 /-- R2 (1)–(5): `key` = the attempt's profile id, `sha` = the staged archive's SHA-512 hex. -/
 def classify (key : String) (base : IndexFile) (sha : String) : Judged → Class
-  | .global (.fail l) => .infra (stopText l)
-  | .global (.refused ls) => .refused (stopText (ls.headD ""))
+  | .global (.fail st) => .infra (stopText st.line)
+  | .global (.refused ss) => .refused (stopText ((ss.map fun y => refusedLine y.1 y.2).headD ""))
   | .empty => .growth (stopText (noEntryText key))
-  | .build l => .infra (stopText l)
+  | .build st => .infra (stopText st.line)
   | .results c _ rs =>
     match infraLineOf rs with
     | some l => .infra (stopText l)

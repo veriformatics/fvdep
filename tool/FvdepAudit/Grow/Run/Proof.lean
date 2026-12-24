@@ -1,3 +1,4 @@
+import FvdepAudit.Doc.Answer.Proof
 import FvdepAudit.Grow.Run.Spec
 import FvdepAudit.Index.Command.Proof.Basic
 
@@ -373,7 +374,7 @@ theorem runs_stopE (ms : List String) (c : UInt32) (evs : Evs) (code : UInt32) :
 
 theorem runs_emit (o : Outcome) (evs : Evs) (code : UInt32) :
     Plan.Runs (emit o) evs (some code) ↔ Emitted o evs code := by
-  obtain ⟨out, err, c⟩ := o
+  obtain ⟨out, err, c, _⟩ := o
   unfold emit Emitted
   cases out with
   | nil =>
@@ -396,6 +397,30 @@ theorem runs_emit (o : Outcome) (evs : Evs) (code : UInt32) :
     · rintro ⟨rfl, rfl⟩
       exact
         .inr ⟨.done, _, rfl, (Plan.fits_out _ _).mpr rfl, (runs_stopE err code _ _).mpr ⟨rfl, rfl⟩⟩
+
+/-- C2 + interface §6: the shipped code of a stop line = `stopCodeS`. -/
+theorem stopCode_eq (l : String) : stopCode l = stopCodeS l := by
+  unfold stopCode stopCodeS classesS
+  simp only [List.find?_cons, List.find?_nil]
+  cases l.startsWith "config: " <;> cases l.startsWith "fetch: " <;> cases l.startsWith "busy: " <;>
+    cases l.startsWith "internal: " <;>
+    cases l.startsWith "Usage: " <;>
+    rfl
+
+theorem envelope_eq (j : JsonAs) (o : Outcome) :
+    j.envelope o = FvdepCore.Doc.Answer.sealed j.empty (envelopeS j o) := by
+  obtain ⟨out, err, c, fs⟩ := o
+  unfold JsonAs.envelope envelopeS
+  simp only [stopCode_eq]
+  cases fs <;> cases err <;> rfl
+
+theorem runs_emitAs (json : Option JsonAs) (o : Outcome) (evs : Evs) (code : UInt32) :
+    Plan.Runs (emitAs json o) evs (some code) ↔ EmittedAs json o evs code := by
+  cases json with
+  | none => exact runs_emit o evs code
+  | some j =>
+    simp only [emitAs, EmittedAs, envelope_eq]
+    exact FvdepAudit.Doc.Answer.Proof.runs_document _ _ evs code
 
 theorem runs_release (root : String) (o res : Outcome) (evs : Evs) :
     Plan.Runs (release root o) evs (some res) ↔ Unlocked root evs res o := by
@@ -469,18 +494,19 @@ theorem runs_noRoot (root : String) (evs : Evs) (code : UInt32) :
   runs_emit (refusal [internalText "the root"]) evs code
 
 /-- A command's shell: S1's root, `run` (`Q`) or `absent` (`N`, its writes included), the writes. -/
-theorem runs_overRoot (writing : Bool) (absent run : String → Plan Outcome) (evs : Evs)
-    (code : UInt32) (N : String → Evs → Prop) (Q : String → Evs → Outcome → Prop)
-    (hn : ∀ root rest, Plan.Runs ((absent root).bind emit) rest (some code) ↔ N root rest)
+theorem runs_overRootAs (writing : Bool) (absent run : String → Plan Outcome) (json : Option JsonAs)
+    (evs : Evs) (code : UInt32) (N : String → Evs → Prop) (Q : String → Evs → Outcome → Prop)
+    (hn : ∀ root rest, Plan.Runs ((absent root).bind (emitAs json)) rest (some code) ↔ N root rest)
     (hq : ∀ root rest o, Plan.Runs (run root) rest (some o) ↔ Q root rest o) :
-    Plan.Runs (overRoot writing absent run) evs (some code) ↔
+    Plan.Runs (overRoot writing absent run json) evs (some code) ↔
       ∃ evs₁ evs₂ r,
         evs = evs₁ ++ evs₂ ∧
           RootedRun writing evs₁ r ∧
           match r with
-          | .dir root => ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ Q root evs₃ o ∧ Emitted o evs₄ code
+          | .dir root =>
+            ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ Q root evs₃ o ∧ EmittedAs json o evs₄ code
           | .absent root => N root evs₂
-          | .stop o => Emitted o evs₂ code := by
+          | .stop o => EmittedAs json o evs₂ code := by
   unfold overRoot
   rw [Plan.runs_bind_some]
   refine
@@ -495,9 +521,24 @@ theorem runs_overRoot (writing : Bool) (absent run : String → Plan Outcome) (e
       exists_congr fun evs₃ =>
         exists_congr fun evs₄ =>
           exists_congr fun o =>
-            and_congr_right fun _ => and_congr (hq root evs₃ o) (runs_emit o evs₄ code)
+            and_congr_right fun _ => and_congr (hq root evs₃ o) (runs_emitAs json o evs₄ code)
   | absent root => exact hn root evs₂
-  | stop o => exact runs_emit o evs₂ code
+  | stop o => exact runs_emitAs json o evs₂ code
+
+/-- A text command's shell (`runs_overRootAs` without `--json`). -/
+theorem runs_overRoot (writing : Bool) (absent run : String → Plan Outcome) (evs : Evs)
+    (code : UInt32) (N : String → Evs → Prop) (Q : String → Evs → Outcome → Prop)
+    (hn : ∀ root rest, Plan.Runs ((absent root).bind emit) rest (some code) ↔ N root rest)
+    (hq : ∀ root rest o, Plan.Runs (run root) rest (some o) ↔ Q root rest o) :
+    Plan.Runs (overRoot writing absent run) evs (some code) ↔
+      ∃ evs₁ evs₂ r,
+        evs = evs₁ ++ evs₂ ∧
+          RootedRun writing evs₁ r ∧
+          match r with
+          | .dir root => ∃ evs₃ evs₄ o, evs₂ = evs₃ ++ evs₄ ∧ Q root evs₃ o ∧ Emitted o evs₄ code
+          | .absent root => N root evs₂
+          | .stop o => Emitted o evs₂ code :=
+  runs_overRootAs writing absent run none evs code N Q hn hq
 
 theorem runs_withState {α : Type} (root : String) (stop : Outcome → Plan α)
     (k : FvdepCore.Project.FileObs → State → Plan α) (evs : Evs) (v : α) (S : Outcome → Evs → Prop)
@@ -887,7 +928,7 @@ theorem commitOn_choice (root : String) (g : Guard) (decide : State → Nat → 
                       (fun rest =>
                         Asked (.putState root b) Grow.Response.written rest fun w rest2 =>
                           match w with
-                          | .ok () => SweptRun root g.sweep rest2 res ⟨out, [], 0⟩
+                          | .ok () => SweptRun root g.sweep rest2 res ⟨out, [], 0, []⟩
                           | .error why => Unlocked root rest2 res (refusal [writeText root why]))
                       [])
                     (pubs.map .pub) evs) ↔
@@ -901,7 +942,7 @@ theorem commitOn_choice (root : String) (g : Guard) (decide : State → Nat → 
                     (fun rest =>
                       Asked (.putState root b) Grow.Response.written rest fun w rest2 =>
                         match w with
-                        | .ok () => SweptRun root g.sweep rest2 res ⟨out, [], 0⟩
+                        | .ok () => SweptRun root g.sweep rest2 res ⟨out, [], 0, []⟩
                         | .error why => Unlocked root rest2 res (refusal [writeText root why]))
                     pubs evs := by
           intro evs
@@ -1007,6 +1048,9 @@ theorem evOf_grow {A : FvdepCore.Eff → Prop} {e : Grow.Eff} (ha : A (.grow e))
 theorem evOf_file {A : FvdepCore.Eff → Prop} {d n : String} {c : Nat} (ha : A (.file d n c)) :
     EvOf A (.file d n c) := evOf_quiet ha (fun _ h => by cases h) fun _ h => by cases h
 
+theorem evOf_outBytes {A : FvdepCore.Eff → Prop} {b : ByteArray} (ha : A (.outBytes b)) :
+    EvOf A (.outBytes b) := evOf_quiet ha (fun _ h => by cases h) fun _ h => by cases h
+
 theorem evOf_out {A : FvdepCore.Eff → Prop} (h : ∀ s, A (.out s)) (ms : List String) :
     EvOf A (.out (Index.Command.lines ms)) := by
   refine ⟨h _, fun s hs => ⟨ms, ?_⟩⟩
@@ -1084,17 +1128,37 @@ theorem only_rooted {P : FvdepCore.Eff → Prop} (w : Bool) (hs : P (.grow .sett
       · exact .pure _
   · exact .pure _
 
+theorem only_emitAs {P : FvdepCore.Eff → Prop} (json : Option JsonAs)
+    (hb : json ≠ none → ∀ b, P (.outBytes b)) (hout : ∀ ms, P (.out (Index.Command.lines ms)))
+    (herr : ∀ ms, P (.err (Index.Command.lines ms))) (o : Outcome) : Only P (emitAs json o) := by
+  cases json with
+  | none => exact only_emit hout herr o
+  | some j =>
+    have hd := hb (by simp)
+    simp only [emitAs, FvdepCore.Doc.Answer.document]
+    split
+    · exact .step _ _ (hd _) fun _ _ => .pure _
+    · exact .step _ _ (herr _) fun _ _ => .step _ _ (hd _) fun _ _ => .pure _
+
+theorem only_overRootAs {P : FvdepCore.Eff → Prop} (w : Bool) (absent run : String → Plan Outcome)
+    (json : Option JsonAs) (hb : json ≠ none → ∀ b, P (.outBytes b)) (hs : P (.grow .setting))
+    (he : ∀ r, P (.grow (.examine r))) (hm : w = true → ∀ r, P (.grow (.mkroot r)))
+    (hout : ∀ ms, P (.out (Index.Command.lines ms)))
+    (herr : ∀ ms, P (.err (Index.Command.lines ms))) (hn : ∀ root, Only P (absent root))
+    (hr : ∀ root, Only P (run root)) : Only P (overRoot w absent run json) := by
+  unfold overRoot
+  refine only_bind (only_rooted w hs he hm) fun r => ?_
+  split
+  · exact only_bind (hr _) (only_emitAs json hb hout herr)
+  · exact only_bind (hn _) (only_emitAs json hb hout herr)
+  · exact only_emitAs json hb hout herr _
+
 theorem only_overRoot {P : FvdepCore.Eff → Prop} (w : Bool) (absent run : String → Plan Outcome)
     (hs : P (.grow .setting)) (he : ∀ r, P (.grow (.examine r)))
     (hm : w = true → ∀ r, P (.grow (.mkroot r))) (hout : ∀ ms, P (.out (Index.Command.lines ms)))
     (herr : ∀ ms, P (.err (Index.Command.lines ms))) (hn : ∀ root, Only P (absent root))
-    (hr : ∀ root, Only P (run root)) : Only P (overRoot w absent run) := by
-  unfold overRoot
-  refine only_bind (only_rooted w hs he hm) fun r => ?_
-  split
-  · exact only_bind (hr _) (only_emit hout herr)
-  · exact only_bind (hn _) (only_emit hout herr)
-  · exact only_emit hout herr _
+    (hr : ∀ root, Only P (run root)) : Only P (overRoot w absent run) :=
+  only_overRootAs w absent run none (fun h => absurd rfl h) hs he hm hout herr hn hr
 
 theorem only_withState {P : FvdepCore.Eff → Prop} {α : Type} (root : String)
     (stop : Outcome → Plan α) (k : FvdepCore.Project.FileObs → State → Plan α)

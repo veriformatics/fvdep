@@ -1,3 +1,4 @@
+import FvdepCore.Evidence
 import FvdepCore.Index.Command
 import FvdepCore.Index.Doc
 import FvdepCore.Library
@@ -10,6 +11,7 @@ the one stderr line). Presentation = the lines; the claims bind the codes + the 
 namespace FvdepCore.Workflow
 
 open FvdepCore.Doc (PublicCode)
+open FvdepCore.Evidence (Code Infra)
 open FvdepCore.Project (Choice FileObs)
 
 /-- A stop before (or outside) a module: interface §6's code, the `--json` detail, its stderr
@@ -25,6 +27,35 @@ def Stop.plain (c : PublicCode) (d : String) : Stop := ⟨c, d, d⟩
 
 /-- An infrastructure stop: `infra <code>: <detail>`. -/
 def Stop.infra (c : PublicCode) (d : String) : Stop := ⟨c, d, s!"infra {c.spelling}: {d}"⟩
+
+/-- Interface §6's code of an infrastructure cause. -/
+def publicOf : Infra → PublicCode
+  | .sandboxSetup => .sandboxSetup
+  | .toolMissing => .toolMissing
+  | .adapter => .adapter
+  | .fetchFailed => .fetchFailed
+  | .io => .io
+
+/-- Interface §6's code of a reason code (the spelling = `codeWord`'s). -/
+def publicCode : Code → PublicCode
+  | .profileConstruct => .profileConstruct
+  | .importNotAllowed => .importNotAllowed
+  | .reservedModule => .reservedModule
+  | .buildFailed => .buildFailed
+  | .statementMismatch => .statementMismatch
+  | .graphMismatch => .graphMismatch
+  | .axiom => .axiom
+  | .kernelReject => .kernelReject
+  | .kernelCrash => .kernelCrash
+  | .kernelTimeout => .kernelTimeout
+  | .kernelDecline => .kernelDecline
+  | .sandboxSetup => .sandboxSetup
+  | .toolMissing => .toolMissing
+  | .adapter => .adapter
+  | .fetchFailed => .fetchFailed
+  | .io => .io
+  | .internal => .internal
+  | .mismatch => .mismatch
 
 /-- Q5: L's typed refusal as the command's stop (never a rendered line read back) — a fetch failure
 = `fetch_failed` (its line = its detail), a store fault = `io` (`infra io: <detail>`). -/

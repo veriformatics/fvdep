@@ -594,12 +594,19 @@ def lockKinds : List (List String × List JKind) :=
 
 /-- Interface §6: the name of each command with `--json` output. -/
 def commandText : Command → String
+  | .admit => "admit"
   | .check => "check"
+  | .growNext => "fvdep-grow next"
+  | .growQueue => "fvdep-grow queue list"
+  | .growStatus => "fvdep-grow status"
   | .list => "list"
   | .lock => "lock"
   | .outdated => "outdated"
+  | .profile => "profile"
   | .scan => "scan"
+  | .«show» => "show"
   | .status => "status"
+  | .trust => "trust"
   | .upgrade => "upgrade"
 
 /-- Interface §6's codes + `busy` (contract F): each public code's spelling. -/

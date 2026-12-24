@@ -1,5 +1,5 @@
 import Fvdep.Version
-import FvdepCore.Admit.Plan
+import FvdepCore.Admit.Bridge
 import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
@@ -232,12 +232,29 @@ def oracleArgs : List String → Option (Oracle.Target × Option String)
   | ["--project", d, "oracle", s] => (Oracle.Target.parse s).map fun x => (x, some d)
   | _ => none
 
-/-- A well-formed `fvdep admit` line (contract U7 Part B B1): the library directory + `--base`, on
-either side of it; an argument starting with `-` is no directory or revision. -/
-def admitArgs : List String → Option (String × Option String)
-  | ["admit", d] => if d.startsWith "-" then none else some (d, none)
-  | ["admit", d, "--base", r] | ["admit", "--base", r, d] =>
+/-- Interface §1: `--json` among a command's tokens — the first one before a standalone `--`, never
+a value (`--project`'s, `--base`'s) — + the other tokens in order; a second one stays (every reader
+refuses it: no target or directory starts with `-`). -/
+def takeJson : List String → Bool × List String
+  | [] => (false, [])
+  | "--" :: rest => (false, "--" :: rest)
+  | "--json" :: rest => (true, rest)
+  | "--project" :: d :: rest => ((takeJson rest).1, "--project" :: d :: (takeJson rest).2)
+  | "--base" :: d :: rest => ((takeJson rest).1, "--base" :: d :: (takeJson rest).2)
+  | x :: rest => ((takeJson rest).1, x :: (takeJson rest).2)
+
+/-- U7 Part B B1's operands: the library directory + `--base`, on either side of it; an argument
+starting with `-` is no directory or revision. -/
+def admitToks : List String → Option (String × Option String)
+  | [d] => if d.startsWith "-" then none else some (d, none)
+  | [d, "--base", r] | ["--base", r, d] =>
     if d.startsWith "-" || r.startsWith "-" then none else some (d, some r)
+  | _ => none
+
+/-- A well-formed `fvdep admit` line (contract U7 Part B B1): its operands + `--json` (interface
+§1), read as (directory, base, json). -/
+def admitArgs : List String → Option (String × Option String × Bool)
+  | "admit" :: rest => (admitToks (takeJson rest).2).map fun x => (x.1, x.2, (takeJson rest).1)
   | _ => none
 
 /-- C1's tokens after `check`, read from `a`: ids in order, `--json` once, one command-local
@@ -345,20 +362,22 @@ def targetToks : List String → Option String → Option String → Option (Str
   | x :: rest, none, p => if x.startsWith "--" then none else targetToks rest (some x) p
   | _ :: _, _, _ => none
 
-/-- A well-formed `fvdep show` line (contract U8 R3 + A3): `show` + its tokens, or a leading
-`--project <dir>` + `show` + tokens without a second `--project`. -/
+/-- A well-formed `fvdep show` line (contract U8 R3 + A3): `show` + its tokens (`--json` among
+them), or a leading `--project <dir>` + `show` + tokens without a second `--project`. -/
 def showArgs : List String → Option Workflow.Report.TargetArgs
-  | "show" :: rest => (targetToks rest none none).map fun x => ⟨x.1, x.2⟩
+  | "show" :: rest =>
+    (targetToks (takeJson rest).2 none none).map fun x => ⟨x.1, x.2, (takeJson rest).1⟩
   | "--project" :: d :: "show" :: rest =>
-    (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d⟩
+    (targetToks (takeJson rest).2 none none).bind fun x =>
+      if x.2.isSome then none else some ⟨x.1, some d, (takeJson rest).1⟩
   | _ => none
 
 /-- A well-formed `fvdep brief` line (contract U8 R4 + A3): `brief` + its tokens (`show`'s), or a
 leading `--project <dir>` + `brief` + tokens without a second `--project`. -/
 def briefArgs : List String → Option Workflow.Report.TargetArgs
-  | "brief" :: rest => (targetToks rest none none).map fun x => ⟨x.1, x.2⟩
+  | "brief" :: rest => (targetToks rest none none).map fun x => ⟨x.1, x.2, false⟩
   | "--project" :: d :: "brief" :: rest =>
-    (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d⟩
+    (targetToks rest none none).bind fun x => if x.2.isSome then none else some ⟨x.1, some d, false⟩
   | _ => none
 
 /-- B1's tokens after `build-lib`, read into (the module id, `--out`, `--project`): one operand
@@ -407,19 +426,20 @@ def profileToks :
   | x :: rest, none, c, p => if x.startsWith "--" then none else profileToks rest (some x) c p
   | _, _, _, _ => none
 
-/-- A well-formed `fvdep profile` line (contract U10 C5): `profile` + its tokens, or a leading
-`--project <dir>` + `profile` + tokens holding no command-local `--project`; the target = C1's
-`ProfileRef`. -/
+/-- A well-formed `fvdep profile` line (contract U10 C5): `profile` + its tokens (`--json` before
+`--`), or a leading `--project <dir>` + `profile` + tokens holding no command-local `--project`;
+the target = C1's `ProfileRef`. -/
 def profileArgs : List String → Option Workflow.ProfileCheck.Args
   | "profile" :: rest =>
-    (profileToks rest none false none).bind fun x =>
-      (Package.ProfileRef.parse x.1).map fun r => { target := r, project := x.2.1, argv := x.2.2 }
+    (profileToks (takeJson rest).2 none false none).bind fun x =>
+      (Package.ProfileRef.parse x.1).map fun r =>
+        { target := r, project := x.2.1, argv := x.2.2, json := (takeJson rest).1 }
   | "--project" :: d :: "profile" :: rest =>
-    (profileToks rest none false none).bind fun x =>
+    (profileToks (takeJson rest).2 none false none).bind fun x =>
       if x.2.1.isSome then none
       else
         (Package.ProfileRef.parse x.1).map fun r =>
-          { target := r, project := some d, argv := x.2.2 }
+          { target := r, project := some d, argv := x.2.2, json := (takeJson rest).1 }
   | _ => none
 
 /-- O1's tokens after `outdated`, read from `a`: `--json` once, one command-local `--project <dir>`
@@ -504,6 +524,12 @@ def scanArgs : List String → Option Workflow.Scan.Args
       if a.project.isSome then none else some { a with project := some d }
   | _ => none
 
+/-- `fvdep admit` (contract U7 Part B B1, SHA-256, T's default limits + `verification`): the text
+plan, or `--json`'s over the same judging. -/
+def admitPlan (dir : String) (rev : Option String) (json : Bool) : Plan UInt32 :=
+  if json then Admit.Bridge.jsonPlan sha {} FvdepCore.Judge.verification dir rev
+  else Admit.Plan.plan sha {} FvdepCore.Judge.verification dir rev
+
 /-- The whole command line as a plan: `main` = `FvdepIO.execute (plan args)`; `fvdep index
 [--check]` (contract U4 C1), a well-formed `fvdep oracle` (contract U5b O1, T's default limits), a
 well-formed `fvdep admit` (contract U7 Part B B1, T's default limits + `verification`), a
@@ -516,18 +542,19 @@ T's default limits), a well-formed `fvdep brief` (contract U8 R4, T's default li
 --check` (contract U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract
 U11 O1, T's default limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default
 limits), a well-formed `fvdep upgrade` (contract U11 U1, SHA-256, T's default limits), a
-well-formed `fvdep scan` (contract U12 A1, T's default limits) + `fvdep fetch` (contract U11 F) =
-their own plans, every other command line = its outcome. -/
+well-formed `fvdep scan` (contract U12 A1, T's default limits), `fvdep fetch` (contract U11 F) +
+`fvdep trust --json` (interface §6) = their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
   | ["index"] => Index.Command.plan sha false
   | ["index", "--check"] => Index.Command.plan sha true
+  | ["trust", "--json"] => Trust.jsonPlan FvdepCore.Judge.verification
   | _ =>
     match oracleArgs args with
     | some (t, p) => Oracle.Command.plan sha {} t p
     | none =>
       match admitArgs args with
-      | some (d, r) => Admit.Plan.plan sha {} FvdepCore.Judge.verification d r
+      | some (d, r, j) => admitPlan d r j
       | none =>
         match checkArgs args with
         | some a => Workflow.Check.plan sha {} a
@@ -576,10 +603,11 @@ oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
 `fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`, a well-formed `fvdep
 profile … --check`, a well-formed `fvdep outdated`, a well-formed `fvdep diff`, a well-formed
-`fvdep upgrade`, a well-formed `fvdep scan` + `fvdep fetch`. -/
+`fvdep upgrade`, a well-formed `fvdep scan`, `fvdep fetch` + `fvdep trust --json`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
+    args = ["trust", "--json"] ∨
     (oracleArgs args).isSome ∨
     (admitArgs args).isSome ∨
     (checkArgs args).isSome ∨
@@ -605,6 +633,7 @@ theorem plan_oracle (args : List String) (t : Oracle.Target) (p : Option String)
     (h : oracleArgs args = some (t, p)) : plan args = Oracle.Command.plan sha {} t p := by
   unfold plan
   split
+  · simp [oracleArgs] at h
   · simp [oracleArgs] at h
   · simp [oracleArgs] at h
   · simp [h]
@@ -686,11 +715,11 @@ theorem run_oracle_malformed_leading (d : String) (rest : List String) (help : r
   unfold run
   split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
 
-/-- A well-formed `fvdep admit` runs the admission plan with SHA-256 hex digests, T's default
-limits + the verification profile `verification` (contract U7 Part B B1). -/
-theorem plan_admit (args : List String) (d : String) (r : Option String)
-    (h : admitArgs args = some (d, r)) :
-    plan args = Admit.Plan.plan sha {} FvdepCore.Judge.verification d r := by
+/-- A well-formed `fvdep admit` runs the admission plan — the text's or `--json`'s — with SHA-256
+hex digests, T's default limits + the verification profile `verification` (contract U7 Part B B1).
+-/
+theorem plan_admit (args : List String) (d : String) (r : Option String) (j : Bool)
+    (h : admitArgs args = some (d, r, j)) : plan args = admitPlan d r j := by
   have ho : oracleArgs args = none := by
     unfold admitArgs at h
     split at h <;> simp_all [oracleArgs]
@@ -698,50 +727,17 @@ theorem plan_admit (args : List String) (d : String) (r : Option String)
   split
   · simp [admitArgs] at h
   · simp [admitArgs] at h
+  · simp [admitArgs] at h
   · simp [ho, h]
 
-/-- U7 B1's grammar: a well-formed `admit` line = `admit <dir>`, or with one `--base <rev>` on
-either side of the directory; neither argument starts with `-`. -/
-theorem admitArgs_eq (args : List String) (d : String) (r : Option String) :
-    admitArgs args = some (d, r) ↔
-      d.startsWith "-" = false ∧
-        (args = ["admit", d] ∧ r = none ∨
-          ∃ b,
-            r = some b ∧
-              b.startsWith "-" = false ∧
-              (args = ["admit", d, "--base", b] ∨ args = ["admit", "--base", b, d])) := by
-  constructor
-  · intro h
-    unfold admitArgs at h
-    split at h
-    · rename_i x
-      cases hx : x.startsWith "-"
-      · simp only [hx, Bool.false_eq_true, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hx, .inl ⟨rfl, rfl⟩⟩
-      · simp [hx] at h
-    · rename_i x y
-      cases hx : x.startsWith "-" <;> cases hy : y.startsWith "-"
-      · simp only [hx, hy, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hx, .inr ⟨y, rfl, hy, .inl rfl⟩⟩
-      all_goals simp [hx, hy] at h
-    · rename_i y x _
-      cases hx : x.startsWith "-" <;> cases hy : y.startsWith "-"
-      · simp only [hx, hy, Bool.or_self, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hx, .inr ⟨y, rfl, hy, .inr rfl⟩⟩
-      all_goals simp [hx, hy] at h
-    · simp at h
-  · rintro ⟨hd, ⟨rfl, rfl⟩ | ⟨b, rfl, hb, rfl | rfl⟩⟩
-    · simp [admitArgs, hd]
-    · simp [admitArgs, hd, hb]
-    · by_cases e : b = "--base"
-      · subst e
-        simp at hb
-      · simp [admitArgs, hd, hb]
+/-- `admit`'s plan: the text's, or `--json`'s over the same inputs. -/
+theorem admitPlan_eq (d : String) (r : Option String) :
+    admitPlan d r false = Admit.Plan.plan sha {} FvdepCore.Judge.verification d r ∧
+      admitPlan d r true = Admit.Bridge.jsonPlan sha {} FvdepCore.Judge.verification d r := by
+  simp [admitPlan]
+
+/-- `fvdep trust --json` runs its own plan over `verification`. -/
+theorem plan_trust : plan ["trust", "--json"] = Trust.jsonPlan FvdepCore.Judge.verification := rfl
 
 /-- An `admit` line outside the grammar (`admitArgs`), `admit --help` aside: exit 2, `admit`'s usage
 on stderr, stdout empty (contract U7 Part B B1; its plan performs that outcome: `plan_complete`). -/
@@ -764,6 +760,7 @@ theorem plan_check (args : List String) (a : Workflow.Check.Args) (h : checkArgs
     split at h <;> simp_all [admitArgs]
   unfold plan
   split
+  · simp [checkArgs] at h
   · simp [checkArgs] at h
   · simp [checkArgs] at h
   · simp [ho, ha, h]
@@ -803,6 +800,7 @@ theorem plan_lock (args : List String) (a : Workflow.Lock.Args) (h : lockArgs ar
     split at h <;> simp_all [checkArgs]
   unfold plan
   split
+  · simp [lockArgs] at h
   · simp [lockArgs] at h
   · simp [lockArgs] at h
   · simp [ho, ha, hc, h]
@@ -862,6 +860,7 @@ theorem plan_status (args : List String) (a : Workflow.Status.Args) (h : statusA
   split
   · simp [statusArgs] at h
   · simp [statusArgs] at h
+  · simp [statusArgs] at h
   · simp [ho, ha, hc, hl, h]
 
 /-- A `status` line outside the grammar (`statusArgs`), `status --help` aside: exit 2, `status`'s
@@ -912,6 +911,7 @@ theorem plan_init (args : List String) (a : Workflow.Init.Args) (h : initArgs ar
     split at h <;> simp_all [statusArgs]
   unfold plan
   split
+  · simp [initArgs] at h
   · simp [initArgs] at h
   · simp [initArgs] at h
   · simp [ho, ha, hc, hl, hs, h]
@@ -966,6 +966,7 @@ theorem plan_list (args : List String) (a : Workflow.Report.ListArgs) (h : listA
     split at h <;> simp_all [initArgs]
   unfold plan
   split
+  · simp [listArgs] at h
   · simp [listArgs] at h
   · simp [listArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, h]
@@ -1025,6 +1026,7 @@ theorem plan_show (args : List String) (a : Workflow.Report.TargetArgs)
     split at h <;> simp_all [listArgs]
   unfold plan
   split
+  · simp [showArgs] at h
   · simp [showArgs] at h
   · simp [showArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, h]
@@ -1087,6 +1089,7 @@ theorem plan_brief (args : List String) (a : Workflow.Report.TargetArgs)
     split at h <;> simp_all [showArgs]
   unfold plan
   split
+  · simp [briefArgs] at h
   · simp [briefArgs] at h
   · simp [briefArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, h]
@@ -1152,6 +1155,7 @@ theorem plan_buildLib (args : List String) (a : Workflow.BuildLib.Args)
     split at h <;> simp_all [briefArgs]
   unfold plan
   split
+  · simp [buildLibArgs] at h
   · simp [buildLibArgs] at h
   · simp [buildLibArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, h]
@@ -1222,6 +1226,7 @@ theorem plan_profile (args : List String) (a : Workflow.ProfileCheck.Args)
     split at h <;> simp_all [buildLibArgs]
   unfold plan
   split
+  · simp [profileArgs] at h
   · simp [profileArgs] at h
   · simp [profileArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, h]
@@ -1338,6 +1343,7 @@ theorem plan_outdated (args : List String) (a : Workflow.Outdated.Args)
   split
   · simp [outdatedArgs] at h
   · simp [outdatedArgs] at h
+  · simp [outdatedArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, h]
 
 /-- An `outdated` line outside the grammar (`outdatedArgs`), `outdated --help` aside: exit 2,
@@ -1412,6 +1418,7 @@ theorem plan_diff (args : List String) (a : Workflow.Report.DiffArgs) (h : diffA
   split
   · simp [diffArgs] at h
   · simp [diffArgs] at h
+  · simp [diffArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, h]
 
 /-- A `diff` line outside the grammar (`diffArgs`), `diff --help` aside: exit 2, `diff`'s usage
@@ -1482,6 +1489,7 @@ theorem plan_upgrade (args : List String) (a : Workflow.Upgrade.Args)
     split at h <;> simp_all [diffArgs]
   unfold plan
   split
+  · simp [upgradeArgs] at h
   · simp [upgradeArgs] at h
   · simp [upgradeArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, h]
@@ -1563,6 +1571,7 @@ theorem plan_scan (args : List String) (a : Workflow.Scan.Args) (h : scanArgs ar
   split
   · simp [scanArgs] at h
   · simp [scanArgs] at h
+  · simp [scanArgs] at h
   · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup, h]
 
 /-- A `scan` line outside the grammar (`scanArgs`), `scan --help` aside: exit 2, `scan`'s usage on
@@ -1597,26 +1606,24 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
   split
   · exact absurd (.inl rfl) h
   · exact absurd (.inr (.inl rfl)) h
+  · exact absurd (.inr (.inr (.inl rfl))) h
   · match ho : oracleArgs args with
-    | some _ => exact absurd (.inr (.inr (.inl (by simp [ho])))) h
+    | some _ => exact absurd (by simp [PlanArgs, ho]) h
     | none =>
       match ha : admitArgs args with
-      | some _ => exact absurd (.inr (.inr (.inr (.inl (by simp [ha]))))) h
+      | some _ => exact absurd (by simp [PlanArgs, ha]) h
       | none =>
         match hc : checkArgs args with
-        | some _ => exact absurd (.inr (.inr (.inr (.inr (.inl (by simp [hc])))))) h
+        | some _ => exact absurd (by simp [PlanArgs, hc]) h
         | none =>
           match hl : lockArgs args with
-          | some _ => exact absurd (.inr (.inr (.inr (.inr (.inr (.inl (by simp [hl]))))))) h
+          | some _ => exact absurd (by simp [PlanArgs, hl]) h
           | none =>
             match hs : statusArgs args with
-            | some _ =>
-              exact absurd (.inr (.inr (.inr (.inr (.inr (.inr (.inl (by simp [hs])))))))) h
+            | some _ => exact absurd (by simp [PlanArgs, hs]) h
             | none =>
               match hi : initArgs args with
-              | some _ =>
-                exact
-                  absurd (.inr (.inr (.inr (.inr (.inr (.inr (.inr (.inl (by simp [hi]))))))))) h
+              | some _ => exact absurd (by simp [PlanArgs, hi]) h
               | none =>
                 match hli : listArgs args with
                 | some _ => exact absurd (by simp [PlanArgs, hli]) h

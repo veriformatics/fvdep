@@ -441,7 +441,8 @@ theorem runs_gstop (g : GStop) (evs : Evs) (code : UInt32) :
     Plan.Runs (gstop g) evs (some code) ↔ Stopped g evs code := by
   cases g with
   | refused ls =>
-    simp only [gstop, Stopped, FvdepAudit.Index.Command.Proof.runs_last (Plan.fits_out _), lines_eq]
+    simp only [gstop, Stopped, FvdepAudit.Index.Command.Proof.runs_last (Plan.fits_out _), lines_eq,
+      refusedLine_eq]
   | fail l =>
     simp only [gstop, Stopped]
     rw [FvdepAudit.Index.Command.Proof.runs_stop _ (List.cons_ne_nil _ _)]

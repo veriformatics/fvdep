@@ -1,3 +1,4 @@
+import FvdepCore.Doc.Answer
 import FvdepCore.Grow.Move
 import FvdepCore.Grow.Refs
 import FvdepCore.Grow.Repo
@@ -27,20 +28,57 @@ def ask {α β : Type} (e : Grow.Eff) (proj : Grow.Response → Option β) (othe
       | none => other
     | _ => other
 
-/-- A command's whole result before its writes: stdout's lines, stderr's lines, the exit (C2). -/
+/-- A command's whole result before its writes: stdout's lines, stderr's lines, the exit (C2) + a
+report command's typed result (interface §6; the text writes ignore it). -/
 structure Outcome where
   out : List String
   err : List String
   code : UInt32
-  deriving DecidableEq, Repr
+  facts : List (String × FvdepCore.Json.Value)
+  deriving BEq, Repr
 
 /-- A refusal: its lines on stderr, stdout empty. -/
-def refusal (ls : List String) (code : UInt32 := 2) : Outcome := ⟨[], ls, code⟩
+def refusal (ls : List String) (code : UInt32 := 2) : Outcome := ⟨[], ls, code, []⟩
 
 /-- C5 + interface §1: stdout's lines (when any), then stderr's (when any), then the exit. -/
 def emit (o : Outcome) : Plan UInt32 :=
   if o.out.isEmpty then Index.Command.stop o.err o.code
   else .step (.out (Index.Command.lines o.out)) fun _ => Index.Command.stop o.err o.code
+
+/-! ## `--json` of the report commands (interface §6) -/
+
+/-- A report command's envelope: its command word + its default result (a stop before the report).
+-/
+structure JsonAs where
+  cmd : FvdepCore.Doc.Command
+  empty : List (String × FvdepCore.Json.Value)
+
+/-- A stop line's class word (C2) as §6's code; a line without one names a file = `io`. -/
+def stopCode (l : String) : FvdepCore.Doc.PublicCode :=
+  if l.startsWith "config: " then .schema
+  else
+    if l.startsWith "fetch: " then .fetchFailed
+    else
+      if l.startsWith "busy: " then .busy
+      else
+        if l.startsWith "internal: " then .internal
+        else if l.startsWith "Usage: " then .usage else .io
+
+/-- An outcome's envelope: exit 2 = a stop (its first stderr line's class + text), what the report
+holds kept; else an answer; behind J2's layout check. -/
+def JsonAs.envelope (j : JsonAs) (o : Outcome) : FvdepCore.Doc.Envelope :=
+  let result := if o.facts.isEmpty then j.empty else o.facts
+  let line := o.err.headD ""
+  FvdepCore.Doc.Answer.sealed j.empty
+    (if o.code = 0 then FvdepCore.Doc.Answer.answerOf j.cmd .ok none result
+    else
+      if o.code = 1 then FvdepCore.Doc.Answer.answerOf j.cmd .negative none result
+      else FvdepCore.Doc.Answer.stopOf j.cmd result (stopCode line) (FvdepCore.Doc.clip line))
+
+/-- C5's writes: `emit`'s text, or `--json`'s — stderr's lines, then the envelope. -/
+def emitAs : Option JsonAs → Outcome → Plan UInt32
+  | none, o => emit o
+  | some j, o => FvdepCore.Doc.Answer.document o.err (j.envelope o)
 
 /-- A response outside its effect's kind (no fitting run gets one). -/
 def internalText (what : String) : String := s!"internal: {what} answered outside its kind"
@@ -106,12 +144,13 @@ def rooted (writing : Bool) : Plan Rooted :=
 def noRoot (_ : String) : Plan Outcome := .pure (refusal [internalText "the root"])
 
 /-- A command over S1's root (`writing`: created when absent): `run` under it, `absent`'s answer
-when a read-only command finds none, then the writes. -/
-def overRoot (writing : Bool) (absent run : String → Plan Outcome) : Plan UInt32 :=
+when a read-only command finds none, then the writes (`json`: a report command's envelope). -/
+def overRoot (writing : Bool) (absent run : String → Plan Outcome) (json : Option JsonAs := none) :
+    Plan UInt32 :=
   (rooted writing).bind fun
-    | .dir root => (run root).bind emit
-    | .absent root => (absent root).bind emit
-    | .stop o => emit o
+    | .dir root => (run root).bind (emitAs json)
+    | .absent root => (absent root).bind (emitAs json)
+    | .stop o => emitAs json o
 
 /-! ## A2: the commit step -/
 
@@ -400,7 +439,7 @@ def putOn (root : String) (sweep : Bool) (next : State) (ops : List Op) (refs : 
         refsThen root refs <|
         ask (.putState root b) Response.written?
           (release root (refusal [internalText "the replace"])) fun
-          | .ok () => sweepThen root sweep (release root ⟨out, [], 0⟩)
+          | .ok () => sweepThen root sweep (release root ⟨out, [], 0, []⟩)
           | .error why => release root (refusal [writeText root why])
 
 /-- A2 after a `write`: F1's floor at the commit (`g.floor`), then `putOn`. -/
@@ -416,7 +455,7 @@ def decideOn (root : String) (g : Guard) (decide : State → Nat → Choice) (st
   clockThen st (release root) fun now =>
     match decide st now with
     | .stop ls code => release root (refusal ls code)
-    | .keep out => release root ⟨out, [], 0⟩
+    | .keep out => release root ⟨out, [], 0, []⟩
     | .write next ops refs out => writeOn root g next ops refs out
 
 /-- A2's commit step: the state lock (held elsewhere = `busy`), the state re-read (S4: damaged =

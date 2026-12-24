@@ -1,3 +1,4 @@
+import FvdepAudit.Doc.Answer.Proof
 import FvdepAudit.Workflow.ProfileCheck.Spec
 import FvdepCore.Cli
 
@@ -6,6 +7,7 @@ the grammar written apart (`ProfileLine`, `ProfileTokens`). -/
 
 namespace FvdepAudit.Workflow.ProfileCheck.Proof
 
+open FvdepAudit.Doc.Answer.Proof (takeJson_sound takeJson_taken)
 open FvdepCore FvdepAudit.Workflow.ProfileCheck.Spec
 
 theorem pt_target {x : String} (rest : List String) (c : Bool) (p : Option String)
@@ -115,7 +117,10 @@ theorem profile_args_eq (args : List String) (a : FvdepCore.Workflow.ProfileChec
     · rename_i rest
       simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
       obtain ⟨⟨t, p, av⟩, hx, r, hr, rfl⟩ := h
-      exact .inl ⟨rest, t, rfl, (profileToks_iff rest none false none _).mp hx, hr⟩
+      exact
+        .inl
+          ⟨rest, (Cli.takeJson rest).2, t, rfl, takeJson_taken rest,
+            (profileToks_iff _ none false none _).mp hx, hr⟩
     · rename_i d rest
       simp only [Option.bind_eq_some_iff] at h
       obtain ⟨⟨t, p, av⟩, hx, h2⟩ := h
@@ -124,13 +129,17 @@ theorem profile_args_eq (args : List String) (a : FvdepCore.Workflow.ProfileChec
       | none =>
         simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff] at h2
         obtain ⟨r, hr, rfl⟩ := h2
-        exact .inr ⟨d, rest, t, rfl, (profileToks_iff rest none false none _).mp hx, hr, rfl⟩
+        exact
+          .inr
+            ⟨d, rest, (Cli.takeJson rest).2, t, rfl, takeJson_taken rest,
+              (profileToks_iff _ none false none _).mp hx, hr, rfl⟩
     · cases h
-  · rintro (⟨rest, t, rfl, ht, hr⟩ | ⟨d, rest, t, rfl, ht, hr, hp⟩)
-    · simp [Cli.profileArgs, profileToks_sound ht, hr]
-    · obtain ⟨target, project, argv⟩ := a
-      simp only at hr hp ht
+  · obtain ⟨target, project, argv, json⟩ := a
+    rintro (⟨ts, rest, t, rfl, hj, ht, hr⟩ | ⟨d, ts, rest, t, rfl, hj, ht, hr, hp⟩)
+    · simp only at hr hj ht
+      simp [Cli.profileArgs, takeJson_sound hj, profileToks_sound ht, hr]
+    · simp only at hr hp hj ht
       subst hp
-      simp [Cli.profileArgs, profileToks_sound ht, hr]
+      simp [Cli.profileArgs, takeJson_sound hj, profileToks_sound ht, hr]
 
 end FvdepAudit.Workflow.ProfileCheck.Proof

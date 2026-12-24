@@ -31,13 +31,44 @@ theorem render_code (root : String) (r : Report) :
   · simp [h]
   · simp [h]
 
+theorem openJson_eq (lost : Option Nat) (x : Option (Attempt × Bool)) :
+    openJson lost x = openValS lost x := by
+  rcases x with _ | ⟨a, live⟩
+  · rfl
+  · cases lost <;> rfl
+
+theorem endJson_eq : endJson = endValS := by
+  funext a
+  unfold endJson endValS
+  cases a.ended with
+  | none => rfl
+  | some e => cases h : e.reason <;> simp [h, textJson, freeS, utcJson, momentS]
+
+theorem mergeJson_eq : mergeJson = mergeValS := by
+  funext p
+  obtain ⟨a, v⟩ := p
+  cases v <;> rfl
+
+theorem orphanJson_eq (root : String) : orphanJson root = orphanValS root := by
+  funext x
+  cases x <;> rfl
+
+theorem snapJson_eq (x : Option (String × Snapshot)) : snapJson x = snapValS x := by
+  rcases x with _ | ⟨d, s⟩ <;> rfl
+
+/-- Interface §6: the shipped `status` result = `statusS`. -/
+theorem facts_eq (root : String) (r : Report) : facts root r = statusS root r := by
+  unfold facts statusS
+  rw [openJson_eq, endJson_eq, mergeJson_eq, orphanJson_eq, snapJson_eq]
+  rcases r.repo with _ | _ | _ <;> cases r.oldest <;> rfl
+
 theorem reported_iff (root : String) (r : Report) (res : Outcome) :
     Reported root r res ↔ res = render root r := by
   unfold Reported
-  rw [← render_code]
+  rw [← render_code, ← facts_eq, show facts root r = (render root r).facts from rfl]
   generalize render root r = o
-  obtain ⟨a, b, c⟩ := res
-  obtain ⟨a', b', c'⟩ := o
+  obtain ⟨a, b, c, d⟩ := res
+  obtain ⟨a', b', c', d'⟩ := o
   simp only [Outcome.mk.injEq]
 
 /-! ## The run -/
@@ -225,22 +256,22 @@ theorem runs_run (sha : ByteArray → String) (root : String) (evs : Evs) (res :
           runs_atNow root cfg st snap rest3 res
 
 /-- C4 (`growStatusOrder`): a completed run of `status` = `StatusRun`. -/
-theorem plan_exact (sha : ByteArray → String) (evs : Evs) (code : UInt32) :
-    Plan.Runs (Overview.plan sha) evs (some code) ↔ StatusRun sha evs code := by
+theorem plan_exact (sha : ByteArray → String) (json : Bool) (evs : Evs) (code : UInt32) :
+    Plan.Runs (Overview.plan sha json) evs (some code) ↔ StatusRun json sha evs code := by
   unfold Overview.plan StatusRun
   exact
-    runs_overRoot false _ _ evs code
-      (fun root rest => Emitted ⟨["no growth state at " ++ root], [], 0⟩ rest code)
+    runs_overRootAs false _ _ (asJson json) evs code
+      (fun root rest => EmittedAs (statusAsS json) (absentS root) rest code)
       (fun root => ReportRun sha root)
-      (fun root rest => runs_emit ⟨[absentText root], [], 0⟩ rest code) fun root rest o =>
+      (fun root rest => runs_emitAs (asJson json) (absent root) rest code) fun root rest o =>
       runs_run sha root rest o
 
 /-- C4 (`growStatusPrefix`): an interrupted run of `status` = a prefix of a completed one. -/
-theorem plan_prefix (sha : ByteArray → String) (evs : Evs)
-    (h : Plan.Runs (Overview.plan sha) evs none) :
-    ∃ rest code, StatusRun sha (evs ++ rest) code := by
+theorem plan_prefix (sha : ByteArray → String) (json : Bool) (evs : Evs)
+    (h : Plan.Runs (Overview.plan sha json) evs none) :
+    ∃ rest code, StatusRun json sha (evs ++ rest) code := by
   obtain ⟨rest, code, hc⟩ := runs_extends h
-  exact ⟨rest, code, (plan_exact sha _ code).mp hc⟩
+  exact ⟨rest, code, (plan_exact sha json _ code).mp hc⟩
 
 /-! ## The effects -/
 
@@ -368,30 +399,31 @@ theorem only_run (sha : ByteArray → String) (root : String) : Only StatusEv (r
           (fun d => evOf_file (by simp [StatusAllowed])) fun _ => only_atNow _ _ _ _
 
 /-- Every effect of `status` = one `StatusAllowed` names, every text write = escaped lines. -/
-theorem only_plan (sha : ByteArray → String) : Only StatusEv (Overview.plan sha) := by
+theorem only_plan (sha : ByteArray → String) (json : Bool) :
+    Only StatusEv (Overview.plan sha json) := by
   unfold Overview.plan
   exact
-    only_overRoot false _ _ (evOf_grow (by simp [StatusAllowed]))
-      (fun _ => evOf_grow (by simp [StatusAllowed])) (fun h => by cases h)
-      (evOf_out fun _ => by simp [StatusAllowed]) (evOf_err fun _ => by simp [StatusAllowed])
-      (fun _ => .pure _) fun root => only_run sha root
+    only_overRootAs false _ _ (asJson json) (fun _ _ => evOf_outBytes (by simp [StatusAllowed]))
+      (evOf_grow (by simp [StatusAllowed])) (fun _ => evOf_grow (by simp [StatusAllowed]))
+      (fun h => by cases h) (evOf_out fun _ => by simp [StatusAllowed])
+      (evOf_err fun _ => by simp [StatusAllowed]) (fun _ => .pure _) fun root => only_run sha root
 
 /-- C4 + N2 (`growStatusAllowed`): every effect of every run of `status`, completed or interrupted,
 = one `StatusAllowed` names. -/
-theorem status_allowed (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Overview.plan sha) evs r → ∀ x ∈ evs, StatusAllowed x.1 :=
-  only_allowed (only_plan sha)
+theorem status_allowed (sha : ByteArray → String) (json : Bool) (evs : Evs) (r : Option UInt32) :
+    Plan.Runs (Overview.plan sha json) evs r → ∀ x ∈ evs, StatusAllowed x.1 :=
+  only_allowed (only_plan sha json)
 
 /-- Interface §1's line rule for `status` (`growStatusLines`): every text write = lines, each
 ending in LF, with no Unicode `Cc` character inside a line. -/
-theorem status_lines (sha : ByteArray → String) (evs : Evs) (r : Option UInt32) :
-    Plan.Runs (Overview.plan sha) evs r →
+theorem status_lines (sha : ByteArray → String) (json : Bool) (evs : Evs) (r : Option UInt32) :
+    Plan.Runs (Overview.plan sha json) evs r →
       ∀ x ∈ evs,
         ∀ s,
           (x.1 = .out s ∨ x.1 = .err s) →
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159) :=
-  fun hr => only_lines (only_plan sha) hr
+  fun hr => only_lines (only_plan sha json) hr
 
 end FvdepAudit.Grow.Overview.Proof

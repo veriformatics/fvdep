@@ -1,3 +1,4 @@
+import FvdepAudit.Admit.Json.Proof
 import FvdepAudit.Admit.Observe.Join
 import FvdepAudit.Admit.Observe.Proof
 import FvdepAudit.Admit.Run.Proof.Claims
@@ -8,6 +9,7 @@ import FvdepAudit.Build.Proof.Cache
 import FvdepAudit.Build.Proof.Key
 import FvdepAudit.Build.Proof.Plan
 import FvdepAudit.CLib.Proof
+import FvdepAudit.Doc.Answer.Proof
 import FvdepAudit.Doc.Proof.Envelope
 import FvdepAudit.Doc.Proof.Lock
 import FvdepAudit.Export.Proof
@@ -92,6 +94,7 @@ import FvdepAudit.Scan.Yaml.Proof.Bound
 import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Sys.Proof.LockAt
+import FvdepAudit.Trust.Json
 import FvdepAudit.Workflow.Adapter.Proof
 import FvdepAudit.Workflow.BuildLib.Proof.Cli
 import FvdepAudit.Workflow.BuildLib.Proof.Trace
@@ -214,24 +217,35 @@ def cliOracleUsageLeading : Prop :=
         (Cli.run ("--project" :: d :: "oracle" :: rest)).stdout = "" ∧
         (Cli.run ("--project" :: d :: "oracle" :: rest)).stderr = Oracle.Command.usage
 
-/-- U7 B1's grammar: a well-formed `admit` line = `admit <dir>`, or with one `--base <rev>` on
-either side of the directory; neither argument starts with `-`. -/
+/-- U7 B1's grammar: a well-formed `admit` line = the grammar written apart (`AdmitLine`: `admit` +
+the directory, `--base <rev>` on either side of it, `--json` anywhere among them; neither argument
+starts with `-`). -/
 def cliAdmitArgs : Prop :=
-  ∀ (args : List String) (d : String) (r : Option String),
-    Cli.admitArgs args = some (d, r) ↔
-      d.startsWith "-" = false ∧
-        (args = ["admit", d] ∧ r = none ∨
-          ∃ b,
-            r = some b ∧
-              b.startsWith "-" = false ∧
-              (args = ["admit", d, "--base", b] ∨ args = ["admit", "--base", b, d]))
+  ∀ (args : List String) (d : String) (r : Option String) (j : Bool),
+    Cli.admitArgs args = some (d, r, j) ↔ FvdepAudit.Admit.Json.Spec.AdmitLine args d r j
 
-/-- U7 B1: a well-formed `fvdep admit` line runs the admission plan with SHA-256 hex digests, T's
-default limits + the verification profile `verification`. -/
+/-- U7 B1: a well-formed `fvdep admit` line runs the admission plan — the text's, or `--json`'s over
+the same judging — with SHA-256 hex digests, T's default limits + the verification profile
+`verification`. -/
 def cliAdmit : Prop :=
-  ∀ (args : List String) (d : String) (r : Option String),
-    Cli.admitArgs args = some (d, r) →
-      Cli.plan args = Admit.Plan.plan Cli.sha {} FvdepCore.Judge.verification d r
+  ∀ (args : List String) (d : String) (r : Option String) (j : Bool),
+    Cli.admitArgs args = some (d, r, j) → Cli.plan args = Cli.admitPlan d r j
+
+/-- U7 B1: `admit`'s plan over SHA-256, T's default limits + `verification` = the text's, or
+`--json`'s. -/
+def cliAdmitPlan : Prop :=
+  ∀ (d : String) (r : Option String),
+    Cli.admitPlan d r false = Admit.Plan.plan Cli.sha {} FvdepCore.Judge.verification d r ∧
+      Cli.admitPlan d r true = Admit.Bridge.jsonPlan Cli.sha {} FvdepCore.Judge.verification d r
+
+/-- Interface §1: the `--json` option among a command's tokens = `JsonTaken` (the first one before a
+standalone `--`, never an option's value; the other tokens in order). -/
+def cliJson : Prop :=
+  ∀ (ts r : List String) (j : Bool),
+    Cli.takeJson ts = (j, r) ↔ FvdepAudit.Doc.Answer.Spec.JsonTaken ts j r
+
+/-- `fvdep trust --json` runs its own plan over `verification`. -/
+def cliTrust : Prop := Cli.plan ["trust", "--json"] = Trust.jsonPlan FvdepCore.Judge.verification
 
 /-- U7 B1: an `admit` line outside the grammar (`cliAdmitArgs`), `admit --help` aside = exit 2,
 `admit`'s usage on stderr, stdout empty (its plan performs that outcome: `cliPlanComplete`). -/
@@ -712,10 +726,10 @@ def cliScanHelp : Prop :=
     ∀ d : String, Cli.run ["--project", d, "scan", "--help"] = ⟨Workflow.Scan.usage, "", 0⟩
 
 /-- U8 R3 + A3: a `show` line of the option/operand grammar = the grammar written apart (`ShowLine`:
-`show` + one target operand + at most one command-local `--project <dir>`, either order — or a
-leading `--project <dir>` + `show` + its operand, without a second one); whether the operand has
-an operation reference's or a profile target's syntax = R3's first stage (`Target.parse`, before
-any read); whether the snapshot holds it = R3's lookup (`find`). -/
+`show` + one target operand + at most one command-local `--project <dir>` + `--json`, any order — or
+a leading `--project <dir>` + `show` + its operand, without a second one); whether the operand has
+an operation reference's or a profile target's syntax = R3's first stage (`Target.parse`, before any
+read); whether the snapshot holds it = R3's lookup (`find`). -/
 def cliShowArgs : Prop :=
   ∀ (args : List String) (a : Workflow.Report.TargetArgs),
     Cli.showArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.ShowLine args a
@@ -2347,8 +2361,8 @@ end FvdepLedger.Rows.FenceClaims
 
 namespace FvdepLedger.Rows.AdmissionClaims
 
-open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepAudit.Admit.Run.Spec
-  FvdepCore.Grow.Admission FvdepAudit.Grow.Admission.Spec
+open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepAudit.Admit.Run.Spec FvdepCore.Admit.Bridge
+  FvdepAudit.Grow.Admission.Spec
 
 /-- U13 A10 `admissionBridge`: `fvdep admit`'s plan = the bridge's typed result, then its writes
 (what `fvdep admit <dir> --base <rev>` prints = the result `judge` returns). -/
@@ -2388,7 +2402,7 @@ end FvdepLedger.Rows.AdmissionClaims
 
 namespace FvdepLedger.Rows.GrowClassifyClaims
 
-open FvdepCore FvdepCore.Index FvdepAudit.Doc.Spec FvdepCore.Grow.Admission FvdepCore.Grow.Classify
+open FvdepCore FvdepCore.Index FvdepAudit.Doc.Spec FvdepCore.Admit.Bridge FvdepCore.Grow.Classify
   FvdepAudit.Grow.Classify.Spec
 
 /-- U13 R2 `classifyExact`: the classification = `ClassS` written apart (R2 (1)–(5): the first
@@ -2503,7 +2517,7 @@ open FvdepCore FvdepCore.Grow FvdepAudit.Grow.Pin.Spec
 /-- U13 C2 + C5 `refusalExact`: a refusal = its lines on stderr alone + its exit, 2 unless
 named. -/
 def refusalExact : Prop :=
-  ∀ (ls : List String) (c : UInt32), refusal ls c = ⟨[], ls, c⟩ ∧ refusal ls = ⟨[], ls, 2⟩
+  ∀ (ls : List String) (c : UInt32), refusal ls c = ⟨[], ls, c, []⟩ ∧ refusal ls = ⟨[], ls, 2, []⟩
 
 /-- U13 S1 + S3 + S4 + S5 + A2 `statePins`: the default root, the state lock's path, the empty
 state, the default settings (S5's order: daily, attempt, backoff, its most, the floor, the ranking's
@@ -2593,10 +2607,11 @@ def queueRemoveOrder : Prop :=
   ∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     Plan.Runs (removePlan t) evs (some code) ↔ EditRun (removeS t) evs code
 
-/-- U13 Q4 `queueListOrder`: a completed run of `queue list` = `ListRun` (no lock, no clock). -/
+/-- U13 Q4 `queueListOrder`: a completed run of `queue list` = `ListRun` (no lock, no clock), its
+writes the text's or `--json`'s. -/
 def queueListOrder : Prop :=
-  ∀ (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
-    Plan.Runs listPlan evs (some code) ↔ ListRun evs code
+  ∀ (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (listPlan json) evs (some code) ↔ ListRun json evs code
 
 /-- U13 N2 `queuePrefix`: an interrupted run of each queue command = a prefix of a completed one. -/
 def queuePrefix : Prop :=
@@ -2604,15 +2619,15 @@ def queuePrefix : Prop :=
       Plan.Runs (addPlan t) evs none → ∃ rest code, EditRun (addS t) (evs ++ rest) code) ∧
     (∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
       Plan.Runs (removePlan t) evs none → ∃ rest code, EditRun (removeS t) (evs ++ rest) code) ∧
-    ∀ (evs : FvdepAudit.Grow.Run.Spec.Evs),
-      Plan.Runs listPlan evs none → ∃ rest code, ListRun (evs ++ rest) code
+    ∀ (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+      Plan.Runs (listPlan json) evs none → ∃ rest code, ListRun json (evs ++ rest) code
 
 /-- U13 N2 `queueAllowed`: every effect of every run of a queue command, completed or interrupted,
 is one `QueueAllowed` names (the setting, the root's `lstat` + `mkdir`, the state lock + its
 release, `state.json`'s read + replace, the clock, an output). -/
 def queueAllowed : Prop :=
   ∀ (p : Plan UInt32),
-    ((∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) →
+    ((∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ ∃ json, p = listPlan json) →
       ∀ (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
         Plan.Runs p evs r → ∀ x ∈ evs, QueueAllowed x.1
 
@@ -2655,7 +2670,7 @@ def queueRemoveCommit : Prop :=
 lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
 def queueLines : Prop :=
   ∀ (p : Plan UInt32),
-    ((∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ p = listPlan) →
+    ((∃ t, p = addPlan t) ∨ (∃ t, p = removePlan t) ∨ ∃ json, p = listPlan json) →
       ∀ (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
         Plan.Runs p evs r →
           ∀ x ∈ evs,
@@ -2691,9 +2706,9 @@ def cliGrowRoutes : Prop :=
   ∀ args : List String,
     (∀ t, parse args = some (.queueAdd t) → plan args = Queue.addPlan t) ∧
       (∀ t, parse args = some (.queueRemove t) → plan args = Queue.removePlan t) ∧
-      (parse args = some .queueList → plan args = Queue.listPlan) ∧
+      (∀ j, parse args = some (.queueList j) → plan args = Queue.listPlan j) ∧
       (∀ f, parse args = some (.rank f) → plan args = Rank.plan sha f) ∧
-      (parse args = some .next → plan args = Next.plan sha) ∧
+      (∀ j, parse args = some (.next j) → plan args = Next.plan sha j) ∧
       (parse args = some .start → plan args = Start.plan sha sha512) ∧
       (∀ n u, parse args = some (.input n u) → plan args = Download.plan sha n u) ∧
       (∀ n, parse args = some (.admit n) → plan args = Judging.plan sha sha512 n) ∧
@@ -2702,7 +2717,7 @@ def cliGrowRoutes : Prop :=
       (∀ n r,
         parse args = some (.finish n .abandon r) → plan args = Finish.plan sha (.abandon r) n) ∧
       (∀ n, parse args = some (.attach n) → plan args = Finish.plan sha .attach n) ∧
-      (parse args = some .status → plan args = Overview.plan sha) ∧
+      (∀ j, parse args = some (.status j) → plan args = Overview.plan sha j) ∧
       (parse args = none → plan args = emit (fixed args))
 
 end FvdepLedger.Rows.GrowCliClaims
@@ -2798,27 +2813,29 @@ snapshot, B6's clock, E5's local result before any base read, else the base read
 from no earlier answer over the run's answers, its requests in one staging directory, the staging's
 removal issued, then the lines). -/
 def nextOrder : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
-    Plan.Runs (Next.plan sha) evs (some code) ↔ NextRun sha Base.read evs code
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (Next.plan sha json) evs (some code) ↔ NextRun json sha Base.read evs code
 
 /-- U13 N2 `nextPrefix`: an interrupted run of `next` = a prefix of a completed one. -/
 def nextPrefix : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
-    Plan.Runs (Next.plan sha) evs none → ∃ rest code, NextRun sha Base.read (evs ++ rest) code
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Next.plan sha json) evs none →
+      ∃ rest code, NextRun json sha Base.read (evs ++ rest) code
 
 /-- U13 N2 + C3 `nextAllowed`: every effect of every run of `next`, completed or interrupted, is
 one `NextAllowed` names — read-only (no lock, root creation, state write, publish, sweep, floor or
 monotonic clock), each registry request to `https://registry.npmjs.org/` (16 MiB, 60 s) into a
 staging directory under a root, each git run one of G2's three reads under G1's options. -/
 def nextAllowed : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
-    Plan.Runs (Next.plan sha) evs r → ∀ x ∈ evs, NextAllowed x.1
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32), Plan.Runs (Next.plan sha json) evs r → ∀ x ∈ evs, NextAllowed x.1
 
 /-- Interface §1's line rule for `next` `nextLines`: every text write of every run = lines, each
 ending in LF, with no Unicode `Cc` character inside a line. -/
 def nextLines : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
-    Plan.Runs (Next.plan sha) evs r →
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32),
+    Plan.Runs (Next.plan sha json) evs r →
       ∀ x ∈ evs,
         ∀ s,
           (x.1 = .out s ∨ x.1 = .err s) →
@@ -3105,8 +3122,8 @@ its line —; the admit lock, released on every path past it; attempt `n`'s left
 directories' removal issued; R0, the ancestry, G3's delta — a refused path = R2's growth stop
 committed at once —; the base's `index.json` (G2's reads at the base, shared: `Base.indexAt`); the
 stored inputs re-hashed; F3's listings, R3's intake, F1's floor; one admission directory, R0's clone
-+ checkout, the admission's cache; the admission = the runs of A10's bridge `Admission.judge` under
-`fvdep admit`'s own arguments (shared: `judgeExact` states it); its stderr lines at once; the
++ checkout, the admission's cache; the admission = the runs of A10's bridge `Admit.Bridge.judge`
+under `fvdep admit`'s own arguments (shared: `judgeExact` states it); its stderr lines at once; the
 directory's removal issued; R2 = `Classify.classify` (shared: `classifyExact`); A2's commit with
 F1's floor + F3's sweep, every read its premise, deciding `decideS`; C2's exit for a written state;
 then the lines). -/
@@ -3172,27 +3189,28 @@ open FvdepAudit.Grow.Overview.Spec FvdepAudit.Grow.Refs.Spec
 free space, G4's repository reads, F3's listings, then the report's lines + its exit: 2 while a
 record is damaged, else 0). -/
 def growStatusOrder : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
-    Plan.Runs (Overview.plan sha) evs (some code) ↔ StatusRun sha evs code
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (Overview.plan sha json) evs (some code) ↔ StatusRun json sha evs code
 
 /-- U13 N2 `growStatusPrefix`: an interrupted run of `status` = a prefix of a completed one. -/
 def growStatusPrefix : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
-    Plan.Runs (Overview.plan sha) evs none → ∃ rest code, StatusRun sha (evs ++ rest) code
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs),
+    Plan.Runs (Overview.plan sha json) evs none → ∃ rest code, StatusRun json sha (evs ++ rest) code
 
 /-- U13 N2 + C4 `growStatusAllowed`: every effect of every run of `status`, completed or
 interrupted, is one `StatusAllowed` names — read-only (no lock, root creation, state write,
 publish, sweep, staging, request or monotonic clock), each git run one of G4's three reads under
 G1's options, each listing F3's. -/
 def growStatusAllowed : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
-    Plan.Runs (Overview.plan sha) evs r → ∀ x ∈ evs, StatusAllowed x.1
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32), Plan.Runs (Overview.plan sha json) evs r → ∀ x ∈ evs, StatusAllowed x.1
 
 /-- Interface §1's line rule for `status` `growStatusLines`: every text write of every run = lines,
 each ending in LF, with no Unicode `Cc` character inside a line. -/
 def growStatusLines : Prop :=
-  ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
-    Plan.Runs (Overview.plan sha) evs r →
+  ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs)
+    (r : Option UInt32),
+    Plan.Runs (Overview.plan sha json) evs r →
       ∀ x ∈ evs,
         ∀ s,
           (x.1 = .out s ∨ x.1 = .err s) →
@@ -3597,6 +3615,7 @@ namespace FvdepLedger.Rows.CheckClaims
 
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Judge
   FvdepCore.Index FvdepCore.Workflow FvdepCore.Workflow.Check FvdepAudit.Workflow.Check.Spec
+open FvdepCore.Doc.Answer (jsonLine)
 
 /-- U8 C2–C11 `checkOrder`: a completed run of `fvdep check` = exactly a run written apart
 (`CheckRun`): C2's order (the project, the manifest + the requested ids, the lock, W1's cache
@@ -4787,22 +4806,14 @@ def listProfiles : Prop :=
 
 /-- U8 J1 + J2 under `list`: the envelope of the rows + the current profile entries is always
 well-formed + = J2's layout written apart (`listEnvelopeS`: interface §6's `profiles` included)
-whenever that layout is, else fvdep's `internal` fault (exit 2, the default `result`, no trusted
-base, the served commit kept, never fetched); a stop's envelope = its layout (`listStopEnvelopeS`) +
-well-formed. The texts (`Row.line`, `profileLine`) = tested presentation. -/
+whenever that layout is, else fvdep's `internal` fault (`SealedS`: exit 2, the default `result`, no
+trusted base, the served commit kept, never fetched); a stop's envelope = its layout
+(`listStopEnvelopeS`) + well-formed. The texts (`Row.line`, `profileLine`) = tested presentation. -/
 def listResults : Prop :=
   (∀ (c : Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row)
       (ps : List FvdepCore.Index.ProfileRow),
-      (FvdepCore.Workflow.Report.envelope c rs ps).wellFormed = true ∧
-        ((listEnvelopeS c rs ps).wellFormed = true →
-          FvdepCore.Workflow.Report.envelope c rs ps = listEnvelopeS c rs ps) ∧
-        ((listEnvelopeS c rs ps).wellFormed = false →
-          (FvdepCore.Workflow.Report.envelope c rs ps).command = .list ∧
-            (FvdepCore.Workflow.Report.envelope c rs ps).exit = .failure ∧
-            (FvdepCore.Workflow.Report.envelope c rs ps).error.map (·.code) = some .internal ∧
-            (FvdepCore.Workflow.Report.envelope c rs ps).result = listEmptyS ∧
-            (FvdepCore.Workflow.Report.envelope c rs ps).trusted = [] ∧
-            (FvdepCore.Workflow.Report.envelope c rs ps).status = ⟨some c, none, none⟩)) ∧
+      FvdepAudit.Doc.Answer.Spec.SealedS listEmptyS (listEnvelopeS c rs ps)
+        (FvdepCore.Workflow.Report.envelope c rs ps)) ∧
     ∀ st : Stop,
       FvdepCore.Workflow.Report.stopEnvelope st = listStopEnvelopeS st ∧
         (FvdepCore.Workflow.Report.stopEnvelope st).wellFormed = true
@@ -4835,8 +4846,9 @@ def showPrefix : Prop :=
     ∃ rest code, ShowRun h lim a (evs ++ rest) code
 
 /-- U8 R3 `showAllowed`: every effect of every run of `fvdep show`, completed or interrupted, is one
-`ShowAllowed` names — R1's, T1 without kernel pins, K2's discovery, the view, an export, an output:
-no writer lock, capture, barrier, phase, kernel, clock or replace. -/
+`ShowAllowed` names — R1's, T1 without kernel pins, K2's discovery, the view, an export, an output
+(`--json`'s envelope included): no writer lock, capture, barrier, phase, kernel, clock or replace.
+-/
 def showAllowed : Prop :=
   ∀ (h : ByteArray → String) (lim : Limits) (a : TargetArgs) (evs : Evs) (r : Option UInt32),
     Plan.Runs (FvdepCore.Workflow.Report.showPlan h lim a) evs r → ∀ x ∈ evs, ShowAllowed x.1
@@ -4871,6 +4883,20 @@ def showLines : Prop :=
             ∃ ls : List String,
               s = String.join (ls.map (· ++ "\n")) ∧
                 ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U8 J1 + J2 under `show` (interface §6): the envelope of an answer's data (`showOrder` names each
+run's: `shownS`, `removedS`, `profilesS`, `removedProfileS`) is always well-formed + = J2's layout
+over `index.json`'s own objects (`showResultS`) + the served commit whenever that layout is, else
+fvdep's `internal` fault; a stop's envelope = its layout + well-formed. -/
+def showResults : Prop :=
+  (∀ (c : FvdepCore.Ids.Commit) (d : FvdepCore.Workflow.Report.ShowDoc),
+      FvdepAudit.Doc.Answer.Spec.SealedS showEmptyS
+        (FvdepAudit.Doc.Answer.Spec.answerS .«show» .ok (some c) (showResultS d))
+        (FvdepCore.Workflow.Report.showEnvelope c d)) ∧
+    ∀ st : Stop,
+      FvdepCore.Workflow.Report.showStopEnvelope st =
+          FvdepAudit.Doc.Answer.Spec.stopS .«show» showEmptyS st.code st.detail ∧
+        (FvdepCore.Workflow.Report.showStopEnvelope st).wellFormed = true
 
 end FvdepLedger.Rows.ShowPlanClaims
 
@@ -4965,10 +4991,16 @@ def checkTargetExact : Prop :=
 
 /-- U10 C5 `profileVerdict`: one operation's fold = C5 written apart (`OpOutS`: the supported
 comparisons before the first infrastructure observation, counted by position; their first
-mismatch's line; the first infrastructure observation). -/
+mismatch; the first infrastructure observation). -/
 def profileVerdict : Prop :=
-  ∀ (subject op : String) (obs : List Evidence.Obs),
-    OpOutS subject op obs (ProfileCheck.opOut subject op obs)
+  ∀ (op : String) (obs : List Evidence.Obs), OpOutS op obs (ProfileCheck.opOut op obs)
+
+/-- U8 J2 under `profile … --check` (interface §6): every envelope the plan prints (`profileOrder`
+names each: `resultS`'s layout) = its layout whenever that is well-formed, else fvdep's `internal`
+fault. -/
+def profileResults : Prop :=
+  ∀ e : FvdepCore.Doc.Envelope,
+    FvdepAudit.Doc.Answer.Spec.SealedS emptyS e (ProfileCheck.sealedCheck e)
 
 /-- U10 C6 + P6 `plainRefsExact`: the plain-name guard = every samples + witness name plain. -/
 def plainRefsExact : Prop :=
@@ -5145,6 +5177,94 @@ def frozenShared : Prop :=
               ∀ v fs, x.1 = .admit (.compile v fs) → fs = FvdepCore.Admit.phase2 ms
 
 end FvdepLedger.Rows.AdmitClaims
+
+/-! `--json` past the reports: the shared writes, `admit`, `trust` (interface §6). -/
+
+namespace FvdepLedger.Rows.JsonClaims
+
+open FvdepCore FvdepCore.Admit.Bridge FvdepAudit.Doc.Answer.Spec
+
+/-- U8 J1 `documentExact`: `--json`'s writes = the stderr lines (when any), then the envelope, the
+last write, its exit. -/
+def documentExact : Prop :=
+  ∀ (err : List String) (e : FvdepCore.Doc.Envelope) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Doc.Answer.document err e) evs (some code) ↔ Document err e evs code
+
+/-- U8 J2 `sealedExact`: the shared layout check over a default result within the envelope's depth =
+`SealedS` (well-formed always; the envelope itself whenever that is well-formed, else fvdep's
+`internal` fault). -/
+def sealedExact : Prop :=
+  ∀ (empty : List (String × FvdepCore.Json.Value)) (_he : FvdepCore.Doc.fits 31 (.obj empty) = true)
+    (e : FvdepCore.Doc.Envelope), SealedS empty e (FvdepCore.Doc.Answer.sealed empty e)
+
+/-- U7 Part B B8 `admitJsonOrder`: a completed run of `fvdep admit … --json` = the admission's
+judging written apart (`JudgeRun`: the text run without its writes), then the text's stderr lines +
+the envelope of the result. -/
+def admitJsonOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs) (code : UInt32),
+    Plan.Runs (jsonPlan h lim p dir rev) evs (some code) ↔
+      FvdepAudit.Admit.Json.Spec.AdmitJsonRun h lim p dir rev evs code
+
+/-- U2 X5 for `fvdep admit … --json`: an interrupted run performed a prefix of a complete run
+written apart. -/
+def admitJsonPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs)
+    (_hr : Plan.Runs (jsonPlan h lim p dir rev) evs none),
+    ∃ rest code, FvdepAudit.Admit.Json.Spec.AdmitJsonRun h lim p dir rev (evs ++ rest) code
+
+/-- U7 Part B `admitJsonShared`: every run of `fvdep admit … --json`, completed or interrupted = a
+run of the text plan (so `admitNoWrite` + `frozenShared` hold of it), then output writes alone
+(escaped stderr lines, the envelope). -/
+def admitJsonShared : Prop :=
+  ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
+    (dir : String) (rev : Option String) (evs : FvdepAudit.Admit.Run.Spec.Evs) (r : Option UInt32)
+    (_hr : Plan.Runs (jsonPlan h lim p dir rev) evs r),
+    ∃ evs₁ evs₂,
+      evs = evs₁ ++ evs₂ ∧
+        Plan.Runs (FvdepCore.Admit.Plan.plan h lim p dir rev) evs₁ none ∧
+        ∀ x ∈ evs₂, FvdepAudit.Admit.Json.Spec.JsonWriteS x.1
+
+/-- U8 J2 under `admit` `admitJsonResults`: for a profile id within J's string cap, the printed
+envelope is well-formed always + = interface §6's layout (`envelopeS`) whenever that layout is, else
+fvdep's `internal` fault. -/
+def admitJsonResults : Prop :=
+  ∀ (pid : String) (_hp : pid.utf8ByteSize ≤ FvdepCore.Json.maxStringBytes) (j : Judged),
+    SealedS (FvdepAudit.Admit.Json.Spec.resultS pid none [])
+      (FvdepAudit.Admit.Json.Spec.envelopeS pid j) (envelope pid j)
+
+/-- U7 Part B B8 `admitJsonExit`: the layout's exit = the text's (2 > 1 > 0); the printed
+envelope's = the text's while that layout is well-formed, else 2. -/
+def admitJsonExit : Prop :=
+  ∀ (pid : String) (j : Judged),
+    (FvdepAudit.Admit.Json.Spec.envelopeS pid j).exit.code = j.text.2.2 ∧
+      (pid.utf8ByteSize ≤ FvdepCore.Json.maxStringBytes →
+        (envelope pid j).exit.code =
+          if (FvdepAudit.Admit.Json.Spec.envelopeS pid j).wellFormed then j.text.2.2 else 2)
+
+/-- U7 Part B B·T `trustJsonDocument`: `fvdep trust --json`'s plan = the shared envelope write of
+its document. -/
+def trustJsonDocument : Prop :=
+  ∀ p : FvdepCore.Judge.VProfile,
+    FvdepCore.Trust.jsonPlan p = FvdepCore.Doc.Answer.document [] (FvdepCore.Trust.envelope p)
+
+/-- U7 Part B B·T `trustJsonOrder`: a completed run of `fvdep trust --json` = the envelope's one
+write + its exit. -/
+def trustJsonOrder : Prop :=
+  ∀ (p : FvdepCore.Judge.VProfile) (evs : Evs) (code : UInt32),
+    Plan.Runs (FvdepCore.Trust.jsonPlan p) evs (some code) ↔
+      Document [] (FvdepCore.Trust.envelope p) evs code
+
+/-- U8 J2 under `trust` `trustJsonResults`: the printed envelope is well-formed always + = its
+layout (the profile's persisted form, each residue with its reason) whenever that layout is, else
+fvdep's `internal` fault. -/
+def trustJsonResults : Prop :=
+  ∀ p : FvdepCore.Judge.VProfile,
+    SealedS FvdepAudit.Trust.Json.emptyS (answerS .trust .ok none (FvdepAudit.Trust.Json.resultS p))
+      (FvdepCore.Trust.envelope p)
+
+end FvdepLedger.Rows.JsonClaims
 
 namespace FvdepLedger.Rows.AdmitStageClaims
 
@@ -7492,7 +7612,8 @@ def residue : List Residue :=
           "Lean's default kernel, con-leche's machine-checked consistency theorem for " ++
           "`--verified`, NanoDa an independent implementation); K2's table maps each exit code " ++
           "+ output (texts from the toolchain's sources, each class measured on the pinned " ++
-          "binaries: C's raw controls, stage `verification-canaries`, + `R.forged`); C's " ++
+          "binaries: C's raw controls, stage `verification-canaries`, + `R.forged`); " ++
+          "C's " ++
           "canaries run each against known-good + known-false inputs"
       ruling := "kernels (diversity above)"
       boundary := [] },
@@ -7859,10 +7980,13 @@ def cliRow : Row :=
         "line of that command, `commandUsage`, else fvdep's) + stdout empty. The plan performs " ++
         "exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of " ++
         "them; it never reads or replaces a file. The usage refusal the leading-refusal claims " ++
-        "name = an empty stdout, fvdep's usage on stderr, exit 2 (`cliUsageErrorExact`)."
+        "name = an empty stdout, fvdep's usage on stderr, exit 2 (`cliUsageErrorExact`). " ++
+        "`--json` for `show`, `profile` + `admit` = the option written apart (`cliJson`: " ++
+        "before a standalone `--`, never an option's value)."
     claims :=
       [(``cliStreams, ``Cli.run_streams), (``cliPlanComplete, ``Cli.plan_complete),
-        (``cliPlanInterrupted, ``Cli.plan_interrupted), (``cliUsageErrorExact, ``Cli.usageError_eq)]
+        (``cliPlanInterrupted, ``Cli.plan_interrupted), (``cliUsageErrorExact, ``Cli.usageError_eq),
+        (``cliJson, ``FvdepAudit.Doc.Answer.Proof.takeJson_exact)]
     subject := ``Cli.plan
     path := [``main, ``Cli.plan]
     noCaller := ""
@@ -7886,6 +8010,46 @@ def trustRow : Row :=
     noCaller := "support"
     residue := ["runtime"]
     unproven := ["literal"] }
+
+/-- U7 Part B B·T: `fvdep trust --json`. -/
+def trustJsonRow : Row :=
+  { component := `FvdepCore.Trust
+    contract := "U7 Part B B·T; docs/interface.md §6"
+    claim :=
+      "`fvdep trust --json` = one envelope (`trustJsonOrder`) holding the " ++
+        "profile's persisted form " ++
+        "+ each residue with its reason, or fvdep's `internal` fault when the document would " ++
+        "leave schema 1 (`trustJsonResults`); the line is routed to this plan over " ++
+        "`verification` (`cliTrust`). The reasons = tested data (the text row)."
+    claims :=
+      [(``JsonClaims.trustJsonOrder, ``FvdepAudit.Trust.Json.trust_exact),
+        (``JsonClaims.trustJsonResults, ``FvdepAudit.Trust.Json.trust_results),
+        (``cliTrust, ``Cli.plan_trust)]
+    subject := ``FvdepCore.Trust.jsonPlan
+    path := [``main, ``Cli.plan, ``FvdepCore.Trust.jsonPlan]
+    noCaller := ""
+    residue := ["interpreter", "sha", "runtime", "os"]
+    unproven := ["literal"] }
+
+/-- U8 J1: `--json`'s writes. -/
+def jsonWritesRow : Row :=
+  { component := `FvdepCore.Doc.Answer
+    contract := "U8 J1, J2; docs/interface.md §1, §6"
+    claim :=
+      "`--json`'s writes = the stderr lines, then the envelope, the last write, + the " ++
+        "envelope's exit (`documentExact`), `trust`'s among them (`trustJsonDocument`, " ++
+        "`cliTrust`); the layout check behind every report's envelope, `fvdep-grow`'s " ++
+        "included, = J2's (`sealedExact`)."
+    claims :=
+      [(``cliTrust, ``Cli.plan_trust),
+        (``JsonClaims.trustJsonDocument, ``FvdepAudit.Trust.Json.trust_document),
+        (``JsonClaims.documentExact, ``FvdepAudit.Doc.Answer.Proof.runs_document),
+        (``JsonClaims.sealedExact, ``FvdepAudit.Doc.Answer.Proof.sealed_exact)]
+    subject := ``FvdepCore.Doc.Answer.document
+    path := [``main, ``Cli.plan, ``FvdepCore.Trust.jsonPlan, ``FvdepCore.Doc.Answer.document]
+    noCaller := ""
+    residue := ["interpreter", "sha", "runtime", "os"]
+    unproven := [] }
 
 def planRow : Row :=
   { component := `FvdepCore.Plan
@@ -9809,8 +9973,9 @@ def admitPlanRow : Row :=
         "kernels accepted) — until an infrastructure outcome, the results; each stop = its " ++
         "lines + exit (`admitOrder`); an " ++
         "interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart " ++
-        "(`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan " ++
-        "with SHA-256, T's default limits + `verification` (`cliAdmit`); " ++
+        "(`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed (`cliAdmit`) " ++
+        "to this plan with SHA-256, T's default limits + `verification`, or to `--json`'s " ++
+        "(`cliAdmitPlan`); " ++
         "a line outside it, `admit " ++
         "--help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's " ++
         "effects = admission effects + output writes, no project file (`admitNoWrite`), each " ++
@@ -9824,10 +9989,40 @@ def admitPlanRow : Row :=
         (``AdmitClaims.admitNoWrite, ``FvdepAudit.Admit.Run.Proof.admit_no_write),
         (``AdmitClaims.admitLines, ``FvdepAudit.Admit.Run.Proof.admit_lines),
         (``AdmitClaims.frozenShared, ``FvdepAudit.Admit.Run.Proof.admit_frozen_shared),
-        (``cliAdmit, ``Cli.plan_admit), (``cliAdmitArgs, ``Cli.admitArgs_eq),
+        (``cliAdmit, ``Cli.plan_admit), (``cliAdmitPlan, ``Cli.admitPlan_eq),
+        (``cliAdmitArgs, ``FvdepAudit.Admit.Json.Proof.admit_args_eq),
         (``cliAdmitUsage, ``Cli.run_admit_malformed)]
     subject := ``FvdepCore.Admit.Plan.plan
-    path := [``main, ``Cli.plan, ``FvdepCore.Admit.Plan.plan]
+    path := [``main, ``Cli.plan, ``Cli.admitPlan, ``FvdepCore.Admit.Plan.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
+        "lean-parser", "observe-driver", "kernels", "export-parse", "toolchain-install",
+        "project-snapshot", "sha", "toml-parse", "runtime", "os"]
+    unproven := [] }
+
+/-- U7 Part B B8: `fvdep admit … --json`. -/
+def admitJsonRow : Row :=
+  { component := `FvdepCore.Admit.Bridge
+    contract := "U7 Part B B1, B8; docs/interface.md §6"
+    claim :=
+      "`fvdep admit … --json` as a pure effect plan = the text's judging, then the " ++
+        "text's stderr " ++
+        "lines + one envelope (`admitJsonOrder`), an interrupted run a prefix of one " ++
+        "(`admitJsonPrefix`); every run's effects = a run of the text plan's + output writes " ++
+        "(`admitJsonShared`); the envelope = interface §6's layout, or fvdep's `internal` fault " ++
+        "when the document would leave schema 1 (`admitJsonResults`), its exit the text's, or 2 " ++
+        "with that fault (`admitJsonExit`); a line with `--json` is routed to it (`cliAdmit`, " ++
+        "`cliAdmitPlan`)."
+    claims :=
+      [(``JsonClaims.admitJsonOrder, ``FvdepAudit.Admit.Json.Proof.json_exact),
+        (``JsonClaims.admitJsonPrefix, ``FvdepAudit.Admit.Json.Proof.json_prefix),
+        (``JsonClaims.admitJsonShared, ``FvdepAudit.Admit.Json.Proof.json_shared),
+        (``JsonClaims.admitJsonResults, ``FvdepAudit.Admit.Json.Proof.json_results),
+        (``JsonClaims.admitJsonExit, ``FvdepAudit.Admit.Json.Proof.json_exit),
+        (``cliAdmit, ``Cli.plan_admit), (``cliAdmitPlan, ``Cli.admitPlan_eq)]
+    subject := ``FvdepCore.Admit.Bridge.jsonPlan
+    path := [``main, ``Cli.plan, ``Cli.admitPlan, ``FvdepCore.Admit.Bridge.jsonPlan]
     noCaller := ""
     residue :=
       ["interpreter", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain",
@@ -11007,11 +11202,12 @@ def profileCheckPlanRow : Row :=
         "folded, the final writes, each effect with its parameters), an interrupted run a " ++
         "prefix of one (`profilePrefix`); C1's single entry = C1 written apart " ++
         "(`checkTargetExact`); one operation's fold = C5 written apart (`profileVerdict`: " ++
-        "positions counted, the first mismatch's line, the first infrastructure observation); " ++
+        "positions counted, the first mismatch, the first infrastructure observation); " ++
         "the plain-name guard (`plainRefsExact`) + the request check (`requestsBound`: the " ++
         "stream = each record's §8 object as J's canonical text + LF, written apart) exact; " ++
         "every effect = R1's, T1 without pins, the discovery, the view, an export, a sample " ++
-        "step, an adapter step or a text write (`profileAllowed`); every text write = whole " ++
+        "step, an adapter step or an output write (`profileAllowed`); `--json`'s envelopes = " ++
+        "their layouts (`profileResults`); every text write = whole " ++
         "LF-ended lines with no raw Cc (`profileLines`); the `profile` grammar exact " ++
         "(`cliProfileArgs`) + routed (`cliProfile`); `profile`'s help = exit 0 + its usage on " ++
         "stdout (`cliProfileHelp`); a line outside the grammar = exit 2 + its usage alone " ++
@@ -11027,6 +11223,8 @@ def profileCheckPlanRow : Row :=
         (``ProfileCheckClaims.checkTargetExact,
           ``FvdepAudit.Workflow.ProfileCheck.Proof.checkTarget_exact),
         (``ProfileCheckClaims.profileVerdict, ``FvdepAudit.Workflow.ProfileCheck.Proof.opOut_exact),
+        (``ProfileCheckClaims.profileResults,
+          ``FvdepAudit.Workflow.ProfileCheck.Proof.check_results),
         (``ProfileCheckClaims.plainRefsExact,
           ``FvdepAudit.Workflow.ProfileCheck.Proof.plainRefs_exact),
         (``ProfileCheckClaims.requestsBound,
@@ -11829,7 +12027,9 @@ def showPlanRow : Row :=
         "an interrupted run a prefix of one (`showPrefix`); every effect = R1's, " ++
         "T1 without kernel pins, the discovery, the view, an export or an output " ++
         "(`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); " ++
-        "every text write = whole LF-ended lines with no raw Cc (`showLines`); the `show` " ++
+        "every text write = whole LF-ended lines with no raw Cc (`showLines`); " ++
+        "`--json`'s envelope " ++
+        "= interface §6's layout over `index.json`'s objects (`showResults`); the `show` " ++
         "option/operand grammar exact (`cliShowArgs`) + a line of it routed to this plan " ++
         "(`cliShow`); " ++
         "`show`'s help = exit 0 + its usage on stdout (`cliShowHelp`); a line outside the " ++
@@ -11842,6 +12042,7 @@ def showPlanRow : Row :=
         (``ShowPlanClaims.showPrefix, ``FvdepAudit.Workflow.Report.Proof.show_prefix),
         (``ShowPlanClaims.showAllowed, ``FvdepAudit.Workflow.Report.Proof.show_allowed),
         (``ShowPlanClaims.showLines, ``FvdepAudit.Workflow.Report.Proof.show_lines),
+        (``ShowPlanClaims.showResults, ``FvdepAudit.Workflow.Report.Proof.show_results),
         (``ShowPlanClaims.showProfiles, ``FvdepAudit.Workflow.Report.Proof.shown_exact),
         (``ShowPlanClaims.showProfilesRemoved, ``FvdepAudit.Workflow.Report.Proof.found_exact),
         (``cliShow, ``Cli.plan_show),
@@ -12979,7 +13180,7 @@ def growSelectRow : Row :=
 
 /-- U13 A10: the admission bridge. -/
 def growAdmissionRow : Row :=
-  { component := `FvdepCore.Grow.Admission
+  { component := `FvdepCore.Admit.Bridge
     contract := "U13 A10"
     claim :=
       "`fvdep admit`'s plan = the bridge's typed result, then its writes (`admissionBridge`); " ++
@@ -12990,7 +13191,7 @@ def growAdmissionRow : Row :=
       [(``AdmissionClaims.admissionBridge, ``FvdepAudit.Grow.Admission.Proof.bridge),
         (``AdmissionClaims.judgeExact, ``FvdepAudit.Grow.Admission.Proof.judge_exact),
         (``AdmissionClaims.judgeResults, ``FvdepAudit.Grow.Admission.Proof.judge_results)]
-    subject := ``FvdepCore.Grow.Admission.judge
+    subject := ``FvdepCore.Admit.Bridge.judge
     path := []
     noCaller := "support"
     residue := []
@@ -12998,13 +13199,13 @@ def growAdmissionRow : Row :=
 
 /-- U13 A10 + R4: the admission's text. -/
 def growAdmissionTextRow : Row :=
-  { component := `FvdepCore.Grow.Admission
+  { component := `FvdepCore.Admit.Bridge
     contract := "U13 A10, R4"
     claim :=
       "`Judged.text` = what `fvdep admit`'s writes print for the result: its stdout lines, " ++
         "its stderr lines, its exit (`textExact`)."
     claims := [(``AdmissionClaims.textExact, ``FvdepAudit.Grow.Admission.Proof.text_exact)]
-    subject := ``FvdepCore.Grow.Admission.Judged.text
+    subject := ``FvdepCore.Admit.Bridge.Judged.text
     path := []
     noCaller := "support"
     residue := []
@@ -13136,7 +13337,8 @@ def growQueueListRow : Row :=
     claim :=
       "A completed run of `queue list` = `ListRun` (`queueListOrder`: S1's root — absent = " ++
         "no output, nothing created —, `state.json` read, one line per entry in queue order; no " ++
-        "lock, no clock); a parsed `queue list` line runs this plan (`cliGrowRoutes`); its " ++
+        "lock, no clock); `--json`: the envelope over the same entries (`queueS`, its stop " ++
+        "codes `stopCodeS`); a parsed `queue list` line runs this plan (`cliGrowRoutes`); its " ++
         "prefix, allowed effects + lines = `growQueueAddRow`'s claims."
     claims :=
       [(``GrowQueueClaims.queueListOrder, ``FvdepAudit.Grow.Queue.Proof.runs_list),
@@ -13253,8 +13455,9 @@ def growNextRow : Row :=
         "S5's settings, S6's snapshot, B6's clock, then E5's local result before any base read, " ++
         "else G2's base read + the selection from no earlier answer over the run's answers " ++
         "(`SelectS`), its requests in one staging directory, the staging's removal issued " ++
-        "(best effort: a leftover = F3's sweep), then the outcome's lines); the lines' stream " ++
-        "+ exit (`nextReport`); one registry request's effects + outcome (`fetchShape`); an " ++
+        "(best effort: a leftover = F3's sweep), then the outcome's lines, or with `--json` the " ++
+        "envelope); the lines' stream + exit, the same result as data (`nextReport`: `nextS`); " ++
+        "one registry request's effects + outcome (`fetchShape`); an " ++
         "interrupted run = a prefix of a completed one (`nextPrefix`); " ++
         "every effect = one `NextAllowed` names: read-only, each registry request to " ++
         "`https://registry.npmjs.org/` (16 MiB, 60 s) into a staging directory under a root, " ++
@@ -13544,7 +13747,8 @@ def growStatusRow : Row :=
         "one = its one line, exit 0, nothing created —, S4's state, S5's settings, " ++
         "S6's snapshot, " ++
         "B6's clock, the free space, G4's repository reads, F3's listings, then the report's " ++
-        "lines + its exit: 2 while a record is damaged); an interrupted run = a prefix of a " ++
+        "lines, or with `--json` the envelope over `statusS`, + its exit: 2 while a record is " ++
+        "damaged); an interrupted run = a prefix of a " ++
         "completed one (`growStatusPrefix`); every effect = one `StatusAllowed` names: " ++
         "read-only, " ++
         "each git run one of G4's three reads under G1's options, each listing F3's " ++
@@ -13735,13 +13939,13 @@ def ledger : Ledger :=
         judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow,
         observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow,
         observeDriverRow, observeRunRow, compiledCodeRow, admitPlanRow, admitDiscoverRow,
-        admitEntryRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow,
-        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
-        feedEntryRow, libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow,
-        libraryToolchainRow, protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow,
-        wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow,
-        wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow,
-        wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
+        admitEntryRow, admitJsonRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow,
+        judgeProfileRow, projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow,
+        libraryBatchRow, feedEntryRow, libraryHeadRow, libraryStartRow, libraryPinRow,
+        libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow, wireResultRow,
+        wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
+        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
+        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
         oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
         stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
         toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
@@ -13752,19 +13956,20 @@ def ledger : Ledger :=
         lockPlanRow, statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow,
         classifyRow, transportPathRow, transportOriginRow, transportDescriptorRow,
         transportSelectionRow, transportFilesRow, transportSourceRow, transportedRow, diffPlanRow,
-        upgradePlanRow, listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow,
-        sampleEmitRow, sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow,
-        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
-        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
-        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
-        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
-        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow,
-        scanTextRow, scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
-        scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
-        scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
-        growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,
-        growAdmissionRow, growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow,
-        growCliRow, growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
+        upgradePlanRow, jsonWritesRow, trustJsonRow, listPlanRow, showPlanRow, briefPlanRow,
+        profileCheckPlanRow, sampleReadRow, sampleEmitRow, sampleOneArgRow, samplePairArgsRow,
+        adapterReplyRow, adapterInputsRow, differentialRow, workflowFilesRow, entryAbiRow,
+        fileKindRow, profileTypesRow, profileRecordRow, profileRequestRow, profileTableRow,
+        profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
+        profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
+        clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
+        clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow, scanTomlRow, scanRegexRow,
+        scanYamlRow, scanModelRow, scanGraphRow, scanSriRow, scanClassifyRow, scanCandsRow,
+        scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow, scanUvRow, scanLakeRow, scanNpmRow,
+        scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow, growStateRow, growRankingRow,
+        growConfigRow, growBudgetRow, growMoveRow, growSelectRow, growAdmissionRow,
+        growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow, growCliRow,
+        growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
         growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growInputRow,
         growFinishRow, growDropRow, growAdmitPlanRow, growRefsRow, growStatusRow, growRootRow,
         growCommitRow, growEmitRow, growExecuteRow, growHttpRow]

@@ -11,7 +11,7 @@ namespace FvdepAudit.Grow.Classify.Proof
 
 open FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Index FvdepCore.Index.Registry
 open FvdepAudit.Doc.Spec FvdepAudit.Admit.Run.Spec FvdepAudit.Admit.Run.Proof
-open FvdepCore.Grow.Admission FvdepCore.Grow.Classify FvdepAudit.Grow.Classify.Spec
+open FvdepCore.Admit.Bridge FvdepCore.Grow.Classify FvdepAudit.Grow.Classify.Spec
 
 /-! ## Texts -/
 
@@ -473,10 +473,10 @@ theorem classify_exact (key : String) (base : IndexFile) (sha : String) (j : Jud
     | refused ls =>
       cases ls with
       | nil =>
-        simp only [classify, ClassS, List.headD_nil, stopText_eq]
+        simp only [classify, ClassS, stopText_eq]
         exact eq_comm
       | cons l ls =>
-        simp only [classify, ClassS, List.headD_cons, stopText_eq]
+        simp only [classify, ClassS, stopText_eq]
         exact eq_comm
   | empty =>
     simp only [classify, ClassS, noEntryText, stopText_eq]
@@ -581,10 +581,10 @@ theorem classify_shape (key : String) (base : IndexFile) (sha : String) (j : Jud
   cases j with
   | global g =>
     cases g with
-    | fail l => exact .inr (.inl ⟨l, rfl⟩)
+    | fail st => exact .inr (.inl ⟨st.line, rfl⟩)
     | refused ls => exact .inr (.inr (.inl ⟨_, rfl⟩))
   | empty => exact .inl ⟨_, rfl⟩
-  | build l => exact .inr (.inl ⟨l, rfl⟩)
+  | build st => exact .inr (.inl ⟨st.line, rfl⟩)
   | results c pid rs =>
     simp only [classify]
     split

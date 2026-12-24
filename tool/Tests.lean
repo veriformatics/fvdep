@@ -4601,7 +4601,8 @@ def kCases : List (String × (Unit → Bool)) :=
       kernelLine (kExit 1 "out line\n" "") == "out line" &&
         kernelLine (kExit 1 "o\n" "\n  \nerr line\nmore") == "err line" &&
         kernelLine (kExit 1 "" "") == "(no output)" &&
-        kernelLine (kExit 1 "" (notes ++ "con-leche: invalid: c\n")) == "con-leche: invalid: c" &&
+        kernelLine
+            (kExit 1 "" (notes ++ "con-leche: invalid: c\n")) == "con-leche: invalid: c" &&
         kernelLine (kExit 0 "o\n" "con-leche: stats: a\n") == "o" &&
         kernelLine (run .empty ((kText "e π\n").push 0xff)) == "e π" &&
         kernelLine (run ((kText "o π\n").push 0xff) .empty) == "o π" &&
@@ -7087,7 +7088,7 @@ def cases : List (String × (Unit → Bool)) :=
             head := .pinned Core.commit
             exit := .ok }
       let json (n : Nat) : String :=
-        FvdepCore.Index.Command.textOfBytes (FvdepCore.Workflow.Check.jsonLine (env n))
+        FvdepCore.Index.Command.textOfBytes (FvdepCore.Doc.Answer.jsonLine (env n))
       let rt := FvdepCore.Workflow.Status.reasonText
       let as (k : Nat) : String := String.ofList (List.replicate k 'a')
       let field (s : String) : String := "\"detail\":\"" ++ s ++ "\""
@@ -7114,7 +7115,7 @@ def cases : List (String × (Unit → Bool)) :=
               delivered := false
               head := .pinned Core.commit
               exit := .negative }
-        let json := FvdepCore.Index.Command.textOfBytes (FvdepCore.Workflow.Check.jsonLine env)
+        let json := FvdepCore.Index.Command.textOfBytes (FvdepCore.Doc.Answer.jsonLine env)
         let xs := String.ofList (List.replicate 65495 'x')
         let field := "\"disagreement\":\"fvdep.lock lists a." ++ xs ++ ", whic [truncated]\""
         (FvdepCore.Workflow.Check.disagreementText (.extra m)).utf8ByteSize > 65536 &&
@@ -7460,7 +7461,7 @@ def showRun (target : String) (snap : Except Library.Refusal Oracle.Snap) :
       | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
       | .snapshot none _ => .snapshot snap
       | _ => .done)
-    20 (Workflow.Report.showPlan (fun _ => "") {} ⟨target, none⟩)
+    20 (Workflow.Report.showPlan (fun _ => "") {} ⟨target, none, false⟩)
 
 /-- The index with \`base64.decode@1.0.0\` removed (its notice beside it) + ListT's operations. -/
 def removedSnap : Option Oracle.Snap :=
@@ -7517,7 +7518,7 @@ def resolveRun (target : String) : List String × Option UInt32 :=
         | .workflow (.tools _) => .workflow (.tools (.ok "fp"))
         | .workflow (.closure _ _ _) => .workflow (.closure (.error "gone"))
         | _ => .done)
-      20 (Workflow.Report.showPlan (fun _ => "") {} ⟨target, none⟩)
+      20 (Workflow.Report.showPlan (fun _ => "") {} ⟨target, none, false⟩)
 
 /-- `show` or `brief` of `base64.encode` over ListT's operations, T1 refused. -/
 def t1Run (cmd : String) : List String × Option UInt32 :=
@@ -7531,8 +7532,9 @@ def t1Run (cmd : String) : List String × Option UInt32 :=
         | .workflow (.tools _) => .workflow (.tools (.error ⟨.toolMissing, "bwrap is missing"⟩))
         | _ => .done)
       20
-      (if cmd == "show" then Workflow.Report.showPlan (fun _ => "") {} ⟨"base64.encode", none⟩
-      else Workflow.Report.briefPlan (fun _ => "") {} ⟨"base64.encode", none⟩)
+      (if cmd == "show" then
+        Workflow.Report.showPlan (fun _ => "") {} ⟨"base64.encode", none, false⟩
+      else Workflow.Report.briefPlan (fun _ => "") {} ⟨"base64.encode", none, false⟩)
 
 def cases : List (String × (Unit → Bool)) :=
   [("show: the printer — arrows, applications, a parenthesized domain + argument (U8 R3)", fun _ =>
@@ -7675,7 +7677,7 @@ def briefRun (target : String) (snap : Except Library.Refusal Oracle.Snap) :
       | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
       | .snapshot none _ => .snapshot snap
       | _ => .done)
-    20 (Workflow.Report.briefPlan (fun _ => "") {} ⟨target, none⟩)
+    20 (Workflow.Report.briefPlan (fun _ => "") {} ⟨target, none, false⟩)
 
 /-- `brief <target>` over ListT's operations: T1 answered, K2's discovery refused with `gone`. -/
 def resolveRun (target : String) : List String × Option UInt32 :=
@@ -7689,7 +7691,7 @@ def resolveRun (target : String) : List String × Option UInt32 :=
         | .workflow (.tools _) => .workflow (.tools (.ok "fp"))
         | .workflow (.closure _ _ _) => .workflow (.closure (.error "gone"))
         | _ => .done)
-      20 (Workflow.Report.briefPlan (fun _ => "") {} ⟨target, none⟩)
+      20 (Workflow.Report.briefPlan (fun _ => "") {} ⟨target, none, false⟩)
 
 def removedLine (ref id : String) : String :=
   s!"err:{ref} was removed from the library (last commit {CheckT.pin}). Run fvdep show {id} " ++
@@ -9423,7 +9425,7 @@ def loopRun (lim : Check.Limits) (samples : Nat → Except Cause String)
     (adapter : Nat → Except Cause AdapterObs) (ops : List (Index.Registry.ProfileOp × Part)) :
     List String × Option UInt32 :=
   traceL (answerL samples adapter) 40
-    (ProfileCheck.loop lim "p@1.0.0" `M "/v" "/d" ["python3", "a.py"] 0 {} ops)
+    (ProfileCheck.loop ⟨false, Core.commit⟩ lim "p@1.0.0" `M "/v" "/d" ["python3", "a.py"] 0 {} ops)
 
 def req (op : String) (args : List Nat) : String :=
   "{\"args\":[" ++ ",".intercalate (args.map toString) ++ "],\"op\":\"" ++ op ++ "\"}\n"
@@ -9440,7 +9442,7 @@ def planRun (target : String) (argv : Option (List String)) : List String × Opt
         | .snapshot none _ => .snapshot (.ok s)
         | .workflow (.closure _ _ _) => .workflow (.closure (.error "gone"))
         | _ => .done)
-      20 (ProfileCheck.plan (fun _ => "") {} ⟨r, none, argv⟩)
+      20 (ProfileCheck.plan (fun _ => "") {} ⟨r, none, argv, false⟩)
   | _, _ => ([], none)
 
 def targetOf (s : String) : Option Index.ProfileRow :=
@@ -14285,7 +14287,7 @@ end GrowSchedT
 namespace GrowAdmitT
 
 open Lean FvdepCore FvdepCore.Admit FvdepCore.Admit.Plan FvdepCore.Index FvdepCore.Index.Registry
-open FvdepCore.Grow.Admission FvdepCore.Grow.Classify
+open FvdepCore.Admit.Bridge FvdepCore.Grow.Classify
 
 /-- The bridge's result over the answers (fuel-bounded). -/
 def traceJ (answer : Admit.Eff → Admit.Response) : Nat → Plan Judged → Option Judged
@@ -14421,7 +14423,7 @@ def cases : List (String × (Unit → Bool)) :=
         cl none ==
             some (.refused "REFUSED library: Fvdep.X failed to build: Fvdep/X.lean:1:4: oops") &&
           cl (some "main") == some (.infra "--base main names no commit of /lib") &&
-            classify key base0 hex (.global (.refused ["REFUSED a: x", "REFUSED b: y"])) ==
+            classify key base0 hex (.global (.refused [("a", "x"), ("b", "y")])) ==
               .refused "REFUSED a: x"),
     ("grow admit: the precedence over typed results — infrastructure, then a refusal (any " ++
         "target), then the key's entries (R2 (1)–(4))",
@@ -14488,19 +14490,22 @@ def cases : List (String × (Unit → Bool)) :=
     ("grow admit: every text = A5's stop line — §1-escaped, cut to 1,024 bytes, an empty line " ++
         "= the fallback; each class's exit = the admission's (R2, A5, C2)",
       fun _ =>
-      let long := "REFUSED x: a\x07" ++ String.ofList (List.replicate 2000 'b')
+      let why := "a\x07" ++ String.ofList (List.replicate 2000 'b')
+      let long := "REFUSED x: " ++ why
+      let io (l : String) : Workflow.Stop := .plain .io l
       let t := FvdepCore.Profile.cutDetail (FvdepCore.Doc.escapeControls long)
       let l := lists [] [pub1] [pre1]
       let js : List Judged :=
-        [.global (.refused [long]), .global (.refused []), .global (.fail "infra io: x"), .empty,
-          .build "infra io: y", res l [.admitted "s", .preview "t" 1 []],
+        [.global (.refused [("x", why)]), .global (.refused []), .global (.fail (io "infra io: x")),
+          .empty, .build (io "infra io: y"), res l [.admitted "s", .preview "t" 1 []],
           res l [.refused "s" "r" []], res l [.infra "s" ⟨.io, "z"⟩ []], res l []]
-      classify key base0 hex (.global (.refused [long])) == .refused t && t.utf8ByteSize ≤ 1024 &&
+      classify key base0 hex (.global (.refused [("x", why)])) == .refused t &&
+        t.utf8ByteSize ≤ 1024 &&
         (t.splitOn "\\u0007").length == 2 &&
           classify key base0 hex (.global (.refused [])) ==
               .refused "the admission printed no message" &&
-            classify key base0 hex (.build "") == .infra "the admission printed no message" &&
-              classify key base0 hex (.global (.fail "infra io: x")) == .infra "infra io: x" &&
+            classify key base0 hex (.build (io "")) == .infra "the admission printed no message" &&
+              classify key base0 hex (.global (.fail (io "infra io: x"))) == .infra "infra io: x" &&
                 js.all (exitOk base0))]
 
 end GrowAdmitT
@@ -15326,18 +15331,24 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       parse ["queue", "add", "npm:a"] == some (.queueAdd "npm:a") &&
         parse ["queue", "remove", "npm:@s/n@1.2#v"] == some (.queueRemove "npm:@s/n@1.2#v") &&
-        parse ["queue", "list"] == some .queueList && parse ["rank"] == some (.rank none) &&
+        parse ["queue", "list"] == some (.queueList false) &&
+        parse ["queue", "list", "--json"] == some (.queueList true) &&
+        parse ["rank"] == some (.rank none) &&
         parse ["rank", "--candidates", "c.txt"] == some (.rank (some "c.txt")) &&
-        parse ["next"] == some .next && parse ["start"] == some .start &&
+        parse ["next"] == some (.next false) && parse ["next", "--json"] == some (.next true) &&
+        parse ["start"] == some .start &&
         parse ["input", "3", "https://example.org/x"] == some (.input 3 "https://example.org/x") &&
         parse ["admit", "2147483648"] == some (.admit 2147483648) &&
         parse ["finish", "1", "--decline", "out of scope"] ==
           some (.finish 1 .decline "out of scope") &&
         parse ["finish", "1", "--abandon", "more time"] == some (.finish 1 .abandon "more time") &&
-        parse ["attach", "7"] == some (.attach 7) && parse ["status"] == some .status),
+        parse ["attach", "7"] == some (.attach 7) &&
+        parse ["status"] == some (.status false) &&
+        parse ["status", "--json"] == some (.status true)),
     ("grow cli: C1 — anything else is no command (tester-16's malformed lines + targets)",
       fun _ =>
-      [[], ["not-a-command"], ["status", "--json"],
+      [[], ["not-a-command"], ["start", "--json"], ["--json", "status"],
+            ["status", "--json", "--json"],
             ["finish", "1", "--abandon", "x", "--decline", "y"], ["queue", "list", "extra"],
             ["rank", "--candidates"], ["rank", "--candidates", "a", "--candidates", "b"],
             ["rank", "--candidates", ""], ["rank", "--candidates", "-x"],
@@ -15356,12 +15367,12 @@ def cases : List (String × (Unit → Bool)) :=
         ["0", "01", "+1", "-1", "", "2147483649", "1 ", "1e3", "٣"].all (attemptArg · == none)),
     ("grow cli: C1 — --version names fvdep's version; the help on stdout, exit 0",
       fun _ =>
-      fixed ["--version"] == ⟨[s!"fvdep-grow {Fvdep.version}"], [], 0⟩ &&
-        fixed ["--help"] == ⟨help, [], 0⟩ && fixed ["help"] == ⟨help, [], 0⟩ &&
+      fixed ["--version"] == ⟨[s!"fvdep-grow {Fvdep.version}"], [], 0, []⟩ &&
+        fixed ["--help"] == ⟨help, [], 0, []⟩ && fixed ["help"] == ⟨help, [], 0, []⟩ &&
         ["queue", "rank", "next", "start", "input", "admit", "finish", "attach", "status"].all
           fun c =>
           match fixed [c, "--help"] with
-          | ⟨out, [], 0⟩ => !out.isEmpty && out.head?.any (·.startsWith "Usage: fvdep-grow")
+          | ⟨out, [], 0, []⟩ => !out.isEmpty && out.head?.any (·.startsWith "Usage: fvdep-grow")
           | _ => false),
     ("grow cli: C1 — a usage refusal = one stderr line, stdout empty, exit 2; a queue line's " ++
         "names npm",
@@ -15370,7 +15381,7 @@ def cases : List (String × (Unit → Bool)) :=
             ["help", "--help"]].all
           (fun a =>
             match fixed a with
-            | ⟨[], [l], 2⟩ => l.startsWith "Usage: " && !l.contains '\n'
+            | ⟨[], [l], 2, _⟩ => l.startsWith "Usage: " && !l.contains '\n'
             | _ => false) &&
         ((fixed ["queue", "add", "crates:a@1"]).err.head?.any fun l =>
           (l.splitOn "npm:").length > 1))]
@@ -18598,7 +18609,7 @@ def judgedCases : List (String × (Unit → Bool)) :=
             adir j
         let (es, o) := traceS { nows := [1800000100] } 800 {} p
         !j.text.1.isEmpty &&
-          o == some ⟨j.text.1 ++ ["ATTEMPT 1 npm:a@1.0.0 admitted"], [], 0⟩ &&
+          o == some ⟨j.text.1 ++ ["ATTEMPT 1 npm:a@1.0.0 admitted"], [], 0, []⟩ &&
           (es.filterMap fun
                 | .grow (.putState _ s) =>
                   match readState (.bytes s) with
@@ -18624,7 +18635,7 @@ def judgedCases : List (String × (Unit → Bool)) :=
         ("admit dest " ++ adir ++ "/tree")),
     ("grow admit: C2 — a written state exits with the class's code; a refusal keeps its own",
       fun _ =>
-      let o : Grow.Outcome := ⟨["x"], [], 0⟩
+      let o : Grow.Outcome := ⟨["x"], [], 0, []⟩
       (exitAs (.growth "g") o).code == 1 && (exitAs (.infra "i") o).code == 2 &&
         (exitAs (.refused "r") o).code == 1 && (exitAs .admitted o).code == 0 &&
         (exitAs .drafted o).code == 0 && (exitAs .admitted (refusal ["busy"])).code == 2),
@@ -18654,6 +18665,285 @@ def judgedCases : List (String × (Unit → Bool)) :=
           r.map (fun o => (o.out, o.code)) == some (["OUT", "ATTEMPT 1 npm:a@1.0.0 admitted"], 0))]
 
 end GrowJudgingT
+
+namespace JsonDocT
+
+open FvdepCore
+open FvdepCore.Json (Value)
+
+/-- A plan's document over scripted answers: its stderr writes, then the one `outBytes`, the last
+write, + its exit; any other write on stdout = none. -/
+def docOf (answer : Eff → Response) : Nat → Plan UInt32 → Option (List String × ByteArray × UInt32)
+  | 0, _ | _, .pure _ => none
+  | n + 1, .step e k =>
+    match e with
+    | .outBytes b =>
+      match k .done with
+      | .pure c => some ([], b, c)
+      | _ => none
+    | .err s => (docOf answer n (k .done)).map fun r => (s :: r.1, r.2)
+    | .out _ => none
+    | _ => docOf answer n (k (answer e))
+
+def quiet : Eff → Response := fun _ => .done
+
+/-- The document read back (interface §6 + U3 J4): canonical bytes + LF, the envelope's seven
+members, the command, the exit (the plan's), a cause exactly on exit 2, the result's members →
+the result. -/
+def readBack (cmd : String) (code : Nat) (keys : List String)
+    (r : Option (List String × ByteArray × UInt32)) : Option Value := do
+  let (_, b, c) ← r
+  let .ok v := FvdepCore.Json.decode (b.extract 0 (b.size - 1)) | none
+  let .obj ms := v | none
+  let .obj result ← ms.lookup "result" | none
+  let ok :=
+    b.data == ((FvdepCore.Json.print v).push 0x0A).data &&
+      ms.map (·.1) == ["command", "error", "exit", "result", "schema", "status", "trusted"] &&
+      ms.lookup "command" == some (.str cmd) &&
+      ms.lookup "schema" == some (.int 1) &&
+      ms.lookup "exit" == some (.int code) &&
+      c.toNat == code &&
+      (ms.lookup "error" == some .null) == (code != 2) &&
+      result.map (·.1) == keys
+  if ok then some (.obj result) else none
+
+/-- The error's code of a document. -/
+def causeOf (r : Option (List String × ByteArray × UInt32)) : Option Value := do
+  let (_, b, _) ← r
+  let .ok v := FvdepCore.Json.decode (b.extract 0 (b.size - 1)) | none
+  (← v.get? "error").get? "code"
+
+/-- The member at a path of keys. -/
+def at? (v : Option Value) (path : List String) : Option Value :=
+  path.foldl (fun v k => v.bind (·.get? k)) v
+
+def lenAt (v : Option Value) (path : List String) : Option Nat :=
+  match at? v path with
+  | some (.arr xs) => some xs.length
+  | _ => none
+
+def showKeys : List String :=
+  ["abi", "notices", "operation", "profiles", "removed", "spec", "versions"]
+
+/-- `show --json` over the head snapshot `s`; T1 answers, the export's closure is refused. -/
+def showDoc (target : String) (s : Option Oracle.Snap) :
+    Option (List String × ByteArray × UInt32) :=
+  s.bind fun s =>
+    docOf
+      (fun
+        | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
+        | .snapshot none _ => .snapshot (.ok s)
+        | .workflow (.tools _) => .workflow (.tools (.ok "fp"))
+        | .workflow (.closure _ _ _) => .workflow (.closure (.error "gone"))
+        | _ => .done)
+      40 (Workflow.Report.showPlan (fun _ => "") {} ⟨target, none, true⟩)
+
+def profileKeys : List String := ["inputs", "matches", "mismatches", "profile"]
+
+open ProfileCheckT in
+/-- `profile --check --json`'s loop over scripted samples + adapter replies. -/
+def loopDoc (adapter : Nat → Except Oracle.Cause Workflow.AdapterObs) :
+    Option (List String × ByteArray × UInt32) :=
+  docOf (answerL samples2 adapter) 40
+    (Workflow.ProfileCheck.loop ⟨true, Core.commit⟩ {} "p@1.0.0" `M "/v" "/d"
+      ["python3", "a.py"] 0 {}
+      ops2)
+
+/-- `profile <target> --check --json` over ProfileReportT's snapshot, its library discovery
+refused. -/
+def profileStop (target : String) (argv : Option (List String)) :
+    Option (List String × ByteArray × UInt32) :=
+  match ProfileReportT.snap2, Package.ProfileRef.parse target with
+  | some s, some r =>
+    docOf
+      (fun
+        | .project _ => .project (.ancestors [("/p", .absent), ("/", .absent)])
+        | .snapshot none _ => .snapshot (.ok s)
+        | .workflow (.closure _ _ _) => .workflow (.closure (.error "gone"))
+        | _ => .done)
+      20 (Workflow.ProfileCheck.plan (fun _ => "") {} ⟨r, none, argv, true⟩)
+  | _, _ => none
+
+def stepReplies (x : Nat) : String := s!"\{\"ok\":{x}}\n\{\"ok\":22}\n\{\"ok\":11}\n"
+
+def combReply : String := "{\"ok\":5}\n"
+
+def admitKeys : List String := ["entries", "snapshot", "verification_profile"]
+
+open GrowAdmitT in
+/-- `admit --json` over typed outcomes. -/
+def admitDoc (os : List Admit.Outcome) : Option (List String × ByteArray × UInt32) :=
+  let j := res (lists [] [pub1] [pre1]) os
+  docOf quiet 5 (Doc.Answer.document j.text.2.1 (Admit.Bridge.envelope "fvdep/verify/t" j))
+
+def nextKeys : List String := ["expired", "next", "nothing", "skipped"]
+
+/-- `next --json` over a decided selection. -/
+def nextDoc (o : Grow.Out Grow.Registry.Doc) : Option (List String × ByteArray × UInt32) :=
+  docOf quiet 5
+    (Grow.emitAs (Grow.Next.asJson true) (Grow.Next.report GrowNextT.openSt 1800000301 o))
+
+def cases : List (String × (Unit → Bool)) :=
+  [("json: show — a removed version's record + notices, an operation's stop, a profile's " ++
+        "entries, " ++
+        "an unknown id (interface §6: canonical, seven members, the cause exactly on exit 2)",
+      fun _ =>
+      let gone := readBack "show" 0 showKeys (showDoc "base64.decode@1.0.0" ShowT.removedSnap)
+      let stop := showDoc "base64.encode" (ListT.snapWith ListT.ops)
+      let prof := readBack "show" 0 showKeys (showDoc "npm:a@1" ProfileReportT.snap2)
+      let none' := showDoc "no.such" (ListT.snapWith ListT.ops)
+      (at? gone ["removed"]).isSome && at? gone ["removed"] != some .null &&
+        lenAt gone ["notices"] == some 1 && at? gone ["operation"] == some .null &&
+        (readBack "show" 2 showKeys stop).isSome &&
+        (lenAt prof ["profiles"]).any (0 < ·) && lenAt prof ["versions"] == some 0 &&
+        (readBack "show" 2 showKeys none').isSome),
+    ("json: show — a type past the string cap is cut by U3 D1's rule, the document stays an answer",
+      fun _ =>
+      let v := ShowT.ty `Fvdep.Semver.Version.V1_0_0.Version
+      let ds : List Export.Decl :=
+        [⟨`C.long, .defn, [], (List.range 1800).foldr (fun _ b => ShowT.arrow v b) v, none⟩]
+      let r :=
+        readBack "show" 0 showKeys
+          (docOf quiet 5
+            (Workflow.Report.showWrite true Core.commit []
+              { spec := some (Workflow.Report.constJson ds `C.long) }))
+      match Workflow.Report.constType ds `C.long with
+      | some t =>
+        decide (FvdepCore.Json.maxStringBytes < t.utf8ByteSize) &&
+          at? r ["spec", "type"] == some (.str (FvdepCore.Doc.clip t))
+      | none => false),
+    ("json: profile --check — a stop past the target names its entry, an unknown target none",
+      fun _ =>
+      let early := profileStop "npm:a@1" none
+      let gone := profileStop "npm:a@1" (some ["x"])
+      let bad := profileStop "npm:zz@1" (some ["x"])
+      let subject r := at? (readBack "profile" 2 profileKeys r) ["profile"]
+      subject early == some (.str "npm:a@1@1.2.0") && causeOf early == some (.str "usage") &&
+        subject gone == some (.str "npm:a@1@1.2.0") && causeOf gone == some (.str "io") &&
+        subject bad == some .null && causeOf bad == some (.str "usage")),
+    ("json: profile --check — a match, a mismatch (exit 1, no cause), an adapter's stop",
+      fun _ =>
+      let same :=
+        readBack "profile" 0 profileKeys
+          (loopDoc fun
+            | 0 => .ok (ProfileCheckT.obs (stepReplies 0))
+            | _ => .ok (ProfileCheckT.obs combReply))
+      let differs :=
+        readBack "profile" 1 profileKeys
+          (loopDoc fun
+            | 0 => .ok (ProfileCheckT.obs (stepReplies 99))
+            | _ => .ok (ProfileCheckT.obs combReply))
+      let stop := loopDoc fun _ => .error ⟨.sandboxSetup, "no userns"⟩
+      at? same ["matches"] == some (.bool true) && at? same ["inputs"] == some (.int 4) &&
+        lenAt same ["mismatches"] == some 0 && at? same ["profile"] == some (.str "p@1.0.0") &&
+        at? differs ["matches"] == some (.bool false) && lenAt differs ["mismatches"] == some 1 &&
+        (readBack "profile" 2 profileKeys stop).isSome &&
+        causeOf stop == some (.str "sandbox_setup")),
+    ("json: trust — the shipped verification profile's object + every residue", fun _ =>
+      let r :=
+        readBack "trust" 0 ["profile", "residues"]
+          (docOf quiet 5 (Trust.jsonPlan FvdepCore.Judge.verification))
+      at? r ["profile"] == some FvdepCore.Judge.verification.toJson &&
+        lenAt r ["residues"] == some Trust.residues.length),
+    ("json: admit — an entry per outcome, a refusal = exit 1, a stop = its cause; the global " ++
+        "stage's refusal + stop",
+      fun _ =>
+      let ok :=
+        readBack "admit" 0 admitKeys (admitDoc [.admitted "s", .preview "t" 2 [("C.b", "open")]])
+      let no := readBack "admit" 1 admitKeys (admitDoc [.admitted "s", .refused "t" "r" ["d"]])
+      let halt := admitDoc [.admitted "s", .infra "t" ⟨.toolMissing, "x"⟩ []]
+      let answer : Admit.Eff → Admit.Response := AdmitT.early
+      let early (rev : Option String) :=
+        docOf
+          (fun
+            | .admit a => .admit (answer a)
+            | _ => .done)
+          100 (Admit.Bridge.jsonPlan AdmitT.sha {} FvdepCore.Judge.verification "/lib" rev)
+      lenAt ok ["entries"] == some 2 && lenAt no ["entries"] == some 2 &&
+        lenAt (readBack "admit" 2 admitKeys halt) ["entries"] == some 2 &&
+        causeOf halt == some (.str "tool_missing") &&
+        lenAt (readBack "admit" 1 admitKeys (early none)) ["entries"] == some 1 &&
+        lenAt (readBack "admit" 2 admitKeys (early (some "main"))) ["entries"] == some 0 &&
+        causeOf (early (some "main")) == some (.str "usage")),
+    ("json: admit — an identifier stands whole; one past the string cap = the `internal` stop",
+      fun _ =>
+      let id (n : Nat) := "d." ++ String.ofList (List.replicate n 'a') ++ "@1.0.0"
+      let whole := readBack "admit" 0 admitKeys (admitDoc [.admitted (id 65000)])
+      let past := admitDoc [.refused (id 65534) "gone" []]
+      let entry :=
+        match at? whole ["entries"] with
+        | some (.arr [x]) => x.get? "entry"
+        | _ => none
+      entry == some (.str (id 65000)) &&
+        lenAt (readBack "admit" 2 admitKeys past) ["entries"] == some 0 &&
+        causeOf past == some (.str "internal")),
+    ("json: fvdep-grow queue list — the entries in order, an absent root = none, a damaged " ++
+        "state = " ++
+        "`io` (stderr's line first)",
+      fun _ =>
+      let doc (a : GrowQueueT.Ans) := docOf (GrowQueueT.answer a) 10 (Grow.Queue.listPlan true)
+      let bad := doc { read := .bytes "{".toUTF8 }
+      readBack "fvdep-grow queue list" 0 ["queue"]
+            (doc { read := .bytes (GrowQueueT.bytesOf GrowQueueT.st1) }) ==
+          some
+            (.obj
+              [("queue",
+                  .arr
+                    [.obj
+                        [("added", .str "1970-01-01T00:00:50Z"), ("target", .str "npm:a")]])]) &&
+        lenAt (readBack "fvdep-grow queue list" 0 ["queue"] (doc { kind := .absent })) ["queue"] ==
+          some 0 &&
+        (readBack "fvdep-grow queue list" 2 ["queue"] bad).isSome &&
+        causeOf bad == some (.str "io") && bad.map (·.1.length) == some 1),
+    ("json: fvdep-grow next — nothing to do (an absent root), an expired attempt, a choice with " ++
+        "its skips in order, a fault past a skip = `fetch_failed` + no skip",
+      fun _ =>
+      let idle :=
+        readBack "fvdep-grow next" 0 nextKeys
+          (docOf (GrowQueueT.answer { kind := .absent }) 20 (Grow.Next.plan GrowRankT.sha true))
+      let late := readBack "fvdep-grow next" 0 nextKeys (nextDoc ⟨[], .empty⟩)
+      let skips : List (Grow.Cand × Grow.Skip) :=
+        [(.queued ⟨5, 1, "npm:b@1.0.0"⟩ ⟨"b", some "1.0.0", none⟩, .declined 2),
+          (.ranked "e", .unavailable)]
+      let fault := nextDoc ⟨skips, .fault ⟨"a", none⟩ "curl: x"⟩
+      let pick :=
+        readBack "fvdep-grow next" 0 nextKeys
+          (nextDoc ⟨skips, .pick (.ranked "c") "npm:c@2.0.0" 120 ⟨.empty, "", "", []⟩⟩)
+      at? idle ["nothing"] == some (.str "no ranking snapshot and an empty queue") &&
+        at? idle ["next"] == some .null && lenAt late ["expired"] == some 1 &&
+        at? pick ["next"] ==
+          some
+            (.obj
+              [("cutoff", .str (Library.utcText (1800000301 + 7200))), ("minutes", .int 120),
+                ("source", .str "ranking"), ("target", .str "npm:c@2.0.0")]) &&
+        at? pick ["nothing"] == some .null &&
+        at? pick ["skipped"] ==
+          some
+            (.arr
+              [.obj
+                  [("reason", .str "declined at attempt 2"), ("target", .str "npm:b@1.0.0")],
+                .obj
+                  [("reason", .str "unavailable: no such version"), ("target", .str "npm:e")]]) &&
+        lenAt (readBack "fvdep-grow next" 2 nextKeys fault) ["skipped"] == some 0 &&
+        causeOf fault == some (.str "fetch_failed")),
+    ("json: fvdep-grow status — the report + its root, an absent root = no report, a damaged " ++
+        "record = the whole report + `io`",
+      fun _ =>
+      let doc (w : GrowStatusT.W) :=
+        docOf (GrowStatusT.answer w) 4000 (Grow.Overview.plan GrowRankT.sha true)
+      let k := "fvdep-grow status"
+      let live := readBack k 0 ["report", "state"] (doc { state := GrowStatusT.openBytes })
+      let gone := readBack k 0 ["report", "state"] (doc { root := .absent })
+      let bad := doc { state := GrowStatusT.admBytes }
+      let r := readBack k 2 ["report", "state"] bad
+      at? live ["report", "open", "live"] == some (.bool true) &&
+        at? live ["report", "repository"] == some .null &&
+        at? gone ["report"] == some .null && at? gone ["state"] == at? live ["state"] &&
+        (at? live ["state"]).isSome && at? live ["state"] != some .null &&
+        lenAt r ["report", "damaged"] == some 1 && lenAt r ["report", "ended"] == some 1 &&
+        causeOf bad == some (.str "io"))]
+
+end JsonDocT
 
 namespace GrowIOT
 
@@ -19520,6 +19810,7 @@ def main : IO UInt32 := do
                   GrowNextT.cases ++ GrowStatusT.cases ++ GrowStartT.cases ++ GrowInputT.cases ++
                   GrowFinishT.cases ++
                   GrowJudgingT.cases ++ GrowJudgingT.judgedCases ++
+                  JsonDocT.cases ++
                   ScanLakeT.cases ++
                   ScanNpmT.cases ++
                   ScanPnpmT.cases ++

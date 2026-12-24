@@ -1,4 +1,5 @@
 """Invocation cases: docs/interface.md §§1–2; U1 foundation K2."""
+import json
 import re
 
 from harness import case, saved, unchanged
@@ -74,6 +75,20 @@ def explicit_project(ctx):
     project = ctx.differential()
     result = ctx.call("--project", str(project), "check", "--json").code(0).document()
     assert [m["module"] for m in result["result"]["modules"]] == ["base64.encode"]
+
+
+@case("invocation.trust-json", "U8", "interface §§1/6; Decisions Self-verification scope", "trust --json reads no library and gives the verification profile's persisted object and every residue with its reason")
+def trust_json(ctx):
+    offline = {"FVDEP_LIBRARY_URL": str(ctx.base / "absent")}
+    document = ctx.call("trust", "--json", env=offline).code(0).document()
+    assert document["command"] == "trust" and set(document["result"]) == {"profile", "residues"}, document
+    root, _ = ctx.library()
+    recorded = json.loads((root / "docs/verification-profile.json").read_bytes())
+    assert document["result"]["profile"] == recorded, (document["result"]["profile"], recorded)
+    lines = ctx.call("trust", env=offline).code(0).stdout
+    assert document["result"]["residues"], document
+    for residue in document["result"]["residues"]:
+        assert set(residue) == {"id", "reason"} and residue["id"] in lines and residue["reason"] in lines, residue
 
 
 @case("invocation.trust-offline", "U8", "interface §1; Decisions Self-verification scope", "trust reads no library and names the verification profile and residual trust")

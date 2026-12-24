@@ -1,5 +1,5 @@
+import FvdepAudit.Doc.Answer.Proof
 import FvdepAudit.Workflow.Report.Spec
-import FvdepCore.Cli
 
 /-! R2's command line (contract `docs/contracts/U8-workflow.md` R2 + A3): `Cli.listArgs` = the
 grammar written apart (`ListLine`, `ListTokens`). -/
@@ -8,6 +8,7 @@ namespace FvdepAudit.Workflow.Report.Proof
 
 open FvdepCore FvdepAudit.Workflow.Report.Spec
 open FvdepCore.Workflow.Report (ListArgs)
+open FvdepAudit.Doc.Answer.Proof (takeJson_sound takeJson_taken)
 
 /-- Every derivation is the parser's answer. -/
 theorem listToks_sound {a b : ListArgs} {rest : List String} (h : ListTokens a rest b) :
@@ -151,7 +152,10 @@ theorem show_args_eq (args : List String) (a : FvdepCore.Workflow.Report.TargetA
     · rename_i rest
       simp only [Option.map_eq_some_iff] at h
       obtain ⟨x, hx, rfl⟩ := h
-      exact .inl ⟨rest, rfl, (targetToks_iff rest none none x).mp hx⟩
+      exact
+        .inl
+          ⟨rest, (Cli.takeJson rest).2, rfl, takeJson_taken rest,
+            (targetToks_iff _ none none x).mp hx⟩
     · rename_i d rest
       simp only [Option.bind_eq_some_iff] at h
       obtain ⟨x, hx, hr⟩ := h
@@ -159,12 +163,17 @@ theorem show_args_eq (args : List String) (a : FvdepCore.Workflow.Report.TargetA
       cases q with
       | none =>
         simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hr
-        exact .inr ⟨d, rest, t, rfl, (targetToks_iff rest none none (t, none)).mp hx, hr.symm⟩
+        subst hr
+        exact
+          .inr
+            ⟨d, rest, (Cli.takeJson rest).2, rfl, takeJson_taken rest,
+              (targetToks_iff _ none none (t, none)).mp hx, rfl⟩
       | some _ => simp at hr
     · cases h
-  · rintro (⟨rest, rfl, ht⟩ | ⟨d, rest, t, rfl, ht, rfl⟩)
-    · simp [Cli.showArgs, targetToks_sound ht]
-    · simp [Cli.showArgs, targetToks_sound ht]
+  · obtain ⟨t, p, j⟩ := a
+    rintro (⟨ts, rest, rfl, hj, ht⟩ | ⟨d, ts, rest, rfl, hj, ht, rfl⟩)
+    · simp [Cli.showArgs, takeJson_sound hj, targetToks_sound ht]
+    · simp [Cli.showArgs, takeJson_sound hj, targetToks_sound ht]
 
 theorem brief_args_eq (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs) :
     Cli.briefArgs args = some a ↔ BriefLine args a := by
@@ -176,7 +185,7 @@ theorem brief_args_eq (args : List String) (a : FvdepCore.Workflow.Report.Target
     · rename_i rest
       simp only [Option.map_eq_some_iff] at h
       obtain ⟨x, hx, rfl⟩ := h
-      exact .inl ⟨rest, rfl, (targetToks_iff rest none none x).mp hx⟩
+      exact ⟨rfl, .inl ⟨rest, rfl, (targetToks_iff rest none none x).mp hx⟩⟩
     · rename_i d rest
       simp only [Option.bind_eq_some_iff] at h
       obtain ⟨x, hx, hr⟩ := h
@@ -184,10 +193,12 @@ theorem brief_args_eq (args : List String) (a : FvdepCore.Workflow.Report.Target
       cases q with
       | none =>
         simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hr
-        exact .inr ⟨d, rest, t, rfl, (targetToks_iff rest none none (t, none)).mp hx, hr.symm⟩
+        subst hr
+        exact ⟨rfl, .inr ⟨d, rest, rfl, (targetToks_iff rest none none (t, none)).mp hx, rfl⟩⟩
       | some _ => simp at hr
     · cases h
-  · rintro (⟨rest, rfl, ht⟩ | ⟨d, rest, t, rfl, ht, rfl⟩)
+  · obtain ⟨t, p, j⟩ := a
+    rintro ⟨rfl, ⟨rest, rfl, ht⟩ | ⟨d, rest, rfl, ht, rfl⟩⟩
     · simp [Cli.briefArgs, targetToks_sound ht]
     · simp [Cli.briefArgs, targetToks_sound ht]
 

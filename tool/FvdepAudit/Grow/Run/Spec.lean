@@ -1,3 +1,4 @@
+import FvdepAudit.Doc.Answer.Spec
 import FvdepAudit.Index.Command.Spec
 import FvdepCore.Grow.Run
 
@@ -66,6 +67,37 @@ def Emitted (o : Outcome) (evs : Evs) (code : UInt32) : Prop :=
       (if o.out = [] then [] else [(.out (Out o.out), .done)]) ++
         (if o.err = [] then [] else [(.err (Out o.err), .done)]) ∧
     code = o.code
+
+/-- C2's class words + interface §6's code of each. -/
+def classesS : List (String × FvdepCore.Doc.PublicCode) :=
+  [("config: ", .schema), ("fetch: ", .fetchFailed), ("busy: ", .busy), ("internal: ", .internal),
+    ("Usage: ", .usage)]
+
+/-- A stop line's code: its class word's; a line without one names a file = `io`. -/
+def stopCodeS (l : String) : FvdepCore.Doc.PublicCode :=
+  match classesS.find? fun p => l.startsWith p.1 with
+  | some p => p.2
+  | none => .io
+
+/-- Interface §6: a report command's outcome as an envelope — exit 2 = a stop, its cause = the first
+stderr line (its class as a code: `stopCodeS`; its text clipped: U3 D1), the report kept; else an
+answer of that exit; no report = the command's default result. -/
+def envelopeS (j : JsonAs) (o : Outcome) : FvdepCore.Doc.Envelope :=
+  let result := if o.facts = [] then j.empty else o.facts
+  let line := o.err.head?.getD ""
+  if o.code = 0 then FvdepAudit.Doc.Answer.Spec.answerS j.cmd .ok none result
+  else
+    if o.code = 1 then FvdepAudit.Doc.Answer.Spec.answerS j.cmd .negative none result
+    else FvdepAudit.Doc.Answer.Spec.stopS j.cmd result (stopCodeS line) (FvdepCore.Doc.clip line)
+
+/-- C5: an outcome's writes — the text's (`Emitted`), or with `--json` stderr's lines (when any),
+then the envelope behind J2's layout check (`sealed`), its exit. -/
+def EmittedAs (json : Option JsonAs) (o : Outcome) (evs : Evs) (code : UInt32) : Prop :=
+  match json with
+  | none => Emitted o evs code
+  | some j =>
+    FvdepAudit.Doc.Answer.Spec.Document o.err (FvdepCore.Doc.Answer.sealed j.empty (envelopeS j o))
+      evs code
 
 /-- S1: the setting (unset = `defaultRoot`), outside `RootS` = the usage refusal; else one
 `lstat`: a directory; anything else = `io`; absent = created (`writing`; a failed `mkdir` = `io`)
@@ -148,7 +180,7 @@ def PutRun (root : String) (sweep : Bool) (next : State) (pubs : List Publish) (
         (fun rest =>
           Asked (.putState root b) Grow.Response.written rest fun w rest2 =>
             match w with
-            | .ok () => SweptRun root sweep rest2 res ⟨out, [], 0⟩
+            | .ok () => SweptRun root sweep rest2 res ⟨out, [], 0, []⟩
             | .error why => Unlocked root rest2 res (refusal [writeText root why]))
         pubs evs
 
@@ -172,7 +204,7 @@ def DecideRun (root : String) (g : Guard) (decide : State → Nat → Decision) 
     | none =>
       match decide st now with
       | .stop ls code => Unlocked root rest res (refusal ls code)
-      | .keep out => Unlocked root rest res ⟨out, [], 0⟩
+      | .keep out => Unlocked root rest res ⟨out, [], 0, []⟩
       | .write next pubs out => WriteRun root g next pubs out rest res
 
 /-- A2's commit step: the state lock (held elsewhere = `busy`, a fault = `io`: nothing to release);
@@ -273,7 +305,7 @@ def PutOnRun (root : String) (sweep : Bool) (next : State) (ops : List Op) (refs
           (fun rest =>
             Asked (.putState root b) Grow.Response.written rest fun w rest2 =>
               match w with
-              | .ok () => SweptRun root sweep rest2 res ⟨out, [], 0⟩
+              | .ok () => SweptRun root sweep rest2 res ⟨out, [], 0, []⟩
               | .error why => Unlocked root rest2 res (refusal [writeText root why]))
           refs)
         ops evs
@@ -297,7 +329,7 @@ def DecideOnRun (root : String) (g : Guard) (decide : State → Nat → Choice) 
     | none =>
       match decide st now with
       | .stop ls code => Unlocked root rest res (refusal ls code)
-      | .keep out => Unlocked root rest res ⟨out, [], 0⟩
+      | .keep out => Unlocked root rest res ⟨out, [], 0, []⟩
       | .write next ops refs out => WriteOnRun root g next ops refs out rest res
 
 /-- A2's commit step over a premise (`same`): the state lock (held elsewhere = `busy`, a fault =

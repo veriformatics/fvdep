@@ -32,15 +32,15 @@ def How.mode : How → String → Finish.Mode
 inductive Cmd where
   | queueAdd (target : String)
   | queueRemove (target : String)
-  | queueList
+  | queueList (json : Bool)
   | rank (candidates : Option String)
-  | next
+  | next (json : Bool)
   | start
   | input (n : Nat) (url : String)
   | admit (n : Nat)
   | finish (n : Nat) (how : How) (reason : String)
   | attach (n : Nat)
-  | status
+  | status (json : Bool)
   deriving DecidableEq, Repr
 
 /-- C1's `<n>`: a canonical decimal (no sign, no leading zero) from 1 to 2^31. -/
@@ -62,10 +62,12 @@ def operand (f : String) : Bool :=
 def parse : List String → Option Cmd
   | ["queue", "add", t] => if Text.isTarget t then some (.queueAdd t) else none
   | ["queue", "remove", t] => if Text.isTarget t then some (.queueRemove t) else none
-  | ["queue", "list"] => some .queueList
+  | ["queue", "list"] => some (.queueList false)
+  | ["queue", "list", "--json"] => some (.queueList true)
   | ["rank"] => some (.rank none)
   | ["rank", "--candidates", f] => if operand f then some (.rank (some f)) else none
-  | ["next"] => some .next
+  | ["next"] => some (.next false)
+  | ["next", "--json"] => some (.next true)
   | ["start"] => some .start
   | ["input", n, u] => (attemptArg n).bind fun k => if Text.isUrl u then some (.input k u) else none
   | ["admit", n] => (attemptArg n).map .admit
@@ -74,7 +76,8 @@ def parse : List String → Option Cmd
   | ["finish", n, "--abandon", r] =>
     (attemptArg n).bind fun k => if Doc.isText 1024 r then some (.finish k .abandon r) else none
   | ["attach", n] => (attemptArg n).map .attach
-  | ["status"] => some .status
+  | ["status"] => some (.status false)
+  | ["status", "--json"] => some (.status true)
   | _ => none
 
 /-! ## The lines outside the commands (human-facing help + usage) -/
@@ -107,14 +110,18 @@ def help : List String :=
 /-- The tail of every command's help. -/
 def helpOption : List String := ["", "Options:", "  --help  Show this help."]
 
+/-- The tail of a report command's help. -/
+def reportOption : List String :=
+  ["", "Options:", "  --json  Print the report as one JSON document.", "  --help  Show this help."]
+
 def queueHelp : List String :=
   ["Usage: fvdep-grow queue add <target>", "       fvdep-grow queue remove <target>",
-      "       fvdep-grow queue list", "",
+      "       fvdep-grow queue list [--json]", "",
       "Adds a package to the queue, removes it, or lists the queue.",
       "start picks from the queue first, then from the ranking snapshot.",
       "A target is npm:<package>[@<version>][#<variant>].",
       "A target without a version grows the latest version of the package."] ++
-    helpOption
+    reportOption
 
 def rankHelp : List String :=
   ["Usage: fvdep-grow rank [--candidates <file>]", "",
@@ -126,10 +133,10 @@ def rankHelp : List String :=
     "  --help               Show this help."]
 
 def nextHelp : List String :=
-  ["Usage: fvdep-grow next", "",
+  ["Usage: fvdep-grow next [--json]", "",
       "Shows the package that start would pick now, and the candidates it skips.",
       "next changes nothing."] ++
-    helpOption
+    reportOption
 
 def startHelp : List String :=
   ["Usage: fvdep-grow start", "",
@@ -168,11 +175,11 @@ def attachHelp : List String :=
     helpOption
 
 def statusHelp : List String :=
-  ["Usage: fvdep-grow status", "",
+  ["Usage: fvdep-grow status [--json]", "",
       "Shows the budget of today, the open attempt, the recent attempts, the merge",
       "state of each recent or unmerged admitted draft and the queue. status changes",
       "nothing."] ++
-    helpOption
+    reportOption
 
 /-- C1: the commands' help texts (`<command> --help`), by command word. -/
 def commandHelp : String → Option (List String)
@@ -190,10 +197,10 @@ def commandHelp : String → Option (List String)
 /-- C1's usage refusal: one line, its command's forms by the first word (else fvdep-grow's). -/
 def usageLine : List String → String
   | "queue" :: _ =>
-    "Usage: fvdep-grow queue add <target> | queue remove <target> | queue list " ++
+    "Usage: fvdep-grow queue add <target> | queue remove <target> | queue list [--json] " ++
       "(a target is npm:<package>[@<version>][#<variant>])"
   | "rank" :: _ => "Usage: fvdep-grow rank [--candidates <file>]"
-  | "next" :: _ => "Usage: fvdep-grow next"
+  | "next" :: _ => "Usage: fvdep-grow next [--json]"
   | "start" :: _ => "Usage: fvdep-grow start"
   | "input" :: _ =>
     "Usage: fvdep-grow input <n> <url> (<n> is an attempt number, <url> an https URL)"
@@ -202,20 +209,20 @@ def usageLine : List String → String
     "Usage: fvdep-grow finish <n> --decline <reason> | finish <n> --abandon <reason> " ++
       "(a reason is 1 to 1024 bytes of text on one line)"
   | "attach" :: _ => "Usage: fvdep-grow attach <n> (<n> is an attempt number)"
-  | "status" :: _ => "Usage: fvdep-grow status"
+  | "status" :: _ => "Usage: fvdep-grow status [--json]"
   | _ => "Usage: fvdep-grow <command> [<arguments>] (fvdep-grow --help lists the commands)"
 
 /-- C1: the lines outside the commands — `--version`, `--help` + `help`, `<command> --help` (stdout,
 exit 0); every other line = the usage refusal (one stderr line, stdout empty, exit 2). -/
 def fixed : List String → Outcome
-  | ["--version"] => ⟨[s!"fvdep-grow {Fvdep.version}"], [], 0⟩
-  | ["--help"] => ⟨help, [], 0⟩
-  | ["help"] => ⟨help, [], 0⟩
+  | ["--version"] => ⟨[s!"fvdep-grow {Fvdep.version}"], [], 0, []⟩
+  | ["--help"] => ⟨help, [], 0, []⟩
+  | ["help"] => ⟨help, [], 0, []⟩
   | [c, "--help"] =>
     match commandHelp c with
-    | some h => ⟨h, [], 0⟩
-    | none => ⟨[], [usageLine [c, "--help"]], 2⟩
-  | args => ⟨[], [usageLine args], 2⟩
+    | some h => ⟨h, [], 0, []⟩
+    | none => ⟨[], [usageLine [c, "--help"]], 2, []⟩
+  | args => ⟨[], [usageLine args], 2, []⟩
 
 /-- K3's + S6's digest: SHA-256 (HACL*, residue `sha`) as lowercase hex. -/
 def sha (b : ByteArray) : String := FvdepIO.Hash.sha256Hex b
@@ -232,15 +239,15 @@ def plan (args : List String) : Plan UInt32 :=
   match parse args with
   | some (.queueAdd t) => Queue.addPlan t
   | some (.queueRemove t) => Queue.removePlan t
-  | some .queueList => Queue.listPlan
+  | some (.queueList j) => Queue.listPlan j
   | some (.rank f) => Rank.plan sha f
-  | some .next => Next.plan sha
+  | some (.next j) => Next.plan sha j
   | some .start => Start.plan sha sha512
   | some (.input n u) => Download.plan sha n u
   | some (.admit n) => Judging.plan sha sha512 n
   | some (.finish n h r) => Finish.plan sha (h.mode r) n
   | some (.attach n) => Finish.plan sha .attach n
-  | some .status => Overview.plan sha
+  | some (.status j) => Overview.plan sha j
   | none => emit (fixed args)
 
 end FvdepCore.Grow.Cli

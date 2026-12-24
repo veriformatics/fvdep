@@ -1,5 +1,6 @@
 id	clause	expectation
 cli.absent-reads	S1 Q4 E2 C3 C4	all three read-only commands leave an absent root absent
+cli.json-reports	C1 C3 C4 Q4	queue list, next and status --json: one canonical document, the text's facts, a stop's cause
 cli.version	C1	growth executable labels the same product version as fvdep
 cli.help	C1 C5	global and command help are successful stdout before state access
 cli.empty	C1 C2 C5	one usage line, no effect before argv validation

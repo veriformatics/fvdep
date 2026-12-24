@@ -62,15 +62,16 @@ theorem runs_run (sha : ByteArray → String) (base : String → Plan (Except Ou
 
 /-- C3: a completed run of `next` over the base read `base` = `NextRun` over it. -/
 theorem planWith_exact (sha : ByteArray → String) (base : String → Plan (Except Outcome IndexFile))
-    (evs : Evs) (code : UInt32) :
-    Plan.Runs (Next.planWith sha base) evs (some code) ↔ NextRun sha base evs code := by
+    (json : Bool) (evs : Evs) (code : UInt32) :
+    Plan.Runs (Next.planWith sha base json) evs (some code) ↔ NextRun json sha base evs code := by
   unfold Next.planWith NextRun
   refine
-    runs_overRoot false _ _ evs code
+    runs_overRootAs false _ _ (asJson json) evs code
       (fun root rest =>
         ∃ evs₃ evs₄ o,
           rest = evs₃ ++ evs₄ ∧
-            NowRun (base root) root Config.defaults State.empty none evs₃ o ∧ Emitted o evs₄ code)
+            NowRun (base root) root Config.defaults State.empty none evs₃ o ∧
+            EmittedAs (nextAsS json) o evs₄ code)
       (fun root => BodyRun sha base root) (fun root rest => ?_) fun root rest o =>
       runs_run sha base root rest o
   rw [Plan.runs_bind_some]
@@ -80,7 +81,7 @@ theorem planWith_exact (sha : ByteArray → String) (base : String → Plan (Exc
         exists_congr fun o =>
           and_congr_right fun _ =>
             and_congr (runs_atNow (base root) root Config.defaults State.empty none evs₃ o)
-              (runs_emit o evs₄ code)
+              (runs_emitAs (asJson json) o evs₄ code)
 
 theorem expired_eq (st : State) (now : Nat) :
     expired st now = st.attempts.filter fun a => a.ended = none ∧ a.lease ≤ now := by
@@ -131,15 +132,15 @@ theorem fetch_shape (dir : String) (r : Req) (evs : Evs) (a : Answer Registry.Do
       exact ⟨rfl, Or.inl ⟨b, (bodyCause_ok _ _ _).mp hb, Option.some.inj hr⟩⟩
 
 /-- C3 (`nextOrder`): a completed run of `next` = `NextRun` over G2's base read. -/
-theorem next_exact (sha : ByteArray → String) (evs : Evs) (code : UInt32) :
-    Plan.Runs (Next.plan sha) evs (some code) ↔ NextRun sha Base.read evs code :=
-  planWith_exact sha Base.read evs code
+theorem next_exact (sha : ByteArray → String) (json : Bool) (evs : Evs) (code : UInt32) :
+    Plan.Runs (Next.plan sha json) evs (some code) ↔ NextRun json sha Base.read evs code :=
+  planWith_exact sha Base.read json evs code
 
 /-- C3 (`nextPrefix`): an interrupted run of `next` = a prefix of a completed one. -/
-theorem next_prefix (sha : ByteArray → String) (evs : Evs)
-    (h : Plan.Runs (Next.plan sha) evs none) :
-    ∃ rest code, NextRun sha Base.read (evs ++ rest) code := by
+theorem next_prefix (sha : ByteArray → String) (json : Bool) (evs : Evs)
+    (h : Plan.Runs (Next.plan sha json) evs none) :
+    ∃ rest code, NextRun json sha Base.read (evs ++ rest) code := by
   obtain ⟨rest, code, hc⟩ := runs_extends h
-  exact ⟨rest, code, (next_exact sha _ code).mp hc⟩
+  exact ⟨rest, code, (next_exact sha json _ code).mp hc⟩
 
 end FvdepAudit.Grow.Next.Proof

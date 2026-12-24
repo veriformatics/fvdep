@@ -14,7 +14,8 @@ namespace FvdepCore.Workflow.Outdated
 
 open FvdepCore FvdepCore.Ids FvdepCore.Status FvdepCore.Lifecycle
 open FvdepCore.Project (FileObs selectProject)
-open FvdepCore.Workflow.Check (ask internalStop opNotice StatusHead retractedText jsonLine)
+open FvdepCore.Workflow.Check (ask internalStop opNotice StatusHead retractedText)
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Workflow.Fetch (Refreshed failedLine refresh)
 open FvdepCore.Index.Command (lines)
 

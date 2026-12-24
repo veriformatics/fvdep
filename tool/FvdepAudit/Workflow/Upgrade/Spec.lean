@@ -24,6 +24,7 @@ namespace FvdepAudit.Workflow.Upgrade.Spec
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow
   FvdepCore.Workflow.Check
+open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Lifecycle (Feed Record Step)
 open FvdepCore.Workflow.Fetch (Refreshed failedLine)
 open FvdepCore.Workflow.Upgrade (Base Outcome targetOf transportChoice upgraded doneLine layoutOk

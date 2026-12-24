@@ -167,7 +167,7 @@ def report (now : Nat) (o : Out Registry.Doc) : Outcome :=
   match o.res with
   | .fault r c => refusal [Rank.fetchLine (Registry.url r) c]
   | .live a => refusal [liveText a]
-  | res => ⟨o.skips.map Next.skipLine ++ [Next.resText now res], [], 0⟩
+  | res => ⟨o.skips.map Next.skipLine ++ [Next.resText now res], [], 0, []⟩
 
 /-- The staging `dir` removed, then `k`. -/
 def unstageThen (dir : String) (k : Plan Outcome) : Plan Outcome :=
