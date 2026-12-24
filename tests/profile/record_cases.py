@@ -310,7 +310,8 @@ def script_result(data: bytes) -> str:
 
 
 def u5_frame_size(data: bytes) -> int:
-    status = jtext({"code": 0, "kind": "exited", "tmpFull": False, "workFull": False})
+    # R8's peak = 10^12 + KiB: thirteen digits whatever the step used
+    status = jtext({"code": 0, "kind": "exited", "peak": 10**12, "tmpFull": False, "workFull": False})
     return 8 + len("fvdep/step/1") + 8 + (16 + len(status)) + (16 + len("results.json") + len(data))
 
 

@@ -5555,7 +5555,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Step.read (FvdepCore.Step.frameOf s files) =
             some { status := s, files := FvdepAudit.Hash.Spec.byPath files }
   ```
-  Claim side (hash 0x4d0f7569a0ed4e75): `FvdepAudit.Hash.Spec.FrameDomain`, `FvdepAudit.Hash.Spec.byPath`, `FvdepAudit.Hash.Spec.utf8`, `FvdepAudit.Json.Spec.maxInt`, `FvdepAudit.Json.Spec.maxStringBytes`, `FvdepAudit.Step.Spec.StatusFits`.
+  Claim side (hash 0xcbe9f56dcba5a8f7): `FvdepAudit.Hash.Spec.FrameDomain`, `FvdepAudit.Hash.Spec.byPath`, `FvdepAudit.Hash.Spec.utf8`, `FvdepAudit.Json.Spec.maxInt`, `FvdepAudit.Json.Spec.maxStringBytes`, `FvdepAudit.Step.Spec.StatusFits`.
 - Statement `FvdepLedger.Rows.StepClaims.frameExact` (hash 0xb11a9227), proved by `FvdepAudit.Step.Proof.frame_exact`:
 
   ```lean
@@ -5567,7 +5567,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (∀ (f : String × ByteArray), f ∈ o.files → FvdepCore.Step.safePath f.fst = true) ∧
             FvdepCore.Step.frameOf o.status o.files = b
   ```
-  Claim side (hash 0xd20e95fe61ad41b9): `FvdepAudit.Hash.Spec.FrameDomain`, `FvdepAudit.Hash.Spec.utf8`, `FvdepAudit.Json.Spec.maxInt`, `FvdepAudit.Json.Spec.maxStringBytes`, `FvdepAudit.Step.Spec.StatusFits`.
+  Claim side (hash 0x49bc896bbf99e11b): `FvdepAudit.Hash.Spec.FrameDomain`, `FvdepAudit.Hash.Spec.utf8`, `FvdepAudit.Json.Spec.maxInt`, `FvdepAudit.Json.Spec.maxStringBytes`, `FvdepAudit.Step.Spec.StatusFits`.
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
@@ -5589,7 +5589,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Step.read (FvdepCore.Step.frameOf s files) =
             some { status := s, files := FvdepAudit.Hash.Spec.byPath files }
   ```
-  Claim side (hash 0x4d0f7569a0ed4e75): `FvdepAudit.Hash.Spec.FrameDomain`, `FvdepAudit.Hash.Spec.byPath`, `FvdepAudit.Hash.Spec.utf8`, `FvdepAudit.Json.Spec.maxInt`, `FvdepAudit.Json.Spec.maxStringBytes`, `FvdepAudit.Step.Spec.StatusFits`.
+  Claim side (hash 0xcbe9f56dcba5a8f7): `FvdepAudit.Hash.Spec.FrameDomain`, `FvdepAudit.Hash.Spec.byPath`, `FvdepAudit.Hash.Spec.utf8`, `FvdepAudit.Json.Spec.maxInt`, `FvdepAudit.Json.Spec.maxStringBytes`, `FvdepAudit.Step.Spec.StatusFits`.
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none

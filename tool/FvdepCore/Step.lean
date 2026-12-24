@@ -10,44 +10,54 @@ namespace FvdepCore.Step
 
 open FvdepCore.Hash FvdepCore.Json FvdepCore.Phase
 
-/-- R8's status record: the child's status + whether `/fvdep/work` / `/tmp` had no free block when
-the helper sampled them after the child. -/
+/-- R8's status record: the child's status, whether `/fvdep/work` / `/tmp` had no free block when
+the helper sampled them after the child, + the largest resident set (KiB) of any one process the
+step reaped (`getrusage`: a maximum over processes, never a sum of concurrent ones). -/
 structure Status where
   child : Child
   workFull : Bool
   tmpFull : Bool
+  peakKiB : Nat
   deriving DecidableEq, Repr
+
+/-- The peak travels as `peakBase + peakKiB`: thirteen digits up to 9 · 10¹² KiB (8 PiB, past any
+host's memory), so a frame's length never depends on a measure + a limit on it (`frameBytes`)
+decides alike at each run. -/
+def peakBase : Nat := 1000000000000
 
 /-- The status as a JSON object, its keys ascending (J's canonical order). -/
 def Status.toJson (s : Status) : Value :=
   match s.child with
   | .exited c =>
     .obj
-      [("code", .int c), ("kind", .str "exited"), ("tmpFull", .bool s.tmpFull),
-        ("workFull", .bool s.workFull)]
+      [("code", .int c), ("kind", .str "exited"), ("peak", .int (peakBase + s.peakKiB)),
+        ("tmpFull", .bool s.tmpFull), ("workFull", .bool s.workFull)]
   | .signaled n =>
     .obj
-      [("kind", .str "signaled"), ("signal", .int n), ("tmpFull", .bool s.tmpFull),
-        ("workFull", .bool s.workFull)]
+      [("kind", .str "signaled"), ("peak", .int (peakBase + s.peakKiB)), ("signal", .int n),
+        ("tmpFull", .bool s.tmpFull), ("workFull", .bool s.workFull)]
   | .notStarted r =>
     .obj
-      [("kind", .str "notStarted"), ("reason", .str r), ("tmpFull", .bool s.tmpFull),
-        ("workFull", .bool s.workFull)]
+      [("kind", .str "notStarted"), ("peak", .int (peakBase + s.peakKiB)), ("reason", .str r),
+        ("tmpFull", .bool s.tmpFull), ("workFull", .bool s.workFull)]
 
 /-- The status a JSON value of exactly `Status.toJson`'s form denotes, else `none`. -/
 def Status.ofJson : Value → Option Status
-  | .obj [("code", .int c), ("kind", .str "exited"), ("tmpFull", .bool t), ("workFull", .bool w)] =>
-    if 0 ≤ c then some ⟨.exited c.toNat, w, t⟩ else none
   |
   .obj
-      [("kind", .str "signaled"), ("signal", .int n), ("tmpFull", .bool t),
+      [("code", .int c), ("kind", .str "exited"), ("peak", .int k), ("tmpFull", .bool t),
         ("workFull", .bool w)] =>
-    if 0 ≤ n then some ⟨.signaled n.toNat, w, t⟩ else none
+    if 0 ≤ c ∧ peakBase ≤ k then some ⟨.exited c.toNat, w, t, (k - peakBase).toNat⟩ else none
   |
   .obj
-      [("kind", .str "notStarted"), ("reason", .str r), ("tmpFull", .bool t),
+      [("kind", .str "signaled"), ("peak", .int k), ("signal", .int n), ("tmpFull", .bool t),
         ("workFull", .bool w)] =>
-    some ⟨.notStarted r, w, t⟩
+    if 0 ≤ n ∧ peakBase ≤ k then some ⟨.signaled n.toNat, w, t, (k - peakBase).toNat⟩ else none
+  |
+  .obj
+      [("kind", .str "notStarted"), ("peak", .int k), ("reason", .str r), ("tmpFull", .bool t),
+        ("workFull", .bool w)] =>
+    if peakBase ≤ k then some ⟨.notStarted r, w, t, (k - peakBase).toNat⟩ else none
   | _ => none
 
 /-- A path relative to a directory: nonempty, `/`-separated components, each nonempty and never `.`

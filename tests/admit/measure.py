@@ -228,11 +228,14 @@ def maxima(rows: list[list[str]], key: int, val: int) -> dict[str, int]:
 
 def report(recs: list[list[str]], problems: list[str]) -> int:
     by = {k: [r[1:] for r in recs if r[1] == k]
-          for k in ("kernel", "work", "size", "walk", "effect", "total")}
+          for k in ("kernel", "work", "size", "walk", "effect", "peak", "total")}
     kern = by["kernel"]
     problems += [f"kernel {r[2]} on {r[1][:12]}: {r[4]}" for r in kern if r[4] != "accept"]
     adm_ms = maxima(kern, 2, 3)
     print(f"kernels: {len(kern)} runs; max ms " + ", ".join(f"{k} {v}" for k, v in adm_ms.items()))
+    print("peaks (KiB, the largest single process): " +
+          ", ".join(f"{k} {v}" for k, v in maxima(kern, 2, 5).items()) +
+          f"; supervisor {max([int(r[1]) for r in by['peak']], default=0)}")
     work = by["work"]
     problems += [f"work {r[1]} {r[2]}: kernels not run" for r in work if r[4] != "true"]
     kinds = maxima([[r[2].split()[0], r[3]] for r in work], 0, 1)

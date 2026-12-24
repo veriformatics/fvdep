@@ -13,14 +13,17 @@ namespace FvdepDev.Resources
 
 open FvdepCore.Json FvdepCore.Doc FvdepCore.Status
 
-/-- `VmRSS` + `VmHWM` of this process, kB (`/proc/self/status` lines `Name:\t   N kB`). -/
+/-- A field of `/proc/<pid>/status`'s text, kB: its line `Name:\t   N kB`, the number padded to
+eight columns (a wider one touches the tab). -/
+def statusField (status name : String) : Nat :=
+  match (status.splitOn "\n").find? (·.startsWith name) with
+  | some line => (String.ofList (line.toList.filter Char.isDigit)).toNat?.getD 0
+  | none => 0
+
+/-- `VmRSS` + `VmHWM` of this process, kB. -/
 def memory : IO (Nat × Nat) := do
-  let lines := (← IO.FS.readFile "/proc/self/status").splitOn "\n"
-  let field (name : String) : Nat :=
-    match lines.find? (·.startsWith name) with
-    | some line => (String.ofList (line.toList.filter Char.isDigit)).toNat?.getD 0
-    | none => 0
-  return (field "VmRSS:", field "VmHWM:")
+  let status ← IO.FS.readFile "/proc/self/status"
+  return (statusField status "VmRSS:", statusField status "VmHWM:")
 
 /-- User + system CPU of every thread so far, clock ticks (`/proc/self/stat` fields 14 + 15, counted
 after the parenthesized command name). -/

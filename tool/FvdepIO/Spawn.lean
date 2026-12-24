@@ -48,6 +48,11 @@ opaque killAll : Unit → IO (Except Nat Unit)
 @[extern "fvdep_step_statvfs"]
 opaque available (path : @& String) : IO (Except Nat (Array Nat))
 
+/-- `getrusage(RUSAGE_CHILDREN)` → `#[ru_maxrss]` (KiB): the largest resident set of any one reaped
+descendant. -/
+@[extern "fvdep_step_peak"]
+opaque peak : Unit → IO (Except Nat (Array Nat))
+
 /-- A regular file opened without following a link → `#[fd, size]`; another type = `.error 0`. -/
 @[extern "fvdep_step_open_regular"]
 opaque openRegular (path : @& String) : IO (Except Nat (Array Nat))

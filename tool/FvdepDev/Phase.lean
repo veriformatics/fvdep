@@ -395,12 +395,14 @@ def check (o : Options) : IO UInt32 := do
           let (block, rc) := finalize (.implProfile none :: obs ++ jo.obs) jo.details
           let times :=
             jo.kernels.map fun x => s!"time kernel {FvdepCore.Evidence.kernelName x.kernel} {x.ms}"
+          let peaks ← FvdepDev.Judge.peakLines jo.kernels
           let bound ←
             FvdepDev.Judge.boundLines jr (run / "exports" / "e1.ndjson")
                 (run / "exports" / "e2.ndjson")
           pure
               (jo.obs.map FvdepDev.Judge.judgeLine ++ [s!"judge work {jo.used}"] ++ bound ++
                   times ++
+                  peaks ++
                   block,
                 some rc)
       | true, _ =>

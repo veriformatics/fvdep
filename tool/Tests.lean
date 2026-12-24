@@ -15,6 +15,7 @@ import FvdepCore.Scan.Uv
 import FvdepCore.Scan.Yaml
 import FvdepCore.Workflow.Adapter
 import FvdepDev.Project
+import FvdepDev.Resources
 import FvdepIO.Admit
 import FvdepIO.Admit.Driver
 import FvdepIO.CLib
@@ -2678,7 +2679,13 @@ end Spawn
 namespace Step
 
 def cases : List (String × (Unit → Bool)) :=
-  [("step: --file-bytes takes 1 … 2^64 − 2 (RLIMIT_FSIZE = n exactly; 2^64 − 1 = RLIM_INFINITY)",
+  [("measure: a /proc status field at every width (a number past eight columns touches the tab)",
+      fun _ =>
+      let field := FvdepDev.Resources.statusField
+      field "Name:\tx\nVmHWM:\t 9999999 kB\nVmRSS:\t       1 kB\n" "VmHWM:" == 9999999 &&
+        field "VmHWM:\t10000000 kB\nVmRSS:\t       1 kB\n" "VmHWM:" == 10000000 &&
+        field "VmRSS:\t       1 kB\n" "VmHWM:" == 0),
+    ("step: --file-bytes takes 1 … 2^64 − 2 (RLIMIT_FSIZE = n exactly; 2^64 − 1 = RLIM_INFINITY)",
       fun _ =>
       (FvdepIO.Step.plan ["--file-bytes", "18446744073709551614", "--", "true"]).toOption.map
             (·.fileBytes) ==
@@ -2693,7 +2700,12 @@ def cases : List (String × (Unit → Bool)) :=
         | .error _ => false) &&
         [["--run", "0", "--", "b"], ["--run", "3", "a", "b", "--", "c"], ["--run", "x", "--", "c"],
               ["--run", "1"]].all
-          fun a => FvdepIO.Step.plan a matches .error _)]
+          fun a => FvdepIO.Step.plan a matches .error _),
+    ("step R8: a status's peak comes back; no frame's length depends on it", fun _ =>
+      let f (k : Nat) := FvdepCore.Step.frameOf ⟨.exited 0, false, true, k⟩ [("a", "x".toUTF8)]
+      [0, 1, 999999, 25165824].all fun k =>
+        (FvdepCore.Step.read (f k)).any (·.status == ⟨.exited 0, false, true, k⟩) &&
+          (f k).size == (f 0).size)]
 
 /-- U9 C1: the built `fvdep-step` outside a sandbox (no descriptor 4: no frame; its kill-all
 refused off PID 2) — the exit code alone. -/
@@ -4486,11 +4498,12 @@ def kStub (dir : System.FilePath) (name body : String) : IO System.FilePath := d
   IO.FS.writeFile p ("#!/bin/sh\n" ++ body ++ "\n")
   return p
 
-/-- `fvdep-dev judge <args>`: its exit code + stdout's lines. -/
+/-- `fvdep-dev judge <args>`: its exit code + stdout's lines but Q1's measures (`peak …`: stage
+`verification-canaries` checks them). -/
 def kSeam (args : Array String) : IO (UInt32 × List String) := do
   let dev := (← IO.currentDir) / ".lake" / "build" / "bin" / "fvdep-dev"
   let o ← IO.Process.output { cmd := dev.toString, args := #["judge"] ++ args }
-  return (o.exitCode, (o.stdout.splitOn "\n").filter (· != ""))
+  return (o.exitCode, (o.stdout.splitOn "\n").filter fun l => l != "" && !l.startsWith "peak ")
 
 def leanAcc : String := "Lean default kernel accepts the solution\n"
 
@@ -4775,7 +4788,7 @@ def kCases : List (String × (Unit → Bool)) :=
     ("judge K1/K2: U5's frame → K2's view (the child, the files it carried, either tmpfs full); " ++
         "both streams whole exactly when no byte was dropped",
       fun _ =>
-      let st (c : FvdepCore.Phase.Child) (w t : Bool) : FvdepCore.Step.Status := ⟨c, w, t⟩
+      let st (c : FvdepCore.Phase.Child) (w t : Bool) : FvdepCore.Step.Status := ⟨c, w, t, 0⟩
       let o (r : FvdepIO.Sandbox.Received) (out : FvdepIO.Sandbox.Retained) :
         FvdepIO.Sandbox.Observation :=
         { outcome := .exited 0, stdout := out, stderr := {}, frame := r }
@@ -4828,7 +4841,7 @@ def ioCases : List (String × IO Bool) :=
         { outcome := .exited 0
           stdout := { head := kText out, total := (kText out).size }
           stderr := {}
-          frame := .ok ⟨⟨.exited 0, false, false⟩, []⟩ }
+          frame := .ok ⟨⟨.exited 0, false, false, 0⟩, []⟩ }
       let step : FvdepIO.Judge.StepRunner := fun spec _ => do
         calls.modify (· + 1)
         if (← calls.get) == 1 then
@@ -4855,7 +4868,7 @@ def ioCases : List (String × IO Bool) :=
         { outcome := .exited 0
           stdout := { head := kText out, total := (kText out).size }
           stderr := {}
-          frame := .ok ⟨⟨.exited 0, false, false⟩, []⟩ }
+          frame := .ok ⟨⟨.exited 0, false, false, 0⟩, []⟩ }
       let step : FvdepIO.Judge.StepRunner := fun spec _ => do
         calls.modify (· + 1)
         if spec.argv.any (·.endsWith "con-leche") then
@@ -10742,7 +10755,7 @@ def dispText : Except (FvdepCore.Evidence.Infra × String) ByteArray → String
   | .ok b => s!"ok {b.size}"
 
 def outOf (c : FvdepCore.Phase.Child) (files : List (String × ByteArray)) (work : Bool := false) :
-    FvdepCore.Step.Output := ⟨⟨c, work, false⟩, files⟩
+    FvdepCore.Step.Output := ⟨⟨c, work, false, 0⟩, files⟩
 
 def cases : List (String × (Unit → Bool)) :=
   [("profile batch: `conclude` — the request's modules in order, every head observed, every body \

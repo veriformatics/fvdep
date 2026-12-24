@@ -1,4 +1,5 @@
 import FvdepCore.Oracle.Command
+import FvdepDev.Resources
 import FvdepDev.Work
 import FvdepIO.Judge
 import FvdepIO.Phase
@@ -10,8 +11,9 @@ prints the verification profile's persisted form (`docs/verification-profile.jso
 `kernels <e2> [--kernel-binary <k>=<path>]… [--limit kernel.<k>.deadline=<s>]…
 [--pin <k>=<sha256>]… [--e2-digest <hex>]` runs the kernel phase on `e2` (its frozen digest =
 `--e2-digest`, else the file's own; `--pin` = a kernel's expected SHA-256), one line per kernel
-`kernel <k> <status>`, after `SIMULATION (overrides: …)` when an option overrides the profile; exit
-0 every kernel accepts, 1 a non-acceptance, 2 infrastructure. -/
+`kernel <k> <status>`, then `peak kernel <k> <KiB>` + `peak supervisor <KiB>` (Q1), after
+`SIMULATION (overrides: …)` when an option overrides the profile; exit 0 every kernel accepts, 1 a
+non-acceptance, 2 infrastructure. -/
 
 namespace FvdepDev.Judge
 
@@ -140,6 +142,16 @@ def withTools (act : String → System.FilePath → System.FilePath → String �
   finally
     own.release
 
+/-- This process's largest resident set so far (KiB; 0 = unread). -/
+def ownPeak : IO Nat := tryCatch (Prod.snd <$> FvdepDev.Resources.memory) fun _ => pure 0
+
+/-- Q1's memory measures: each kernel's largest single process (R8's status record), then the
+supervisor's own set, in KiB. -/
+def peakLines (ks : List FvdepIO.Judge.KernelOut) : IO (List String) :=
+  return
+    (ks.map fun x => s!"peak kernel {kernelName x.kernel} {x.peakKiB}") ++
+      [s!"peak supervisor {← ownPeak}"]
+
 def pins : IO UInt32 :=
   withTools fun _ sys _ fp => do
     match ← FvdepIO.Judge.pins sys fp verification [] with
@@ -168,7 +180,9 @@ def kernelsCmd (o : Options) (e2 : String) : IO UInt32 :=
       say (head ++ [s!"infra {FvdepCore.Oracle.Command.infraWord c}: {d}"])
       return 2
     | .ok rs =>
-      say (head ++ rs.map fun r => s!"kernel {kernelName r.kernel} {statusText r.result}")
+      say
+          ((head ++ rs.map fun r => s!"kernel {kernelName r.kernel} {statusText r.result}") ++
+            (← peakLines rs))
       if rs.any fun r => r.result matches .infra .. then
         return 2
       else

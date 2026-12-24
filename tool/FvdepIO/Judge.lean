@@ -19,6 +19,11 @@ def kframeOf : FvdepIO.Sandbox.Received → KFrame
   | .overflow => .overflow
   | .invalid => .invalid
 
+/-- The step's largest resident set (KiB), 0 without a frame (Q1's measure, never judged). -/
+def peakOf : FvdepIO.Sandbox.Received → Nat
+  | .ok out => out.status.peakKiB
+  | _ => 0
+
 /-- K2's input from one observation: both streams as kept, `whole` = no byte dropped. -/
 def kernelRunOf (deadline : Nat) (o : FvdepIO.Sandbox.Observation) : KernelRun :=
   { outcome := o.outcome
@@ -87,12 +92,14 @@ another). -/
 abbrev StepRunner :=
   FvdepCore.Sandbox.Spec → FvdepCore.Sandbox.Limits → IO (Except String FvdepIO.Sandbox.Observation)
 
-/-- One kernel's step as K1 ran it: K2's result, J4's line, its wall-clock in ms (Q1's measure). -/
+/-- One kernel's step as K1 ran it: K2's result, J4's line, its wall-clock in ms + its largest
+resident set in KiB (Q1's measures; 0 = no process ran, or no frame came back). -/
 structure KernelOut where
   kernel : Kernel
   result : KResult
   line : String
   ms : Nat
+  peakKiB : Nat
 
 /-- K1: kernel `k`'s one step — its binary the toolchain's, or D3's stub staged in `src` — judged
 by K2, with J4's line (the kernel's own message); an exception = that kernel's infrastructure. -/
@@ -108,11 +115,11 @@ def runKernel (step : StepRunner) (sys stepDir src : System.FilePath) (p : VProf
           match ← step spec (p.limits k) with
           | .ok o =>
             let kr := kernelRunOf (p.kernel k).deadline o
-            pure (kernelStatus k kr, kernelLine kr)
+            pure (kernelStatus k kr, kernelLine kr, peakOf o.frame)
           | .error e =>
-            pure (.infra .sandboxSetup e, e))
-        fun ex => pure (.infra .io s!"the kernel step failed: {ex}", s!"{ex}")
-  return ⟨k, r.1, r.2, (← IO.monoMsNow) - t0⟩
+            pure (.infra .sandboxSetup e, e, 0))
+        fun ex => pure (.infra .io s!"the kernel step failed: {ex}", s!"{ex}", 0)
+  return ⟨k, r.1, r.2.1, (← IO.monoMsNow) - t0, r.2.2⟩
 
 /-- K1: each kernel alone in U2's order — every one run whatever another reported. -/
 def kernelPhaseWith (step : StepRunner) (sys stepDir src : System.FilePath) (p : VProfile)
@@ -144,7 +151,7 @@ def kernelPhaseMemo (step : StepRunner) (sys stepDir src : System.FilePath) (fin
     let key := reuseKey sys fingerprint p digest k
     match m.lookup key with
     | some (r, line) =>
-      out := out ++ [⟨k, r, line, 0⟩]
+      out := out ++ [⟨k, r, line, 0, 0⟩]
     | none =>
       let o ← runKernel step sys stepDir src p [] k
       m := m.record key (o.result, o.line)

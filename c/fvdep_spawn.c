@@ -616,6 +616,16 @@ LEAN_EXPORT lean_obj_res fvdep_step_statvfs(b_lean_obj_arg path) {
     return fvdep_values(1, vs);
 }
 
+LEAN_EXPORT lean_obj_res fvdep_step_peak(lean_obj_arg unit) {
+    (void)unit;
+    struct rusage u;
+    if (getrusage(RUSAGE_CHILDREN, &u) != 0) {
+        return fvdep_error(errno);
+    }
+    size_t vs[1] = {(size_t)u.ru_maxrss};
+    return fvdep_values(1, vs);
+}
+
 LEAN_EXPORT lean_obj_res fvdep_grow_statvfs(b_lean_obj_arg path) {
     const char *cpath;
     int e = fvdep_cstr(path, &cpath);

@@ -9,9 +9,14 @@ namespace FvdepAudit.Step.Proof
 open FvdepCore.Step FvdepCore.Phase FvdepCore.Hash FvdepCore.Json FvdepAudit.Step.Spec
   FvdepAudit.Hash.Spec FvdepAudit.Hash.Proof
 
+theorem natAbs_peak (k : Nat) : ((peakBase : Int) + (k : Int)).natAbs = peakBase + k := by
+  rw [← Int.natCast_add, Int.natAbs_natCast]
+
 theorem ofJson_toJson (s : Status) : Status.ofJson s.toJson = some s := by
-  obtain ⟨c, w, t⟩ := s
-  cases c <;> simp [Status.toJson, Status.ofJson]
+  obtain ⟨c, w, t, k⟩ := s
+  have hk : (peakBase : Int) ≤ (peakBase : Int) + (k : Int) := by omega
+  have he : ((peakBase : Int) + (k : Int) - (peakBase : Int)).toNat = k := by omega
+  cases c <;> simp [Status.toJson, Status.ofJson, hk, he]
 
 theorem toJson_of_ofJson {v : Value} {s : Status} (h : Status.ofJson v = some s) :
     v = s.toJson := by
@@ -21,23 +26,29 @@ theorem toJson_of_ofJson {v : Value} {s : Status} (h : Status.ofJson v = some s)
     · rename_i hc
       simp only [Option.some.injEq] at h
       subst h
-      simp [Status.toJson, Int.toNat_of_nonneg hc]
+      simp [Status.toJson, Int.toNat_of_nonneg hc.1]
+      omega
     · simp at h
   · split at h
     · rename_i hn
       simp only [Option.some.injEq] at h
       subst h
-      simp [Status.toJson, Int.toNat_of_nonneg hn]
+      simp [Status.toJson, Int.toNat_of_nonneg hn.1]
+      omega
     · simp at h
-  · simp only [Option.some.injEq] at h
-    subst h
-    simp [Status.toJson]
+  · split at h
+    · rename_i hk
+      simp only [Option.some.injEq] at h
+      subst h
+      simp [Status.toJson]
+      omega
+    · simp at h
   · simp at h
 
 theorem toJson_valid (s : Status) (h : StatusFits s) : FvdepAudit.Json.Spec.Valid s.toJson := by
-  obtain ⟨c, w, t⟩ := s
+  obtain ⟨c, w, t, k⟩ := s
   cases c <;>
-    simp_all +decide [StatusFits, Status.toJson, FvdepAudit.Json.Spec.Valid,
+    simp_all +decide [natAbs_peak, StatusFits, Status.toJson, FvdepAudit.Json.Spec.Valid,
       FvdepAudit.Json.Spec.intsFit, FvdepAudit.Json.Spec.intsFitMembers,
       FvdepAudit.Json.Spec.stringsFit, FvdepAudit.Json.Spec.stringsFitMembers,
       FvdepAudit.Json.Spec.depth, FvdepAudit.Json.Spec.depthMembers,
@@ -79,11 +90,11 @@ theorem frame_read (s : Status) (files : List (String × ByteArray)) (hs : Statu
     ofJson_toJson, hall, Except.toOption]
 
 theorem fits_of_valid (s : Status) (h : FvdepAudit.Json.Spec.Valid s.toJson) : StatusFits s := by
-  obtain ⟨c, w, t⟩ := s
+  obtain ⟨c, w, t, k⟩ := s
   cases c <;>
-    simp_all [StatusFits, Status.toJson, FvdepAudit.Json.Spec.Valid, FvdepAudit.Json.Spec.intsFit,
-      FvdepAudit.Json.Spec.intsFitMembers, FvdepAudit.Json.Spec.stringsFit,
-      FvdepAudit.Json.Spec.stringsFitMembers]
+    simp_all [natAbs_peak, StatusFits, Status.toJson, FvdepAudit.Json.Spec.Valid,
+      FvdepAudit.Json.Spec.intsFit, FvdepAudit.Json.Spec.intsFitMembers,
+      FvdepAudit.Json.Spec.stringsFit, FvdepAudit.Json.Spec.stringsFitMembers]
 
 /-- R8 `FrameExact`. -/
 theorem frame_exact (b : ByteArray) (o : Output) (h : read b = some o) :

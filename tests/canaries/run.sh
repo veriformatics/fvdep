@@ -34,10 +34,14 @@ while IFS=$'\t' read -r path sum want; do
     read -r a b c <<<"$want"
     exp="lean $a;con-leche $b;nanoda $c"
     code=1; [ "$want" = "accept accept accept" ] && code=0
-    if [ "$got" = "$exp" ] && [ "$rc" = "$code" ] && [ "$klines" = 3 ] && [ "$bad" = 0 ]; then
+    # Q1's measure: one resident set per kernel in K1's order, then the supervisor's, each above 1 MiB
+    peaks=$(printf '%s\n' "$out" | command grep '^peak ' |
+        sed -E 's/^peak (kernel (lean|con-leche|nanoda)|supervisor) [0-9]{4,}$/\1/' | paste -sd';' -)
+    if [ "$got" = "$exp" ] && [ "$rc" = "$code" ] && [ "$klines" = 3 ] && [ "$bad" = 0 ] &&
+        [ "$peaks" = "kernel lean;kernel con-leche;kernel nanoda;supervisor" ]; then
         echo "PASS $path ($got)"; pass=$((pass + 1))
     else
-        echo "FAIL $path: kernels ($got) exit $rc ($klines kernel lines, $bad malformed), expected ($exp) exit $code"
+        echo "FAIL $path: kernels ($got) exit $rc ($klines kernel lines, $bad malformed), expected ($exp) exit $code; peaks ($peaks)"
         printf '%s\n' "$out" | tail -5 | sed 's/^/    /'
         fail=$((fail + 1))
     fi

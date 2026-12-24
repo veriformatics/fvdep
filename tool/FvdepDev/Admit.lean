@@ -1,5 +1,5 @@
 import FvdepCore.Cli
-import FvdepDev.Work
+import FvdepDev.Judge
 import FvdepIO.Run
 
 /-! U7 Part B's dev seams over `fvdep admit`'s shipped plan + interpreter:
@@ -9,11 +9,12 @@ import FvdepIO.Run
 - `fvdep-dev admit <dir> --measure <file> [--base <rev>]` (B·Q2): `fvdep admit`'s plan — the global
   stage, then the entries (`plan`'s own bind) — its writes + exit code unchanged; `<file>` = one
   tab-separated record per observation: each admission effect's wall (`effect`), each kernel's wall
-  + status (`kernel`, through `FvdepIO.Admit.kernelsWith`), the observation's request + answer
-  sizes (`size`); then, recomputed by the plan's own pure functions over the recorded exports + the
-  global context: each export's size, each statement's S + G work, whether its kernels ran + the
-  opaques G3 reached (`work`), each decode walk's expanded size (`walk`: B5's countdowns from a
-  budget no launch walk reaches); last the run's wall (`total`).
+  + status + peak (`kernel`, through `FvdepIO.Admit.kernelsWith`), the observation's request +
+  answer sizes (`size`); then, recomputed by the plan's own pure functions over the recorded exports
+  + the global context: each export's size, each statement's S + G work, whether its kernels ran,
+  the opaques G3 reached + X10's bound (`work`), each decode walk's expanded size (`walk`: B5's
+  countdowns from a budget no launch walk reaches); last this process's peak (`peak`) + the run's
+  wall (`total`).
 - `fvdep-dev admit <dir> [--base <rev>] --limit <name>=<n>…`: `fvdep admit`'s plan under T's
   admission limits overridden (stage `admit`'s `request-cap` case: B4a's cap at a small value). -/
 
@@ -86,7 +87,7 @@ def measured {α : Type} (st : IO.Ref FvdepIO.Index.State) (os : IO.Ref FvdepIO.
                   (ks.map fun x =>
                       tsv
                         ["kernel", d, Evidence.kernelName x.kernel, toString x.ms,
-                          resultWord x.result]).toArray }
+                          resultWord x.result, toString x.peakKiB]).toArray }
         pure (.admit (← FvdepIO.Admit.kernelsWith seen as e2 d))
       | _ =>
         FvdepIO.perform st os as ws e
@@ -268,7 +269,9 @@ def measure (dir file : String) (rev : Option String) : IO UInt32 := do
           FvdepIO.Index.cleanup st
           FvdepIO.Oracle.cleanup os
           FvdepIO.Admit.cleanup as)
-  let lines := (← log.get).lines.push (tsv ["total", toString ((← IO.monoMsNow) - t0)])
+  let lines :=
+    ((← log.get).lines.push (tsv ["peak", toString (← FvdepDev.Judge.ownPeak)])).push
+      (tsv ["total", toString ((← IO.monoMsNow) - t0)])
   IO.FS.writeFile file (String.join (lines.toList.map (· ++ "\n")))
   return code
 

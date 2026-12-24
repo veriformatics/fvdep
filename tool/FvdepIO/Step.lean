@@ -161,6 +161,14 @@ def full (path : String) : IO Bool := do
   | _ =>
     return false
 
+/-- R8: the largest resident set (KiB) of any one process the step reaped (0 = not measured). -/
+def peakKiB : IO Nat := do
+  match ← Spawn.peak () with
+  | .ok #[k] =>
+    return k
+  | _ =>
+    return 0
+
 /-- All of `b` from `off` onto `fd` (`EINTR` retried); `false` = not delivered. -/
 partial def writeAll (fd : UInt32) (b : ByteArray) (off : Nat) : IO Bool := do
   if b.size ≤ off then
@@ -230,7 +238,7 @@ def execute : Except String Request → IO UInt32
       catch e =>
         warn s!"mkdir {d}: {e}"
     let child ← runAll r
-    let status : Status := ⟨child, ← full "/fvdep/work", ← full "/tmp"⟩
+    let status : Status := ⟨child, ← full "/fvdep/work", ← full "/tmp", ← peakKiB⟩
     let files ← collect ""
     match channel with
     | .ok _ =>
