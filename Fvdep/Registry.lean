@@ -6,6 +6,7 @@ import Fvdep.Registry.ProfileTypes.V1
 import Fvdep.Registry.Profiles.Cpython.Base64.V1_0_0
 import Fvdep.Registry.Profiles.Crates.Base64.V1_0_0
 import Fvdep.Registry.Profiles.Npm.Base64Js.V1_0_0
+import Fvdep.Registry.Profiles.Npm.Base64Js.V1_2_0
 import Fvdep.Registry.Profiles.Npm.EscapeStringRegexp.V1_0_0
 import Fvdep.Registry.Profiles.Npm.Semver.At7x8x6.V1_0_0
 import Fvdep.Registry.Profiles.Npm.Semver.V1_0_0
@@ -28,6 +29,7 @@ def profiles : List Fvdep.Registry.ProfileTypes.V1.Profile :=
   [Fvdep.Registry.Profiles.Crates.Base64.V1_0_0.entry,
     Fvdep.Registry.Profiles.Cpython.Base64.V1_0_0.entry,
     Fvdep.Registry.Profiles.Npm.Base64Js.V1_0_0.entry,
+    Fvdep.Registry.Profiles.Npm.Base64Js.V1_2_0.entry,
     Fvdep.Registry.Profiles.Npm.Semver.V1_0_0.entry,
     Fvdep.Registry.Profiles.Npm.Semver.At7x8x6.V1_0_0.entry,
     Fvdep.Registry.Profiles.Npm.EscapeStringRegexp.V1_0_0.entry]

@@ -2,7 +2,8 @@
 # U7 Part B G (contract docs/contracts/U7-judge.md, stage `admit`): `fvdep admit` end to end —
 # `admit.launch` = the repo root admits exactly the library (stdout = each operation's
 # `ADMITTED <id>@1.0.0` line in registry order, then the profiles' lines — contract U10 B2: each
-# published entry's `ADMITTED`, the preview's `PREVIEW` + its open exact relation —, nothing else, exit 0;
+# published entry's `ADMITTED`, each preview's `PREVIEW` + what is left open (every claim proven, or no
+# operation left) —, nothing else, exit 0;
 # stderr holds the scope line);
 # `admit.proof-failures` = a copy whose proof build fails each way B6 names (a header that does not
 # parse, an import of a proof module Σ lacks, an import cycle, an importer of a failed module, a
@@ -34,11 +35,11 @@ admitted() { printf 'ADMITTED %s@1.0.0\n' "$@"; }
 # The profiles' lines (U10 B2: the published entries, then the previews, registry order each).
 profiles() {
     printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
-        'ADMITTED npm:base64-js@1\.5\.1@1\.0\.0' 'ADMITTED npm:semver@7\.7\.3@1\.0\.0' \
-        'ADMITTED npm:semver@7\.8\.6@1\.0\.0' \
+        'ADMITTED npm:base64-js@1\.5\.1@1\.0\.0' 'ADMITTED npm:base64-js@1\.5\.1@1\.2\.0' \
+        'ADMITTED npm:semver@7\.7\.3@1\.0\.0' 'ADMITTED npm:semver@7\.8\.6@1\.0\.0' \
         'ADMITTED npm:escape-string-regexp@5\.0\.0@1\.0\.0' \
-        'PREVIEW npm:base64-js@1\.5\.1@1\.1\.0: 1 of 7 claims unproven' \
-        '  detail: FvdepPreview\.Profiles\.Npm\.Base64Js\.V1_1_0\.toByteArrayExact: has no proof'
+        'PREVIEW npm:base64-js@1\.5\.1@1\.1\.0: every claim proven' \
+        'PREVIEW npm:base64-js@1\.5\.1@1\.3\.0: no operations'
 }
 # One case's verdict: exit RC, stdout = WANT (each line an ERE, anchored), the scope line on stderr.
 judge() { # NAME RC WANT START

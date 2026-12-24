@@ -887,8 +887,7 @@ def register_cli_schema(ctx: Any) -> None:
                                         for n in ctx.fx.OBLIGATIONS[item["id"]]],
                    "obligation last names + registry order")
         # Contract U10 L1–L4 + R3's entry modules: (id, version) order, each operation's contract +
-        # ordered deviations; every claim proven, but the preview's exact relation: unmapped (L3) ⇒
-        # `open` with no axioms (I2 = U4 C5's rule).
+        # ordered deviations; every claim proven (I2 = U4 C5's rule); base64-js's last preview empty (P5).
         reg, pre = "Fvdep.Registry.Profiles.", "FvdepPreview.Registry.Profiles."
         js_dev = ["excess-padding-zero-bytes", "padding-singleton-ignored",
                   "data-after-padding-dropped", "invalid-chars-as-zero", "url-chars-accepted",
@@ -908,6 +907,9 @@ def register_cli_schema(ctx: Any) -> None:
              [("fromByteArray", "base64.encode@1.0.0", [])]),
             ("npm:base64-js@1.5.1", "1.1.0", "preview", pre + "Npm.Base64Js.V1_1_0",
              [("toByteArray", "base64.decode@1.0.0", js_dev)]),
+            ("npm:base64-js@1.5.1", "1.2.0", "published", reg + "Npm.Base64Js.V1_2_0",
+             [("fromByteArray", "base64.encode@1.0.0", []), ("toByteArray", "base64.decode@1.0.0", js_dev)]),
+            ("npm:base64-js@1.5.1", "1.3.0", "preview", pre + "Npm.Base64Js.V1_3_0", []),
             ("npm:escape-string-regexp@5.0.0", "1.0.0", "published", reg + "Npm.EscapeStringRegexp.V1_0_0",
              [("escapeStringRegexp", "regexp.escape@1.0.0", ["lone-surrogate-kept", "fewer-escapes"])]),
             ("npm:semver@7.7.3", "1.0.0", "published", reg + "Npm.Semver.V1_0_0",
@@ -931,8 +933,7 @@ def register_cli_schema(ctx: Any) -> None:
                               "options", "runtime", "uncovered", "version"}, "profile row fields")
             ctx.eq(bool(re.fullmatch(r"[0-9a-f]{64}", row["digest"])), True, "profile digest shape")
             for op in row["operations"]:
-                want = ("open", []) if row["area"] == "preview" else ("proven", [])
-                ctx.eq((op["exact"]["status"], op["exact"]["axioms"]), want, "exact claim")
+                ctx.eq((op["exact"]["status"], op["exact"]["axioms"]), ("proven", []), "exact claim")
                 for dev in op["deviations"]:
                     ctx.eq((dev["witness"]["status"], dev["witness"]["axioms"]), ("proven", []),
                            "witness claim")

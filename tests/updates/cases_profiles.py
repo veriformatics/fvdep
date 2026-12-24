@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from .fixtures import FEED, OLD_TOOLCHAIN, OP, PROFILE, V0, append_notice_source, from_index, library, notice, pin_index, projection, removed, removed_source
+from .fixtures import FEED, OLD_TOOLCHAIN, OP, PROFILE, V0, append_notice_source, before_promotion, from_index, library, notice, pin_index, projection, removed, removed_source
 from .harness import ROOT, Context, canon, case, clone, put_json, read_json
 
 
@@ -131,7 +131,7 @@ def dependent(c: Context) -> None:
 @case("profile.show-notices", "B2 B7", "show both active profile areas: notices after each not-covered line, registry order")
 def show_notices(c: Context) -> None:
     root, _ = library(c)
-    index = read_json(root / "index.json")
+    index = before_promotion(read_json(root / "index.json"))
     index["notices"] = [notice(id=PROFILE, reason="first profile notice", replacement="1.1.0"),
                         notice(id=PROFILE, reason="second profile notice"),
                         notice("1.1.0", id=PROFILE, reason="preview notice")]
@@ -164,7 +164,7 @@ def show_removed(c: Context) -> None:
 @case("profile.show-removed-latest", "B7", "bare profile with every version removed selects numeric latest record, not earlier")
 def bare_removed(c: Context) -> None:
     root, old = library(c)
-    index = read_json(root / "index.json")
+    index = before_promotion(read_json(root / "index.json"))
     older = retirement(index, old)
     latest = retirement(index, old, version="1.1.0")
     pin = pin_index(c, root, index)

@@ -62,7 +62,7 @@ Phase-aware: everything an entry's identity covers builds in phase 1 under the i
 | profile | entries | operations → contract | notes |
 |---|---|---|---|
 | `cpython:base64@3.14` (CPython stdlib module `base64`) | 1.0.0 published | `b64encode` → `base64.encode`, `urlsafe_b64encode` → `base64.encode_url`, `b64decode_validate` (`validate=True`) → `base64.decode` (`unused-bits-ignored`) | runtime `cpython 3.14.10` (python-build-standalone); the lax decoders uncovered |
-| `npm:base64-js@1.5.1` | 1.0.0 published, 1.1.0 preview | `fromByteArray` → `base64.encode` (published); `toByteArray` → `base64.decode`, six deviations, exact relation open (preview) | JS strings = UTF-16 code units (adapter in the statement) |
+| `npm:base64-js@1.5.1` | 1.0.0 + 1.2.0 published (previews 1.1.0, then 1.3.0 = empty) | `fromByteArray` → `base64.encode`; since 1.2.0 `toByteArray` → `base64.decode`, six deviations | JS strings = UTF-16 code units (adapter in the statement) |
 | `crates:base64@0.22.1` | 1.0.0 published | `STANDARD.encode`/`decode` → `base64.encode`/`decode`, `URL_SAFE.encode`/`decode` → `base64.encode_url`/`decode_url` | engine = the operation name; byte inputs read through `latin1` |
 | `npm:semver@7.7.3` | 1.0.0 published | `parse` (4 deviations) + `valid` (5) → `semver.parse`, `compare` (`numeric-ids-rounded`) → `semver.compare` | numbers > 2^53−1, `trim`, a leading `v`, length > 256 = deviations; `valid`'s dropped build metadata = a deviation; loose mode uncovered |
 | `npm:semver@7.8.6` | 1.0.0 published | as `npm:semver@7.7.3` | the same models + claims (the code these operations run is unchanged); more samples, from its own fixtures |

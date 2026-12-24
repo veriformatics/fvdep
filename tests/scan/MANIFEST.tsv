@@ -94,7 +94,7 @@ class.exact-version-and-suggestions	K1,K2,K4,K6,O1,O2	Exact opaque version; sugg
 class.ineligible-open	K1,K5,Q1.K.status,Q1.K.preview	Unproven published row cannot mask the current preview
 class.ineligible-trusts	K1,K5,Q1.K.status,Q1.K.preview	Unproven published row cannot mask the current preview
 class.ineligible-witness	K1,K5,Q1.K.status,Q1.K.preview	Unproven published row cannot mask the current preview
-class.launch-counts	K3,K4,K5,F2.P6,F3.C7,Q1.launch,K8	Matching launch archives yield 1/3 and 4/54 conditional, never covered
+class.launch-counts	K3,K4,K5,F2.P6,F3.C7,Q1.launch,K8	Matching launch archives yield 2/3 and 4/54 conditional, never covered
 class.no-fact	K3,K4,K5,Q1.K.nofact	No integrity means artifact first, runtime second; conditional rather than covered
 class.npm-sri-all	K3,K4,K5,F2.P6,Q1.K.artifact	Only comparable SHA-512 digests decide exact archive identity
 class.npm-sri-no-sha512	K3,K4,K5,F2.P6,Q1.K.artifact	Only comparable SHA-512 digests decide exact archive identity

@@ -3,14 +3,15 @@ import FvdepPreview.Registry.Profiles.Npm.Base64Js.V1_1_0
 import FvdepProofs.Preview.Profiles.Npm.Base64Js.V1_1_0
 
 /-! Proof registry (phase 2, preview; `docs/library.md` Registry) of
-`FvdepPreview.Registry.Profiles.Npm.Base64Js.V1_1_0`: the six witnesses; the exact relation is
-unmapped. -/
+`FvdepPreview.Registry.Profiles.Npm.Base64Js.V1_1_0`: the exact relation + the six witnesses. -/
 
 namespace FvdepProofs.Preview.Registry.Profiles.Npm.Base64Js.V1_1_0
 
 def proofs : Fvdep.Registry.Types.V1.Proofs where
   obligations :=
-    [(``FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.excessPaddingClaim,
+    [(``FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.toByteArrayExact,
+        ``FvdepProofs.Preview.Profiles.Npm.Base64Js.V1_1_0.toByteArrayExact),
+      (``FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.excessPaddingClaim,
         ``FvdepProofs.Preview.Profiles.Npm.Base64Js.V1_1_0.excessPaddingClaim),
       (``FvdepPreview.Profiles.Npm.Base64Js.V1_1_0.singletonClaim,
         ``FvdepProofs.Preview.Profiles.Npm.Base64Js.V1_1_0.singletonClaim),

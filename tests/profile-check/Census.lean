@@ -41,7 +41,9 @@ unsafe def check (p : Fvdep.Registry.ProfileTypes.V1.Profile) (area : String) : 
 unsafe def census : CommandElabM Unit := liftTermElabM do
   for p in Fvdep.Registry.profiles do
     IO.println (← check p "published")
+  -- A preview row left without an operation (P5) has nothing to measure.
   for p in FvdepPreview.Registry.profiles do
-    IO.println (← check p "preview")
+    unless p.operations.isEmpty do
+      IO.println (← check p "preview")
 
 #eval census

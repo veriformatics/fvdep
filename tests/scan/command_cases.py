@@ -67,7 +67,7 @@ def pin_versus_head(ctx: Context) -> None:
     ctx.init(ctx.project)
     ctx.set_lock("npm", registry(integrity=sri(digest)))
     operand = "../consumer"
-    expected = row("npm", "base64-js", "1.5.1", coverage="conditional", count=(1, 3),
+    expected = row("npm", "base64-js", "1.5.1", coverage="conditional", count=(2, 3),
                    assumes=("runtime node 26.14.0",)) | {"lockfile": operand + "/package-lock.json"}
     # An unpinned directory that is not the operand selects the head even if the operand is pinned.
     cwd = ctx.work / "outside"

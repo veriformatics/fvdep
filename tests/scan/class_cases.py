@@ -25,7 +25,7 @@ def profile(ctx: Context, id_: str, *, version: str = "1.0.0", area: str = "publ
             op_name: str = "apply", uncovered: tuple[str, ...] = ("other", "spare"),
             status: str = "proven", witness: str | None = None, empty: bool = False) -> dict[str, Any]:
     # Only scan-visible index/feed rows are varied; they intentionally are not admitted library sources.
-    [template] = [r for r in ctx.index()["profiles"] if r["id"] == JS and r["area"] == "published"]
+    template = next(r for r in ctx.index()["profiles"] if r["id"] == JS and r["area"] == "published")
     r = deepcopy(template)
     eco = id_.split(":", 1)[0].capitalize()
     m = "Fvdep" if area == "published" else "FvdepPreview"
@@ -50,6 +50,12 @@ def update(ctx: Context, rows: list[dict[str, Any]], notices: list[dict[str, Any
     return ctx.metadata(idx)
 
 
+def before_promotion(idx: dict[str, Any]) -> dict[str, Any]:
+    """The index while base64-js had one published + one preview entry holding an operation (1.0.0, 1.1.0)."""
+    idx["profiles"] = [p for p in idx["profiles"] if p["id"] != JS or p["version"] in ("1.0.0", "1.1.0")]
+    return idx
+
+
 def notice(id_: str, version: str = "1.0.0") -> dict[str, Any]:
     return dict(id=id_, version=version, reason="fixture retraction", replacement=None)
 
@@ -58,13 +64,13 @@ def js(ctx: Context, **fields: Any) -> None:
     ctx.set_lock("npm", registry(**fields))
 
 
-@case("class.launch-counts", "K3,K4,K5,F2.P6,F3.C7,Q1.launch,K8", "Matching launch archives yield 1/3 and 4/54 conditional, never covered")
+@case("class.launch-counts", "K3,K4,K5,F2.P6,F3.C7,Q1.launch,K8", "Matching launch archives yield 2/3 and 4/54 conditional, never covered")
 def launch(ctx: Context) -> None:
     js(ctx, integrity=sri(artifact(ctx, JS)), resolved="https://registry.npmjs.org/base64-js/-/base64-js-1.5.1.tgz")
     h = artifact(ctx, RUST).split(":", 1)[1]
     ctx.set_lock("cargo", "version = 4\n" + crate("root", 'dependencies = ["base64"]') +
                  crate("base64", f'checksum = "{h}"', version="0.22.1", source="sparse+https://example.invalid/index/"))
-    assert ctx.scan().rows() == [row("npm", "base64-js", "1.5.1", coverage="conditional", count=(1, 3), assumes=(RUNTIME,)),
+    assert ctx.scan().rows() == [row("npm", "base64-js", "1.5.1", coverage="conditional", count=(2, 3), assumes=(RUNTIME,)),
         row("cargo", "base64", "0.22.1", coverage="conditional", count=(4, 54),
             assumes=("runtime rustc 1.100.1", "option features=default"))]
 
@@ -73,7 +79,7 @@ def launch(ctx: Context) -> None:
 def no_fact(ctx: Context) -> None:
     js(ctx)
     result = ctx.scan()
-    assert result.rows() == [row("npm", "base64-js", "1.5.1", coverage="conditional", count=(1, 3),
+    assert result.rows() == [row("npm", "base64-js", "1.5.1", coverage="conditional", count=(2, 3),
                                  assumes=("artifact " + artifact(ctx, JS), RUNTIME))]
 
 
@@ -86,7 +92,7 @@ for kind in ("all", "none", "some", "no-sha512"):
                    "some": unequal + " " + equal, "no-sha512": other}
         js(ctx, integrity=entries[k])
         expected = (row("npm", "base64-js", "1.5.1") if k == "none" else
-                    row("npm", "base64-js", "1.5.1", coverage="conditional", count=(1, 3),
+                    row("npm", "base64-js", "1.5.1", coverage="conditional", count=(2, 3),
                         assumes=(RUNTIME,) if k == "all" else ("artifact " + art, RUNTIME)))
         assert ctx.scan().rows() == [expected]
 
@@ -99,7 +105,7 @@ for target in (None, "tar", "another-representation"):
         data = one("base64-js@1.5.1", resolution=f"{{integrity: {sri(art)}}}")
         data = data.replace("importers:\n", extra + "importers:\n", 1)
         ctx.set_lock("pnpm", data)
-        assert ctx.scan().rows() == [row("pnpm", "base64-js", "1.5.1", coverage="conditional", count=(1, 3),
+        assert ctx.scan().rows() == [row("pnpm", "base64-js", "1.5.1", coverage="conditional", count=(2, 3),
                                        assumes=(RUNTIME,) if t is None else ("artifact " + art, RUNTIME))]
 
 
@@ -254,7 +260,7 @@ def eligibility(ctx: Context) -> None:
         ctx.set_lock("npm", lock)
         r = ctx.call("scan")
         r.code(0)
-        suffix = f"conditional 1/3 operations  assumes: {RUNTIME}" if c == "registry" else f"not covered ({c})"
+        suffix = f"conditional 2/3 operations  assumes: {RUNTIME}" if c == "registry" else f"not covered ({c})"
         assert r.text() == f"npm:base64-js@1.5.1  direct  {suffix}\n", r.out
         if c != "registry":
             assert ctx.scan().rows() == [row("npm", "base64-js", "1.5.1")]
@@ -296,7 +302,7 @@ for target in (JS, "base64.encode"):
     @case(f"status.pin-retraction-{'profile' if target == JS else 'contract'}", "E2,K1,K5,Q1.E2.retractions,Q1.E2.record", "Pin notice alone excludes published candidate before any lifecycle fetch")
     def pin_notice(ctx: Context, t: str = target) -> None:
         ctx.private_library()
-        idx = ctx.index()
+        idx = before_promotion(ctx.index())
         idx["notices"] = [notice(t)]
         pin = ctx.metadata(idx)
         ctx.init(ctx.project)
@@ -312,7 +318,7 @@ def observed(ctx: Context) -> None:
     ctx.private_library()
     pin_dir = ctx.project
     ctx.init(pin_dir)
-    idx = ctx.index()
+    idx = before_promotion(ctx.index())
     idx["notices"] = [notice(JS), notice("base64.decode")]
     ctx.metadata(idx)
     ctx.call("fetch").code(0)
@@ -358,7 +364,7 @@ def fallback(ctx: Context) -> None:
     js(ctx)
     r = ctx.scan()
     assert r.envelope(0)["status"] == dict(commit=pin, fetched=fetched, fetch_error=None)
-    assert r.rows() == [row("npm", "base64-js", "1.5.1", coverage="conditional", count=(1, 3),
+    assert r.rows() == [row("npm", "base64-js", "1.5.1", coverage="conditional", count=(2, 3),
                                    assumes=("artifact " + artifact_offline(ctx), RUNTIME))]
     first, second = r.stderr().splitlines()
     assert first.startswith("Fetch failed:") and "Last successful fetch:" in first, first

@@ -243,6 +243,12 @@ end {proof}
     root_proofs.write_text("".join(f"import {proof}\n" for proof in proofs) + root_proofs.read_text())
 
 
+def before_promotion(index: dict[str, Any]) -> dict[str, Any]:
+    """The index while base64-js had one published + one preview entry holding an operation (1.0.0, 1.1.0)."""
+    index["profiles"] = [p for p in index["profiles"] if p["id"] != PROFILE or p["version"] in (V0, "1.1.0")]
+    return index
+
+
 def entry_digest(root: Path, entry: str) -> str:
     """Contract U4 C4 apart from fvdep: SHA-256 over the entry's framed `Fvdep` source closure."""
     def field(data: bytes) -> bytes:
