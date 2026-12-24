@@ -65,7 +65,11 @@ proof = "Proof.encode_eq"
 own algorithm, and replace `rfl` with a proof.
 
 The directory [`examples/launch`](../examples/launch) holds complete examples: the four base64
-operations and the two semver operations, with faster algorithms than the specifications have.
+operations and the two semver operations. They show the method. They are not fast: in our
+measurements each of them is slower than its specification. The directory
+[`examples/arrays`](../examples/arrays) holds the four base64 operations again, written for speed:
+they read and write byte arrays, and they build no list. Start from them when speed or memory is
+important.
 
 ## Rules for the implementation
 

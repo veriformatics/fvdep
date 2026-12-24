@@ -6,6 +6,8 @@ manifest), then each example binding (examples/bindings/<name>) over them:
 - protocol: its adapter over requests built from the same cases (protocol v1, docs/interface.md §8);
 - differential: `fvdep check` on a fixture whose four entries run the adapter (G3): four MATCHED.
 + one positive control: a fixture whose base64.encode_url library is base64.encode's -> not exit 0.
+`arrays` = the four libraries of examples/arrays: boundary + protocol through the Python binding, then
+their cost beside the npm package base64-js (G6; control: the launch libraries fail the same bound).
 Usage: bash tests/bindings/run.sh [--keep DIR] [--bindings a,b] [--unfrozen] (builds the CLI, refuses a
 host PID namespace, then runs this file; --keep: DIR as the work directory, kept + reused step by
 step; --unfrozen: pnpm + cargo resolve afresh, no lockfile check).
@@ -43,7 +45,11 @@ STEMS = {
     "base64_encode_url": ("encodeUrl", False, True),
     "base64_decode_url": ("decodeUrl", True, True),
 }
-BINDINGS = ("python", "node", "rust")
+BINDINGS = ("python", "node", "rust", "arrays")
+# G6: a round trip of COST_BYTES through the Node binding, against base64-js in the same Node: at most
+# this many times its time (encode + decode) + its peak resident set.
+COST_BYTES = 16 << 20
+COST_TIME, COST_MEMORY = 1.5, 1.5
 # per library stem: (request line, the reply the reference expects)
 Reqs = dict[str, list[tuple[str, dict[str, object]]]]
 failures: list[str] = []
@@ -77,11 +83,12 @@ def sha256(path: Path) -> str:
 
 
 # the pinned trees (tools/trees.lock) each binding needs: python = the host's interpreter
-TREES = {"python": (), "node": ("node", "pnpm"), "rust": ("rust",)}
+TREES = {"python": (), "node": ("node", "pnpm"), "rust": ("rust",),
+         "arrays": ("node", "pnpm", "base64-js")}
 
 
 def trees(bindings: list[str]) -> dict[str, Path]:
-    names = [n for b in bindings for n in TREES[b]]
+    names = list(dict.fromkeys(n for b in bindings for n in TREES[b]))
     if names:
         run(["bash", "tools/fetch-tools.sh", *names], ROOT)
     return {n: ROOT / ".tools" / n for n in names}
@@ -111,28 +118,28 @@ def fvdep_env(base: Path, path: str | None = None) -> dict[str, str]:
     return env
 
 
-def build(base: Path, pin: str) -> dict[str, Path]:
+def build(base: Path, pin: str, example: str, manifest: str) -> dict[str, Path]:
     """G1: `fvdep lock` + one `fvdep build-lib` per operation (one --out each)."""
-    out = base / "out"
+    out = base / f"out-{example}"
     libs = {f"base64_{op}": out / op / f"libfvdep_base64_{op}.so" for op in OPS}
     if all(p.exists() for p in libs.values()):
         return libs
-    proj = base / "proj"
+    proj = base / f"proj-{example}"
     shutil.rmtree(proj, ignore_errors=True)
-    shutil.copytree(ROOT / "examples/launch", proj)
-    text = (proj / "fvdep-abi.toml").read_text()
+    shutil.copytree(ROOT / "examples" / example, proj)
+    text = (proj / manifest).read_text()
+    (proj / manifest).unlink()
     lines = [f'commit = "{pin}"' if ln.startswith("commit = ") else ln for ln in text.splitlines()]
     (proj / "fvdep.toml").write_text("\n".join(lines) + "\n")
-    (proj / "fvdep-abi.toml").unlink()
     env = fvdep_env(base)
     t0 = time.monotonic()
     run([str(FVDEP), "lock"], proj, env)
-    log(f"lock {time.monotonic() - t0:.0f}s")
+    log(f"{example}: lock {time.monotonic() - t0:.0f}s")
     out.mkdir(exist_ok=True)
     for op in OPS:
         t0 = time.monotonic()
         run([str(FVDEP), "build-lib", f"base64.{op}", "--out", str(out / op)], proj, env)
-        log(f"build-lib base64.{op} {time.monotonic() - t0:.0f}s")
+        log(f"{example}: build-lib base64.{op} {time.monotonic() - t0:.0f}s")
     return libs
 
 
@@ -306,14 +313,19 @@ def boundary(name: str, argv: list[str], cwd: Path, env: dict[str, str]) -> None
         print(f"PASS {name} boundary {' '.join(modes)} {time.monotonic() - t0:.0f}s", flush=True)
 
 
+def python_calls(name: str, src: Path, libs: dict[str, Path], case_file: Path, reqs: Reqs) -> None:
+    """G2 through the Python binding: its test program + its adapter over the four libraries."""
+    env = dict(os.environ, LD_LIBRARY_PATH=str(runtime().parent))
+    py = [sys.executable, "-I", "-B"]
+    boundary(name, [*py, str(src / "boundary.py"), str(case_file), *(str(libs[s]) for s in STEMS)], src, env)
+    for stem in STEMS:
+        check_protocol(name, stem, [*py, str(src / "adapter.py"), str(libs[stem])], src, env, reqs[stem])
+
+
 def python(base: Path, _t: dict[str, Path], libs: dict[str, Path], pin: str, case_file: Path,
            reqs: Reqs, _unfrozen: bool) -> None:
     src = ROOT / "examples/bindings/python"
-    env = dict(os.environ, LD_LIBRARY_PATH=str(runtime().parent))
-    py = [sys.executable, "-I", "-B"]
-    boundary("python", [*py, str(src / "boundary.py"), str(case_file), *(str(libs[s]) for s in STEMS)], src, env)
-    for stem in STEMS:
-        check_protocol("python", stem, [*py, str(src / "adapter.py"), str(libs[stem])], src, env, reqs[stem])
+    python_calls("python", src, libs, case_file, reqs)
     adapter = {s: ["python3", "-I", "-B", "adapter.py", f"lib/libfvdep_{s}.so"] for s in STEMS}
     stage = [(src / f, f) for f in ("adapter.py", "fvdep_base64.py")]
     path = os.environ["PATH"]
@@ -354,8 +366,8 @@ def rust(base: Path, t: dict[str, Path], libs: dict[str, Path], pin: str, case_f
                        os.environ["PATH"])
 
 
-def node(base: Path, t: dict[str, Path], libs: dict[str, Path], pin: str, case_file: Path,
-         reqs: Reqs, unfrozen: bool) -> None:
+def node_install(base: Path, t: dict[str, Path], unfrozen: bool) -> tuple[Path, dict[str, str]]:
+    """The Node binding with its locked packages: its directory + the environment that runs it."""
     work = base / "node"
     work.mkdir(exist_ok=True)
     for f in (ROOT / "examples/bindings/node").iterdir():  # the sources afresh; a kept install stays
@@ -370,15 +382,48 @@ def node(base: Path, t: dict[str, Path], libs: dict[str, Path], pin: str, case_f
     run([str(t["pnpm"] / "pnpm"), "install", *frozen, "--store-dir", str(home / "store")], work, env)
     log(f"node: pnpm install {time.monotonic() - t0:.0f}s")
     # Node's directory first; the rest = the caller's (fvdep's own tools: elan's lean for T1)
-    path = f"{t['node'] / 'bin'}:{os.environ['PATH']}"
-    env = dict(os.environ, PATH=path, LD_LIBRARY_PATH=str(runtime().parent))
+    return work, dict(os.environ, PATH=f"{t['node'] / 'bin'}:{os.environ['PATH']}",
+                      LD_LIBRARY_PATH=str(runtime().parent))
+
+
+def cost(work: Path, env: dict[str, str], *args: str) -> dict[str, float | str]:
+    p = run(["node", "cost.mjs", *args, str(COST_BYTES)], work, env)
+    return json.loads(p.stdout)
+
+
+def arrays(base: Path, t: dict[str, Path], libs: dict[str, Path], pin: str, case_file: Path,
+           reqs: Reqs, unfrozen: bool) -> None:
+    fast = build(base, pin, "arrays", "fvdep.toml")
+    python_calls("arrays", ROOT / "examples/bindings/python", fast, case_file, reqs)
+    work, env = node_install(base, t, unfrozen)
+    shutil.copy2(ROOT / "tests/bindings/cost.mjs", work / "cost.mjs")
+    package = cost(work, env, "base64-js", str(t["base64-js"]))
+    for name, of in (("arrays", fast), ("launch", libs)):
+        got = cost(work, env, "fvdep", str(of["base64_encode"]), str(of["base64_decode"]))
+        times = [float(r["encodeMs"]) + float(r["decodeMs"]) for r in (got, package)]
+        peaks = [float(r["peakMiB"]) for r in (got, package)]
+        within = times[0] <= COST_TIME * times[1] and peaks[0] <= COST_MEMORY * peaks[1]
+        line = (f"{COST_BYTES >> 20} MiB: {float(got['encodeMs']):.0f} + {float(got['decodeMs']):.0f} ms, "
+                f"{peaks[0]:.0f} MiB; base64-js {float(package['encodeMs']):.0f} + "
+                f"{float(package['decodeMs']):.0f} ms, {peaks[1]:.0f} MiB")
+        if got["digest"] != package["digest"]:
+            fail(f"{name} cost: another result than base64-js's")
+        elif within != (name == "arrays"):
+            fail(f"{name} cost {'past' if name == 'arrays' else 'control within'} the bound: {line}")
+        else:
+            print(f"PASS {name} cost{'' if name == 'arrays' else ' control'} {line}", flush=True)
+
+
+def node(base: Path, t: dict[str, Path], libs: dict[str, Path], pin: str, case_file: Path,
+         reqs: Reqs, unfrozen: bool) -> None:
+    work, env = node_install(base, t, unfrozen)
     boundary("node", ["node", "--expose-gc", "boundary.mjs", str(case_file), *(str(libs[s]) for s in STEMS)],
              work, env)
     for stem in STEMS:
         check_protocol("node", stem, ["node", "adapter.mjs", str(libs[stem])], work, env, reqs[stem])
     adapter = {s: ["node", "adapter.mjs", f"lib/libfvdep_{s}.so"] for s in STEMS}
     stage = [(work / f, f) for f in ("adapter.mjs", "fvdep_base64.mjs", "package.json", "node_modules")]
-    check_differential(base, "node", fixture(base, "node", libs, adapter, stage, pin), path)
+    check_differential(base, "node", fixture(base, "node", libs, adapter, stage, pin), env["PATH"])
 
 
 def main() -> int:
@@ -396,11 +441,11 @@ def main() -> int:
     try:
         t = trees(bindings)
         pin = library(base)
-        libs = build(base, pin)
+        libs = build(base, pin, "launch", "fvdep-abi.toml")
         case_file = cases(base)
         reqs = protocol_requests(case_file)
         for b in bindings:
-            {"python": python, "node": node, "rust": rust}[b](base, t, libs, pin, case_file, reqs, a.unfrozen)
+            {"python": python, "node": node, "rust": rust, "arrays": arrays}[b](base, t, libs, pin, case_file, reqs, a.unfrozen)
     finally:
         if not a.keep:
             shutil.rmtree(base, ignore_errors=True)

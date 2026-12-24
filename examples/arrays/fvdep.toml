@@ -1,0 +1,36 @@
+schema = 1
+
+[library]
+commit = "0000000000000000000000000000000000000000"
+
+[modules."base64.encode"]
+version = "1.0.0"
+shape = "abi"
+impl_modules = ["Arrays.Base64"]
+proof_modules = ["Arrays.Proof.Base64"]
+impl = "Arrays.Base64.encode"
+proof = "Arrays.Proof.Base64.encode_eq"
+
+[modules."base64.decode"]
+version = "1.0.0"
+shape = "abi"
+impl_modules = ["Arrays.Base64"]
+proof_modules = ["Arrays.Proof.Base64"]
+impl = "Arrays.Base64.decode"
+proof = "Arrays.Proof.Base64.decode_eq"
+
+[modules."base64.encode_url"]
+version = "1.0.0"
+shape = "abi"
+impl_modules = ["Arrays.Base64"]
+proof_modules = ["Arrays.Proof.Base64"]
+impl = "Arrays.Base64.encodeUrl"
+proof = "Arrays.Proof.Base64.encodeUrl_eq"
+
+[modules."base64.decode_url"]
+version = "1.0.0"
+shape = "abi"
+impl_modules = ["Arrays.Base64"]
+proof_modules = ["Arrays.Proof.Base64"]
+impl = "Arrays.Base64.decodeUrl"
+proof = "Arrays.Proof.Base64.decodeUrl_eq"

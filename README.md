@@ -184,7 +184,9 @@ addition to the proof, such as the C build tools.
 The directory `examples/bindings` holds an example binding for Python, Node.js and Rust. Each
 binding loads the four base64 libraries of `examples/launch` and gives one call for each library.
 The call takes bytes and returns bytes. For a decoder, it returns no result when the input is not
-valid base64. Each binding also holds a test program and an adapter for `fvdep check`.
+valid base64. The libraries of `examples/arrays` have the same calls and work with the same
+bindings. They need much less time and memory for large inputs. Each binding also holds a test
+program and an adapter for `fvdep check`.
 
 - Python (`examples/bindings/python`) needs Python 3.14 or later. In `fvdep_base64.py`,
   `Module(path).call(data)` calls one library.

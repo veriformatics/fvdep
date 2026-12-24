@@ -631,7 +631,8 @@ stage_key() { # NAME
             index.json tool/Main.lean tool/ParseMain.lean
         ;;
     clib)
-        sandbox_closure tests/bindings examples/bindings examples/launch tests/library/reference.py \
+        sandbox_closure tests/bindings examples/arrays examples/bindings examples/launch \
+            tests/library/reference.py \
             tools/trees.lock tools/fetch-tools.sh index.json tool/Main.lean tool/ParseMain.lean
         ;;
     clib-sanitize)
