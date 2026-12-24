@@ -517,6 +517,33 @@ plant_secret() {
 }
 with_build=0 probe secrets plant_secret "probe-config.toml" secrets_stage
 
+# privacy: a label of the denylist in a committed file (another case) + in that commit's message → both
+# named, by the stage + by tools/ci-gate.sh before any push, the label itself never printed; a host
+# without a denylist = SKIP by name. The label is composed at run time: a literal here would be a hit.
+privacy_label="$(printf 'Personal%s' Label)"
+plant_label() {
+    printf 'a note\nby %s\n' "${privacy_label^^}" >probe-note.txt
+    git add probe-note.txt
+    git -c user.name=probe -c user.email=probe@invalid commit -q -m "note of $privacy_label"
+}
+privacy_stage() {
+    local out stage gate
+    mkdir -p .gate && printf '# probe\n%s\n' "$privacy_label" >.gate/labels
+    out="$(FVDEP_PRIVATE_LABELS="$PWD/.gate/none" bash -c 'source tools/gate.sh; privacy')" &&
+        [[ $out == 'privacy: SKIP: no denylist on this host'* ]] || { printf 'no SKIP: %s\n' "$out"; return 1; }
+    out="$(export FVDEP_PRIVATE_LABELS="$PWD/.gate/labels"
+        bash -c 'source tools/gate.sh; privacy' 2>&1; printf 'stage rc %d\n' $?
+        bash -c 'source tools/ci-gate.sh; ci_ready' 2>&1; printf 'ci_ready rc %d\n' $?)"
+    printf '%s\n' "$out"
+    [[ ${out,,} == *"${privacy_label,,}"* ]] || printf 'the label stays unprinted\n'
+    stage="$(grep -c '^stage rc 0$' <<<"$out")" gate="$(grep -c '^ci_ready rc 0$' <<<"$out")"
+    [[ $stage$gate == 11 ]]
+}
+with_build=0 probe privacy plant_label "privacy: probe-note.txt:2
+privacy: commit 
+ci-gate: nothing pushed (privacy check rc 1)
+the label stays unprinted" privacy_stage
+
 # vulns: an unlisted lockfile; a listed lockfile that does not exist; a listed lockfile pinning a
 # package with published advisories (osv.dev).
 vulns_stage() { bash -c 'source tools/gate.sh; vulns'; }

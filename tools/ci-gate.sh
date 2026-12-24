@@ -109,6 +109,22 @@ run_id() {
     printf '%s' "$id"
 }
 
+# What a push needs of the checkout (cwd): no uncommitted change (CI checks out the commit alone: an
+# uncommitted edit would go untested yet look tested) + no personal label in its files or in a reachable
+# commit's message (tools/check-privacy.py over this host's denylist; without one it says SKIP). rc 0 =
+# ready, 1 = a label, 2 = a dirty tree or no verdict. Probed.
+ci_ready() {
+    local rc
+    if [[ -n "$(git status --porcelain)" ]]; then
+        printf 'ci-gate: uncommitted changes; commit (or amend) first\n' >&2
+        return 2
+    fi
+    python3 -I tools/check-privacy.py >&2
+    rc=$?
+    [[ $rc -eq 0 ]] || printf 'ci-gate: nothing pushed (privacy check rc %d)\n' "$rc" >&2
+    return "$rc"
+}
+
 main() {
     root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
     cd -- "$root" || exit 2
@@ -117,11 +133,7 @@ main() {
         exit 2
     }
     branch="ci/$1"
-    # CI checks out the commit alone: an uncommitted edit would go untested yet look tested.
-    if [[ -n "$(git status --porcelain)" ]]; then
-        printf 'ci-gate: uncommitted changes; commit (or amend) first\n' >&2
-        exit 2
-    fi
+    ci_ready || exit $?
     sha="$(git rev-parse HEAD)" || exit 2
     tree="$(git rev-parse 'HEAD^{tree}')" || exit 2
     mapfile -t shards < <(bash -c 'source tools/gate.sh; ci_jobs')
@@ -181,7 +193,7 @@ main() {
     fi
 }
 
-# Sourcing exposes ci_missing, ci_await, run_id + fuzz_watch without pushing (tools/gate-probe.sh).
+# Sourcing exposes ci_missing, ci_await, run_id, fuzz_watch + ci_ready without pushing (tools/gate-probe.sh).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     main "$@"
 fi

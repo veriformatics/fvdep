@@ -61,7 +61,6 @@ Historical machine-specific identity/path labels are redacted; scientific source
 ## Tasks
 
 - [ ] QUEUE (MAINTAIN request 12-24: every `.agent/deferred.md` row closed by its own acceptance check in its own commit | blocked on the user with what it owes | waiting on its unmet trigger | routed; then the whole gate green on the clean closing tree). Rank = file order; departures: rows without Lean code first while the toolchain row runs in `wip/lean-4.37` (it invalidates every number + proof the later rows make), a row needing another row after it. One ungated commit at a time; the next units wait prepared on `wip/*`. Notes, trigger measurements, lanes → `.scratch/q/plan.md`.
-- [ ] Q tracked-text privacy check
 - [ ] Q hosted development runs (trigger met: this session waits on vflab)
 - [ ] Q probe pool with memory weights (trigger met: probes 4,118 s alone on vflab)
 - [ ] Q host-wide gate lock
