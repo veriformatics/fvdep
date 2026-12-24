@@ -1,7 +1,7 @@
 import FvdepAudit.Grow.Next.Proof.Only
 
 /-! Every effect of `fvdep-grow next` (contract `docs/contracts/U13-growth.md` C3, G1, G2, I5, I7,
-N2): one `NextAllowed` names — read-only, each registry request to `https://registry.npmjs.org/`
+N2): one `NextAllowed` names — read-only, each registry request to a registry's origin
 (16 MiB, 60 s) into a staging directory under a root, each git run one of G2's three reads under
 G1's options —, every text write = escaped lines. -/
 
@@ -30,11 +30,19 @@ theorem allowed_unstage (root u : String) (hP : PlainS u) :
     Or.inr
       (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨root, u, rfl, hP⟩))))))))
 
+/-- I1: every registry request's URL lies under its registry's origin. -/
+theorem registry_under (r : Req) : RegistryUrlS (Registry.url r) := by
+  obtain ⟨e, p, v⟩ := r
+  cases e
+  · exact ⟨_, Or.inl rfl⟩
+  · exact ⟨_, Or.inr (Or.inl rfl)⟩
+  · exact ⟨_, Or.inr (Or.inr rfl)⟩
+
 theorem allowed_http (root u : String) (hP : PlainS u) (r : Req) :
     NextAllowed
       (.grow (.http (Registry.url r) Registry.cap Registry.secs (root ++ "/stage/" ++ u))) := by
   unfold NextAllowed
-  refine
+  exact
     Or.inr
       (Or.inr
         (Or.inr
@@ -43,11 +51,7 @@ theorem allowed_http (root u : String) (hP : PlainS u) (r : Req) :
               (Or.inr
                 (Or.inr
                   (Or.inr
-                    (Or.inr
-                      (Or.inl
-                        ⟨Rank.transport r.pkg ++ "/" ++ r.ver.getD "latest", root, u, ?_,
-                          hP⟩)))))))))
-  simp [Registry.url, Registry.origin, Registry.cap, Registry.secs, String.append_assoc]
+                    (Or.inr (Or.inl ⟨Registry.url r, root, u, rfl, registry_under r, hP⟩)))))))))
 
 theorem allowed_answer (root u : String) (hP : PlainS u) :
     NextAllowed (.file (root ++ "/stage/" ++ u) Rank.answerName Registry.cap) := by
@@ -139,20 +143,17 @@ theorem only_read (root : String) : Only NextEv (Base.read root) :=
       obtain ⟨_, _, rfl, _⟩ := h
       rcases hs with hs | hs <;> cases hs⟩
 
-/-- I1 + I5 + I7 (`registryRequest`): every registry request's URL lies under
-`https://registry.npmjs.org/`; its cap = 16 MiB, its time = 60 s, its accepted statuses = 200 +
-404; a 404 answers unavailable whatever its bytes. -/
+/-- I1 + I5 + I7 (`registryRequest`): every registry request's URL lies under its registry's origin
+(`RegistryUrlS`); its cap = 16 MiB, its time = 60 s, its accepted statuses = 200 + 404; a 404
+answers unavailable whatever its bytes. -/
 theorem registry_request :
-    (∀ r : FvdepCore.Grow.Req,
-        ∃ q, FvdepCore.Grow.Registry.url r = "https://registry.npmjs.org/" ++ q) ∧
+    (∀ r : FvdepCore.Grow.Req, RegistryUrlS (FvdepCore.Grow.Registry.url r)) ∧
       FvdepCore.Grow.Registry.cap = 16777216 ∧
       FvdepCore.Grow.Registry.secs = 60 ∧
       FvdepCore.Grow.Registry.accepts = [200, 404] ∧
-      ∀ (pkg : String) (b : ByteArray), FvdepCore.Grow.Registry.answerOf pkg 404 b = .unavailable :=
-  ⟨fun r =>
-    ⟨Rank.transport r.pkg ++ "/" ++ r.ver.getD "latest", by
-      simp [Registry.url, Registry.origin, String.append_assoc]⟩,
-    rfl, rfl, rfl, fun _ _ => by simp [Registry.answerOf]⟩
+      ∀ (r : FvdepCore.Grow.Req) (b : ByteArray),
+        FvdepCore.Grow.Registry.answerOf r 404 b = .unavailable :=
+  ⟨registry_under, rfl, rfl, rfl, fun _ _ => by simp [Registry.answerOf]⟩
 
 /-- Every effect of `next` = one `NextAllowed` names, every text write = escaped lines. -/
 theorem only_plan (sha : ByteArray → String) (json : Bool) : Only NextEv (Next.plan sha json) := by

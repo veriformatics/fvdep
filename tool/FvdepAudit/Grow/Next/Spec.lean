@@ -99,7 +99,7 @@ def AnswerRun (dir : String) (r : Req) (evs : Evs) (a : Answer Registry.Doc) : P
     (∃ code fo,
         StatusS [200, 404] o code ∧
           rest = [(.file dir "answer" 16777216, .file fo)] ∧
-          ((∃ b, BodyS fo b ∧ a = Registry.answerOf r.pkg code b) ∨
+          ((∃ b, BodyS fo b ∧ a = Registry.answerOf r code b) ∨
             (¬∃ b, BodyS fo b) ∧ ∃ c, a = .fault c)) ∨
       (¬∃ code, StatusS [200, 404] o code) ∧ rest = [] ∧ ∃ c, a = .fault c
 
@@ -224,11 +224,17 @@ def GitReadAt (root : String) (e : FvdepCore.Eff) : Prop :=
 /-- G1 + G2: a git read under some root (`GitReadAt`). -/
 def GitReadS (e : FvdepCore.Eff) : Prop := ∃ root, GitReadAt root e
 
+/-- I1: a registry request's URL — under npm's registry, crates.io's index or PyPI's JSON API. -/
+def RegistryUrlS (url : String) : Prop :=
+  ∃ q,
+    url = "https://registry.npmjs.org/" ++ q ∨
+      url = "https://index.crates.io/" ++ q ∨ url = "https://pypi.org/pypi/" ++ q
+
 /-- The effects a `next` run may issue — read-only: no lock, root creation, state write, publish,
 sweep, floor or monotonic clock. The setting, the root's `lstat`, `state.json`'s, the settings' + a
 snapshot's reads under a root, the clock, G2's git reads (`GitReadS`), the staging + its removal
-under a root's `stage/` (a plain name), a registry request (`https://registry.npmjs.org/`, 16 MiB,
-60 s) into a staging directory + its answer's read there (16 MiB), an output. -/
+under a root's `stage/` (a plain name), a registry request (`RegistryUrlS`, 16 MiB, 60 s) into a
+staging directory + its answer's read there (16 MiB), an output. -/
 def NextAllowed (e : FvdepCore.Eff) : Prop :=
   e = .grow .setting ∨
     (∃ r, e = .grow (.examine r)) ∨
@@ -239,9 +245,8 @@ def NextAllowed (e : FvdepCore.Eff) : Prop :=
     GitReadS e ∨
     (∃ r, e = .grow (.stage r)) ∨
     (∃ r u, e = .grow (.unstage (r ++ "/stage/" ++ u)) ∧ PlainS u) ∨
-    (∃ q r u,
-      e = .grow (.http ("https://registry.npmjs.org/" ++ q) 16777216 60 (r ++ "/stage/" ++ u)) ∧
-        PlainS u) ∨
+    (∃ url r u,
+      e = .grow (.http url 16777216 60 (r ++ "/stage/" ++ u)) ∧ RegistryUrlS url ∧ PlainS u) ∨
     (∃ r u, e = .file (r ++ "/stage/" ++ u) "answer" 16777216 ∧ PlainS u) ∨
     (∃ s, e = .out s) ∨ (∃ s, e = .err s) ∨ ∃ b, e = .outBytes b
 

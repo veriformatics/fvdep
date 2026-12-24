@@ -211,7 +211,7 @@ theorem judgeFound_eq {α : Type} (c : Config) (st : State) (b : IndexFile) (now
     (v : String) (x : α) : judgeFound c st b now cand v x = judgeFoundS c st b now cand v x := by
   unfold judgeFound judgeFoundS
   simp only [history_eq _ now st.attempts, ends_eq, histOf_admitted, histOf_declined]
-  generalize (⟨cand.target.pkg, some v, cand.target.variant⟩ : Text.Target) = u
+  generalize (⟨cand.target.eco, cand.target.pkg, some v, cand.target.variant⟩ : Text.Target) = u
   generalize endsS u.text (st.attempts.map (settledS now)) = es
   by_cases h1 : ∃ w, cand.target.ver = some w ∧ w ≠ v
   · have h1' : cand.target.ver.all (· == v) = false := by
@@ -264,11 +264,13 @@ theorem judgeFound_pick {α : Type} {c : Config} {st : State} {b : IndexFile} {n
     {cand : Cand} {v : String} {y : α} {key : String} {x : α}
     (h : judgeFoundS c st b now cand v y = .pick key x) :
     (∀ w, cand.target.ver = some w → w = v) ∧
-      TargetWF ⟨cand.target.pkg, some v, cand.target.variant⟩ ∧
-      key = (⟨cand.target.pkg, some v, cand.target.variant⟩ : Text.Target).text := by
+      TargetWF ⟨cand.target.eco, cand.target.pkg, some v, cand.target.variant⟩ ∧
+      key =
+        (⟨cand.target.eco, cand.target.pkg, some v, cand.target.variant⟩ : Text.Target).text := by
   unfold judgeFoundS at h
   dsimp only at h
-  generalize (⟨cand.target.pkg, some v, cand.target.variant⟩ : Text.Target) = u at h ⊢
+  generalize (⟨cand.target.eco, cand.target.pkg, some v, cand.target.variant⟩ : Text.Target) =
+    u at h ⊢
   by_cases h1 : ∃ w, cand.target.ver = some w ∧ w ≠ v
   · simp [h1] at h
   · have hv : ∀ w, cand.target.ver = some w → w = v := fun w hw =>

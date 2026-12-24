@@ -235,6 +235,28 @@ theorem runs_readInput (sha : ByteArray → String) (root : String) (n : Nat) (a
     | tooLarge => exact runs_out _ rest res
     | fault why => exact runs_out _ rest res
 
+/-- A5 + I2 + I3: the re-hash's package = the answer read for the target, at its version. -/
+theorem grow_admit_package (t : String) (b : ByteArray) (e : Text.Eco) (h : String) :
+    Judging.packageOf t b = some (e, h) →
+      ∃ x v d,
+        Text.Target.parse t = some x ∧
+          x.ver = some v ∧
+          Registry.answerOf ⟨x.eco, x.pkg, x.ver⟩ 200 b = .found v d ∧
+          e = x.eco ∧ h = d.digest := by
+  unfold Judging.packageOf
+  intro hp
+  split at hp
+  · rename_i x hx
+    split at hp
+    · rename_i v d ha
+      split at hp
+      · rename_i hv
+        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hp)
+        exact ⟨x, v, d, hx, by simpa using hv, ha, rfl, rfl⟩
+      · exact absurd hp (by simp)
+    · exact absurd hp (by simp)
+  · exact absurd hp (by simp)
+
 /-- A5 + I3: the re-hash = `RehashS`. -/
 theorem runs_rehash (sha sha512 : ByteArray → String) (root : String) (n : Nat) (a : Attempt)
     (k : String → Plan Outcome) (evs : Evs) (res : Outcome) (P : String → Evs → Prop)
@@ -243,16 +265,15 @@ theorem runs_rehash (sha sha512 : ByteArray → String) (root : String) (n : Nat
       RehashS sha sha512 root n a evs res P := by
   unfold Judging.rehash RehashS
   refine runs_readInput sha root n a "registry.json" _ _ evs res _ fun r rest => ?_
-  cases Judging.integrityOf r with
-  | none => exact runs_out _ rest res
-  | some want =>
-    dsimp only
-    refine runs_readInput sha root n a "package.tgz" _ _ rest res _ fun t rest2 => ?_
-    by_cases ht : sha512 t = want
+  rcases Judging.packageOf a.target r with _ | ⟨e, want⟩
+  · exact runs_out _ rest res
+  · dsimp only
+    refine runs_readInput sha root n a (Registry.file e) _ _ rest res _ fun t rest2 => ?_
+    by_cases ht : Registry.identity sha sha512 e t = want
     · simp only [ht, beq_self_eq_true, ↓reduceIte, true_and, ne_eq, not_true_eq_false, false_and,
         or_false]
       exact hk want rest2
-    · have ht' : (sha512 t == want) = false := by simpa using ht
+    · have ht' : (Registry.identity sha sha512 e t == want) = false := by simpa using ht
       simp only [ht', Bool.false_eq_true, ↓reduceIte, ht, false_and, false_or, ne_eq,
         not_false_eq_true, true_and]
       exact runs_out _ rest2 res

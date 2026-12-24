@@ -17,7 +17,7 @@ directory's removal issued; R2 (`Classify.classify`, shared — `classifyExact`)
 read its premise; F1's floor + F3's sweep there) deciding `decideS`; C2's exit for a written state
 (`exitAsS`). Shared with the shipped code beside those: the fence at the commit (`fence`:
 `fenceDecision`), the observation classifier of a git run (`Base.ended`), the registry document's
-integrity (`integrityOf`, data), the recorded digest of a stored input (`storedSha`), the record's
+integrity (`packageOf`, data), the recorded digest of a stored input (`storedSha`), the record's
 bytes (`recordOf`) + the texts (tested presentation). -/
 
 namespace FvdepAudit.Grow.Judging.Spec
@@ -28,7 +28,7 @@ open FvdepCore.Index (IndexFile)
 open FvdepCore.Grow.Classify (Class)
 open FvdepCore.Grow.Overview (Dirs)
 open FvdepCore.Grow.Judging (noDraftText notDescendText deltaText admitDirText cloneText cacheText
-  noInputText changedText inputReadText endLine recordOf storedSha integrityOf stopsText)
+  noInputText changedText inputReadText endLine recordOf storedSha packageOf stopsText)
 open FvdepAudit.Index.Command.Spec (Out)
 open FvdepAudit.Grow.Rank.Spec (PlainS)
 open FvdepAudit.Grow.Run.Spec FvdepAudit.Grow.Move.Spec FvdepAudit.Grow.Overview.Spec
@@ -217,7 +217,7 @@ def ProgressS (ls : List String) (evs : Evs) (P : Evs → Prop) : Prop :=
   ls = [] ∧ P evs ∨ ls ≠ [] ∧ ∃ rest, evs = (.err (Out ls), .done) :: rest ∧ P rest
 
 /-- A5 past the admission (its result `j`): its stderr lines at once, the directory's removal
-issued, R2's class over the base's index + the archive's SHA-512 hex, then `CommittedS` (the record
+issued, R2's class over the base's index + the archive's identity, then `CommittedS` (the record
 = the admission's lines, `sha` its digest). -/
 def JudgedS (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat) (a : Attempt)
     (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item) (d : Dirs)
@@ -285,18 +285,20 @@ def InputS (sha : ByteArray → String) (root : String) (n : Nat) (a : Attempt) 
         | .tooLarge => rest = [] ∧ res = refusal [inputReadText root n name .tooLarge]
         | .fault why => rest = [] ∧ res = refusal [inputReadText root n name (.fault why)]
 
-/-- A5 + I3: `registry.json` (16 MiB) + `package.tgz` (256 MiB) re-read, each its recorded
-SHA-256; the document's `dist.integrity` (none = the document changed) = the archive's SHA-512
-(else the archive changed) → `P` with that hex. -/
+/-- A5 + I3: `registry.json` (16 MiB) + the package archive (256 MiB, its ecosystem's stored name)
+re-read, each its recorded SHA-256; the identity the document publishes for the attempt's version
+(`packageOf`, data: `GrowAdmitClaims.growAdmitPackage`; none = the document changed) = the archive's
+(else the archive changed) → `P` with that identity. -/
 def RehashS (sha sha512 : ByteArray → String) (root : String) (n : Nat) (a : Attempt) (evs : Evs)
     (res : Outcome) (P : String → Evs → Prop) : Prop :=
   InputS sha root n a "registry.json" 16777216 evs res fun r rest =>
-    match integrityOf r with
+    match packageOf a.target r with
     | none => rest = [] ∧ res = refusal [changedText "registry.json"]
-    | some want =>
-      InputS sha root n a "package.tgz" 268435456 rest res fun t rest2 =>
-        sha512 t = want ∧ P want rest2 ∨
-          sha512 t ≠ want ∧ rest2 = [] ∧ res = refusal [changedText "package.tgz"]
+    | some (e, want) =>
+      InputS sha root n a (Registry.file e) 268435456 rest res fun t rest2 =>
+        Registry.identity sha sha512 e t = want ∧ P want rest2 ∨
+          Registry.identity sha sha512 e t ≠ want ∧
+            rest2 = [] ∧ res = refusal [changedText (Registry.file e)]
 
 /-- A5 past the re-hash: F3's listings of attempt `n`'s directories, R3's intake (`DropS`), F1's
 floor, one admission directory (a fault = its line; a name that is not plain = internal), then
@@ -487,7 +489,7 @@ def RefAdmitS (n : Nat) (e : FvdepCore.Eff) : Prop :=
 /-- The effects an `admit <n>` run may issue: the setting, the root's `lstat` + `mkdir`,
 `state.json`'s + the settings' reads under a root, the clock, attempt `n`'s admit lock + its
 release, its leftover admission directories' removal, its git calls (`GitAdmitS`), a read of
-`registry.json` (16 MiB) or `package.tgz` (256 MiB) in its `inputs/`, its four listings (4,096
+`registry.json` (16 MiB) or a package archive (256 MiB) in its `inputs/`, its four listings (4,096
 entries each), a read of one file in its `drop/` (64 MiB), `statvfs`, one admission directory for
 attempt `n` + its removal (a plain name under `<root>/admit/`), the admission's cache
 `<root>/cache`, an admission effect (A10: `fvdep admit`'s own), the state lock + its release,
@@ -509,10 +511,9 @@ def GrowAdmitAllowed (n : Nat) (e : FvdepCore.Eff) : Prop :=
       e =
         .file (String.intercalate "/" [r, "attempts", toString n, "inputs"]) "registry.json"
           16777216) ∨
-    (∃ r,
-      e =
-        .file (String.intercalate "/" [r, "attempts", toString n, "inputs"]) "package.tgz"
-          268435456) ∨
+    (∃ r x,
+      e = .file (String.intercalate "/" [r, "attempts", toString n, "inputs"]) x 268435456 ∧
+        (x = "package.tgz" ∨ x = "package.crate" ∨ x = "package.whl")) ∨
     (∃ r, e = .grow (.list r ["attempts", toString n, "inputs"] 4096)) ∨
     (∃ r, e = .grow (.list r ["attempts", toString n, "record"] 4096)) ∨
     (∃ r, e = .grow (.list r ["attempts", toString n, "record", "files"] 4096)) ∨

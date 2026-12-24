@@ -67,14 +67,19 @@ theorem allows_unstage (n : Nat) (root u : String) (hu : PlainS u) :
 
 theorem allows_input (n : Nat) (root : String) :
     GrowAdmitAllowed n (.file (pathOf root (Judging.inputsRel n)) "registry.json" Registry.cap) ∧
-      GrowAdmitAllowed n
-        (.file (pathOf root (Judging.inputsRel n)) "package.tgz" Start.archiveCap) := by
+      ∀ e : Text.Eco,
+        GrowAdmitAllowed n
+          (.file (pathOf root (Judging.inputsRel n)) (Registry.file e) Start.archiveCap) := by
   unfold GrowAdmitAllowed
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, fun e => ?_⟩
   · iterate 10 refine Or.inr ?_
     exact Or.inl ⟨root, rfl⟩
   · iterate 11 refine Or.inr ?_
-    exact Or.inl ⟨root, rfl⟩
+    refine Or.inl ⟨root, Registry.file e, rfl, ?_⟩
+    cases e
+    · exact Or.inl rfl
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr rfl)
 
 theorem allows_list (n : Nat) (root : String) (sub : List String)
     (hs : sub = ["inputs"] ∨ sub = ["record"] ∨ sub = ["record", "files"] ∨ sub = ["drop"]) :
@@ -392,7 +397,8 @@ theorem only_rehash (sha sha512 : ByteArray → String) (root : String) (n : Nat
   split
   · exact .pure _
   · refine
-      only_readInput sha root n a "package.tgz" _ _ (evOf_file (allows_input n root).2) fun t => ?_
+      only_readInput sha root n a (Registry.file _) _ _ (evOf_file ((allows_input n root).2 _))
+        fun t => ?_
     split
     · exact hk _
     · exact .pure _

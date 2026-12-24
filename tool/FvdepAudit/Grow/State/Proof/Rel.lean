@@ -243,16 +243,16 @@ theorem entryMatches_iff (entry pid : String) :
     · rcases hu : Text.Target.parse pid with _ | u
       · simp [ht, hu] at h
       · simp only [ht, hu, Bool.and_eq_true, beq_iff_eq] at h
-        obtain ⟨⟨h1, h2⟩, h3⟩ := h
+        obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := h
         obtain ⟨tw, te⟩ := (parse_iff entry t).mp ht
         obtain ⟨uw, ue⟩ := (parse_iff pid u).mp hu
-        refine ⟨t, u, tw, te, uw, ue, h1, h2, fun v hv => ?_⟩
+        refine ⟨t, u, tw, te, uw, ue, h0, h1, h2, fun v hv => ?_⟩
         rw [hv] at h3
         simpa using h3
-  · rintro ⟨t, u, tw, te, uw, ue, h1, h2, h3⟩
+  · rintro ⟨t, u, tw, te, uw, ue, h0, h1, h2, h3⟩
     rw [(parse_iff entry t).mpr ⟨tw, te⟩, (parse_iff pid u).mpr ⟨uw, ue⟩]
     simp only [Bool.and_eq_true, beq_iff_eq]
-    refine ⟨⟨h1, h2⟩, ?_⟩
+    refine ⟨⟨⟨h0, h1⟩, h2⟩, ?_⟩
     cases hv : t.ver with
     | none => rfl
     | some v => simpa using h3 v hv

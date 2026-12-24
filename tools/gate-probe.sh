@@ -1562,6 +1562,28 @@ PY
 }
 with_build=0 probe fetch-retry plant_marker "returned error: 618" fetch_retry
 
+# fetch-tools: a wheel (a ZIP) installs as its members, its version's `+` spelled `%2B` in its URL
+# (control); without the ZIP branch tar refuses the file (plant).
+fetch_zip() {
+    local dir served rc
+    dir="$(mktemp -d)"
+    served="$dir/served"
+    mkdir -p "$dir/tools" "$served/pkg" "$served/pkg-1.0.dist-info"
+    cp tools/fetch-tools.sh "$dir/tools/"
+    : >"$dir/tools/tools.lock"
+    printf 'x = 1\n' >"$served/pkg/mod.py"
+    printf 'Name: pkg\n' >"$served/pkg-1.0.dist-info/METADATA"
+    (cd "$served" && python3 -I -m zipfile -c "$dir/pkg-1.0+b.1-py3-none-any.whl" pkg pkg-1.0.dist-info)
+    printf 'pkg 1.0+b.1 linux-%s %s file://%s/pkg-1.0%%2Bb.1-py3-none-any.whl\n' "$(uname -m)" \
+        "$(sha256sum "$dir/pkg-1.0+b.1-py3-none-any.whl" | cut -d' ' -f1)" "$dir" >"$dir/tools/trees.lock"
+    bash "$dir/tools/fetch-tools.sh" pkg 2>&1 && diff -r "$served" "$dir/.tools/pkg"
+    rc=$?
+    rm -rf "$dir"
+    return "$rc"
+}
+plant_fetch_zip() { sed -i 's/^        \*\.whl | \*\.zip)/        *.none)/' tools/fetch-tools.sh; }
+with_build=0 probe fetch-zip plant_fetch_zip "not look like a tar archive" fetch_zip
+
 # fast gate: a failing background stage (deps: a pin without a row) fails the fast gate, named.
 probe fast-gate plant_tool "FAILED: deps" bash tools/fast-gate.sh
 

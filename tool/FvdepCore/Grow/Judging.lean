@@ -277,28 +277,27 @@ def readInput (sha : ByteArray → String) (root : String) (n : Nat) (a : Attemp
       | .file o => .pure (refusal [inputReadText root n name o])
       | _ => .pure (refusal [internalText "an input's read"])
 
-/-- I2: a registry document's `dist.integrity` (one canonical `sha512` token) → its hex. -/
-def integrityOf (b : ByteArray) : Option String :=
-  match FvdepCore.Json.decodeLoose b with
-  | .ok (.obj ms) =>
-    match Registry.obj ms "dist" "" with
-    | .ok ds =>
-      match Registry.str ds "integrity" "" with
-      | .ok i => (Registry.sha512Of i).toOption
-      | .error _ => none
-    | .error _ => none
-  | _ => none
+/-- I2 + I3: attempt target `t`'s stored registry answer read again → its ecosystem + the identity
+the registry publishes for the package archive; none = no answer, or one for another version. -/
+def packageOf (t : String) (b : ByteArray) : Option (Text.Eco × String) :=
+  match Text.Target.parse t with
+  | some x =>
+    match Registry.answerOf ⟨x.eco, x.pkg, x.ver⟩ 200 b with
+    | .found v d => if x.ver == some v then some (x.eco, d.digest) else none
+    | _ => none
+  | none => none
 
-/-- A5 + I3: `inputs/registry.json` + `inputs/package.tgz` re-hashed — each its recorded SHA-256,
-the archive's SHA-512 = the document's `dist.integrity` — → `k` with that SHA-512 (hex). -/
+/-- A5 + I3: `inputs/registry.json` + the package archive re-hashed — each its recorded SHA-256, the
+archive's identity = the one the document publishes — → `k` with that identity. -/
 def rehash (sha sha512 : ByteArray → String) (root : String) (n : Nat) (a : Attempt)
     (k : String → Plan Outcome) : Plan Outcome :=
   readInput sha root n a "registry.json" Registry.cap fun r =>
-    match integrityOf r with
+    match packageOf a.target r with
     | none => .pure (refusal [changedText "registry.json"])
-    | some want =>
-      readInput sha root n a "package.tgz" Start.archiveCap fun t =>
-        if sha512 t == want then k want else .pure (refusal [changedText "package.tgz"])
+    | some (e, want) =>
+      readInput sha root n a (Registry.file e) Start.archiveCap fun t =>
+        if Registry.identity sha sha512 e t == want then k want
+        else .pure (refusal [changedText (Registry.file e)])
 
 /-- A10: `fvdep admit <tree> --base <base>` up to its writes, under `fvdep admit`'s own arguments
 (`FvdepCore.Cli`'s route: the default limits, the verification profile). -/
@@ -306,7 +305,7 @@ def judgeOf (sha : ByteArray → String) (tree base : String) : Plan Admit.Bridg
   Admit.Bridge.judge sha {} FvdepCore.Judge.verification tree (some base)
 
 /-- A5 past the admission (its result `j`): its stderr lines written at once, the clone removed,
-R2 over the base's index + the archive's SHA-512 hex, then `committed` (the record's SHA-256). -/
+R2 over the base's index + the archive's identity, then `committed` (the record's SHA-256). -/
 def judged (sha : ByteArray → String) (root : String) (cfg : Config) (n : Nat) (a : Attempt)
     (tip : Commit) (idx : IndexFile) (hex : String) (items : List Drop.Item) (d : Overview.Dirs)
     (dir : String) (j : Admit.Bridge.Judged) : Plan Outcome :=

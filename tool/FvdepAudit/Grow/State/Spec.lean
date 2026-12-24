@@ -133,7 +133,8 @@ def QueueMatchS (entry pid : String) : Prop :=
     TargetWF t ∧
       entry = t.text ∧
       TargetWF u ∧
-      pid = u.text ∧ t.pkg = u.pkg ∧ t.variant = u.variant ∧ ∀ v, t.ver = some v → u.ver = some v
+      pid = u.text ∧
+      t.eco = u.eco ∧ t.pkg = u.pkg ∧ t.variant = u.variant ∧ ∀ v, t.ver = some v → u.ver = some v
 
 /-- S4 `state.json` well formed: the layout's nodes + relations (1)–(4). -/
 def StateWF (s : State) : Prop :=

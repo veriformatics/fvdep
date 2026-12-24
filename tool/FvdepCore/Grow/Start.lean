@@ -7,7 +7,7 @@ read = the round's premise; damaged = `io`), `next` = 2^31 = exhausted, S5's set
 snapshot, the clock (B6), E5's selection from the command's earlier answers — a live open attempt =
 `busy`, B2's stop or an empty queue + snapshot = `NOTHING TO DO` —, then G2's base (`main`'s commit
 + its index), F1's floor, one staging directory holding each new registry answer (I5) + the pick's
-archives (I3: the package, its SHA-512 checked against the registry's token; the source, or why it
+archives (I3: the package, its digest checked against the registry's; the source, or why it
 is absent), the staging's removal issued, then A2's commit (`commitOn`): the re-read state the same
 read as the premise, else the second round over fresh reads from the first one's answers (E2's limit
 counts them), whose own change = `busy`; under the lock `step`'s checks, the leftover
@@ -65,28 +65,29 @@ def Staged.files (s : Staged) : List Got :=
     | .ok g => [g]
     | .error _ => []
 
-def originText : String := "dist.tarball is not under " ++ Registry.origin
+def originText (e : Text.Eco) : String :=
+  "the package archive is not under " ++ Registry.archiveOrigin e
 
 def integrityText : String := "integrity mismatch"
 
 /-- I3 in the staging `dir` for the pick's request `r` + document `doc`: the package archive
-(`dist.tarball`, checked again under the registry's origin) whose SHA-512 (`sha512`: hex) equals the
-registry token's digest, then the source archive (`Source.urlOf`; a failed fetch or no URL = an
+(checked again under its ecosystem's origin) whose identity (`Registry.identity`) equals the one the
+registry publishes, then the source archive (`Source.sourceOf`; a failed fetch or no URL = an
 absent source naming why, never a stop); each stored input's SHA-256 (`sha`) computed here. -/
 def archives (sha sha512 : ByteArray → String) (dir : String) (r : Req) (doc : Registry.Doc) :
     Plan (Except Outcome Staged) :=
-  if (Text.afterPrefix Registry.origin.toList doc.tarball.toList).isNone then
-    .pure (.error (refusal [Rank.fetchLine doc.tarball originText]))
+  if (Text.afterPrefix (Registry.archiveOrigin r.eco).toList doc.tarball.toList).isNone then
+    .pure (.error (refusal [Rank.fetchLine doc.tarball (originText r.eco)]))
   else
     (archive dir doc.tarball).bind fun
       | .error c => .pure (.error (refusal [Rank.fetchLine doc.tarball c]))
       | .ok pkg =>
-        if sha512 pkg != doc.digest then
+        if Registry.identity sha sha512 r.eco pkg != doc.digest then
           .pure (.error (refusal [Rank.fetchLine doc.tarball integrityText]))
         else
           let reg : Got := ⟨"registry.json", Registry.url r, doc.bytes, sha doc.bytes⟩
-          let got : Got := ⟨"package.tgz", doc.tarball, pkg, sha pkg⟩
-          match Source.urlOf doc.members with
+          let got : Got := ⟨Registry.file r.eco, doc.tarball, pkg, sha pkg⟩
+          match Source.sourceOf r.eco doc.members with
           | .error why => .pure (.ok ⟨reg, got, .error (why, none)⟩)
           | .ok u =>
             (archive dir u).bind fun

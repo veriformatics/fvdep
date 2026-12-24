@@ -9,15 +9,15 @@ any other effect, S5's settings, S6's snapshot, the clock (B6), then E5's local 
 live open attempt = `busy`, B2's stop or an empty queue + snapshot = its line) or G2's base
 (`main`'s commit + its index) + the selection over it from the round's earlier answers (`SelectS`):
 no request + no pick = its lines; else F1's floor, one staging directory, the requests (`ReqsRun`),
-a pick's archives (`ArchivesS`: I3's package archive under the registry's origin + its SHA-512
-against the registry token, then the source or why it stays absent), the staging's removal issued,
-then A2's commit over the premise (`CommitOnRun`: another read = the second round from the first
-one's answers, whose own change = `busy`) deciding `decideS` — A3's change (`stepS`) at the commit's
-reading, the attempt's files (`opsS`), its ref at the base. Shared with the shipped code: G2's base
-read (`Base.readPair`: data tier, tested; its git runs = `baseAllowed`), one registry request
-(`fetchAnswer`: `fetchShape`), one archive request (`archive` = `Rank.request` at I3's bounds,
-`archiveRequest`; its shape `requestShape`), a round's lines (`report` = `startLinesS`,
-`startReport`), the source's URL (`Source.urlOf`: data tier, tested), the texts (tested
+a pick's archives (`ArchivesS`: I3's package archive under its ecosystem's origin + its
+identity against the registry's, then the source or why it stays absent), the staging's removal
+issued, then A2's commit over the premise (`CommitOnRun`: another read = the second round from the
+first one's answers, whose own change = `busy`) deciding `decideS` — A3's change (`stepS`) at the
+commit's reading, the attempt's files (`opsS`), its ref at the base. Shared with the shipped code:
+G2's base read (`Base.readPair`: data tier, tested; its git runs = `baseAllowed`), one registry
+request (`fetchAnswer`: `fetchShape`), one archive request (`archive` = `Rank.request` at I3's
+bounds, `archiveRequest`; its shape `requestShape`), a round's lines (`report` = `startLinesS`,
+`startReport`), the source's URL (`Source.sourceOf`: data tier, tested), the texts (tested
 presentation), the literals `GrowPinClaims` pins. -/
 
 namespace FvdepAudit.Grow.Start.Spec
@@ -34,24 +34,24 @@ inductive SrcS where
   | absent (why : String) (url : Option String)
 
 /-- A3 + I2 + I3: the attempt's inputs at the commit's reading `now`, in I's order — the registry
-document (`registry.json`, its request's URL), the package archive (`package.tgz`, `dist.tarball`),
+document (`registry.json`, its request's URL), the package archive (its ecosystem's stored name),
 the source archive (`source.tar.gz`: stored, or absent naming why); each stored input's size + its
 SHA-256 (`sha`: hex). -/
 def inputsS (sha : ByteArray → String) (now : Nat) (r : Req) (doc : Registry.Doc) (pkg : ByteArray)
     (src : SrcS) : List Input :=
   [.stored now doc.bytes.size "registry.json" (sha doc.bytes) (Registry.url r),
-      .stored now pkg.size "package.tgz" (sha pkg) doc.tarball] ++
+      .stored now pkg.size (Registry.file r.eco) (sha pkg) doc.tarball] ++
     match src with
     | .stored u b => [.stored now b.size "source.tar.gz" (sha b) u]
     | .absent why u => [.absent why now "source.tar.gz" u]
 
 /-- A3: attempt `n`'s files — a leftover `attempts/<n>` removed, its `inputs/`, `drop/` +
 `record/` created, then each stored input put in `inputs/` under its name. -/
-def opsS (n : Nat) (doc : Registry.Doc) (pkg : ByteArray) (src : SrcS) : List Op :=
+def opsS (n : Nat) (r : Req) (doc : Registry.Doc) (pkg : ByteArray) (src : SrcS) : List Op :=
   [.remove ["attempts", toString n], .mkdir ["attempts", toString n, "inputs"],
       .mkdir ["attempts", toString n, "drop"], .mkdir ["attempts", toString n, "record"],
       .put ["attempts", toString n, "inputs"] "registry.json" doc.bytes,
-      .put ["attempts", toString n, "inputs"] "package.tgz" pkg] ++
+      .put ["attempts", toString n, "inputs"] (Registry.file r.eco) pkg] ++
     match src with
     | .stored _ b => [.put ["attempts", toString n, "inputs"] "source.tar.gz" b]
     | .absent .. => []
@@ -72,7 +72,7 @@ noncomputable def decideS (sha : ByteArray → String) (root : String) (cfg : Co
   | .ok next =>
     match next.attempts.getLast? with
     | some a =>
-      .write next (opsS st.next doc pkg src)
+      .write next (opsS st.next r doc pkg src)
         [.create ("refs/heads/attempt/" ++ toString st.next) (toString base)] (attemptLines root a)
     | none => .stop [internalText "the opened attempt"] 2
 
@@ -95,7 +95,7 @@ def CommitS (sha : ByteArray → String) (cfg : Config) (p : Pick) (base : Commi
               st.attempts.map (settledS now) ++
                 [openedS st now res p base (inputsS sha now r doc pkg src)]
             next := st.next + 1 } ∧
-        ops = opsS st.next doc pkg src ∧
+        ops = opsS st.next r doc pkg src ∧
         refs = [.create ("refs/heads/attempt/" ++ toString st.next) (toString base)]
 
 /-- The plan's staged value for the spec's components (`startCommit` reads `decide` over it):
@@ -104,10 +104,10 @@ def stagedS (sha : ByteArray → String) (r : Req) (doc : Registry.Doc) (pkg : B
     SrcS → Staged
   | .stored u b =>
     ⟨⟨"registry.json", Registry.url r, doc.bytes, sha doc.bytes⟩,
-      ⟨"package.tgz", doc.tarball, pkg, sha pkg⟩, .ok ⟨"source.tar.gz", u, b, sha b⟩⟩
+      ⟨Registry.file r.eco, doc.tarball, pkg, sha pkg⟩, .ok ⟨"source.tar.gz", u, b, sha b⟩⟩
   | .absent why u =>
     ⟨⟨"registry.json", Registry.url r, doc.bytes, sha doc.bytes⟩,
-      ⟨"package.tgz", doc.tarball, pkg, sha pkg⟩, .error (why, u)⟩
+      ⟨Registry.file r.eco, doc.tarball, pkg, sha pkg⟩, .error (why, u)⟩
 
 /-- An archives outcome as the plan's value. -/
 def stagedOf (sha : ByteArray → String) (r : Req) (doc : Registry.Doc) :
@@ -138,26 +138,27 @@ def startLinesS (now : Nat) (o : Out Registry.Doc) : Outcome :=
 
 /-! ## The relations -/
 
-/-- I3 in the staging `dir` for the pick's document `doc`: `dist.tarball` under the registry's
-origin (else its `fetch` line, no request), the package archive (`archive`: a failure = its `fetch`
-line) whose SHA-512 (`sha512`: hex) = the registry token's digest (else `integrity mismatch`), then
-the source: `Source.urlOf`'s refusal = absent naming why, no request; else its archive — a failure =
-absent naming why (`Source.fetchText`), the URL kept; the package's bytes + the source. -/
-def ArchivesS (sha512 : ByteArray → String) (dir : String) (doc : Registry.Doc) (evs : Evs)
-    (x : Except Outcome (ByteArray × SrcS)) : Prop :=
-  (¬∃ rest, doc.tarball.toList = Registry.origin.toList ++ rest) ∧
-      evs = [] ∧ x = .error (refusal [Rank.fetchLine doc.tarball originText]) ∨
-    (∃ rest, doc.tarball.toList = Registry.origin.toList ++ rest) ∧
+/-- I3 in the staging `dir` for the pick's request `r` + document `doc`: the archive's URL under its
+ecosystem's archive origin (else its `fetch` line, no request), the package archive (`archive`: a
+failure = its `fetch` line) whose identity (`Registry.identity`) = the one the registry publishes
+(else `integrity mismatch`), then the source: `Source.sourceOf`'s refusal = absent naming why, no
+request; else its archive — a failure = absent naming why (`Source.fetchText`), the URL kept; the
+package's bytes + the source. -/
+def ArchivesS (sha sha512 : ByteArray → String) (dir : String) (r : Req) (doc : Registry.Doc)
+    (evs : Evs) (x : Except Outcome (ByteArray × SrcS)) : Prop :=
+  (¬∃ rest, doc.tarball.toList = (Registry.archiveOrigin r.eco).toList ++ rest) ∧
+      evs = [] ∧ x = .error (refusal [Rank.fetchLine doc.tarball (originText r.eco)]) ∨
+    (∃ rest, doc.tarball.toList = (Registry.archiveOrigin r.eco).toList ++ rest) ∧
       ∃ e₁ e₂ a,
         evs = e₁ ++ e₂ ∧
           Plan.Runs (archive dir doc.tarball) e₁ (some a) ∧
           match a with
           | .error c => e₂ = [] ∧ x = .error (refusal [Rank.fetchLine doc.tarball c])
           | .ok pkg =>
-            sha512 pkg ≠ doc.digest ∧
+            Registry.identity sha sha512 r.eco pkg ≠ doc.digest ∧
                 e₂ = [] ∧ x = .error (refusal [Rank.fetchLine doc.tarball integrityText]) ∨
-              sha512 pkg = doc.digest ∧
-                match Source.urlOf doc.members with
+              Registry.identity sha sha512 r.eco pkg = doc.digest ∧
+                match Source.sourceOf r.eco doc.members with
                 | .error why => e₂ = [] ∧ x = .ok (pkg, .absent why none)
                 | .ok u =>
                   ∃ a₂,
@@ -179,7 +180,7 @@ def PickedS (sha sha512 : ByteArray → String) (root : String) (cfg : Config)
   | .pick cand key _ doc =>
     ∃ evsA w rest x,
       evs = evsA ++ (.grow (.unstage dir), .grow (.written w)) :: rest ∧
-        ArchivesS sha512 dir doc evsA x ∧
+        ArchivesS sha sha512 dir (candReqS cand) doc evsA x ∧
         match x with
         | .error y => rest = [] ∧ res = y
         | .ok (pkg, src) =>
@@ -304,10 +305,14 @@ def StartRun (sha sha512 : ByteArray → String) (evs : Evs) (code : UInt32) : P
 
 /-! ## The effects -/
 
-/-- I3 + I7: an archive request's URL — the registry's package archive, or a GitHub source
-archive. -/
+/-- I3 + I7: an archive request's URL — a registry's package archive (npm's registry, crates.io's or
+PyPI's file host: PyPI's source distributions too), or a GitHub source archive. -/
 def ArchiveUrlS (url : String) : Prop :=
-  (∃ q, url = "https://registry.npmjs.org/" ++ q) ∨ ∃ q, url = "https://codeload.github.com/" ++ q
+  ∃ q,
+    url = "https://registry.npmjs.org/" ++ q ∨
+      url = "https://static.crates.io/crates/" ++ q ∨
+      url = "https://files.pythonhosted.org/packages/" ++ q ∨
+      url = "https://codeload.github.com/" ++ q
 
 /-- G1's refs phase at attempt `k`'s ref `refs/heads/attempt/<k>` under G1's options (60 s each):
 its listing (16 MiB of output), a deletion at any listed value + its creation at any commit with
@@ -337,7 +342,7 @@ def RefGitS (e : FvdepCore.Eff) : Prop :=
 /-- The effects a `start` run may issue: the setting, the root's `lstat` + `mkdir`, `state.json`'s,
 the settings' + a snapshot's reads under a root, the clock, G2's git reads (`GitReadS`),
 `statvfs`, the staging + its removal under a root's `stage/` (a plain name), a registry request
-(`https://registry.npmjs.org/`, 16 MiB, 60 s) or an archive request (`ArchiveUrlS`, 256 MiB, 300 s)
+(`RegistryUrlS`, 16 MiB, 60 s) or an archive request (`ArchiveUrlS`, 256 MiB, 300 s)
 into a staging directory + its answer's read there (16 MiB or 256 MiB), the state lock + its
 release, `state.json`'s replace, F3's sweep, attempt `k`'s files under `<root>/attempts/<k>` (its
 removal; its `inputs/`, `drop/` + `record/`; a file put in `inputs/`), G1's refs phase at
@@ -354,9 +359,8 @@ def StartAllowed (e : FvdepCore.Eff) : Prop :=
     (∃ r, e = .grow (.free r)) ∨
     (∃ r, e = .grow (.stage r)) ∨
     (∃ r u, e = .grow (.unstage (r ++ "/stage/" ++ u)) ∧ PlainS u) ∨
-    (∃ q r u,
-      e = .grow (.http ("https://registry.npmjs.org/" ++ q) 16777216 60 (r ++ "/stage/" ++ u)) ∧
-        PlainS u) ∨
+    (∃ url r u,
+      e = .grow (.http url 16777216 60 (r ++ "/stage/" ++ u)) ∧ RegistryUrlS url ∧ PlainS u) ∨
     (∃ url r u,
       e = .grow (.http url 268435456 300 (r ++ "/stage/" ++ u)) ∧ ArchiveUrlS url ∧ PlainS u) ∨
     (∃ (r u : String) (cap : Nat),

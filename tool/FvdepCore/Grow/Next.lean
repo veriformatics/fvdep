@@ -118,7 +118,7 @@ def fetchAnswer (dir : String) (r : Req) : Plan (Answer Registry.Doc) :=
         | .file fo =>
           match Rank.bodyCause Registry.cap fo with
           | .error c => .pure (.fault c)
-          | .ok b => .pure (Registry.answerOf r.pkg code b)
+          | .ok b => .pure (Registry.answerOf r code b)
         | _ => .pure (.fault (internalText "the answer's read"))
 
 /-- E5 driven over the base `b`: each request fetched in the staging `dir` (`fetchAnswer`) + its

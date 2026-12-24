@@ -120,20 +120,46 @@ theorem refs_seen_exact (root : String) (o : GitObs) (rs : List Refs.Ref) :
   · rintro ⟨out, err, rfl, hr⟩
     simp only [Overview.refsSeen, Base.ended, Bool.false_eq_true, ↓reduceIte, hr]
 
+theorem index_path (cs : List Char) : Registry.indexDir cs ++ cs = indexPathS cs := by
+  match cs with
+  | [] => rfl
+  | [_] => rfl
+  | [_, _] => rfl
+  | [_, _, _] => rfl
+  | a :: b :: c :: d :: rest => simp [Registry.indexDir, indexPathS]
+
 theorem registry_url (r : Req) : Registry.url r = urlS r := by
-  unfold Registry.url Registry.origin Rank.transport urlS versionS
+  obtain ⟨e, p, v⟩ := r
   have hf :
     (fun c : Char => if c == '/' then ['%', '2', 'f'] else [c]) = fun c =>
       if c = '/' then ['%', '2', 'f'] else [c] := by
     funext c
     simp only [beq_iff_eq]
-  rw [hf]
-  cases r.ver <;> rfl
+  cases e with
+  | npm =>
+    unfold Registry.url Registry.origin Rank.transport urlS originS
+    dsimp only
+    rw [hf]
+    cases v <;> rfl
+  | crates =>
+    unfold Registry.url Registry.origin urlS originS
+    dsimp only
+    rw [index_path]
+  | pypi =>
+    unfold Registry.url Registry.origin urlS originS
+    cases v <;> simp
 
-/-- I1 + I2 + I5 (`registryUrlExact`): the registry's origin (I3's guard on `dist.tarball` compares
-with it) + a registry request's URL = `urlS`. -/
+/-- I1 + I2 + I3 + I5 (`registryUrlExact`): each ecosystem's registry + archive origins (I3's guard
+on a package archive's URL compares with the latter), the archive's stored name, a registry
+request's URL = `urlS`, an archive's identity = `identityS`. -/
 theorem registry_url_exact :
-    Registry.origin = "https://registry.npmjs.org/" ∧ ∀ r : Req, Registry.url r = urlS r :=
-  ⟨rfl, registry_url⟩
+    (∀ e, Registry.origin e = originS e) ∧
+      (∀ e, Registry.archiveOrigin e = archiveOriginS e) ∧
+      (∀ e, Registry.file e = fileS e) ∧
+      (∀ r : Req, Registry.url r = urlS r) ∧
+      ∀ (sha sha512 : ByteArray → String) (e : Text.Eco) (b : ByteArray),
+        Registry.identity sha sha512 e b = identityS sha sha512 e b :=
+  ⟨fun e => by cases e <;> rfl, fun e => by cases e <;> rfl, fun e => by cases e <;> rfl,
+    registry_url, fun _ _ e _ => by cases e <;> rfl⟩
 
 end FvdepAudit.Grow.Pin.Proof

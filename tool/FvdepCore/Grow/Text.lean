@@ -1,9 +1,9 @@
 import FvdepCore.Package.Grammar
 
-/-! The growth texts (contract `docs/contracts/U13-growth.md` I1, Q1, S4, S6): npm transport
-names + versions (I1), targets + profile ids (Q1), the state's file names (S4 `<name>`), input URLs
-(S4 `<url>`), Gregorian dates + the six-day window (S6). Each = a check over the text's characters;
-a target parses to its parts + prints back to the same text. -/
+/-! The growth texts (contract `docs/contracts/U13-growth.md` I1, Q1, S4, S6): package names +
+versions per ecosystem (I1), targets + profile ids (Q1), the state's file names (S4 `<name>`), input
+URLs (S4 `<url>`), Gregorian dates + the six-day window (S6). Each = a check over the text's
+characters; a target parses to its parts + prints back to the same text. -/
 
 namespace FvdepCore.Grow.Text
 
@@ -51,7 +51,7 @@ def isNameBody : List Char → Bool
 def isTransportName (s : String) : Bool :=
   decide (s.utf8ByteSize ≤ 214) && noDotDot s.toList && isNameBody s.toList
 
-/-- I1: an npm version, 1–256 bytes of `[A-Za-z0-9.+_~-]`, not `.`-led. -/
+/-- I1: a package version, 1–256 bytes of `[A-Za-z0-9.+_~-]`, not `.`-led. -/
 def isVersion (s : String) : Bool :=
   decide (s.utf8ByteSize ≤ 256) &&
     match s.toList with
@@ -60,19 +60,61 @@ def isVersion (s : String) : Bool :=
 
 /-! ## Q1 targets -/
 
-/-- Q1: `npm:<pkg>[@<ver>][#<variant>]` parted (the texts without their `@` + `#`). -/
+/-- Q1's ecosystems. -/
+inductive Eco where
+  | npm
+  | crates
+  | pypi
+  deriving DecidableEq, Repr
+
+/-- Q1: an ecosystem's spelling with its colon. -/
+def Eco.chars : Eco → List Char
+  | .npm => ['n', 'p', 'm', ':']
+  | .crates => ['c', 'r', 'a', 't', 'e', 's', ':']
+  | .pypi => ['p', 'y', 'p', 'i', ':']
+
+/-- The ecosystem a text begins with + the text after its colon. -/
+def splitEco (cs : List Char) : Option (Eco × List Char) :=
+  match afterPrefix Eco.npm.chars cs with
+  | some r => some (.npm, r)
+  | none =>
+    match afterPrefix Eco.crates.chars cs with
+    | some r => some (.crates, r)
+    | none =>
+      match afterPrefix Eco.pypi.chars cs with
+      | some r => some (.pypi, r)
+      | none => none
+
+/-- A crate name's characters after the first: `[A-Za-z0-9_-]`. -/
+def crateChar (c : Char) : Bool := alnum c || ['_', '-'].contains c
+
+/-- I1: a crates.io name, a letter + `[A-Za-z0-9_-]*`, ≤ 64 bytes. -/
+def isCrateName (s : String) : Bool :=
+  decide (s.utf8ByteSize ≤ 64) &&
+    match s.toList with
+    | c :: cs => (upper c || lower c) && cs.all crateChar
+    | [] => false
+
+/-- I1: a PyPI name in its normalized form (PEP 503), `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 214 bytes. -/
+def isPypiName (s : String) : Bool := decide (s.utf8ByteSize ≤ 214) && isKebab s.toList
+
+/-- I1: a package name of the ecosystem. -/
+def isPkg : Eco → String → Bool
+  | .npm => isTransportName
+  | .crates => isCrateName
+  | .pypi => isPypiName
+
+/-- Q1: `<eco>:<pkg>[@<ver>][#<variant>]` parted (the texts without their `@` + `#`). -/
 structure Target where
+  eco : Eco
   pkg : String
   ver : Option String
   variant : Option String
   deriving DecidableEq
 
-/-- `npm:`. -/
-def npmChars : List Char := ['n', 'p', 'm', ':']
-
 /-- Q1's spelling, as characters. -/
 def Target.chars (t : Target) : List Char :=
-  npmChars ++ t.pkg.toList ++ (t.ver.map fun v => '@' :: v.toList).getD [] ++
+  t.eco.chars ++ t.pkg.toList ++ (t.ver.map fun v => '@' :: v.toList).getD [] ++
     (t.variant.map fun v => '#' :: v.toList).getD []
 
 /-- Q1's spelling. -/
@@ -87,24 +129,24 @@ def splitVer : List Char → List Char × Option (List Char)
     else brk '@' (c :: rest)
   | [] => ([], none)
 
-/-- Q1's parts of the text after `npm:`, each checked: I1's name + version, P2's variant. -/
-def partsOf (rest : List Char) : Option Target :=
+/-- Q1's parts of the text after `<eco>:`, each checked: I1's name + version, P2's variant. -/
+def partsOf (eco : Eco) (rest : List Char) : Option Target :=
   match brk '#' rest with
   | (body, var) =>
     match splitVer body with
     | (pkg, ver) =>
       if
-          isTransportName (String.ofList pkg) && ver.all (fun v => isVersion (String.ofList v)) &&
+          isPkg eco (String.ofList pkg) && ver.all (fun v => isVersion (String.ofList v)) &&
             var.all isKebab then
-        some ⟨String.ofList pkg, ver.map String.ofList, var.map String.ofList⟩
+        some ⟨eco, String.ofList pkg, ver.map String.ofList, var.map String.ofList⟩
       else none
 
 /-- Q1: a target text (≤ 256 bytes; a profile id when versioned: P2 checked) → its parts. -/
 def Target.parse (s : String) : Option Target :=
   if s.utf8ByteSize ≤ 256 then
-    match afterPrefix npmChars s.toList with
-    | some rest =>
-      match partsOf rest with
+    match splitEco s.toList with
+    | some (eco, rest) =>
+      match partsOf eco rest with
       | some t => if t.ver.isNone || isPackageId s then some t else none
       | none => none
     | none => none

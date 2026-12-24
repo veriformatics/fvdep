@@ -422,7 +422,8 @@ entry is pinned). -/
 def entryMatches (entry pid : String) : Bool :=
   match Text.Target.parse entry, Text.Target.parse pid with
   | some t, some u =>
-    t.pkg == u.pkg && t.variant == u.variant && t.ver.all (fun v => u.ver == some v)
+    t.eco == u.eco && t.pkg == u.pkg && t.variant == u.variant &&
+      t.ver.all (fun v => u.ver == some v)
   | _, _ => false
 
 /-- (4): each queue entry (index `j` onward) of id `q` whose target misses `pid`. -/

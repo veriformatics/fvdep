@@ -30,7 +30,8 @@ variant). -/
 def candTargetS : Cand → Text.Target
   | .queued _ t => t
   | .ranked p =>
-    { pkg := p
+    { eco := .npm
+      pkg := p
       ver := none
       variant := none }
 
@@ -38,10 +39,12 @@ def candTargetS : Cand → Text.Target
 else `latest` (`none`). -/
 def candReqS : Cand → Req
   | .queued _ t =>
-    { pkg := t.pkg
+    { eco := t.eco
+      pkg := t.pkg
       ver := t.ver }
   | .ranked p =>
-    { pkg := p
+    { eco := .npm
+      pkg := p
       ver := none }
 
 /-- A3: the pick `start` commits for a candidate picked with `key` — the queue entry's occurrence

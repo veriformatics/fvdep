@@ -41,10 +41,12 @@ trees="$root/tools/trees.lock"
 
 # `tools/pin-tool.sh` + `tools/pin-tree.sh` rewrite every line of a tool; one line's version alone (a
 # Renovate edit) labels the old release's download with the new version, and its digest still matches.
+# A URL spells a version's build metadata (`+`) as `%2B` (crates.io).
 awk '!/^#/ && NF == 5 {
     if (($1 in v) && v[$1] != $2) { printf "fetch-tools: %s lines name versions %s and %s; re-pin with tools/pin-tool.sh\n", $1, v[$1], $2; bad = 1 }
     v[$1] = $2
-    if (index($5, $2) == 0) { printf "fetch-tools: %s %s: %s does not name version %s\n", $1, $3, $5, $2; bad = 1 }
+    u = $2; gsub(/\+/, "%2B", u)
+    if (index($5, $2) == 0 && index($5, u) == 0) { printf "fetch-tools: %s %s: %s does not name version %s\n", $1, $3, $5, $2; bad = 1 }
 } END { exit bad }' "$root/tools/tools.lock" "$trees" >&2 || exit 1
 
 # DOWNLOAD = DIGEST's bytes, fetched from URL unless the cached copy already matches; else exit 1.
@@ -99,7 +101,11 @@ install_tree() {
         fetch "$name" "$download" "$url" "$digest"
         work="$(mktemp -d "$cache/unpack.XXXXXX")"
         chmod 0755 "$work"
-        tar -xf "$download" -C "$work"
+        case "$download" in
+        # A ZIP: a Python wheel. `zipfile` keeps every member under WORK + writes no link.
+        *.whl | *.zip) python3 -I -m zipfile -e "$download" "$work" ;;
+        *) tar -xf "$download" -C "$work" ;;
+        esac
         top="$(find "$work" -mindepth 1 -maxdepth 1)"
         if [[ "$(grep -c . <<<"$top")" -eq 1 && -d "$top" && ! -L "$top" ]]; then
             mv "$top" "$work.top"

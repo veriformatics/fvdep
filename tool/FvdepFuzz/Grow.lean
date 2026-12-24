@@ -240,7 +240,7 @@ def registryDocOf (b : ByteArray) (i : Nat) (pkg : String) :
     FvdepCore.Json.Value × Except String (String × String × String) :=
   let bs := (List.range 64).map fun k => at0 b (i + 8 + k)
   let ver := ["1.2.3", "0.0.0-alpha.1", "10.20.30+build", "7"].getD ((at0 b (i + 1)).toNat % 4) "1"
-  let origin := FvdepCore.Grow.Registry.origin
+  let origin := FvdepCore.Grow.Registry.archiveOrigin .npm
   let tar := origin ++ pkg ++ "/-/" ++ pkg ++ "-" ++ ver ++ ".tgz"
   let sri := "sha512-" ++ String.ofList (base64 bs)
   let n : List (String × FvdepCore.Json.Value) := [("name", .str pkg)]
@@ -288,43 +288,48 @@ def registryDocOf (b : ByteArray) (i : Nat) (pkg : String) :
           [("integrity", .str ("sha512-" ++ String.ofList (base64Loose bs))),
             ("tarball", .str tar)]),
       .error token)
-  | _ => (doc n v good, .ok (ver, hexOf bs, tar))
+  | _ => (doc n v good, .ok (ver, "sha512:" ++ hexOf bs, tar))
 
-/-- Raw: `<pkg> LF <document>` (no LF: the whole input = the document, `pkg` empty): 404 =
-unavailable; 200 = a found document's version, tarball + digest are its members' (the version in
-I1's class, the tarball under the origin + an S4 URL, the digest = the one `sha512` token's hex),
-its bytes the input's; a refusal names a cause. -/
+/-- What every found document of an ecosystem carries: I1's version, the input's bytes, an S4 URL
+under the ecosystem's archive origin, a P10 identity. -/
+def foundOk (e : FvdepCore.Grow.Text.Eco) (doc : ByteArray) (ver : String)
+    (d : FvdepCore.Grow.Registry.Doc) : Bool :=
+  d.bytes.data == doc.data && FvdepCore.Grow.Text.isVersion ver &&
+    d.tarball.startsWith (FvdepCore.Grow.Registry.archiveOrigin e) &&
+    FvdepCore.Grow.Text.isUrl d.tarball &&
+    FvdepCore.Package.Grammar.isArtifact d.digest
+
+/-- Raw: `<pkg> LF <document>` (no LF: the whole input = the document, `pkg` empty), read as each
+ecosystem's answer: 404 = unavailable; 200 = a found document as `foundOk` says — npm's version,
+archive URL + `sha512` token its members' —; a refusal names a cause. -/
 def registryRaw (input : ByteArray) : UInt8 :=
   let (pkg, doc) : String × ByteArray :=
     match input.data.toList.span (· != 10) with
     | (p, _ :: d) => ((String.fromUTF8? ⟨p.toArray⟩).getD "", ⟨d.toArray⟩)
     | (_, []) => ("", input)
-  match FvdepCore.Grow.Registry.answerOf pkg 404 doc with
-  | .unavailable =>
-    match FvdepCore.Grow.Registry.answerOf pkg 200 doc with
-    | .found ver d =>
-      match FvdepCore.Json.decodeLoose doc with
-      | .ok (.obj ms) =>
-        let ds :=
-          match ms.lookup "dist" with
-          | some (.obj ds) => ds
-          | _ => []
-        let tokens := (strMember ds "integrity").bind FvdepCore.Scan.Sri.parse
-        if
-            d.bytes.data == doc.data && strMember ms "name" == some pkg &&
-              strMember ms "version" == some ver &&
-              FvdepCore.Grow.Text.isVersion ver &&
-              strMember ds "tarball" == some d.tarball &&
-              d.tarball.startsWith FvdepCore.Grow.Registry.origin &&
-              FvdepCore.Grow.Text.isUrl d.tarball &&
-              tokens == some [("sha512", d.digest)] &&
-              d.digest.length == 128 then
-          0
-        else panic! "growth-registry: a found document disagrees with its members"
-      | _ => panic! "growth-registry: a found document is no JSON object"
-    | .unsupported c => if c.isEmpty then panic! "growth-registry: a refusal names no cause" else 0
-    | _ => panic! "growth-registry: a 200 answer read as unavailable or a fault"
-  | _ => panic! "growth-registry: a 404 answer read otherwise"
+  let npmOk (ver : String) (d : FvdepCore.Grow.Registry.Doc) : Bool :=
+    match FvdepCore.Json.decodeLoose doc with
+    | .ok (.obj ms) =>
+      let ds :=
+        match ms.lookup "dist" with
+        | some (.obj ds) => ds
+        | _ => []
+      let tokens := (strMember ds "integrity").bind FvdepCore.Scan.Sri.parse
+      strMember ms "name" == some pkg && strMember ms "version" == some ver &&
+        strMember ds "tarball" == some d.tarball &&
+        (tokens.map fun ts => ts.map fun t => (t.1, t.1 ++ ":" ++ t.2)) ==
+          some [("sha512", d.digest)]
+    | _ => false
+  let one (e : FvdepCore.Grow.Text.Eco) : Bool :=
+    match FvdepCore.Grow.Registry.answerOf ⟨e, pkg, none⟩ 404 doc with
+    | .unavailable =>
+      match FvdepCore.Grow.Registry.answerOf ⟨e, pkg, none⟩ 200 doc with
+      | .found ver d => foundOk e doc ver d && (e != .npm || npmOk ver d)
+      | .unsupported c => !c.isEmpty
+      | _ => false
+    | _ => false
+  if [FvdepCore.Grow.Text.Eco.npm, .crates, .pypi].all one then 0
+  else panic! "growth-registry: an answer disagrees with its document"
 
 /-- Fuzz target `growth-registry` (contract U13 I2, T6): byte 0 even = raw (`registryRaw`: no
 panic, no hang); odd = generated (a document built from the bytes — valid, or one fault of I2's
@@ -337,7 +342,7 @@ def growthRegistryTarget (b : ByteArray) : UInt8 :=
     let pkg := nameOf b 1
     let (v, want) := registryDocOf b 10 pkg
     let bytes := FvdepCore.Json.print v
-    match FvdepCore.Grow.Registry.answerOf pkg 200 bytes, want with
+    match FvdepCore.Grow.Registry.answerOf ⟨.npm, pkg, none⟩ 200 bytes, want with
     | .found ver d, .ok (wv, wd, wt) =>
       if ver == wv && d.digest == wd && d.tarball == wt && d.bytes.data == bytes.data then 0
       else panic! "growth-registry: a built document read otherwise"

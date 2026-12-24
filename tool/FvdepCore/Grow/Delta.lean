@@ -87,7 +87,8 @@ def files : List String :=
     "lifecycle-v1.json", "docs/library.md", "docs/dependencies.md"]
 
 /-- M1: its directories (every path below one). -/
-def dirs : List String := ["Fvdep", "FvdepPreview", "FvdepProofs", "profiles/npm"]
+def dirs : List String :=
+  ["Fvdep", "FvdepPreview", "FvdepProofs", "profiles/npm", "profiles/crates", "profiles/pypi"]
 
 /-- M1: a UTF-8 text in U5b L4's plain shape (its default caps: a merged path passes every
 snapshot) that names a listed file or lies below a listed directory. -/

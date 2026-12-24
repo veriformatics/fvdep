@@ -31,17 +31,31 @@ def TransportNameText (s : String) : Prop :=
 /-- I1: a version character `[A-Za-z0-9.+_~-]`. -/
 def VerChar (c : Char) : Prop := Alnum c ∨ c ∈ ['.', '_', '~', '+', '-']
 
-/-- I1: an npm version: 1–256 bytes of `[A-Za-z0-9.+_~-]`, not `.`-led. -/
+/-- I1: a package version: 1–256 bytes of `[A-Za-z0-9.+_~-]`, not `.`-led. -/
 def VersionText (s : String) : Prop :=
   s.utf8ByteSize ≤ 256 ∧
     ∃ c rest, s.toList = c :: rest ∧ c ≠ '.' ∧ VerChar c ∧ ∀ x ∈ rest, VerChar x
 
+/-- I1: a crates.io name: 1–64 bytes, a letter, then `[A-Za-z0-9_-]*`. -/
+def CrateNameText (s : String) : Prop :=
+  s.utf8ByteSize ≤ 64 ∧
+    ∃ c rest, s.toList = c :: rest ∧ (Upper c ∨ Lower c) ∧ ∀ x ∈ rest, Alnum x ∨ x ∈ ['_', '-']
+
+/-- I1: a PyPI name in its normalized form: 1–214 bytes, `[a-z0-9]+` parts joined by `-`. -/
+def PypiNameText (s : String) : Prop := s.utf8ByteSize ≤ 214 ∧ KebabText s.toList
+
 /-! ## Q1 targets -/
+
+/-- I1: a package name of the ecosystem. -/
+def PkgText : Eco → String → Prop
+  | .npm, s => TransportNameText s
+  | .crates, s => CrateNameText s
+  | .pypi, s => PypiNameText s
 
 /-- Q1: well-formed parts — I1's name, I1's version when present, P2's variant when present; the
 spelling ≤ 256 bytes; a versioned target's spelling = a U10 P2 profile id. -/
 def TargetWF (t : Target) : Prop :=
-  TransportNameText t.pkg ∧
+  PkgText t.eco t.pkg ∧
     (∀ v, t.ver = some v → VersionText v) ∧
     (∀ v, t.variant = some v → KebabText v.toList) ∧
     t.text.utf8ByteSize ≤ 256 ∧ (t.ver ≠ none → PackageIdText t.text)

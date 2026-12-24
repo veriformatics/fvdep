@@ -18,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.dont_write_bytecode = True
 h = importlib.import_module("growth.harness")
 
-GROUPS = ("state_cases", "rank_cases", "scheduler_cases", "attempt_cases", "admission_cases", "fault_cases")
+GROUPS = ("state_cases", "rank_cases", "scheduler_cases", "ecosystem_cases", "attempt_cases", "admission_cases",
+          "fault_cases")
 
 
 def main() -> int:

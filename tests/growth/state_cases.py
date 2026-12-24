@@ -385,7 +385,8 @@ def register(cases: list[Case]) -> None:
     case("queue.lock", "S3 Q2 Q4", "a flock makes a writer busy but not the list reader", queue_while_locked)
     case("queue.ignores-config", "S5 T3.queue-no-config", "add/list/remove ignore even a damaged config", queue_config)
     case("queue.target-bounds", "Q1 I1", "transport and qualified target byte caps; scoped and variant spellings", target_boundaries)
-    for name, target in [("ecosystem", "crates:a@1"), ("bad-scope", "npm:@s"), ("more-slashes", "npm:@s/a/b"),
+    case("queue.ecosystems", "Q1 I1", "npm, crates + pypi targets queue + list as written", ecosystems)
+    for name, target in [("ecosystem", "gem:a@1"), ("crate-name", "crates:9a"), ("python-name", "pypi:A_b"), ("bad-scope", "npm:@s"), ("more-slashes", "npm:@s/a/b"),
                          ("dot-led", "npm:.a"), ("dot-dot", "npm:a..b"), ("plus-name", "npm:a+b"),
                          ("space", "npm:a b"), ("unicode", "npm:é"), ("empty-version", "npm:a@"),
                          ("dot-version", "npm:a@.2"), ("slash-version", "npm:a@1/2"),
@@ -484,9 +485,16 @@ def queue_config(c: Context) -> None:
 def bad_target(c: Context, target: str) -> None:
     result = c.call("queue", "add", target, now=None)
     usage(result)
-    if target.startswith("crates:"):
-        result.has("npm", stderr=True)
+    result.has("ecosystems: npm, crates, pypi", stderr=True)
     assert not c.state.exists()
+
+
+def ecosystems(c: Context) -> None:
+    # Each well-formed neighbour of the malformed targets above.
+    targets = ["npm:a", "npm:@s/a@1.0.0", "crates:Ab_c-9", "crates:a@1.0.0+b.1", "pypi:a-b", "pypi:a9@1.2.3#lo"]
+    for target in targets:
+        c.call("queue", "add", target).expect(0, out=f"Queued {target}\n")
+    c.call("queue", "list").expect(0, out="".join(f"{target}  queued {utc(NOW)}\n" for target in targets))
 
 
 def config_size(c: Context) -> None:

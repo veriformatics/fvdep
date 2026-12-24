@@ -344,9 +344,8 @@ theorem not_true_iff (b : Bool) : (!b) = true ↔ ¬b = true := by cases b <;> s
 
 theorem bad_iff (key : String) (base : IndexFile) (sha : String)
     (x : Plan.Target × Option Admit.Outcome) :
-    (((keyEntry key base x.1).map (·, x.2)).any fun y => y.1.2.artifact != "sha512:" ++ sha) =
-        true ↔
-      ∃ pub pe, NewS key base x.1 pub pe ∧ pe.artifact ≠ "sha512:" ++ sha := by
+    (((keyEntry key base x.1).map (·, x.2)).any fun y => y.1.2.artifact != sha) = true ↔
+      ∃ pub pe, NewS key base x.1 pub pe ∧ pe.artifact ≠ sha := by
   cases hk : keyEntry key base x.1 with
   | none =>
     simp only [Option.map_none, Option.any_none, Bool.false_eq_true, false_iff]
@@ -367,9 +366,8 @@ theorem bad_iff (key : String) (base : IndexFile) (sha : String)
 
 theorem good_iff (key : String) (base : IndexFile) (sha : String)
     (x : Plan.Target × Option Admit.Outcome) :
-    (!(((keyEntry key base x.1).map (·, x.2)).any fun y => y.1.2.artifact != "sha512:" ++ sha)) =
-        true ↔
-      ∀ pub pe, NewS key base x.1 pub pe → pe.artifact = "sha512:" ++ sha := by
+    (!(((keyEntry key base x.1).map (·, x.2)).any fun y => y.1.2.artifact != sha)) = true ↔
+      ∀ pub pe, NewS key base x.1 pub pe → pe.artifact = sha := by
   rw [not_true_iff, bad_iff]
   constructor
   · intro h pub pe hn
@@ -383,12 +381,11 @@ theorem art_exact (key : String) (base : IndexFile) (sha : String)
   unfold artifactCheck newsOf ArtS
   rw [List.find?_filterMap]
   cases hf :
-    ps.find? fun a =>
-      ((keyEntry key base a.1).map (·, a.2)).any fun y => y.1.2.artifact != "sha512:" ++ sha with
+    ps.find? fun a => ((keyEntry key base a.1).map (·, a.2)).any fun y => y.1.2.artifact != sha with
   | none =>
     simp only [Option.bind_none]
     rw [List.find?_eq_none] at hf
-    have hall : ∀ x ∈ ps, ∀ pub pe, NewS key base x.1 pub pe → pe.artifact = "sha512:" ++ sha :=
+    have hall : ∀ x ∈ ps, ∀ pub pe, NewS key base x.1 pub pe → pe.artifact = sha :=
       fun x hx pub pe hn =>
       Classical.byContradiction fun hne => hf x hx ((bad_iff ..).mpr ⟨pub, pe, hn, hne⟩)
     constructor
@@ -412,9 +409,7 @@ theorem art_exact (key : String) (base : IndexFile) (sha : String)
     · rintro (⟨pre', x', post', pub', pe', he, hn', hne', hpre', rfl⟩ | ⟨hall, -⟩)
       · have hf' :
           (pre ++ x :: post).find?
-              (fun a =>
-                ((keyEntry key base a.1).map (·, a.2)).any fun y =>
-                  y.1.2.artifact != "sha512:" ++ sha) =
+              (fun a => ((keyEntry key base a.1).map (·, a.2)).any fun y => y.1.2.artifact != sha) =
             some x' := by
           rw [he, List.find?_eq_some_iff_append]
           exact
@@ -422,9 +417,7 @@ theorem art_exact (key : String) (base : IndexFile) (sha : String)
               (good_iff ..).mpr (hpre' z hz)⟩
         have hf0 :
           (pre ++ x :: post).find?
-              (fun a =>
-                ((keyEntry key base a.1).map (·, a.2)).any fun y =>
-                  y.1.2.artifact != "sha512:" ++ sha) =
+              (fun a => ((keyEntry key base a.1).map (·, a.2)).any fun y => y.1.2.artifact != sha) =
             some x := by
           rw [List.find?_eq_some_iff_append]
           exact ⟨hq, pre, post, rfl, hpre⟩
@@ -565,7 +558,7 @@ theorem keyed_shape (key : String) (base : IndexFile) (sha : String) (ts : List 
   | some v =>
     simp only
     unfold artifactCheck
-    cases hb : (newsOf key base (pair ts rs)).find? fun x => x.1.2.artifact != "sha512:" ++ sha with
+    cases hb : (newsOf key base (pair ts rs)).find? fun x => x.1.2.artifact != sha with
     | some y => exact .inl ⟨_, rfl⟩
     | none =>
       rcases verdict_ends _ v hv with rfl | rfl

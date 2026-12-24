@@ -103,7 +103,8 @@ def help : List String :=
     "  attach <n>             Record the new drop files of attempt <n>.",
     "  status                 Show the budget, the attempts and the queue.",
     "  help                   Show this help.", "",
-    "A target is npm:<package>[@<version>][#<variant>].",
+    "A target is <ecosystem>:<package>[@<version>][#<variant>].",
+    "The ecosystems are npm, crates and pypi.",
     "Run fvdep-grow <command> --help for the help of one command.", "", "Options:",
     "  --help     Show this help.", "  --version  Show the fvdep-grow version."]
 
@@ -119,7 +120,8 @@ def queueHelp : List String :=
       "       fvdep-grow queue list [--json]", "",
       "Adds a package to the queue, removes it, or lists the queue.",
       "start picks from the queue first, then from the ranking snapshot.",
-      "A target is npm:<package>[@<version>][#<variant>].",
+      "A target is <ecosystem>:<package>[@<version>][#<variant>].",
+      "The ecosystems are npm, crates and pypi; the ranking holds npm packages.",
       "A target without a version grows the latest version of the package."] ++
     reportOption
 
@@ -198,7 +200,7 @@ def commandHelp : String → Option (List String)
 def usageLine : List String → String
   | "queue" :: _ =>
     "Usage: fvdep-grow queue add <target> | queue remove <target> | queue list [--json] " ++
-      "(a target is npm:<package>[@<version>][#<variant>])"
+      "(a target is <ecosystem>:<package>[@<version>][#<variant>]; ecosystems: npm, crates, pypi)"
   | "rank" :: _ => "Usage: fvdep-grow rank [--candidates <file>]"
   | "next" :: _ => "Usage: fvdep-grow next [--json]"
   | "start" :: _ => "Usage: fvdep-grow start"

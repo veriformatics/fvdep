@@ -28,7 +28,10 @@ queue.exercise	Q1 Q2 Q3 Q4 S3 S4 S5 T3.queue-no-config	seeded ordered occurrence
 queue.lock	S3 Q2 Q4	a flock makes a writer busy but not the list reader
 queue.ignores-config	S5 T3.queue-no-config	add/list/remove ignore even a damaged config
 queue.target-bounds	Q1 I1	transport and qualified target byte caps; scoped and variant spellings
+queue.ecosystems	Q1 I1	npm, crates + pypi targets queue + list as written
 queue.ecosystem	Q1 I1 C1	refuses malformed target before state or config access
+queue.crate-name	Q1 I1 C1	refuses malformed target before state or config access
+queue.python-name	Q1 I1 C1	refuses malformed target before state or config access
 queue.bad-scope	Q1 I1 C1	refuses malformed target before state or config access
 queue.more-slashes	Q1 I1 C1	refuses malformed target before state or config access
 queue.dot-led	Q1 I1 C1	refuses malformed target before state or config access
@@ -198,6 +201,24 @@ select.base-large	G2 E3	base index blob validated before HTTP, no fallback
 select.base-link	G2 E3	base index blob validated before HTTP, no fallback
 select.base-executable	G2 E3	base index blob validated before HTTP, no fallback
 select.git-write	G1 A3 H2	isolated git options, expected-old ref creation, no added commit
+ecosystem.crate-latest	Q1 I2 I3 I5 I7	a crate's greatest release neither yanked nor a pre-release; its bytes + record
+ecosystem.crate-pinned	Q1 I2 I3	a pinned crate version with build metadata; an index without its last LF
+ecosystem.crate-changed	A5 I3	admit re-hashes package.crate before judging
+ecosystem.crate-paths	I1 I2	index paths of one-, two-, three- + four-letter names
+ecosystem.python-latest	Q1 I2 I3 I5 I7	the pure-Python wheel + the source distribution of PyPI's latest
+ecosystem.python-pinned	Q1 I2 I3	a pinned Python version; no gzipped source distribution = absent
+ecosystem.crate-digest	I3 A2	a crate past its published SHA-256 writes nothing
+ecosystem.python-digest	I3 A2	a wheel past its published SHA-256 writes nothing
+ecosystem.crate-skip-absent	E2 I2 I5	a crate skipped, never recorded
+ecosystem.crate-skip-yanked	E2 I2 I5	a crate skipped, never recorded
+ecosystem.crate-skip-none	E2 I2 I5	a crate skipped, never recorded
+ecosystem.crate-skip-other-name	E2 I2 I5	a crate skipped, never recorded
+ecosystem.crate-skip-checksum	E2 I2 I5	a crate skipped, never recorded
+ecosystem.crate-skip-line	E2 I2 I5	a crate skipped, never recorded
+ecosystem.python-skip-platform	E2 I2 I5	a Python package skipped, never recorded
+ecosystem.python-skip-other-name	E2 I2 I5	a Python package skipped, never recorded
+ecosystem.python-skip-host	E2 I2 I5	a Python package skipped, never recorded
+ecosystem.python-skip-digest	E2 I2 I5	a Python package skipped, never recorded
 attempt.queue-occurrence	Q3 Q5 A6 B4 R3	removal and re-add preserve new occurrence when original attempt declines
 attempt.decline	Q5 A6 B4 R1 C1	decline removes captured queue entry, zero charges zero, 1024-byte reason
 attempt.abandon	A6 A9 E1 B4 R1	abandon retains queue and branch, no backoff, full minute charged once

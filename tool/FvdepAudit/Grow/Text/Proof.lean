@@ -234,8 +234,116 @@ theorem splitVer_cases (cs : List Char) :
       simp only [splitVer, hb, Bool.false_eq_true, ↓reduceIte]
       exact (brk_cases '@' (c :: rest)).2
 
-/-- A transport name's package part reads back from `splitVer` whatever version follows. -/
-theorem splitVer_pkg {p : String} (h : TransportNameText p) (v : Option (List Char)) :
+theorem mem_join {sep x : Char} :
+    ∀ {parts : List (List Char)}, x ∈ join sep parts → x = sep ∨ ∃ p ∈ parts, x ∈ p
+  | [], h => by simp [join] at h
+  | [p], h => Or.inr ⟨p, by simp, by simpa [join] using h⟩
+  | p :: q :: ps, h => by
+    simp only [join, List.mem_append, List.mem_cons] at h
+    rcases h with h | h | h
+    · exact Or.inr ⟨p, by simp, h⟩
+    · exact Or.inl h
+    · rcases mem_join h with h | ⟨p', hp, hx⟩
+      · exact Or.inl h
+      · exact Or.inr ⟨p', List.mem_cons_of_mem _ hp, hx⟩
+
+theorem join_ne {sep : Char} {parts : List (List Char)} (h : parts ≠ [])
+    (hp : ∀ p ∈ parts, p ≠ []) : join sep parts ≠ [] := by
+  match parts with
+  | [] => exact absurd rfl h
+  | [p] => simpa [join] using hp p (by simp)
+  | p :: q :: ps => simp [join]
+
+theorem crateChar_not {c : Char} (h : Alnum c ∨ c ∈ ['_', '-']) : c ≠ '@' ∧ c ≠ '#' := by
+  rcases h with h | h
+  · exact ⟨(alnum_not h).1, (alnum_not h).2.1⟩
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl <;> decide
+
+/-- A crates.io or PyPI name: nonempty, no `@`, no `#`. -/
+theorem plain_pkg {e : Eco} {p : String} (he : e ≠ .npm) (h : PkgText e p) :
+    p.toList ≠ [] ∧ '@' ∉ p.toList ∧ '#' ∉ p.toList := by
+  cases e with
+  | npm => exact absurd rfl he
+  | crates =>
+    obtain ⟨-, c, rest, hs, hc, hr⟩ := h
+    have hca : Alnum c := by
+      rcases hc with h | h
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+    rw [hs]
+    refine ⟨by simp, ?_, ?_⟩ <;> intro hm <;> rcases List.mem_cons.mp hm with e | e
+    · exact (alnum_not hca).1 e.symm
+    · exact (crateChar_not (hr _ e)).1 rfl
+    · exact (alnum_not hca).2.1 e.symm
+    · exact (crateChar_not (hr _ e)).2 rfl
+  | pypi =>
+    obtain ⟨-, parts, hne, hs, hp⟩ := h
+    have hx : ∀ x : Char, x ≠ '-' → ¬Alnum x → x ∉ p.toList := by
+      intro x hx hna hm
+      rw [hs] at hm
+      rcases mem_join hm with h | ⟨q, hq, hxq⟩
+      · exact hx h
+      · exact hna (Or.inr ((hp q hq).2 x hxq))
+    refine
+      ⟨?_, hx '@' (by decide) fun h => (alnum_not h).1 rfl,
+        hx '#' (by decide) fun h => (alnum_not h).2.1 rfl⟩
+    rw [hs]
+    exact join_ne hne fun q hq => (hp q hq).1
+
+theorem isCrateName_iff (s : String) : isCrateName s = true ↔ CrateNameText s := by
+  unfold isCrateName CrateNameText
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  apply and_congr_right
+  intro _
+  cases s.toList with
+  | nil => simp
+  | cons c
+    rest =>
+    simp only [Bool.and_eq_true, Bool.or_eq_true, upper_iff, lower_iff, List.all_eq_true,
+      List.cons.injEq]
+    constructor
+    · rintro ⟨h1, h2⟩
+      refine ⟨c, rest, ⟨rfl, rfl⟩, h1, fun x hx => ?_⟩
+      simpa [crateChar, alnum_iff] using h2 x hx
+    · rintro ⟨c', rest', ⟨rfl, rfl⟩, h1, h2⟩
+      refine ⟨h1, fun x hx => ?_⟩
+      simpa [crateChar, alnum_iff] using h2 x hx
+
+theorem isPypiName_iff (s : String) : isPypiName s = true ↔ PypiNameText s := by
+  simp [isPypiName, PypiNameText, isKebab_iff]
+
+/-- I1: `isPkg` decides an ecosystem's package name. -/
+theorem isPkg_iff (e : Eco) (s : String) : isPkg e s = true ↔ PkgText e s := by
+  cases e with
+  | npm => exact isTransportName_iff s
+  | crates => exact isCrateName_iff s
+  | pypi => exact isPypiName_iff s
+
+/-- Q1: a text's ecosystem + the rest = its spelling read back. -/
+theorem splitEco_iff (cs r : List Char) (e : Eco) :
+    splitEco cs = some (e, r) ↔ cs = e.chars ++ r := by
+  constructor
+  · intro h
+    unfold splitEco at h
+    split at h
+    · rename_i r' h1
+      cases h
+      exact (afterPrefix_iff _ _ _).mp h1
+    · split at h
+      · rename_i r' h1
+        cases h
+        exact (afterPrefix_iff _ _ _).mp h1
+      · split at h
+        · rename_i r' h1
+          cases h
+          exact (afterPrefix_iff _ _ _).mp h1
+        · cases h
+  · rintro rfl
+    cases e <;> simp [splitEco, Eco.chars, afterPrefix]
+
+/-- An npm name's package part reads back from `splitVer` whatever version follows. -/
+theorem splitVer_npm {p : String} (h : TransportNameText p) (v : Option (List Char)) :
     splitVer (p.toList ++ (v.map ('@' :: ·)).getD []) = (p.toList, v) := by
   obtain ⟨-, -, hb⟩ := h
   rcases hb with ⟨c, rest, he, hc, hr⟩ | ⟨scope, name, he, hs, hn⟩
@@ -260,16 +368,39 @@ theorem splitVer_pkg {p : String} (h : TransportNameText p) (v : Option (List Ch
       simp only [Option.map_some, Option.getD_some]
       rw [brk_append '@' _ x hfree]
 
+/-- A target's package part reads back from `splitVer` whatever version follows. -/
+theorem splitVer_pkg {e : Eco} {p : String} (h : PkgText e p) (v : Option (List Char)) :
+    splitVer (p.toList ++ (v.map ('@' :: ·)).getD []) = (p.toList, v) := by
+  by_cases he : e = .npm
+  · subst he
+    exact splitVer_npm h v
+  · obtain ⟨hne, hfree, -⟩ := plain_pkg he h
+    cases hs : p.toList with
+    | nil => exact absurd hs hne
+    | cons c rest =>
+      rw [hs] at hfree
+      have hc : (c == '@') = false := by
+        have : c ≠ '@' := fun h => hfree (h ▸ List.mem_cons_self)
+        simpa using this
+      simp only [List.cons_append, splitVer, hc, Bool.false_eq_true, ↓reduceIte]
+      cases v with
+      | none => simpa using brk_free '@' (c :: rest) hfree
+      | some x => simpa using brk_append '@' (c :: rest) x hfree
+
 /-- `#` lies outside a target's package + version part. -/
 theorem hash_free {t : Target} (h : TargetWF t) :
     '#' ∉ t.pkg.toList ++ (t.ver.map fun v => '@' :: v.toList).getD [] := by
-  obtain ⟨⟨-, -, hb⟩, hv, -⟩ := h
+  obtain ⟨hpk, hv, -⟩ := h
   have hp : '#' ∉ t.pkg.toList := by
-    rcases hb with hs | ⟨scope, name, he, hs, hn⟩
-    · exact (seg_not hs).2.1
-    · rw [he]
-      simp only [List.mem_cons, List.mem_append, not_or]
-      exact ⟨by decide, (seg_not hs).2.1, by decide, (seg_not hn).2.1⟩
+    by_cases hn : t.eco = .npm
+    · rw [hn] at hpk
+      obtain ⟨-, -, hb⟩ := hpk
+      rcases hb with hs | ⟨scope, name, he, hs, hn⟩
+      · exact (seg_not hs).2.1
+      · rw [he]
+        simp only [List.mem_cons, List.mem_append, not_or]
+        exact ⟨by decide, (seg_not hs).2.1, by decide, (seg_not hn).2.1⟩
+    · exact (plain_pkg hn hpk).2.2
   cases hver : t.ver with
   | none => simpa using hp
   | some x =>
@@ -280,11 +411,12 @@ theorem hash_free {t : Target} (h : TargetWF t) :
 theorem kebab_ofList (v : List Char) : KebabText (String.ofList v).toList ↔ KebabText v := by
   rw [String.toList_ofList]
 
-theorem partsOf_text {pkg : String} {ver var : Option String} (h : TargetWF ⟨pkg, ver, var⟩) :
-    partsOf
+theorem partsOf_text {eco : Eco} {pkg : String} {ver var : Option String}
+    (h : TargetWF ⟨eco, pkg, ver, var⟩) :
+    partsOf eco
         (pkg.toList ++ (ver.map fun v => '@' :: v.toList).getD [] ++
           (var.map fun v => '#' :: v.toList).getD []) =
-      some ⟨pkg, ver, var⟩ := by
+      some ⟨eco, pkg, ver, var⟩ := by
   have hfree := hash_free h
   have hsplit0 := splitVer_pkg h.1 (ver.map String.toList)
   obtain ⟨hp, hv, hk, -, -⟩ := h
@@ -302,10 +434,10 @@ theorem partsOf_text {pkg : String} {ver var : Option String} (h : TargetWF ⟨p
       (pkg.toList, ver.map String.toList) := by
     simpa [Option.map_map, Function.comp_def] using hsplit0
   have hcheck :
-    (isTransportName pkg && (ver.map String.toList).all (fun v => isVersion (String.ofList v)) &&
+    (isPkg eco pkg && (ver.map String.toList).all (fun v => isVersion (String.ofList v)) &&
         (var.map String.toList).all isKebab) =
       true := by
-    simp only [Bool.and_eq_true, isTransportName_iff]
+    simp only [Bool.and_eq_true, isPkg_iff]
     refine ⟨⟨hp, ?_⟩, ?_⟩
     · cases ver with
       | none => rfl
@@ -332,12 +464,12 @@ theorem parse_iff (s : String) (t : Target) :
     unfold Target.parse at h
     by_cases hsz : s.utf8ByteSize ≤ 256
     · simp only [hsz, ↓reduceIte] at h
-      rcases hp : afterPrefix npmChars s.toList with _ | rest
+      rcases hp : splitEco s.toList with _ | ⟨eco, rest⟩
       · rw [hp] at h
         simp at h
       · simp only [hp] at h
-        have hs := (afterPrefix_iff npmChars s.toList rest).mp hp
-        rcases hpo : partsOf rest with _ | t'
+        have hs := (splitEco_iff s.toList rest eco).mp hp
+        rcases hpo : partsOf eco rest with _ | t'
         · simp [hpo] at h
         · simp only [hpo] at h
           simp only [Bool.or_eq_true, Option.isNone_iff_eq_none] at h
@@ -358,7 +490,7 @@ theorem parse_iff (s : String) (t : Target) :
               have hbody := splitVer_cases body
               rw [hsp] at hbody
               have hchars :
-                (Target.mk (String.ofList pkg) (ver.map String.ofList)
+                (Target.mk eco (String.ofList pkg) (ver.map String.ofList)
                       (var.map String.ofList)).chars =
                   s.toList := by
                 rw [hs]
@@ -369,10 +501,10 @@ theorem parse_iff (s : String) (t : Target) :
                 cases ver <;> cases var <;> simp
               have hst :
                 s =
-                  (Target.mk (String.ofList pkg) (ver.map String.ofList)
+                  (Target.mk eco (String.ofList pkg) (ver.map String.ofList)
                       (var.map String.ofList)).text := by
                 rw [Target.text, hchars, String.ofList_toList]
-              simp only [Bool.and_eq_true, isTransportName_iff] at hchk
+              simp only [Bool.and_eq_true, isPkg_iff] at hchk
               obtain ⟨⟨hpk, hvr⟩, hkb⟩ := hchk
               refine ⟨⟨hpk, ?_, ?_, ?_, ?_⟩, hst⟩
               · intro v hv
@@ -402,20 +534,21 @@ theorem parse_iff (s : String) (t : Target) :
     · simp [hsz] at h
   · rintro ⟨h, rfl⟩
     have hp :
-      afterPrefix npmChars t.text.toList =
+      splitEco t.text.toList =
         some
-          (t.pkg.toList ++ (t.ver.map fun v => '@' :: v.toList).getD [] ++
-            (t.variant.map fun v => '#' :: v.toList).getD []) := by
-      rw [afterPrefix_iff, text_toList]
+          (t.eco,
+            t.pkg.toList ++ (t.ver.map fun v => '@' :: v.toList).getD [] ++
+              (t.variant.map fun v => '#' :: v.toList).getD []) := by
+      rw [splitEco_iff, text_toList]
       simp only [Target.chars, List.append_assoc]
     have hsz := h.2.2.2.1
     have hpid := h.2.2.2.2
     have hpt :
-      partsOf
+      partsOf t.eco
           (t.pkg.toList ++ (t.ver.map fun v => '@' :: v.toList).getD [] ++
             (t.variant.map fun v => '#' :: v.toList).getD []) =
         some t := by
-      rcases t with ⟨pkg, ver, var⟩
+      rcases t with ⟨eco, pkg, ver, var⟩
       exact partsOf_text h
     unfold Target.parse
     simp only [hsz, ↓reduceIte, hp, hpt]

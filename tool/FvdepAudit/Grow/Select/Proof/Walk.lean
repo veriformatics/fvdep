@@ -597,7 +597,7 @@ theorem pick_of {α : Type} {c : Config} {st : State} {snap : Option Snapshot} {
     refine ⟨⟨_, hw, by simp, hk⟩, ?_⟩
     rcases mem_cands hm with ⟨e, t, rfl, he, ht⟩ | ⟨p, rfl, hr⟩
     · obtain ⟨htw, hte⟩ := target_of ht
-      exact ⟨e, he, rfl, t, _, htw, hte, hw, hk, rfl, rfl, fun w hw' => by rw [hv w hw']⟩
+      exact ⟨e, he, rfl, t, _, htw, hte, hw, hk, rfl, rfl, rfl, fun w hw' => by rw [hv w hw']⟩
     · exact hr
   | unavailable => cases hj
   | unsupported => cases hj

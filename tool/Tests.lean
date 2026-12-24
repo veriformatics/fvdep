@@ -13906,9 +13906,9 @@ namespace GrowCodecT
 
 open FvdepCore.Grow FvdepCore.Grow.Text
 
-def parses (s pkg : String) (ver variant : Option String) : Bool :=
+def parses (s pkg : String) (ver variant : Option String) (eco : Eco := .npm) : Bool :=
   match Target.parse s with
-  | some t => t.pkg == pkg && t.ver == ver && t.variant == variant && t.text == s
+  | some t => t.eco == eco && t.pkg == pkg && t.ver == ver && t.variant == variant && t.text == s
   | none => false
 
 def refusesTarget (s : String) : Bool := (Target.parse s).isNone
@@ -13982,10 +13982,21 @@ def cases : List (String × (Unit → Bool)) :=
       parses "npm:semver@7.8.6" "semver" (some "7.8.6") none &&
         parses "npm:@types/node" "@types/node" none none &&
           parses "npm:a-b.c@1.0.0-rc.1#ssr-mode" "a-b.c" (some "1.0.0-rc.1") (some "ssr-mode") &&
-            isPid "npm:ms@2.1.3" && !isPid "npm:ms" && isTarget "npm:ms"),
+            isPid "npm:ms@2.1.3" && !isPid "npm:ms" && isTarget "npm:ms" &&
+              parses "crates:Inflector@0.11.4" "Inflector" (some "0.11.4") none .crates &&
+              parses "crates:serde_json" "serde_json" none none .crates &&
+              parses "pypi:pyjwt@2.15.1#urls" "pyjwt" (some "2.15.1") (some "urls") .pypi &&
+              isPid "pypi:x@1"),
+    ("grow text: Q1 refusals per ecosystem — crates' + PyPI's name classes, npm's scope", fun _ =>
+      refusesTarget "crates:9lives" && refusesTarget "crates:a.b" && refusesTarget "crates:@a/b" &&
+        refusesTarget ("crates:a" ++ String.ofList (List.replicate 64 'b')) &&
+          isTarget ("crates:a" ++ String.ofList (List.replicate 63 'b')) &&
+            refusesTarget "pypi:PyJWT" && refusesTarget "pypi:a_b" && refusesTarget "pypi:a.b" &&
+              refusesTarget "pypi:a--b" && refusesTarget "pypi:-a" && refusesTarget "crates:"),
     ("grow text: Q1 refusals (another ecosystem, empty parts, I1's classes, the cap)", fun _ =>
-      refusesTarget "pypi:x@1" && refusesTarget "npm:" && refusesTarget "npm:a@" &&
-        refusesTarget "npm:a#" && refusesTarget "npm:a#Bad" && refusesTarget "npm:a..b" &&
+      refusesTarget "gem:x@1" && refusesTarget "npmx@1" && refusesTarget "npm:" &&
+        refusesTarget "npm:a@" && refusesTarget "npm:a#" && refusesTarget "npm:a#Bad" &&
+          refusesTarget "npm:a..b" &&
           refusesTarget "npm:.a" && refusesTarget "npm:@scope" && refusesTarget "npm:a@.1" &&
             refusesTarget ("npm:" ++ String.ofList (List.replicate 253 'a'))),
     ("grow text: S4 names + URLs", fun _ =>
@@ -14232,7 +14243,7 @@ def cases : List (String × (Unit → Bool)) :=
         "resolve_limit (E2)",
       fun _ =>
       let c1 : Config := { cfg with resolveLimit := 1 }
-      let seed : List (Req × Answer Unit) := [(⟨"aa", none⟩, .unavailable)]
+      let seed : List (Req × Answer Unit) := [(⟨.npm, "aa", none⟩, .unavailable)]
       run (stOf [] ["npm:aa", "npm:bb"]) (memo := seed)
             (tbl := [(("bb", none), .found "1.0.0" ())]) ==
           ["ask bb", "skip npm:aa: unavailable", "pick npm:bb as npm:bb@1.0.0 (240 minutes)"] &&
@@ -14509,19 +14520,19 @@ def base0 : IndexFile := ⟨"t", [], [], [], some []⟩
 
 /-- C2: an infrastructure stop ⇔ exit 2, a refusal ⇔ exit 1, the rest ⇔ exit 0. -/
 def exitOk (base : IndexFile) (j : Judged) : Bool :=
-  match classify key base hex j with
+  match classify key base art j with
   | .infra _ => j.text.2.2 == 2
   | .refused _ => j.text.2.2 == 1
   | _ => j.text.2.2 == 0
 
 def cls (l : Lists) (a : Admit.Eff → Admit.Response) : Option Class :=
-  (judged l a).map (classify key base0 hex)
+  (judged l a).map (classify key base0 art)
 
 /-- A results value over these lists' targets with these outcomes (no warnings). -/
 def res (l : Lists) (os : List Admit.Outcome) : Judged :=
   .results (ctxOf l) FvdepCore.Judge.verification.id (os.map (·, []))
 
-def clsR (l : Lists) (os : List Admit.Outcome) (base : IndexFile := base0) (sha : String := hex) :
+def clsR (l : Lists) (os : List Admit.Outcome) (base : IndexFile := base0) (sha : String := art) :
     Class :=
   classify key base sha (res l os)
 
@@ -14645,24 +14656,24 @@ def cases : List (String × (Unit → Bool)) :=
       let l := lists [] [prof "1.0.0" [AdmitT.pop "op" `C.a] false (a := bad)] [pre1]
       let l2 := lists [] [pub1] [prof "1.1.0" [AdmitT.pop "op2" `C.b] true (a := "sha256:c")]
       clsR l [.admitted "s", .preview "t" 1 []] ==
-          .growth ("the profile measures " ++ bad ++ ", the staged package is sha512:" ++ hex) &&
+          .growth ("the profile measures " ++ bad ++ ", the staged package is " ++ art) &&
         clsR l2 [.admitted "s", .previewEmpty "t"] ==
-          .growth ("the profile measures sha256:c, the staged package is sha512:" ++ hex) &&
+          .growth ("the profile measures sha256:c, the staged package is " ++ art) &&
           clsR (lists [] [pub1, prof "1.0.0" [AdmitT.pop "op" `C.a] false bad "npm:y@1"] [])
               [.admitted "s", .admitted "t"] ==
             .admitted &&
-            clsR (lists [] [pub1] []) [.admitted "s"] (sha := "bb") ==
-                .growth ("the profile measures " ++ art ++ ", the staged package is sha512:bb") &&
+            clsR (lists [] [pub1] []) [.admitted "s"] (sha := "sha256:bb") ==
+                .growth ("the profile measures " ++ art ++ ", the staged package is sha256:bb") &&
               clsR (lists [] [] [prof "1.1.0" [AdmitT.pop "op2" `C.b] true (a := bad)])
                   [.preview "t" 1 []] ==
                 .growth
-                  ("the profile measures " ++ bad ++ ", the staged package is sha512:" ++ hex) &&
+                  ("the profile measures " ++ bad ++ ", the staged package is " ++ art) &&
                 clsR
                     (lists [] [prof "1.0.0" [AdmitT.pop "op" `C.a] false (a := bad)]
                       [prof "1.1.0" [AdmitT.pop "op2" `C.b] true (a := "sha256:c")])
                     [.admitted "s", .preview "t" 1 []] ==
                   .growth
-                    ("the profile measures " ++ bad ++ ", the staged package is sha512:" ++ hex)),
+                    ("the profile measures " ++ bad ++ ", the staged package is " ++ art)),
     ("grow admit: every text = A5's stop line — §1-escaped, cut to 1,024 bytes, an empty line " ++
         "= the fallback; each class's exit = the admission's (R2, A5, C2)",
       fun _ =>
@@ -14765,7 +14776,8 @@ def cases : List (String × (Unit → Bool)) :=
         ["Fvdep.lean", "FvdepPreview.lean", "FvdepProofs.lean", "tools/trees.lock", "index.json",
           "lifecycle-v1.json", "docs/library.md", "docs/dependencies.md", "Fvdep/A/B.lean",
           "FvdepPreview/X.lean", "FvdepProofs/Y.lean", "profiles/npm/pkg/1.0.0/adapter.mjs",
-          "profiles/npm/@s/p/1.0.0/a.js"]
+          "profiles/npm/@s/p/1.0.0/a.js", "profiles/crates/either/1.19.0/src/main.rs",
+          "profiles/pypi/pyjwt/2.15.1/adapter.py"]
       let mods := [modR "Fvdep/C.lean", modR "profiles/npm/pkg/1.0.0/run.sh" "100755"]
       verdict (adds.map addR ++ mods) == some none),
     ("grow delta: a deletion, a link, a gitlink, a new executable, a mode change either way, a " ++
@@ -14785,10 +14797,12 @@ def cases : List (String × (Unit → Bool)) :=
           ([recB "100644" "100644" oidA oidB "T" (u "Fvdep/A.lean")], "Fvdep/A.lean")].all
         fun (xs, p) => verdict xs == stop p),
     ("grow delta: paths outside M1 — a sibling name, a file named like a directory, a longer " ++
-        "name, another ecosystem, the gate's files — = the growth stop (M1)",
+        "name, a directory outside the three ecosystems', the gate's files — = the growth stop " ++
+        "(M1)",
       fun _ =>
-      ["FvdepX/A.lean", "Fvdep", "Fvdep.lean.bak", "profiles/npmx/a.js", "profiles/pypi/a.py",
-          "profiles/npm", "tools/trees.lockx", "tools/gate.sh", "docs/other.md", "docs",
+      ["FvdepX/A.lean", "Fvdep", "Fvdep.lean.bak", "profiles/npmx/a.js", "profiles/gem/a.rb",
+          "profiles/npm", "profiles/crates", "profiles/a.py", "tools/trees.lockx", "tools/gate.sh",
+          "docs/other.md", "docs",
           "index.json/x", "lean-toolchain", "lakefile.lean", ".github/workflows/gate.yml",
           "tests/new-check.py"].all
         fun p => verdict [addR p] == stop p),
@@ -15533,7 +15547,7 @@ def cases : List (String × (Unit → Bool)) :=
             ["admit", "2147483649"], ["finish", "1", "--decline", ""],
             ["finish", "1", "--decline", String.ofList (List.replicate 513 'é')],
             ["finish", "1", "--decline", "test" ++ String.singleton (Char.ofNat 0x85)],
-            ["queue", "add", "crates:a@1"], ["queue", "add", "npm:@s"], ["queue", "add", "npm:a b"],
+            ["queue", "add", "gem:a@1"], ["queue", "add", "npm:@s"], ["queue", "add", "npm:a b"],
             ["queue", "add", "npm:a@"], ["queue", "add", "npm:a#v@1"], ["--version", "x"],
             ["help", "queue"]].all
         fun a => parse a == none),
@@ -15551,16 +15565,16 @@ def cases : List (String × (Unit → Bool)) :=
           | ⟨out, [], 0, []⟩ => !out.isEmpty && out.head?.any (·.startsWith "Usage: fvdep-grow")
           | _ => false),
     ("grow cli: C1 — a usage refusal = one stderr line, stdout empty, exit 2; a queue line's " ++
-        "names npm",
+        "names the ecosystems",
       fun _ =>
-      [[], ["bogus"], ["queue", "add", "crates:a@1"], ["admit", "0"], ["bogus", "--help"],
+      [[], ["bogus"], ["queue", "add", "gem:a@1"], ["admit", "0"], ["bogus", "--help"],
             ["help", "--help"]].all
           (fun a =>
             match fixed a with
             | ⟨[], [l], 2, _⟩ => l.startsWith "Usage: " && !l.contains '\n'
             | _ => false) &&
-        ((fixed ["queue", "add", "crates:a@1"]).err.head?.any fun l =>
-          (l.splitOn "npm:").length > 1))]
+        ((fixed ["queue", "add", "gem:a@1"]).err.head?.any fun l =>
+          (l.splitOn "ecosystems: npm, crates, pypi").length > 1))]
 
 end GrowCliT
 
@@ -16785,11 +16799,84 @@ def cases : List (String × (Unit → Bool)) :=
         picks
           (doc "fixture-grow" "1.2.3"
             (extra := ",\"readme\":\"" ++ String.ofList (List.replicate 65537 'x') ++ "\""))),
+    ("grow next: I1 + I5 — crates.io's index file by name length + PyPI's document URLs",
+      fun _ =>
+      let at_ (n : String) : String := Registry.url ⟨.crates, n, some "1.0.0"⟩
+      ["a", "io", "log", "Either"].map at_ ==
+          ["1/a", "2/io", "3/l/log", "ei/th/either"].map ("https://index.crates.io/" ++ ·) &&
+        Registry.url ⟨.pypi, "pyjwt", some "2.15.1"⟩ == "https://pypi.org/pypi/pyjwt/2.15.1/json" &&
+        Registry.url ⟨.pypi, "pyjwt", none⟩ == "https://pypi.org/pypi/pyjwt/json"),
+    ("grow next: I2 + I5 — crates.io's index: the pinned release; the latest = the greatest " ++
+        "that is " ++
+        "neither yanked nor a pre-release; a yanked, an absent + a malformed one",
+      fun _ =>
+      let hex (c : Char) : String := String.ofList (List.replicate 64 c)
+      let rel (v : String) (c : Char) (y : String := "false") (n : String := "either") : String :=
+        "{\"cksum\":\"" ++ hex c ++ "\",\"name\":\"" ++ n ++ "\",\"vers\":\"" ++ v ++
+          "\",\"yanked\":" ++ y ++ "}\n"
+      let file :=
+        rel "1.9.0" 'a' ++ rel "1.10.0" 'b' ++ rel "2.0.0-rc.1" 'c' ++ rel "1.11.0" 'd' "true" ++
+          rel "1.2.0+x" 'e'
+      let ask (v : Option String) (f : String) : String :=
+        match Registry.answerOf ⟨.crates, "either", v⟩ 200 f.toUTF8 with
+        | .found w d => s!"{w} {d.tarball} {d.digest}"
+        | .unsupported c => c
+        | .unavailable => "unavailable"
+        | .fault c => "fault " ++ c
+      let url (f : String) : String :=
+        "https://static.crates.io/crates/either/either-" ++ f ++ ".crate"
+      ask none file == "1.10.0 " ++ url "1.10.0" ++ " sha256:" ++ hex 'b' &&
+        ask (some "1.9.0") file == "1.9.0 " ++ url "1.9.0" ++ " sha256:" ++ hex 'a' &&
+        ask (some "1.2.0+x") file == "1.2.0+x " ++ url "1.2.0%2Bx" ++ " sha256:" ++ hex 'e' &&
+        ask (some "1.11.0") file == "the registry yanked version 1.11.0" &&
+        ask (some "9.9.9") file == "unavailable" &&
+        ask none (rel "1.0.0" 'a' "true" ++ rel "1.0.0-a" 'b') ==
+          "the registry lists no release that is neither yanked nor a pre-release" &&
+        ask none (rel "1.0.0" 'a' "false" "Either") == "the registry document names another " ++
+            "package" &&
+        ask none (rel "1.0.0" 'a' ++ "x") == jsonCause),
+    ("grow next: I2 + I3 — PyPI's document: the pure-Python wheel by its SHA-256, the source " ++
+        "distribution as the source; a native wheel alone, a yanked one, another host + name",
+      fun _ =>
+      let hex (c : Char) : String := String.ofList (List.replicate 64 c)
+      let host : String := "https://files.pythonhosted.org/packages/"
+      let f (kind name : String) (c : Char) (y : String := "false") (h : String := host) : String :=
+        "{\"digests\":{\"sha256\":\"" ++ hex c ++ "\"},\"filename\":\"" ++ name ++
+          "\",\"packagetype\":\"" ++ kind ++ "\",\"url\":\"" ++ h ++ name ++
+          "\",\"yanked\":" ++ y ++ "}"
+      let page (n : String) (fs : List String) : ByteArray :=
+        ("{\"info\":{\"name\":\"" ++ n ++ "\",\"version\":\"2.15.1\"},\"urls\":[" ++
+              ",".intercalate fs ++ "]}").toUTF8
+      let native := f "bdist_wheel" "p-2.15.1-cp314-cp314-linux_x86_64.whl" 'a'
+      let wheel := f "bdist_wheel" "p-2.15.1-py3-none-any.whl" 'b'
+      let sdist := f "sdist" "p-2.15.1.tar.gz" 'c'
+      let ask (n : String) (fs : List String) : String :=
+        match Registry.answerOf ⟨.pypi, "py-jwt", none⟩ 200 (page n fs) with
+        | .found w d =>
+          let src :=
+            match Source.sourceOf .pypi d.members with
+            | .ok u => u
+            | .error c => c
+          s!"{w} {d.tarball} {d.digest} {src}"
+        | .unsupported c => c
+        | .unavailable => "unavailable"
+        | .fault c => "fault " ++ c
+      let good := "2.15.1 " ++ host ++ "p-2.15.1-py3-none-any.whl sha256:" ++ hex 'b' ++ " "
+      ask "Py_.JWT" [native, wheel, sdist] == good ++ host ++ "p-2.15.1.tar.gz" &&
+        ask "py-jwt" [wheel] == good ++ Source.noSdistText &&
+        ask "py-jwt" [native, sdist] == "the registry lists no pure-Python wheel of the version" &&
+        ask "py-jwt" [f "bdist_wheel" "p-2.15.1-py3-none-any.whl" 'b' "true"] ==
+          "the registry lists no pure-Python wheel of the version" &&
+        ask "py-jwt"
+            [f "bdist_wheel" "p-2.15.1-py3-none-any.whl" 'b' "false" "https://x.invalid/"] ==
+          "the wheel is not under " ++ host &&
+        ask "pyjwt" [wheel] == "the registry document names another package"),
     ("grow next: I1 + I5 + G1 + G2 — the registry URL, cap + time; the git argv + environment " ++
         "as the contract spells them",
       fun _ =>
-      Registry.url ⟨"@s/p", some "1.0.0"⟩ == "https://registry.npmjs.org/@s%2fp/1.0.0" &&
-        Registry.url ⟨"left-pad", none⟩ == "https://registry.npmjs.org/left-pad/latest" &&
+      Registry.url ⟨.npm, "@s/p", some "1.0.0"⟩ ==
+          "https://registry.npmjs.org/@s%2fp/1.0.0" &&
+        Registry.url ⟨.npm, "left-pad", none⟩ == "https://registry.npmjs.org/left-pad/latest" &&
         Registry.cap == 16777216 && Registry.secs == 60 && Registry.accepts == [200, 404] &&
         Base.args "/g" Base.mainArgs ==
           ["-c", "core.hooksPath=/dev/null", "--git-dir=/g/repo.git", "rev-parse", "--verify",
@@ -17569,14 +17656,15 @@ def cases : List (String × (Unit → Bool)) :=
     ("grow start: A3 + I3 — the archives' origin check refuses a tarball off the registry " ++
         "(no request)",
       fun _ =>
-      let d : Registry.Doc := ⟨"x".toUTF8, "https://evil.example/x.tgz", z128, []⟩
+      let d : Registry.Doc := ⟨"x".toUTF8, "https://evil.example/x.tgz", "sha512:" ++ z128, []⟩
       let (es, r) :=
         traceS {} 100 {}
-          (Start.archives GrowRankT.sha (fun _ => z128) "/d" { pkg := "x", ver := none } d)
+          (Start.archives GrowRankT.sha (fun _ => z128) "/d"
+            { eco := .npm, pkg := "x", ver := none } d)
       es.isEmpty &&
         match r with
         | some (.error o) =>
-          o == refusal [Rank.fetchLine "https://evil.example/x.tgz" Start.originText]
+          o == refusal [Rank.fetchLine "https://evil.example/x.tgz" (Start.originText .npm)]
         | _ => false),
     ("grow start: I3 — the repository forms → codeload at gitHead",
       fun _ =>
@@ -18235,7 +18323,7 @@ open FvdepCore.Ids (Commit)
 def tip40 : String := String.ofList (List.replicate 40 'b')
 
 /-- The stored registry document (its integrity = the tests' SHA-512, `GrowStartT.z128`). -/
-def regB : ByteArray := GrowStartT.gdoc.toUTF8
+def regB : ByteArray := (GrowNextT.doc "a" "1.0.0").toUTF8
 
 def pkgB : ByteArray := "PKG".toUTF8
 
@@ -18612,6 +18700,17 @@ def cases : List (String × (Unit → Bool)) :=
         lockedStop { stored := noSri } "io: inputs/registry.json changed since start" &&
         lockedStop { stored := noSri, states := [sb (stOf [] [] none bare), sb] }
           "io: inputs/registry.json changed since start"),
+    ("grow admit: A5 + I2 — a stored document with the recorded SHA-256 + the archive's own " ++
+        "integrity, for another version than the attempt's = changed since start, nothing cloned",
+      fun _ =>
+      let doc := (GrowNextT.doc "a" "1.0.1").toUTF8
+      let later : String → FvdepCore.Project.FileObs := fun x =>
+        if x == "registry.json" then .bytes doc else storedOf x
+      let ins : List Input :=
+        .stored 1799999700 doc.size "registry.json" (GrowRankT.sha doc) GrowStartT.regU ::
+          stored.drop 1
+      let w : Jw := { stored := later, states := [sb (stOf [] [] none ins), sb] }
+      lockedStop w "io: inputs/registry.json changed since start" && countP w (gP ++ "clone") == 0),
     ("grow admit: I2 + I3 — the re-hash reads registry.json within 16 MiB, package.tgz within " ++
         "256 MiB",
       fun _ =>
@@ -18781,7 +18880,7 @@ def judgedCases : List (String × (Unit → Bool)) :=
         let j := GrowAdmitT.res (GrowAdmitT.lists [] [pe] []) [.admitted "s"]
         let b := recordOf j.text.1 j.text.2.1
         let p :=
-          Judging.judged GrowRankT.sha "/g" cfg 1 a t GrowAdmitT.base0 GrowAdmitT.hex [] none3
+          Judging.judged GrowRankT.sha "/g" cfg 1 a t GrowAdmitT.base0 GrowAdmitT.art [] none3
             adir j
         let (es, o) := traceS { nows := [1800000100] } 800 {} p
         !j.text.1.isEmpty &&
@@ -19079,9 +19178,9 @@ def cases : List (String × (Unit → Bool)) :=
           (docOf (GrowQueueT.answer { kind := .absent }) 20 (Grow.Next.plan GrowRankT.sha true))
       let late := readBack "fvdep-grow next" 0 nextKeys (nextDoc ⟨[], .empty⟩)
       let skips : List (Grow.Cand × Grow.Skip) :=
-        [(.queued ⟨5, 1, "npm:b@1.0.0"⟩ ⟨"b", some "1.0.0", none⟩, .declined 2),
+        [(.queued ⟨5, 1, "npm:b@1.0.0"⟩ ⟨.npm, "b", some "1.0.0", none⟩, .declined 2),
           (.ranked "e", .unavailable)]
-      let fault := nextDoc ⟨skips, .fault ⟨"a", none⟩ "curl: x"⟩
+      let fault := nextDoc ⟨skips, .fault ⟨.npm, "a", none⟩ "curl: x"⟩
       let pick :=
         readBack "fvdep-grow next" 0 nextKeys
           (nextDoc ⟨skips, .pick (.ranked "c") "npm:c@2.0.0" 120 ⟨.empty, "", "", []⟩⟩)

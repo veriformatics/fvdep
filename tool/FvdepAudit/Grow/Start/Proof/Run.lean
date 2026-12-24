@@ -89,16 +89,19 @@ theorem runs_picked (sha sha512 : ByteArray → String) (root : String) (cfg : C
   cases ho : o.res with
   | pick cand key m doc =>
     dsimp only
+    have hreq : candReqS cand = cand.req := by cases cand <;> rfl
     rw [Plan.runs_bind_some]
     constructor
     · rintro ⟨evsA, e₂, y, rfl, hA, hU⟩
       obtain ⟨x, hx, rfl⟩ := (runs_archives sha sha512 dir cand.req doc evsA y).mp hA
       obtain ⟨w, rest4, rfl, hk⟩ := (runs_unstageThen dir _ e₂ res _ fun rest => Iff.rfl).mp hU
       exact
-        ⟨evsA, w, rest4, x, rfl, hx,
+        ⟨evsA, w, rest4, x, rfl, by
+          rw [hreq]; exact hx,
           (runs_committedOf sha root cfg s0 base cand key doc _ res _ (hc memo · res) x rest4).mp
             hk⟩
     · rintro ⟨evsA, w, rest4, x, rfl, hx, hk⟩
+      rw [hreq] at hx
       refine
         ⟨evsA, _, stagedOf sha cand.req doc x, rfl,
           (runs_archives sha sha512 dir cand.req doc evsA _).mpr ⟨x, hx, rfl⟩, ?_⟩

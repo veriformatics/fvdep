@@ -1,7 +1,7 @@
 import FvdepCore.Admit.Bridge
 
 /-! R2's classification (contract `docs/contracts/U13-growth.md` R2) over the bridge's typed result,
-the base index (G2) + the staged archive's verified SHA-512 hex (A5's re-hash): an infrastructure
+the base index (G2) + the staged archive's verified identity (A5's re-hash; P10): an infrastructure
 stop, then a refusal, then the key's new entries (R2 (3)–(5)). G3's growth stop precedes the
 admission run (the plan's). Every text = A5's stop-line form (§1-escaped, then cut to ≤ 1,024 bytes;
 an empty line = `noMessage`: an S4 `<text>` holds ≥ 1 byte). -/
@@ -30,7 +30,7 @@ def stopText (l : String) : String :=
 def noEntryText (key : String) : String := "the draft adds no entry of " ++ key
 
 def artifactText (a sha : String) : String :=
-  "the profile measures " ++ a ++ ", the staged package is sha512:" ++ sha
+  "the profile measures " ++ a ++ ", the staged package is " ++ sha
 
 /-- R2 (3): the base index lists the profile entry's (id, version) — a profile row of either area,
 or a removed profile record. -/
@@ -73,11 +73,11 @@ def draftedAny (news : List ((Bool × ProfileEntry) × Option Admit.Outcome)) : 
 def verdictOf (news : List ((Bool × ProfileEntry) × Option Admit.Outcome)) : Option Class :=
   if admittedAll news then some .admitted else if draftedAny news then some .drafted else none
 
-/-- R2 (5): the first new entry (target order) whose artifact is not `sha512:<sha>` → its growth
+/-- R2 (5): the first new entry (target order) whose artifact is not `sha` → its growth
 stop; none → `v`. -/
 def artifactCheck (sha : String) (news : List ((Bool × ProfileEntry) × Option Admit.Outcome))
     (v : Class) : Class :=
-  match news.find? (fun x => x.1.2.artifact != "sha512:" ++ sha) with
+  match news.find? (fun x => x.1.2.artifact != sha) with
   | some x => .growth (stopText (artifactText x.1.2.artifact sha))
   | none => v
 
@@ -95,7 +95,7 @@ def refusedOf (r : Admit.Outcome × List String) : Option String :=
   | .refused s why _ => some (refusedLine s why)
   | _ => none
 
-/-- R2 (1)–(5): `key` = the attempt's profile id, `sha` = the staged archive's SHA-512 hex. -/
+/-- R2 (1)–(5): `key` = the attempt's profile id, `sha` = the staged archive's identity (P10). -/
 def classify (key : String) (base : IndexFile) (sha : String) : Judged → Class
   | .global (.fail st) => .infra (stopText st.line)
   | .global (.refused ss) => .refused (stopText ((ss.map fun y => refusedLine y.1 y.2).headD ""))

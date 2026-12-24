@@ -1964,7 +1964,10 @@ open FvdepCore.Grow.Text FvdepAudit.Grow.Text.Spec
 /-- U13 I1: `isTransportName` decides an npm transport name. -/
 def transportNameExact : Prop := ∀ (s : String), isTransportName s = true ↔ TransportNameText s
 
-/-- U13 I1: `isVersion` decides an npm version. -/
+/-- U13 I1: `isPkg` decides an ecosystem's package name. -/
+def pkgExact : Prop := ∀ (e : Eco) (s : String), isPkg e s = true ↔ PkgText e s
+
+/-- U13 I1: `isVersion` decides a version. -/
 def versionExact : Prop := ∀ (s : String), isVersion s = true ↔ VersionText s
 
 /-- U13 Q1: a text parses exactly when it spells well-formed parts, giving those parts. -/
@@ -2586,11 +2589,18 @@ def refsSeenExact : Prop :=
     Overview.refsSeen root o = .ok rs ↔
       ∃ out err, o = .ran (some 0) false out false err ∧ Refs.read out = some rs
 
-/-- U13 I1 + I2 + I5 `registryUrlExact`: the registry's origin (I3's guard on `dist.tarball`
-compares with it); a registry request's URL = that origin, the name with every `/` as `%2f`, `/`,
-then the pinned version or `latest`. -/
+/-- U13 I1 + I2 + I3 + I5 `registryUrlExact`: each ecosystem's registry + archive origins (I3's
+guard on a package archive's URL compares with the latter), the archive's stored name; a registry
+request's URL = `urlS` (npm: the name with every `/` as `%2f` + the pinned version or `latest`;
+crates.io: the lower-case name's index file; PyPI: the name, the pinned version, `/json`); an
+archive's identity = npm's in SHA-512, the others' in SHA-256. -/
 def registryUrlExact : Prop :=
-  Registry.origin = "https://registry.npmjs.org/" ∧ ∀ r : Req, Registry.url r = urlS r
+  (∀ e, Registry.origin e = originS e) ∧
+    (∀ e, Registry.archiveOrigin e = archiveOriginS e) ∧
+    (∀ e, Registry.file e = fileS e) ∧
+    (∀ r : Req, Registry.url r = urlS r) ∧
+    ∀ (sha sha512 : ByteArray → String) (e : Text.Eco) (b : ByteArray),
+      Registry.identity sha sha512 e b = identityS sha sha512 e b
 
 end FvdepLedger.Rows.GrowPinClaims
 
@@ -2828,7 +2838,7 @@ def nextPrefix : Prop :=
 
 /-- U13 N2 + C3 `nextAllowed`: every effect of every run of `next`, completed or interrupted, is
 one `NextAllowed` names — read-only (no lock, root creation, state write, publish, sweep, floor or
-monotonic clock), each registry request to `https://registry.npmjs.org/` (16 MiB, 60 s) into a
+monotonic clock), each registry request to its ecosystem's origin (16 MiB, 60 s) into a
 staging directory under a root, each git run one of G2's three reads under G1's options. -/
 def nextAllowed : Prop :=
   ∀ (sha : ByteArray → String) (json : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -2867,16 +2877,16 @@ def fetchShape : Prop :=
   ∀ (dir : String) (r : Req) (evs : FvdepAudit.Grow.Run.Spec.Evs) (a : Answer Registry.Doc),
     Plan.Runs (Next.fetchAnswer dir r) evs (some a) → AnswerRun dir r evs a
 
-/-- U13 I1 + I5 + I7 `registryRequest`: every registry request's URL lies under
-`https://registry.npmjs.org/`; its cap = 16 MiB, its time = 60 s, its accepted statuses = 200 +
-404; a 404 answers unavailable whatever its bytes. -/
+/-- U13 I1 + I5 + I7 `registryRequest`: every registry request's URL lies under its registry's
+origin (`RegistryUrlS`: npm's registry, crates.io's index, PyPI's JSON API); its cap = 16 MiB, its
+time = 60 s, its accepted statuses = 200 + 404; a 404 answers unavailable whatever its bytes. -/
 def registryRequest : Prop :=
-  (∀ r : FvdepCore.Grow.Req,
-      ∃ q, FvdepCore.Grow.Registry.url r = "https://registry.npmjs.org/" ++ q) ∧
+  (∀ r : FvdepCore.Grow.Req, RegistryUrlS (FvdepCore.Grow.Registry.url r)) ∧
     FvdepCore.Grow.Registry.cap = 16777216 ∧
     FvdepCore.Grow.Registry.secs = 60 ∧
     FvdepCore.Grow.Registry.accepts = [200, 404] ∧
-    ∀ (pkg : String) (b : ByteArray), FvdepCore.Grow.Registry.answerOf pkg 404 b = .unavailable
+    ∀ (r : FvdepCore.Grow.Req) (b : ByteArray),
+      FvdepCore.Grow.Registry.answerOf r 404 b = .unavailable
 
 end FvdepLedger.Rows.NextClaims
 
@@ -2957,14 +2967,17 @@ def startReport : Prop :=
   ∀ (now : Nat) (o : Out Registry.Doc), Start.report now o = startLinesS now o
 
 /-- U13 I3 + I7 `archiveRequest`: an archive request = one `Rank.request` of 256 MiB, 300 s, status
-200 alone; a source archive's URL lies under `https://codeload.github.com/`. -/
+200 alone; a source archive's URL lies under `https://codeload.github.com/` or PyPI's file host. -/
 def archiveRequest : Prop :=
   Start.archiveCap = 268435456 ∧
     Start.archiveSecs = 300 ∧
     Start.archiveAccepts = [200] ∧
     (∀ dir url : String, Start.archive dir url = Rank.request 268435456 300 [200] dir url) ∧
-    ∀ (ms : List (String × FvdepCore.Json.Value)) (u : String),
-      Source.urlOf ms = .ok u → ∃ q, u = "https://codeload.github.com/" ++ q
+    ∀ (e : Text.Eco) (ms : List (String × FvdepCore.Json.Value)) (u : String),
+      Source.sourceOf e ms = .ok u →
+        ∃ q,
+          u = "https://codeload.github.com/" ++ q ∨
+            u = "https://files.pythonhosted.org/packages/" ++ q
 
 end FvdepLedger.Rows.StartClaims
 
@@ -3167,6 +3180,17 @@ def growAdmitCommit : Prop :=
     (now : Nat) (next : State) (ops : List Op) (refs : List RefOp) (lines : List String),
     Judging.decide cfg n tip c out record rh items d st now = .write next ops refs lines →
       GrowAdmitCommitS cfg n tip c out record rh items d st now next ops refs lines
+
+/-- U13 A5 + I2 + I3 `growAdmitPackage`: the package a re-hash holds the archive to = the registry
+answer read for the target's ecosystem, name + version, that answer naming exactly this version;
+the identity = the one it publishes. -/
+def growAdmitPackage : Prop :=
+  ∀ (t : String) (b : ByteArray) (e : Text.Eco) (h : String),
+    Judging.packageOf t b = some (e, h) →
+      ∃ x v d,
+        Text.Target.parse t = some x ∧
+          x.ver = some v ∧
+          Registry.answerOf ⟨x.eco, x.pkg, x.ver⟩ 200 b = .found v d ∧ e = x.eco ∧ h = d.digest
 
 /-- Interface §1's line rule for `admit` `growAdmitLines`: every text write of every run = lines,
 each ending in LF, with no Unicode `Cc` character inside a line. -/
@@ -8471,7 +8495,7 @@ def sha256StreamRow : Row :=
     residue := ["runtime"]
     unproven := ["sha"] }
 
-/-- U13 I3 + A5: SHA-512 for an npm archive's `dist.integrity` (tested residue `sha`). -/
+/-- U13 I3 + A5: SHA-512 for an npm archive's identity (tested residue `sha`). -/
 def sha512Row : Row :=
   { component := `FvdepIO.Sha512
     contract := "U13 I3 + A5"
@@ -13128,11 +13152,13 @@ def growTextRow : Row :=
   { component := `FvdepCore.Grow.Text
     contract := "U13 I1, Q1, S4 (<name>, <url>, <target>, <pid>), S6 (<date>, the window)"
     claim :=
-      "Each growth text check decides its spec written apart: npm transport names + versions " ++
-        "(I1), Q1's targets (a parse = well-formed parts spelled back) + profile ids, S4's file " ++
-        "names + URLs, S6's Gregorian dates + the six-day window."
+      "Each growth text check decides its spec written apart: npm transport names, each " ++
+        "ecosystem's package names + versions (I1), Q1's targets (a parse = well-formed parts " ++
+        "spelled back) + profile ids, S4's file names + URLs, S6's Gregorian dates + the " ++
+        "six-day window."
     claims :=
       [(``GrowTextClaims.transportNameExact, ``FvdepAudit.Grow.Text.Proof.isTransportName_iff),
+        (``GrowTextClaims.pkgExact, ``FvdepAudit.Grow.Text.Proof.isPkg_iff),
         (``GrowTextClaims.versionExact, ``FvdepAudit.Grow.Text.Proof.isVersion_iff),
         (``GrowTextClaims.targetParseExact, ``FvdepAudit.Grow.Text.Proof.parse_iff),
         (``GrowTextClaims.targetExact, ``FvdepAudit.Grow.Text.Proof.isTarget_iff),
@@ -13556,12 +13582,12 @@ def growRegistryRow : Row :=
   { component := `FvdepCore.Grow.Registry
     contract := "U13 I1, I2, I5, I7"
     claim :=
-      "Every registry request's URL lies under `https://registry.npmjs.org/`; its cap = 16 " ++
-        "MiB, its time = 60 s, its accepted statuses = 200 + 404; a 404 answers unavailable " ++
-        "(`registryRequest`); the URL = the origin, the name with `%2f` for `/`, the version " ++
-        "or `latest` (`registryUrlExact`). Data " ++
-        "tier, tested (`lake test` GrowNextT, tester-16's select.registry group): the " ++
-        "document's checks (I2), the skip causes."
+      "Every registry request's URL lies under its ecosystem's origin; its cap = 16 MiB, its " ++
+        "time = 60 s, its accepted statuses = 200 + 404; a 404 answers unavailable " ++
+        "(`registryRequest`); the URL = npm's name + version or `latest`, crates.io's index " ++
+        "file of the name, PyPI's document of the name + version (`registryUrlExact`). Data " ++
+        "tier, tested (`lake test` GrowNextT, the growth suite's select.registry + ecosystem " ++
+        "groups): the document's checks (I2–I2b), the latest release (I5), the skip causes."
     claims :=
       [(``NextClaims.registryRequest, ``FvdepAudit.Grow.Next.Proof.registry_request),
         (``GrowPinClaims.registryUrlExact, ``FvdepAudit.Grow.Pin.Proof.registry_url_exact)]
@@ -13585,8 +13611,8 @@ def growNextRow : Row :=
         "envelope); the lines' stream + exit, the same result as data (`nextReport`: `nextS`); " ++
         "one registry request's effects + outcome (`fetchShape`); an " ++
         "interrupted run = a prefix of a completed one (`nextPrefix`); " ++
-        "every effect = one `NextAllowed` names: read-only, each registry request to " ++
-        "`https://registry.npmjs.org/` (16 MiB, 60 s) into a staging directory under a root, " ++
+        "every effect = one `NextAllowed` names: read-only, each registry request to its " ++
+        "ecosystem's origin (16 MiB, 60 s) into a staging directory under a root, " ++
         "each git run one of G2's three reads under G1's options (`nextAllowed`); every text " ++
         "write = escaped lines (`nextLines`); a parsed `next` line runs this plan " ++
         "(`cliGrowRoutes`). Data tier, tested (`lake test` GrowNextT, tester-16's select " ++
@@ -13634,15 +13660,16 @@ def growSourceRow : Row :=
   { component := `FvdepCore.Grow.Source
     contract := "U13 I3, I7"
     claim :=
-      "Every source archive URL lies under `https://codeload.github.com/`; an archive " ++
-        "request = one `Rank.request` of 256 MiB, 300 s, status 200 alone (`archiveRequest`), " ++
+      "Every source archive URL lies under `https://codeload.github.com/` or PyPI's file " ++
+        "host; an archive request = one `Rank.request` of 256 MiB, 300 s, status 200 alone " ++
+        "(`archiveRequest`), " ++
         "its effects + outcome `RequestRun`'s (`requestShape`). Data tier, tested (`lake test` " ++
-        "GrowStartT, tester-16's upstream cases): the four repository forms, the reasons a " ++
-        "source stays absent."
+        "GrowStartT, tester-16's upstream cases, `ecosystem.*`): the four repository forms, " ++
+        "PyPI's source distribution, the reasons a source stays absent (a crate's always)."
     claims :=
       [(``StartClaims.archiveRequest, ``FvdepAudit.Grow.Start.Proof.archive_request),
         (``GrowRankClaims.requestShape, ``FvdepAudit.Grow.Rank.Proof.request_shape)]
-    subject := ``FvdepCore.Grow.Source.urlOf
+    subject := ``FvdepCore.Grow.Source.sourceOf
     path := []
     noCaller := "support"
     residue := []
@@ -13658,14 +13685,15 @@ def growStartRow : Row :=
         "exhausted before any other effect, S5's settings, S6's snapshot, B6's clock, E5's " ++
         "local result before any base read, else G2's base read (`main`'s commit + its index) " ++
         "+ the selection from the round's earlier answers, F1's floor, one staging directory, " ++
-        "the requests, the pick's archives (I3: the package archive under the registry's " ++
-        "origin + its SHA-512 against the registry token, the source or why it is absent), " ++
+        "the requests, the pick's archives (I3: the package archive under its ecosystem's " ++
+        "origin + its identity against the published one, the source or why it is absent), " ++
         "the staging's removal issued (best effort: a leftover = F3's sweep), then A2's commit " ++
         "over the premise: another read = the second round from the first one's answers, whose " ++
         "own change = `busy`); an interrupted run = a prefix of a completed one " ++
         "(`startPrefix`); every effect = one `StartAllowed` names: G2's git reads, each " ++
-        "registry request (16 MiB, 60 s) or archive request (256 MiB, 300 s: the registry's " ++
-        "tarball or a GitHub source archive) into a staging directory under a root, the commit " ++
+        "registry request (16 MiB, 60 s) or archive request (256 MiB, 300 s: a package or " ++
+        "source archive under one of I3's origins) into a staging directory under a root, the " ++
+        "commit " ++
         "step's lock, reads, replace + sweep, attempt `<n>`'s files + ref (`startAllowed`); a " ++
         "commit's write = attempt `st.next` opened as A3's change at the commit's clock reading " ++
         "over the re-read state, its files, its ref at the base (`startCommit`); the " ++
@@ -13785,9 +13813,10 @@ def growAdmitPlanRow : Row :=
         "(exit 1 with nothing printed = no draft); the attempt's base an ancestor of R0; G3's " ++
         "delta — a refused path = R2's growth stop, committed at once with no admission run —; " ++
         "the base's `index.json` (G2's reads at the base: `Base.indexAt`, data tier); " ++
-        "`registry.json` + `package.tgz` re-hashed against the recorded SHA-256 + the " ++
-        "document's SHA-512 integrity; F3's listings, R3's intake, F1's floor; one admission " ++
-        "directory, R0's clone + detached checkout, the cache `<state>/cache` (a failure = its " ++
+        "`registry.json` + the package archive re-hashed against the recorded SHA-256 + the " ++
+        "identity the document publishes for the attempt's version (`growAdmitPackage`); F3's " ++
+        "listings, R3's intake, F1's floor; one admission directory, R0's clone + detached " ++
+        "checkout, the cache `<state>/cache` (a failure = its " ++
         "line, the directory's removal issued); the admission = A10's bridge under `fvdep " ++
         "admit`'s own arguments (`judgeExact`); its stderr lines at once; the directory's " ++
         "removal issued; R2's class (`classifyExact`); A2's commit with F1's floor + F3's " ++
@@ -13805,6 +13834,7 @@ def growAdmitPlanRow : Row :=
         (``GrowAdmitClaims.growAdmitPrefix, ``FvdepAudit.Grow.Judging.Proof.grow_admit_prefix),
         (``GrowAdmitClaims.growAdmitAllowed, ``FvdepAudit.Grow.Judging.Proof.grow_admit_allowed),
         (``GrowAdmitClaims.growAdmitCommit, ``FvdepAudit.Grow.Judging.Proof.grow_admit_commit),
+        (``GrowAdmitClaims.growAdmitPackage, ``FvdepAudit.Grow.Judging.Proof.grow_admit_package),
         (``GrowAdmitClaims.growAdmitLines, ``FvdepAudit.Grow.Judging.Proof.grow_admit_lines),
         (``FenceClaims.fenceAdmit, ``FvdepAudit.Grow.Judging.Proof.fence_admit),
         (``AdmissionClaims.judgeExact, ``FvdepAudit.Grow.Admission.Proof.judge_exact),

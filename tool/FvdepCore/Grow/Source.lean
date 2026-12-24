@@ -6,9 +6,10 @@ import FvdepCore.Profile.Check
 `gitHead` (40 hex digits) + `repository` (a string, or an object's `url`) in one GitHub form —
 `[git+]https://github.com/<o>/<r>[.git]`, `git://github.com/<o>/<r>[.git]`, `github:<o>/<r>` or
 `<o>/<r>` (`<o>`, `<r>` = `[A-Za-z0-9._-]+`, not `.`-led) → the codeload URL of that commit's
-archive (an S4 `<url>`); otherwise why the source stays absent. Tier: data (contract I3: the archive
-proves no build provenance, a source the rule cannot place is recorded absent, never fatal) — every
-request URL lies under `codeload` by construction (`startAllowed`). -/
+archive (an S4 `<url>`); otherwise why the source stays absent. PyPI's source = the version's source
+distribution; crates.io's index names none. Tier: data (contract I3: the archive proves no build
+provenance, a source the rule cannot place is recorded absent, never fatal) — every request URL lies
+under `codeload` or `pythonFiles` by construction (`startAllowed`). -/
 
 namespace FvdepCore.Grow.Source
 
@@ -106,6 +107,48 @@ def urlOf (ms : List (String × Value)) : Except String String :=
       | none => .error noRepoText
     else .error badHeadText
   | _ => .error noHeadText
+
+/-! ## Per ecosystem -/
+
+/-- I3: PyPI's archives' prefix. -/
+def pythonFiles : String := "https://files.pythonhosted.org/packages/"
+
+/-- PyPI's files of the answered version (`urls`' objects). -/
+def filesOf (ms : List (String × Value)) : List (List (String × Value)) :=
+  match ms.lookup "urls" with
+  | some (.arr fs) =>
+    fs.filterMap fun
+      | .obj f => some f
+      | _ => none
+  | _ => []
+
+def crateText : String := "crates.io's index names no source archive"
+
+def noSdistText : String := "the registry lists no gzipped source distribution"
+
+def sdistText : String := "the source distribution's URL is not a URL under PyPI's file host"
+
+/-- I3 for PyPI: the version's source distribution (the first `sdist` whose name ends in
+`.tar.gz`). -/
+def sdistOf (ms : List (String × Value)) : Except String String :=
+  let sdist :=
+    (filesOf ms).find? fun f =>
+      f.lookup "packagetype" matches some (.str "sdist") &&
+        match f.lookup "filename" with
+        | some (.str n) => n.endsWith ".tar.gz"
+        | _ => false
+  match sdist.bind (·.lookup "url") with
+  | some (.str u) =>
+    if (Text.afterPrefix pythonFiles.toList u.toList).isSome && Text.isUrl u then .ok u
+    else .error sdistText
+  | _ => .error noSdistText
+
+/-- I3: a found document's members → its source archive's URL by ecosystem, else why the source
+stays absent. -/
+def sourceOf : Text.Eco → List (String × Value) → Except String String
+  | .npm, ms => urlOf ms
+  | .crates, _ => .error crateText
+  | .pypi, ms => sdistOf ms
 
 /-- A failed source fetch's reason — an S4 `<text>`: the fetch's cause §1-escaped, then cut to at
 most 1,024 bytes. -/

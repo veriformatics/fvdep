@@ -40,13 +40,6 @@ theorem allows_unstage (root u : String) (hP : PlainS u) :
 theorem allows_registry (root u : String) (hP : PlainS u) (r : Req) :
     StartAllowed
       (.grow (.http (Registry.url r) Registry.cap Registry.secs (root ++ "/stage/" ++ u))) := by
-  obtain ⟨q, hq⟩ := registry_request.1 r
-  have he :
-    (FvdepCore.Eff.grow
-        (.http (Registry.url r) Registry.cap Registry.secs (root ++ "/stage/" ++ u))) =
-      .grow (.http ("https://registry.npmjs.org/" ++ q) 16777216 60 (root ++ "/stage/" ++ u)) := by
-    rw [hq]
-    rfl
   unfold StartAllowed
   exact
     Or.inr <|
@@ -54,7 +47,10 @@ theorem allows_registry (root u : String) (hP : PlainS u) (r : Req) :
       Or.inr <|
       Or.inr <|
       Or.inr <|
-      Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨q, root, u, he, hP⟩
+      Or.inr <|
+      Or.inr <|
+      Or.inr <|
+      Or.inr <| Or.inr <| Or.inr <| Or.inl ⟨Registry.url r, root, u, rfl, registry_under r, hP⟩
 
 theorem allows_archive (url root u : String) (hA : ArchiveUrlS url) (hP : PlainS u) :
     StartAllowed (.grow (.http url archiveCap archiveSecs (root ++ "/stage/" ++ u))) := by
@@ -184,17 +180,21 @@ theorem allows_ref {e : FvdepCore.Eff} (h : RefGitS e) : StartAllowed e := by
 
 /-! ## The archives (I3, I7) -/
 
-/-- I3: a tarball the registry's origin prefixes (`archives`' check passed) lies under it. -/
-theorem tarball_under {t : String}
-    (h : ¬(Text.afterPrefix Registry.origin.toList t.toList).isNone = true) :
-    ∃ q, t = "https://registry.npmjs.org/" ++ q := by
-  have h2 : ∃ rest, t.toList = Registry.origin.toList ++ rest :=
+/-- I3: an archive URL its ecosystem's origin prefixes (`archives`' check passed) lies under it. -/
+theorem tarball_under {e : Text.Eco} {t : String}
+    (h : ¬(Text.afterPrefix (Registry.archiveOrigin e).toList t.toList).isNone = true) :
+    ArchiveUrlS t := by
+  have h2 : ∃ rest, t.toList = (Registry.archiveOrigin e).toList ++ rest :=
     Classical.byContradiction fun hc => h ((prefix_isNone _ _).mpr hc)
   obtain ⟨rest, hr⟩ := h2
-  refine ⟨String.ofList rest, String.toList_inj.mp ?_⟩
-  simp [String.toList_append, hr, Registry.origin]
+  have ht : t = Registry.archiveOrigin e ++ String.ofList rest :=
+    String.toList_inj.mp (by simp [String.toList_append, hr])
+  cases e
+  · exact ⟨_, Or.inl ht⟩
+  · exact ⟨_, Or.inr (Or.inl ht)⟩
+  · exact ⟨_, Or.inr (Or.inr (Or.inl ht))⟩
 
-/-- I3: every source archive URL lies under `https://codeload.github.com/`. -/
+/-- I3: every GitHub source archive URL lies under `https://codeload.github.com/`. -/
 theorem urlOf_codeload {ms : List (String × FvdepCore.Json.Value)} {u : String}
     (h : Source.urlOf ms = .ok u) : ∃ q, u = "https://codeload.github.com/" ++ q := by
   unfold Source.urlOf at h
@@ -204,16 +204,52 @@ theorem urlOf_codeload {ms : List (String × FvdepCore.Json.Value)} {u : String}
       | (dsimp only at h))
   all_goals (cases h; try exact ⟨_, rfl⟩)
 
+/-- I3: every source archive URL lies under GitHub's archive host or PyPI's file host. -/
+theorem sourceOf_under {e : Text.Eco} {ms : List (String × FvdepCore.Json.Value)} {u : String}
+    (h : Source.sourceOf e ms = .ok u) :
+    ∃ q,
+      u = "https://codeload.github.com/" ++ q ∨
+        u = "https://files.pythonhosted.org/packages/" ++ q := by
+  cases e with
+  | npm =>
+    obtain ⟨q, hq⟩ := urlOf_codeload h
+    exact ⟨q, Or.inl hq⟩
+  | crates => cases h
+  | pypi =>
+    unfold Source.sourceOf Source.sdistOf at h
+    dsimp only at h
+    split at h
+    · split at h
+      · rename_i hc
+        cases h
+        obtain ⟨rest, hr⟩ := Option.isSome_iff_exists.mp (Bool.and_eq_true_iff.mp hc).1
+        have hl := (FvdepAudit.Grow.Text.Proof.afterPrefix_iff _ _ _).mp hr
+        exact
+          ⟨String.ofList rest,
+            Or.inr
+              (String.toList_inj.mp (by simpa [String.toList_append, Source.pythonFiles] using hl))⟩
+      · cases h
+    · cases h
+
 /-- I3 + I7 (`archiveRequest`): an archive request = one `Rank.request` of 256 MiB, 300 s, status
-200 alone; a source archive's URL lies under `https://codeload.github.com/`. -/
+200 alone; a source archive's URL lies under `https://codeload.github.com/` or PyPI's file host. -/
 theorem archive_request :
     Start.archiveCap = 268435456 ∧
       Start.archiveSecs = 300 ∧
       Start.archiveAccepts = [200] ∧
       (∀ dir url : String, Start.archive dir url = Rank.request 268435456 300 [200] dir url) ∧
-      ∀ (ms : List (String × FvdepCore.Json.Value)) (u : String),
-        Source.urlOf ms = .ok u → ∃ q, u = "https://codeload.github.com/" ++ q :=
-  ⟨rfl, rfl, rfl, fun _ _ => rfl, fun _ _ h => urlOf_codeload h⟩
+      ∀ (e : Text.Eco) (ms : List (String × FvdepCore.Json.Value)) (u : String),
+        Source.sourceOf e ms = .ok u →
+          ∃ q,
+            u = "https://codeload.github.com/" ++ q ∨
+              u = "https://files.pythonhosted.org/packages/" ++ q :=
+  ⟨rfl, rfl, rfl, fun _ _ => rfl, fun _ _ _ h => sourceOf_under h⟩
+
+theorem source_archive {e : Text.Eco} {ms : List (String × FvdepCore.Json.Value)} {u : String}
+    (h : Source.sourceOf e ms = .ok u) : ArchiveUrlS u := by
+  obtain ⟨q, hq | hq⟩ := sourceOf_under h
+  · exact ⟨q, Or.inr (Or.inr (Or.inr hq))⟩
+  · exact ⟨q, Or.inr (Or.inr (Or.inl hq))⟩
 
 theorem only_archive (dir url : String)
     (hh : StartEv (.grow (.http url archiveCap archiveSecs dir)))
@@ -229,7 +265,7 @@ theorem only_archives (sha sha512 : ByteArray → String) (dir : String) (r : Re
   split
   · exact .pure _
   · rename_i hn
-    refine only_bind (only_archive dir _ (hh _ (Or.inl (tarball_under hn))) hf) fun a => ?_
+    refine only_bind (only_archive dir _ (hh _ (tarball_under hn)) hf) fun a => ?_
     split
     · exact .pure _
     · split
@@ -238,7 +274,7 @@ theorem only_archives (sha sha512 : ByteArray → String) (dir : String) (r : Re
         split
         · exact .pure _
         · rename_i u hu
-          refine only_bind (only_archive dir u (hh u (Or.inr (urlOf_codeload hu))) hf) fun b => ?_
+          refine only_bind (only_archive dir u (hh u (source_archive hu)) hf) fun b => ?_
           split
           · exact .pure _
           · exact .pure _

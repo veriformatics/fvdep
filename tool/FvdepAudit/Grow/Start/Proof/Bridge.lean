@@ -40,7 +40,7 @@ theorem inputs_staged (sha : ByteArray → String) (now : Nat) (r : Req) (doc : 
     (stagedS sha r doc pkg src).inputs now = inputsS sha now r doc pkg src := by cases src <;> rfl
 
 theorem ops_staged (sha : ByteArray → String) (n : Nat) (r : Req) (doc : Registry.Doc)
-    (pkg : ByteArray) (src : SrcS) : ops n (stagedS sha r doc pkg src) = opsS n doc pkg src := by
+    (pkg : ByteArray) (src : SrcS) : ops n (stagedS sha r doc pkg src) = opsS n r doc pkg src := by
   cases src <;> rfl
 
 /-- A3's decision over the staged value of the spec's components = `decideS`. -/
@@ -76,12 +76,12 @@ request — a failure = absent naming why, the URL kept. -/
 theorem runs_source (sha : ByteArray → String) (dir : String) (r : Req) (doc : Registry.Doc)
     (pkg : ByteArray) (evs : Evs) (y : Except Outcome Staged) :
     Plan.Runs
-        (match Source.urlOf doc.members with
+        (match Source.sourceOf r.eco doc.members with
         | .error why =>
           Plan.pure
             (Except.ok
               (⟨⟨"registry.json", Registry.url r, doc.bytes, sha doc.bytes⟩,
-                  ⟨"package.tgz", doc.tarball, pkg, sha pkg⟩, .error (why, none)⟩ :
+                  ⟨Registry.file r.eco, doc.tarball, pkg, sha pkg⟩, .error (why, none)⟩ :
                 Staged))
         | .ok u =>
           (archive dir u).bind fun
@@ -89,19 +89,19 @@ theorem runs_source (sha : ByteArray → String) (dir : String) (r : Req) (doc :
               Plan.pure
                 (Except.ok
                   (⟨⟨"registry.json", Registry.url r, doc.bytes, sha doc.bytes⟩,
-                      ⟨"package.tgz", doc.tarball, pkg, sha pkg⟩,
+                      ⟨Registry.file r.eco, doc.tarball, pkg, sha pkg⟩,
                       .error (Source.fetchText c, some u)⟩ :
                     Staged))
             | .ok b =>
               Plan.pure
                 (Except.ok
                   (⟨⟨"registry.json", Registry.url r, doc.bytes, sha doc.bytes⟩,
-                      ⟨"package.tgz", doc.tarball, pkg, sha pkg⟩,
+                      ⟨Registry.file r.eco, doc.tarball, pkg, sha pkg⟩,
                       .ok ⟨"source.tar.gz", u, b, sha b⟩⟩ :
                     Staged)))
         evs (some y) ↔
       ∃ src,
-        (match Source.urlOf doc.members with
+        (match Source.sourceOf r.eco doc.members with
           | .error why => evs = [] ∧ src = SrcS.absent why none
           | .ok u =>
             ∃ a₂,
@@ -110,7 +110,7 @@ theorem runs_source (sha : ByteArray → String) (dir : String) (r : Req) (doc :
                 | .error c => src = .absent (Source.fetchText c) (some u)
                 | .ok b => src = .stored u b) ∧
           y = .ok (stagedS sha r doc pkg src) := by
-  cases Source.urlOf doc.members with
+  cases Source.sourceOf r.eco doc.members with
   | error why =>
     dsimp only
     rw [runs_pureV]
@@ -148,11 +148,14 @@ theorem runs_source (sha : ByteArray → String) (dir : String) (r : Req) (doc :
 theorem runs_archives (sha sha512 : ByteArray → String) (dir : String) (r : Req)
     (doc : Registry.Doc) (evs : Evs) (y : Except Outcome Staged) :
     Plan.Runs (archives sha sha512 dir r doc) evs (some y) ↔
-      ∃ x, ArchivesS sha512 dir doc evs x ∧ y = stagedOf sha r doc x := by
+      ∃ x, ArchivesS sha sha512 dir r doc evs x ∧ y = stagedOf sha r doc x := by
   unfold archives ArchivesS
-  by_cases hp : ∃ rest, doc.tarball.toList = Registry.origin.toList ++ rest
-  · have hn : (Text.afterPrefix Registry.origin.toList doc.tarball.toList).isNone = false := by
-      cases e : (Text.afterPrefix Registry.origin.toList doc.tarball.toList).isNone with
+  by_cases hp : ∃ rest, doc.tarball.toList = (Registry.archiveOrigin r.eco).toList ++ rest
+  · have hn :
+      (Text.afterPrefix (Registry.archiveOrigin r.eco).toList doc.tarball.toList).isNone =
+        false := by
+      cases e :
+        (Text.afterPrefix (Registry.archiveOrigin r.eco).toList doc.tarball.toList).isNone with
       | false => rfl
       | true => exact absurd hp ((prefix_isNone _ _).mp e)
     simp only [hn, Bool.false_eq_true, ↓reduceIte, hp, not_true_eq_false, false_and, true_and,
@@ -168,12 +171,12 @@ theorem runs_archives (sha sha512 : ByteArray → String) (dir : String) (r : Re
             rfl⟩
       | ok pkg =>
         dsimp only at h₂
-        by_cases hd : sha512 pkg = doc.digest
-        · have hb : (sha512 pkg != doc.digest) = false := by simp [hd]
+        by_cases hd : Registry.identity sha sha512 r.eco pkg = doc.digest
+        · have hb : (Registry.identity sha sha512 r.eco pkg != doc.digest) = false := by simp [hd]
           simp only [hb, Bool.false_eq_true, ↓reduceIte] at h₂
           obtain ⟨src, hsrc, rfl⟩ := (runs_source sha dir r doc pkg e₂ y).mp h₂
           refine ⟨.ok (pkg, src), ⟨e₁, e₂, .ok pkg, rfl, h₁, Or.inr ⟨hd, ?_⟩⟩, rfl⟩
-          cases hu : Source.urlOf doc.members with
+          cases hu : Source.sourceOf r.eco doc.members with
           | error why =>
             rw [hu] at hsrc
             obtain ⟨rfl, rfl⟩ := hsrc
@@ -189,7 +192,7 @@ theorem runs_archives (sha sha512 : ByteArray → String) (dir : String) (r : Re
             | ok b =>
               subst hs
               rfl
-        · have hb : (sha512 pkg != doc.digest) = true := by simp [hd]
+        · have hb : (Registry.identity sha sha512 r.eco pkg != doc.digest) = true := by simp [hd]
           simp only [hb, ↓reduceIte] at h₂
           obtain ⟨rfl, rfl⟩ := (runs_pureV _ _ _).mp h₂
           exact
@@ -204,13 +207,13 @@ theorem runs_archives (sha sha512 : ByteArray → String) (dir : String) (r : Re
       | ok pkg =>
         dsimp only
         rcases ha with ⟨hd, rfl, rfl⟩ | ⟨hd, hs⟩
-        · have hb : (sha512 pkg != doc.digest) = true := by simp [hd]
+        · have hb : (Registry.identity sha sha512 r.eco pkg != doc.digest) = true := by simp [hd]
           simp only [hb, ↓reduceIte]
           exact (runs_pureV _ _ _).mpr ⟨rfl, rfl⟩
-        · have hb : (sha512 pkg != doc.digest) = false := by simp [hd]
+        · have hb : (Registry.identity sha sha512 r.eco pkg != doc.digest) = false := by simp [hd]
           simp only [hb, Bool.false_eq_true, ↓reduceIte]
           refine (runs_source sha dir r doc pkg e₂ _).mpr ?_
-          cases hu : Source.urlOf doc.members with
+          cases hu : Source.sourceOf r.eco doc.members with
           | error why =>
             rw [hu] at hs
             obtain ⟨rfl, rfl⟩ := hs
@@ -225,7 +228,8 @@ theorem runs_archives (sha sha512 : ByteArray → String) (dir : String) (r : Re
             | ok b =>
               subst hx
               exact ⟨.stored u b, ⟨.ok b, h₃, rfl⟩, rfl⟩
-  · have hn : (Text.afterPrefix Registry.origin.toList doc.tarball.toList).isNone = true :=
+  · have hn :
+      (Text.afterPrefix (Registry.archiveOrigin r.eco).toList doc.tarball.toList).isNone = true :=
       (prefix_isNone _ _).mpr hp
     simp only [hn, ↓reduceIte, hp, not_false_eq_true, true_and, false_and, or_false]
     rw [runs_pureV]

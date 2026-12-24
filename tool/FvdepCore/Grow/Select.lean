@@ -16,6 +16,7 @@ open FvdepCore.Ids FvdepCore.Index
 
 /-- E2 + I5: a registry request — a package at a pinned version, or its `latest` (`none`). -/
 structure Req where
+  eco : Text.Eco
   pkg : String
   ver : Option String
   deriving DecidableEq
@@ -35,13 +36,13 @@ inductive Cand where
   | ranked (pkg : String)
   deriving DecidableEq
 
-/-- A candidate's target (a snapshot entry: the package alone). -/
+/-- A candidate's target (a snapshot entry: the npm package alone). -/
 def Cand.target : Cand → Text.Target
   | .queued _ t => t
-  | .ranked p => ⟨p, none, none⟩
+  | .ranked p => ⟨.npm, p, none, none⟩
 
 /-- E2: a candidate's request (I5: a pinned queue entry's version, else `latest`). -/
-def Cand.req (c : Cand) : Req := ⟨c.target.pkg, c.target.ver⟩
+def Cand.req (c : Cand) : Req := ⟨c.target.eco, c.target.pkg, c.target.ver⟩
 
 /-- A3: where a candidate came from (a queue entry's occurrence id, or the snapshot). -/
 def Cand.src : Cand → PickSrc

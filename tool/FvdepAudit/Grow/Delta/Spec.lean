@@ -41,7 +41,8 @@ def FilesS : List String :=
     "lifecycle-v1.json", "docs/library.md", "docs/dependencies.md"]
 
 /-- M1: its directories. -/
-def DirsS : List String := ["Fvdep", "FvdepPreview", "FvdepProofs", "profiles/npm"]
+def DirsS : List String :=
+  ["Fvdep", "FvdepPreview", "FvdepProofs", "profiles/npm", "profiles/crates", "profiles/pypi"]
 
 /-- U5b L4's plain shape at its caps, spelled: a nonempty text without NUL, every component
 nonempty + not led by `.`, at most 4,096 bytes + 32 components. -/
