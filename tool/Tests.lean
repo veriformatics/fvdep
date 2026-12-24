@@ -11725,7 +11725,7 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       after (p1 (CheckT.hexOf 'x')) (answer okC) == ([nb "the implementation changed"], some 1)),
     ("build-lib: an ABI shape without a C result class → NOT BUILT … no C binding, exit 1, " ++
-        "before R3, Q + C (U9 Q4; the deferred unsupported-shape control)",
+        "before R3, Q + C (U9 Q4)",
       fun _ =>
       after good (answer okC) `Fvdep.Abi.Trial.other ==
         ([nb "build-lib has no C binding for the shape Fvdep.Abi.Trial.other"], some 1)),

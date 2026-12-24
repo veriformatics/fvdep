@@ -53,10 +53,6 @@ REC_KEYS = {"built", "header", "library", "module", "receipt", "schema", "shape"
             "verification_profile", "version"}
 UTC = r"\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:([0-5]\d|60)Z"
 CASES: dict[str, Callable[["Context"], None]] = {}
-# Ruling (MAIN, U9-D2): not run by default — its `registry` wire overrides no effect the shipped plan
-# takes (no library holds a third ABI shape); `.agent/deferred.md` holds it, `lake test`'s scripted
-# case holds Q4's branch meanwhile. `--case` still selects it.
-DEFERRED = {"plan.unsupported-shape"}
 
 
 def case(name: str) -> Callable[[Callable[["Context"], None]], Callable[["Context"], None]]:
@@ -559,6 +555,79 @@ end Fvdep.Registry
     assert not ctx.steps()
 
 
+@case("cross.unsupported-shape")
+def unsupported_shape(ctx: Context) -> None:
+    """Q4 through the shipped CLI (MAIN: tester-12's `plan.unsupported-shape` named an effect the
+    plan does not take): the library's `base64.encode@1.0.1` has a third ABI shape — a lock like any
+    other (PROVEN), then no C binding. The shape reverses the text: `encoder`'s binding would lie."""
+    old = "Fvdep.Base64.Encode.V1_0_0"
+    spec, third = old.replace("V1_0_0", "V1_0_1"), "Fvdep.Abi.V1_0_1"
+    entry, proofs = "Fvdep.Registry.Base64.Encode.V1_0_1", "FvdepProofs.Registry.Base64.Encode.V1_0_1"
+    record = "Fvdep.Registry.Types.V1"
+    texts = {
+        third: f'''namespace {third}
+def reversed : (List UInt8 → List Char) → ByteArray → ByteArray := fun f b =>
+  (String.ofList (f b.toList).reverse).toUTF8
+end {third}
+''',
+        spec: f'''import {old}
+namespace {spec}
+def encode : List UInt8 → List Char := {old}.encode
+def total : Prop := True
+end {spec}
+''',
+        entry: f'''import {spec}
+import {third}
+import {record}
+namespace {entry}
+def entry : {record}.Module where
+  id := "{ENC}"
+  version := "1.0.1"
+  spec := ``{spec}.encode
+  obligations := [``{spec}.total]
+  abi := some ``{third}.reversed
+  compat := none
+end {entry}
+''',
+        proofs: f'''import {entry}
+namespace {proofs}
+theorem total : {spec}.total := True.intro
+def proofs : {record}.Proofs where
+  obligations := [(``{spec}.total, ``{proofs}.total)]
+  compat := none
+end {proofs}
+''',
+    }
+    for module, text in texts.items():
+        path = ctx.library / (module.replace(".", "/") + ".lean")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    registry = ctx.library / "Fvdep/Registry.lean"
+    listed = f"def modules : List {record}.Module :=\n  ["
+    text = registry.read_text(encoding="utf-8")
+    assert text.count(listed) == 1, "the registry's operation list"
+    registry.write_text(f"import {entry}\n" + text.replace(listed, f"{listed}{entry}.entry, "), encoding="utf-8")
+    root = ctx.library / "FvdepProofs.lean"
+    root.write_text(f"import {proofs}\n" + root.read_text(encoding="utf-8"), encoding="utf-8")
+    ctx.command("index", cwd=ctx.library).code(0)
+    ctx.pin = ctx.commit()
+    ctx.setup()
+    for name, text in (("Impl", f"import {spec}\nimport {third}\nnamespace Impl\n"
+                                f"def encode := {third}.reversed {spec}.encode\nend Impl\n"),
+                       ("Proof", f"import Impl\nnamespace Proof\n"
+                                 f"theorem encode_eq : @Impl.encode = {third}.reversed @{spec}.encode := rfl\n"
+                                 "end Proof\n")):
+        (ctx.project / f"{name}.lean").write_text(text, encoding="utf-8")
+    manifest = ctx.project / MANIFEST
+    manifest.write_text(manifest.read_text(encoding="utf-8").replace(f'"{VER}"', '"1.0.1"'), encoding="utf-8")
+    ctx.lock(ENC)
+    with unchanged(ctx.project):
+        res = ctx.command("build-lib", ENC, "--out", str(ctx.out), env=ctx.trace())
+    res.exact(1, out=f"NOT BUILT {ENC}@1.0.1: build-lib has no C binding for the shape {third}.reversed\n")
+    assert not os.path.lexists(ctx.out)
+    phase1_trace(ctx.steps(), c_build=False)
+
+
 @case("output.destinations")
 def destinations(ctx: Context) -> None:
     ctx.setup()
@@ -880,7 +949,6 @@ PLAN_FAULTS = {
     "sandbox": ("compile-c", {"started": False}, "sandbox_setup", (), ()),
     "unbound": ("qualify", {"files": {"Impl.c": "LEAN_EXPORT int l_Impl_encode(void){\n}\n"}},
                 "internal", ("the compiled implementation Impl.encode has no form fvdep can bind:",), ()),
-    "unsupported-shape": ("registry", {"shape": "Fvdep.Abi.Trial.other"}, "", (), ()),
 }
 
 
@@ -894,9 +962,7 @@ def scripted(ctx: Context, name: str) -> None:
     with unchanged(ctx.project):
         res = ctx.seam("plan", ctx.project, ENC, "--answers", script)
     assert not os.path.lexists(ctx.project / "fvdep-build")
-    if not code:
-        res.exact(1, out=refusal(ENC, "build-lib has no C binding for the shape Fvdep.Abi.Trial.other"))
-    elif details:
+    if details:
         res.code(2)
         assert not res.out, res.out
         assert re.fullmatch(fr"infra {code}: [^\n]+\n" + "".join(re.escape(x) + "\n" for x in details), res.err), res.err
@@ -963,7 +1029,7 @@ def main() -> int:
     opts = parser.parse_args()
     if not 1 <= opts.jobs <= 8:
         parser.error("--jobs (FVDEP_CLIB_JOBS) must be 1-8")
-    picked = opts.case or [name for name in CASES if name not in DEFERRED]
+    picked = opts.case or list(CASES)
     if opts.list:
         print("\n".join(picked))
         return 0
@@ -973,9 +1039,6 @@ def main() -> int:
     if opts.worker:
         return 0 if all(run_case(name, cli, dev, seed) for name in picked) else 1
     print(f"seed: {seed:#x}", flush=True)
-    if not opts.case:
-        for name in sorted(DEFERRED):
-            print(f"SKIP {name} (deferred: .agent/deferred.md)", flush=True)
     with tempfile.TemporaryDirectory(prefix="fvdep-clib-seed-") as temp:
         env = dict(os.environ)
         if len(picked) >= 4 and os.environ.get("FVDEP_CLIB_COLD") != "1":

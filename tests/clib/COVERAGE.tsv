@@ -13,7 +13,7 @@ R3	plan.staged-digest abi.release	partial: proposed digest-fault wire + C artifa
 Q1	qualify.direct qualify.boxed qualify.boxed-00 abi.renamed-boxed	case: synthetic names + renamed real fixture
 Q2	qualify.direct qualify.other-file-boxed qualify.declaration qualify.two-files qualify.init-absent qualify.init-repeat qualify.init-parameter	case
 Q3	qualify.direct qualify.boxed qualify.boxed-00 qualify.other-file-boxed abi.release abi.renamed-boxed	case
-Q4	abi.release abi.renamed-boxed plan.unsupported-shape	case + proposed refusal wire
+Q4	abi.release abi.renamed-boxed cross.unsupported-shape	case + proposed refusal wire
 Q5	qualify.absent qualify.declaration qualify.two-files qualify.repeat qualify.arity qualify.parameter qualify.return qualify.identifier qualify.boxed-malformed qualify.boxed-repeat qualify.init-absent qualify.init-repeat qualify.init-parameter plan.unbound	case + proposed diagnostic/wire
 S1	abi.release abi.renamed-boxed abi.controls	partial: live mapping, both paths, skew refuses predispatch; matching stub in skew process not specified
 S2	abi.release abi.controls	partial: thread calls, caller masks, SIGPIPE, once + poison counts; worker mask/stack G4
@@ -63,7 +63,7 @@ N.controls.start	abi.controls	case
 N.controls.init-poison	abi.controls	case
 N.controls.nomem	abi.controls	case
 N.controls.id-skew	abi.controls	partial: refusal predispatch; distinct matching stub in same process needs ruling
-N.seam.plan	plan.fingerprint plan.pin-missing plan.pin-mismatch plan.staged-digest plan.compile plan.frame-extra plan.frame-missing plan.frame-corrupt plan.deadline plan.sandbox plan.unbound plan.unsupported-shape	proposed answers wire; QUESTIONS
+N.seam.plan	plan.fingerprint plan.pin-missing plan.pin-mismatch plan.staged-digest plan.compile plan.frame-extra plan.frame-missing plan.frame-corrupt plan.deadline plan.sandbox plan.unbound	proposed answers wire; QUESTIONS
 N.seam.qualify	qualify.direct qualify.boxed qualify.boxed-00 qualify.other-file-boxed qualify.absent qualify.declaration qualify.two-files qualify.repeat qualify.arity qualify.parameter qualify.return qualify.identifier qualify.boxed-malformed qualify.boxed-repeat qualify.init-absent qualify.init-repeat qualify.init-parameter	case: read forms; diagnostic/rendering QUESTIONS
 E	usage.grammar usage.no-project cross.id-vs-lock cross.shape-vs-lock cross.lock-vs-cache cross.no-lock cross.e1-vs-qc abi.release output.cuts plan.compile plan.sandbox	case + proposed infrastructure wires
 H2.record	abi.release abi.renamed-boxed output.cuts	case

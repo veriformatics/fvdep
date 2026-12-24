@@ -62,7 +62,7 @@ Historical machine-specific identity/path labels are redacted; scientific source
 
 - [ ] QUEUE (MAINTAIN request 12-24: every `.agent/deferred.md` row closed by its own acceptance check in its own commit | blocked on the user with what it owes | waiting on its unmet trigger | routed; then the whole gate green on the clean closing tree). Rank = file order; departures: rows without Lean code first while the toolchain row runs in `wip/lean-4.37` (it invalidates every number + proof the later rows make), a row needing another row after it. One ungated commit at a time; the next units wait prepared on `wip/*`. Notes, trigger measurements, lanes → `.scratch/q/plan.md`.
 - [ ] Q triggered by the toolchain change: fva D130 (the kernel phase through `fvaRecheck`), `upgrade` across a toolchain change, `upgrade`'s own preflight
-- [ ] Q Lean rows after it, file order: growth scale + scaling campaign + B4a headroom | sufficient fuel | per-step peak memory | limit values | unsupported shape | emission link theorem | `toByteArray` | crates + PyPI fetchers | fva + fvtrace dependencies (fvtrace's lock holds semver@7.8.6; fva needs a profile of one of its packages) | shipped definitions without a caller
+- [ ] Q Lean rows after it, file order: growth scale + scaling campaign + B4a headroom | sufficient fuel | per-step peak memory | limit values | emission link theorem | `toByteArray` | crates + PyPI fetchers | fva + fvtrace dependencies (fvtrace's lock holds semver@7.8.6; fva needs a profile of one of its packages) | shipped definitions without a caller
 - [ ] Q user questions, one batch at the end: commercial requests (Decisions `Roles`: requests stay in fvapi), paid alerts + the signing key, unattended growth
 - Deferred → `.agent/deferred.md`
 
