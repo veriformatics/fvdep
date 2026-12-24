@@ -1,4 +1,5 @@
 import FvdepAudit.Admit.Run.Spec
+import FvdepAudit.Index.Command.Proof.Basic
 
 /-! The plan's pure helpers = their statements written apart (`FvdepAudit.Admit.Run.Spec`): B10's
 overlap, B2's projections + digest, B4's guessed modules + countdowns + candidate roots + name
@@ -138,28 +139,10 @@ theorem provisionalFacts_eq (t : Tables) (mods : List ModFacts) :
   unfold provisionalFacts provisionalS
   rw [guessedModule_eq]
 
-theorem find_overBudget (k : Nat) (F : Facts) (cs : List (Name × Name)) :
-    ((cs.find? fun x => (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone).map
-        (·.1)) =
-      overBudget k F cs := by
-  induction cs with
-  | nil => rfl
-  | cons c cs ih =>
-    obtain ⟨c, reg⟩ := c
-    simp only [List.find?_cons, overBudget]
-    cases hv : defValue? F c with
-    | none => simp [ih]
-    | some v =>
-      cases hw : withinF F reg k v [] [c] with
-      | none => simp [hw]
-      | some n => simp [hw, ih]
-
 theorem budgetedRaw_eq (k : Nat) (F : Facts) : budgetedRaw k F = readS k F := by
   unfold budgetedRaw readS
-  rw [show registryLists F = listsS F from rfl, ← find_overBudget]
-  cases
-    (listsS F).find? fun x =>
-      (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone with
+  rw [FvdepAudit.Index.Command.Proof.largeList_eq]
+  cases FvdepAudit.Index.Command.Spec.overBudget k F (FvdepAudit.Index.Command.Spec.listsS F) with
   | none => cases readRaw F <;> rfl
   | some c => rfl
 

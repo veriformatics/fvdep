@@ -79,7 +79,7 @@ def EntryOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], [], [], none⟩ `Fvdep.Registry moduleForm val []
+      decode ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩ `Fvdep.Registry moduleForm val []
           [.str (entryModule m v) "entry"] =
         .ok payload ∧
       (entryOf (.entry (entryModule m v) payload)).id = toString m ∧
@@ -105,7 +105,7 @@ def AbiOk (budget : Nat) (m : ModuleId) (v : EntryVersion) (mods : List Name)
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], [], [], none⟩ `Fvdep.Registry moduleForm val []
+      decode ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩ `Fvdep.Registry moduleForm val []
           [.str (entryModule m v) "entry"] =
         .ok payload ∧
       ((entryOf (.entry (entryModule m v) payload)).abi = none ∧ r = none ∨
@@ -198,7 +198,8 @@ def ProfileDecoded (budget : Nat) (M : Name) (ds : List Export.Decl) (payload : 
       d.kind = .defn ∧
       d.value = some val ∧
       size val [] ≤ budget ∧
-      decode ⟨[], [], [], [], [], [], none⟩ `Fvdep.Registry profileForm val [] [.str M "entry"] =
+      decode ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩ `Fvdep.Registry profileForm val []
+          [.str M "entry"] =
         .ok payload
 
 /-- U10 C4's E3: the stage yields `e` exactly when the entry decodes (`ProfileDecoded`) to the

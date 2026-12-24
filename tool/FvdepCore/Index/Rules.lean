@@ -49,7 +49,11 @@ def constsOnto : Expr → List Name → List Name
 
 /-- The library declaration named `c` (module first component one of `libs`). -/
 def libDeclIn? (F : Facts) (libs : List Name) (c : Name) : Option Decl :=
-  F.decls.find? fun d => d.name == c && libs.contains d.module.getRoot
+  F.declAt.find? c fun d => libs.contains d.module.getRoot
+
+theorem libDeclIn?_eq (F : Facts) (libs : List Name) (c : Name) :
+    libDeclIn? F libs c = F.decls.find? fun d => d.name == c && libs.contains d.module.getRoot :=
+  F.declAt.find?_eq c _
 
 /-- The library declaration named `c` (module first component exactly `Fvdep`). -/
 def libDecl? (F : Facts) (c : Name) : Option Decl := libDeclIn? F [`Fvdep] c
@@ -63,6 +67,7 @@ def bodyConsts (d : Decl) : List Name :=
 
 theorem libDeclIn_fresh {F : Facts} {libs seen : List Name} {c : Name} {d : Decl}
     (h : libDeclIn? F libs c = some d) (hc : c ∉ seen) : fresh F (c :: seen) < fresh F seen := by
+  rw [libDeclIn?_eq] at h
   have hmem := List.mem_of_find?_eq_some h
   have hname : d.name = c := by
     have := List.find?_some h
@@ -105,8 +110,7 @@ definition values reach. -/
 def reach (F : Facts) (roots : List Name) : List Name := reachIn F [`Fvdep] roots
 
 /-- The declaration Lean compiles callers of `c` from, when present (`<c>._unsafe_rec`). -/
-def companion? (F : Facts) (c : Name) : Option Decl :=
-  F.decls.find? fun d => d.name == .str c "_unsafe_rec"
+def companion? (F : Facts) (c : Name) : Option Decl := F.decl? (.str c "_unsafe_rec")
 
 /-- Lean's own compiled form: a definition of partial safety. -/
 def leanForm (d : Decl) : Bool := d.kind == .defn && d.safety == .partial
@@ -153,7 +157,10 @@ def carries (F : Facts) (fl : Flag) (c : Name) : Bool := carriesIn F [`Fvdep] fl
 /-! ## Modules: closure (C4), paths, versioned names (V7) -/
 
 /-- The observation of module `m`. -/
-def modFacts? (F : Facts) (m : Name) : Option ModFacts := F.modules.find? (·.name == m)
+def modFacts? (F : Facts) (m : Name) : Option ModFacts := F.modAt.first? m
+
+theorem modFacts?_eq (F : Facts) (m : Name) :
+    modFacts? F m = F.modules.find? (·.name == m) := F.modAt.first?_eq m
 
 /-- The observed modules not yet in `seen` (the closure walk's measure). -/
 def freshMods (F : Facts) (seen : List Name) : Nat :=
@@ -161,6 +168,7 @@ def freshMods (F : Facts) (seen : List Name) : Nat :=
 
 theorem modFacts_fresh {F : Facts} {seen : List Name} {m : Name} {x : ModFacts}
     (h : modFacts? F m = some x) (hm : m ∉ seen) : freshMods F (m :: seen) < freshMods F seen := by
+  rw [modFacts?_eq] at h
   have hmem := List.mem_of_find?_eq_some h
   have hname : x.name = m := by simpa using List.find?_some h
   unfold freshMods
@@ -173,6 +181,7 @@ theorem modFacts_fresh {F : Facts} {seen : List Name} {m : Name} {x : ModFacts}
 
 theorem modFacts_none {F : Facts} {seen : List Name} {m : Name} (h : modFacts? F m = none) :
     freshMods F (m :: seen) = freshMods F seen := by
+  rw [modFacts?_eq] at h
   unfold freshMods
   congr 1
   apply List.filter_congr

@@ -1,3 +1,4 @@
+import FvdepAudit.Index.Budget.Proof
 import FvdepAudit.Index.Rules.Proof.Claims
 import FvdepAudit.Index.Statuses.Proof.Basic
 import FvdepAudit.Registry.Proof.Claims
@@ -15,17 +16,33 @@ open FvdepAudit.Index.Rules.Spec FvdepAudit.Index.Rules.Proof
 
 /-! ## The proof registry -/
 
+theorem largeProofs_iff (F : Facts) (c : Name) : largeProofs F c = true ↔ LargeProofs F c := by
+  unfold largeProofs LargeProofs
+  cases defValue? F c with
+  | none => simp
+  | some
+    v =>
+    simp only [Option.any_some, FvdepAudit.Index.Budget.Proof.withinF_eq, indexNodes, rootModule,
+      Option.some.injEq, exists_eq_left']
+    split <;> simp <;> omega
+
 theorem registryAt_spec (F : Facts) (c : Name) : RegistryAt F c (registryAt F c) := by
-  simp only [registryAt]
+  simp only [registryAt, Facts.decl?_eq]
   cases hd : F.decls.find? (·.name == c) with
   | none => exact .absent ((find_none F _).mp hd)
   | some
     d =>
     have hm : ∃ d ∈ F.decls, d.name = c :=
       ⟨d, (declOf_mem ((find_some F _ d).mp hd)).1, (declOf_mem ((find_some F _ d).mp hd)).2⟩
-    cases hp : readProofs F c with
-    | ok p => exact .read hm ((registry_proofs F _ p).mp hp)
-    | error _ => exact .unreadable hm fun p hp' => by simp [(registry_proofs F _ p).mpr hp'] at hp
+    by_cases hl : largeProofs F c = true
+    · simp only [hl, ↓reduceIte]
+      exact .unreadable hm (.inl ((largeProofs_iff F c).mp hl))
+    · simp only [hl, Bool.false_eq_true, ↓reduceIte]
+      cases hp : readProofs F c with
+      | ok p =>
+        exact .read hm (fun h => hl ((largeProofs_iff F c).mpr h)) ((registry_proofs F _ p).mp hp)
+      | error _ =>
+        exact .unreadable hm (.inr fun p hp' => by simp [(registry_proofs F _ p).mpr hp'] at hp)
 
 theorem proofRegistry_spec (F : Facts) (e : Entry) : RegistryOf F e (proofRegistry F e) :=
   registryAt_spec F (proofsName e.module)
@@ -37,7 +54,7 @@ theorem registryAt_unique {F : Facts} {c : Name} {pr pr' : Except Why Proofs}
     cases h' with
     | absent _ => rfl
     | unreadable hm _
-    | read hm _ =>
+    | read hm _ _ =>
       obtain ⟨d, hd, hn⟩ := hm
       exact absurd hn (ha d hd)
   | unreadable hm hn =>
@@ -46,14 +63,22 @@ theorem registryAt_unique {F : Facts} {c : Name} {pr pr' : Except Why Proofs}
       obtain ⟨d, hd, hn'⟩ := hm
       exact absurd hn' (ha d hd)
     | unreadable _ _ => rfl
-    | read _ hp => exact absurd hp (hn _)
-  | read hm hp =>
+    | read _ hl hp =>
+      exact
+        absurd hn
+          (by
+            simp only [hl, false_or]; exact fun h => h _ hp)
+  | read hm hl hp =>
     cases h' with
     | absent ha =>
       obtain ⟨d, hd, hn'⟩ := hm
       exact absurd hn' (ha d hd)
-    | unreadable _ hn => exact absurd hp (hn _)
-    | read _ hp' =>
+    | unreadable _ hn =>
+      exact
+        absurd hn
+          (by
+            simp only [hl, false_or]; exact fun h => h _ hp)
+    | read _ _ hp' =>
       rw [← registry_proofs] at hp hp'
       rw [hp] at hp'
       cases hp'

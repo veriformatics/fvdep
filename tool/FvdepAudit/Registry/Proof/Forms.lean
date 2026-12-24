@@ -226,7 +226,7 @@ theorem valueOf_iff (F : Facts) (p : List Name) (c : Name) (ok : Decl → Bool) 
         ∃ d,
           F.decls.find? (·.name == c) = some d ∧
             d.kind = .defn ∧ ok d = true ∧ d.value = some x := by
-  unfold valueOf?
+  simp only [valueOf?, Facts.decl?_eq]
   by_cases hp : c ∈ p
   · simp [hp]
   · simp only [hp, ↓reduceIte, not_false_eq_true, true_and]

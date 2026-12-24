@@ -23,9 +23,9 @@ inductive FactsFailure where
   | load (reason : String)
 
 /-- `libraryFacts`' observations (U4 C8 boundary): the facts (C2–C5; ABI application types +
-spec-type comparisons included), each `FvdepProofs` theorem's `collectAxioms`, the structure fields
-of the registry record types, and the kernel's verdict on each certificate literal (C2: by list
-constant). -/
+spec-type comparisons included), the axioms each `FvdepProofs` theorem rests on, the structure
+fields of the registry record types, and the kernel's verdict on each certificate literal (C2: by
+list constant). -/
 structure Observed where
   facts : Facts
   axioms : List (Name × List Name)

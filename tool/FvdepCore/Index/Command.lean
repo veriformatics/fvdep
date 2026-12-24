@@ -39,6 +39,10 @@ def mismatch (x : String) : String :=
 
 def formLine (c : Name) : String := s!"The registry uses a form fvdep cannot read: {c}."
 
+/-- `indexNodes` in digits (the claims' spec states both). -/
+def largeLine (c : Name) : String :=
+  s!"The registry list {c} passes its decode budget of 1000000 nodes."
+
 def schemaLine (e : DocError) : String := s!"The index is outside schema 2: {e.render}."
 
 /-- U10 I4: the index's byte cap (U5b L's per-file snapshot cap: every reader takes ≤ 1 MiB). -/
@@ -99,18 +103,21 @@ def factsStage : Response → Except String Observed
   | .facts (.error (.load r)) => .error s!"Could not load the built library: {r}."
   | _ => .error (internal "the library observation")
 
-/-- C9 registry form → certificate → entry rules over the observations: the registry lists, or the
-refusal. -/
+/-- C9 registry form (each list's decode budget, then its forms) → certificate → entry rules over
+the observations: the registry lists, or the refusal. -/
 def judge (o : Observed) : Except String Lists :=
-  match readRaw o.facts with
-  | .error c => .error (formLine c)
-  | .ok r =>
-    match uncertified o r with
-    | some c => .error (formLine c)
-    | none =>
-      match validate o.facts (Lists.ofRaw r) with
-      | some f => .error (render f)
-      | none => .ok (Lists.ofRaw r)
+  match largeList indexNodes o.facts with
+  | some c => .error (largeLine c)
+  | none =>
+    match readRaw o.facts with
+    | .error c => .error (formLine c)
+    | .ok r =>
+      match uncertified o r with
+      | some c => .error (formLine c)
+      | none =>
+        match validate o.facts (Lists.ofRaw r) with
+        | some f => .error (render f)
+        | none => .ok (Lists.ofRaw r)
 
 /-- C9 replay: `none` when every module replayed, else the refusal. -/
 def replayStage : Response → Option String

@@ -1,3 +1,4 @@
+import FvdepAudit.Index.Budget.Spec
 import FvdepAudit.Index.Rules.Spec
 import FvdepAudit.Registry.Spec
 import FvdepCore.Index.Statuses
@@ -64,13 +65,22 @@ inductive Judged (F : Facts) (ax : List (Name × List Name)) (t : Name) (Ok : Ex
       d.module.getRoot = `FvdepProofs →
       Ok d.type → AxiomsOf ax t raw → Extra raw a → StatusOf a s → Judged F ax t Ok (s, a, none)
 
-/-- C5's proof registry constant `c`: none declared; declared, outside C2's forms; its proofs. -/
+/-- C2's decode budget over a proof registry: the walk of `c`'s value expands past 1,000,000
+nodes. -/
+def LargeProofs (F : Facts) (c : Name) : Prop :=
+  ∃ v, defValue? F c = some v ∧ 1000000 < Budget.Spec.sizeF F `Fvdep.Registry v [] [c]
+
+/-- C5's proof registry constant `c`: none declared; declared, past the decode budget or outside
+C2's forms; its proofs. -/
 inductive RegistryAt (F : Facts) (c : Name) : Except Why Proofs → Prop
   | absent : (∀ d ∈ F.decls, d.name ≠ c) → RegistryAt F c (.error .noRegistry)
   |
   unreadable :
-    (∃ d ∈ F.decls, d.name = c) → (∀ p, ¬ProofsAt F c p) → RegistryAt F c (.error .unreadable)
-  | read {p : Proofs} : (∃ d ∈ F.decls, d.name = c) → ProofsAt F c p → RegistryAt F c (.ok p)
+    (∃ d ∈ F.decls, d.name = c) →
+      (LargeProofs F c ∨ ∀ p, ¬ProofsAt F c p) → RegistryAt F c (.error .unreadable)
+  |
+  read {p : Proofs} :
+    (∃ d ∈ F.decls, d.name = c) → ¬LargeProofs F c → ProofsAt F c p → RegistryAt F c (.ok p)
 
 /-- C5's proof registry of entry `e` (`proofsName` of its module). -/
 abbrev RegistryOf (F : Facts) (e : Entry) : Except Why Proofs → Prop :=

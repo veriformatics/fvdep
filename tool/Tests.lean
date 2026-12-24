@@ -18,6 +18,7 @@ import FvdepIO.Admit
 import FvdepIO.Admit.Driver
 import FvdepIO.CLib
 import FvdepIO.Grow
+import FvdepIO.Index
 import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Phase
@@ -657,14 +658,15 @@ def refused (F : Facts) :
 def cases : List (String × (Unit → Bool)) :=
   [("registry: a 10^6-element cons spine decodes in a loop", fun _ =>
       match
-        decode ⟨[], [], [], [], [], [], none⟩ rootModule (.list .str) (spineOf 1000000) [] [`t] with
+        decode ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩ rootModule (.list .str)
+          (spineOf 1000000) [] [`t] with
       | .ok v => v.elems.length == 1000000
       | .error _ => false),
     ("registry: Lean's `have` chunks of a long list literal (tail = a let-bound chunk)", fun _ =>
       let chunk := consE strT (strE "d") (consE strT (strE "e") (nilE strT))
       let body := consE strT (strE "a") (consE strT (strE "b") (.bvar 0))
       match
-        decode ⟨[], [], [], [], [], [], none⟩ rootModule (.list .str)
+        decode ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩ rootModule (.list .str)
           (.letE `y strT chunk body true) [] [`t] with
       | .ok v => v.elems.map Val.strD == ["a", "b", "d", "e"]
       | .error _ => false),
@@ -715,7 +717,7 @@ def cases : List (String × (Unit → Bool)) :=
       let n₁ := n "r1" (.some (.str "1.0.1"))
       let n₂ := n "r2" .none
       match
-        decode ⟨[], [], [], [], [], [], none⟩ rootModule (.list noticeForm)
+        decode ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩ rootModule (.list noticeForm)
           (listLiteral noticeForm [n₁, n₂]) [] [`t] with
       | .ok v => v == .cons n₁ (.cons n₂ .nil)
       | .error _ => false),
@@ -744,7 +746,8 @@ def cases : List (String × (Unit → Bool)) :=
       let F' :=
         { F with
           decls :=
-            F.decls.map fun d => if d.name == profilesName then { d with value := some ps } else d }
+            F.decls.map fun d => if d.name == profilesName then { d with value := some ps } else d
+          declAt := .of _ _ }
       refused F' == some profilesName),
     ("registry: no `FvdepPreview.Registry` module → no preview list (its constant unread)", fun _ =>
       let F := facts okModules okNotices [decl previewProfilesName previewModule (strE "junk")]
@@ -764,8 +767,10 @@ def cases : List (String × (Unit → Bool)) :=
           facts okModules okNotices
             [decl pe `FvdepPreview.Registry.Profiles.Npm.X.V1_0_0 profileMk, part m,
               decl previewProfilesName previewModule
-                (appendE profileT (.const `FvdepPreview.Registry.part []) (nilE profileT))] with
-          modules := [⟨previewModule, [], none⟩] }
+                (appendE profileT (.const `FvdepPreview.Registry.part [])
+                  (nilE profileT))] with
+          modules := [⟨previewModule, [], none⟩]
+          modAt := .of _ _ }
       (match readRaw (base previewModule) with
         | .ok r =>
           (Lists.ofRaw r).previews ==
@@ -897,7 +902,9 @@ def lists (es : List Entry) : Lists := ⟨es, [], [], [], []⟩
 def subj : String := "base64.encode@1.0.0"
 
 def withSpecModule (F : Facts) (x : ModFacts) : Facts :=
-  { F with modules := F.modules.map fun y => if y.name == specM then x else y }
+  { F with
+    modules := F.modules.map fun y => if y.name == specM then x else y
+    modAt := .of _ _ }
 
 def cases : List (String × (Unit → Bool)) :=
   [("rules: a valid one-entry registry passes", fun _ =>
@@ -951,7 +958,10 @@ def cases : List (String × (Unit → Bool)) :=
       let F := facts []
       let M' : ModFacts :=
         ⟨entryM, [specM, typesM, `Fvdep.Registry, `Fvdep.Base64.Rfc4648.V01_0_0], some .empty⟩
-      validate { F with modules := F.modules.map fun y => if y.name == entryM then M' else y }
+      validate
+          { F with
+            modules := F.modules.map fun y => if y.name == entryM then M' else y
+            modAt := .of _ _ }
           (lists [entry]) ==
         some (subj, .closureHolds `Fvdep.Base64.Rfc4648.V01_0_0)),
     ("rules: V6 — compat naming a later listed version → `not an earlier listed version`", fun _ =>
@@ -992,6 +1002,64 @@ def cases : List (String × (Unit → Bool)) :=
           name := `Foo.p, type := .sort .zero }
       validate (facts [] [p]) (lists [{ entry with obligations := [.str specM "bits", `Foo.p] }]) ==
         some (subj, .obligationNotProp `Foo.p specM))]
+
+/-- `n` versions of `base64.encode`, each spec naming `k` constants of its module, among `pad`
+declarations no entry reaches (the entry files + the lists in the registry's order). -/
+def scaled (n k pad : Nat) : Facts × Lists :=
+  let v (i : Nat) := s!"V{i}_0_0"
+  let specOf (i : Nat) : Name := .str `Fvdep.Base64.Encode (v i)
+  let entryOf (i : Nat) : Name := .str `Fvdep.Registry.Base64.Encode (v i)
+  let versions := List.range' 1 n
+  let decls (i : Nat) : List Decl :=
+    let own (s : String) (d : Decl) : Decl :=
+      { d with
+        name := .str (specOf i) s, module := specOf i }
+    let reached := (List.range k).map fun j => own s!"c{j}" (defn "c")
+    let value := reached.foldl (fun acc d => .app acc (.const d.name [])) (.lit (.natVal 0))
+    own "encode" (defn "encode" value (.forallE `x (listT ``UInt8) (listT ``Char) .default)) ::
+      own "bits" (defn "bits" (.const ``True []) (.sort .zero)) :: reached
+  let pads :=
+    (List.range pad).map fun i =>
+      { defn "pad" with
+        name := .str `Fvdep.Pad s!"p{i}", module := `Fvdep.Pad }
+  let modules : List ModFacts :=
+    ⟨typesM, [], some .empty⟩ ::
+      versions.flatMap fun i =>
+        [⟨entryOf i, [specOf i, typesM], some .empty⟩,
+          ⟨specOf i, [`Init.Data.List.Basic], some .empty⟩]
+  ({  decls := pads ++ versions.flatMap decls
+      modules
+      entryFiles := versions.map fun i => s!"Fvdep/Registry/Base64/Encode/{v i}.lean"
+      abiType := []
+      specDefeq := [] },
+    lists
+      (versions.map fun i =>
+        { entry with
+          module := entryOf i
+          version := s!"{i}.0.0"
+          spec := .str (specOf i) "encode"
+          obligations := [.str (specOf i) "bits"] }))
+
+/-- An obligation no declaration backs, in version `n` alone. -/
+def lastWrong (n : Nat) (e : Entry) : Entry :=
+  if e.version == s!"{n}.0.0" then { e with obligations := [`Foo.p] } else e
+
+def ioCases : List (String × IO Bool) :=
+  [("rules at growth scale: 1,000 entries × 20 reached constants among 10^5 declarations " ++
+        "validate " ++
+        "within 10 s; a fault in the last one is found",
+      do
+      let t0 ← IO.monoMsNow
+      let clean ←
+        IO.lazyPure fun _ =>
+            let (F, l) := scaled 1000 20 78000;
+            (F.decls.length, validate F l)
+      let ms := (← IO.monoMsNow) - t0
+      let bad ←
+        IO.lazyPure fun _ =>
+            let (F, l) := scaled 1000 20 78000
+            validate F (lists (l.entries.map (lastWrong 1000)))
+      return clean == (100000, none) && bad.isSome && ms ≤ 10000)]
 
 end Rules
 
@@ -1090,10 +1158,14 @@ def facts (extra : List Decl := []) (files : List String := [pubFile]) : Facts :
         [⟨profM, [modelM, ptypesM], some .empty⟩, ⟨preM, [modelM, ptypesM], some .empty⟩,
           ⟨modelM, [Rules.specM, algebraModule], some .empty⟩, ⟨ptypesM, [], some .empty⟩,
           ⟨algebraModule, [], some .empty⟩]
+    declAt := .of _ _
+    modAt := .of _ _
     profileFiles := files
     algebraFile := some algebraText.toUTF8 }
 
-def withMod (F : Facts) (x : ModFacts) : Facts := { F with modules := x :: F.modules }
+def withMod (F : Facts) (x : ModFacts) : Facts :=
+  { F with
+    modules := x :: F.modules, modAt := .of _ _ }
 
 def lists (ps : List ProfileEntry) (vs : List ProfileEntry := []) : Lists :=
   { Rules.lists [Rules.entry] with
@@ -1150,14 +1222,18 @@ def cases : List (String × (Unit → Bool)) :=
         some
           "Could not load the built library: no algebra file observed for Fvdep.Profile.V1_0_0."),
     ("profiles: P0 — an algebra constant undeclared → the first in P0's order", fun _ =>
-      got { facts with decls := (facts).decls.filter (·.name != exactName) } (lists [prof])
-        algebraSubject (.algebraUndeclared exactName)),
+      got
+        { facts with
+          decls := (facts).decls.filter (·.name != exactName)
+          declAt := .of _ _ }
+        (lists [prof]) algebraSubject (.algebraUndeclared exactName)),
     ("profiles: P0 — an algebra constant's name declared in another module", fun _ =>
       got
         { facts with
           decls :=
             (facts).decls.map fun d =>
-              if d.name == exactName then { d with module := `Fvdep.Other.V1_0_0 } else d }
+              if d.name == exactName then { d with module := `Fvdep.Other.V1_0_0 } else d
+          declAt := .of _ _ }
         (lists [prof]) algebraSubject (.algebraUndeclared exactName)),
     ("profiles: P1 — the module form (version spelled) + its text", fun _ =>
       (validate (facts)
@@ -1382,7 +1458,8 @@ def compatLib (c : Option Name) (ty : Expr) : Facts :=
             module := `Fvdep.Base64.Encode.V1_1_0
             type := specT },
           registry `FvdepProofs.Registry.Base64.Encode.V1_1_0.proofs (proofsLit [] c),
-          thm "compat" ty] }
+          thm "compat" ty]
+    declAt := .of _ _ }
 
 def cases : List (String × (Unit → Bool)) :=
   [("statuses: the standard axioms alone → proven, no axioms, no warning", fun _ =>
@@ -5193,6 +5270,27 @@ def ioCases : List (String × IO Bool) :=
 
 end ObserveDriverT
 
+/-! ## U4 C5: `fvdep index`'s axiom walk (residue `lean-env`) -/
+
+namespace AxiomWalkT
+
+open Lean
+
+def ioCases : List (String × IO Bool) :=
+  [("index filler: every proof's axioms by the one walk = the toolchain's `collectAxioms`", do
+      initSearchPath (← findSysroot)
+      let env ← importModules #[{ module := `Fvdep }, { module := `FvdepProofs }] {}
+      let lists := FvdepIO.Index.axiomLists env (FvdepIO.Index.decls env)
+      let same ←
+        lists.allM fun x => do
+            let (axs, _) ←
+              (collectAxioms x.1 : CoreM _).toIO { fileName := "<test>", fileMap := default }
+                  { env }
+            return x.2 == (axs.qsort Name.lt).toList
+      return same && lists.length > 100 && lists.any fun x => x.2.contains ``propext)]
+
+end AxiomWalkT
+
 /-! `fvdep admit`'s plan over scripted observations (contract U7 Part B B1–B10; B-P1): the global
 stage's stops + their texts, the effects' arguments (B2's projections), each entry's early stops,
 the loop's infrastructure stop, B8's rendering + exit precedence, the synthetic key's
@@ -5303,7 +5401,7 @@ def ctx (es : List Registry.Entry) : Ctx :=
     view := "view1"
     d1 := "d1"
     w1 := viewOf {}
-    facts := ⟨[], [], [], [], [], [], none⟩
+    facts := ⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩
     lists := ⟨es, [], [], [], []⟩
     index := ⟨"", [], [], [], none⟩ }
 
@@ -5608,7 +5706,7 @@ def cases : List (String × (Unit → Bool)) :=
       let a := prof "1.0.0" [pop "first" `C.a, pop "second" `C.b [`C.w]]
       let b := prof "2.0.0" [pop "third" `C.c]
       let c := carrier sha true a
-      let o : Observed := ⟨⟨[], [], [], [], [], [], none⟩, [], [], []⟩
+      let o : Observed := ⟨⟨[], [], [], [], [], [], none, .of _ _, .of _ _⟩, [], [], []⟩
       let ms : List (String × String × ByteArray) :=
         [("Fvdep/Profile/V1_0_0.lean", "Fvdep.Profile.V1_0_0", "abc".toUTF8),
           ("Fvdep/Registry/Base64/Encode/V1_0_0.lean", "Fvdep.Registry.Base64.Encode.V1_0_0",
@@ -19837,6 +19935,8 @@ def main : IO UInt32 := do
               DiffT.ioCases ++
               GrowIOT.ioCases ++ GrowIOT.startIoCases ++
               ObserveDriverT.ioCases ++
+              Rules.ioCases ++
+              AxiomWalkT.ioCases ++
               JudgeX.ioCases ++
               ProfileC.ioCases ++
               ProfileRules.ioCases ++

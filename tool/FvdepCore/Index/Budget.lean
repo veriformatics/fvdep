@@ -5,7 +5,8 @@ countdown extended with C2's read-through facts. A walk over candidate expressio
 list's C2 decode, an entry's `ProofsAt` decode) runs under its own countdown: every node counted at
 every use — a `let` value at each of its variables, an `<M>.entry` value or a registry-module
 definition at each reference (once per path, as C2 unfolds: no DAG memo); past the budget the walk
-is refused (the candidate's own construction), never a pass. Pure. -/
+is refused (the candidate's own construction), never a pass. `fvdep index` reads its lists + proof
+registries under the same countdown (contract `docs/contracts/U4-library.md` C2 + C5). Pure. -/
 
 namespace FvdepCore.Index.Registry
 
@@ -51,5 +52,26 @@ decreasing_by
     first
     | (apply Prod.Lex.left; assumption)
     | (apply Prod.Lex.right; simp; omega)
+
+/-- The registry lists C2 reads, each with the registry module it reads through, in C2's order (the
+preview list when its module is present: U10 R4). -/
+def registryLists (F : Facts) : List (Name × Name) :=
+  [(modulesName, rootModule), (profilesName, rootModule)] ++
+    (if previewPresent F then [(previewProfilesName, previewModule)] else []) ++
+    [(noticesName, rootModule), (removedName, rootModule)]
+
+/-- B5's countdown over each registry list's walk (`withinF`: the decode's expanded size): the first
+list, in C2's order, past `k` nodes. -/
+def largeList (k : Nat) (F : Facts) : Option Name :=
+  ((registryLists F).find? fun x =>
+        (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone).map
+    (·.1)
+
+/-- `fvdep index`'s budget per walk (admission's `decodeNodes` default). -/
+def indexNodes : Nat := 1000000
+
+/-- C5: a proof registry constant whose walk passes the budget. -/
+def largeProofs (F : Facts) (c : Name) : Bool :=
+  (defValue? F c).any fun v => (withinF F rootModule indexNodes v [] [c]).isNone
 
 end FvdepCore.Index.Registry

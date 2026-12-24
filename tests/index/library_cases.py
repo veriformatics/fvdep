@@ -264,6 +264,14 @@ end {P}
                      expression="chunk")
     ctx.refusal_case("C8.form.root-helper", "F8", "C2/C9 reached constant",
                      "The registry uses a form fvdep cannot read: Fvdep.Registry.chunk.", root_helper)
+    # 30 constants, each the one before it twice: 2^30 entries denoted by 31 definitions.
+    def doubling(lib: Any) -> None:
+        chain = f"def c0 : List {R}.Module := [{E}.entry]\n"
+        chain += "".join(f"def c{i} : List {R}.Module := c{i - 1} ++ c{i - 1}\n" for i in range(1, 31))
+        lib.registry([E], prefix=chain, expression="c30")
+    ctx.refusal_case("C8.form.doubling", "F8", "C2 decode budget; C9",
+                     "The registry list Fvdep.Registry.modules passes its decode budget of 1000000 nodes.",
+                     doubling)
     def entry_form(lib: Any) -> None:
         path = lib.root / "Fvdep/Registry/Base64/Encode/V1_0_0.lean"
         text = path.read_text().replace("def entry :", "def literal :")
@@ -338,7 +346,7 @@ end Fvdep.Registry
 
 
 def register_status(ctx: Any) -> None:
-    variants = ["proven", "sorry", "custom", "missing-registry", "unreadable", "unmapped",
+    variants = ["proven", "sorry", "custom", "missing-registry", "unreadable", "doubling", "unmapped",
                 "twice", "not-theorem", "outside", "wrong-statement"]
     for variant in variants:
         def mutate(lib: Any, variant: str = variant) -> None:
@@ -377,6 +385,10 @@ end {S}
             expression = f"{{ obligations := {pairs}, compat := none }}"
             if variant == "unreadable":
                 expression = "Id.run do return " + expression
+            if variant == "doubling":
+                lets = "".join(f"let c{i} : List (Lean.Name × Lean.Name) := " +
+                               (pairs if i == 0 else f"c{i - 1} ++ c{i - 1}") + "; " for i in range(31))
+                expression = f"{{ obligations := ({lets}c30), compat := none }}"
             lib.proofs(source=f'''import {E}
 namespace {P}
 {body}theorem length : {S}.length := True.intro
@@ -390,12 +402,14 @@ end {P}
                   axioms: list[str] = axioms, variant: str = variant) -> None:
             item = ctx.op(get())
             expected = [{"name": "bits", "status": status, "axioms": axioms},
-                        {"name": "length", "status": "open" if variant in ("missing-registry", "unreadable") else "proven",
+                        {"name": "length", "status": "open" if variant in ("missing-registry", "unreadable", "doubling")
+                         else "proven",
                          "axioms": []}]
             ctx.eq(item.get("obligations"), expected, "obligation status + full axiom names")
         ctx.add("C3.status." + variant, "F3", "C5/C6 derived status", check)
         why = {
             "missing-registry": "no proof registry", "unreadable": "its proof registry cannot be read",
+            "doubling": "its proof registry cannot be read",
             "unmapped": "no theorem is mapped", "twice": "two theorems are mapped",
             "not-theorem": P + ".bits is not a theorem", "outside": S + ".outside is outside FvdepProofs",
             "wrong-statement": P + ".bits proves another statement",
@@ -408,7 +422,7 @@ end {P}
                      if line.startswith("Warning: ")]
             wanted = [] if why is None else [f"Warning: base64.encode@1.0.0: obligation {S}.bits "
                                              f"counts as open: {why}."]
-            if variant in ("missing-registry", "unreadable"):
+            if variant in ("missing-registry", "unreadable", "doubling"):
                 wanted.append(f"Warning: base64.encode@1.0.0: obligation {S}.length counts as open: {why}.")
             ctx.eq(lines, wanted, "warning lines + order")
         ctx.add("C3.warning." + variant, "F3", "C5/C9 warnings + order", warning)

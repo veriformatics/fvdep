@@ -146,48 +146,73 @@ theorem uncertified_first {o : Observed} {r : RawLists} {pre post : List (Name �
         simpa [certifiedList_iff] using hpre y hy⟩]
   rfl
 
+theorem find_overBudget (k : Nat) (F : Facts) (cs : List (Name × Name)) :
+    ((cs.find? fun x => (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone).map
+        (·.1)) =
+      overBudget k F cs := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    obtain ⟨c, reg⟩ := c
+    simp only [List.find?_cons, overBudget]
+    cases hv : defValue? F c with
+    | none => simp [ih]
+    | some v =>
+      cases hw : withinF F reg k v [] [c] with
+      | none => simp [hw]
+      | some n => simp [hw, ih]
+
+/-- The first registry list past the budget = the spec's. -/
+theorem largeList_eq (k : Nat) (F : Facts) : largeList k F = overBudget k F (listsS F) :=
+  find_overBudget k F (listsS F)
+
 theorem judged_iff (o : Observed) (j : Except String Lists) :
     Judged o j ↔ j = Index.Command.judge o := by
   unfold Judged Index.Command.judge
-  cases readRaw o.facts with
-  | error c => exact Iff.rfl
-  | ok r =>
+  rw [largeList_eq, show indexNodes = 1000000 from rfl]
+  cases overBudget 1000000 o.facts (listsS o.facts) with
+  | some c => exact Iff.rfl
+  | none =>
     simp only
-    cases hu : uncertified o r with
-    | some c =>
-      have hf := hu
-      unfold uncertified at hf
-      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hf
-      obtain ⟨hpx, pre, post, e, hpre⟩ := List.find?_eq_some_iff_append.mp hx
-      have hnx : ¬Certified o x.1 := by
-        rw [← certifiedList_iff]
-        simpa using hpx
-      have hpre' : ∀ y ∈ pre, Certified o y.1 := fun y hy => by
-        rw [← certifiedList_iff]
-        simpa using hpre y hy
-      constructor
-      · rintro (⟨pre', x', post', e', hx', hpre'', rfl⟩ | ⟨hall, _⟩)
-        · rw [uncertified_first e' hx' hpre''] at hu
-          have hx1 : x'.1 = x.1 := Option.some.inj hu
-          show Except.error (formMsg x'.1) = Except.error (formLine x.1)
-          rw [hx1]
-          rfl
-        · exact absurd (hall x (by simp [e])) hnx
-      · rintro rfl
-        exact .inl ⟨pre, x, post, e, hnx, hpre', rfl⟩
-    | none =>
-      have hall : ∀ y ∈ certificate r, Certified o y.1 := by
-        unfold uncertified at hu
-        simp only [Option.map_eq_none_iff, List.find?_eq_none, Bool.not_eq_true',
-          Bool.not_eq_false] at hu
-        exact fun y hy => (certifiedList_iff o y.1).mp (hu y hy)
-      constructor
-      · rintro (⟨pre, x, post, e, hx, _, _⟩ | ⟨_, hv⟩)
-        · exact absurd (hall x (by simp [e])) hx
-        · cases hval : validate o.facts (Lists.ofRaw r) <;> simp_all
-      · intro hj
-        refine .inr ⟨hall, ?_⟩
-        cases hval : validate o.facts (Lists.ofRaw r) <;> simp_all
+    cases readRaw o.facts with
+    | error c => exact Iff.rfl
+    | ok r =>
+      simp only
+      cases hu : uncertified o r with
+      | some c =>
+        have hf := hu
+        unfold uncertified at hf
+        obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hf
+        obtain ⟨hpx, pre, post, e, hpre⟩ := List.find?_eq_some_iff_append.mp hx
+        have hnx : ¬Certified o x.1 := by
+          rw [← certifiedList_iff]
+          simpa using hpx
+        have hpre' : ∀ y ∈ pre, Certified o y.1 := fun y hy => by
+          rw [← certifiedList_iff]
+          simpa using hpre y hy
+        constructor
+        · rintro (⟨pre', x', post', e', hx', hpre'', rfl⟩ | ⟨hall, _⟩)
+          · rw [uncertified_first e' hx' hpre''] at hu
+            have hx1 : x'.1 = x.1 := Option.some.inj hu
+            show Except.error (formMsg x'.1) = Except.error (formLine x.1)
+            rw [hx1]
+            rfl
+          · exact absurd (hall x (by simp [e])) hnx
+        · rintro rfl
+          exact .inl ⟨pre, x, post, e, hnx, hpre', rfl⟩
+      | none =>
+        have hall : ∀ y ∈ certificate r, Certified o y.1 := by
+          unfold uncertified at hu
+          simp only [Option.map_eq_none_iff, List.find?_eq_none, Bool.not_eq_true',
+            Bool.not_eq_false] at hu
+          exact fun y hy => (certifiedList_iff o y.1).mp (hu y hy)
+        constructor
+        · rintro (⟨pre, x, post, e, hx, _, _⟩ | ⟨_, hv⟩)
+          · exact absurd (hall x (by simp [e])) hx
+          · cases hval : validate o.facts (Lists.ofRaw r) <;> simp_all
+        · intro hj
+          refine .inr ⟨hall, ?_⟩
+          cases hval : validate o.facts (Lists.ofRaw r) <;> simp_all
 
 theorem fed_iff (o : Observed) (l : Lists) (i : IndexFile) (j : Except String ByteArray) :
     Fed o l i j ↔ j = feedStage o l i := by

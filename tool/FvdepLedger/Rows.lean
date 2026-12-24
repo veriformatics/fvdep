@@ -43,6 +43,7 @@ import FvdepAudit.Hash.Proof.Sha256
 import FvdepAudit.Index.Alpha.Proof
 import FvdepAudit.Index.Assemble.Proof.Claims
 import FvdepAudit.Index.Budget.Proof
+import FvdepAudit.Index.ByName.Proof
 import FvdepAudit.Index.Command.Proof.Claims
 import FvdepAudit.Index.History.Proof.Claims
 import FvdepAudit.Index.Proof.Claims
@@ -3501,6 +3502,22 @@ def decodeBudget : Prop :=
       if sizeF F reg e env p ≤ k then some (k - sizeF F reg e env p) else none
 
 end FvdepLedger.Rows.BudgetClaims
+
+namespace FvdepLedger.Rows.ByNameClaims
+
+open FvdepCore.Index
+
+/-- U4 C8 `byNameFind`: an indexed lookup under a condition = the list's first match. -/
+def byNameFind : Prop :=
+  ∀ (α : Type) (key : α → Lean.Name) (xs : List α) (i : ByName key xs) (n : Lean.Name)
+    (p : α → Bool), i.find? n p = xs.find? fun x => key x == n && p x
+
+/-- U4 C8 `byNameFirst`: an indexed lookup by name alone = the list's first match. -/
+def byNameFirst : Prop :=
+  ∀ (α : Type) (key : α → Lean.Name) (xs : List α) (i : ByName key xs) (n : Lean.Name),
+    i.first? n = xs.find? fun x => key x == n
+
+end FvdepLedger.Rows.ByNameClaims
 
 namespace FvdepLedger.Rows.ObserveClaims
 
@@ -7537,13 +7554,14 @@ def residue : List Residue :=
         "`fvdep index`'s observation filler (`FvdepIO.Index`): the presence probe + " ++
           "`lean-toolchain`'s bytes; the snapshot (the three root modules + the `.lean` files " ++
           "of `Fvdep`, `FvdepPreview` + `FvdepProofs` copied into a per-process run directory " ++
-          "`.lake/fvdep-index/<pid>/`, removed at the end; a link followed for its content + " ++
+          "`.lake/fvdep-index/<pid>.<ns>/`, removed at the end; a link followed for its content " ++
+          "+ " ++
           "marked irregular, a special file never opened); the build (Lake from fvdep's " ++
           "toolchain in a clean environment: PATH, HOME, ELAN_HOME, Lake's artifact cache off) " ++
           "+ its first `error:` line, Lake's progress relayed through the line rule; the load " ++
           "(`importModules` over the built oleans) + the facts read from that environment " ++
           "(declarations, marks, module imports + files, entry files, ABI application types, " ++
-          "spec-type comparisons), `collectAxioms` per `FvdepProofs` theorem, the registry " ++
+          "spec-type comparisons), the axioms each `FvdepProofs` theorem rests on, the registry " ++
           "record fields, the kernel's verdict on each certificate literal (`Kernel.check` + " ++
           "`isDefEq`, synchronous); `leanchecker` over the built modules + its first " ++
           "rejection; `index.json`'s + `lifecycle-v1.json`'s reads (`--check`) + replaces " ++
@@ -10137,6 +10155,25 @@ def admitEntryRow : Row :=
         (``AdmitStageClaims.verdictExact, ``FvdepAudit.Admit.Run.Proof.verdict_eq),
         (``AdmitStageClaims.judgedExact, ``FvdepAudit.Admit.Run.Proof.judged_eq)]
     subject := ``FvdepCore.Admit.judged
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U4 C8: the facts' lists, looked up by name. -/
+def indexByNameRow : Row :=
+  { component := `FvdepCore.Index.ByName
+    contract := "U4 C8"
+    claim :=
+      "`ByName`: a list beside its map by name; a lookup by name (`byNameFirst`), under a " ++
+        "condition as well (`byNameFind`), = the list's first match, so C2's facts read by name " ++
+        "answer as the lists the claims state; the cost, unclaimed = one hash lookup + a scan " ++
+        "of " ++
+        "the entries under that name."
+    claims :=
+      [(``ByNameClaims.byNameFind, ``FvdepAudit.Index.ByName.Proof.find_first),
+        (``ByNameClaims.byNameFirst, ``FvdepAudit.Index.ByName.Proof.first_first)]
+    subject := ``FvdepCore.Index.ByName.find?
     path := []
     noCaller := "support"
     residue := []
@@ -13951,14 +13988,14 @@ def ledger : Ledger :=
         phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow,
         phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow,
         judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow,
-        judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow,
-        observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow,
-        observeDriverRow, observeRunRow, compiledCodeRow, admitPlanRow, admitDiscoverRow,
-        admitEntryRow, admitJsonRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow,
-        judgeProfileRow, projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow,
-        libraryBatchRow, feedEntryRow, libraryHeadRow, libraryStartRow, libraryPinRow,
-        libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow, wireResultRow,
-        wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
+        judgePlanRow, judgeReuseRow, indexByNameRow, decodeBudgetRow, abiClassRow,
+        observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
+        observeJoinRow, observeDriverRow, observeRunRow, compiledCodeRow, admitPlanRow,
+        admitDiscoverRow, admitEntryRow, admitJsonRow, admitEffectsRow, workflowEffectsRow,
+        judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow, libraryTreeRow,
+        libraryPlanRow, libraryBatchRow, feedEntryRow, libraryHeadRow, libraryStartRow,
+        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
+        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
         wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
         wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
         oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,

@@ -1,5 +1,6 @@
 import Fvdep.Registry.ProfileTypes.V1
 import Fvdep.Registry.Types.V1
+import FvdepCore.Index.ByName
 import Lean.Expr
 
 /-! Registry reading (contract `docs/contracts/U4-library.md` C2): the elaborated `Expr` values of
@@ -65,7 +66,8 @@ within 64 path components, each real directory walked once, a link followed to a
 dangling link or special file is no source: it never reaches the build) + the algebra file's bytes
 (a regular
 file at `Fvdep/Profile/V1_0_0.lean`, loaded or not; empty = no regular file there; `none` = not
-observed: admission's facts until U10-D, a load refusal). -/
+observed: admission's facts until U10-D, a load refusal). `declAt` + `modAt`: the declarations +
+modules by name, derived from the lists (`ByName`: a lookup = the list's first match). -/
 structure Facts where
   decls : List Decl
   modules : List ModFacts
@@ -74,6 +76,14 @@ structure Facts where
   specDefeq : List ((Name × Name) × Bool)
   profileFiles : List String := []
   algebraFile : Option ByteArray := none
+  declAt : ByName Decl.name decls := .of _ _
+  modAt : ByName ModFacts.name modules := .of _ _
+
+/-- The first declaration named `c`. -/
+def Facts.decl? (F : Facts) (c : Name) : Option Decl := F.declAt.first? c
+
+theorem Facts.decl?_eq (F : Facts) (c : Name) : F.decl? c = F.decls.find? (·.name == c) :=
+  F.declAt.first?_eq c
 
 /-- The root registry module: its constants are read through (C2: renamed-constant chains). -/
 def rootModule : Name := `Fvdep.Registry
@@ -85,7 +95,7 @@ def previewModule : Name := `FvdepPreview.Registry
 def valueOf? (F : Facts) (p : List Name) (c : Name) (ok : Decl → Bool) : Option Expr :=
   if c ∈ p then none
   else
-    match F.decls.find? (·.name == c) with
+    match F.decl? c with
     | some d => if d.kind == .defn && ok d then d.value else none
     | none => none
 
@@ -240,7 +250,7 @@ theorem filter_lt {α : Type} (l : List α) (p q : α → Bool) (hpq : ∀ x ∈
 
 theorem valueOf_fresh {F : Facts} {p : List Name} {c : Name} {ok : Decl → Bool} {x : Expr}
     (h : valueOf? F p c ok = some x) : fresh F (c :: p) < fresh F p := by
-  unfold valueOf? at h
+  simp only [valueOf?, Facts.decl?_eq] at h
   split at h
   · cases h
   · rename_i hp
@@ -691,7 +701,7 @@ def previewPresent (F : Facts) : Bool := F.modules.any (·.name == previewModule
 
 /-- A definition's value (a registry list or proof registry constant). -/
 def defValue? (F : Facts) (c : Name) : Option Expr :=
-  match F.decls.find? (·.name == c) with
+  match F.decl? c with
   | some d => if d.kind == .defn then d.value else none
   | none => none
 

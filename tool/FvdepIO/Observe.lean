@@ -25,9 +25,11 @@ def kindOf : ConstantInfo → DKind
 def safetyOf (ci : ConstantInfo) : DSafety :=
   if ci.isUnsafe then .unsafe else if ci.isPartial then .partial else .safe
 
-/-- A constant's module of origin (`.anonymous` when the environment names none). -/
+/-- A constant's module of origin (`.anonymous` when the environment names none);
+`header.moduleNames` = a map over every module, computed at each use. -/
 def moduleOf (env : Environment) (n : Name) : Name :=
-  ((env.getModuleIdxFor? n).bind fun i => env.header.moduleNames[i.toNat]?).getD .anonymous
+  ((env.getModuleIdxFor? n).bind fun i => env.header.modules[i.toNat]?.map (·.module)).getD
+    .anonymous
 
 /-- (a): a name's answer (`none` = absent). -/
 def nameAnswer (env : Environment) (n : Name) : Option NameAnswer :=

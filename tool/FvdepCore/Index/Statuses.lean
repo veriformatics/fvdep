@@ -1,3 +1,4 @@
+import FvdepCore.Index.Budget
 import FvdepCore.Index.Doc
 import FvdepCore.Index.Rules
 
@@ -56,15 +57,17 @@ def Warning.render : Warning → String
   | .ignored s t => s!"Warning: {s}: the compat theorem {t} is ignored: no compat is declared."
   | .claim s c w => s!"Warning: {s}: claim {c} counts as open: {w.text}."
 
-/-- A proof registry constant `c`: absent → `noRegistry`; present but outside C2's forms →
-`unreadable`. -/
+/-- A proof registry constant `c`: absent → `noRegistry`; present but past the decode budget or
+outside C2's forms → `unreadable`. -/
 def registryAt (F : Facts) (c : Name) : Except Why Proofs :=
-  match F.decls.find? (·.name == c) with
+  match F.decl? c with
   | none => .error .noRegistry
   | some _ =>
-    match readProofs F c with
-    | .ok p => .ok p
-    | .error _ => .error .unreadable
+    if largeProofs F c then .error .unreadable
+    else
+      match readProofs F c with
+      | .ok p => .ok p
+      | .error _ => .error .unreadable
 
 /-- An entry's proof registry (`proofsName` of its entry module). -/
 def proofRegistry (F : Facts) (e : Entry) : Except Why Proofs := registryAt F (proofsName e.module)
@@ -72,7 +75,7 @@ def proofRegistry (F : Facts) (e : Entry) : Except Why Proofs := registryAt F (p
 /-- A mapped theorem `t` against the statement check `ok`: the first failing C5 condition (a name
 the facts lack lies outside both libraries ⇒ outside `FvdepProofs`). -/
 def judge (F : Facts) (t : Name) (ok : Expr → Bool) : Option Why :=
-  match F.decls.find? (·.name == t) with
+  match F.decl? t with
   | none => some (.outside t)
   | some d =>
     match d.kind == .thm, d.module.getRoot == `FvdepProofs, ok d.type with

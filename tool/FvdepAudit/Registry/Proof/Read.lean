@@ -82,7 +82,7 @@ theorem fits_listVal {f : Form} :
 theorem defValue_iff (F : Facts) (c : Name) (e : Expr) :
     defValue? F c = some e ↔
       ∃ d, F.decls.find? (·.name == c) = some d ∧ d.kind = .defn ∧ d.value = some e := by
-  unfold defValue?
+  simp only [defValue?, Facts.decl?_eq]
   cases hd : F.decls.find? (·.name == c) with
   | none => simp
   | some d =>

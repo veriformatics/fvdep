@@ -30,7 +30,7 @@ open FvdepCore.Export FvdepCore.Index FvdepCore.Index.Registry FvdepCore.Index.R
 open FvdepCore.Index.Statuses
 open FvdepCore.Index.Command (uncertified)
 open FvdepCore.Index.Assemble (assemble)
-open FvdepAudit.Index.Command.Spec (Out)
+open FvdepAudit.Index.Command.Spec (Out listsS overBudget)
 open FvdepCore.Oracle (Cause)
 
 abbrev Evs := List (FvdepCore.Eff × FvdepCore.Response)
@@ -159,29 +159,12 @@ def guessS (es : List Name) (n : Name) : Name :=
 /-- B4: e1a's declarations as provisional facts (`factsWith`, shared: the export's tables read as
 declarations) in the guessed modules + the closure's library modules. -/
 def provisionalS (t : Tables) (mods : List ModFacts) : Facts :=
-  { factsWith (guessS (mods.map (·.name))) t with modules := mods }
+  { factsWith (guessS (mods.map (·.name))) t with
+    modules := mods, modAt := .of _ _ }
 
 /-- U10 B1: the preview list constant, when the phase-1 closure holds its module. -/
 def previewS (fmods : List (String × List String)) : List Name :=
   if fmods.any (·.1 == "FvdepPreview.Registry") then [`FvdepPreview.Registry.profiles] else []
-
-/-- B5 + U10 R4: the registry lists C2 reads, each with the registry module it reads through (the
-preview list when its module is among the facts' modules). -/
-def listsS (F : Facts) : List (Name × Name) :=
-  [(`Fvdep.Registry.modules, `Fvdep.Registry), (`Fvdep.Registry.profiles, `Fvdep.Registry)] ++
-    (if F.modules.any (·.name == `FvdepPreview.Registry) then
-      [(`FvdepPreview.Registry.profiles, `FvdepPreview.Registry)]
-    else []) ++
-    [(`Fvdep.Registry.notices, `Fvdep.Registry), (`Fvdep.Registry.removed, `Fvdep.Registry)]
-
-/-- B5's countdown: the first registry list whose value's walk (through its registry module) passes
-`k`. -/
-def overBudget (k : Nat) (F : Facts) : List (Name × Name) → Option Name
-  | [] => none
-  | (c, reg) :: cs =>
-    match defValue? F c with
-    | some v => if withinF F reg k v [] [c] = none then some c else overBudget k F cs
-    | none => overBudget k F cs
 
 /-- B4 + B5: each list's countdown, then C2's read. -/
 def readS (k : Nat) (F : Facts) : Except ReadFail RawLists :=

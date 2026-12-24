@@ -5,9 +5,8 @@ import FvdepIO.RunDir
 import FvdepIO.Sys
 import Lean.Compiler.ExternAttr
 import Lean.Compiler.NoncomputableAttr
-import Lean.CoreM
 import Lean.Structure
-import Lean.Util.CollectAxioms
+import Lean.Util.FoldConsts
 
 /-! `fvdep index`'s observation effects (contract `docs/contracts/U4-library.md` C1 + C2 + C4 + C5;
 ledger residue `lean-env`): a fresh snapshot build of the working copy's library in
@@ -63,7 +62,7 @@ def roots : List String :=
 followed for their content (the build compiles what Lake would read) + marked irregular, each
 directory once by its real path (no link cycle), special files never opened (no FIFO blocks the
 run). -/
-def collect : Nat → String → Bool → StateT (Array String × Array Source) IO Unit
+def collect : Nat → String → Bool → StateT (Std.HashSet String × Array Source) IO Unit
   | 0, _, _ => pure ()
   | fuel + 1, rel, regular => do
     let p : FilePath := rel
@@ -87,7 +86,7 @@ def collect : Nat → String → Bool → StateT (Array String × Array Source) 
       let real := (← IO.FS.realPath p).toString
       if (← get).1.contains real then
         return
-      modify fun s => (s.1.push real, s.2)
+      modify fun s => (s.1.insert real, s.2)
       for e in (← p.readDir).qsort (·.fileName < ·.fileName) do
         collect fuel (rel ++ "/" ++ e.fileName) (regular && !link)
     | .file =>
@@ -100,7 +99,7 @@ def collect : Nat → String → Bool → StateT (Array String × Array Source) 
 /-- Every library source of the working copy at most 64 path components deep (C1), read once (C4:
 the framed bytes = the compiled ones). -/
 def snapshot : IO (Array Source) := do
-  let mut st : Array String × Array Source := (#[], #[])
+  let mut st : Std.HashSet String × Array Source := ({}, #[])
   for r in roots do
     st := (← (collect 64 r true).run st).2
   return st.2
@@ -228,10 +227,13 @@ def decls (env : Environment) : List Decl :=
           isExtern := isExtern env n
           isNoncomputable := isNoncomputable env n }
 
+/-- The sources by path (one per path: `collect` walks each directory once). -/
+def byPath (sources : Array Source) : Std.HashMap String Source :=
+  sources.foldl (fun m s => m.insert s.path s) {}
+
 /-- C4: a module's snapshot bytes when its canonical path holds a regular file. -/
-def fileOf (sources : Array Source) (m : Name) : Option ByteArray :=
-  (sources.find? (·.path == Rules.modulePath m)).bind fun s =>
-    if s.regular then some s.bytes else none
+def fileOf (sources : Std.HashMap String Source) (m : Name) : Option ByteArray :=
+  sources[Rules.modulePath m]?.bind fun s => if s.regular then some s.bytes else none
 
 /-- C3 V2: the entry files on disk (`Fvdep/Registry/<Dep>/<Op>/V*.lean`). -/
 def entryFiles (sources : Array Source) : List String :=
@@ -247,17 +249,44 @@ def profileFiles (sources : Array Source) : List String :=
       some s.path
     else none
 
-def runCore {α : Type} (env : Environment) (x : CoreM α) : IO α := do
-  let (a, _) ← x.toIO { fileName := "<fvdep index>", fileMap := default } { env }
-  return a
+/-- The constants a declaration rests on, as the toolchain's `collectAxioms` counts them: its
+type's, its value's, an inductive type's constructors. -/
+def restsOn : ConstantInfo → Array Name
+  | .quotInfo _ => #[]
+  | .inductInfo v => v.type.getUsedConstants ++ v.ctors
+  | ci => ci.type.getUsedConstants ++ (ci.value? true).elim #[] (·.getUsedConstants)
 
-/-- C5: each `FvdepProofs` theorem's axioms (`collectAxioms`; the registry never read here). -/
-def axiomLists (env : Environment) (ds : List Decl) : IO (List (Name × List Name)) := do
-  let mut out := []
-  for d in ds do
-    if d.kind == .thm && d.module.getRoot == `FvdepProofs then
-      out := (d.name, (← runCore env (collectAxioms (m := CoreM) d.name)).toList) :: out
-  return out.reverse
+/-- Everything reached from `roots` over `next`, each once. -/
+def reachable (next : Name → Array Name) (roots : Array Name) : Std.HashSet Name :=
+  Id.run do
+    let mut todo := roots
+    let mut seen : Std.HashSet Name := {}
+    while h : todo.size > 0 do
+      let c := todo[todo.size - 1]
+      todo := todo.pop
+      unless seen.contains c do
+        seen := seen.insert c
+        todo := todo ++ (next c).filter (!seen.contains ·)
+    return seen
+
+/-- C5: each `FvdepProofs` theorem's axioms (the registry never read here), one walk for them all:
+the constants they rest on, then from each axiom among those everything resting on it (the
+toolchain's collector walks a theorem's whole closure anew for each). -/
+def axiomLists (env : Environment) (ds : List Decl) : List (Name × List Name) :=
+  Id.run do
+    let thms := ds.filter fun d => d.kind == .thm && d.module.getRoot == `FvdepProofs
+    let below (c : Name) : Array Name := (env.find? c).elim #[] restsOn
+    let all := reachable below (thms.map (·.name)).toArray
+    let mut above : Std.HashMap Name (Array Name) := {}
+    let mut axs := #[]
+    for c in all do
+      if env.find? c matches some (.axiomInfo _) then
+        axs := axs.push c
+      for u in below c do
+        above := above.alter u fun v => some ((v.getD #[]).push c)
+    let resting := (axs.qsort Name.lt).map fun a => (a, reachable (above.getD · #[]) #[a])
+    return thms.map fun d =>
+        (d.name, (resting.filterMap fun x => if x.2.contains d.name then some x.1 else none).toList)
 
 /-- C2: the registry record types' fields as the environment declares them (U10 R4: + the profile,
 operation + deviation records). -/
@@ -298,12 +327,14 @@ def specsDefeq (env : Environment) (a b : Name) : Option Bool :=
   | _, _ => none
 
 /-- C1 (4): the raw observations. The kernel questions follow from the registry the facts denote
-(read by the proved readers); a question not asked = no observation ⇒ `validate` refuses as load. -/
+(read by the proved readers, within the decode budget); a question not asked = no observation ⇒
+`validate` refuses as load. -/
 def observe (env : Environment) (sources : Array Source) : IO Observed := do
   let ds := decls env
+  let files := byPath sources
   let mods :=
     (libModules env).map fun x =>
-      { name := x.1, imports := x.2.imports.toList.map (·.module), file := fileOf sources x.1 }
+      { name := x.1, imports := x.2.imports.toList.map (·.module), file := fileOf files x.1 }
   let F0 : Facts :=
     { decls := ds
       modules := mods
@@ -311,13 +342,13 @@ def observe (env : Environment) (sources : Array Source) : IO Observed := do
       abiType := []
       specDefeq := []
       profileFiles := profileFiles sources
-      algebraFile := some ((fileOf sources FvdepCore.Package.Algebra.algebraModule).getD .empty) }
-  let axs ← axiomLists env ds
+      algebraFile := some ((fileOf files FvdepCore.Package.Algebra.algebraModule).getD .empty) }
+  let axs := axiomLists env ds
   let fields := recordFields env
-  match readRaw F0 with
-  | .error _ =>
+  match if (largeList indexNodes F0).isSome then none else (readRaw F0).toOption with
+  | none =>
     return ⟨F0, axs, fields, []⟩
-  | .ok r =>
+  | some r =>
     let l := Lists.ofRaw r
     let certified := (certificate r).map fun x => (x.1, certify env x.1 (listLiteral x.2.1 x.2.2))
     let abi := l.entries.filterMap fun e => e.abi.map fun a => ((a, e.spec), abiType env a e.spec)

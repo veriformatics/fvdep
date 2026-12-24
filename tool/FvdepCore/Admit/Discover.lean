@@ -155,7 +155,8 @@ def factsWith (mod : Name → Name) (t : Tables) : Facts :=
 /-- e1a's declarations as provisional facts: the guessed modules (over `mods`' names) + the phase-1
 closure's library modules (the preview list's presence: U10 R4). -/
 def provisionalFacts (t : Tables) (mods : List ModFacts) : Facts :=
-  { factsWith (guessedModule (mods.map (·.name))) t with modules := mods }
+  { factsWith (guessedModule (mods.map (·.name))) t with
+    modules := mods, modAt := .of _ _ }
 
 /-- Why a registry read stopped: a form C2 cannot read, or a list past its decode budget. -/
 inductive ReadFail where
@@ -163,20 +164,10 @@ inductive ReadFail where
   | budget (c : Name) (n : Nat)
   deriving DecidableEq, Repr
 
-/-- The registry lists C2 reads, each with the registry module it reads through, in C2's order (the
-preview list when its module is present: U10 R4). -/
-def registryLists (F : Facts) : List (Name × Name) :=
-  [(modulesName, rootModule), (profilesName, rootModule)] ++
-    (if previewPresent F then [(previewProfilesName, previewModule)] else []) ++
-    [(noticesName, rootModule), (removedName, rootModule)]
-
-/-- B5's countdown over each registry list's walk (`withinF`: the decode's expanded size), then C2's
-read of the lists. -/
+/-- B5's countdown over each registry list's walk (`largeList`), then C2's read of the lists. -/
 def budgetedRaw (k : Nat) (F : Facts) : Except ReadFail RawLists :=
-  match
-    (registryLists F).find? fun x =>
-      (defValue? F x.1).any fun v => (withinF F x.2 k v [] [x.1]).isNone with
-  | some (c, _) => .error (.budget c k)
+  match largeList k F with
+  | some c => .error (.budget c k)
   | none =>
     match readRaw F with
     | .ok r => .ok r

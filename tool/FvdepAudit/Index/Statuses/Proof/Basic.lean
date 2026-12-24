@@ -172,7 +172,7 @@ theorem axiomStatus_iff (a : List String) (s : Status) : axiomStatus a = s ↔ S
 theorem outcome_sound (F : Facts) (ax : List (Name × List Name)) (t : Name) (ok : Expr → Bool)
     (Ok : Expr → Prop) (hok : ∀ ty, ok ty = true ↔ Ok ty) (r : Status × List String × Option Why)
     (h : outcome F ax t ok = .ok r) : Judged F ax t Ok r := by
-  unfold outcome judge at h
+  simp only [outcome, judge, Facts.decl?_eq] at h
   cases hd : F.decls.find? (·.name == t) with
   | none =>
     simp only [hd, opened, Except.ok.injEq] at h
@@ -259,7 +259,7 @@ theorem outcome_error (F : Facts) (ax : List (Name × List Name)) (t : Name) (ok
     (h : outcome F ax t ok = .error t') (r : Status × List String × Option Why) :
     ¬Judged F ax t Ok r := by
   intro hj
-  unfold outcome judge at h
+  simp only [outcome, judge, Facts.decl?_eq] at h
   cases hd : F.decls.find? (·.name == t) with
   | none => simp [hd, opened] at h
   | some d =>

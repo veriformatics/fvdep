@@ -66,22 +66,47 @@ def FieldsOk (o : Observed) (c : Name) : Prop :=
 /-- C2: the kernel certified list `c`'s literal (type + definitional equality). -/
 def Certified (o : Observed) (c : Name) : Prop := FieldsOk o c ∧ o.certified.lookup c = some true
 
+/-- B5 + U10 R4: the registry lists C2 reads, each with the registry module it reads through (the
+preview list when its module is among the facts' modules). -/
+def listsS (F : Facts) : List (Name × Name) :=
+  [(`Fvdep.Registry.modules, `Fvdep.Registry), (`Fvdep.Registry.profiles, `Fvdep.Registry)] ++
+    (if F.modules.any (·.name == `FvdepPreview.Registry) then
+      [(`FvdepPreview.Registry.profiles, `FvdepPreview.Registry)]
+    else []) ++
+    [(`Fvdep.Registry.notices, `Fvdep.Registry), (`Fvdep.Registry.removed, `Fvdep.Registry)]
+
+/-- B5's countdown: the first registry list whose value's walk (through its registry module) passes
+`k`. -/
+def overBudget (k : Nat) (F : Facts) : List (Name × Name) → Option Name
+  | [] => none
+  | (c, reg) :: cs =>
+    match defValue? F c with
+    | some v => if withinF F reg k v [] [c] = none then some c else overBudget k F cs
+    | none => overBudget k F cs
+
+/-- C2's decode budget: the walk of list `c` past 1,000,000 nodes. -/
+def largeMsg (c : Name) : String :=
+  s!"The registry list {c} passes its decode budget of 1000000 nodes."
+
 def formMsg (c : Name) : String := s!"The registry uses a form fvdep cannot read: {c}."
 
-/-- C9 registry form → certificate → entry rules over the observations: the lists, or the first
-refusal (`certificate`'s order: `modules`, `profiles`, the preview `profiles` when present,
-`notices`, `removed`). -/
+/-- C9 registry form (each list's decode budget, then its forms) → certificate → entry rules over
+the observations: the lists, or the first refusal (`certificate`'s order: `modules`, `profiles`, the
+preview `profiles` when present, `notices`, `removed`). -/
 def Judged (o : Observed) (j : Except String Lists) : Prop :=
-  match readRaw o.facts with
-  | .error c => j = .error (formMsg c)
-  | .ok r =>
-    (∃ pre x post,
-        certificate r = pre ++ x :: post ∧
-          ¬Certified o x.1 ∧ (∀ y ∈ pre, Certified o y.1) ∧ j = .error (formMsg x.1)) ∨
-      (∀ y ∈ certificate r, Certified o y.1) ∧
-        match validate o.facts (Lists.ofRaw r) with
-        | some f => j = .error (render f)
-        | none => j = .ok (Lists.ofRaw r)
+  match overBudget 1000000 o.facts (listsS o.facts) with
+  | some c => j = .error (largeMsg c)
+  | none =>
+    match readRaw o.facts with
+    | .error c => j = .error (formMsg c)
+    | .ok r =>
+      (∃ pre x post,
+          certificate r = pre ++ x :: post ∧
+            ¬Certified o x.1 ∧ (∀ y ∈ pre, Certified o y.1) ∧ j = .error (formMsg x.1)) ∨
+        (∀ y ∈ certificate r, Certified o y.1) ∧
+          match validate o.facts (Lists.ofRaw r) with
+          | some f => j = .error (render f)
+          | none => j = .ok (Lists.ofRaw r)
 
 def schemaMsg (e : DocError) : String := s!"The index is outside schema 2: {e.render}."
 

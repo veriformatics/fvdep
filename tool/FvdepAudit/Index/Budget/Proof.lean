@@ -10,7 +10,7 @@ open Lean FvdepCore.Index.Registry FvdepAudit.Index.Budget.Spec FvdepAudit.Regis
 /-- The countdown's read-through = the spec's. -/
 theorem unfold_eq (F : Facts) (reg : Name) (p : List Name) (c : Name) :
     unfold? F reg p c = unfoldS F reg p c := by
-  unfold unfold? unfoldS valueOf?
+  simp only [unfold?, unfoldS, valueOf?, Facts.decl?_eq]
   by_cases hp : c ∈ p
   · simp [hp]
   · simp only [hp, ↓reduceIte]
