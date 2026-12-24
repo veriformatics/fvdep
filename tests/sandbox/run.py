@@ -1009,11 +1009,11 @@ def pin_move(c: Context) -> None:
     subprocess.run(["git", "init", "-q", str(p)], check=True)
     for args in (["config", "user.email", "fixture@example.invalid"],
                  ["config", "user.name", "Fixture"], ["add", "."], ["commit", "-qm", "first"]):
-        subprocess.run(["git", "-C", str(p), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["git", "-c", "maintenance.auto=false", "-C", str(p), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     need(trace(c, p, [ms[1]], "first"), "first pin compiled nothing")
     put(p, "NOTES", "unrelated pin move\n")
     for args in (["add", "."], ["commit", "-qm", "unrelated pin move"]):
-        subprocess.run(["git", "-C", str(p), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        subprocess.run(["git", "-c", "maintenance.auto=false", "-C", str(p), *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     need(trace(c, p, [ms[1]], "second") == [], "identical needed closure rebuilt after pin move")
 
 

@@ -37,7 +37,7 @@ def run(argv: list[str], cwd: Path, env: dict[str, str], timeout: float = 1800) 
 def git(*args: str, cwd: Path) -> str:
     env = dict(os.environ, GIT_AUTHOR_NAME="w", GIT_AUTHOR_EMAIL="w@example.invalid",
                GIT_COMMITTER_NAME="w", GIT_COMMITTER_EMAIL="w@example.invalid")
-    res = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, env=env, text=True,
+    res = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "maintenance.auto=false", *args], cwd=cwd, env=env, text=True,
                          capture_output=True, check=True)
     return res.stdout.strip()
 

@@ -181,7 +181,7 @@ class Context:
         return raw_run([binary, *args], cwd=self.base, env=self.env | (env or {}))
 
     def git(self, directory: Path, *args: str) -> str:
-        return raw_run(["git", "-C", directory, *args], cwd=self.base,
+        return raw_run(["git", "-c", "maintenance.auto=false", "-C", directory, *args], cwd=self.base,
                        env=self.env | {"GIT_AUTHOR_NAME": "fvdep acceptance",
                                        "GIT_AUTHOR_EMAIL": "acceptance@example.invalid",
                                        "GIT_COMMITTER_NAME": "fvdep acceptance",

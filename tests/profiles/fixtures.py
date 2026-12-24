@@ -64,7 +64,7 @@ def namespace(module: str, body: str, modules: list[str]) -> str:
 def git(root: Path, *args: str) -> str:
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
-    proc = subprocess.run(["git", "-C", str(root), *args], env=env, capture_output=True,
+    proc = subprocess.run(["git", "-c", "maintenance.auto=false", "-C", str(root), *args], env=env, capture_output=True,
                           timeout=60, check=False)
     assert proc.returncode == 0, f"fixture git {args}: {proc.stderr.decode(errors='replace')}"
     return proc.stdout.decode().strip()

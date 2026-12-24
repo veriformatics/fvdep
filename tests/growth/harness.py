@@ -109,7 +109,7 @@ def system_env() -> dict[str, str]:
 
 
 def git(cwd: Path, *args: str, fail: bool = False) -> str:
-    p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-C", str(cwd), *args],
+    p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "maintenance.auto=false", "-C", str(cwd), *args],
                        env=system_env(), capture_output=True, timeout=30, check=False)
     if not fail:
         assert p.returncode == 0, f"git {args}: rc={p.returncode}; {p.stderr.decode(errors='replace')}"

@@ -75,7 +75,7 @@ def run(argv: list[str], cwd: Path, env: dict[str, str] | None = None, check: bo
 
 
 def git(*args: str, cwd: Path) -> str:
-    return run(["git", *args], cwd).stdout.decode().strip()
+    return run(["git", "-c", "maintenance.auto=false", *args], cwd).stdout.decode().strip()
 
 
 def sha256(path: Path) -> str:

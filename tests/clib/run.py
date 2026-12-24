@@ -207,7 +207,8 @@ class Context:
         fixed = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
                  for key, value in (("NAME", "C library tests"), ("EMAIL", "clib@example.invalid"),
                                     ("DATE", "2000-01-01T00:00:00Z"))}
-        return run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false", *args],
+        return run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                    "-c", "maintenance.auto=false", *args],
                    self.library, self.env | fixed, timeout=30).code(0).out.strip()
 
     def commit(self) -> str:

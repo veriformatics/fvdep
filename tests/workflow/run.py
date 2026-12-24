@@ -174,7 +174,7 @@ class Context:
         dates = "2000-01-01T00:00:00Z"
         env = self.env | {f"GIT_{side}_{k}": v for side in ("AUTHOR", "COMMITTER")
                           for k, v in (("NAME", "Workflow test"), ("EMAIL", "workflow@example.invalid"), ("DATE", dates))}
-        run = subprocess.run(["git", "-C", self.source, "-c", "core.hooksPath=/dev/null", *args],
+        run = subprocess.run(["git", "-C", self.source, "-c", "core.hooksPath=/dev/null", "-c", "maintenance.auto=false", *args],
                              env=env, check=True, capture_output=True, timeout=30)
         return run.stdout.decode().strip()
 

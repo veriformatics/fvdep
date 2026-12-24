@@ -180,7 +180,7 @@ class Context:
             "GIT_AUTHOR_NAME": "fvdep update fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
             "GIT_COMMITTER_NAME": "fvdep update fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
         }
-        return raw(["git", "-C", directory, *args], cwd=self.base, env=env, timeout=60).code(0).out.strip()
+        return raw(["git", "-c", "maintenance.auto=false", "-C", directory, *args], cwd=self.base, env=env, timeout=60).code(0).out.strip()
 
     def init_git(self, directory: Path) -> None:
         directory.mkdir(parents=True, exist_ok=True)

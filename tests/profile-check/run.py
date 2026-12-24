@@ -125,7 +125,7 @@ def library(base: Path) -> None:
         shutil.copy2(ROOT / name, lib / name)
     must(["git", "init", "-q", "--initial-branch=main"], lib)
     must(["git", "add", "-A"], lib)
-    must(["git", "-c", "user.name=profile-check", "-c", "user.email=profile-check@invalid", "commit", "-qm",
+    must(["git", "-c", "maintenance.auto=false", "-c", "user.name=profile-check", "-c", "user.email=profile-check@invalid", "commit", "-qm",
           "library"], lib)
 
 

@@ -137,7 +137,7 @@ def git_env() -> dict[str, str]:
 
 
 def gitp(repo: Path, *args: str, data: bytes = b"") -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(["git", "-C", str(repo), *args], env=git_env(), input=data,
+    return subprocess.run(["git", "-c", "maintenance.auto=false", "-C", str(repo), *args], env=git_env(), input=data,
                           capture_output=True, timeout=60, check=False)
 
 

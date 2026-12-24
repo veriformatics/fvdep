@@ -245,7 +245,7 @@ end {proof}
 
 def git(root: Path, *args: str) -> str:
     env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
-    proc = subprocess.run(["git", "-C", str(root), *args], env=env, capture_output=True,
+    proc = subprocess.run(["git", "-c", "maintenance.auto=false", "-C", str(root), *args], env=env, capture_output=True,
                           timeout=30, check=False)
     if proc.returncode:
         raise RuntimeError(f"fixture git {' '.join(args)}: {proc.stderr.decode(errors='replace')}")
