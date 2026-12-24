@@ -509,6 +509,16 @@ with_build=0 probe python-config plant_python_config "pyrefly.toml" python_stage
 with_build=0 probe python-ruff-missing plant_python_ruff_missing "no pinned tool matches linux-x86_64 ruff" python_stage
 with_build=0 probe python-pyrefly-missing plant_python_pyrefly_missing "no pinned tool matches linux-x86_64 pyrefly" python_stage
 
+# mutants: a mutant's anchor drifted in the runner's core + a credit script whose table is renamed →
+# the script, the mutant + the file named; the script without a table named.
+plant_mutant_drift() {
+    sed -i 's/^  | \.roBind s d => \["--ro-bind", s, d\]$/  | .roBind src d => ["--ro-bind", src, d]/' tool/FvdepCore/Sandbox.lean
+    sed -i 's/^MUTANTS = \[$/TABLE = [/' tests/library/mutants.py
+}
+with_build=0 probe mutants plant_mutant_drift \
+    "tests/isolation/mutants.py: ROBIND: tool/FvdepCore/Sandbox.lean: anchor found 0 times
+tests/library/mutants.py: no table MUTANTS to check" bash -c 'source tools/gate.sh; mutants'
+
 # secrets: a planted credential-shaped token in an untracked file.
 secrets_stage() { bash -c 'source tools/gate.sh; secrets'; }
 # The token is derived at run time: a literal here would itself be a finding in this script.

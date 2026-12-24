@@ -22,6 +22,7 @@ Tiers: **kernel** = gate aggregation + selection, every check predicate that dec
   - `spec` = `.agent/spec-lint .agent/spec.md`.
   - `shell` = shellcheck (pinned) over every tracked or untracked-unignored shell file (`*.sh` + shebang sh/bash).
   - `python` = ruff + pyrefly (pinned, explicit configs) over stdlib-only Python (gate helpers, test drivers).
+  - `mutants` = every edit of each credit script's mutant table (`tests/**/mutants.py`, `MUTANTS`) applies exactly once, in order, on the tree, in memory; a script without such a table = a finding (`tools/check-mutants.py`).
   - `secrets` = betterleaks over git history + every tracked or untracked-unignored file (no live validation).
   - `privacy` = no label of this host's denylist (`FVDEP_PRIVATE_LABELS`, else `~/.config/fvdep/private-labels`: plain strings, outside the tree, never committed) in a tracked or untracked-unignored file (path, bytes, link target) or in a reachable commit's message or identity; a hit names file + line or commit, never the label; no denylist → `privacy: SKIP: …`, rc 0; an empty or unreadable one → rc 2 (`tools/check-privacy.py`; `tools/ci-gate.sh` runs it before any push).
   - `vulns` = osv-scanner over the declared lockfile set (`tools/lockfiles.txt`; every listed file exists, every lockfile in the tree is listed); an empty set passes only with the list's explicit `none` line; scanner rc 128 (no packages) ≠ success.

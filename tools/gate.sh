@@ -162,6 +162,7 @@ preview     checks
 spec        checks
 shell       checks
 python      checks
+mutants     checks
 secrets     checks
 privacy     checks
 vulns       checks
@@ -185,7 +186,7 @@ GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-lib
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -741,6 +742,9 @@ python() {
         --threads 1 --skip-interpreter-query || rc=1
     return $rc
 }
+
+# Every edit of each credit script's mutants (tests/**/mutants.py: no stage runs them) still applies.
+mutants() { python3 -I tools/check-mutants.py; }
 
 # History + every tracked or untracked-unignored file; live validation stays off (no network). The
 # files = one directory scan of a staged copy: betterleaks pays ≈ 20 ms per path argument (2,168

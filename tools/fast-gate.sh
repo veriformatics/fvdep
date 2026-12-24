@@ -19,7 +19,7 @@ ledger_begin fast
 # after it (gate.sh `run_stages`: at once once it is green): a stage running its own `lake build`
 # beside `lean-build` races its relink (its driver then finds no binary) ⇒ a stage runs beside it
 # only when listed here.
-independent=" imports preview spec shell python secrets privacy fanout vendor deps renovate meta probe-harness "
+independent=" imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness "
 # A suite's green verdict stands while its inputs are unchanged (gate.sh `suite`).
 export FVDEP_REUSE=1
 parallel=()
