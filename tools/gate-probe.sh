@@ -893,10 +893,15 @@ probe coverage-extra-root plant_extra_root 'FvdepCore.Cli.plan is not `fun a =>'
     bash -c 'source tools/gate.sh; coverage'
 
 # coverage, extra roots' reach: a definition an extra root alone reaches, outside every row's
-# subject (U2 L2 over every root) → the `uncovered` finding naming it.
+# subject (U2 L2 over every root), + one reached through a partial definition's body alone → the
+# `uncovered` finding naming each.
 # shellcheck disable=SC2016  # Lean's double-backtick names are literal on purpose
 plant_extra_reach() {
-    printf '\n%s\n\n%s\n' 'def probePlan (args : List String) := FvdepCore.Cli.plan ("probe" :: args)' \
+    printf '\n%s\n%s\n%s\n%s\n\n%s\n' \
+        'def probeHidden (args : List String) : List String := "probe" :: args' \
+        'partial def probeLoop (args : List String) : List String :=' \
+        '  if args.length < 2 then probeHidden args else probeLoop args.tail' \
+        'def probePlan (args : List String) := FvdepCore.Cli.plan (probeLoop args)' \
         'def probeMain (args : List String) : IO UInt32 := FvdepIO.execute (probePlan args)' \
         >>tool/Main.lean
     # The extra roots list's close (before the next field, `steps`), whichever root is last: an
@@ -904,7 +909,8 @@ plant_extra_reach() {
     perl -0pi -e 's/ \}\]\n    steps :=/ },\n        { main := ``probeMain, interpreter := ``FvdepIO.execute, plan := ``probePlan }]\n    steps :=/' \
         tool/FvdepLedger/Rows.lean
 }
-probe coverage-extra-reach plant_extra_reach 'uncovered: probePlan: reachable' \
+probe coverage-extra-reach plant_extra_reach \
+    $'uncovered: probePlan: reachable\nuncovered: probeHidden: reachable' \
     bash -c 'source tools/gate.sh; coverage'
 
 # coverage, sandbox steps (U2 L1 + L2 + L4: a step's program = shipped source), one plant per check,

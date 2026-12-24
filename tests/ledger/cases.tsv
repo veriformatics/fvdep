@@ -89,3 +89,5 @@ T80	constructor-index implementation implemented by another constant	Constructor
 T81	constructor-index implementation with an extern	ConstructorIndexExtern	1	compiled	open	negative
 T82	constructor-index implementation compiled from another declaration	ConstructorIndexUnsafeRec	1	compiled	open	negative
 T75	a body edit behind a statement moves its claim side, one of the executed code nothing	ClaimSide	0	-	open	claim-side
+T76	a module reached through a partial definition's body alone	PartialReach	1	module	open	negative
+T83	a module whose private definition alone is reached	PrivateReach	1	module	open	negative

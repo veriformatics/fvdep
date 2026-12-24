@@ -176,9 +176,30 @@ def ownedModule (m : Name) : Bool := m == `Main || m.getRoot.toString.startsWith
 
 def owned (env : Environment) (n : Name) : Bool := (moduleOf env n).any ownedModule
 
-/-- Owned definitions reachable from `roots` (the roots included) through definition values;
-theorem proofs are no executed code, so they are not followed. -/
-def closure (env : Environment) (roots : List Name) : NameSet :=
+/-- The constants `c`'s executed body names: a definition's value; a `partial def`'s — opaque to the
+kernel — through its `_unsafe_rec` companion (whose recursive calls name companions). A theorem's
+proof is no executed code. -/
+def bodyUses (env : Environment) (c : Name) : Array Name :=
+  match env.find? c with
+  | some (.defnInfo d) => d.value.getUsedConstants
+  | some (.opaqueInfo _) =>
+    match env.find? (Compiler.mkUnsafeRecName c) with
+    | some (.defnInfo d) =>
+      d.value.getUsedConstants.map fun u => (Compiler.isUnsafeRecName? u).getD u
+    | _ => #[]
+  | _ => #[]
+
+/-- Shipped code: a definition or a `partial def`. -/
+def isCode (env : Environment) (n : Name) : Bool :=
+  match env.find? n with
+  | some (.defnInfo _) => true
+  | some (.opaqueInfo _) => env.contains (Compiler.mkUnsafeRecName n)
+  | _ => false
+
+/-- Owned constants reachable from `roots` (the roots included) through executed bodies, never
+through the body of one `stop` names. -/
+def closure (env : Environment) (roots : List Name) (stop : Name → Bool := fun _ => false) :
+    NameSet :=
   Id.run do
     let mut todo := roots.toArray
     let mut seen : NameSet := {}
@@ -187,20 +208,20 @@ def closure (env : Environment) (roots : List Name) : NameSet :=
       todo := todo.pop
       if seen.contains c || !owned env c then
         continue
-      if let some (.defnInfo d) := env.find? c then
+      if env.contains c then
         seen := seen.insert c
-        for u in d.value.getUsedConstants do
-          unless seen.contains u do
-            todo := todo.push u
-      else
-        if let some _ := env.find? c then
-          seen := seen.insert c
+        unless stop c do
+          for u in bodyUses env c do
+            unless seen.contains u do
+              todo := todo.push u
     return seen
 
 /-- Compiler + elaborator auxiliaries (matchers, `casesOn`/`recOn`/`brecOn`, `noConfusion`,
-`_proof_` names): each sits in its parent's closure, so coverage reports the parent. -/
+`_proof_` names): each sits in its parent's closure, so coverage reports the parent. A private
+definition is judged by its user name: `_private` alone makes none of them. -/
 def auxiliary (env : Environment) (n : Name) : Bool :=
-  n.isInternal || isAuxRecursor env n || isNoConfusion env n || Meta.isMatcherCore env n
+  ((privateToUserName? n).getD n).isInternal || isAuxRecursor env n || isNoConfusion env n ||
+    Meta.isMatcherCore env n
 
 def mentions (e : Expr) (n : Name) : Bool := e.getUsedConstants.contains n
 
@@ -349,7 +370,7 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
     -- `_proof_`, `_eq_`) sit in their parent's closure.
     let code :=
       (reach.toList ++ stepReach.toList.filter (!reach.contains ·)).filter fun c =>
-        !mains.contains c && !auxiliary env c && (env.find? c matches some (.defnInfo _))
+        !mains.contains c && !auxiliary env c && isCode env c
     let residueIds := l.residue.map (·.id)
     -- L2 coverage
     let covered := closure env ((l.rows.map (·.subject)).filter (!mains.contains ·))
@@ -364,8 +385,7 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
         needRow := needRow.insert m
     for (m, d) in env.header.moduleNames.zip env.header.moduleData do
       if l.libs.any (·.isPrefixOf m) then
-        let defines :=
-          d.constNames.any fun n => !auxiliary env n && (env.find? n matches some (.defnInfo _))
+        let defines := d.constNames.any fun n => !auxiliary env n && isCode env n
         if defines then
           needRow := needRow.insert m
     for m in needRow.toList do
@@ -452,7 +472,9 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
         let allowed := (l.residue.filter (cited.contains ·.id)).flatMap (·.boundary)
         let starts :=
           r.subject :: r.path.filter fun p => !rs.any fun rt => p == rt.main || p == rt.interpreter
-        for c in (closure env starts).toList do
+        -- A boundary `partial def`'s body is its residue's; a boundary definition's callees stay.
+        let stop (c : Name) : Bool := allowed.contains c && env.find? c matches some (.opaqueInfo _)
+        for c in (closure env starts stop).toList do
           unless allowed.contains c do
             let flags := compiledFlags env c
             unless flags.isEmpty do
@@ -595,7 +617,7 @@ def claimSideLine (env : Environment) (x : Executed) (prop : Expr) : String :=
   let shown :=
     side.toList.filterMap fun p =>
       let n := (privateToUserName? p.1).getD p.1
-      if auxiliary env p.1 && (n == p.1 || n.isInternal) then none else some (code n)
+      if auxiliary env p.1 then none else some (code n)
   if side.isEmpty then "  Claim side: none.\n"
   else
     let h := side.foldl (fun h p => mixHash (mixHash h (hash p.1)) p.2) 11

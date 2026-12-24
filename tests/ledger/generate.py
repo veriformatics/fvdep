@@ -192,6 +192,26 @@ def fixtures() -> list[Fixture]:
                     f"  {PREFIX}.MissingModuleImport.step args.length"
                 ),
             ),
+            # Reached through a `partial def`'s body alone (opaque to the kernel).
+            Fixture(
+                "PartialReach",
+                imports=[f"import {PREFIX}.MissingModuleImport"],
+                extra=(
+                    "partial def loop (value : Nat) : Nat :=\n"
+                    f"  if value = 0 then {PREFIX}.MissingModuleImport.step value else loop (value - 1)"
+                ),
+                interpreter="def interpret (value : Nat) : Nat := loop value",
+            ),
+            # A module whose one definition is private, reached through a constructor's default.
+            Fixture(
+                "PrivateReach",
+                imports=[f"import {PREFIX}.PrivateStep"],
+                interpreter=(
+                    "def interpret (value : Nat) : Nat :=\n"
+                    f"  match ({PREFIX}.PrivateStep.Kind.mk) with\n"
+                    "  | .mk v => value + v"
+                ),
+            ),
             Fixture("EmptyWaiver", rows=[Row(claims=[])]),
             Fixture("UnknownResidue", rows=[Row(residue=["absent"])]),
             Fixture("MissingRuling", ruling="This ruling does not occur in the spec fixture."),
@@ -782,6 +802,14 @@ def main() -> None:
         f"namespace {PREFIX}.MissingModuleImport\n\n"
         "def step (value : Nat) : Nat := value\n\n"
         f"end {PREFIX}.MissingModuleImport\n"
+    )
+    (MODULES / "PrivateStep.lean").write_text(
+        f"namespace {PREFIX}.PrivateStep\n\n"
+        "private def step (value : Nat) : Nat := value\n\n"
+        "set_option genCtorIdx false in\n"
+        "inductive Kind where\n"
+        "  | mk (v : Nat := step 3)\n\n"
+        f"end {PREFIX}.PrivateStep\n"
     )
     (MODULES / "DocHashOracle.lean").write_text(
         f"import {PREFIX}.Clean\n"
