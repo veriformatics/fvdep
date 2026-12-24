@@ -46,7 +46,9 @@ fi
 # failure, rc 1: tool/Tests.lean (one 12.5k-line module) took 523 s alone (`format --check`) + passed
 # 600 s under the full gate's load ⇒ 1,800 s; the bound still stops a hung child.
 export LEAN_FMT_CHILD_TIMEOUT_MS=1800000
+# Both passes run whatever the first returns: a format drift never hides a lint finding.
 for pkg in . tool; do
-    (cd "$pkg" && "$fmt" format --check && "$fmt" check) || rc=1
+    (cd "$pkg" && "$fmt" format --check) || rc=1
+    (cd "$pkg" && "$fmt" check) || rc=1
 done
 exit $rc

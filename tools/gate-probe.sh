@@ -561,12 +561,18 @@ plant_proofs_outside() { sed -i '1i import Mathlib' FvdepProofs.lean; }
 with_build=0 probe imports-proofs plant_proofs_outside "FvdepProofs.lean:1: import Mathlib" \
     bash tools/check-imports.sh imports
 
-# lean-style: a tab in a Lean source; a misformatted declaration lean-fmt would rewrite.
+# lean-style: a tab in a Lean source; a misformatted declaration lean-fmt would rewrite + an import
+# out of byte order in another file (a lint finding), named in the same run.
 plant_tab() { printf '\t-- tab\n' >>Fvdep/Version.lean; }
-plant_misformat() { printf '\ndef probeFormat(x:Nat):Nat:=x+1\n' >>Fvdep/Version.lean; }
+plant_misformat() {
+    printf '\ndef probeFormat(x:Nat):Nat:=x+1\n' >>Fvdep/Version.lean
+    sed -i -e '/^import Fvdep\.Registry\.Notices$/d' \
+        -e 's/^import Fvdep\.Registry\.Removed$/&\nimport Fvdep.Registry.Notices/' Fvdep.lean
+}
 lean_style_stage() { bash -c 'source tools/gate.sh; lean_style'; }
 probe lean-style plant_tab ": tab" lean_style_stage
-probe lean-fmt plant_misformat "Version.lean" lean_style_stage
+probe lean-fmt plant_misformat "Version.lean
+FMT005" lean_style_stage
 
 # fanout: a missing shard; a disabled gate step; a masked one; SHARD unbound; fail-fast on.
 fanout_stage() { bash -c 'source tools/gate.sh; fanout'; }
