@@ -30,7 +30,7 @@ ci_missing() {
 ci_await() {
     local end=$((SECONDS + $2)) status=""
     while ((SECONDS < end)); do
-        gh run watch "$1" --interval 15 >/dev/null
+        gh run watch "$1" --interval 60 >/dev/null
         status="$(gh run view "$1" --json status --jq .status)" && [[ "$status" == completed ]] &&
             return 0
         printf 'ci-gate: run %s not completed after its watch (status %s); watching again\n' "$1" \
