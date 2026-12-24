@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Reads + classifies the step ledger tools/gate.sh appends (.gate/ledger.tsv; columns in its
+# Reads + classifies the step ledger tools/gate.sh writes (.gate/ledger.tsv; columns in its
 # header) = the record of which stages buy signal: unique catches per wall-clock
 # (`.agent/law/late.md` `Gate`). Each red classifies on the spot — product | gate | flake |
-# planted — and a rerun counts only once its red sits classified here. Run where
+# planted — and a rerun counts only once its red sits classified here. A row still `started` = a stage
+# its run never ended (killed by an OOM, a timeout, a lost connection): listed + classified like a red
+# (while a gate runs, its open stages list too). Run where
 # the gate ran (vflab keeps the ledger per worktree workspace):
 # tools/vflab-run bash tools/gate-ledger.sh [reds|classify|summary].
-# Usage: gate-ledger.sh [reds]               unclassified reds, each with its line number
-#        gate-ledger.sh classify LINE CLASS  set that red row's class
-#        gate-ledger.sh summary              per stage: runs, reds by class, mean/max/total seconds
-# rc 0 = done, 1 = LINE is no red row, 2 = usage or no ledger.
+# Usage: gate-ledger.sh [reds]               unclassified reds + interrupted stages, each with its line
+#        gate-ledger.sh classify LINE CLASS  set that red or interrupted row's class
+#        gate-ledger.sh summary              per stage: runs, interrupted, reds + interrupted by class,
+#                                            mean/max/total seconds of the ended runs
+# rc 0 = done, 1 = LINE is no red or interrupted row, 2 = usage or no ledger.
 set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,13 +36,13 @@ classify)
     [[ $# -eq 3 && "$2" =~ ^[1-9][0-9]*$ && "$3" =~ ^(product|gate|flake|planted)$ ]] || usage
     tmp="$(mktemp "$ledger.XXXXXX")" || exit 2
     if awk -F'\t' -v OFS='\t' -v n="$2" -v c="$3" '
-        NR == n && NR > 1 && $6 == "red" { $7 = c; hit = 1 }
+        NR == n && NR > 1 && ($6 == "red" || $6 == "started") { $7 = c; hit = 1 }
         { print }
         END { exit !hit }' "$ledger" >"$tmp"; then
         mv -- "$tmp" "$ledger"
     else
         rm -f -- "$tmp"
-        printf 'gate-ledger: line %s is no red row\n' "$2" >&2
+        printf 'gate-ledger: line %s is no red or interrupted row\n' "$2" >&2
         exit 1
     fi
     ;;
@@ -47,17 +50,19 @@ summary)
     [[ $# -le 1 ]] || usage
     awk -F'\t' '
         NR > 1 {
-            runs[$4]++; total[$4] += $5; if ($5 > max[$4]) max[$4] = $5
-            if ($6 == "red") reds[$4 SUBSEP $7]++
+            runs[$4]++
+            if ($6 == "started") cut[$4]++
+            else { total[$4] += $5; if ($5 > max[$4]) max[$4] = $5 }
+            if ($6 != "green") reds[$4 SUBSEP $7]++
         }
         END {
             for (s in runs)
-                printf "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%.1f\t%.1f\n", s, runs[s],
+                printf "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%.1f\t%.1f\t%.1f\n", s, runs[s], cut[s],
                     reds[s SUBSEP "product"], reds[s SUBSEP "gate"], reds[s SUBSEP "flake"],
                     reds[s SUBSEP "planted"], reds[s SUBSEP "unclassified"],
-                    total[s] / runs[s], max[s], total[s]
-        }' "$ledger" | sort -t $'\t' -k10,10gr |
-        { printf 'step\truns\tproduct\tgate\tflake\tplanted\tunclassified\tmean_s\tmax_s\ttotal_s\n'; cat; }
+                    (runs[s] > cut[s] ? total[s] / (runs[s] - cut[s]) : 0), max[s], total[s]
+        }' "$ledger" | sort -t $'\t' -k11,11gr |
+        { printf 'step\truns\tinterrupted\tproduct\tgate\tflake\tplanted\tunclassified\tmean_s\tmax_s\ttotal_s\n'; cat; }
     ;;
 *) usage ;;
 esac

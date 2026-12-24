@@ -391,7 +391,7 @@ usage() {
 }
 with_build=0 probe gate-usage plant_marker "usage: tools/gate.sh" usage
 
-# G5: each stage's verdict + wall-clock lands in the step ledger as it ends (a red row
+# G5: each stage's verdict + wall-clock is final in the step ledger as it ends (a red row
 # `unclassified`; tree = the graded file set, an untracked file included); an unwritable ledger
 # fails the run, named.
 plant_ledger() { rm -rf .gate && mkdir -p .gate/ledger.tsv; }
@@ -412,6 +412,34 @@ ledger_rows() {
             bad = 1 } END { exit bad }' .gate/ledger.tsv
 }
 with_build=0 probe gate-ledger plant_ledger "ledger: cannot append" ledger_rows
+
+# G5: a gate killed mid-stage (SIGKILL: an OOM kill, a timeout, a lost connection end it no softer)
+# leaves the row of the stage it stopped, which tools/gate-ledger.sh lists as unclassified + classifies;
+# the stage ended before it keeps its verdict. The plant = a gate that writes no row at a stage's start.
+# shellcheck disable=SC2016  # tools/gate.sh's own text
+plant_ledger_start() { sed -i 's/^    ledger_start "$name"$/    :/; s/^                ledger_start "$name"$/                :/' tools/gate.sh; }
+ledger_killed() {
+    local i reds line
+    rm -rf .gate
+    # shellcheck disable=SC2016  # evaluated inside the run
+    run_main $'\nok-stage probe\nstuck-stage probe\n' \
+        'ok_stage() { return 0; }; stuck_stage() { printf "%s\n" "$BASHPID" >.gate/stuck; exec sleep 60; }
+        FVDEP_GATE_JOBS=1; mkdir -p .gate; printf "%s\n" "$BASHPID" >.gate/pid' --shard probe >/dev/null &
+    for ((i = 0; i < 300; i++)); do
+        [[ -s .gate/stuck ]] && break
+        sleep 0.1
+    done
+    kill -KILL "$(cat .gate/pid)" "$(cat .gate/stuck)"
+    wait
+    reds="$(bash tools/gate-ledger.sh)"
+    printf 'after the kill, gate-ledger.sh lists: %s\n' "${reds:-no interrupted stage}"
+    line="${reds%%:*}"
+    [[ "$reds" == *$'\tstuck-stage\t-\tstarted\tunclassified' && "$reds" != *$'\n'* ]] || return 1
+    awk -F'\t' '$4 == "ok-stage" && $6 == "green" && $7 == "-" { ok = 1 } END { exit !ok }' .gate/ledger.tsv || return 1
+    bash tools/gate-ledger.sh classify "$line" gate && [[ -z "$(bash tools/gate-ledger.sh)" &&
+        "$(bash tools/gate-ledger.sh summary)" == *$'\nstuck-stage\t1\t1\t0\t1\t0\t0\t0\t0.0\t0.0\t0.0'* ]]
+}
+with_build=0 probe gate-ledger-killed plant_ledger_start "lists: no interrupted stage" ledger_killed
 
 # tree-clean: a stage that writes into the graded file set fails the run, the file named; a stage
 # writing an ignored path does not.

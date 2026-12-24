@@ -36,6 +36,7 @@ log="$(mktemp -d)"
 trap 'rm -rf "$log"' EXIT
 pids=()
 for name in "${parallel[@]}"; do
+    ledger_start "$name"
     (
         t0="$(stamp)"
         ("${name//-/_}") >"$log/$name" 2>&1
@@ -53,7 +54,9 @@ for i in "${!parallel[@]}"; do
     rc=$?
     printf '\n=== %s ===\n' "${parallel[$i]}"
     cat "$log/${parallel[$i]}"
-    report "${parallel[$i]}" "$rc" "$(cat "$log/${parallel[$i]}.time")"
+    took="$(cat "$log/${parallel[$i]}.time")"
+    ledger_end "${parallel[$i]}" "$rc" "$took"
+    report "${parallel[$i]}" "$rc" "$took"
 done
 run_stages "${sequential[@]:1}"
 [[ $ledger_ok -eq 1 ]] || failed+=(ledger)

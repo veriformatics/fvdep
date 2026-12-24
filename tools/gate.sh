@@ -21,11 +21,13 @@ elapsed() {
 }
 
 # Step ledger = the record of which stages buy signal (`.agent/law/late.md` `Gate`): one TSV row
-# per stage per run, appended to the gitignored .gate/ledger.tsv of the run's root as the stage ends
-# (tools/vflab-run keeps it across runs). Columns: date (run start, UTC), tree (the graded file
-# set: tracked + untracked-unignored, so HEAD alone would miss uncommitted edits), kind (gate |
-# shard:NAME | fast), step, seconds, verdict (green | red), class (`-` | a red's `unclassified`
-# until tools/gate-ledger.sh classifies it). An unwritable ledger fails the run, named `ledger`.
+# per stage per run in the gitignored .gate/ledger.tsv of the run's root (tools/vflab-run keeps it
+# across runs), written as the stage starts (`started`) + finalized in place as it ends: a run killed
+# mid-stage leaves the row of each stage it stopped. Columns: date (run start, UTC), tree (the graded
+# file set: tracked + untracked-unignored, so HEAD alone would miss uncommitted edits), kind (gate |
+# shard:NAME | fast), step, seconds (`-` while started), verdict (started | green | red), class (`-` |
+# a red's + a started row's `unclassified` until tools/gate-ledger.sh classifies it). The run's own
+# shell alone writes it (one writer). An unwritable ledger fails the run, named `ledger`.
 ledger="$root/.gate/ledger.tsv"
 ledger_kind=""
 ledger_tree=unknown
@@ -49,39 +51,60 @@ ledger_begin() { # KIND
     ledger_tree="$(gated_tree)"
 }
 
-ledger_row() { # STEP RC SECONDS
-    local verdict=green class=- header=""
+# A stage's row as it starts.
+ledger_start() { # STEP
+    local header=""
     [[ -n "$ledger_kind" ]] || return 0
-    if [[ $2 -ne 0 ]]; then
-        verdict=red
-        class=unclassified
-    fi
     [[ -s "$ledger" ]] || header=$'date\ttree\tkind\tstep\tseconds\tverdict\tclass\n'
     if mkdir -p -- "${ledger%/*}" 2>/dev/null &&
-        printf '%s%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$header" "$ledger_date" "$ledger_tree" \
-            "$ledger_kind" "$1" "$3" "$verdict" "$class" 2>/dev/null >>"$ledger"; then
+        printf '%s%s\t%s\t%s\t%s\t-\tstarted\tunclassified\n' "$header" "$ledger_date" \
+            "$ledger_tree" "$ledger_kind" "$1" 2>/dev/null >>"$ledger"; then
         return 0
     fi
     printf 'ledger: cannot append to %s\n' "$ledger" >&2
     ledger_ok=0
 }
 
-# A finished stage: its rc line, its ledger row, its name among the failures.
+# The row's verdict as the stage ends: this run's started row of STEP rewritten (a new file renamed
+# over the ledger: a kill leaves the old one or the new one).
+ledger_end() { # STEP RC SECONDS
+    local verdict=green class=-
+    [[ -n "$ledger_kind" ]] || return 0
+    if [[ $2 -ne 0 ]]; then
+        verdict=red
+        class=unclassified
+    fi
+    if awk -F'\t' -v OFS='\t' -v d="$ledger_date" -v k="$ledger_kind" -v s="$1" -v t="$3" \
+        -v v="$verdict" -v c="$class" '
+            $1 == d && $3 == k && $4 == s && $6 == "started" { $5 = t; $6 = v; $7 = c; hit++ }
+            { print }
+            END { exit hit != 1 }' "$ledger" 2>/dev/null >"$ledger.new" &&
+        mv -f -- "$ledger.new" "$ledger" 2>/dev/null; then
+        return 0
+    fi
+    rm -f -- "$ledger.new" 2>/dev/null
+    printf 'ledger: cannot finalize the row of %s in %s\n' "$1" "$ledger" >&2
+    ledger_ok=0
+}
+
+# A finished stage: its rc line, its name among the failures.
 report() { # NAME RC SECONDS
     printf '%s rc=%d %ss\n' "$1" "$2" "$3"
-    ledger_row "$1" "$2" "$3"
     [[ $2 -eq 0 ]] || failed+=("$1")
     return 0
 }
 
 stage() {
-    local name="$1" start rc
+    local name="$1" start rc took
     shift
     start="$(stamp)"
+    ledger_start "$name"
     printf '\n=== %s ===\n' "$name"
     ("$@")
     rc=$?
-    report "$name" "$rc" "$(elapsed "$start")"
+    took="$(elapsed "$start")"
+    ledger_end "$name" "$rc" "$took"
+    report "$name" "$rc" "$took"
 }
 
 # Stage · CI shards. A full run takes every stage in this order, each running the function of its
@@ -963,8 +986,8 @@ part_ok() {
 
 # STAGE… at once (G1; bash ≥ 5.1: `wait -n -p`): at most `gate_jobs` running, their weights
 # (GATE_WEIGHTS) summed within `gate_budget` (a stage over it starts alone), started GATE_FIRST
-# first, then in the given order, each started as soon as it fits; each stage's block, rc line +
-# ledger row print in the given order once it + every earlier one has ended.
+# first, then in the given order, each started as soon as it fits; each stage's ledger row is final
+# as it ends, its block + rc line print in the given order once it + every earlier one has ended.
 pool() {
     local names=("$@") todo=() next=() name w p rc used=0 shown=0 jobs budget out
     local -A weight=() pid=() began=() result=()
@@ -980,6 +1003,7 @@ pool() {
             w="${weight[$name]:-1}"
             if [[ ${#pid[@]} -eq 0 ]] || ((${#pid[@]} < jobs && used + w <= budget)); then
                 began[$name]="$(stamp)"
+                ledger_start "$name"
                 "${name//-/_}" >"$out/$name" 2>&1 &
                 pid[$!]="$name"
                 used=$((used + w))
@@ -994,6 +1018,8 @@ pool() {
         unset "pid[$p]"
         used=$((used - ${weight[$name]:-1}))
         result[$name]="$rc $(elapsed "${began[$name]}")"
+        # shellcheck disable=SC2086  # "RC SECONDS" splits into two arguments
+        ledger_end "$name" ${result[$name]}
         while [[ $shown -lt ${#names[@]} && -n "${result[${names[shown]}]:-}" ]]; do
             name="${names[shown]}"
             printf '\n=== %s ===\n' "$name"
