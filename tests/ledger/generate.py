@@ -44,11 +44,13 @@ class Fixture:
     extra_residue: str = ""
     libs: list[str] = field(default_factory=list)
     extra_ledger: str = ""
+    # The namespace, when another module's: the same names over an edited body.
+    scope: str = ""
 
 
 def name_term(name: str, fixture: Fixture) -> str:
     # Single-backtick literals intentionally admit missing names: checker, not elaborator, decides.
-    full = name if "." in name else f"{PREFIX}.{fixture.name}.{name}"
+    full = name if "." in name else f"{PREFIX}.{fixture.scope or fixture.name}.{name}"
     return f"`{full}"
 
 
@@ -96,7 +98,7 @@ def render(fixture: Fixture) -> str:
     return (
         f"{imports}\n\n"
         f"/-! Contract-only fixture: {fixture.name}. Each checker invocation loads this module alone. -/\n\n"
-        f"namespace {PREFIX}.{fixture.name}\n\n"
+        f"namespace {PREFIX}.{fixture.scope or fixture.name}\n\n"
         f"{fixture.extra}\n\n"
         f"{fixture.plan}\n\n"
         f"{fixture.interpreter}\n\n"
@@ -116,7 +118,7 @@ def render(fixture: Fixture) -> str:
         f'    ruling := "{fixture.ruling}"\n'
         f"    boundary := {names(fixture.boundary, fixture)} }}{fixture.extra_residue}] }}\n\n"
         f"{fixture.extra_ledger}\n\n"
-        f"end {PREFIX}.{fixture.name}\n"
+        f"end {PREFIX}.{fixture.scope or fixture.name}\n"
     )
 
 
@@ -737,6 +739,26 @@ def fixtures() -> list[Fixture]:
             proof=f"theorem proof : {proposition} := by\n  intro args\n  exact And.intro rfl ({deep_proof})",
         )
     )
+    # L7's claim side: one statement over a claim-side definition that rests on another (`size`); the
+    # edits keep every name, the statement's term + the theorem: SpecEdit = `size`'s body, BodyEdit =
+    # the executed function's.
+    for edit, size, plan in [("", "", ""), ("SpecEdit", " + 0", ""), ("BodyEdit", "", " + 0")]:
+        base.append(
+            Fixture(
+                f"ClaimSide{edit}",
+                scope="ClaimSide",
+                extra=(
+                    f"def size (args : List String) : Nat := args.length{size}\n\n"
+                    "def Spec (args : List String) (n : Nat) : Prop := n = size args"
+                ),
+                plan=f"def plan (args : List String) : Nat := args.length{plan}",
+                statement="def statement : Prop := ∀ args : List String, Spec args (plan args)",
+                proof=(
+                    "theorem proof : ∀ args : List String, Spec args (plan args) := by\n"
+                    "  intro args\n  exact rfl"
+                ),
+            )
+        )
     return base
 
 

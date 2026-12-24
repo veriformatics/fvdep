@@ -181,6 +181,23 @@ while IFS=$'\t' read -r id label fixture want code spec action; do
             done
         fi
         ;;
+    claim-side)
+        # L7: three modules hold the same names. An edited body behind the statement moves its
+        # claim-side line alone; an edited body of the executed function moves nothing.
+        if write_clean; then
+            ok=1
+            for edit in SpecEdit BodyEdit; do
+                call "write-$edit" --write "$ct/$edit.raw" --module "$module$edit" \
+                    --ledger "$module.ledger" --spec "$root/tests/ledger/fixtures/$spec.spec"
+                [[ $actual -eq 0 ]] || ok=0
+                sed "s/$fixture$edit/$fixture/g" "$ct/$edit.raw" >"$ct/$edit.md"
+            done
+            cmp -s "$doc" "$ct/BodyEdit.md" || ok=0
+            moved="$(diff "$doc" "$ct/SpecEdit.md" | grep '^<')"
+            [[ $(wc -l <<<"$moved") -eq 1 && $moved == *"Claim side"* && $moved == *"$module.Spec"* &&
+                $moved == *"$module.size"* && $moved != *"$module.plan"* ]] || ok=0
+        fi
+        ;;
     usage-unknown)
         call usage --write "$doc" "${options[@]}" --unknown-ledger-option
         judge && ok=1

@@ -847,6 +847,13 @@ with_build=0 probe spec plant_spec "spec-lint:" bash -c 'source tools/gate.sh; s
 plant_doc_drift() { sed -i '1s/^/x/' docs/verification.md; }
 probe coverage plant_doc_drift "ledger: root: doc:" bash -c 'source tools/gate.sh; coverage'
 
+# coverage, L7's claim side: a claim-side definition's body edited, every term + proof beside it
+# unchanged → the statements resting on it render another hash.
+plant_claim_side() {
+    sed -i '/^def KernelSpec /{n;s/:= \(.*\)$/:= (fun x => x) (\1)/}' tool/FvdepCore/Evidence.lean
+}
+probe coverage-claim-side plant_claim_side "ledger: root: doc:" bash -c 'source tools/gate.sh; coverage'
+
 # coverage, U6 Q2's freeze: a table atom added under the same profile id → the `freeze` finding.
 plant_freeze() {
     sed -i 's/rule "Lean.Parser.Command.open" \["open"\],/rule "Lean.Parser.Command.open" ["open", "probe"],/' \

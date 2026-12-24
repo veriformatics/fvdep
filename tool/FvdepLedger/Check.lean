@@ -265,9 +265,70 @@ def compiledFlags (env : Environment) (c : Name) : List String :=
     | some (.opaqueInfo _) => ["opaque"]
     | _ => []
 
-/-- L2–L5 for one ledger; `axioms` = each claim theorem's axioms (computed in `CoreM`). -/
-def findings (env : Environment) (l : Ledger) (spec : String) (axioms : NameMap (Array Name)) :
-    Array Finding :=
+/-- L1 + L2 for one step: its findings + its entries — a step's program runs its generated call +
+every instance of its classes the embedded modules declare (its elaboration picks among them by the
+spec's types). `reach` = the roots' closure. -/
+def stepCheck (env : Environment) (reach : NameSet) (st : StepSource) :
+    Array Finding × Array Name :=
+  Id.run do
+    let mut out : Array Finding := #[]
+    let mut stepEntries : Array Name := #[]
+    unless reach.contains st.driver do
+      out := out.push ⟨"root", "step", s!"{st.driver}: no root reaches the step's driver"⟩
+    unless (closure env [st.driver]).contains st.embedded do
+      out := out.push ⟨"root", "step", s!"{st.driver} never reads {st.embedded}"⟩
+    match embeddedNames env st.embedded with
+    | .error e =>
+      out := out.push ⟨"root", "step", s!"{st.embedded}: {e}"⟩
+    | .ok ms =>
+      let inStep (n : Name) : Bool := (moduleOf env n).any ms.contains
+      for m in ms do
+        match env.getModuleIdx? m with
+        | none =>
+          out := out.push ⟨"root", "step", s!"{m}: no module of the environment"⟩
+        | some i =>
+          if ownedModule m then
+            for n in env.header.moduleData[i]!.constNames do
+              if let some ci := env.find? n then
+                let cls := ci.type.getForallBody.getAppFn.constName?
+                if Meta.isInstanceCore env n && cls.any st.classes.contains then
+                  stepEntries := stepEntries.push n
+          else
+            out := out.push ⟨"root", "step", s!"{m}: not an owned module"⟩
+      unless (closure env [st.driver]).contains st.call do
+        out := out.push ⟨"root", "step", s!"{st.driver} never reads {st.call}"⟩
+      match name env fuel (.const st.call []) with
+      | .error e =>
+        out := out.push ⟨"root", "step", s!"{st.call}: {e}"⟩
+      | .ok c =>
+        if inStep c && env.find? c matches some (.defnInfo _) then
+          stepEntries := stepEntries.push c
+        else
+          out := out.push ⟨"root", "step", s!"{c}: no definition of the step's modules"⟩
+      for c in st.classes do
+        unless inStep c && isClass env c do
+          out := out.push ⟨"root", "step", s!"{c}: no class of the step's modules"⟩
+    return (out, stepEntries)
+
+/-- The code fvdep runs: the roots' closure, the steps' (their findings beside). -/
+structure Executed where
+  reach : NameSet
+  stepReach : NameSet
+  steps : Array Finding
+
+def executed (env : Environment) (l : Ledger) : Executed :=
+  let reach := closure env ((roots l).map (·.main))
+  let checks := l.steps.map (stepCheck env reach)
+  { reach, stepReach := closure env (checks.flatMap (·.2.toList))
+    steps := checks.foldl (fun out c => out ++ c.1) #[] }
+
+def Executed.contains (x : Executed) (n : Name) : Bool :=
+  x.reach.contains n || x.stepReach.contains n
+
+/-- L2–L5 for one ledger; `x` = its executed code, `axioms` = each claim theorem's axioms (computed
+in `CoreM`). -/
+def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
+    (axioms : NameMap (Array Name)) : Array Finding :=
   Id.run do
     let mut out : Array Finding := #[]
     let root := "root"
@@ -282,47 +343,8 @@ def findings (env : Environment) (l : Ledger) (spec : String) (axioms : NameMap 
             out.push ⟨root, "root", s!"{rt.main} is not `fun a => {rt.interpreter} ({rt.plan} a)`"⟩
       | _ =>
         out := out.push ⟨root, "root", s!"{rt.main} is not a definition"⟩
-    let reach := closure env mains
-    -- L1 + L2 steps: a step's program runs its generated calls + every instance of its classes the
-    -- embedded modules declare (its elaboration picks among them by the spec's types).
-    let mut stepEntries : Array Name := #[]
-    for st in l.steps do
-      unless reach.contains st.driver do
-        out := out.push ⟨root, "step", s!"{st.driver}: no root reaches the step's driver"⟩
-      unless (closure env [st.driver]).contains st.embedded do
-        out := out.push ⟨root, "step", s!"{st.driver} never reads {st.embedded}"⟩
-      match embeddedNames env st.embedded with
-      | .error e =>
-        out := out.push ⟨root, "step", s!"{st.embedded}: {e}"⟩
-      | .ok ms =>
-        let inStep (n : Name) : Bool := (moduleOf env n).any ms.contains
-        for m in ms do
-          match env.getModuleIdx? m with
-          | none =>
-            out := out.push ⟨root, "step", s!"{m}: no module of the environment"⟩
-          | some i =>
-            if ownedModule m then
-              for n in env.header.moduleData[i]!.constNames do
-                if let some ci := env.find? n then
-                  let cls := ci.type.getForallBody.getAppFn.constName?
-                  if Meta.isInstanceCore env n && cls.any st.classes.contains then
-                    stepEntries := stepEntries.push n
-            else
-              out := out.push ⟨root, "step", s!"{m}: not an owned module"⟩
-        unless (closure env [st.driver]).contains st.call do
-          out := out.push ⟨root, "step", s!"{st.driver} never reads {st.call}"⟩
-        match name env fuel (.const st.call []) with
-        | .error e =>
-          out := out.push ⟨root, "step", s!"{st.call}: {e}"⟩
-        | .ok c =>
-          if inStep c && env.find? c matches some (.defnInfo _) then
-            stepEntries := stepEntries.push c
-          else
-            out := out.push ⟨root, "step", s!"{c}: no definition of the step's modules"⟩
-        for c in st.classes do
-          unless inStep c && isClass env c do
-            out := out.push ⟨root, "step", s!"{c}: no class of the step's modules"⟩
-    let stepReach := closure env stepEntries.toList
+    let ⟨reach, stepReach, steps⟩ := x
+    out := out ++ steps
     -- Coverage counts definitions (constructors + types are data shapes); auxiliary ones (matchers,
     -- `_proof_`, `_eq_`) sit in their parent's closure.
     let code :=
@@ -523,8 +545,64 @@ def pp (env : Environment) (e : Expr) : IO String := do
 
 def code (n : Name) : String := s!"`{n}`"
 
+/-! ### Claim side: what a statement rests on beside the executed code -/
+
+/-- A constructor or recursor stands for its inductive type. -/
+def shapeOf (env : Environment) (n : Name) : Name :=
+  match env.find? n with
+  | some (.ctorInfo c) => c.induct
+  | some (.recInfo r) => r.getMajorInduct
+  | _ => n
+
+/-- What constant `n` says: its type + value, an inductive type's type + its constructors'; a
+theorem = nothing (a proof is no content). -/
+def bodyOf (env : Environment) (n : Name) : List Expr :=
+  match env.find? n with
+  | some (.thmInfo _) => []
+  | some (.inductInfo i) => i.type :: i.ctors.flatMap (Freeze.terms env)
+  | _ => Freeze.terms env n
+
+/-- The owned constants outside the executed code that `prop` reaches through their bodies (never
+through an executed one's), sorted, each with its body's hash: an edit of one moves what the
+statement says while its own term stays. -/
+def claimSide (env : Environment) (x : Executed) (prop : Expr) : Array (Name × UInt64) :=
+  Id.run do
+    let runs (n : Name) : Bool :=
+      x.contains n ||
+        match env.find? n with
+        | some (.inductInfo i) => i.ctors.any x.contains
+        | _ => false
+    let mut todo := prop.getUsedConstants
+    let mut seen : NameSet := {}
+    let mut out : Array (Name × UInt64) := #[]
+    while h : todo.size > 0 do
+      let n := shapeOf env todo[todo.size - 1]
+      todo := todo.pop
+      if seen.contains n || !owned env n || runs n then
+        continue
+      seen := seen.insert n
+      let body := bodyOf env n
+      unless body.isEmpty do
+        out := out.push (n, body.foldl (fun h e => mixHash h e.hash) 7)
+        for e in body do
+          todo := todo ++ e.getUsedConstants
+    return out.qsort fun a b => a.1.toString < b.1.toString
+
+/-- L7's claim-side line: the definitions by name (their auxiliaries' bodies count in the hash
+alone) + one hash over every body. -/
+def claimSideLine (env : Environment) (x : Executed) (prop : Expr) : String :=
+  let side := claimSide env x prop
+  let shown :=
+    side.toList.filterMap fun p =>
+      let n := (privateToUserName? p.1).getD p.1
+      if auxiliary env p.1 && (n == p.1 || n.isInternal) then none else some (code n)
+  if side.isEmpty then "  Claim side: none.\n"
+  else
+    let h := side.foldl (fun h p => mixHash (mixHash h (hash p.1)) p.2) 11
+    s!"  Claim side (hash {hex h}): {", ".intercalate shown}.\n"
+
 /-- L7: the doc's bytes. -/
-def render (env : Environment) (l : Ledger) (decl : Name) : IO String := do
+def render (env : Environment) (l : Ledger) (x : Executed) (decl : Name) : IO String := do
   let reason (i : String) : String :=
     match l.residue.find? (·.id == i) with
     | some e => s!"`{i}` ({e.what})"
@@ -539,7 +617,9 @@ def render (env : Environment) (l : Ledger) (decl : Name) : IO String := do
       "Per row: `Residue` = the residue ids its claims assume; `Unproven (residue)` = the " ++
       "residue standing in for a part of the component with no theorem; a part tested as " ++
       "presentation (text a person reads, which no verdict, exit code or write reads back) is " ++
-      "named in the claim.\n\n" ++
+      "named in the claim. Per statement: `Claim side` = fvdep's own definitions it rests on " ++
+      "outside the executed code, + one hash over their bodies: a moved hash = what the " ++
+      "statement says may have moved, its faithfulness review is owed.\n\n" ++
       "".intercalate
         ((roots l).map fun rt =>
           s!"Root: {code rt.main} = {code rt.interpreter} (interpreter) applied to " ++
@@ -572,7 +652,8 @@ def render (env : Environment) (l : Ledger) (decl : Name) : IO String := do
       let prop := (statementOf env st).getD (.const st [])
       out :=
         out ++ s!"- Statement {code st} (hash {hex prop.hash}), proved by {code th}:\n\n" ++
-          s!"  ```lean\n  {"\n  ".intercalate ((← pp env prop).splitOn "\n")}\n  ```\n"
+          s!"  ```lean\n  {"\n  ".intercalate ((← pp env prop).splitOn "\n")}\n  ```\n" ++
+          claimSideLine env x prop
     let cited := r.residue ++ r.unproven
     let boundary := (l.residue.filter (cited.contains ·.id)).flatMap (·.boundary)
     let uninterpreted := (closure env [r.subject]).toList.filter boundary.contains |>.map code
@@ -703,7 +784,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
     catch e =>
       IO.eprintln s!"ledger: usage: cannot read {a.spec}: {e}"
       return 2
-  let mut fs := findings env l spec (← axiomsOf env l)
+  let x := executed env l
+  let mut fs := findings env l x spec (← axiomsOf env l)
   -- U6 Q2, U7 V3, U9 S9: each frozen identity's record = its id + the digest of its content.
   for (fz, fr, wr) in a.freezes do
     match Freeze.currentOf env fz.spec with
@@ -735,7 +817,7 @@ unsafe def main (argv : List String) : IO UInt32 := do
     return 1
   unless fs.isEmpty do
     return (← report fs)
-  let text ← render env l a.ledger
+  let text ← render env l x a.ledger
   unless a.write do
     let old ←
       try

@@ -88,3 +88,4 @@ T79	constructor index of a one-constructor type	ConstructorIndexSingle	1	compile
 T80	constructor-index implementation implemented by another constant	ConstructorIndexChained	1	compiled	open	negative
 T81	constructor-index implementation with an extern	ConstructorIndexExtern	1	compiled	open	negative
 T82	constructor-index implementation compiled from another declaration	ConstructorIndexUnsafeRec	1	compiled	open	negative
+T75	a body edit behind a statement moves its claim side, one of the executed code nothing	ClaimSide	0	-	open	claim-side
