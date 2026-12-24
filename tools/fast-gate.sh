@@ -12,6 +12,7 @@ cd -- "$root" || exit 1
 source tools/gate.sh
 registry_ok || exit 2
 knobs_ok || exit 2
+host_lock || exit 2
 start="$(stamp)"
 ledger_begin fast
 

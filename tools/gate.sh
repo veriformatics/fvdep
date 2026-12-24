@@ -980,6 +980,25 @@ knobs_ok() {
     return 1
 }
 
+# One fvdep gate at a time on vflab (contract U1 G7): two in one slice turn a fixed deadline inside a
+# stage into a red. A gate waits for the lock, says so + holds it until its process tree ends (each
+# child inherits the descriptor). The lock lies beside the workspaces of tools/vflab-run (its wait counts
+# in FVDEP_VFLAB_TIMEOUT); a host without that directory (a CI runner, a clone) takes none. A gate inside a
+# gate (a probe's) runs under its caller's lock: FVDEP_GATE_HELD.
+host_lock() {
+    local dir="$HOME/gate/ws" fd
+    [[ -z ${FVDEP_GATE_HELD:-} && -d $dir ]] || return 0
+    if ! { exec {fd}>>"$dir/fvdep-gate.host-lock"; } 2>/dev/null; then
+        printf 'gate: cannot open the host lock in %s\n' "$dir" >&2
+        return 1
+    fi
+    if ! flock -n "$fd"; then
+        printf 'gate: another fvdep gate runs on this host; waiting for it\n'
+        flock "$fd" || return 1
+    fi
+    export FVDEP_GATE_HELD=1
+}
+
 # FVDEP_PROBE_PART (SHARD): unset, or k/PROBE_PARTS (1 ≤ k ≤ PROBE_PARTS) under `--shard probes`;
 # else rc 2 before any stage — a stray part would let a `probes` stage pass on a fraction of them.
 part_ok() {
@@ -1075,6 +1094,7 @@ main() {
     fi
     knobs_ok || exit 2
     part_ok "$shard" || exit 2
+    host_lock || exit 2
     start="$(stamp)"
     if [[ -n "$shard" ]]; then ledger_begin "shard:$shard"; else ledger_begin gate; fi
     mapfile -t rows <<<"$STAGES"

@@ -26,6 +26,7 @@ for name in "${names[@]}"; do
         exit 2
     }
 done
+host_lock || exit 2
 printf 'gate-measure: %s CPUs, cap %s\n' "$(nproc)" "$(cat "$cg/memory.max")"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT

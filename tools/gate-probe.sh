@@ -441,6 +441,26 @@ ledger_killed() {
 }
 with_build=0 probe gate-ledger-killed plant_ledger_start "lists: no interrupted stage" ledger_killed
 
+# G7: two gates started at once on a host with vflab's workspace directory run one after the other: both
+# green, the second says it waits. The plant = a gate that takes no lock (their stages overlap).
+plant_host_lock() { sed -i 's/^    host_lock || exit 2$/    :/' tools/gate.sh; }
+host_locked() {
+    local h i out
+    h="$(mktemp -d)" && mkdir -p "$h/gate/ws"
+    for i in 1 2; do
+        # shellcheck disable=SC2016  # evaluated inside the run
+        (export HOME="$h" && unset FVDEP_GATE_HELD && run_main $'\nmarked-stage probe\n' \
+            'marked_stage() { mkdir "$HOME/one" || { echo "two gates at once"; return 9; }; sleep 2; rmdir "$HOME/one"; }' \
+            --shard probe) >"$h/$i" &
+    done
+    wait
+    out="$(cat "$h/1" "$h/2")"
+    rm -rf "$h"
+    printf '%s\n' "$out"
+    [[ "$(grep -c '^gate rc=0 ' <<<"$out")" == 2 && "$(grep -c 'waiting for it$' <<<"$out")" == 1 ]]
+}
+with_build=0 probe gate-host-lock plant_host_lock "two gates at once" host_locked
+
 # tree-clean: a stage that writes into the graded file set fails the run, the file named; a stage
 # writing an ignored path does not.
 tree_written() {
