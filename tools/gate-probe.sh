@@ -1316,6 +1316,15 @@ probe option-warningAsError plant_marker "rejected only while warningAsError is 
 dupns() { owned linter.extra.dupNamespace 'def Fvdep.Fvdep.probeDup : Nat := 0'; }
 probe option-dupNamespace plant_marker "rejected only while linter.extra.dupNamespace is set" dupns
 
+# lean-build's compiled C: a literal past 2^64 left inline (closed-term extraction off, as before
+# Lean moved such a literal into an _init_ function) → named with its function.
+plant_literal() {
+    printf '\n%s\n%s\n' 'set_option compiler.extract_closed false in' \
+        'def probeLiteral (n : Nat) : Bool := n == 18446744073709551616' >>tool/Main.lean
+}
+probe literals plant_literal 'literals: Main.c: lp_fvdeptool_probeLiteral parses a decimal literal' \
+    bash -c 'source tools/gate.sh; lean_build'
+
 # ci-gate: a run whose shard job was skipped is not green (fixtures of `gh run view --json jobs`).
 ci_verdict() {
     local doc missing

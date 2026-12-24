@@ -225,7 +225,6 @@ def Limits.exportCap (l : Limits) : Nat := l.exportBytes.getD l.fileCap
 
 /-- bwrap's tmpfs size cap: bubblewrap 0.11.1 refuses a larger `--size` at setup (`--size (for
 tmpfs) is limited to 9223372036854775807`), like `--size 0`. -/
-@[noinline]
 def tmpfsMax : Nat := 9223372036854775807
 
 /-- T3's bounds + relation (A1; U7 part B L1: over the effective values): the deadline, the tmp

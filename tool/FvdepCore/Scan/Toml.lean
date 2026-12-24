@@ -25,9 +25,7 @@ def maxDepth : Nat := 64
 /-- B2: the largest decoded key or string, in UTF-8 bytes. -/
 def maxScalar : Nat := 65536
 
-/-- M3: the largest integer magnitude, 2^63 − 1 (−2^63 refused). `@[noinline]`: a folded literal
-past 2^32 compiles to a GMP parse at each use. -/
-@[noinline]
+/-- M3: the largest integer magnitude, 2^63 − 1 (−2^63 refused). -/
 def maxInt : Nat := 2 ^ 63 - 1
 
 /-- A refusal inside the reader: the number of characters left at its position + its cause. -/

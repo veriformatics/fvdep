@@ -9,9 +9,7 @@ namespace FvdepCore.Grow.Text
 
 open FvdepCore.Ids FvdepCore.Package.Grammar
 
-/-- S4 `<t>`'s bound: 9999-12-31T23:59:59Z in POSIX seconds. `@[noinline]`: a literal past 2^32
-compiles to a GMP parse at each use. -/
-@[noinline]
+/-- S4 `<t>`'s bound: 9999-12-31T23:59:59Z in POSIX seconds. -/
 def maxTime : Nat := 253402300799
 
 /-- The text after `p` when `cs` begins with it. -/

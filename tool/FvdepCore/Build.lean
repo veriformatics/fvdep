@@ -417,8 +417,7 @@ def fingerprintOf (b : ByteArray) : Option Fingerprint := do
 
 /-! ## K3 + K5 cache settings -/
 
-/-- K5's default soft target: 4 GiB (`@[noinline]`: a literal ≥ 2^32 is parsed at each use). -/
-@[noinline]
+/-- K5's default soft target: 4 GiB. -/
 def defaultCacheBytes : Nat := 4294967296
 
 /-- T3's cache limits (U5 defaults; U7 qualifies the production values): a fill's own deadline

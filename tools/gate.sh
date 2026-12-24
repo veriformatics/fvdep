@@ -245,11 +245,13 @@ pinned() { bash tools/fetch-tools.sh "$1" >&2 && printf '%s' "$root/.tools/bin/$
 tools() { bash tools/fetch-tools.sh; }
 
 # Type-check + lint in one build: leanOptions carry autoImplicit off, warningAsError + the extra
-# core linters (probes plant one violation per option).
+# core linters (probes plant one violation per option). Then the compiled C of the shipped modules:
+# no decimal literal parsed per evaluation (tools/check-literals.py).
 lean_build() {
     local rc=0
     lake build "${ROOT_TARGETS[@]}" || rc=1
     (cd tool && lake build "${TOOL_TARGETS[@]}") || rc=1
+    [[ $rc -ne 0 ]] || python3 -I tools/check-literals.py || rc=1
     return $rc
 }
 
