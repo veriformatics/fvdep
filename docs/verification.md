@@ -8293,7 +8293,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Oracle.SampleRead`
 
 - Contract: U10 C6
-- Claim: The sample step's output reads as records exactly when it is the count line of some s from 1 to 4096 + s + w records, each W1's arguments line of values of the signature's types + W2's result line of a reply the result type admits, every line LF-terminated, nothing after the last record (`sampleReadExact`); the refusal texts = tested presentation.
+- Claim: The sample step's output reads as records exactly when it is the count line of some s from 1 to 4096 + s + w records, each W1's arguments line of values of the signature's types + W2's result line of a reply the result type admits, every line LF-terminated, nothing after the last record (`sampleReadExact`). The emission of a model serving 1 to 4096 samples + the witnesses with admitted replies reads back as exactly those inputs' values + replies in order (`emissionRead`); each served shape over the served representations serves every input with its own value's reply (`modelServed`, `servedLawful`). The refusal texts = tested presentation.
 - Subject: `FvdepCore.Oracle.SampleRead.read`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.SampleReadClaims.sampleReadExact` (hash 0x5598f883), proved by `FvdepAudit.Oracle.SampleRead.Proof.read_exact`:
@@ -8313,6 +8313,57 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   ∀ (l : List UInt8), l ∈ FvdepAudit.Oracle.SampleRead.Spec.outLines s rs → ¬10 ∈ l
   ```
   Claim side (hash 0xb34d8e1b64a5535a): `FvdepAudit.Oracle.SampleRead.Spec.RecordOk`, `FvdepAudit.Oracle.SampleRead.Spec.argsBytes`, `FvdepAudit.Oracle.SampleRead.Spec.countBytes`, `FvdepAudit.Oracle.SampleRead.Spec.outLines`, `FvdepAudit.Oracle.SampleRead.Spec.recordLines`, `FvdepAudit.Oracle.Spec.framed`, `FvdepAudit.Oracle.Spec.lineBytes`, `FvdepAudit.Oracle.Wire.Spec.Typed`, `FvdepAudit.Oracle.Wire.Spec.argsLayout`, `FvdepAudit.Oracle.Wire.Spec.buildLayout`, `FvdepAudit.Oracle.Wire.Spec.dec`, `FvdepAudit.Oracle.Wire.Spec.hexBytes`, `FvdepAudit.Oracle.Wire.Spec.hexChar`, `FvdepAudit.Oracle.Wire.Spec.hexOf`, `FvdepAudit.Oracle.Wire.Spec.identLayout`, `FvdepAudit.Oracle.Wire.Spec.intLayout`, `FvdepAudit.Oracle.Wire.Spec.joined`, `FvdepAudit.Oracle.Wire.Spec.orderingLayout`, `FvdepAudit.Oracle.Wire.Spec.resultLayout`, `FvdepAudit.Oracle.Wire.Spec.tokenLayout`, `FvdepAudit.Oracle.Wire.Spec.utf8Bytes`, `FvdepAudit.Oracle.Wire.Spec.versionLayout`.
+- Statement `FvdepLedger.Rows.SampleReadClaims.emissionRead` (hash 0x4253682a), proved by `FvdepAudit.Oracle.SampleRead.Link.emission_read`:
+
+  ```lean
+  ∀ {X F : Type} [inst : FvdepCore.Oracle.Sample.Args X] [inst_1 : FvdepCore.Oracle.Wire.Serve F]
+    (op : String) (f : F) (xs ws : List X) (r : X → FvdepCore.Protocol.Reply),
+    1 ≤ xs.length →
+      xs.length ≤ 4096 →
+        (∀ (x : X), x ∈ xs ++ ws → FvdepAudit.Oracle.SampleRead.Spec.Serves f x (r x)) →
+          FvdepCore.Oracle.SampleRead.read
+              { op := op, args := FvdepCore.Oracle.Wire.Serve.args F,
+                result := FvdepCore.Oracle.Wire.Serve.rty F }
+              ws.length (FvdepCore.Oracle.Sample.emit f xs ws).toUTF8 =
+            Except.ok (List.map (fun x => (FvdepCore.Oracle.Sample.Args.vals x, r x)) (xs ++ ws))
+  ```
+  Claim side (hash 0x83bbf3cfa2eeecff): `FvdepAudit.Oracle.SampleRead.Spec.Serves`, `FvdepAudit.Oracle.Wire.Spec.Typed`, `FvdepAudit.Oracle.Wire.Spec.buildLayout`, `FvdepAudit.Oracle.Wire.Spec.dec`, `FvdepAudit.Oracle.Wire.Spec.hexBytes`, `FvdepAudit.Oracle.Wire.Spec.hexChar`, `FvdepAudit.Oracle.Wire.Spec.hexOf`, `FvdepAudit.Oracle.Wire.Spec.identLayout`, `FvdepAudit.Oracle.Wire.Spec.intLayout`, `FvdepAudit.Oracle.Wire.Spec.joined`, `FvdepAudit.Oracle.Wire.Spec.orderingLayout`, `FvdepAudit.Oracle.Wire.Spec.resultLayout`, `FvdepAudit.Oracle.Wire.Spec.tokenLayout`, `FvdepAudit.Oracle.Wire.Spec.utf8Bytes`, `FvdepAudit.Oracle.Wire.Spec.versionLayout`.
+- Statement `FvdepLedger.Rows.SampleReadClaims.modelServed` (hash 0xc891fda7), proved by `FvdepAudit.Oracle.SampleRead.Link.model_served`:
+
+  ```lean
+  ∀ {α β γ : Type} [inst : FvdepCore.Oracle.Wire.Native α] [inst_1 : FvdepCore.Oracle.Wire.Native β]
+    [inst_2 : FvdepCore.Oracle.Wire.Native γ],
+    FvdepAudit.Oracle.SampleRead.Spec.Lawful α →
+      FvdepAudit.Oracle.SampleRead.Spec.Lawful β →
+        FvdepAudit.Oracle.SampleRead.Spec.Lawful γ →
+          (∀ (f : α → γ) (x : α),
+              FvdepAudit.Oracle.SampleRead.Spec.Serves f x
+                (FvdepCore.Protocol.Reply.ok (FvdepCore.Oracle.Wire.Native.toVal (f x)))) ∧
+            (∀ (f : α → Option γ) (x : α),
+                FvdepAudit.Oracle.SampleRead.Spec.Serves f x
+                  (FvdepAudit.Oracle.SampleRead.Spec.optReply (f x))) ∧
+              (∀ (f : α → β → γ) (p : α × β),
+                  FvdepAudit.Oracle.SampleRead.Spec.Serves f p
+                    (FvdepCore.Protocol.Reply.ok
+                      (FvdepCore.Oracle.Wire.Native.toVal (f p.fst p.snd)))) ∧
+                ∀ (f : α → β → Option γ) (p : α × β),
+                  FvdepAudit.Oracle.SampleRead.Spec.Serves f p
+                    (FvdepAudit.Oracle.SampleRead.Spec.optReply (f p.fst p.snd))
+  ```
+  Claim side (hash 0xa4bbf3119345d69e): `FvdepAudit.Oracle.SampleRead.Spec.Lawful`, `FvdepAudit.Oracle.SampleRead.Spec.Serves`, `FvdepAudit.Oracle.SampleRead.Spec.optReply`, `FvdepAudit.Oracle.Wire.Spec.Typed`, `FvdepAudit.Oracle.Wire.Spec.buildLayout`, `FvdepAudit.Oracle.Wire.Spec.dec`, `FvdepAudit.Oracle.Wire.Spec.hexBytes`, `FvdepAudit.Oracle.Wire.Spec.hexChar`, `FvdepAudit.Oracle.Wire.Spec.hexOf`, `FvdepAudit.Oracle.Wire.Spec.identLayout`, `FvdepAudit.Oracle.Wire.Spec.intLayout`, `FvdepAudit.Oracle.Wire.Spec.joined`, `FvdepAudit.Oracle.Wire.Spec.orderingLayout`, `FvdepAudit.Oracle.Wire.Spec.resultLayout`, `FvdepAudit.Oracle.Wire.Spec.tokenLayout`, `FvdepAudit.Oracle.Wire.Spec.utf8Bytes`, `FvdepAudit.Oracle.Wire.Spec.versionLayout`.
+- Statement `FvdepLedger.Rows.SampleReadClaims.servedLawful` (hash 0xaaf03dd), proved by `FvdepAudit.Oracle.SampleRead.Link.served_lawful`:
+
+  ```lean
+  FvdepAudit.Oracle.SampleRead.Spec.Lawful (List UInt8) ∧
+    FvdepAudit.Oracle.SampleRead.Spec.Lawful ByteArray ∧
+      FvdepAudit.Oracle.SampleRead.Spec.Lawful (List Char) ∧
+        FvdepAudit.Oracle.SampleRead.Spec.Lawful (List UInt16) ∧
+          FvdepAudit.Oracle.SampleRead.Spec.Lawful Nat ∧
+            FvdepAudit.Oracle.SampleRead.Spec.Lawful Int ∧
+              FvdepAudit.Oracle.SampleRead.Spec.Lawful Ordering ∧
+                FvdepAudit.Oracle.SampleRead.Spec.Lawful Fvdep.Semver.Version.V1_0_0.Version
+  ```
+  Claim side (hash 0x9d87657268c7241d): `FvdepAudit.Oracle.SampleRead.Spec.Lawful`.
 - Uninterpreted: none
 - Residue: `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
 - Unproven (residue): none

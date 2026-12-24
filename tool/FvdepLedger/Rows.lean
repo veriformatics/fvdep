@@ -71,6 +71,7 @@ import FvdepAudit.Oracle.Parts.Proof
 import FvdepAudit.Oracle.Proof
 import FvdepAudit.Oracle.Resolve.Proof
 import FvdepAudit.Oracle.Sample.Proof
+import FvdepAudit.Oracle.SampleRead.Link
 import FvdepAudit.Oracle.SampleRead.Proof
 import FvdepAudit.Oracle.Wire.Serve
 import FvdepAudit.Package.Grammar.Spelling
@@ -6552,6 +6553,39 @@ def sampleReadExact : Prop :=
           (∀ r ∈ rs, RecordOk sig r) ∧
           b.data.toList = framed (outLines s rs) ∧ ∀ l ∈ outLines s rs, 0x0A ∉ l
 
+/-- U10 C6 `emissionRead`: a model serving each of 1–4,096 samples + each witness with an admitted
+reply → the reader returns from its emission's bytes exactly those inputs' values + replies, the
+samples then the witnesses. -/
+def emissionRead : Prop :=
+  ∀ {X F : Type} [Sample.Args X] [Wire.Serve F] (op : String) (f : F) (xs ws : List X)
+    (r : X → Reply),
+    1 ≤ xs.length →
+      xs.length ≤ 4096 →
+      (∀ x ∈ xs ++ ws, Serves f x (r x)) →
+      SampleRead.read ⟨op, Wire.Serve.args F, Wire.Serve.rty F⟩ ws.length
+          (Sample.emit f xs ws).toUTF8 =
+        .ok ((xs ++ ws).map fun x => (Sample.Args.vals x, r x))
+
+/-- U10 C6 `modelServed`: over lawful representations a model of each served shape (one argument or
+a pair's two, a plain or an optional result) serves every input with its own value's reply. -/
+def modelServed : Prop :=
+  ∀ {α β γ : Type} [Wire.Native α] [Wire.Native β] [Wire.Native γ],
+    Lawful α →
+      Lawful β →
+      Lawful γ →
+      (∀ (f : α → γ) (x : α), Serves f x (.ok (Wire.Native.toVal (f x)))) ∧
+        (∀ (f : α → Option γ) (x : α), Serves f x (optReply (f x))) ∧
+        (∀ (f : α → β → γ) (p : α × β), Serves f p (.ok (Wire.Native.toVal (f p.1 p.2)))) ∧
+        ∀ (f : α → β → Option γ) (p : α × β), Serves f p (optReply (f p.1 p.2))
+
+/-- U10 C6 `servedLawful`: every served representation is lawful. -/
+def servedLawful : Prop :=
+  Lawful (List UInt8) ∧
+    Lawful ByteArray ∧
+    Lawful (List Char) ∧
+    Lawful (List UInt16) ∧
+    Lawful Nat ∧ Lawful Int ∧ Lawful Ordering ∧ Lawful Fvdep.Semver.Version.V1_0_0.Version
+
 end FvdepLedger.Rows.SampleReadClaims
 
 namespace FvdepLedger.Rows.OracleClaims
@@ -11291,10 +11325,17 @@ def sampleReadRow : Row :=
       "The sample step's output reads as records exactly when it is the count line of some s " ++
         "from 1 to 4096 + s + w records, each W1's arguments line of values of the signature's " ++
         "types + W2's result line of a reply the result type admits, every line LF-terminated, " ++
-        "nothing after the last record (`sampleReadExact`); the refusal texts = tested " ++
-        "presentation."
+        "nothing after the last record (`sampleReadExact`). The emission of a model serving 1 " ++
+        "to " ++
+        "4096 samples + the witnesses with admitted replies reads back as exactly those inputs' " ++
+        "values + replies in order (`emissionRead`); each served shape over the served " ++
+        "representations serves every input with its own value's reply (`modelServed`, " ++
+        "`servedLawful`). The refusal texts = tested presentation."
     claims :=
-      [(``SampleReadClaims.sampleReadExact, ``FvdepAudit.Oracle.SampleRead.Proof.read_exact)]
+      [(``SampleReadClaims.sampleReadExact, ``FvdepAudit.Oracle.SampleRead.Proof.read_exact),
+        (``SampleReadClaims.emissionRead, ``FvdepAudit.Oracle.SampleRead.Link.emission_read),
+        (``SampleReadClaims.modelServed, ``FvdepAudit.Oracle.SampleRead.Link.model_served),
+        (``SampleReadClaims.servedLawful, ``FvdepAudit.Oracle.SampleRead.Link.served_lawful)]
     subject := ``FvdepCore.Oracle.SampleRead.read
     path := []
     noCaller := "support"

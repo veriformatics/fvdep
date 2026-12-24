@@ -1,4 +1,5 @@
 import FvdepAudit.Oracle.Spec
+import FvdepCore.Oracle.Sample
 import FvdepCore.Protocol
 
 /-! Spec of the sample step's output (contract `docs/contracts/U10-profiles.md` C6), written apart
@@ -7,7 +8,7 @@ W2's result line) as UTF-8, every line LF-terminated; a record well-formed under
 
 namespace FvdepAudit.Oracle.SampleRead.Spec
 
-open FvdepCore.Protocol FvdepAudit.Oracle.Spec FvdepAudit.Oracle.Wire.Spec
+open FvdepCore.Protocol FvdepCore.Oracle FvdepAudit.Oracle.Spec FvdepAudit.Oracle.Wire.Spec
 
 -- The layouts rest on core's noncomputable UTF-8 encoder: no spec runs.
 noncomputable section
@@ -30,6 +31,23 @@ def outLines (s : Nat) (rs : List (List Val × Reply)) : List (List UInt8) :=
 the result type admits. -/
 def RecordOk (sig : Sig) (r : List Val × Reply) : Prop :=
   r.1.map Val.ty = sig.args ∧ Typed sig.result r.2
+
+/-- C6: a representation the served calls round-trip: `ofVal` inverts `toVal` + refuses every other
+value; its values carry its protocol type. -/
+def Lawful (α : Type) [Wire.Native α] : Prop :=
+  (∀ (v : Val) (x : α), (Wire.Native.ofVal v : Option α) = some x ↔ v = Wire.Native.toVal x) ∧
+    ∀ x : α, (Wire.Native.toVal x).ty = Wire.Native.ty α
+
+/-- C6: `f` serves the input `x` with the reply `r`: the input's values have the argument types,
+the result type admits `r`, the served call gives `r`'s line. -/
+def Serves {X F : Type} [Sample.Args X] [Wire.Serve F] (f : F) (x : X) (r : Reply) : Prop :=
+  (Sample.Args.vals x).map Val.ty = Wire.Serve.args F ∧
+    Typed (Wire.Serve.rty F) r ∧ Wire.Serve.call f (Sample.Args.vals x) = some (resultLayout r)
+
+/-- C6: an optional result's reply. -/
+def optReply {β : Type} [Wire.Native β] : Option β → Reply
+  | some b => .ok (Wire.Native.toVal b)
+  | none => .err
 
 end
 
