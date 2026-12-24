@@ -277,6 +277,15 @@ def grandchild(tmp: Path) -> None:
     need(gone(marker, 5), f"a detached grandchild outlived its step: {holders(marker)}")
 
 
+def started(marker: str) -> None:
+    """The step's own python runs (30 s at most)."""
+    end = time.monotonic() + 30
+    while time.monotonic() < end and not any(
+            Path(f"/proc/{q}/cmdline").read_bytes().startswith(PY.encode())
+            for q in holders(marker) if Path(f"/proc/{q}/cmdline").exists()):
+        time.sleep(0.1)
+
+
 @case("G1.supervisor-kill", "pdeathsig")
 def supervisor_kill(tmp: Path) -> None:
     marker = "g1-orphan-" + secrets.token_hex(8)
@@ -284,17 +293,71 @@ def supervisor_kill(tmp: Path) -> None:
             f"import time; time.sleep(300)  # {marker}"]
     p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        end = time.monotonic() + 30
-        while time.monotonic() < end and not any(
-                Path(f"/proc/{q}/cmdline").read_bytes().startswith(PY.encode())
-                for q in holders(marker) if Path(f"/proc/{q}/cmdline").exists()):
-            time.sleep(0.1)
+        started(marker)
         p.kill()
         p.wait()
         need(gone(marker, 10), f"a step process outlived its killed supervisor: {holders(marker)}")
     finally:
         if p.poll() is None:
             p.kill()
+
+
+# The runner's four-channel poll fails with ENOMEM once the flag file exists; fvdep-dev then stays
+# alive past its error (an exit handler), so nothing but the runner itself ends the step.
+POLL_FAULT = r"""#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <errno.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static void stay(void) { sleep(60); }
+
+__attribute__((constructor)) static void init(void) {
+    if (strcmp(program_invocation_short_name, "fvdep-dev") == 0) atexit(stay);
+}
+
+int poll(struct pollfd *fds, nfds_t n, int timeout) {
+    static int (*real)(struct pollfd *, nfds_t, int);
+    if (n == 4 && access(getenv("FVDEP_POLL_FAULT"), F_OK) == 0) {
+        errno = ENOMEM;
+        return -1;
+    }
+    if (real == NULL) real = (int (*)(struct pollfd *, nfds_t, int))dlsym(RTLD_NEXT, "poll");
+    return real(fds, n, timeout);
+}
+"""
+
+
+@case("G4.poll-failure", "poll")
+def poll_failure(tmp: Path) -> None:
+    """The runner's wait fails mid-step in a process that lives on: the step's processes end with
+    the error (R4), reaped, not at the deadline or with their supervisor."""
+    (tmp / "fault.c").write_text(POLL_FAULT)
+    subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Werror", "-shared", "-fPIC", "-o",
+                    str(tmp / "fault.so"), str(tmp / "fault.c"), "-ldl"], check=True)
+    marker, flag = "g4-poll-" + secrets.token_hex(8), tmp / "fail"
+    env = dict(os.environ, LD_PRELOAD=str(tmp / "fault.so"), FVDEP_POLL_FAULT=str(flag))
+    argv = [str(DEV), "sandbox", "run", "--deadline", "120", "--", PY, "-I", "-c",
+            f"import time; time.sleep(300)  # {marker}"]
+    with open(tmp / "err", "wb") as err:
+        p = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=err, env=env)
+    try:
+        started(marker)
+        need(holders(marker) != [p.pid], "the step never started")
+        flag.touch()
+        end = time.monotonic() + 5  # drainGrace
+        while (left := [q for q in holders(marker) if q != p.pid]) and time.monotonic() < end:
+            time.sleep(0.1)
+        need(p.poll() is None, "control: the supervisor ended before the check")
+        need(not left, f"the step outlived its runner's error: {left}")
+        need("poll: " in (tmp / "err").read_text(), f"stderr: {(tmp / 'err').read_text()[:300]}")
+        children = [t.read_text() for t in Path(f"/proc/{p.pid}/task").glob("*/children")]
+        need(not "".join(children).strip(), f"unreaped children: {children}")
+    finally:
+        p.kill()
+        p.wait()
 
 
 # 64 KiB files, below the per-file cap (1 MiB / 8): the tmpfs size stops them, not RLIMIT_FSIZE.

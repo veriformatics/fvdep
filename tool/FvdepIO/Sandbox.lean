@@ -184,9 +184,17 @@ def Pumps.add (keep frameCap : Nat) (p : Pumps) (ch : Nat) (chunk : ByteArray) :
         overflow := true, frame := .empty }
     else { p with frame := p.frame ++ chunk }
 
+/-- bwrap's own exit (its status descriptor carries the step's; `EINTR` retried). -/
+partial def reap (pid : UInt32) : IO Unit := do
+  match ← FvdepIO.Spawn.wait pid with
+  | .error 4 =>
+    reap pid
+  | _ =>
+    pure ()
+
 /-- R3 + R4: every channel read to its end; the deadline (monotonic ms) kills bwrap once, then
-the channels still drain for at most `drainGrace` (the pid namespace dies with bwrap ⇒ every writer
-closes). -/
+the channels still drain for at most `drainGrace` (the pid namespace dies with bwrap, so every
+writer closes). A failed wait ends the step before the error does. -/
 partial def pump (pid : UInt32) (chans : Array (Nat × Nat)) (deadline : Nat) (killed : Bool)
     (keep frameCap : Nat) (p : Pumps) : IO (Pumps × Bool) := do
   if chans.isEmpty then
@@ -211,6 +219,12 @@ partial def pump (pid : UInt32) (chans : Array (Nat × Nat)) (deadline : Nat) (k
   | .error 4 =>
     pump pid chans deadline killed keep frameCap p
   | .error e =>
+    -- Without a wait nothing sees the deadline: killed + reaped here, never left to its
+    -- supervisor's own end.
+    discard <| FvdepIO.Spawn.kill pid 9
+    for (fd, _) in chans do
+      discard <| FvdepIO.Sys.Native.close fd.toUInt32
+    reap pid
     throw (IO.userError s!"poll: {FvdepIO.Spawn.errnoText e}")
   | .ok revents =>
     let mut p := p
@@ -231,14 +245,6 @@ partial def pump (pid : UInt32) (chans : Array (Nat × Nat)) (deadline : Nat) (k
         | .error _ =>
           discard <| FvdepIO.Sys.Native.close fd.toUInt32
     pump pid left deadline killed keep frameCap p
-
-/-- bwrap's own exit (its status descriptor carries the step's; `EINTR` retried). -/
-partial def reap (pid : UInt32) : IO Unit := do
-  match ← FvdepIO.Spawn.wait pid with
-  | .error 4 =>
-    reap pid
-  | _ =>
-    pure ()
 
 /-- The first line of a stream's kept head (R6's setup-failure detail). -/
 def firstLine (b : ByteArray) : String :=

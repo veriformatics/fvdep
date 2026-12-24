@@ -68,6 +68,11 @@ MUTANTS = [
      [(SPAWN, "    if ((flags & FD_CLOEXEC) != 0 || fstat((int)fd, &st) != 0 || "
        "!S_ISFIFO(st.st_mode)) {", "    if (fstat((int)fd, &st) != 0) {")],
      "R8.channel", ["R8.channel"], ""),
+    ("POLL a failed wait rethrown over the running step",
+     [(RUNNER, "    discard <| FvdepIO.Spawn.kill pid 9\n    for (fd, _) in chans do\n"
+       "      discard <| FvdepIO.Sys.Native.close fd.toUInt32\n    reap pid\n    throw",
+       "    throw")],
+     "G4.poll-failure", ["G4.poll-failure"], ""),
     ("SETUP a setup failure read as the deadline kill",
      [(RUNNER, "        { outcome := classify (statusLines p.status) killed (firstLine p.err.head)",
        "        { outcome := classify (statusLines p.status) (killed || !p.err.head.isEmpty)\n"
