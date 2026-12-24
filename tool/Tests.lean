@@ -1768,7 +1768,24 @@ def stage (ps : List ProfileEntry) :
     ⟨ProfileRules.facts, [(Statuses.t, [])], [], []⟩ (ProfileRules.lists ps)
 
 def cases : List (String × (Unit → Bool)) :=
-  [("profile statuses: a mapped theorem of the claim's type → proven, no warning", fun _ =>
+  [("index replay: an answer that leaves out a safe declaration = refused naming the facts' " ++
+        "first " ++
+        "one; unsafe + partial ones may stay out (U4 C9)",
+      fun _ =>
+      let d (n : Name) (s : Safety) : Decl :=
+        ⟨n, `Fvdep.A, .defn, none, .sort .zero, [], s, false, false, false⟩
+      let answer (ns : List Name) : Option String :=
+        FvdepCore.Index.Command.replayStage
+          ⟨{ (ProfileRules.facts :
+                Facts) with
+              decls := [d `U .unsafe, d `P .partial, d `A .safe, d `B .safe, d `C .safe]
+              declAt := .of _ _ },
+            [], [], []⟩
+          (.replay (.ok (.accepted ns)))
+      answer [`A, `B, `C] == none && answer [`U, `C, `B, `A] == none &&
+        answer [`A, `C] == some "Could not run the kernel replay: B was not checked." &&
+        answer [] == some "Could not run the kernel replay: A was not checked."),
+    ("profile statuses: a mapped theorem of the claim's type → proven, no warning", fun _ =>
       statusOf (lib) [(t, [])] == some ⟨[[(exactC, .proven, [])]], []⟩),
     ("profile statuses: an axiom beyond the standard three → trusts; sorryAx → open", fun _ =>
       statusOf (lib) [(t, [`Z.ax, `propext])] == some ⟨[[(exactC, .trusts, ["Z.ax"])]], []⟩ &&

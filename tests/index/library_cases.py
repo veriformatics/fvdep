@@ -486,6 +486,38 @@ end {P}
         ctx.eq(obs.after, obs.before, "replay refusal no write")
     ctx.add("C3.replay.forged", "F3", "C1/C5/C9 replay", replay)
 
+    def twice(forged_in: str | None) -> Callable[[Any], None]:
+        """Two modules prove `FvdepProofs.repeated`; the one named holds a forged body."""
+        def mutate(lib: Any) -> None:
+            honest = {"FirstProof": "True.intro", "SecondProof": "trivial"}
+            for module, term in honest.items():
+                source = f"theorem FvdepProofs.repeated : True := {term}\n"
+                if module == forged_in:
+                    source = '''import Lean
+set_option debug.skipKernelTC true
+open Lean Elab Command in
+run_cmd liftCoreM <| addDecl (.thmDecl {
+  name := `FvdepProofs.repeated
+  levelParams := []
+  type := mkConst ``True
+  value := mkConst ``Nat.zero
+})
+'''
+                (lib.root / f"FvdepProofs/{module}.lean").write_text(source)
+            root = lib.root / "FvdepProofs.lean"
+            root.write_text("".join(f"import FvdepProofs.{module}\n" for module in honest) + root.read_text())
+        return mutate
+
+    def replay_repeated() -> None:
+        ctx.eq(ctx.observe("repeated-honest", twice(None)).proc.returncode, 0, "two honest proofs of one theorem")
+        for module in ("FirstProof", "SecondProof"):
+            obs = ctx.observe("repeated-" + module, twice(module))
+            last = obs.proc.stderr.decode(errors="replace").splitlines()[-1:]
+            ctx.eq(obs.proc.returncode, 2, f"a forged proof in {module} beside an honest one")
+            ctx.eq(bool(last and last[0].startswith(f"Kernel replay rejected FvdepProofs.{module}: ")), True,
+                   f"the refusal names {module}")
+    ctx.add("C3.replay.repeated", "F3", "C1/C5/C9 replay", replay_repeated)
+
 
 def register_compat_notices(ctx: Any) -> None:
     fx = ctx.fx

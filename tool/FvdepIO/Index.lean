@@ -1,6 +1,7 @@
 import FvdepCore.Build
 import FvdepCore.Index.Command
 import FvdepIO.CompiledCode
+import FvdepIO.Replay
 import FvdepIO.RunDir
 import FvdepIO.Sys
 import Lean.Compiler.ExternAttr
@@ -13,17 +14,18 @@ ledger residue `lean-env`): a fresh snapshot build of the working copy's library
 `.lake/fvdep-index/<pid>.<ns>/` (its own Lake package: the working copy's `lakefile.lean`, `.lake/`
 + `LEAN_PATH` never enter; one directory per run, `FvdepIO.RunDir`: no two share a build), Lake's
 lines relayed through the line rule, the library loaded by `importModules`, its raw observations
-(`Facts`, axiom lists, record fields, the kernel's certificate verdicts), and the toolchain's
-`leanchecker` replay. The pure plan (`FvdepCore.Index.Command`) decides; this module observes. -/
+(`Facts`, axiom lists, record fields, the kernel's certificate verdicts), and the kernel's replay
+of the loaded declarations (`FvdepIO.Replay`). The pure plan (`FvdepCore.Index.Command`) decides;
+this module observes. -/
 
 namespace FvdepIO.Index
 
 open Lean System FvdepCore FvdepCore.Index FvdepCore.Index.Registry
 
-/-- What the interpreter keeps between one run's effects: the run directory + the sysroot. -/
+/-- What the interpreter keeps between one run's effects: the run directory + the loaded library. -/
 structure State where
   run : Option FvdepIO.RunDir := none
-  sysroot : Option FilePath := none
+  env : Option Environment := none
 
 /-- `./<name>` through the persistence API (F2): `none` = absent. -/
 def readHere (name : String) (cap : Nat) : IO (Except String (Option ByteArray)) := do
@@ -113,13 +115,13 @@ def lakefile : String :=
     "[[lean_lib]]\nname = \"FvdepPreview\"\n\n[[lean_lib]]\nname = \"FvdepProofs\"\n"
 
 /-- C1's clean environment: `PATH`, `HOME` (+ `ELAN_HOME`) alone (elan finds the toolchain), the
-Lake system cache off, + `extra`. -/
-def cleanEnv (extra : Array (String × Option String)) : IO (Array (String × Option String)) := do
+Lake system cache off. -/
+def cleanEnv : IO (Array (String × Option String)) := do
   let mut env := #[]
   for k in ["PATH", "HOME", "ELAN_HOME"] do
     if let some v← IO.getEnv k then
       env := env.push (k, some v)
-  return env ++ #[("LAKE_CACHE_DIR", some "")] ++ extra
+  return env.push ("LAKE_CACHE_DIR", some "")
 
 /-- The text without trailing whitespace (a tool's line ends). -/
 def chomp (s : String) : String :=
@@ -387,14 +389,13 @@ def libraryFacts (st : IO.Ref State) : IO Response := do
     match
       ←
         (do
-              build run (← cleanEnv #[]) : IO _).toBaseIO with
+              build run (← cleanEnv) : IO _).toBaseIO with
     | .ok (.ok sys) =>
       pure sys
     | .ok (.error l) =>
       return .facts (.error (.build l))
     | .error e =>
       return .facts (.error (.build s!"could not run Lake: {e}"))
-  st.modify fun s => { s with sysroot := some sys }
   match
     ←
       (do
@@ -403,41 +404,35 @@ def libraryFacts (st : IO.Ref State) : IO Response := do
               importModules
                   #[{ module := `Fvdep }, { module := `FvdepPreview }, { module := `FvdepProofs }]
                   {}
+            st.modify fun s => { s with env := some env }
             observe env sources : IO _).toBaseIO with
   | .ok o =>
     return .facts (.ok o)
   | .error e =>
     return .facts (.error (.load s!"{e}"))
 
-/-- C1 (5): the toolchain's `leanchecker`, one process over the three libraries (prefixes); a
-rejection names the module leanchecker reports + the first kernel line; anything else = failed. -/
+/-- C1 (5): the kernel over the loaded library's declarations — those the facts judge — on the
+toolchain modules it imports alone, every body of a name that two modules prove. A rejection names
+its declaration's module + the first kernel line; a base that does not load = failed. -/
 def replay (st : IO.Ref State) : IO Response := do
-  let s ← st.get
-  let (some run, some sys) := (s.run.map (·.dir), s.sysroot)
-    | return .replay (.error "no built library")
+  let some env := (← st.get).env | return .replay (.error "no built library")
   try
-    let env ←
-      cleanEnv
-          #[("LEAN_SYSROOT", some sys.toString),
-            ("LEAN_PATH", some (run / ".lake" / "build" / "lib" / "lean").toString)]
-    let out ←
-      IO.Process.output
-          { cmd := (sys / "bin" / "leanchecker").toString
-            args := #["Fvdep", "FvdepPreview", "FvdepProofs"]
-            env
-            inheritEnv := false }
-    if out.exitCode == 0 then
-      return .replay (.ok none)
-    let ls := ((out.stdout ++ "\n" ++ out.stderr).splitOn "\n").map chomp |>.filter (!·.isEmpty)
-    let tag := "leanchecker found a problem in "
-    match ls.find? (·.startsWith tag) with
-    | some l =>
-      let after := (ls.dropWhile (· != l)).drop 1
-      let k := (after.find? fun x => (x.splitOn "(kernel)").length > 1).getD (after.headD "")
-      let k := if k.startsWith "uncaught exception: " then String.ofList (k.toList.drop 20) else k
-      return .replay (.ok (some (String.ofList (l.toList.drop tag.length), k)))
-    | none =>
-      return .replay (.error s!"leanchecker exited with code {out.exitCode}: {ls.headD ""}")
+    let mods := libModules env
+    let outside :=
+      mods.foldl (init := ({} : NameSet)) fun s m =>
+        m.2.imports.foldl (fun s i => if libRoot i.module then s else s.insert i.module) s
+    let base ← importModules (outside.toArray.map fun m => { module := m }) {}
+    let cs := mods.toArray.flatMap fun m => m.2.constNames.filterMap (env.find? ·)
+    match ← FvdepIO.Replay.run base.toKernelEnv cs (FvdepIO.Replay.repeatsOf mods.toArray) with
+    | .ok ns =>
+      return .replay (.ok (.accepted ns))
+    | .error r =>
+      let module :=
+        r.module <|>
+          (env.getModuleIdxFor? r.name).bind fun i => env.header.modules[i.toNat]?.map (·.module)
+      let ls := (r.text.splitOn "\n").map chomp |>.filter (!·.isEmpty)
+      let kernel := ls.find? fun l => (l.splitOn "(kernel)").length > 1
+      return .replay (.ok (.rejected (toString (module.getD r.name)) (kernel.getD (ls.headD ""))))
   catch e =>
     return .replay (.error s!"{e}")
 

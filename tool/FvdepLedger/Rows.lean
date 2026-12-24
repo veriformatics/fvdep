@@ -7563,12 +7563,13 @@ def residue : List Residue :=
           "(declarations, marks, module imports + files, entry files, ABI application types, " ++
           "spec-type comparisons), the axioms each `FvdepProofs` theorem rests on, the registry " ++
           "record fields, the kernel's verdict on each certificate literal (`Kernel.check` + " ++
-          "`isDefEq`, synchronous); `leanchecker` over the built modules + its first " ++
-          "rejection; `index.json`'s + `lifecycle-v1.json`'s reads (`--check`) + replaces " ++
-          "(`FvdepIO.Sys`; U11 A3)"
+          "`isDefEq`, synchronous); the kernel's replay of every loaded library declaration in " ++
+          "the environment before it (`FvdepIO.Replay`, `Kernel.Environment.replay`): the " ++
+          "accepted names or the first rejection; `index.json`'s + `lifecycle-v1.json`'s reads " ++
+          "(`--check`) + replaces (`FvdepIO.Sys`; U11 A3)"
       reason :=
-        "the toolchain's environment + Lake and `leanchecker` as processes have no Lean " ++
-          "semantics to prove against: the observations are the plan claims' premise " ++
+        "the toolchain's environment, its kernel + Lake as a process have no Lean semantics to " ++
+          "prove against: the observations are the plan claims' premise " ++
           "(Decisions U4 C-rules: `Facts`); tested by tester-5's blind suite (stage " ++
           "`index-suite`, 701 cases through the built `fvdep`: each C9 refusal class with its " ++
           "message, the schema-1 bytes + the entry count, identity (digest inputs: comments, " ++
@@ -9294,10 +9295,27 @@ def indexFillerRow : Row :=
     claim :=
       "`fvdep index`'s observations: the presence probe; a fresh build of the working copy's " ++
         "snapshot, its load + the facts, axiom lists, record fields + the kernel's verdict on " ++
-        "each certificate literal; the toolchain's `leanchecker` over the built modules; " ++
+        "each certificate literal; the kernel's replay of every loaded declaration; " ++
         "`index.json`'s + `lifecycle-v1.json`'s reads + replaces (U11 A3)."
     claims := []
     subject := ``FvdepIO.Index.libraryFacts
+    path := []
+    noCaller := "support"
+    residue := ["os", "runtime"]
+    unproven := ["lean-env"] }
+
+/-- U4 C1 (5): the kernel's replay of the loaded library (tested residue: probe `index-replay`,
+index-suite `C3.replay.forged`, `C3.replay.repeated`). -/
+def indexReplayRow : Row :=
+  { component := `FvdepIO.Replay
+    contract := "U4 C1 (5)"
+    claim :=
+      "Each declaration of the loaded library checked by the toolchain's kernel in an " ++
+        "environment " ++
+        "of the declarations added before it alone, each body of a theorem that two modules " ++
+        "prove included; the accepted names, or the first rejection."
+    claims := []
+    subject := ``FvdepIO.Replay.run
     path := []
     noCaller := "support"
     residue := ["os", "runtime"]
@@ -13983,8 +14001,8 @@ def ledger : Ledger :=
         packageGrammarRow, profileTargetRow, registryReadRow, registryProofsRow, registryLiteralRow,
         registryCertificateRow, validateRow, closureRow, algebraRow, packageStatementRow,
         statusesRow, profileStatusesRow, closureFilesRow, assembleRow, historyRow, indexCommandRow,
-        indexFillerRow, sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow, buildPlanRow,
-        buildKeyRow, buildEvictRow, buildValidateRow, phaseResultRow, phaseVerdictRow,
+        indexFillerRow, indexReplayRow, sandboxArgsRow, adapterArgsRow, sandboxOutcomeRow,
+        buildPlanRow, buildKeyRow, buildEvictRow, buildValidateRow, phaseResultRow, phaseVerdictRow,
         phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow,
         phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow,
         judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow,

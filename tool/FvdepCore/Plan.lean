@@ -22,6 +22,12 @@ inductive FactsFailure where
   | build (line : String)
   | load (reason : String)
 
+/-- `replay`'s outcome (U4 C1): the declarations the kernel accepted, or the module of the first one
+it rejected + its line. -/
+inductive KernelReplay where
+  | accepted (names : List Name)
+  | rejected (module line : String)
+
 /-- `libraryFacts`' observations (U4 C8 boundary): the facts (C2–C5; ABI application types +
 spec-type comparisons included), the axioms each `FvdepProofs` theorem rests on, the structure
 fields of the registry record types, and the kernel's verdict on each certificate literal (C2: by
@@ -854,7 +860,7 @@ inductive Eff where
   | probe
   /-- U4 C1 `libraryFacts`: build the working copy afresh, load it, observe it. -/
   | libraryFacts
-  /-- U4 C1 `replay`: the toolchain's `leanchecker` over the built library's modules. -/
+  /-- U4 C1 `replay`: the kernel over every declaration of the loaded library. -/
   | replay
   /-- U5b P1: `fvdep.toml` as `lstat` sees it in `--project <dir>`, else in each ancestor of the
   working directory, nearest first. -/
@@ -893,8 +899,7 @@ inductive Response where
   /-- `none` = no library working copy here; `some` = `lean-toolchain`'s bytes. -/
   | probe (r : Except String (Option ByteArray))
   | facts (r : Except FvdepCore.Index.FactsFailure FvdepCore.Index.Observed)
-  /-- `none` = every module replayed; `some (module, kernel line)` = a rejection. -/
-  | replay (r : Except String (Option (String × String)))
+  | replay (r : Except String FvdepCore.Index.KernelReplay)
   | project (seen : FvdepCore.Project.Seen)
   | file (r : FvdepCore.Project.FileObs)
   | parse (r : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree)

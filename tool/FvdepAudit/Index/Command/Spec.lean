@@ -201,20 +201,31 @@ def Decided (check : Bool) (ws : List String) (b fb : ByteArray) (n : Nat)
       if check then ∃ rr post, rest = (.read .index, .read rr) :: post ∧ Compared b fb rr post code
       else ∃ rr post, rest = (.replace .index b, .replace rr) :: post ∧ Wrote fb n rr post code
 
+/-- C1 (5): the kernel accepted every safe declaration of the library's modules (`ns`). -/
+def Checked (ds : List Decl) (ns : List Name) : Prop := ∀ d ∈ ds, d.safety = .safe → d.name ∈ ns
+
+/-- The first safe declaration (`c`) it did not. -/
+def LeftOut (ds : List Decl) (ns : List Name) (c : Name) : Prop :=
+  ∃ pre d post, ds = pre ++ d :: post ∧ d.safety = .safe ∧ d.name ∉ ns ∧ Checked pre ns ∧ c = d.name
+
 /-- C9 replay, then the index stages + the decision. -/
 def Replayed (h : ByteArray → String) (check : Bool) (raw : String) (o : Observed) (l : Lists)
     (evs : List (Eff × Response)) (code : UInt32) : Prop :=
   ∃ rr rest,
     evs = (.replay, .replay rr) :: rest ∧
       match rr with
-      | .ok (some (m, k)) => Refused [s!"Kernel replay rejected {m}: {k}"] rest code
+      | .ok (.rejected m k) => Refused [s!"Kernel replay rejected {m}: {k}"] rest code
       | .error r => Refused [s!"Could not run the kernel replay: {r}."] rest code
-      | .ok none =>
-        ∃ j,
-          Indexed h raw o l j ∧
-            match j with
-            | .error (ws, m) => Refused (ws ++ [m]) rest code
-            | .ok (ws, b, fb, n) => Decided check ws b fb n rest code
+      | .ok (.accepted ns) =>
+        (∃ c,
+            LeftOut o.facts.decls ns c ∧
+              Refused [s!"Could not run the kernel replay: {c} was not checked."] rest code) ∨
+          Checked o.facts.decls ns ∧
+            ∃ j,
+              Indexed h raw o l j ∧
+                match j with
+                | .error (ws, m) => Refused (ws ++ [m]) rest code
+                | .ok (ws, b, fb, n) => Decided check ws b fb n rest code
 
 /-- C9 build → load → registry form → certificate → entry rules, then the replay. -/
 def Built (h : ByteArray → String) (check : Bool) (raw : String) (evs : List (Eff × Response))

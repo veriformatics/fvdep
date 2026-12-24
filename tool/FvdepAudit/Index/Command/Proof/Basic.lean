@@ -352,6 +352,37 @@ theorem runs_finish (check : Bool) (ws : List String) (b fb : ByteArray) (n : Na
     rw [runs_then (Plan.fits_err _)]
     exact exists_congr fun rest => and_congr_right fun _ => hact rest
 
+theorem unchecked_none (ds : List Decl) (ns : List Name) :
+    unchecked ds ns = none ↔ Checked ds ns := by
+  unfold unchecked Checked
+  simp only [Option.map_eq_none_iff, List.find?_eq_none]
+  refine forall_congr' fun d => forall_congr' fun _ => ?_
+  cases d.safety <;> simp
+
+theorem unchecked_some (ds : List Decl) (ns : List Name) (c : Name) :
+    unchecked ds ns = some c ↔ LeftOut ds ns c := by
+  constructor
+  · intro h
+    unfold unchecked at h
+    obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨hp, pre, post, e, hpre⟩ := List.find?_eq_some_iff_append.mp hd
+    refine ⟨pre, d, post, e, ?_, ?_, (unchecked_none pre ns).mp ?_, rfl⟩
+    · cases hs : d.safety <;> simp_all
+    · cases hs : d.safety <;> simp_all
+    · unfold unchecked
+      simp only [Option.map_eq_none_iff, List.find?_eq_none]
+      exact fun y hy => by simpa using hpre y hy
+  · rintro ⟨pre, d, post, rfl, hs, hn, hpre, rfl⟩
+    have h0 := (unchecked_none pre ns).mpr hpre
+    unfold unchecked at h0 ⊢
+    simp only [Option.map_eq_none_iff, List.find?_eq_none] at h0
+    refine
+      Option.map_eq_some_iff.mpr
+        ⟨d,
+          List.find?_eq_some_iff_append.mpr
+            ⟨by simp [hs, hn], pre, post, rfl, fun y hy => by simpa using h0 y hy⟩,
+          rfl⟩
+
 theorem runs_onReplay (h : ByteArray → String) (check : Bool) (tc : String) (o : Observed)
     (l : Lists) (evs : List (Eff × Response)) (code : UInt32) :
     Plan.Runs (.step .replay (onReplay h check tc o l)) evs (some code) ↔
@@ -363,20 +394,40 @@ theorem runs_onReplay (h : ByteArray → String) (check : Bool) (tc : String) (o
   | error r => exact runs_stop _ (List.cons_ne_nil _ _) rest code
   | ok x =>
     cases x with
-    | some p =>
-      obtain ⟨m, k⟩ := p
-      exact runs_stop _ (List.cons_ne_nil _ _) rest code
-    | none =>
-      simp only [indexed_iff, exists_eq_left]
+    | rejected m k => exact runs_stop _ (List.cons_ne_nil _ _) rest code
+    | accepted ns =>
       unfold onReplay
       simp only [replayStage]
-      cases indexStage h tc o l with
-      | error p =>
-        obtain ⟨ws, m⟩ := p
-        exact runs_stop _ (by simp) rest code
-      | ok p =>
-        obtain ⟨ws, b, fb, n⟩ := p
-        exact runs_finish check ws b fb n rest code
+      cases hu : unchecked o.facts.decls ns with
+      | some c =>
+        simp only [Option.map_some]
+        refine (runs_stop _ (List.cons_ne_nil _ _) rest code).trans ⟨fun hr => ?_, ?_⟩
+        · exact .inl ⟨c, (unchecked_some _ _ _).mp hu, hr⟩
+        · rintro (⟨c', hl, hr⟩ | ⟨hc, _⟩)
+          · have e := (unchecked_some _ _ _).mpr hl
+            rw [hu] at e
+            cases e
+            exact hr
+          · rw [(unchecked_none _ _).mpr hc] at hu
+            cases hu
+      | none =>
+        have hc := (unchecked_none _ _).mp hu
+        simp only [Option.map_none, indexed_iff, exists_eq_left]
+        have hl :
+          ¬∃ c,
+              LeftOut o.facts.decls ns c ∧
+                Refused [s!"Could not run the kernel replay: {c} was not checked."] rest code := by
+          rintro ⟨c, hl, _⟩
+          rw [(unchecked_some _ _ _).mpr hl] at hu
+          cases hu
+        rw [or_iff_right hl, and_iff_right hc]
+        cases indexStage h tc o l with
+        | error p =>
+          obtain ⟨ws, m⟩ := p
+          exact runs_stop _ (by simp) rest code
+        | ok p =>
+          obtain ⟨ws, b, fb, n⟩ := p
+          exact runs_finish check ws b fb n rest code
 
 theorem runs_onFacts (h : ByteArray → String) (check : Bool) (tc : String)
     (evs : List (Eff × Response)) (code : UInt32) :
@@ -408,7 +459,7 @@ theorem fits_any (e : Eff) : ∃ r, Fits e r := by
   | replace => exact ⟨.replace (.ok ()), trivial⟩
   | probe => exact ⟨.probe (.ok none), trivial⟩
   | libraryFacts => exact ⟨.facts (.error (.build "")), trivial⟩
-  | replay => exact ⟨.replay (.ok none), trivial⟩
+  | replay => exact ⟨.replay (.ok (.accepted [])), trivial⟩
   | project => exact ⟨.project (.ancestors []), trivial⟩
   | file => exact ⟨.file .absent, trivial⟩
   | parse => exact ⟨.parse (.error (.key .anonymous)), trivial⟩

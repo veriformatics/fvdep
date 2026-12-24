@@ -1,6 +1,7 @@
 import FvdepCore.Index.Assemble
 import FvdepCore.Lifecycle.Feed
 import FvdepCore.Plan
+import Std.Data.HashSet.Lemmas
 
 /-! `fvdep index [--check]` as a plan (contracts `docs/contracts/U4-library.md` C1 + C9,
 `docs/contracts/U10-profiles.md` I4, `docs/contracts/U11-updates.md` A3): the observation effects
@@ -119,10 +120,23 @@ def judge (o : Observed) : Except String Lists :=
         | some f => .error (render f)
         | none => .ok (Lists.ofRaw r)
 
-/-- C9 replay: `none` when every module replayed, else the refusal. -/
-def replayStage : Response → Option String
-  | .replay (.ok none) => none
-  | .replay (.ok (some (m, l))) => some s!"Kernel replay rejected {m}: {l}"
+/-- C1 (5): the library's first safe declaration the kernel never checked. An `unsafe` or `partial`
+one stays out of the kernel's environment, so a safe one naming it is rejected there. -/
+def unchecked (ds : List Decl) (ns : List Name) : Option Name :=
+  let s := Std.HashSet.ofList ns
+  (ds.find? fun d =>
+        match d.safety with
+        | .safe => !s.contains d.name
+        | _ => false).map
+    (·.name)
+
+/-- C9 replay: `none` when the kernel accepted every declaration the facts hold, else the
+refusal. -/
+def replayStage (o : Observed) : Response → Option String
+  | .replay (.ok (.accepted ns)) =>
+    (unchecked o.facts.decls ns).map fun c =>
+      s!"Could not run the kernel replay: {c} was not checked."
+  | .replay (.ok (.rejected m l)) => some s!"Kernel replay rejected {m}: {l}"
   | .replay (.error r) => some s!"Could not run the kernel replay: {r}."
   | _ => some (internal "the kernel replay")
 
@@ -209,7 +223,7 @@ def finish (check : Bool) (ws : List String) (b feed : ByteArray) (n : Nat) : Pl
 /-- After the replay: the index stages, then the decision. -/
 def onReplay (h : ByteArray → String) (check : Bool) (tc : String) (o : Observed) (l : Lists)
     (r : Response) : Plan UInt32 :=
-  match replayStage r with
+  match replayStage o r with
   | some m => stop [m] 2
   | none =>
     match indexStage h tc o l with
