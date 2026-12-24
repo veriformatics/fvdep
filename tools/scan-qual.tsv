@@ -44,3 +44,5 @@ uv-42	uv	https://raw.githubusercontent.com/astral-sh/uv/0.13.14/crates/uv/tests/
 cargo-43	cargo	https://raw.githubusercontent.com/helix-editor/helix/25.07.1/Cargo.lock	7af457d8e3dddc98803cd6fe4ba0c85719bcf13ff203a342856c6eb8e40afa60	accept 308 62
 cargo-44	cargo	https://raw.githubusercontent.com/nushell/nushell/0.108.0/Cargo.lock	500407066800e2350fc818628c267f5a62b428f9bcc5899fbf8b1e723d9b68cb	accept 870 189
 cargo-45	cargo	https://raw.githubusercontent.com/paritytech/polkadot-sdk/polkadot-stable2509/Cargo.lock	3dc7395bab3d4e8e3f934311f606dbc01997ee02aa3c9a7b011e95f845efc9a9	accept 1334 318
+uv-43	uv	https://raw.githubusercontent.com/canonical/nifi-k8s-operator/42f90d4d82b8486703aaa4578c76fd0f5adf37aa/uv.lock	94bdb0bedf585c95d8dcd6d608e23630422e1cb79d112b54552be332eecc304f	accept 47 14
+uv-44	uv	https://raw.githubusercontent.com/VeriFIT/mata/afbd4b23136f19da2ace121c3919f0f3be654491/uv.lock	2e012299c1c0f0b3301dac0a19079ecb8716c4445feb04dd98556d7305f32d56	accept 73 15

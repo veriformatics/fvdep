@@ -346,7 +346,7 @@ uv.bad-normalized-name	F4.U3	Exit 2 lockfile naming uv.lock and name; no report
 uv.bad-wheel-size	F4.U3	Exit 2 lockfile naming uv.lock and size; no report
 uv.dupe-identity	F4.U5,L4	Exit 2 lockfile naming uv.lock and dep; no report
 uv.empty-version	F4.U3,L1	Exit 2 lockfile naming uv.lock and version; no report
-uv.excluded-revision	F4.U1,A6	Exit 2 lockfile naming uv.lock and revision; 4; no report
+uv.r4-empty-groups	F4.U1,F4.U3,F4.U7,Q1.F4.roots	Revision 4 with an empty dependency group reads as its revision 3 form
 uv.explicit-members	F4.U2,F4.U6,L3,Q1.F4.roots	Explicit members validate; a local directory outside the membership is also a root
 uv.extras-forks	F4.U5,F4.U7,F4.U8,L5,O3,Q1.F4.extras-forks	Late extra extends fixpoint; branch markers ignored; one alternatives notice after status
 uv.hash-case	F4.U3,F4.U4	Exit 2 lockfile naming uv.lock and hash; no report

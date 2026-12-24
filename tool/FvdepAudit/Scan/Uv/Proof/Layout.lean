@@ -805,12 +805,14 @@ theorem version_ok (kvs : List (String × Value)) : version kvs = .ok () ↔ Ver
         try cases hr
       by_cases h3 : n = 3
       · exact Or.inl (by rw [h3])
-      · by_cases h5 : n = 5
-        · exact Or.inr (by rw [h5])
-        · simp [h3, h5] at hr
+      · by_cases h4 : n = 4
+        · exact Or.inr (Or.inl (by rw [h4]))
+        · by_cases h5 : n = 5
+          · exact Or.inr (Or.inr (by rw [h5]))
+          · simp [h3, h4, h5] at hr
   · rintro ⟨hv, hr⟩
     refine ⟨(), by simp [formatChk, hv], ?_⟩
-    rcases hr with hr | hr <;> simp [revisionChk, hr]
+    rcases hr with hr | hr | hr <;> simp [revisionChk, hr]
 
 theorem records_ok (v : Option Value) (ps : List Pkg) : records v = .ok ps ↔ RecordsS v ps := by
   match v with

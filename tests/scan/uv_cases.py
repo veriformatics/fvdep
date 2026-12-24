@@ -21,6 +21,11 @@ accepted("uv.r3-implicit-root", "F4.U1,F4.U3,F4.U6,L3,Q1.F4.roots", "uv", uv(
     pkg("local-root", '{ editable = "." }', dependencies(edge("dep")), version=None),
     pkg("dep", REG, version="1.000"), revision=3), rows=[row("uv", "dep", "1.000")],
     expects="Revision 3 implicit editable root and exact opaque dependency version")
+accepted("uv.r4-empty-groups", "F4.U1,F4.U3,F4.U7,Q1.F4.roots", "uv", uv(
+    pkg("local-root", '{ editable = "." }', dependencies(edge("dep")),
+        "[package.optional-dependencies]\nnone = []\n[package.dev-dependencies]\ndev = []", version=None),
+    pkg("dep", REG, version="1.000"), revision=4), rows=[row("uv", "dep", "1.000")],
+    expects="Revision 4 records an extra + a group without an edge; no metadata table")
 accepted("uv.explicit-members", "F4.U2,F4.U6,L3,Q1.F4.roots", "uv", uv(
     pkg("member", '{ editable = "packages/member" }', dependencies(edge("dep")), version=None),
     pkg("outside", '{ directory = "outside" }', dependencies(edge("other")), version=None),
@@ -98,7 +103,6 @@ def source_classes(ctx: Context) -> None:
 for name, clause, body, terms in (
     ("old-schema", "F4.U1,A6", 'version = 2\nrevision = 4\nfoo = "bad"\n', ("version", "2")),
     ("absent-revision", "F4.U1,A6", BASE.replace("revision = 5\n", ""), ("revision",)),
-    ("excluded-revision", "F4.U1,A6", BASE.replace("revision = 5", "revision = 4"), ("revision", "4")),
     ("old-revision", "F4.U1,A6", BASE.replace("revision = 5", "revision = 2"), ("revision",)),
     ("new-revision", "F4.U1,A6", BASE.replace("revision = 5", "revision = 6"), ("revision",)),
     ("missing-python", "F4.U1", BASE.replace('requires-python = ">=3.11"\n', ""), ("requires-python",)),

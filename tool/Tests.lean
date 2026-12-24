@@ -13794,9 +13794,16 @@ def cases : List (String × (Unit → Bool)) :=
       refuses ("version = 1\n" ++ py ++ root) "unsupported revision (absent)"),
     ("scan uv: version 2 = refused before any other member (U1, A6)", fun _ =>
       refuses ("version = 2\nrevision = 4\nextra = 1\n\n" ++ root) "unsupported version 2"),
-    ("scan uv: revision 4 = refused (U1)", fun _ =>
-      refuses ("version = 1\nrevision = 4\nrequires-python = \">=3.12\"\n\n" ++ root)
-        "unsupported revision 4"),
+    ("scan uv: revisions 3, 4 + 5 = one layout; 4 records an empty group (U1)", fun _ =>
+      let lock (r : Nat) : String :=
+        s!"version = 1\nrevision = {r}\n" ++ py ++
+          pkg "app" (some "0.1.0") "{ editable = \".\" }"
+              (deps ["a"] ++ "\n[package.dev-dependencies]\ndev = []\n") ++
+            pkg "a" (some "1.0")
+      [3, 4, 5].all fun r => accepts (lock r) [occ "a" "1.0" true]),
+    ("scan uv: revisions 2 + 6 = refused (U1)", fun _ =>
+      [2, 6].all fun r =>
+        refuses (s!"version = 1\nrevision = {r}\n" ++ py ++ root) s!"unsupported revision {r}"),
     ("scan uv: requires-preview-features = refused (U1)", fun _ =>
       refuses (head ++ "requires-preview-features = 1\n\n" ++ root)
         "/requires-preview-features: uv preview features"),

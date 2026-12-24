@@ -179,10 +179,11 @@ def topRulesS : RulesS Value :=
       ("requires-preview-features", fun _ => False)],
     ["resolution-markers", "supported-markers", "required-markers", "conflicts", "options"]⟩
 
-/-- U1: `version` 1 + `revision` 3 or 5. -/
+/-- U1: `version` 1 + `revision` 3, 4 or 5. -/
 def VersionS (kvs : List (String × Value)) : Prop :=
   kvs.lookup "version" = some (.int 1) ∧
-    (kvs.lookup "revision" = some (.int 3) ∨ kvs.lookup "revision" = some (.int 5))
+    (kvs.lookup "revision" = some (.int 3) ∨
+      kvs.lookup "revision" = some (.int 4) ∨ kvs.lookup "revision" = some (.int 5))
 
 /-- `package`'s records. -/
 def RecordsS : Option Value → List Pkg → Prop

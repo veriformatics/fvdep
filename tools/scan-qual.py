@@ -1603,7 +1603,7 @@ def f_uv(data: bytes) -> Graph:
     doc = m_parse(data).items
     want(type(doc.get('version')) is int and doc.get('version') == 1, f'unsupported version {doc.get("version")}')
     rv = doc.get('revision')
-    if not (type(rv) is int and rv in (3, 5)):
+    if not (type(rv) is int and rv in (3, 4, 5)):
         raise Refuse(f'unsupported revision {"(absent)" if rv is None else rv}')
     for k in doc:
         if k == 'requires-preview-features':
@@ -2019,6 +2019,12 @@ def controls() -> list[tuple[str, str, bytes, str]]:
            '    { name = "foo", source = { editable = "foo" } },\n]\n')
     put('uv.dup-versionless', 'uv', dup, 'accept 2 1')
     put('uv.dup-no-source', 'uv', dup.replace('    { name = "foo", source = { editable = "foo" } },\n', '    { name = "foo" },\n'), 'refuse ambiguous dependency foo of proj')
+    # Revision 4 records an empty extra or group (uv 0.12.0 `lock.rs`): no edge, no change of the walk.
+    r4 = dup.replace('revision = 3', 'revision = 4')
+    put('uv.revision-4-empty-groups', 'uv', r4 + '\n[package.optional-dependencies]\nnone = []\n\n[package.dev-dependencies]\ndev = []\n', 'accept 2 1')
+    put('uv.revision-4-group-type', 'uv', r4 + '\n[package.dev-dependencies]\ndev = {}\n', 'refuse /package/3/dev-dependencies/dev is no array')
+    put('uv.revision-2', 'uv', dup.replace('revision = 3', 'revision = 2'), 'refuse unsupported revision 2')
+    put('uv.revision-6', 'uv', dup.replace('revision = 3', 'revision = 6'), 'refuse unsupported revision 6')
     put('uv.preview', 'uv', 'version = 1\nrevision = 3\nrequires-preview-features = ["x"]\nrequires-python = ">=3.12"\n', 'refuse /requires-preview-features: uv preview features')
     put('uv.size-negative', 'uv', dup.replace('size = 3', 'size = -3'), 'refuse /package/2/sdist/size is no size')
     put('uv.size-string', 'uv', dup.replace('size = 3', 'size = "3"'), 'refuse /package/2/sdist/size is no size')

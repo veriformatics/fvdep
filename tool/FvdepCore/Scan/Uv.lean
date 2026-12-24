@@ -335,11 +335,11 @@ def formatChk (kvs : List (String × Value)) : Except String Unit :=
   | some v => .error ("unsupported version " ++ render v)
   | none => .error "unsupported version (absent)"
 
-/-- U1 + A6: `revision` = 3 or 5. -/
+/-- U1 + A6: `revision` = 3, 4 or 5. -/
 def revisionChk (kvs : List (String × Value)) : Except String Unit :=
   match kvs.lookup "revision" with
   | some (.int n) =>
-    if n == 3 || n == 5 then .ok () else .error ("unsupported revision " ++ toString n)
+    if n == 3 || n == 4 || n == 5 then .ok () else .error ("unsupported revision " ++ toString n)
   | some v => .error ("unsupported revision " ++ render v)
   | none => .error "unsupported revision (absent)"
 
