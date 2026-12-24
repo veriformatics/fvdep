@@ -94,16 +94,18 @@ fuzz_watch() {
 # The id of workflow $1's run (.github/workflows/$1.yml) for commit $2 on branch $3, waiting up to
 # $4 tries (default 180) 5 s apart = 15 min for it to appear. Each try reads both run lists — the
 # repository's, filtered by workflow path, then the workflow's own: either has stayed empty for minutes
-# while the run existed + ran (the workflow's list 5 min, the repository's 15 min).
+# while the run existed + ran (the workflow's list 5 min, the repository's 15 min). A failed read prints
+# GitHub's error document on stdout (a workflow main does not hold yet: 404) → a number alone is an id.
 run_id() {
     local id="" _
     for _ in $(seq "${4:-180}"); do
         id="$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$2&branch=$3&per_page=100" \
             --jq "[.workflow_runs[] | select(.path == \".github/workflows/$1.yml\")] | max_by(.id) | .id // empty")"
-        [[ -n "$id" ]] && break
+        [[ $id =~ ^[0-9]+$ ]] && break
         id="$(gh api "repos/{owner}/{repo}/actions/workflows/$1.yml/runs?head_sha=$2&branch=$3&per_page=100" \
             --jq '[.workflow_runs[]] | max_by(.id) | .id // empty')"
-        [[ -n "$id" ]] && break
+        [[ $id =~ ^[0-9]+$ ]] && break
+        id=""
         sleep 5
     done
     printf '%s' "$id"
@@ -111,7 +113,7 @@ run_id() {
 
 # What a push needs of the checkout (cwd): no uncommitted change (CI checks out the commit alone: an
 # uncommitted edit would go untested yet look tested) + no personal label in its files or in a reachable
-# commit's message (tools/check-privacy.py over this host's denylist; without one it says SKIP). rc 0 =
+# commit's message (tools/check-privacy.py over this host's denylist; no denylist = no push). rc 0 =
 # ready, 1 = a label, 2 = a dirty tree or no verdict. Probed.
 ci_ready() {
     local rc
@@ -119,7 +121,7 @@ ci_ready() {
         printf 'ci-gate: uncommitted changes; commit (or amend) first\n' >&2
         return 2
     fi
-    python3 -I tools/check-privacy.py >&2
+    python3 -I tools/check-privacy.py --require >&2
     rc=$?
     [[ $rc -eq 0 ]] || printf 'ci-gate: nothing pushed (privacy check rc %d)\n' "$rc" >&2
     return "$rc"

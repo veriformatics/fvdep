@@ -1,0 +1,64 @@
+# One development run on a hosted runner (tools/hosted-run.sh): the pushed ci/dev-* commit holds this
+# workflow alone (no gate, no CodeQL run) + the script as dev/run.sh; the branch is deleted after the
+# run, never merged. The two marks bound the script's output in the log + carry its exit status.
+name: hosted-run
+
+on:
+  push:
+    branches: ["ci/dev-**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: hosted run
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install the Lean toolchain named in lean-toolchain
+        timeout-minutes: 10
+        run: bash tools/install-lean.sh
+
+      - name: Install bubblewrap and run one sandbox step
+        timeout-minutes: 5
+        run: bash tools/install-bwrap.sh
+
+      # A cache belongs to its branch name: a lane's runs share theirs.
+      - name: Restore the lane's build caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake
+            tool/.lake
+            tools/lean-fmt/.lake
+          key: hosted-${{ github.run_id }}
+          restore-keys: hosted-
+
+      - name: Run the script
+        run: |
+          rc=0
+          echo "hosted-run $GITHUB_SHA begins"
+          bash dev/run.sh 2>&1 || rc=$?
+          printf '\n%s\n' "hosted-run $GITHUB_SHA ends: $rc"
+          exit "$rc"
+
+      - name: Save the lane's build caches
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .lake
+            tool/.lake
+            tools/lean-fmt/.lake
+          key: hosted-${{ github.run_id }}

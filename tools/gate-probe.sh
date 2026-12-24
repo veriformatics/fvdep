@@ -1467,7 +1467,8 @@ with_build=0 probe ci-await plant_marker "did not complete within 4 s" ci_wait
 
 # ci-gate: a run one list omits is still found — `run_id` reads the repository's run list, then the
 # workflow's (control: a stub `gh` whose repository list is empty + whose workflow list holds the
-# run, as on U8-D3a's push); a run neither list holds = no id, named (plant).
+# run, as on U8-D3a's push); a run neither list holds = no id, named (plant: the workflow's list
+# answers GitHub's error document + a failure, as for a workflow main does not hold: no id either).
 ci_lookup() {
     local bin id
     bin="$(mktemp -d)"
@@ -1477,7 +1478,8 @@ ci_lookup() {
 doc='{"workflow_runs":[]}'
 case "$2" in
 */actions/workflows/gate.yml/runs*)
-    [[ -e "$GH_STUB/never" ]] || doc='{"workflow_runs":[{"id":7,"path":".github/workflows/gate.yml"}]}'
+    [[ ! -e "$GH_STUB/never" ]] || { printf '{"message":"Not Found","status":"404"}'; exit 1; }
+    doc='{"workflow_runs":[{"id":7,"path":".github/workflows/gate.yml"}]}'
     ;;
 esac
 jq -r "$4" <<<"$doc"
@@ -1490,7 +1492,7 @@ STUB
     printf 'no gate run listed (got "%s")\n' "$id"
     return 1
 }
-with_build=0 probe ci-lookup plant_marker "no gate run listed" ci_lookup
+with_build=0 probe ci-lookup plant_marker 'no gate run listed (got "")' ci_lookup
 
 # ci-gate: a red weekly fuzz campaign on main without a ruling row in tests/fuzz/RUNS.tsv refuses the
 # CI gate, named — `fuzz_watch` over a stub `gh` serving the run list (control: the committed

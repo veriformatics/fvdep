@@ -17,6 +17,8 @@
 | `github/codeql-action/init` | `.github/workflows/codeql.yml` (commit digest) | as `actions/checkout` | zizmor + actionlint; CodeQL `actions` |
 | `github/codeql-action/analyze` | `.github/workflows/codeql.yml` (commit digest) | as `actions/checkout` | zizmor + actionlint; CodeQL `actions` |
 | `actions/upload-artifact` | `.github/workflows/fuzz.yml` + `gate.yml` (commit digest) | as `actions/checkout` | zizmor + actionlint; CodeQL `actions` |
+| `actions/cache/restore` | `.github/workflows/hosted-run.yml` (commit digest) | as `actions/checkout` | zizmor + actionlint; CodeQL `actions` |
+| `actions/cache/save` | `.github/workflows/hosted-run.yml` (commit digest) | as `actions/checkout` | zizmor + actionlint; CodeQL `actions` |
 | `actions/download-artifact` | `.github/workflows/gate.yml` (commit digest) | as `actions/checkout` | zizmor + actionlint; CodeQL `actions` |
 | `node` (Node.js, the linux-x64 archive) | `tools/trees.lock` (26.15.0 + sha256) | Renovate custom regex manager (`node-version`; group "Binding toolchains") bumps the version column → red on stage `clib` until `bash tools/pin-tree.sh node <v>` re-pins the line | sha256 verified by `tools/fetch-tools.sh` before use; runs the Node binding's tests + adapter in stage `clib` alone; never shipped |
 | `pnpm` (the standalone linux-x64 archive) | `tools/trees.lock` (12.29.0 + sha256) | as `node` (`github-releases` `pnpm/pnpm`) | sha256 pin; installs `examples/bindings/node` from its lockfile (`--frozen-lockfile`; Koffi's install script denied: `pnpm-workspace.yaml` `allowBuilds`) |
