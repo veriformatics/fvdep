@@ -8,8 +8,9 @@
 # parse, an import of a proof module Σ lacks, an import cycle, an importer of a failed module, a
 # compile error under one proof registry): each module fails alone, so only `semver.parse` is
 # refused (`proof build failed (<its compile's reason>)`), the others admitted, exit 1;
-# `admit.cache-inside` + `admit.cache-beside` = B10 (a relative cache inside `<dir>` refused, an
-# absent one beside it passed); `admit.base-unknown` = B9 (`--base` naming no commit);
+# `admit.cache-inside` + `admit.cache-beside` + `admit.cache-linked` = B10 (a relative cache inside
+# `<dir>` refused, an absent one beside it passed, a cache subtree linked into it refused);
+# `admit.base-unknown` = B9 (`--base` naming no commit);
 # `admit.candidate` = B5's oracle (`fvdep-dev admit . --candidate` vs `index.json`);
 # `admit.request-cap` = B4a's request cap (`fvdep-dev admit . --limit requestBytes=1024`);
 # `admit.controls` = B·G's controls over fixture libraries (`controls.py`; one alone:
@@ -128,6 +129,33 @@ cache_beside() {
     sed 's/^/  stderr: /' "$logs/beside.err" | head -n 4
     return 1
 }
+# B10: each write-bearing subtree of the cache, linked into `<dir>`, + a linked parent whose subtree
+# does not exist yet (`<link>:<rest>`) → exit 2 + the overlap line naming the directory a command would
+# write, nothing created there.
+cache_linked() {
+    local s sub rest top rc want i=0 bad=0
+    s=$(date +%s)
+    for sub in runs build/v1/entries build/v1/tmp build/v1/locks toolchains/v1 helper library/v2 \
+        build:v1/entries build/v1:entries toolchains:v1 library:v2; do
+        i=$((i + 1))
+        top=$logs/linked-$i rest=
+        [[ $sub != *:* ]] || rest=/${sub#*:}
+        sub=${sub%%:*}
+        mkdir -p "$top/lib/store" "$(dirname "$top/cache/$sub")"
+        ln -s "$top/lib/store" "$top/cache/$sub"
+        want="the cache directory $(realpath "$top/lib/store")$rest overlaps the library $(realpath "$top/lib")"
+        FVDEP_CACHE=$top/cache "$bin" admit "$top/lib" >"$top/out" 2>"$top/err"
+        rc=$?
+        if [ "$rc" != 2 ] || [ -s "$top/out" ] || [ "$(cat "$top/err")" != "$want" ] ||
+            [ -n "$(find "$top/lib/store" -mindepth 1 -print -quit)" ]; then
+            echo "FAIL admit.cache-linked $sub$rest: rc=$rc (want 2 + \"$want\", nothing created)"
+            sed 's/^/  stderr: /' "$top/err" | head -n 4
+            bad=1
+        fi
+    done
+    [ "$bad" = 0 ] && echo "PASS admit.cache-linked $(( $(date +%s) - s ))s"
+    return "$bad"
+}
 # B9: `--base` naming no commit of `<dir>` (the repo root: the top of its git work tree) → exit 2 +
 # the usage line alone, before T1 (B9's one-line git reads: `--show-toplevel`, the shallow check,
 # the revision).
@@ -191,7 +219,7 @@ controls() {
     python3 -I tests/admit/controls.py "$bin" "$cache" --jobs 4 "${sel[@]}"
 }
 # The cases, in report order (each = a function above, its name with `_` for `-`).
-cases=(launch proof-failures cache-inside cache-beside base-unknown candidate request-cap
+cases=(launch proof-failures cache-inside cache-beside cache-linked base-unknown candidate request-cap
     controls)
 pids=()
 for c in "${cases[@]}"; do

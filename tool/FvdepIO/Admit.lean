@@ -63,19 +63,22 @@ def canonical (p : System.FilePath) : IO System.FilePath := do
     k := k - 1
   return abs
 
+/-- B10: the cache's subtrees some command writes below, relative to its root. -/
+def cacheSubtrees : List System.FilePath :=
+  ["runs", "build/v1/entries", "build/v1/tmp", "build/v1/locks", "toolchains/v1", "helper",
+    "library/v2"]
+
 /-- B10 + U8 W1: `<dir>` + the cache root (`canonical`: an absent root = where it will be created) +
-every existing write-bearing cache subtree, canonicalized; a failure = its reason. -/
+every write-bearing cache subtree likewise (an absent one can lie below a linked parent); a
+failure = its reason. -/
 def destOf (st : State) (dir : String) : IO (Except String Dest) := do
   tryCatch
       (do
         let lib ← IO.FS.realPath dir
         let some root ← cacheOf st | return .error noCache
         let mut cs := #[(← canonical root).toString]
-        for s in
-          [root / "runs", root / "build" / "v1" / "entries", root / "build" / "v1" / "tmp",
-            root / "build" / "v1" / "locks", root / "toolchain", root / "helper"] do
-          if ← s.pathExists then
-            cs := cs.push (← IO.FS.realPath s).toString
+        for s in cacheSubtrees do
+          cs := cs.push (← canonical (root / s)).toString
         return .ok ⟨lib.toString, cs.toList⟩)
       fun e => return .error s!"{dir} could not be resolved: {e}"
 
