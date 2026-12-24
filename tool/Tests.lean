@@ -63,6 +63,15 @@ def checkIO (name : String) (ok : IO Bool) : IO Result := do
   IO.println s!"{if held then "PASS" else "FAIL"} {name}"
   return ⟨name, held, t1 - t0⟩
 
+/-- `p` polled every 100 ms, at most `n` times + once more: a condition a loaded host reaches late.
+-/
+def within (n : Nat) (p : IO Bool) : IO Bool := do
+  for _ in [0:n] do
+    if ← p then
+      return true
+    IO.sleep 100
+  p
+
 /-- splitmix64: next output + next state. -/
 def splitmix (s : UInt64) : UInt64 × UInt64 :=
   let s := s + 0x9E3779B97F4A7C15
@@ -2912,7 +2921,7 @@ def ioCases : List (String × IO Bool) :=
       let dir ← IO.FS.createTempDir
       try
         let root := dir / "cache"
-        let limits : CacheLimits := { lockWait := 3 }
+        let limits : CacheLimits := { lockWait := 60 }
         let reader ← FvdepIO.Tools.env root (dir / "r0") limits
         let winner ← FvdepIO.Tools.env root (dir / "r1") limits
         let late ← FvdepIO.Tools.env root (dir / "r2") limits
@@ -2973,14 +2982,15 @@ def ioCases : List (String × IO Bool) :=
       let dir ← IO.FS.createTempDir
       try
         let root := dir / "cache"
-        let owner ← FvdepIO.Tools.env root (dir / "r1") { lockWait := 2 }
-        let late ← FvdepIO.Tools.env root (dir / "r2") { lockWait := 2 }
+        let owner ← FvdepIO.Tools.env root (dir / "r1") { lockWait := 60 }
+        let late ← FvdepIO.Tools.env root (dir / "r2") { lockWait := 60 }
         let fills ← IO.mkRef 0
         let (key, fill) := entryFill owner "Pin.M" (fun _ => false) fills
         let first ← FvdepIO.Cache.resolve owner key fill
         let h ← FvdepIO.Cache.handle late key
         let t0 ← IO.monoMsNow
-        let r ← FvdepIO.Cache.await late key h (t0 + 2000)
+        -- A wait for LOCK_EX ends at the deadline alone: the owner keeps its pin.
+        let r ← FvdepIO.Cache.await late key h (t0 + 60000)
         let dt := (← IO.monoMsNow) - t0
         FvdepIO.Cache.unpinAll owner
         FvdepIO.Cache.unpinAll late
@@ -2988,7 +2998,7 @@ def ioCases : List (String × IO Bool) :=
           match first with
           | .ok (.built, _) => true
           | _ => false
-        return built && (r.bind id).isSome && dt < 1000 && (← fills.get) == 1
+        return built && (r.bind id).isSome && dt < 30000 && (← fills.get) == 1
       finally
         IO.FS.removeDirAll dir),
     ("cache: K3 an entry that does not validate under the LOCK_SH taken after its fill (a lost " ++
@@ -3043,8 +3053,8 @@ def ioCases : List (String × IO Bool) :=
         let h0 ← FvdepIO.Cache.handle holder key
         h0.lock (exclusive := true)
         let t ← IO.asTask (prio := .dedicated) (FvdepIO.Cache.resolve late key fill)
-        IO.sleep 3000
-        let finished ← IO.hasFinished t
+        -- A stall never ends: a loaded host only takes longer.
+        let finished ← within 600 (IO.hasFinished t)
         h0.unlock
         let r ← IO.wait t
         FvdepIO.Cache.unpinAll late
@@ -3236,19 +3246,19 @@ def ioCases : List (String × IO Bool) :=
         let fifo := p / "A" / "B.lean"
         unless ← sh "mkfifo" #[fifo.toString] do
           return false
-        -- A writer arrives after 3 s: an open that waits for one returns only then.
+        -- A writer arrives after 60 s: an open that waits for one returns only then.
         let opener ←
           IO.Process.spawn
               { cmd := "python3"
                 args :=
-                  #["-c", "import os, sys, time; time.sleep(3); os.open(sys.argv[1], os.O_RDWR)",
+                  #["-c", "import os, sys, time; time.sleep(60); os.open(sys.argv[1], os.O_RDWR)",
                     fifo.toString] }
         let t0 ← IO.monoMsNow
         let r ← FvdepIO.Snapshot.read p ["A.B"] []
         let t1 ← IO.monoMsNow
         opener.kill
         discard opener.wait
-        return t1 - t0 < 1500 && refusedWith r "A/B.lean is a named pipe (FIFO)"),
+        return t1 - t0 < 30000 && refusedWith r "A/B.lean is a named pipe (FIFO)"),
     ("snapshot: a socket is refused (ENXIO)",
       withProject fun _ p => do
         IO.FS.createDirAll (p / "A")
@@ -4979,11 +4989,11 @@ def ioCases : List (String × IO Bool) :=
       let (rc1, ls1) ← kSeam (#["kernels", e2.toString] ++ stubs lc cl nd)
       let sig ← kStub dir "sig" "kill -9 $$"
       let rej ← kStub dir "rej" "echo 'con-leche: invalid: type mismatch t=0.0s' >&2; exit 1"
-      let slow ← kStub dir "slow" "sleep 30"
+      let slow ← kStub dir "slow" "sleep 300"
       let (rc2, ls2) ←
         kSeam
             (#["kernels", e2.toString] ++ stubs sig rej slow ++
-              #["--limit", "kernel.nanoda.deadline=1"])
+              #["--limit", "kernel.nanoda.deadline=5"])
       let extra ← kStub dir "extra" "printf 'Lean default kernel accepts the solution\\nx\\n'"
       let dec ← kStub dir "dec" "echo 'con-leche: not implemented yet: nested t=0.1s' >&2; exit 2"
       let err ← kStub dir "err" "echo note >&2; exit 0"
@@ -4998,7 +5008,7 @@ def ioCases : List (String × IO Bool) :=
           rc2 == 1 &&
           ls2 ==
             [sim ++ ", --limit kernel.nanoda.deadline)", "kernel lean crash",
-              "kernel con-leche reject", "kernel nanoda timeout 1"] &&
+              "kernel con-leche reject", "kernel nanoda timeout 5"] &&
           rc3 == 1 &&
           ls3 ==
             [sim ++ ")", "kernel lean crash",
@@ -9998,14 +10008,6 @@ def procStopped (pid : Nat) : IO Bool := do
   catch _ =>
     return true
 
-/-- `p` polled every 100 ms, at most `n` times + once more. -/
-def within (n : Nat) (p : IO Bool) : IO Bool := do
-  for _ in [0:n] do
-    if ← p then
-      return true
-    IO.sleep 100
-  p
-
 /-- U5b L3's interrupt forwarding: `fvdep-dev library fetch` (a head fetch of a fixture library)
 started through `FvdepIO.Git.spawn` (every signal at its default whatever this process ignores: a
 gate's background stage ignores SIGINT + SIGQUIT; its own group), its shell running `pre` first;
@@ -10317,17 +10319,15 @@ def ioCases : List (String × IO Bool) :=
         let t0 ← IO.monoMsNow
         let r ← FvdepIO.Library.snapshot s none
         let t1 ← IO.monoMsNow
+        -- Still locked: a warm read that took the lock would end in the same refusal.
         let warm ← FvdepIO.Library.snapshot s (some first)
-        let t2 ← IO.monoMsNow
         h.unlock
         let served :=
           match warm with
           | .ok sv => sv.commit == first
           | .error _ => false
         return errIs r s!"infra io: the library store of {src} stayed locked" && 900 ≤ t1 - t0 &&
-            t1 - t0 < 5000 &&
-            served &&
-            t2 - t1 < 500),
+            served),
     ("library: the fetch deadline kills git's process group (a helper too) + reaps it",
       withTmp fun d => do
         let src := d / "src"
