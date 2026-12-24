@@ -19,7 +19,6 @@ namespace FvdepCore.Workflow.Upgrade
 
 open FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow.Check
 open FvdepCore.Doc.Answer (jsonLine)
-open FvdepCore.Project (selectProject)
 open FvdepCore.Index.Command (lines)
 open FvdepCore.Lifecycle (Feed Record nodesOf transportPath)
 open FvdepCore.Workflow.Fetch (Refreshed failedLine refresh)
@@ -375,104 +374,44 @@ def afterRefresh (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base)
     | .ok w =>
       if listed i m w then withTarget h lim a b w s i b.mf.library [] (some r)
       else
-        .step (.snapshot (some (toString r.commit)) lim.library) fun
-          | .snapshot (.ok s') =>
-            let next : Plan UInt32 :=
-              match libraryOf s' with
-              | .error st => stopped a.json st
-              | .ok i' =>
-                if listed i' m w then withTarget h lim a b w s' i' r.commit (pinNotices i) (some r)
-                else stopped a.json (.infra .schema (disagreeText r.commit))
-            match s'.notice with
-            | some n => .step (.err (lines [n])) fun _ => next
-            | none => next
-          | .snapshot (.error x) => stopped a.json (snapStop x)
-          | _ => stopped a.json (internalStop "the library snapshot")
+        pinStep (stopped a.json) lim (toString r.commit) fun s' =>
+          match libraryOf s' with
+          | .error st => stopped a.json st
+          | .ok i' =>
+            if listed i' m w then withTarget h lim a b w s' i' r.commit (pinNotices i) (some r)
+            else stopped a.json (.infra .schema (disagreeText r.commit))
   | .failed why prev => stopped a.json (.plain .fetchFailed (failedLine why prev))
   | .stop st => stopped a.json st
 
 /-! ## The preflight (Q1 → Q5) -/
 
-/-- Q5: the pinned snapshot (its notice first on stderr), its toolchain + `index.json`, then the
-target: `--to w` listed there reads no head; else `refresh`. -/
-def pinned (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base) :
-    FvdepCore.Response → Plan UInt32
-  | .snapshot (.ok s) =>
-    let next : Plan UInt32 :=
-      match libraryOf s with
-      | .error st => stopped a.json st
-      | .ok i =>
-        match a.to with
-        | some w =>
-          if listed i b.entry.decl.module w then withTarget h lim a b w s i b.mf.library [] none
-          else (refresh lim.library).bind (afterRefresh h lim a b s i)
-        | none => (refresh lim.library).bind (afterRefresh h lim a b s i)
-    match s.notice with
-    | some n => .step (.err (lines [n])) fun _ => next
-    | none => next
-  | .snapshot (.error r) => stopped a.json (snapStop r)
-  | _ => stopped a.json (internalStop "the library snapshot")
-
-/-- W1 (`check`'s): fvdep's cache inside the project or holding it → `io`, before the first cache
-write; then Q5. -/
-def onDest (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base) :
-    Except String FvdepCore.Admit.Dest → Plan UInt32
-  | .ok d =>
-    match FvdepCore.Admit.Plan.overlap d with
-    | some x =>
-      stopped a.json (.infra .io s!"the cache directory {x} overlaps the project {d.library}")
-    | none => .step (.snapshot (some (toString b.mf.library)) lim.library) (pinned h lim a b)
-  | .error why => stopped a.json (.infra .io why)
-
-/-- Q4: the lock (absent = none), then W1. -/
-def onLock (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String)
-    (mf : FvdepCore.Manifest.ManifestFile) (e : FvdepCore.Manifest.Entry) :
-    FvdepCore.Response → Plan UInt32
-  | .file o =>
-    match lockOf dir o with
-    | .error st => stopped a.json st
-    | .ok lock =>
-      ask (.dest dir) Workflow.Response.dest? (stopped a.json (internalStop "the destinations"))
-        (onDest h lim a ⟨dir, mf, lock, e⟩)
-  | _ => stopped a.json (internalStop "the lock read")
-
-/-- Q3 after Lake's parse: `validate`, then the id a manifest module (else `usage`), then Q4. -/
-def onParse (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) :
-    FvdepCore.Response → Plan UInt32
-  | .parse r =>
-    match manifestOf dir r with
-    | .error st => stopped a.json st
-    | .ok mf =>
-      match mf.modules.find? fun e => decide (e.decl.module = a.id) with
-      | some e => .step (.file dir "fvdep.lock" lockBytes) (onLock h lim a dir mf e)
-      | none => stopped a.json (.plain .usage s!"{a.id} is not a module of fvdep.toml")
-  | _ => stopped a.json (internalStop "the manifest parse")
-
-/-- Q3: the manifest's text (Q2's read), then Lake's parse. -/
-def onManifest (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) :
-    FvdepCore.Response → Plan UInt32
-  | .file o =>
-    match manifestText dir o with
-    | .error st => stopped a.json st
-    | .ok text => .step (.parse text) (onParse h lim a dir)
-  | _ => stopped a.json (internalStop "the manifest read")
+/-- Q5 over the pinned snapshot `s`: its toolchain + `index.json`, then the target: `--to w` listed
+there reads no head; else `refresh`. -/
+def pinned (h : ByteArray → String) (lim : Limits) (a : Args) (b : Base)
+    (s : FvdepCore.Oracle.Snap) : Plan UInt32 :=
+  match libraryOf s with
+  | .error st => stopped a.json st
+  | .ok i =>
+    match a.to with
+    | some w =>
+      if listed i b.entry.decl.module w then withTarget h lim a b w s i b.mf.library [] none
+      else (refresh lim.library).bind (afterRefresh h lim a b s i)
+    | none => (refresh lim.library).bind (afterRefresh h lim a b s i)
 
 /-- `fvdep upgrade <id> [--to <ver>] [--json]` (`h` = the digest function; IO: SHA-256 hex): Q1's
-project, K1's guard (its refusal = a stop, before the manifest is read), then Q3 on. -/
+project, K1's guard, Q3, U1's membership (the id a manifest module, else `usage`), Q4, W1, Q5's
+pinned snapshot, then `pinned`. -/
 def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
-  .step (.project a.project) fun
-    | .project seen =>
-      match projectDir (selectProject seen) with
-      | .error st => stopped a.json st
-      | .ok dir =>
-        ask (.guard dir) Workflow.Response.guard? (stopped a.json (internalStop "the writer lock"))
-          fun g =>
-          match Lock.guardStop dir g with
-          | some st => stopped a.json st
-          | none =>
-            .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1))
-              (onManifest h lim a dir)
-    | _ => stopped a.json (internalStop "the project observation")
+  let stop := stopped a.json
+  projectStep stop a.project fun dir =>
+    Lock.guardStep stop dir
+      (manifestStep stop dir fun mf =>
+        match mf.modules.find? fun e => decide (e.decl.module = a.id) with
+        | none => stop (.plain .usage s!"{a.id} is not a module of fvdep.toml")
+        | some e =>
+          lockStep stop dir fun lock =>
+            destStep stop dir
+              (pinStep stop lim (toString mf.library) (pinned h lim a ⟨dir, mf, lock, e⟩)))
 
 /-- Human-facing usage text of `fvdep upgrade`. -/
 def usage : String :=

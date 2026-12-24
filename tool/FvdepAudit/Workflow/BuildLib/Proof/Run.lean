@@ -21,11 +21,11 @@ open FvdepCore.Project (selectProject)
 open FvdepAudit.Workflow.BuildLib.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs Asked Ends plainS infraS irregularS internalS publicS stepS
   subjectS projS SnapRun)
-open FvdepAudit.Workflow.Check.Proof (runs_ask runs_ok fits_file fits_project fits_parse
-  fits_snapshot fit_dest fit_capture fit_tools fit_rows fit_closure fit_view fit_leanexport
-  fit_barrier fit_clock lines_eq infra_eq plain_eq irregular_eq internalStop_eq publicOf_eq
-  subjectOf_eq projection_eq captureMods_eq projectDir_eq manifestText_eq manifestOf_eq requested_eq
-  lockOf_eq runs_onSnapshot status_eq whyStop_eq)
+open FvdepAudit.Workflow.Check.Proof (runs_projectStep runs_manifestStep runs_lockStep runs_destStep
+  runs_pinned runs_ask runs_ok fits_file fits_project fits_parse fits_snapshot fit_dest fit_capture
+  fit_tools fit_rows fit_closure fit_view fit_leanexport fit_barrier fit_clock lines_eq infra_eq
+  plain_eq irregular_eq internalStop_eq publicOf_eq subjectOf_eq projection_eq captureMods_eq
+  projectDir_eq manifestText_eq manifestOf_eq requested_eq lockOf_eq status_eq whyStop_eq)
 open FvdepAudit.Workflow.Status.Proof (needs_iff)
 open FvdepAudit.Workflow.Status.Spec (needsS)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_last)
@@ -510,79 +510,78 @@ theorem runs_delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out :
     | cons d ds => simp only [runs_notBuilt, notDelivered_eq]
 
 theorem runs_snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (out : String)
-    (e : FvdepCore.Manifest.Entry) (sr : Except FvdepCore.Library.Refusal FvdepCore.Oracle.Snap)
-    (evs : Evs) (code : UInt32) :
-    Plan.Runs (snapStage h lim g out e (.snapshot sr)) evs (some code) ↔
-      ∃ evs₁ evs₂ r,
-        evs = evs₁ ++ evs₂ ∧
+    (e : FvdepCore.Manifest.Entry) (evs : Evs) (code : UInt32) :
+    Plan.Runs (snapStage h lim g out e) evs (some code) ↔
+      ∃ sr rest evs₁ evs₂ r,
+        evs = (.snapshot (some (toString g.mf.library)) lim.library, .snapshot sr) :: rest ∧
+          rest = evs₁ ++ evs₂ ∧
           SnapRun (fun c evs r => Ends evs r (.ok c)) g sr evs₁ r ∧
           match r with
           | .error st => Halted st [] evs₂ code
           | .ok c => DeliveryRun h lim c out e evs₂ code := by
   unfold snapStage
   rw [Plan.runs_bind_some]
-  refine exists_congr fun evs₁ => exists_congr fun evs₂ => exists_congr fun r => ?_
-  refine and_congr_right fun _ => and_congr ?_ ?_
-  · exact
-      runs_onSnapshot (fun c => .pure (.ok c)) (fun c evs r => Ends evs r (.ok c))
-        (fun c evs r => runs_ok c evs r) g sr evs₁ r
-  · cases r with
-    | error st => exact runs_halt st [] evs₂ code
-    | ok c => exact runs_delivery h lim c out e evs₂ code
+  have hp := runs_pinned (fun c => .pure (.ok c)) (fun c evs r => Ends evs r (.ok c)) runs_ok lim g
+  constructor
+  · rintro ⟨evs₀, evs₂, r, rfl, h1, h2⟩
+    obtain ⟨sr, evs₁, rfl, h3⟩ := (hp evs₀ r).mp h1
+    refine ⟨sr, evs₁ ++ evs₂, evs₁, evs₂, r, rfl, rfl, h3, ?_⟩
+    cases r with
+    | error st => exact (runs_halt st [] evs₂ code).mp h2
+    | ok c => exact (runs_delivery h lim c out e evs₂ code).mp h2
+  · rintro ⟨sr, _, evs₁, evs₂, r, rfl, rfl, h1, h2⟩
+    refine ⟨_ :: evs₁, evs₂, r, rfl, (hp _ r).mpr ⟨sr, evs₁, rfl, h1⟩, ?_⟩
+    cases r with
+    | error st => exact (runs_halt st [] evs₂ code).mpr h2
+    | ok c => exact (runs_delivery h lim c out e evs₂ code).mpr h2
 
 /-- U9 B2 `buildLibOrder`: a completed run of `fvdep build-lib` = `BuildLibRun`. -/
 theorem buildLib_exact (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)
     (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.BuildLib.plan h lim a) evs (some code) ↔
       BuildLibRun h lim a evs code := by
-  unfold FvdepCore.Workflow.BuildLib.plan BuildLibRun
-  rw [runs_fit (fits_project _)]
+  have hs (st : Stop) (evs : Evs) (code : UInt32) := runs_halt st [] evs code
+  let S (st : Stop) := Halted st []
+  refine (runs_projectStep _ S hs _ _ _ (fun _ _ _ => Iff.rfl) evs code).trans ?_
   refine exists_congr fun seen => exists_congr fun rest => and_congr_right fun _ => ?_
-  simp only [projectDir_eq]
   cases FvdepAudit.Workflow.Check.Spec.projectS (selectProject seen) with
-  | error st => exact runs_halt st [] rest code
+  | error st => exact Iff.rfl
   | ok dir =>
-    simp only
-    rw [runs_fit (fits_file _ _ _)]
+    refine (runs_manifestStep _ S hs dir _ _ (fun _ _ _ => Iff.rfl) rest code).trans ?_
     refine exists_congr fun mo => exists_congr fun rest2 => and_congr_right fun _ => ?_
-    simp only [manifestStage, manifestText_eq]
     cases FvdepAudit.Workflow.Check.Spec.manifestTextS dir mo with
-    | error st => exact runs_halt st [] rest2 code
-    | ok text =>
-      simp only
-      rw [runs_fit (fits_parse _)]
+    | error st => exact Iff.rfl
+    | ok
+      text =>
       refine exists_congr fun pr => exists_congr fun rest3 => and_congr_right fun _ => ?_
-      simp only [parseStage, manifestOf_eq]
       cases FvdepAudit.Workflow.Check.Spec.manifestOfS dir pr with
-      | error st => exact runs_halt st [] rest3 code
+      | error st => exact Iff.rfl
       | ok mf =>
         simp only [requested_eq]
         cases hreq : FvdepAudit.Workflow.Check.Spec.requestedS mf [a.id] with
-        | error st => exact runs_halt st [] rest3 code
+        | error st => exact hs st rest3 code
         | ok es =>
           match es with
-          | [] => exact runs_halt _ [] rest3 code
+          | [] => exact hs _ rest3 code
           | [e] =>
             simp only [entryRefusal_eq]
             cases entryRefusalS e with
             | some why => exact runs_notBuilt _ why [] rest3 code
             | none =>
-              simp only
-              rw [runs_fit (fits_file _ _ _)]
+              refine (runs_lockStep _ S hs dir _ _ (fun _ _ _ => Iff.rfl) rest3 code).trans ?_
               refine exists_congr fun lo => exists_congr fun rest4 => and_congr_right fun _ => ?_
-              simp only [lockStage, lockOf_eq]
               cases FvdepAudit.Workflow.Check.Spec.lockOfS dir lo with
-              | error st => exact runs_halt st [] rest4 code
+              | error st => exact Iff.rfl
               | ok
                 lock =>
-                refine runs_ask _ _ _ (fit_dest _) (fun _ => rfl) _ _ rest4 code _ fun d rest5 => ?_
-                simp only [destStage]
+                refine (runs_destStep _ S hs dir _ _ (fun _ _ => Iff.rfl) rest4 code).trans ?_
+                refine exists_congr fun d => exists_congr fun rest5 => and_congr_right fun _ => ?_
                 cases d with
-                | error why => simp only [runs_halt, infra_eq]
+                | error why => exact Iff.rfl
                 | ok dd =>
                   simp only
                   cases FvdepCore.Admit.Plan.overlap dd with
-                  | some x => simp only [runs_halt, infra_eq, overlapS]
+                  | some x => exact Iff.rfl
                   | none =>
                     refine
                       runs_ask _ _ _ (fit_outDir _) (fun _ => rfl) _ _ rest5 code _ fun ob rest6 =>
@@ -596,21 +595,9 @@ theorem buildLib_exact (h : ByteArray → String) (lim : Limits) (a : Args) (evs
                     | ok o =>
                       simp only [outStop_eq]
                       cases outStopS (a.out.getD (dir ++ "/fvdep-build")) o with
-                      | some st => exact runs_halt st [] rest6 code
-                      | none =>
-                        simp only
-                        rw [runs_fit (fits_snapshot _ _)]
-                        constructor
-                        · rintro ⟨sr, rest7, rfl, hr⟩
-                          obtain ⟨evs₁, evs₂, r, rfl, h1, h2⟩ :=
-                            (runs_snapStage h lim _ _ e sr rest7 code).mp hr
-                          exact ⟨sr, _, evs₁, evs₂, r, rfl, rfl, h1, h2⟩
-                        · rintro ⟨sr, rest7, evs₁, evs₂, r, rfl, rfl, h1, h2⟩
-                          exact
-                            ⟨sr, _, rfl,
-                              (runs_snapStage h lim _ _ e sr _ code).mpr
-                                ⟨evs₁, evs₂, r, rfl, h1, h2⟩⟩
-          | _ :: _ :: _ => exact runs_halt _ [] rest3 code
+                      | some st => exact hs st rest6 code
+                      | none => exact runs_snapStage h lim _ _ e rest6 code
+          | _ :: _ :: _ => exact hs _ rest3 code
 
 /-- U9 B2 `buildLibPrefix`: an interrupted run of `fvdep build-lib` = a prefix of a complete one. -/
 theorem buildLib_prefix (h : ByteArray → String) (lim : Limits) (a : Args) (evs : Evs)

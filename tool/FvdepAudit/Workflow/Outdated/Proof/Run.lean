@@ -12,9 +12,9 @@ open FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepCore.Lifecycle
 open FvdepAudit.Workflow.Check.Spec (Evs Asked)
 open FvdepAudit.Workflow.Outdated.Spec
 open FvdepCore.Workflow.Fetch (Refreshed)
-open FvdepAudit.Workflow.Check.Proof (runs_ask lines_eq fits_file fits_project fits_parse
-  fits_snapshot fit_dest projectDir_eq manifestText_eq manifestOf_eq snapStop_eq irregular_eq
-  infra_eq)
+open FvdepAudit.Workflow.Check.Proof (runs_projectStep runs_manifestStep runs_ask lines_eq fits_file
+  fits_project fits_parse fits_snapshot fit_dest projectDir_eq manifestText_eq manifestOf_eq
+  snapStop_eq irregular_eq infra_eq)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then runs_last runs_stop)
 
 /-- O5: a stop — its line, exit 2; `--json`: then its envelope. -/
@@ -139,33 +139,13 @@ theorem outdated_exact (lim : FvdepCore.Workflow.Check.Limits)
     (a : FvdepCore.Workflow.Outdated.Args) (evs : Evs) (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Outdated.plan lim a) evs (some code) ↔
       OutdatedRun lim a evs code := by
-  unfold FvdepCore.Workflow.Outdated.plan OutdatedRun
-  rw [runs_fit (fits_project _)]
-  refine exists_congr fun seen => exists_congr fun rest => and_congr_right fun _ => ?_
-  simp only [FvdepCore.Workflow.Outdated.onProject]
-  rw [projectDir_eq]
-  cases FvdepAudit.Workflow.Check.Spec.projectS (FvdepCore.Project.selectProject seen) with
-  | error st => exact runs_stopped a.json none none st rest code
-  | ok dir =>
-    simp only
-    rw [runs_fit (fits_file _ _ _)]
-    refine exists_congr fun o => exists_congr fun rest2 => and_congr_right fun _ => ?_
-    simp only [FvdepCore.Workflow.Outdated.onManifest]
-    rw [manifestText_eq]
-    cases FvdepAudit.Workflow.Check.Spec.manifestTextS dir o with
-    | error st => exact runs_stopped a.json none none st rest2 code
-    | ok text =>
-      simp only
-      rw [runs_fit (fits_parse _)]
-      refine exists_congr fun pr => exists_congr fun rest3 => and_congr_right fun _ => ?_
-      simp only [FvdepCore.Workflow.Outdated.onParse]
-      rw [manifestOf_eq]
-      cases FvdepAudit.Workflow.Check.Spec.manifestOfS dir pr with
-      | error st => exact runs_stopped a.json none none st rest3 code
-      | ok mf =>
-        exact
+  exact
+    runs_projectStep _ _ (runs_stopped a.json none none) _ _ _
+      (fun dir =>
+        runs_manifestStep _ _ (runs_stopped a.json none none) dir _ _ fun mf evs code =>
           runs_ask _ Workflow.Response.dest? Workflow.Response.dest (fit_dest dir) (fun _ => rfl) _
-            _ rest3 code _ fun d rest4 => runs_onDest lim a mf d rest4 code
+            _ evs code _ fun d rest => runs_onDest lim a mf d rest code)
+      evs code
 
 /-- U11 O1 `outdatedPrefix`: an interrupted run of `fvdep outdated` = a prefix of a complete
 one. -/

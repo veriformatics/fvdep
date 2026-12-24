@@ -14,8 +14,8 @@ open FvdepCore.Workflow.Check (Limits)
 open FvdepCore.Workflow.Report (ListArgs Row)
 open FvdepAudit.Workflow.Report.Spec
 open FvdepAudit.Workflow.Check.Spec (Evs projectS manifestTextS manifestOfS libraryOfS snapStopS)
-open FvdepAudit.Workflow.Check.Proof (lines_eq fits_file fits_project fits_parse fits_snapshot
-  projectDir_eq manifestText_eq manifestOf_eq snapStop_eq libraryOf_eq internalStop_eq)
+open FvdepAudit.Workflow.Check.Proof (lines_eq fits_project fits_snapshot runs_manifestStep
+  projectDir_eq snapStop_eq libraryOf_eq internalStop_eq)
 open FvdepAudit.Index.Command.Proof (runs_fit runs_then runs_stop)
 open FvdepAudit.Index.Command.Spec (Out)
 
@@ -81,20 +81,9 @@ theorem runs_fromDir {stop : Stop → Plan UInt32}
     (code : UInt32) :
     Plan.Runs (FvdepCore.Workflow.Report.fromDir stop k lim dir) evs (some code) ↔
       DirRun S K lim dir evs code := by
-  unfold FvdepCore.Workflow.Report.fromDir DirRun
-  rw [runs_fit (fits_file _ _ _)]
-  refine exists_congr fun o => exists_congr fun rest => and_congr_right fun _ => ?_
-  simp only [manifestText_eq]
-  cases manifestTextS dir o with
-  | error st => exact hS st rest code
-  | ok text =>
-    simp only
-    rw [runs_fit (fits_parse _)]
-    refine exists_congr fun r => exists_congr fun rest2 => and_congr_right fun _ => ?_
-    simp only [manifestOf_eq]
-    cases manifestOfS dir r with
-    | error st => exact hS st rest2 code
-    | ok mf => exact runs_fetch hS hK lim _ rest2 code
+  exact
+    runs_manifestStep stop S hS dir _ _ (fun mf evs code => runs_fetch hS hK lim _ evs code) evs
+      code
 
 /-- U8 R1: a completed run of R1's selection, for every stop + continuation whose runs are their
 relations, = `SelectRun`. -/

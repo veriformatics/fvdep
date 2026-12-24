@@ -13,8 +13,9 @@ with no notice (L6 sets one for the head alone). -/
 namespace FvdepCore.Workflow.Outdated
 
 open FvdepCore FvdepCore.Ids FvdepCore.Status FvdepCore.Lifecycle
-open FvdepCore.Project (FileObs selectProject)
-open FvdepCore.Workflow.Check (ask internalStop opNotice StatusHead retractedText)
+open FvdepCore.Project (FileObs)
+open FvdepCore.Workflow.Check (ask internalStop manifestStep opNotice projectStep StatusHead
+  retractedText)
 open FvdepCore.Doc.Answer (jsonLine)
 open FvdepCore.Workflow.Fetch (Refreshed failedLine refresh)
 open FvdepCore.Index.Command (lines)
@@ -244,36 +245,13 @@ def onDest (lim : Check.Limits) (a : Args) (mf : Manifest.ManifestFile) :
     | some st => stopped a.json none none st
     | none => (refresh lim.library).bind (afterRefresh lim.library a.json mf)
 
-/-- Q3 after Lake's parse: `validate`, then the cache's place. -/
-def onParse (lim : Check.Limits) (a : Args) (dir : String) : FvdepCore.Response → Plan UInt32
-  | .parse r =>
-    match manifestOf dir r with
-    | .error st => stopped a.json none none st
-    | .ok mf =>
-      ask (.dest dir) Workflow.Response.dest?
-        (stopped a.json none none (internalStop "the cache destinations")) (onDest lim a mf)
-  | _ => stopped a.json none none (internalStop "the manifest parse")
-
-/-- Q3: the manifest's text (Q2's read), then Lake's parse. -/
-def onManifest (lim : Check.Limits) (a : Args) (dir : String) : FvdepCore.Response → Plan UInt32
-  | .file o =>
-    match manifestText dir o with
-    | .error st => stopped a.json none none st
-    | .ok text => .step (.parse text) (onParse lim a dir)
-  | _ => stopped a.json none none (internalStop "the manifest read")
-
-/-- Q1: the project, then its manifest. -/
-def onProject (lim : Check.Limits) (a : Args) : FvdepCore.Response → Plan UInt32
-  | .project seen =>
-    match projectDir (selectProject seen) with
-    | .error st => stopped a.json none none st
-    | .ok dir => .step (.file dir "fvdep.toml" (Manifest.maxBytes + 1)) (onManifest lim a dir)
-  | _ => stopped a.json none none (internalStop "the project observation")
-
 /-- `fvdep outdated [--json]` (contract U11 O1): the project, its manifest, the cache's place, the
 refresh, the pin's metadata, the rows. -/
 def plan (lim : Check.Limits) (a : Args) : Plan UInt32 :=
-  .step (.project a.project) (onProject lim a)
+  projectStep (stopped a.json none none) a.project fun dir =>
+    manifestStep (stopped a.json none none) dir fun mf =>
+      ask (.dest dir) Workflow.Response.dest?
+        (stopped a.json none none (internalStop "the cache destinations")) (onDest lim a mf)
 
 /-- Human-facing usage text of `fvdep outdated`. -/
 def usage : String :=

@@ -20,7 +20,6 @@ namespace FvdepCore.Workflow.BuildLib
 open Lean FvdepCore FvdepCore.Ids FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow.Check
 open FvdepCore.CLib
 open FvdepCore.Index.Rules (entryModule)
-open FvdepCore.Project (selectProject)
 open FvdepCore.Index.Command (lines)
 open FvdepCore.Oracle (Cause)
 
@@ -374,8 +373,8 @@ def delivery (h : ByteArray → String) (lim : Limits) (c : Ctx) (out : String)
 /-- Q5 + Q6 after O1: the pin's snapshot (its notice first), the toolchain + `index.json`, the
 Lake pin's line, then D2. -/
 def snapStage (h : ByteArray → String) (lim : Limits) (g : Got) (out : String)
-    (e : FvdepCore.Manifest.Entry) (r : FvdepCore.Response) : Plan UInt32 :=
-  (onSnapshot (fun c => .pure (.ok c)) g r).bind fun
+    (e : FvdepCore.Manifest.Entry) : Plan UInt32 :=
+  (pinStep pstop lim (toString g.mf.library) (served (fun c => .pure (.ok c)) g)).bind fun
     | .error st => halt st
     | .ok c => delivery h lim c out e
 
@@ -387,69 +386,29 @@ def outStage (h : ByteArray → String) (lim : Limits) (g : Got) (e : FvdepCore.
   | .ok o =>
     match outStop out o with
     | some st => halt st
-    | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (snapStage h lim g out e)
+    | none => snapStage h lim g out e
   | .error (.cache why) => halt (.infra .io why)
   | .error (.examine why) => halt (.infra .io (examineLine out why))
 
-/-- W1: the cache outside the project, then O1. -/
-def destStage (h : ByteArray → String) (lim : Limits) (a : Args) (g : Got)
-    (e : FvdepCore.Manifest.Entry) : Except String FvdepCore.Admit.Dest → Plan UInt32
-  | .ok d =>
-    match FvdepCore.Admit.Plan.overlap d with
-    | some x => halt (.infra .io s!"the cache directory {x} overlaps the project {d.library}")
-    | none =>
-      let out := a.out.getD (g.dir ++ "/fvdep-build")
-      ask (.outDir out) Workflow.Response.outDir? (halt (internalStop "the output"))
-        (outStage h lim g e out)
-  | .error why => halt (.infra .io why)
-
-/-- Q4: the lock (absent = none), then W1. -/
-def lockStage (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String)
-    (mf : FvdepCore.Manifest.ManifestFile) (e : FvdepCore.Manifest.Entry) :
-    FvdepCore.Response → Plan UInt32
-  | .file o =>
-    match lockOf dir o with
-    | .error st => halt st
-    | .ok lock =>
-      ask (.dest dir) Workflow.Response.dest? (halt (internalStop "the destinations"))
-        (destStage h lim a ⟨dir, mf, lock, [e]⟩ e)
-  | _ => halt (internalStop "the lock read")
-
-/-- Q3 after Lake's parse: `validate`, the id's membership (`check`'s), D1, then Q4. -/
-def parseStage (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) :
-    FvdepCore.Response → Plan UInt32
-  | .parse r =>
-    match manifestOf dir r with
-    | .error st => halt st
-    | .ok mf =>
+/-- `fvdep build-lib <id> [--out <dir>] [--project <dir>]` (`h` = the digest function; IO: SHA-256
+hex): Q1's project (`--project`, else the nearest `fvdep.toml`), Q3, the id's membership
+(`check`'s), D1, Q4, W1, then O1. -/
+def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
+  let stop (st : Stop) := halt st
+  projectStep stop a.project fun dir =>
+    manifestStep stop dir fun mf =>
       match requested mf [a.id] with
       | .error st => halt st
       | .ok [e] =>
         match entryRefusal e with
         | some why => notBuilt (subjectOf e) why
-        | none => .step (.file dir "fvdep.lock" lockBytes) (lockStage h lim a dir mf e)
+        | none =>
+          lockStep stop dir fun lock =>
+            destStep stop dir
+              (let out := a.out.getD (dir ++ "/fvdep-build")
+              ask (.outDir out) Workflow.Response.outDir? (halt (internalStop "the output"))
+                (outStage h lim ⟨dir, mf, lock, [e]⟩ e out))
       | .ok _ => halt (internalStop "the manifest entry")
-  | _ => halt (internalStop "the manifest parse")
-
-/-- Q3: the manifest's text, then Lake's parse. -/
-def manifestStage (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) :
-    FvdepCore.Response → Plan UInt32
-  | .file o =>
-    match manifestText dir o with
-    | .error st => halt st
-    | .ok text => .step (.parse text) (parseStage h lim a dir)
-  | _ => halt (internalStop "the manifest read")
-
-/-- `fvdep build-lib <id> [--out <dir>] [--project <dir>]` (`h` = the digest function; IO: SHA-256
-hex): Q1's project (`--project`, else the nearest `fvdep.toml`), then the manifest on. -/
-def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
-  .step (.project a.project) fun
-    | .project seen =>
-      match projectDir (selectProject seen) with
-      | .error st => halt st
-      | .ok dir =>
-        .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (manifestStage h lim a dir)
-    | _ => halt (internalStop "the project observation")
 
 /-- Human-facing usage text of `fvdep build-lib`. -/
 def usage : String :=

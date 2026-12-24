@@ -14,7 +14,6 @@ namespace FvdepCore.Workflow.Lock
 
 open FvdepCore FvdepCore.Evidence FvdepCore.Status FvdepCore.Workflow.Check
 open FvdepCore.Doc.Answer (jsonLine)
-open FvdepCore.Project (selectProject)
 open FvdepCore.Index.Command (lines)
 
 /-- K1: a parsed `lock` line — `--json`, `--project <dir>`. -/
@@ -38,6 +37,13 @@ def guardStop (dir : String) : GuardObs → Option Stop
   | .busy => some (.plain .busy busyLine)
   | .nonregular k => some (.infra .io (irregular (guardFile dir) k))
   | .fault r => some (.infra .io s!"{guardFile dir}: {r}")
+
+/-- K1: the writer lock on the project `dir` — taken before any project file is read —, then `k`. -/
+def guardStep {α : Type} (stop : Stop → Plan α) (dir : String) (k : Plan α) : Plan α :=
+  ask (.guard dir) Workflow.Response.guard? (stop (internalStop "the writer lock")) fun g =>
+    match guardStop dir g with
+    | some st => stop st
+    | none => k
 
 /-- What the commit step did: P9 refused (nothing written), `fvdep.lock` replaced (its module
 count), or a stop inside the step (a module without a receipt, a lock outside schema 1 or over
@@ -176,17 +182,8 @@ def body (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) : P
 /-- `fvdep lock [--json]` (`h` = the digest function; IO: SHA-256 hex): Q1's project, K1's guard
 (its refusal = a stop, before the manifest is read), then `body`. -/
 def plan (h : ByteArray → String) (lim : Limits) (a : Args) : Plan UInt32 :=
-  .step (.project a.project) fun
-    | .project seen =>
-      match projectDir (selectProject seen) with
-      | .error st => stopped a.json st
-      | .ok dir =>
-        ask (.guard dir) Workflow.Response.guard? (stopped a.json (internalStop "the writer lock"))
-          fun g =>
-          match guardStop dir g with
-          | some st => stopped a.json st
-          | none => body h lim a dir
-    | _ => stopped a.json (internalStop "the project observation")
+  projectStep (stopped a.json) a.project fun dir =>
+    guardStep (stopped a.json) dir (body h lim a dir)
 
 /-- Human-facing usage text of `fvdep lock`. -/
 def usage : String :=

@@ -331,26 +331,33 @@ theorem runs_body (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workf
       runs_ask _ Workflow.Response.clock? Workflow.Response.clock fit_clock (fun _ => rfl) _ _ evs₄
         code _ fun t rest => runs_commit a.json c t outs rest code
 
+/-- K1's guard, then the rest (`S` = the command's stop, `K` = the rest). -/
+theorem runs_guardStep {α : Type} (stop : Stop → Plan α) (S : Stop → Evs → α → Prop)
+    (hs : ∀ st evs v, Plan.Runs (stop st) evs (some v) ↔ S st evs v) (dir : String) (k : Plan α)
+    (K : Evs → α → Prop) (hk : ∀ evs v, Plan.Runs k evs (some v) ↔ K evs v) (evs : Evs) (v : α) :
+    Plan.Runs (FvdepCore.Workflow.Lock.guardStep stop dir k) evs (some v) ↔
+      Asked (.guard dir) Workflow.Response.guard evs fun g rest =>
+        match guardStopS dir g with
+        | some st => S st rest v
+        | none => K rest v := by
+  unfold FvdepCore.Workflow.Lock.guardStep
+  refine
+    runs_ask _ Workflow.Response.guard? Workflow.Response.guard (fit_guard dir) (fun _ => rfl) _ _
+      evs v _ fun g rest => ?_
+  simp only [guardStop_eq]
+  cases guardStopS dir g with
+  | some st => exact hs st rest v
+  | none => exact hk rest v
+
 /-- U8 K1 + K2: a completed run of `fvdep lock` = exactly a run written apart (`LockRun`). -/
 theorem lock_exact (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args)
     (evs : Evs) (code : UInt32) :
-    Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs (some code) ↔
-      LockRun h lim a evs code := by
-  unfold FvdepCore.Workflow.Lock.plan LockRun
-  rw [runs_fit (FvdepAudit.Workflow.Check.Proof.fits_project _)]
-  refine exists_congr fun seen => exists_congr fun rest => and_congr_right fun _ => ?_
-  simp only [FvdepAudit.Workflow.Check.Proof.projectDir_eq]
-  cases projectS (selectProject seen) with
-  | error st => exact runs_stopped a.json st rest code
-  | ok dir =>
-    simp only
-    refine
-      runs_ask _ Workflow.Response.guard? Workflow.Response.guard (fit_guard dir) (fun _ => rfl) _ _
-        rest code _ fun g rest2 => ?_
-    simp only [guardStop_eq]
-    cases guardStopS dir g with
-    | some st => exact runs_stopped a.json st rest2 code
-    | none => exact runs_body h lim a dir rest2 code
+    Plan.Runs (FvdepCore.Workflow.Lock.plan h lim a) evs (some code) ↔ LockRun h lim a evs code :=
+  FvdepAudit.Workflow.Check.Proof.runs_projectStep _ _ (runs_stopped a.json) _ _ _
+    (fun dir =>
+      runs_guardStep _ _ (runs_stopped a.json) dir _ _ fun evs code =>
+        runs_body h lim a dir evs code)
+    evs code
 
 /-- U8 K1: an interrupted run of `fvdep lock` = a prefix of a complete one. -/
 theorem lock_prefix (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.Lock.Args)

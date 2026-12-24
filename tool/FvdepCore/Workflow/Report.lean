@@ -54,18 +54,7 @@ def fetch (stop : Stop → Plan UInt32)
 def fromDir (stop : Stop → Plan UInt32)
     (k : Ids.Commit → FvdepCore.Index.IndexFile → FvdepCore.Oracle.Snap → Plan UInt32)
     (lim : Limits) (dir : String) : Plan UInt32 :=
-  .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) fun
-    | .file o =>
-      match manifestText dir o with
-      | .error st => stop st
-      | .ok text =>
-        .step (.parse text) fun
-          | .parse r =>
-            match manifestOf dir r with
-            | .error st => stop st
-            | .ok mf => fetch stop k lim (some (toString mf.library))
-          | _ => stop (internalStop "the manifest parse")
-    | _ => stop (internalStop "the manifest read")
+  manifestStep stop dir fun mf => fetch stop k lim (some (toString mf.library))
 
 /-- R1: Q1's selection — no project = the head, a project = its pin, a refusal = `projectDir`'s
 stop. -/

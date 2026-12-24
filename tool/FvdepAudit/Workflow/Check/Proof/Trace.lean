@@ -391,58 +391,38 @@ theorem mon_served_after (h : ByteArray → String) (g : Got) (s : Snap) (m : Mo
   simp only [Mon.next, isCapture, Bool.or_false]
   exact hs
 
--- The snapshot's `Snap` + `served`'s matches make each `exact` against the split goal costly.
-set_option maxHeartbeats 1000000 in
-theorem mon_onSnapshot (h : ByteArray → String) (g : Got)
-    (sr : Except FvdepCore.Library.Refusal Snap) (m : Mon) (hs : m.seen = false) :
-    MonV h Vpre m (onSnapshot captureStage g (.snapshot sr)) := by
+/-- Q5's pinned snapshot, then the rest of the chain. -/
+theorem mon_pinned (h : ByteArray → String) (lim : Limits) (g : Got) (pin : String) (m : Mon)
+    (hs : m.seen = false) :
+    MonV h Vpre m (pinStep pstop lim pin (served captureStage g)) := by
+  refine monV_top h Vpre m _ _ (fits_snapshot _ _) _
+    (good_top m _ (.inr (.inr (.inr ⟨_, _, rfl⟩)))) fun sr => ?_
+  have hs' := (next_seen h m (.snapshot (some pin) lim.library) (.snapshot sr) (by rfl)).trans hs
   cases sr with
-  | error x => exact mon_pstop h m _
+  | error x => exact mon_pstop h _ _
   | ok s =>
-    show
-      MonV h Vpre m
-        (match s.notice with
-        | some n =>
-          Plan.step (.err (FvdepCore.Index.Command.lines [n])) fun _ => served captureStage g s
-        | none => served captureStage g s)
-    split
-    · rename_i n _
-      exact monV_err h Vpre m [n] _ (mon_served_after h g s m n hs)
-    · exact mon_served h g s m hs
-
-theorem mon_onDest (h : ByteArray → String) (lim : Limits) (g : Got)
-    (d : Except String FvdepCore.Admit.Dest) (m : Mon) (hs : m.seen = false) :
-    MonV h Vpre m (onDest captureStage lim g d) := by
-  unfold onDest
-  cases d with
-  | error why => exact mon_pstop h m _
-  | ok dd =>
     simp only
-    cases FvdepCore.Admit.Plan.overlap dd with
-    | some x => exact mon_pstop h m _
-    | none =>
-      refine monV_top h Vpre m _ _ (fits_snapshot _ _) _
-        (good_top m _ (.inr (.inr (.inr ⟨_, _, rfl⟩)))) fun sr => mon_onSnapshot h g sr _ ?_
-      rw [next_seen _ _ _ _ (by rfl)]
-      exact hs
+    cases s.notice with
+    | some n => exact monV_err h Vpre _ [n] _ (mon_served_after h g s _ n hs')
+    | none => exact mon_served h g s _ hs'
 
 /-- C2 from the project directory on (shared with `lock`): the manifest, the lock, W1, the
 snapshot, the capture stage. -/
 theorem mon_fromDir (h : ByteArray → String) (lim : Limits) (a : Args) (dir : String) (m : Mon)
     (hs1 : m.seen = false) : MonV h Vpre m (fromDir lim a dir) := by
-  unfold fromDir fromDirWith
+  unfold fromDir fromDirWith manifestStep
   refine monV_top h Vpre _ _ _ (fits_file _ _ _) _ (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩)))
     fun o => ?_
   have hs2 := (next_seen h _ (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (.file o)
     (by rfl)).trans hs1
-  simp only [onManifest]
+  simp only
   cases manifestText dir o with
   | error st => exact mon_pstop h _ st
   | ok text =>
     refine monV_top h Vpre _ _ _ (fits_parse _) _ (good_top _ _ (.inr (.inr (.inl ⟨_, rfl⟩))))
       fun pr => ?_
     have hs3 := (next_seen h _ (.parse text) (.parse pr) (by rfl)).trans hs2
-    simp only [onParse]
+    simp only
     cases manifestOf dir pr with
     | error st => exact mon_pstop h _ st
     | ok mf =>
@@ -454,21 +434,29 @@ theorem mon_fromDir (h : ByteArray → String) (lim : Limits) (a : Args) (dir : 
           (good_top _ _ (.inr (.inl ⟨_, _, _, rfl⟩))) fun lo => ?_
         have hs4 :=
           (next_seen h _ (.file dir "fvdep.lock" lockBytes) (.file lo) (by rfl)).trans hs3
-        simp only [onLock]
+        simp only
         cases lockOf dir lo with
         | error st => exact mon_pstop h _ st
         | ok lock =>
           refine monV_ask h Vpre _ _ _ _ (fit_dest _) (fun _ => rfl) _ _
-            (good_pre _ _ (.inl ⟨_, rfl⟩)) fun d => mon_onDest h lim _ d _ ?_
-          exact (next_seen h _ _ _ (by rfl)).trans hs4
+            (good_pre _ _ (.inl ⟨_, rfl⟩)) fun d => ?_
+          have hs5 :=
+            (next_seen h _ (.workflow (.dest dir)) (.workflow (.dest d)) (by rfl)).trans hs4
+          cases d with
+          | error why => exact mon_pstop h _ _
+          | ok dd =>
+            simp only
+            cases FvdepCore.Admit.Plan.overlap dd with
+            | some x => exact mon_pstop h _ _
+            | none => exact mon_pinned h lim _ _ _ hs5
 
 theorem mon_preflight (h : ByteArray → String) (lim : Limits) (a : Args) (m : Mon)
     (hs : m.seen = false) : MonV h Vpre m (preflight lim a) := by
-  unfold preflight preflightWith
+  unfold preflight preflightWith projectStep
   refine monV_top h Vpre m _ _ (fits_project _) _ (good_top m _ (.inl ⟨_, rfl⟩)) fun seen => ?_
   have hs1 : (m.next h (.project a.project) (.project seen)).seen = false := by
     rw [next_seen _ _ _ _ (by rfl)]; exact hs
-  simp only [onProject]
+  simp only
   cases projectDir (selectProject seen) with
   | error st => exact mon_pstop h _ st
   | ok dir => exact mon_fromDir h lim a dir _ hs1

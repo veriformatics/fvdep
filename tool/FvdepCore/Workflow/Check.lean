@@ -141,6 +141,69 @@ abbrev P := Plan (Except Stop Ctx)
 
 def pstop (s : Stop) : P := .pure (.error s)
 
+/-! ## The steps of a command's chain (Q1, Q3, Q4, W1, Q5; K1 = `Lock.guardStep`): each = its
+effects + their stops (`stop` = the command's), then `k` -/
+
+section Steps
+
+variable {α : Type} (stop : Stop → Plan α)
+
+/-- Q1: the project's directory. -/
+def projectStep (project : Option String) (k : String → Plan α) : Plan α :=
+  .step (.project project) fun
+    | .project seen =>
+      match projectDir (selectProject seen) with
+      | .error st => stop st
+      | .ok dir => k dir
+    | _ => stop (internalStop "the project observation")
+
+/-- Q3: the manifest's text (Q2's read), Lake's parse, `validate`. -/
+def manifestStep (dir : String) (k : FvdepCore.Manifest.ManifestFile → Plan α) : Plan α :=
+  .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) fun
+    | .file o =>
+      match manifestText dir o with
+      | .error st => stop st
+      | .ok text =>
+        .step (.parse text) fun
+          | .parse r =>
+            match manifestOf dir r with
+            | .error st => stop st
+            | .ok mf => k mf
+          | _ => stop (internalStop "the manifest parse")
+    | _ => stop (internalStop "the manifest read")
+
+/-- Q4: the lock (absent = none). -/
+def lockStep (dir : String) (k : Option Lock → Plan α) : Plan α :=
+  .step (.file dir "fvdep.lock" lockBytes) fun
+    | .file o =>
+      match lockOf dir o with
+      | .error st => stop st
+      | .ok lock => k lock
+    | _ => stop (internalStop "the lock read")
+
+/-- W1 (U7 B10's check): fvdep's cache inside the project directory or holding it → `io`, before
+the first cache write. -/
+def destStep (dir : String) (k : Plan α) : Plan α :=
+  ask (.dest dir) Workflow.Response.dest? (stop (internalStop "the destinations")) fun
+    | .ok d =>
+      match FvdepCore.Admit.Plan.overlap d with
+      | some x => stop (.infra .io s!"the cache directory {x} overlaps the project {d.library}")
+      | none => k
+    | .error why => stop (.infra .io why)
+
+/-- Q5: the snapshot of the commit `pin` (never the head; L's typed refusal = its stop), its notice
+first on stderr. -/
+def pinStep (lim : Limits) (pin : String) (k : Snap → Plan α) : Plan α :=
+  .step (.snapshot (some pin) lim.library) fun
+    | .snapshot (.ok s) =>
+      match s.notice with
+      | some n => .step (.err (lines [n])) fun _ => k s
+      | none => k s
+    | .snapshot (.error r) => stop (snapStop r)
+    | _ => stop (internalStop "the library snapshot")
+
+end Steps
+
 /-- A proof entry (U8-B's slice; U8-E adds the differential arm). -/
 def isProof (e : FvdepCore.Manifest.Entry) : Bool := e.decl.kind == .proof
 
@@ -234,36 +297,6 @@ def served (tail : Ctx → P) (g : Got) (s : Snap) : P :=
           index := i
           entries := g.entries })
 
-/-- Q5: the pinned snapshot (never the head; L's typed refusal = its stop), its notice first on
-stderr. -/
-def onSnapshot (tail : Ctx → P) (g : Got) : FvdepCore.Response → P
-  | .snapshot (.ok s) =>
-    match s.notice with
-    | some n => .step (.err (lines [n])) fun _ => served tail g s
-    | none => served tail g s
-  | .snapshot (.error r) => pstop (snapStop r)
-  | _ => pstop (internalStop "the library snapshot")
-
-/-- W1 (U7 B10's check): fvdep's cache inside the project directory or holding it → `io`, before
-the first cache write; then Q5. -/
-def onDest (tail : Ctx → P) (lim : Limits) (g : Got) : Except String FvdepCore.Admit.Dest → P
-  | .ok d =>
-    match FvdepCore.Admit.Plan.overlap d with
-    | some x => pstop (.infra .io s!"the cache directory {x} overlaps the project {d.library}")
-    | none => .step (.snapshot (some (toString g.mf.library)) lim.library) (onSnapshot tail g)
-  | .error why => pstop (.infra .io why)
-
-/-- Q4: the lock (absent = none), then W1. -/
-def onLock (tail : Ctx → P) (lim : Limits) (mf : FvdepCore.Manifest.ManifestFile) (dir : String)
-    (es : List FvdepCore.Manifest.Entry) : FvdepCore.Response → P
-  | .file o =>
-    match lockOf dir o with
-    | .error st => pstop st
-    | .ok lock =>
-      ask (.dest dir) Workflow.Response.dest? (pstop (internalStop "the destinations"))
-        (onDest tail lim ⟨dir, mf, lock, es⟩)
-  | _ => pstop (internalStop "the lock read")
-
 /-- C1 after Q3: every requested id a manifest module (the first that is not → `usage`); the
 requested entries in manifest order, repeats collapsed; none requested = every module. -/
 def requested (mf : FvdepCore.Manifest.ManifestFile) (ids : List ModuleId) :
@@ -273,45 +306,24 @@ def requested (mf : FvdepCore.Manifest.ManifestFile) (ids : List ModuleId) :
   | none =>
     .ok (if ids.isEmpty then mf.modules else mf.modules.filter fun e => ids.contains e.decl.module)
 
-/-- Q3 after Lake's parse: `validate`, C1's membership, then Q4. -/
-def onParse (tail : Ctx → P) (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response → P
-  | .parse r =>
-    match manifestOf dir r with
-    | .error st => pstop st
-    | .ok mf =>
-      match requested mf a.ids with
-      | .error st => pstop st
-      | .ok es => .step (.file dir "fvdep.lock" lockBytes) (onLock tail lim mf dir es)
-  | _ => pstop (internalStop "the manifest parse")
-
-/-- Q3: the manifest's text (Q2's read), then Lake's parse. -/
-def onManifest (tail : Ctx → P) (lim : Limits) (a : Args) (dir : String) : FvdepCore.Response → P
-  | .file o =>
-    match manifestText dir o with
-    | .error st => pstop st
-    | .ok text => .step (.parse text) (onParse tail lim a dir)
-  | _ => pstop (internalStop "the manifest read")
-
-/-- C2 from the project directory on through Q6 (`lock` takes K1's guard before it): Q3's read,
-then the rest, then `tail`. -/
+/-- C2 from the project directory on through Q6 (`lock` takes K1's guard before it): Q3, C1's
+membership, Q4, W1, Q5's pinned snapshot, then `served`. -/
 def fromDirWith (tail : Ctx → P) (lim : Limits) (a : Args) (dir : String) : P :=
-  .step (.file dir "fvdep.toml" (FvdepCore.Manifest.maxBytes + 1)) (onManifest tail lim a dir)
+  manifestStep pstop dir fun mf =>
+    match requested mf a.ids with
+    | .error st => pstop st
+    | .ok es =>
+      lockStep pstop dir fun lock =>
+        destStep pstop dir
+          (pinStep pstop lim (toString mf.library) (served tail ⟨dir, mf, lock, es⟩))
 
 /-- C2 from the project directory on (`lock`'s chain): through Q6, then the capture stage. -/
 def fromDir (lim : Limits) (a : Args) (dir : String) : P := fromDirWith captureStage lim a dir
 
-/-- Q1: the project, then its manifest. -/
-def onProject (tail : Ctx → P) (lim : Limits) (a : Args) : FvdepCore.Response → P
-  | .project seen =>
-    match projectDir (selectProject seen) with
-    | .error st => pstop st
-    | .ok dir => fromDirWith tail lim a dir
-  | _ => pstop (internalStop "the project observation")
-
 /-- Q1 through Q6 (the chain `check`, `lock` + `status` share), then `tail`: its first stop, or
 the context `tail` reached. -/
 def preflightWith (tail : Ctx → P) (lim : Limits) (a : Args) : P :=
-  .step (.project a.project) (onProject tail lim a)
+  projectStep pstop a.project (fromDirWith tail lim a)
 
 /-- C2 through the rows: its first stop, or what the entries need. -/
 def preflight (lim : Limits) (a : Args) : P := preflightWith captureStage lim a
