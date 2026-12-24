@@ -3853,7 +3853,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Judge.Statement`
 
 - Contract: U7 S1–S4 + Part B B7
-- Claim: `statement`: e2's proof constant vs the template over e1's trusted constants — fn `@Eq.{u} T impl spec` (T = the spec's type), abi `@Eq.{u} T impl (shape spec)` (T = the codomain of the shape's closed nondependent arrow type), Part B's `prop` = the obligation constant itself (a safe definition of type `Prop` without level parameters), `compat` = `@Eq.{u} T new old` (T = the new spec's type), u = the proof's own `Eq` level, T compared by `eqExpr`: infrastructure exactly without the trusted data (part A: T; part B: an absent root — a present root of another form = the mismatch), `.matched` ⇒ `Holds` (the memo kept sound), `Holds` ⇒ matched or `exhausted` (`statementExact`); `exhausted` only with no work unit left (`statementStop`); the causes' texts = J4's tested detail lines.
+- Claim: `statement`: e2's proof constant vs the template over e1's trusted constants — fn `@Eq.{u} T impl spec` (T = the spec's type), abi `@Eq.{u} T impl (shape spec)` (T = the codomain of the shape's closed nondependent arrow type), Part B's `prop` = the obligation constant itself (a safe definition of type `Prop` without level parameters), `compat` = `@Eq.{u} T new old` (T = the new spec's type), u = the proof's own `Eq` level, T compared by `eqExpr`: infrastructure exactly without the trusted data (part A: T; part B: an absent root — a present root of another form = the mismatch), `.matched` ⇒ `Holds` (the memo kept sound), `Holds` ⇒ matched or `exhausted` (`statementExact`); `exhausted` only with no work unit left (`statementStop`), never under a bound over the two exports' tables (`statementSufficient`); the causes' texts = J4's tested detail lines.
 - Subject: `FvdepCore.Judge.statement`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.StatementClaims.statementExact` (hash 0x294129c6), proved by `FvdepAudit.Judge.Proof.statement_exact`:
@@ -3894,6 +3894,15 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       o.fst = FvdepCore.Judge.Outcome.exhausted → o.snd.fst = 0
   ```
   Claim side: none.
+- Statement `FvdepLedger.Rows.StatementClaims.statementSufficient` (hash 0x17d254a3), proved by `FvdepAudit.Judge.Proof.statement_enough`:
+
+  ```lean
+  ∀ (v1 v2 : FvdepCore.Judge.View) (r : FvdepCore.Judge.Request) (fuel : Nat)
+    (seen : Std.HashSet FvdepCore.Judge.Pair),
+    FvdepDev.Work.statementWork v1 v2 ≤ fuel →
+      (FvdepCore.Judge.statement v1 v2 r fuel seen).fst ≠ FvdepCore.Judge.Outcome.exhausted
+  ```
+  Claim side (hash 0x8245d91cbd15e822): `FvdepDev.Work.exprKids`, `FvdepDev.Work.levelKids`, `FvdepDev.Work.nameKids`, `FvdepDev.Work.pairWork`, `FvdepDev.Work.statementWork`, `FvdepDev.Work.total`.
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
@@ -3951,7 +3960,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Judge.Graph`
 
 - Contract: U7 G1–G6
-- Claim: `graph`: G3 walks e1 from G1's roots (the template's constants + the mandatory inventory) through each constant's uses (G2: Lean's `runForUsedConsts` over the raw records, each expression scanned once per export), every reached name declared in e2 field for field (`declEq`, S's memo + budget); then G5 (no reached `opaque` outside the reviewed list); then G6 (the proof's closure in e2 declared, its axioms recorded): `.matched` ⇒ `GraphHolds` ∧ `OpaqueHolds` ∧ `ProofHolds` + the axioms returned = exactly the reached ones, once each; infrastructure ⇒ e1 lacks a reached name; all three ⇒ matched or `exhausted` (`graphExact`); every reached constant e1 declares agreeing with e2 + a reached name e1 lacks ⇒ infrastructure or `exhausted` (`graphInfra`); `exhausted` only with no work unit left (`graphStop`); the walk order + the causes' texts = J4's tested detail lines.
+- Claim: `graph`: G3 walks e1 from G1's roots (the template's constants + the mandatory inventory) through each constant's uses (G2: Lean's `runForUsedConsts` over the raw records, each expression scanned once per export), every reached name declared in e2 field for field (`declEq`, S's memo + budget); then G5 (no reached `opaque` outside the reviewed list); then G6 (the proof's closure in e2 declared, its axioms recorded): `.matched` ⇒ `GraphHolds` ∧ `OpaqueHolds` ∧ `ProofHolds` + the axioms returned = exactly the reached ones, once each; infrastructure ⇒ e1 lacks a reached name; all three ⇒ matched or `exhausted` (`graphExact`); every reached constant e1 declares agreeing with e2 + a reached name e1 lacks ⇒ infrastructure or `exhausted` (`graphInfra`); `exhausted` only with no work unit left (`graphStop`), never under a bound over the two exports' tables (`graphSufficient`; S then G on one budget: `runSufficient`); the walk order + the causes' texts = J4's tested detail lines.
 - Subject: `FvdepCore.Judge.graph`
 - Path: none (a supporting component)
 - Statement `FvdepLedger.Rows.GraphClaims.graphExact` (hash 0x50171a34), proved by `FvdepAudit.Judge.Proof.graph_exact`:
@@ -4028,6 +4037,27 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       o.fst = FvdepCore.Judge.Outcome.exhausted → o.snd.snd.fst = 0
   ```
   Claim side: none.
+- Statement `FvdepLedger.Rows.GraphClaims.graphSufficient` (hash 0x3eaa7791), proved by `FvdepAudit.Judge.Proof.graph_enough`:
+
+  ```lean
+  ∀ (v1 v2 : FvdepCore.Judge.View) (r : FvdepCore.Judge.Request) (opaques : List Lean.Name)
+    (fuel : Nat) (seen : Std.HashSet FvdepCore.Judge.Pair),
+    FvdepDev.Work.graphWork v1 v2 r ≤ fuel →
+      (FvdepCore.Judge.graph v1 v2 r opaques fuel seen).fst ≠ FvdepCore.Judge.Outcome.exhausted
+  ```
+  Claim side (hash 0x400420aa4a0471b5): `FvdepDev.Work.entryPairs`, `FvdepDev.Work.entryScan`, `FvdepDev.Work.entryTotal`, `FvdepDev.Work.exprKids`, `FvdepDev.Work.graphWork`, `FvdepDev.Work.levelKids`, `FvdepDev.Work.nameKids`, `FvdepDev.Work.pairWork`, `FvdepDev.Work.scanKids`, `FvdepDev.Work.total`.
+- Statement `FvdepLedger.Rows.GraphClaims.runSufficient` (hash 0x2e1f1c04), proved by `FvdepAudit.Judge.Proof.run_enough`:
+
+  ```lean
+  ∀ (v1 v2 : FvdepCore.Judge.View) (r : FvdepCore.Judge.Request) (opaques : List Lean.Name)
+    (fuel : Nat),
+    FvdepDev.Work.runWork v1 v2 r ≤ fuel →
+      (FvdepCore.Judge.statement v1 v2 r fuel ∅).fst ≠ FvdepCore.Judge.Outcome.exhausted ∧
+        ∀ (f : Nat) (memo : Std.HashSet FvdepCore.Judge.Pair),
+          FvdepCore.Judge.statement v1 v2 r fuel ∅ = (FvdepCore.Judge.Outcome.matched, f, memo) →
+            (FvdepCore.Judge.graph v1 v2 r opaques f memo).fst ≠ FvdepCore.Judge.Outcome.exhausted
+  ```
+  Claim side (hash 0xdabffc0573e68b16): `FvdepDev.Work.entryPairs`, `FvdepDev.Work.entryScan`, `FvdepDev.Work.entryTotal`, `FvdepDev.Work.exprKids`, `FvdepDev.Work.graphWork`, `FvdepDev.Work.levelKids`, `FvdepDev.Work.nameKids`, `FvdepDev.Work.pairWork`, `FvdepDev.Work.runWork`, `FvdepDev.Work.scanKids`, `FvdepDev.Work.total`.
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
@@ -4846,11 +4876,11 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `verification`: the compiled-in profile (pins, deadlines, threads, the step limits, the allowlist, G5's opaque names, W, the implementation profile's freeze) — U2's challenge profile from it = its id + exactly the standard three axioms (`profileBridge`); its kernels = U2's `kernels`, one entry each by construction; the persisted form `docs/verification-profile.json` = `toJson`'s canonical text (tested data: `lake test` compares the bytes + the freeze record's digest); K4's `pinCheck`: the pins hold exactly when T1's fingerprint + every hashed kernel binary equal their pins, a digest given as `none` skipped (`pinCheckExact`: the pass iff; the first mismatch named + K4's order = tested, `judge K4` + `judge D3`: `pins` passes one binary's digest per call, `none` for the rest + D3's stubs).
 - Subject: `FvdepCore.Judge.verification`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x5c28bf20), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
+- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x17ad0064), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
 
   ```lean
   FvdepCore.Judge.verification.evidence =
-    { id := "fvdep/verification/3", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
+    { id := "fvdep/verification/4", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
   ```
   Claim side: none.
 - Statement `FvdepLedger.Rows.KernelClaims.pinCheckExact` (hash 0xd860fb0a), proved by `FvdepAudit.Judge.Proof.pinCheck_exact`:

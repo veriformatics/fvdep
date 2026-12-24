@@ -330,13 +330,13 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let l := lockOf ["base64.decode", "base64.encode"]
       l.wellFormed && roundTrips l),
-    ("doc: a lock naming U7's verification profile `fvdep/verification/3` round-trips, " ++
+    ("doc: a lock naming U7's verification profile `fvdep/verification/4` round-trips, " ++
         "so does one naming `/1` (a stale receipt's lock) (U8 A1)",
       fun _ =>
       let ms := ["base64.decode", "base64.encode"]
       let l := profLock FvdepCore.Judge.verificationId ms
       let old := profLock "fvdep/verification/1" ms
-      FvdepCore.Judge.verificationId == "fvdep/verification/3" && l.wellFormed && roundTrips l &&
+      FvdepCore.Judge.verificationId == "fvdep/verification/4" && l.wellFormed && roundTrips l &&
         old.wellFormed &&
         roundTrips old),
     ("doc: an unsorted lock is refused at the second module id; normalize repairs it", fun _ =>

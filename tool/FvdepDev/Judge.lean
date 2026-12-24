@@ -1,4 +1,5 @@
 import FvdepCore.Oracle.Command
+import FvdepDev.Work
 import FvdepIO.Judge
 import FvdepIO.Phase
 import FvdepIO.Tools
@@ -248,6 +249,21 @@ partial def parseRun (o : RunOptions) : List String → Except String RunOptions
     if x.startsWith "--" then .error s!"unexpected argument {x}"
     else parseRun { o with files := o.files ++ [x] } rest
 
+/-- X10's bound for the judged pair, beside the units S + G took (no line when an export does not
+read: J's own refusal says why). -/
+def boundLines (r : Request) (e1 e2 : System.FilePath) : IO (List String) := do
+  let view (p : System.FilePath) : IO (Option View) := do
+    match FvdepCore.Export.readTables Lean.githash Lean.versionString (← IO.FS.readBinFile p) with
+    | .ok t =>
+      return some (viewOf t)
+    | .error _ =>
+      return none
+  match ← view e1, ← view e2 with
+  | some v1, some v2 =>
+    return [s!"judge bound {FvdepDev.Work.runWork v1 v2 r}"]
+  | _, _ =>
+    return []
+
 /-- D2: J on two given exports (each read once through a bounded handle — at most T's export cap
 — into a private copy; their digests = those bytes'): the stages, then K, then U2's verdict over
 the phases' observations as if both built — always SIMULATION (a given e1 is no phase 1's), the
@@ -312,7 +328,8 @@ def runCmd (o : RunOptions) (e1 e2 spec impl proof : String) : IO UInt32 :=
       FvdepIO.Judge.judge bwrap sys (run / "step") (run / "kernel-src") fp p r c1 c2 d1 d2 o.k.stubs
     let (ls, rc) :=
       block ([.implProfile none, .phase1 (.ok d1), .phase2 d1 (.ok d2)] ++ jo.obs) jo.details
-    say (jo.obs.map judgeLine ++ [s!"judge work {jo.used}"] ++ ls)
+    let bound ← boundLines r c1 c2
+    say (jo.obs.map judgeLine ++ [s!"judge work {jo.used}"] ++ bound ++ ls)
     return rc
 
 def run : List String → IO UInt32

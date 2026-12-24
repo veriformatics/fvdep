@@ -57,6 +57,7 @@ import FvdepAudit.Judge.Proof
 import FvdepAudit.Judge.Reuse.Proof
 import FvdepAudit.Judge.Statement.Proof
 import FvdepAudit.Judge.Template.Proof
+import FvdepAudit.Judge.Work
 import FvdepAudit.Library.Proof.Batch
 import FvdepAudit.Library.Proof.Feed
 import FvdepAudit.Library.Proof.Plan
@@ -6136,6 +6137,12 @@ def statementStop : Prop :=
     (o : Outcome × Nat × Std.HashSet Pair),
     statement v1 v2 r fuel seen = o → o.1 = .exhausted → o.2.1 = 0
 
+/-- U7 X10: whatever the exports + the memo, `statement` under `statementWork` units (one + the
+pairs every pair of the two tables' records can add) never reports `exhausted`. -/
+def statementSufficient : Prop :=
+  ∀ (v1 v2 : View) (r : Request) (fuel : Nat) (seen : Std.HashSet Pair),
+    FvdepDev.Work.statementWork v1 v2 ≤ fuel → (statement v1 v2 r fuel seen).1 ≠ .exhausted
+
 end FvdepLedger.Rows.StatementClaims
 
 namespace FvdepLedger.Rows.GraphClaims
@@ -6177,6 +6184,22 @@ def graphStop : Prop :=
   ∀ (v1 v2 : View) (r : Request) (opaques : List Lean.Name) (fuel : Nat) (seen : Std.HashSet Pair)
     (o : Outcome × List Lean.Name × Nat × Std.HashSet Pair),
     graph v1 v2 r opaques fuel seen = o → o.1 = .exhausted → o.2.2.1 = 0
+
+/-- U7 X10: whatever the exports + the memo, `graph` under `graphWork` units (the roots, each
+constant's pairs + uses, the tables' pairs, each expression's scan) never reports `exhausted`. -/
+def graphSufficient : Prop :=
+  ∀ (v1 v2 : View) (r : Request) (opaques : List Lean.Name) (fuel : Nat) (seen : Std.HashSet Pair),
+    FvdepDev.Work.graphWork v1 v2 r ≤ fuel → (graph v1 v2 r opaques fuel seen).1 ≠ .exhausted
+
+/-- U7 X10: under `runWork` units, `statement` from an empty memo, then `graph` from the fuel + memo
+it leaves (the judge's run), never report `exhausted`. -/
+def runSufficient : Prop :=
+  ∀ (v1 v2 : View) (r : Request) (opaques : List Lean.Name) (fuel : Nat),
+    FvdepDev.Work.runWork v1 v2 r ≤ fuel →
+      (statement v1 v2 r fuel {}).1 ≠ .exhausted ∧
+        ∀ (f : Nat) (memo : Std.HashSet Pair),
+          statement v1 v2 r fuel {} = (.matched, f, memo) →
+            (graph v1 v2 r opaques f memo).1 ≠ .exhausted
 
 /-- U7 G3: on two exports the reader accepts, a sound memo in: when every reached constant e1
 declares agrees with e2 field for field and a reached name is missing in e1, `graph` reports
@@ -6224,7 +6247,7 @@ def pinCheckExact : Prop :=
 /-- U7 V2: the challenge profile U2 judges by (E1) = `verification`'s id + exactly the standard
 three axioms (A2's allowlisted strings). -/
 def profileBridge : Prop :=
-  verification.evidence = ⟨"fvdep/verification/3", ["propext", "Classical.choice", "Quot.sound"]⟩
+  verification.evidence = ⟨"fvdep/verification/4", ["propext", "Classical.choice", "Quot.sound"]⟩
 
 end FvdepLedger.Rows.KernelClaims
 
@@ -9744,11 +9767,13 @@ def judgeStatementRow : Row :=
         "data (part A: T; part B: an absent root — a present root of another form = the " ++
         "mismatch), " ++
         "`.matched` ⇒ `Holds` (the memo kept sound), `Holds` ⇒ matched or `exhausted` " ++
-        "(`statementExact`); `exhausted` only with no work unit left (`statementStop`); the " ++
-        "causes' texts = J4's tested detail lines."
+        "(`statementExact`); `exhausted` only with no work unit left (`statementStop`), never " ++
+        "under a bound over the two exports' tables (`statementSufficient`); the causes' texts " ++
+        "= J4's tested detail lines."
     claims :=
       [(``StatementClaims.statementExact, ``FvdepAudit.Judge.Proof.statement_exact),
-        (``StatementClaims.statementStop, ``FvdepAudit.Judge.Proof.statement_stop)]
+        (``StatementClaims.statementStop, ``FvdepAudit.Judge.Proof.statement_stop),
+        (``StatementClaims.statementSufficient, ``FvdepAudit.Judge.Proof.statement_enough)]
     subject := ``FvdepCore.Judge.statement
     path := []
     noCaller := "support"
@@ -9790,12 +9815,15 @@ def judgeGraphRow : Row :=
         "exactly the reached ones, once each; infrastructure ⇒ e1 lacks a reached name; all " ++
         "three ⇒ matched or `exhausted` (`graphExact`); every reached constant e1 declares " ++
         "agreeing with e2 + a reached name e1 lacks ⇒ infrastructure or `exhausted` " ++
-        "(`graphInfra`); `exhausted` only with no work unit left (`graphStop`); the walk order " ++
-        "+ the causes' texts = J4's tested detail lines."
+        "(`graphInfra`); `exhausted` only with no work unit left (`graphStop`), never under a " ++
+        "bound over the two exports' tables (`graphSufficient`; S then G on one budget: " ++
+        "`runSufficient`); the walk order + the causes' texts = J4's tested detail lines."
     claims :=
       [(``GraphClaims.graphExact, ``FvdepAudit.Judge.Proof.graph_exact),
         (``GraphClaims.graphInfra, ``FvdepAudit.Judge.Proof.graph_infra),
-        (``GraphClaims.graphStop, ``FvdepAudit.Judge.Proof.graph_stop)]
+        (``GraphClaims.graphStop, ``FvdepAudit.Judge.Proof.graph_stop),
+        (``GraphClaims.graphSufficient, ``FvdepAudit.Judge.Proof.graph_enough),
+        (``GraphClaims.runSufficient, ``FvdepAudit.Judge.Proof.run_enough)]
     subject := ``FvdepCore.Judge.graph
     path := []
     noCaller := "support"

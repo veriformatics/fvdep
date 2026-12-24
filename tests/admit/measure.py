@@ -239,6 +239,8 @@ def report(recs: list[list[str]], problems: list[str]) -> int:
     adm_work = max([int(r[3]) for r in work], default=0)
     print(f"work: {len(work)} statements; max {adm_work} (" +
           ", ".join(f"{k} {v}" for k, v in kinds.items()) + ")")
+    print(f"bound: max {max([int(r[6]) for r in work], default=0)} units always suffice (contract "
+          "U7 X10)")
     opaques = sorted({o for r in work for o in r[5].split(",") if o})
     print(f"opaques reached: {', '.join(opaques) or 'none'}")
     print("sizes: " + ", ".join(f"{k} max {v} B" for k, v in maxima(by["size"], 1, 3).items()))

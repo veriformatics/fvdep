@@ -33,6 +33,7 @@ structure VProfile where
   step : Limits
   opaques : List Lean.Name
   work : Nat
+  sufficient : Nat
   canaries : String
   deriving DecidableEq, Repr
 
@@ -46,12 +47,13 @@ def VProfile.limits (p : VProfile) (k : Kernel) : Limits :=
   { p.step with deadline := (p.kernel k).deadline }
 
 /-- V1's id (V3: the freeze record names it; a change of the frozen content = a new id). -/
-def verificationId : String := "fvdep/verification/3"
+def verificationId : String := "fvdep/verification/4"
 
 /-- V1: the deadlines + W = Q1's rule over Q1 + Q2's union (contract Q: the launch cases' +
-admission's measured maxima × 10, deadlines floored at 60 s); `canaries` = the SHA-256 of
-`tests/canaries/MANIFEST.tsv` (C1's inputs, their pins + expected vectors); the pins + the
-fingerprint = the release's (contract K4). -/
+admission's measured maxima × 10, deadlines floored at 60 s); `sufficient` = the largest proven
+sufficient budget (X10) of those same runs' exports, a measure no judge reads; `canaries` = the
+SHA-256 of `tests/canaries/MANIFEST.tsv` (C1's inputs, their pins + expected vectors); the pins +
+the fingerprint = the release's (contract K4). -/
 def verification : VProfile :=
   { id := verificationId
     toolchain := "v4.37.1"
@@ -66,6 +68,7 @@ def verification : VProfile :=
     step := {}
     opaques := [`String.Internal.append]
     work := 22195480
+    sufficient := 273005242976
     canaries := "e63b13b0ad1803ae0456a0aeaf781be5907c05a66839e9b148125031b7e4b682" }
 
 /-- K4: the pins hold — T1's toolchain fingerprint, then each kernel binary's SHA-256 (hex; `none` =
@@ -90,7 +93,7 @@ def pinCheck (p : VProfile) (fingerprint : String) (digest : Kernel → Option S
 /-- U2's view of the profile: its id + allowlist (E1's `Profile`). -/
 def VProfile.evidence (p : VProfile) : Profile := ⟨p.id, p.allowlist⟩
 
-/-- V2: the persisted form (schema 1, canonical J: members in byte order); each kernel's path +
+/-- V2: the persisted form (schema 2, canonical J: members in byte order); each kernel's path +
 argv, NanoDa's config + G1's roots print from the definitions the steps run. -/
 def VProfile.toJson (p : VProfile) : Value :=
   let strs (xs : List String) : Value := .arr (xs.map .str)
@@ -107,12 +110,13 @@ def VProfile.toJson (p : VProfile) : Value :=
       ("kernels", .arr (kernels.map kernelJson)),
       ("nanoda", nanodaValue p.allowlist p.nanoda.threads),
       ("opaques", strs (p.opaques.map toString)), ("roots", strs (mandatory.map toString)),
-      ("schema", .int 1),
+      ("schema", .int 2),
       ("step",
         .obj
           [("diagnosticBytes", .int p.step.diagnosticBytes), ("fileBytes", .int p.step.fileCap),
             ("frameBytes", .int p.step.frameBytes), ("tmpBytes", .int p.step.tmpBytes),
             ("workBytes", .int p.step.workBytes)]),
+      ("sufficient", .int p.sufficient),
       ("toolchain", .obj [("githash", .str p.githash), ("release", .str p.toolchain)]),
       ("work", .int p.work)]
 

@@ -90,7 +90,7 @@ case_ "admit two directories" 2 stderr "$admit_line" admit a b
 # `fvdep trust` (contract U7 Part B B·T): the compiled-in profile + the trusted residue (no project,
 # no library), its help + a line outside the grammar.
 trust_line='Usage: fvdep trust [--json]'
-case_ "trust" 0 stdout "Verification profile fvdep/verification/3" trust
+case_ "trust" 0 stdout "Verification profile fvdep/verification/4" trust
 case_ "trust --help" 0 stdout "$trust_line" trust --help
 case_ "help trust" 0 stdout "$trust_line" help trust
 case_ "trust with an argument" 2 stderr "$trust_line" trust extra

@@ -1,4 +1,5 @@
 import FvdepCore.Cli
+import FvdepDev.Work
 import FvdepIO.Run
 
 /-! U7 Part B's dev seams over `fvdep admit`'s shipped plan + interpreter:
@@ -199,9 +200,13 @@ def entryLines (c : Admit.Plan.Ctx) (e : Registry.Entry) (s : String) (P : Name)
               match w2 with
               | .ok w => reached c.w1 w r
               | .error _ => []
+            let bound :=
+              match w2 with
+              | .ok w => toString (FvdepDev.Work.runWork c.w1 w r)
+              | .error _ => "0"
             tsv
               ["work", s, stmtWord y.1, toString pre.used, toString pre.kernels,
-                ",".intercalate (ops.map toString)]
+                ",".intercalate (ops.map toString), bound]
 
 /-- A target's job as the plan builds it (`Admit.Plan.entry`, `publishedEntry`, `previewEntry`):
 the entry (a profile's carrier), its subject, its export key, its proof registry, whether a
