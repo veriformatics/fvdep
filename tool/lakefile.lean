@@ -127,8 +127,8 @@ target libfvdepnative pkg : FilePath := do
 lean_lib FvdepCore
 
 /-- The C shim's sources (`c/clib/`, contract U9 S), embedded by `FvdepCore.CLib.Shim`'s
-`include_str`, which Lake 4.35 does not trace (measured: an edit to `c/clib/fvdep_stub.c` replayed
-the module) ⇒ that module's own library `needs` the directory: Lake mixes a library's `needs` into
+`include_str`, which Lake does not trace (measured: an edit to `c/clib/fvdep_stub.c` replayed
+the module) → that module's own library `needs` the directory: Lake mixes a library's `needs` into
 each of its modules' traces, and the last library declared that claims a module owns it
 (`Package.findModule?` searches in reverse). -/
 input_dir clib_sources where path := cDir / "clib"
@@ -142,6 +142,24 @@ tracks an import only into a library's modules. -/
 lean_lib FvdepIO where
   roots := #[`FvdepIO, `Main]
   moreLinkObjs := #[libfvdepnative]
+
+/-- The Lean sources the drivers + the profile algebra embed (`include_str`). An import of the
+embedded module covers no edit that leaves its `.olean` as it was (measured: an indentation change
+inside `FvdepIO/CompiledCode.lean` kept the driver's old text) → the embedding modules' own library
+`needs` the files, as `FvdepShim` does. -/
+input_dir core_sources where
+  path := "FvdepCore"
+  filter := .extension "lean"
+
+input_file compiled_code_source where path := "FvdepIO" / "CompiledCode.lean"
+
+input_file observe_source where path := "FvdepIO" / "Observe.lean"
+
+input_file algebra_source where path := ".." / "Fvdep" / "Profile" / "V1_0_0.lean"
+
+lean_lib FvdepEmbed where
+  roots := #[`FvdepCore.Oracle.Driver, `FvdepCore.Package.Algebra, `FvdepIO.Admit.Driver]
+  needs := #[core_sources, compiled_code_source, observe_source, algebra_source]
 
 /-- Target name ≠ `fvdep`: the `require` above already declares that name. -/
 @[default_target] lean_exe «fvdep-cli» where

@@ -22,7 +22,7 @@ def headerImports (path : String) (bytes : ByteArray) : IO (Except String (List 
     | some is =>
       return .ok is
     | none =>
-      return .error s!"the header of {path} is outside Lean 4.35's layout"
+      return .error s!"the header of {path} is outside the toolchain's layout"
   | .stop (.finding f) =>
     return .error s!"the header of {path} does not parse: {" ".intercalate f.detail}"
   | .stop .over =>

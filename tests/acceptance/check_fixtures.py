@@ -13,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+TOOLCHAIN = (HERE.parents[1] / "lean-toolchain").read_text().strip()
 NAMES = ("honest-fn", "forged-kernel", "custom-axiom", "sorry", "wrong-statement", "macro-statement", "native-decide")
 
 
@@ -26,15 +27,15 @@ def main():
     failures = 0
     with tempfile.TemporaryDirectory(prefix="fvdep-signatures-") as tmp:
         root = Path(tmp)
-        (root / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+        (root / "lean-toolchain").write_text(TOOLCHAIN + "\n")
         stubs = root / "stubs"
         shutil.copytree(HERE / "fixtures/signature_stubs", stubs)
         for path in stubs.rglob("*.lean.in"):
             path.rename(path.with_suffix(""))
         env = dict(os.environ, LEAN_PATH=str(stubs))
         code, output = command(["lean", "--version"], root, env)
-        if code or "version 4.35.0," not in output:
-            print(f"FAIL toolchain: expected Lean 4.35.0; rc={code}; {output}")
+        if code or f"version {TOOLCHAIN.rpartition(':v')[2]}," not in output:
+            print(f"FAIL toolchain: expected {TOOLCHAIN}; rc={code}; {output}")
             return 2
         stub = stubs / "Fvdep/Base64/Encode/V1_0_0.lean"
         code, output = command(["lean", "-o", stub.with_suffix(".olean"), stub], stubs, env)

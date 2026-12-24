@@ -1359,7 +1359,7 @@ elif args in (["admit", "--help"], ["help", "admit"]):
 elif args[:1] == ["admit"]:
     fd, text, code = 2, admit_usage, 2
 elif args == ["trust"]:
-    fd, text, code = 1, "Verification profile fvdep/verification/2\nTrusted residue:\n", 0
+    fd, text, code = 1, "Verification profile fvdep/verification/3\nTrusted residue:\n", 0
 elif args in (["trust", "--help"], ["help", "trust"]):
     fd, text, code = 1, trust_usage + "\nOptions:\n  --help  Show this help.\n", 0
 elif args[:1] == ["trust"]:
@@ -1788,7 +1788,7 @@ hist_index() { # OPERATIONS REMOVED NOTICES TOOLCHAIN
         "$4" >index.json
 }
 hist_commit() { git add index.json && git -c user.name=probe -c user.email=probe@invalid commit -q -m "$1"; }
-hist_tc=leanprover/lean4:v4.35.0
+hist_tc=$(<lean-toolchain)
 plant_history_digest() {
     hist_index "$(hist_op "$(hist_d 1)")" "" "" "$hist_tc" && hist_commit base &&
         hist_index "$(hist_op "$(hist_d 3)")" "" "" "$hist_tc"

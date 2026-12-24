@@ -1,8 +1,8 @@
 import Fvdep.Profile.V1_0_0
 
 /-! U10 A + P0 (contract `docs/contracts/U10-profiles.md`): the profile algebra fvdep supports —
-`Fvdep/Profile/V1_0_0.lean`'s exact bytes, embedded (the import makes Lake's trace cover the file:
-Lake 4.35 traces no `include_str` file), + the constants P0 pins + A2's statements name. -/
+`Fvdep/Profile/V1_0_0.lean`'s exact bytes, embedded (Lake traces no `include_str` file: the library
+`FvdepEmbed` `needs` it), + the constants P0 pins + A2's statements name. -/
 
 namespace FvdepCore.Package.Algebra
 

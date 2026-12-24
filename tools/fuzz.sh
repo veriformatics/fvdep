@@ -178,8 +178,8 @@ build_lean() {
     mkdir -p "$out/bin"
     gcc -o "$bin" "${objs[@]}" "${link[@]}" tool/.lake/build/lib/libfvdepnative.a \
         -L"$tc/lib/lean" -Wl,--start-group -lInit -lStd -lLean -lLake -lleancpp -lleanrt \
-        -Wl,--end-group -L"$tc/lib" -l:libc++.a -l:libc++abi.a -l:libgmp.a -l:libuv.a \
-        -lpthread -ldl -lrt -lm >&2 || die "$t: link failed"
+        -lcadical -Wl,--end-group -L"$tc/lib" -l:libc++.a -l:libc++abi.a -l:libgmp.a \
+        -l:libuv.a -l:libssl.a -l:libcrypto.a -lpthread -ldl -lrt -lm >&2 || die "$t: link failed"
     printf '%s\n' "$bin"
 }
 
@@ -251,8 +251,9 @@ build_sys_actions() {
     toolchain
     local srcs=(tests/fuzz/sys_actions.c c/fvdep_sys.c)
     # The runtime's IO errors are Init's exports: both archives in one group.
-    local rt=(-L"$tc/lib/lean" "-Wl,--start-group" -lInit -lleanrt "-Wl,--end-group" -L"$tc/lib"
-        -l:libc++.a -l:libc++abi.a -l:libgmp.a -l:libuv.a -lpthread -ldl -lrt -lm)
+    local rt=(-L"$tc/lib/lean" "-Wl,--start-group" -lInit -lleanrt -lcadical "-Wl,--end-group"
+        -L"$tc/lib" -l:libc++.a -l:libc++abi.a -l:libgmp.a -l:libuv.a -l:libssl.a -l:libcrypto.a
+        -lpthread -ldl -lrt -lm)
     mkdir -p "$out/bin"
     case "$mode" in
     cov) cov_c "$bin" -I c -I "$tc/include" -- "${srcs[@]}" -- "${rt[@]}" ;;
@@ -281,7 +282,7 @@ build_c_shim() {
     FVDEP_CACHE="$croot/cache" bash tools/clib-root.sh "$croot" >&2 || die "c-shim: tools/clib-root.sh failed"
     local cov=(-O2 "-fsanitize-coverage=trace-pc-guard,trace-cmp" -fsanitize=undefined
         -fsanitize-trap=undefined)
-    local own=(-std=gnu11 -Wall -Wextra -Werror -I c/clib '-DFVDEP_SHIM_ID="fvdep/c-shim/1"') objs=()
+    local own=(-std=gnu11 -Wall -Wextra -Werror -I c/clib '-DFVDEP_SHIM_ID="fvdep/c-shim/2"') objs=()
     mkdir -p "$croot/obj" "$out/bin"
     while IFS= read -r -d '' f; do
         "$tc/bin/leanc" -c "${cov[@]}" -w "$f" -o "$croot/obj/c$i.o" >&2 || die "$f: compile failed"

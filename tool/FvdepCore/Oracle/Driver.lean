@@ -2,9 +2,9 @@ import FvdepCore.Oracle.Sample
 
 /-! The evaluation step's source (contract `docs/contracts/U5b-oracle.md` W0, W5, V3; residue
 `oracle-driver`): the entry module + version imports, then `Protocol/Types.lean` + `Wire.lean`
-after their import lines (`embedded`) — their text as fvdep was built (`include_str`; this module
-imports Sample, which imports Wire, so an edit of any embedded file rebuilds it; `lake test` checks
-the embedded text = the files' bytes: Q4) — then a `main` answering `requests.txt` line by line
+after their import lines (`embedded`) — their text as fvdep was built (`include_str`; the library
+`FvdepEmbed` `needs` the files, so an edit of any rebuilds this module; `lake test` checks the
+embedded text = the files' bytes: Q4) — then a `main` answering `requests.txt` line by line
 into `/fvdep/work/out/replies.txt`. U10 C6's sample step: the same layout + `Sample.lean`
 (`sampleEmbedded`), a `main` writing `Sample.emit` over one operation's model, samples +
 witnesses (`sampleText`). -/

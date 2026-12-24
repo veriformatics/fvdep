@@ -16,7 +16,7 @@ S = "Fvdep.Base64.Encode.V1_0_0"
 E = "Fvdep.Registry.Base64.Encode.V1_0_0"
 P = "FvdepProofs.Registry.Base64.Encode.V1_0_0"
 R = "Fvdep.Registry.Types.V1"
-TC = "leanprover/lean4:v4.35.0"
+TC = (Path(__file__).resolve().parents[2] / "lean-toolchain").read_text().strip()
 
 
 def register(ctx: Any) -> None:

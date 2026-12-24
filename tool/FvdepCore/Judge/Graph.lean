@@ -11,8 +11,8 @@ namespace FvdepCore.Judge
 
 open FvdepCore.Export
 
-/-- G1's mandatory inventory (reviewed data, Lean 4.35's comparator): the quotient family, the
-allowlisted axioms, `primitiveTargets`. -/
+/-- G1's mandatory inventory (reviewed data, Lean 4.37's comparator, unchanged since 4.35): the
+quotient family, the allowlisted axioms, `primitiveTargets`. -/
 def mandatory : List Lean.Name :=
   [`Quot, `Quot.mk, `Quot.lift, `Quot.ind, `propext, `Classical.choice, `Quot.sound, `Nat.add,
     `Nat.sub, `Nat.mul, `Nat.pow, `Nat.gcd, `Nat.div, `Nat.mod, `Nat.beq, `Nat.ble, `Nat.land,

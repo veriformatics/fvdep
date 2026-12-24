@@ -88,12 +88,12 @@ def ResultClassS (n : Name) : Option ResultClass → Prop
 /-! ## H2 -/
 
 /-- Interface §6's build record object: `built`, `header`, `library`, `module`, `receipt`,
-`schema` 1, `shape`, `shim` = `fvdep/c-shim/1`, `verification_profile`, `version`. -/
+`schema` 1, `shape`, `shim` = `fvdep/c-shim/2`, `verification_profile`, `version`. -/
 def recordLayout (r : Record) : Value :=
   .obj
     [("built", .str r.built), ("header", .str r.header), ("library", .str r.library),
       ("module", .str r.module), ("receipt", .str r.receipt), ("schema", .int 1),
-      ("shape", .str r.shape), ("shim", .str "fvdep/c-shim/1"),
+      ("shape", .str r.shape), ("shim", .str "fvdep/c-shim/2"),
       ("verification_profile", .str r.verificationProfile), ("version", .str r.version)]
 
 /-- Every field within J's string cap. -/

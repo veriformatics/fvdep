@@ -33,7 +33,7 @@ theorem asc_obj {ms : List (String × Value)}
   simp only [FvdepAudit.Json.Spec.keysAscend, Bool.and_eq_true, decide_eq_true_eq] at h
   refine ⟨h.1.imp fun hl he => ?_, members_asc ms h.2⟩
   subst he
-  exact String.lt_irrefl _ hl
+  exact Std.lt_irrefl hl
 
 /-! ## The layout's facts -/
 

@@ -42,7 +42,7 @@ def lockFile : String := ".fvdep-build.lock"
 
 /-- S: the shim's identity (its sources, the header template, recipe `fvdep/c-build/1` + P's
 pins). -/
-def shimId : String := "fvdep/c-shim/1"
+def shimId : String := "fvdep/c-shim/2"
 
 /-- C: the C build's recipe. -/
 def recipeId : String := "fvdep/c-build/1"

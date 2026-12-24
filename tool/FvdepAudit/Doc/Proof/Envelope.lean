@@ -28,7 +28,7 @@ theorem keysAscending_iff :
       intro y hy
       rcases List.mem_cons.mp hy with rfl | hy
       · exact hab
-      · exact String.lt_trans hab ((List.pairwise_cons.mp hrest).1 y hy)
+      · exact Std.lt_trans hab ((List.pairwise_cons.mp hrest).1 y hy)
     · intro h
       exact ⟨(List.pairwise_cons.mp h).1 _ (by simp), (List.pairwise_cons.mp h).2⟩
 

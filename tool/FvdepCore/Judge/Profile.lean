@@ -46,7 +46,7 @@ def VProfile.limits (p : VProfile) (k : Kernel) : Limits :=
   { p.step with deadline := (p.kernel k).deadline }
 
 /-- V1's id (V3: the freeze record names it; a change of the frozen content = a new id). -/
-def verificationId : String := "fvdep/verification/2"
+def verificationId : String := "fvdep/verification/3"
 
 /-- V1: the deadlines + W = Q1's rule over Q1 + Q2's union (contract Q: the launch cases' +
 admission's measured maxima × 10, deadlines floored at 60 s); `canaries` = the SHA-256 of
@@ -54,19 +54,19 @@ admission's measured maxima × 10, deadlines floored at 60 s); `canaries` = the 
 fingerprint = the release's (contract K4). -/
 def verification : VProfile :=
   { id := verificationId
-    toolchain := "v4.35.0"
-    githash := "eb6cafb7290e8bd5f2937522d8d804f58f02bafc"
-    fingerprint := "7cf789f4243d0c8da1ee0bb456a58be0502ab817c5374bf7628edd065f3d6038"
+    toolchain := "v4.37.1"
+    githash := "6be762c4573d467cf3159beda61a8e74cc269a36"
+    fingerprint := "d6ee3fd1c7c12ed735596ce837f62b5ef982ddf6f4512c7bf7978c9d9dd90bbd"
     exportFormat := "3.1.0"
     allowlist := ["propext", "Classical.choice", "Quot.sound"]
-    implementationFreeze := "c6d7118cf6d7abef"
-    lean := ⟨"12c38901cdbfab178f1bf6145dd30012e9a3b2c11ca695292a5884fa3cbaddb6", 89, 1⟩
-    conLeche := ⟨"23a32522ea2c79f4ec8b48916272b37a423bda171e57cd83cfcf142eec50e621", 71, 2⟩
-    nanoda := ⟨"cbf13950fc4a48f635a0beceeb5ed32dd82568b870cfd081b6391c1f2cf02ba5", 60, 2⟩
+    implementationFreeze := "0abf6abd27453f68"
+    lean := ⟨"437c52be453b0bd769f2c9f852f4a8f1668888a8e7c50b063722e534c5993dd0", 158, 1⟩
+    conLeche := ⟨"4f427da707e247bb9fc63e67ec92fdde3dd73a172d3945af84bec56485324f06", 125, 2⟩
+    nanoda := ⟨"5c34d6124b19dfd23c7d0377b520893cf8adec5c23fa0c809dde9e38eb201ffe", 96, 2⟩
     step := {}
     opaques := [`String.Internal.append]
-    work := 21366780
-    canaries := "206c94d34b70c6b14b78b2abf26cc781dd12d7e706f5eccd7e3f6fd0ec98f9bd" }
+    work := 22195480
+    canaries := "e63b13b0ad1803ae0456a0aeaf781be5907c05a66839e9b148125031b7e4b682" }
 
 /-- K4: the pins hold — T1's toolchain fingerprint, then each kernel binary's SHA-256 (hex; `none` =
 D3's stub: its own pin skipped) = the profile's; else the first mismatch (infrastructure

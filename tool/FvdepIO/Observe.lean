@@ -1,4 +1,5 @@
 import FvdepCore.Admit.Wire
+import FvdepIO.CompiledCode
 import Lean
 
 /-! U7 Part B B4a's observation driver, its environment queries (residue `observe-driver`: the
@@ -34,7 +35,7 @@ def nameAnswer (env : Environment) (n : Name) : Option NameAnswer :=
     { module := moduleOf env n
       kind := kindOf ci
       safety := safetyOf ci
-      implementedBy := (Compiler.getImplementedBy? env n).isSome
+      implementedBy := CompiledCode.replaced env n
       isExtern := isExtern env n
       isNoncomputable := isNoncomputable env n
       companion :=

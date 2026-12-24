@@ -117,7 +117,7 @@ theorem least_le (a : String) (ks : List String) :
     · simp only [FvdepAudit.Json.Spec.least, hk, ↓reduceIte]
       rcases List.mem_cons.mp hx with he | hm
       · subst he
-        exact Std.le_trans (ih k k (by simp)) (show k ≤ x from String.lt_asymm hk)
+        exact Std.le_trans (ih k k (by simp)) (show k ≤ x from Std.le_of_lt hk)
       · exact ih k x hm
     · simp only [FvdepAudit.Json.Spec.least, hk, ↓reduceIte]
       rcases List.mem_cons.mp hx with he | hm
@@ -125,7 +125,7 @@ theorem least_le (a : String) (ks : List String) :
         exact ih x x (by simp)
       · rcases List.mem_cons.mp hm with he | hm
         · subst he
-          exact Std.le_trans (ih a a (by simp)) (String.not_lt.mp hk)
+          exact Std.le_trans (ih a a (by simp)) (Std.not_lt.mp hk)
         · exact ih a x (List.mem_cons_of_mem a hm)
 
 /-- The decoder's per-object report = the spec's least repeated key. -/

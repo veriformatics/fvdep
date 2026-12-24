@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """U6 Q1 + Q2 (contract `docs/contracts/U6-profile.md`): the witness corpus.
 
-Every target of the v1 table (`fvdep-dev profile targets`: each rule, each (kind, atom) pair outside
+Every target of the profile's table (`fvdep-dev profile targets`: each rule, each (kind, atom) pair outside
 the payload shapes, the scope shapes' rows, each anchor's slot (an optional one absent + present),
 each deriving class) must be covered by a fixture under `tests/profile/witness/` that the checker
 accepts + that compiles on the same bytes: one `fvdep-dev phase check ... --profile` over the whole

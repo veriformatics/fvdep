@@ -37,7 +37,7 @@ own=(-std=gnu11 -Wall -Wextra -Werror -DNDEBUG -I c/clib "${lc[@]}")
 linktail=('-Wl,-z,defs' '-Wl,-z,nodelete' "-Wl,-rpath,\$ORIGIN" '-Wl,-Bsymbolic')
 # One shim id for every stub + helper built here (the handshake compares the two: any shared value
 # tests the same code; skew = another).
-id='"fvdep/c-shim/1"'
+id='"fvdep/c-shim/2"'
 failures=0
 pass() { printf 'PASS %s\n' "$1"; }
 fail() {

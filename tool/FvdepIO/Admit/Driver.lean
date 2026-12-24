@@ -3,9 +3,10 @@ import FvdepIO.Observe
 
 /-! U7 Part B B4a: the observation step's program (residue `observe-driver`) — `import Lean` alone
 (no candidate module shapes its elaboration), then J's codec, `FvdepCore.Index.Alpha`,
-`FvdepCore.Admit.Wire` + `FvdepIO.Observe` after their import lines (`embedded`: their text as fvdep
-was built; this module imports them, so an edit of any rebuilds it; `lake test` checks each text
-= its file's bytes), then a `main` = `FvdepIO.Observe.run` under the request's digest. -/
+`FvdepCore.Admit.Wire`, `FvdepIO.CompiledCode` + `FvdepIO.Observe` after their import lines
+(`embedded`: their text as fvdep was built; the library `FvdepEmbed` `needs` the files, so an edit
+of any rebuilds this module; `lake test` checks each text = its file's bytes), then a `main` =
+`FvdepIO.Observe.run` under the request's digest. -/
 
 namespace FvdepIO.Admit.Driver
 
@@ -21,6 +22,8 @@ def alphaText : String := include_str ".." / ".." / "FvdepCore" / "Index" / "Alp
 
 def wireText : String := include_str ".." / ".." / "FvdepCore" / "Admit" / "Wire.lean"
 
+def compiledCodeText : String := include_str ".." / "CompiledCode.lean"
+
 def observeText : String := include_str ".." / "Observe.lean"
 
 /-- The modules whose text the program embeds, in dependency order (the ledger's `StepSource` reads
@@ -28,7 +31,8 @@ the names; `lake test` compares each text with its file). -/
 def embedded : List (Lean.Name × String) :=
   [(`FvdepCore.Json.Value, valueText), (`FvdepCore.Json.Decode, decodeText),
     (`FvdepCore.Json.Print, printText), (`FvdepCore.Index.Alpha, alphaText),
-    (`FvdepCore.Admit.Wire, wireText), (`FvdepIO.Observe, observeText)]
+    (`FvdepCore.Admit.Wire, wireText), (`FvdepIO.CompiledCode, compiledCodeText),
+    (`FvdepIO.Observe, observeText)]
 
 /-- The program's one call (the ledger's `StepSource` reads it: the step's reach starts here). -/
 def call : Lean.Name := ``FvdepIO.Observe.run

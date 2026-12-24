@@ -45,9 +45,9 @@ theorem toJson_valid (s : Status) (h : StatusFits s) : FvdepAudit.Json.Spec.Vali
       FvdepAudit.Json.Spec.maxDepth]
 
 theorem empty_le (p : String) : "" ≤ p :=
-  String.not_lt.mp
+  Std.not_lt.mp
     (by
-      rw [String.lt_iff]; simp [List.not_lt_nil])
+      rw [← String.toList_lt_toList_iff]; simp [List.not_lt_nil])
 
 theorem sortByPath_eq (fs : List (String × ByteArray)) : sortByPath fs = byPath fs := rfl
 
@@ -113,7 +113,7 @@ theorem frame_exact (b : ByteArray) (o : Output) (h : read b = some o) :
       rw [toJson_of_ofJson hs] at hvalid
       have hle : files.Pairwise fun a b => decide (a.1 ≤ b.1) = true :=
         (List.pairwise_map.mp (List.pairwise_cons.mp hpw).2).imp fun hlt =>
-          decide_eq_true (String.not_lt.mp (String.lt_asymm hlt))
+          decide_eq_true (Std.le_of_lt hlt)
       have hsorted : sortByPath files = files := List.mergeSort_of_pairwise hle
       refine ⟨fits_of_valid s hvalid, hdom, hall, ?_⟩
       simp only [frameOf, hsorted]

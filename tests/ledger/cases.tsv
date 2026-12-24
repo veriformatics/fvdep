@@ -80,3 +80,11 @@ T69	support anchor has an invalid nonempty path	SupportBadPath	1	nocaller	open	n
 T70	statement hash matches independent Expr.hash oracle	Clean	0	-	open	hash
 T71	supporting theorem unused by caller proof	SupportUnusedProof	0	-	open	writecheck
 T72	claim-free supporting literal with ruled unproven residue	SupportLiteral	0	-	support-data	writecheck
+T73	constructor index implemented by the toolchain	ConstructorIndex	0	-	open	writecheck
+T74	hand-written constructor-index implementation	ConstructorIndexForged	1	compiled	open	negative
+T77	constructor index over another value than its own	ConstructorIndexMoved	1	compiled	open	negative
+T78	constructor index with shifted alternatives	ConstructorIndexShifted	1	compiled	open	negative
+T79	constructor index of a one-constructor type	ConstructorIndexSingle	1	compiled	open	negative
+T80	constructor-index implementation implemented by another constant	ConstructorIndexChained	1	compiled	open	negative
+T81	constructor-index implementation with an extern	ConstructorIndexExtern	1	compiled	open	negative
+T82	constructor-index implementation compiled from another declaration	ConstructorIndexUnsafeRec	1	compiled	open	negative

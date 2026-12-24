@@ -17,6 +17,7 @@ open FvdepCore.Profile Lean
 /-- Shapes whose atoms are payloads (K2, K6): no atom target. -/
 def payload : Shape → Bool
   | .doc _ => true
+  | .docBody => true
   | .literal => true
   | _ => false
 

@@ -119,7 +119,7 @@ def recordS : String := "fvdep-build.json"
 
 def lockS : String := ".fvdep-build.lock"
 
-def shimS : String := "fvdep/c-shim/1"
+def shimS : String := "fvdep/c-shim/2"
 
 /-- O2's header name (A2: `fvdep_<m>.h`, `<m>` = S7's stem). -/
 def headerS (m : ModuleId) : String := s!"fvdep_{FvdepAudit.CLib.Spec.stemS m}.h"

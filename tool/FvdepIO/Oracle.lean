@@ -58,12 +58,13 @@ def snapshot (pin : Option String) (lim : FvdepCore.Library.Limits) : IO Respons
                   notice := s.notice
                   toolchain
                   index }))
-      fun e =>
-      return .snapshot
-          (.error
-            (.store
-              (s!"the library snapshot {s.commit}: " ++
-                FvdepCore.Doc.escapeControls (toString e))))
+        fun e =>
+        return
+          .snapshot
+            (.error
+              (.store
+                (s!"the library snapshot {s.commit}: " ++
+                  FvdepCore.Doc.escapeControls (toString e))))
 
 /-- K2: the library modules `roots` reach in `tree` (kept for the view's build). -/
 def closure (st : IO.Ref State) (tree : String) (roots : List String) : IO Response := do

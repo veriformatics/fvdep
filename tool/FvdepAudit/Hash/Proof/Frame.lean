@@ -149,17 +149,17 @@ theorem takeFiles_entries (gs : List (String × ByteArray)) (prev : Option Strin
     simp
 
 theorem lt_of_le_ne {a b : String} (h1 : a ≤ b) (h2 : a ≠ b) : a < b :=
-  Classical.byContradiction fun h3 => h2 (Std.le_antisymm h1 (String.not_lt.mp h3))
+  Classical.byContradiction fun h3 => h2 (Std.le_antisymm h1 (Std.not_lt.mp h3))
 
 theorem path_trans (a b c : String × ByteArray) (h1 : decide (a.1 ≤ b.1) = true)
     (h2 : decide (b.1 ≤ c.1) = true) : decide (a.1 ≤ c.1) = true := by
   simp only [decide_eq_true_eq] at *
-  exact String.le_trans h1 h2
+  exact Std.le_trans h1 h2
 
 theorem path_total (a b : String × ByteArray) :
     (decide (a.1 ≤ b.1) || decide (b.1 ≤ a.1)) = true := by
   simp only [Bool.or_eq_true, decide_eq_true_eq]
-  exact String.le_total _ _
+  exact Std.le_total
 
 theorem byPath_length (fs : List (String × ByteArray)) : (byPath fs).length = fs.length :=
   List.length_mergeSort _
@@ -229,7 +229,7 @@ theorem takeFiles_some (k : Nat) (prev : Option String) (bs : List UInt8)
       · intro p hp' g hg
         rcases List.mem_cons.mp hg with rfl | hg
         · exact hall' p hp'
-        · exact String.lt_trans (hall' p hp') (hp path rfl g hg)
+        · exact Std.lt_trans (hall' p hp') (hp path rfl g hg)
       · simp only [List.map_cons, List.pairwise_cons]
         refine ⟨fun a ha => ?_, hpw⟩
         obtain ⟨g, hg, rfl⟩ := List.mem_map.mp ha
@@ -263,15 +263,14 @@ theorem unframe_exact_list (b : ByteArray) (t : String) (fs : List (String × By
   obtain ⟨rfl, hcount⟩ := takeU64_some h4
   dsimp only at htbl htag hbs hb1
   have hnodup : (files.map (·.1)).Pairwise (· ≠ ·) :=
-    hpw.imp fun {a b} (hlt : a < b) (he : a = b) => String.lt_irrefl a (by rwa [← he] at hlt)
+    hpw.imp fun {a b} (hlt : a < b) (he : a = b) => Std.lt_irrefl (by rwa [← he] at hlt)
   refine
     ⟨⟨hnodup, by
         rw [htag, htbl]; exact htl, by
         rw [hlen]; exact hcount, hb⟩,
       hpw, ?_⟩
   have hle : files.Pairwise fun a b => decide (a.1 ≤ b.1) = true :=
-    (List.pairwise_map.mp hpw).imp fun hlt =>
-      decide_eq_true (String.not_lt.mp (String.lt_asymm hlt))
+    (List.pairwise_map.mp hpw).imp fun hlt => decide_eq_true (Std.le_of_lt hlt)
   have hsorted : byPath files = files := List.mergeSort_of_pairwise hle
   apply ByteArray.ext
   apply Array.toList_inj.mp

@@ -6101,7 +6101,7 @@ def pinCheckExact : Prop :=
 /-- U7 V2: the challenge profile U2 judges by (E1) = `verification`'s id + exactly the standard
 three axioms (A2's allowlisted strings). -/
 def profileBridge : Prop :=
-  verification.evidence = ⟨"fvdep/verification/2", ["propext", "Classical.choice", "Quot.sound"]⟩
+  verification.evidence = ⟨"fvdep/verification/3", ["propext", "Classical.choice", "Quot.sound"]⟩
 
 end FvdepLedger.Rows.KernelClaims
 
@@ -6851,16 +6851,6 @@ def concludeFirst : Prop :=
   ∀ (req : Request) (obs : List Observed),
     conclude req obs = FvdepAudit.Profile.Barrier.Spec.concludeSpec req obs
 
-end FvdepLedger.Rows.ProfileClaims
-
-/-! The profile's shipped barrier halves (U8's close): `ProfileClaims` = v1's frozen statements (U6
-Q2: `fvdep/profile/1`'s digest hashes them), so a claim added after that record lives here, outside
-the digest, + joins `ProfileClaims` at v2. -/
-
-namespace FvdepLedger.Rows.BarrierClaims
-
-open FvdepCore.Profile
-
 /-- P5c: the parse step's run → its disposition (the IO's step answer, `FvdepIO.Admit.barrierIn`:
 `check`'s + `admit`'s barrier) = the spec's: P5c's first failure, in P5c's order, as the error;
 no failure + the run's record bytes `b` ⇒ `ok b` (`judgeRecord`: no failure ⇒ the run carries
@@ -6883,7 +6873,11 @@ def verdictOfExact : Prop :=
   ∀ (req : Request) (digest : String) (b : ByteArray),
     verdictOf req digest b = FvdepAudit.Profile.Barrier.Spec.outcomeVerdict req digest b
 
-end FvdepLedger.Rows.BarrierClaims
+/-- U6 T + U7 J4: a recorded cause (`cutDetail`) = the text whole within 1,024 UTF-8 bytes, else its
+longest prefix within 1,021 bytes (whole characters) + `...`. -/
+def cutExact : Prop := ∀ (s : String), FvdepCore.Profile.cutDetail s = FvdepAudit.Line.Spec.cut s
+
+end FvdepLedger.Rows.ProfileClaims
 
 /-! The text rules every printed line meets. -/
 
@@ -6894,10 +6888,6 @@ order — TAB, LF + CR = `\t`, `\n` + `\r`, each other Unicode `Cc` character = 
 uppercase hexadecimal digits, every other character as is. -/
 def escapeExact : Prop :=
   ∀ (s : String), FvdepCore.Doc.escapeControls s = FvdepAudit.Line.Spec.escape s
-
-/-- U6 T + U7 J4: a recorded cause (`cutDetail`) = the text whole within 1,024 UTF-8 bytes, else its
-longest prefix within 1,021 bytes (whole characters) + `...`. -/
-def cutExact : Prop := ∀ (s : String), FvdepCore.Profile.cutDetail s = FvdepAudit.Line.Spec.cut s
 
 end FvdepLedger.Rows.LineClaims
 
@@ -7317,14 +7307,15 @@ def residue : List Residue :=
       boundary := [] },
     { id := "profile-table"
       what :=
-        "the implementation profile's v1 table (`FvdepCore.Profile.Table`: K's kinds + their " ++
+        "the implementation profile's table (`FvdepCore.Profile.Table`: K's kinds + their " ++
           "atom sets + slot rules, S, the generated declaration names, the deriving classes)"
       reason :=
         "data has no behaviour to prove; contract U6's layer 2: reviewed against " ++
           "researcher-16's lists + each kind's parser tokens (every leftover token classed), " ++
           "pinned by R's planted modules (`lake test` ProfileC; tester-8's suite from U6-C) + " ++
           "U6-D's freeze probe"
-      ruling := "the v1 table = reviewed kernel data (residue `profile-table`)"
+      ruling :=
+        "the implementation profile's table = reviewed kernel data (residue `profile-table`)"
       boundary := [] },
     { id := "lean-parser"
       what :=
@@ -7500,9 +7491,9 @@ def residue : List Residue :=
         "external checkers fvdep runs, trusted by diversity (Decisions `Verification profile`: " ++
           "Lean's default kernel, con-leche's machine-checked consistency theorem for " ++
           "`--verified`, NanoDa an independent implementation); K2's table maps each exit code " ++
-          "+ output (texts from the 4.35 sources, each class measured on the pinned binaries: " ++
-          "C's raw controls, stage `verification-canaries`, + `R.forged`); C's canaries run " ++
-          "each against known-good + known-false inputs"
+          "+ output (texts from the toolchain's sources, each class measured on the pinned " ++
+          "binaries: C's raw controls, stage `verification-canaries`, + `R.forged`); C's " ++
+          "canaries run each against known-good + known-false inputs"
       ruling := "kernels (diversity above)"
       boundary := [] },
     { id := "export-parse"
@@ -9437,7 +9428,7 @@ def phaseArgvRow : Row :=
     residue := []
     unproven := [] }
 
-/-- U5b X: the export reader (lean4export 3.1.0 as Lean 4.35.0 bundles it). -/
+/-- U5b X: the export reader (lean4export 3.1.0 as the pinned toolchain bundles it). -/
 def exportReadRow : Row :=
   { component := `FvdepCore.Export
     contract := "U5b X1–X6"
@@ -9617,9 +9608,11 @@ def judgeKernelRow : Row :=
         "over-cap frame, a status the helper contradicts, a data file, a full tmpfs, a child " ++
         "that never started → infrastructure; the deadline → `timeout`), then each kernel's " ++
         "table over the child's exit code + the bytes it printed: accept exactly on the " ++
-        "kernel's accept line(s) with both streams whole + stderr empty, reject + decline on " ++
-        "their prefixes, every other outcome a crash (`kernelStatusExact`); the kernels' texts " ++
-        "= the named constants (reviewed against K2's measurements); K1's step layout + argv + " ++
+        "kernel's accept line(s) with both streams whole + stderr empty (con-leche's: past its " ++
+        "leading notes, whole lines of its receipt or its statistics), reject + decline on " ++
+        "their prefixes (con-leche's: past the same notes), every other outcome a crash " ++
+        "(`kernelStatusExact`); the kernels' texts = the named constants (reviewed against " ++
+        "K2's measurements); K1's step layout + argv + " ++
         "K3's config bytes = tested data; each kernel's own verdict = residue `kernels` (U7-D2)."
     claims := [(``KernelClaims.kernelStatusExact, ``FvdepAudit.Judge.Proof.kernelStatus_exact)]
     subject := ``FvdepCore.Judge.kernelStatus
@@ -9634,9 +9627,9 @@ def observeDriverRow : Row :=
     contract := "U7 Part B B4a"
     claim :=
       "The program = `import Lean` alone, then J's codec, `FvdepCore.Index.Alpha`, " ++
-        "`FvdepCore.Admit.Wire` + `FvdepIO.Observe` after their import lines as fvdep was " ++
-        "built (embedded; `lake test` checks the bytes), then a `main` = `FvdepIO.Observe.run` " ++
-        "under the request's digest."
+        "`FvdepCore.Admit.Wire`, `FvdepIO.CompiledCode` + `FvdepIO.Observe` after their " ++
+        "import lines as fvdep was built (embedded; `lake test` checks the bytes), then a " ++
+        "`main` = `FvdepIO.Observe.run` under the request's digest."
     claims := []
     subject := ``FvdepIO.Admit.Driver.driverText
     path := []
@@ -9660,6 +9653,22 @@ def observeRunRow : Row :=
     noCaller := "step"
     residue := []
     unproven := ["observe-driver"] }
+
+/-- U4 C2 + U7 B4a: the mark `implemented_by` (tested: `lake test`'s `observe:` case, the ledger's
+`ConstructorIndex*` fixtures: Lean's own pair + six hand-written ones). -/
+def compiledCodeRow : Row :=
+  { component := `FvdepIO.CompiledCode
+    contract := "U4 C2 + C3 V3, U7 Part B B4a, U2 L5"
+    claim :=
+      "`replaced`: a constant's compiled code is another constant's (`@[implemented_by]`), " ++
+        "Lean's own constructor index — `T.ctorIdx` by `T.ctorIdx._impl`, exactly the terms its " ++
+        "generator builds under the generator's own conditions — apart."
+    claims := []
+    subject := ``FvdepIO.CompiledCode.replaced
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["lean-env", "observe-driver"] }
 
 /-- U7 B4a: V5's class of an ABI application type. -/
 def abiClassRow : Row :=
@@ -12035,12 +12044,13 @@ def profileTypesRow : Row :=
     residue := []
     unproven := ["runtime"] }
 
-/-- U6 K + P4 + I3 + K4: the v1 table (reviewed data). -/
+/-- U6 K + P4 + I3 + K4: the profile's table (reviewed data). -/
 def profileTableRow : Row :=
   { component := `FvdepCore.Profile.Table
     contract := "U6 K, P4, I3, K4"
     claim :=
-      "The v1 table: K's admitted kinds + the atoms each may own + its slot rule, S, Lean's " ++
+      "The profile's table: K's admitted kinds + the atoms each may own + its slot rule, S, " ++
+        "Lean's " ++
         "generated declaration names, the admitted deriving classes (reviewed data: contract " ++
         "U6's layer 2)."
     claims := []
@@ -12091,7 +12101,7 @@ def profileDetailRow : Row :=
         "refusal's detail stays within the cap (`outcomeDetails`; `outcomeOf` cuts each, a " ++
         "parse or cap event's text included)."
     claims :=
-      [(``LineClaims.cutExact, ``FvdepAudit.Line.Proof.cut_exact),
+      [(``ProfileClaims.cutExact, ``FvdepAudit.Line.Proof.cut_exact),
         (``ProfileClaims.detailBytes, ``FvdepAudit.Profile.Proof.detail_bytes),
         (``ProfileClaims.outcomeDetails, ``FvdepAudit.Profile.Proof.outcome_details)]
     subject := ``FvdepCore.Profile.cutDetail
@@ -12191,11 +12201,11 @@ def profileJudgeRow : Row :=
         "outcome mapping (`verdictOfExact`). `judge` = their composition, the dev seam's " ++
         "(`fvdep-dev profile check`): `accepted r` exactly when the disposition yields the " ++
         "record's bytes + the intake binds them to the request as `r` + `r` is accepted " ++
-        "(`judgeAccepts`), every verdict = the spec's (`judgeExact`) — v1's frozen claims " ++
-        "(U6 Q2); the halves' claims = `BarrierClaims`, outside the freeze's digest."
+        "(`judgeAccepts`), every verdict = the spec's (`judgeExact`). All frozen " ++
+        "(U6 Q2)."
     claims :=
-      [(``BarrierClaims.dispositionExact, ``FvdepAudit.Profile.Barrier.Proof.disposition_exact),
-        (``BarrierClaims.verdictOfExact, ``FvdepAudit.Profile.Barrier.Proof.verdictOf_exact),
+      [(``ProfileClaims.dispositionExact, ``FvdepAudit.Profile.Barrier.Proof.disposition_exact),
+        (``ProfileClaims.verdictOfExact, ``FvdepAudit.Profile.Barrier.Proof.verdictOf_exact),
         (``ProfileClaims.judgeRecord, ``FvdepAudit.Profile.Barrier.Proof.judge_record),
         (``ProfileClaims.judgeAccepts, ``FvdepAudit.Profile.Batch.judge_accepts),
         (``ProfileClaims.judgeExact, ``FvdepAudit.Profile.Barrier.Proof.judge_exact)]
@@ -13724,32 +13734,32 @@ def ledger : Ledger :=
         judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow,
         judgePlanRow, judgeReuseRow, decodeBudgetRow, abiClassRow, observeQuestionsRow,
         observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow, observeJoinRow,
-        observeDriverRow, observeRunRow, admitPlanRow, admitDiscoverRow, admitEntryRow,
-        admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
-        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, feedEntryRow,
-        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
-        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
-        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
-        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
-        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
-        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepExecuteRow,
-        stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow, toolchainRow, snapshotRow,
-        bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow, oracleCoherenceRow,
-        oracleEntryRow, oracleSigRow, oracleProfileRowRow, oracleProfileCoherenceRow,
-        oracleProfileEntryRow, oracleModelsRow, oracleModelRootsRow, oracleDispatchRow,
-        oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow, oracleEffectsRow,
-        toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow, lockPlanRow,
-        statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow, classifyRow,
-        transportPathRow, transportOriginRow, transportDescriptorRow, transportSelectionRow,
-        transportFilesRow, transportSourceRow, transportedRow, diffPlanRow, upgradePlanRow,
-        listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow, sampleEmitRow,
-        sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow, differentialRow,
-        workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow, profileRecordRow,
-        profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow, profileWalkRow,
-        profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow, parseExecuteRow,
-        parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow, clibPinRow,
-        clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow,
-        scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
+        observeDriverRow, observeRunRow, compiledCodeRow, admitPlanRow, admitDiscoverRow,
+        admitEntryRow, admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow,
+        projectSelectRow, librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow,
+        feedEntryRow, libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow,
+        libraryToolchainRow, protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow,
+        wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow,
+        wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow,
+        wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
+        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
+        stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
+        toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
+        oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleProfileRowRow,
+        oracleProfileCoherenceRow, oracleProfileEntryRow, oracleModelsRow, oracleModelRootsRow,
+        oracleDispatchRow, oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow,
+        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
+        lockPlanRow, statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow,
+        classifyRow, transportPathRow, transportOriginRow, transportDescriptorRow,
+        transportSelectionRow, transportFilesRow, transportSourceRow, transportedRow, diffPlanRow,
+        upgradePlanRow, listPlanRow, showPlanRow, briefPlanRow, profileCheckPlanRow, sampleReadRow,
+        sampleEmitRow, sampleOneArgRow, samplePairArgsRow, adapterReplyRow, adapterInputsRow,
+        differentialRow, workflowFilesRow, entryAbiRow, fileKindRow, profileTypesRow,
+        profileRecordRow, profileRequestRow, profileTableRow, profileGrammarRow, profileDetailRow,
+        profileWalkRow, profileBodyRow, profileHeaderRow, profileConcludeRow, profileJudgeRow,
+        parseExecuteRow, parsePlanRow, profileStepRow, clibNamesRow, qualifyRow, buildRecordRow,
+        clibPinRow, clibRecipeRow, clibNativeRow, clibShimRow, clibBuildRow, buildLibPlanRow,
+        scanTextRow, scanTomlRow, scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow,
         scanClassifyRow, scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow,
         scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow,
         growStateRow, growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow,

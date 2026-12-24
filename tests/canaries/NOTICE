@@ -6,6 +6,6 @@ good/other/nat-lit-add, bad/tutorial/002_badDef, bad/tutorial/052_inductWrongCto
 bad/tutorial/073_BogusRecursor. Licensed under the Apache License, Version 2.0; each file's SHA-256 is
 pinned in MANIFEST.tsv.
 
-raw/axiom-extra.ndjson is fvdep's own: Lean 4.35.0's leanexport of a two-line module (an axiom
+raw/axiom-extra.ndjson is fvdep's own: Lean 4.37.1's leanexport of a two-line module (an axiom
 `Canary.extra : False`, a theorem using it) — the decline vector (con-leche --verified declines a
 non-standard axiom; NanoDa in strict axiom mode rejects it; leanchecker has no axiom policy).

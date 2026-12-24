@@ -57,17 +57,11 @@ theorem axiomsOf_unique {ax : List (Name × List Name)} {t : Name} {raw raw' : L
 
 /-! ## The axiom order -/
 
-theorem str_lt_irrefl (a : String) : ¬a < a := by
-  rw [String.lt_iff]
-  exact List.lt_irrefl _
+theorem str_lt_irrefl (a : String) : ¬a < a := Std.lt_irrefl
 
-theorem str_lt_trans {a b c : String} (h₁ : a < b) (h₂ : b < c) : a < c := by
-  rw [String.lt_iff] at *
-  exact List.lt_trans h₁ h₂
+theorem str_lt_trans {a b c : String} (h₁ : a < b) (h₂ : b < c) : a < c := Std.lt_trans h₁ h₂
 
-theorem str_lt_asymm {a b : String} (h : a < b) : ¬b < a := by
-  rw [String.lt_iff] at *
-  exact List.lt_asymm h
+theorem str_lt_asymm {a b : String} (h : a < b) : ¬b < a := Std.not_lt.mpr (Std.le_of_lt h)
 
 theorem str_eq_of_not_lt {a b : String} (h₁ : ¬a < b) (h₂ : ¬b < a) : a = b := by grind
 

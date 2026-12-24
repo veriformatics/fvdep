@@ -5,4 +5,4 @@ open Lake DSL
 nothing in fvdep imports it and the shipped packages never require it. -/
 package «fvdep-lean-fmt»
 
-require «lean-fmt» from git "https://github.com/jcreinhold/lean-fmt" @ "v4.35.0"
+require «lean-fmt» from git "https://github.com/jcreinhold/lean-fmt" @ "v4.37.0"

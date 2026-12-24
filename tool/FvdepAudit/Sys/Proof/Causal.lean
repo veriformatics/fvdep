@@ -102,6 +102,7 @@ theorem causal_createTemp (dir : Path) (name : Name) (pid n : Nat) :
   induction d using Nat.strongRecOn generalizing n with
   | ind d ih =>
     rw [createTemp]
+    dsimp only
     split
     · refine causal_bind (causal_retry _ _) fun r => ?_
       cases r with

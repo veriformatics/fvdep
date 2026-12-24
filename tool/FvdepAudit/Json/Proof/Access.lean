@@ -8,11 +8,11 @@ open FvdepCore.Json
 private theorem keyLe_trans (a b c : String × Value) (hab : decide (a.1 ≤ b.1) = true)
     (hbc : decide (b.1 ≤ c.1) = true) : decide (a.1 ≤ c.1) = true := by
   simp only [decide_eq_true_eq] at *
-  exact String.le_trans hab hbc
+  exact Std.le_trans hab hbc
 
 private theorem keyLe_total (a b : String × Value) :
     (decide (a.1 ≤ b.1) || decide (b.1 ≤ a.1)) = true := by
-  simpa only [Bool.or_eq_true, decide_eq_true_eq] using String.le_total a.1 b.1
+  simpa only [Bool.or_eq_true, decide_eq_true_eq] using Std.le_total (a := a.1) (b := b.1)
 
 theorem object_law :
     ∀ ms : List (String × Value),

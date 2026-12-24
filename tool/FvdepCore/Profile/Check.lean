@@ -94,8 +94,10 @@ def kindInstance : List String := ["Lean", "Parser", "Command", "instance"]
 /-- K0's slot rules. -/
 def shapeOk : Shape → List Tree → Bool
   | .free, _ => true
-  | .doc o, [.atom a _, .atom _ _] => a == o
+  | .doc o, [.atom a _, .node ["Lean", "Parser", "Command", "commentBody"] _] => a == o
   | .doc _, _ => false
+  | .docBody, [.atom _ _, .atom "-/" _] => true
+  | .docBody, _ => false
   | .literal, [.atom _ _] => true
   | .literal, _ => false
   | .quotedName, [.node ["name"] _] => true
@@ -285,7 +287,7 @@ def atomFinding (owner : Option Rule) (a : String) (p : Pos) : Option Finding :=
   match owner with
   | some r =>
     match r.shape with
-    | .doc _ | .literal => none
+    | .doc _ | .docBody | .literal => none
     | _ => if r.atoms.contains a then none else found p "atom" [dotted r.kind, a]
   | none => none
 

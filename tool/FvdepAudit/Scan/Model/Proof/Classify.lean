@@ -126,8 +126,8 @@ theorem ascending_spec (xs : List String) :
       List.pairwise_mergeSort (le := fun a b : String => decide (a ≤ b))
         (fun _ _ _ h1 h2 => by
           simp only [decide_eq_true_eq] at *
-          exact String.le_trans h1 h2)
-        (fun a b => by simpa using String.le_total a b) xs
+          exact Std.le_trans h1 h2)
+        (fun a b => by simpa using Std.le_total (a := a) (b := b)) xs
     simpa using this
   have hm : ∀ t, t ∈ xs.mergeSort (fun a b => decide (a ≤ b)) ↔ t ∈ xs := fun _ =>
     List.mem_mergeSort

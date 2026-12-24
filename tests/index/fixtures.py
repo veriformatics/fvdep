@@ -12,7 +12,7 @@ S = "Fvdep.Base64.Encode.V1_0_0"
 E = "Fvdep.Registry.Base64.Encode.V1_0_0"
 P = "FvdepProofs.Registry.Base64.Encode.V1_0_0"
 R = "Fvdep.Registry.Types.V1"
-TOOLCHAIN = "leanprover/lean4:v4.35.0"
+TOOLCHAIN = (Path(__file__).resolve().parents[2] / "lean-toolchain").read_text().strip()
 LAUNCH = ["base64.decode", "base64.decode_url", "base64.encode", "base64.encode_url",
           "regexp.escape", "semver.compare", "semver.parse"]
 OBLIGATIONS = {

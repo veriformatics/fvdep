@@ -121,7 +121,53 @@ def conReject : String := "con-leche: invalid:"
 
 def conDecline : String := "con-leche: not implemented yet:"
 
+/-- con-leche's decline while it reads the export (`conDecline` = while it checks). -/
+def conDeclined : String := "con-leche: declined:"
+
+/-- con-leche's name on each of its stderr lines. -/
+def conHead : String := "con-leche: "
+
+/-- con-leche's receipt after `conHead` + a count: the records it moved ahead of the pinned `Nat`
+operations they ground, then their names. -/
+def conHoist : String := " declarations hoisted ahead of the pinned Nat operations they ground: "
+
+/-- con-leche's run statistics (phases, workers, peak memory, slowest checks): stderr lines ahead
+of its verdict's, each beginning so. -/
+def conStats : String := "con-leche: stats:"
+
 def nanodaReject : String := "Error: export file declares unpermitted axiom"
+
+/-- The bytes after the first LF (`none`: no LF). -/
+def afterLf : List UInt8 → Option (List UInt8)
+  | [] => none
+  | b :: rest => if b == 10 then some rest else afterLf rest
+
+theorem afterLf_length : ∀ {xs rest : List UInt8}, afterLf xs = some rest → rest.length < xs.length
+  | [], _, h => nomatch h
+  | b :: xs, rest, h => by
+    unfold afterLf at h
+    split at h
+    · cases h
+      exact Nat.lt_succ_self _
+    · exact Nat.lt_succ_of_lt (afterLf_length h)
+
+/-- A stream beginning with con-leche's receipt (`conHoist` after one or more decimal digits). -/
+def isReceipt (xs : List UInt8) : Bool :=
+  let r := xs.drop conHead.toUTF8.data.toList.length
+  conHead.toUTF8.data.toList.isPrefixOf xs && !(r.takeWhile isDigitByte).isEmpty &&
+    conHoist.toUTF8.data.toList.isPrefixOf (r.dropWhile isDigitByte)
+
+/-- con-leche's stderr after its notes: the leading lines that are its receipt or its statistics +
+end at their LF dropped. -/
+def skipNotes (xs : List UInt8) : List UInt8 :=
+  if conStats.toUTF8.data.toList.isPrefixOf xs || isReceipt xs then
+    match h : afterLf xs with
+    | some rest =>
+      have := afterLf_length h
+      skipNotes rest
+    | none => xs
+  else xs
+termination_by xs.length
 
 /-- con-leche's accept line: `con-leche: accepted <N> declarations (--verified)` + LF, N = one or
 more decimal digits. -/
@@ -146,10 +192,11 @@ def splitLf : List UInt8 → List (List UInt8)
 def lineText (l : List UInt8) : String :=
   FvdepCore.Index.Command.textOfBytes (ByteArray.mk l.toArray)
 
-/-- A decline's detail: the kernel's first stderr line, its run time (` t=…`) cut — two equal
-declines must compare equal (U2's conflict check, K5's reuse) —, at most 1,024 bytes. -/
+/-- A decline's detail: the kernel's first stderr line after its notes, its run time (` t=…`)
+cut — two equal declines must compare equal (U2's conflict check, K5's reuse) —, at most 1,024
+bytes. -/
 def declineDetail (err : ByteArray) : String :=
-  let l := lineText ((splitLf err.data.toList).headD [])
+  let l := lineText ((splitLf (skipNotes err.data.toList)).headD [])
   let core :=
     match l.splitOn " t=" with
     | [] => l
@@ -158,25 +205,28 @@ def declineDetail (err : ByteArray) : String :=
   FvdepCore.Profile.cutDetail core
 
 /-- K2's accept per kernel + exit code: leanchecker 0 + exactly its accept line, con-leche 0 +
-exactly its accept line, NanoDa 0 + no stdout; stderr empty. -/
+exactly its accept line, NanoDa 0 + no stdout; stderr empty (con-leche's: nothing past its
+notes). -/
 def acceptsB : Kernel → Nat → ByteArray → ByteArray → Bool
   | .lean, 0, out, err => bytesAre leanAccept out && bytesAre "" err
-  | .conLeche, 0, out, err => isConAccept out && bytesAre "" err
+  | .conLeche, 0, out, err => isConAccept out && (skipNotes err.data.toList).isEmpty
   | .nanoda, 0, out, err => bytesAre "" out && bytesAre "" err
   | _, _, _, _ => false
 
 /-- K2's reject: leanchecker 1 + its rejection (or the accept line, then the quotient post-check's
-rejection) on stdout; con-leche 1 + `invalid` on stderr; NanoDa 1 + an unpermitted axiom on
-stderr. -/
+rejection) on stdout; con-leche 1 + `invalid` on stderr after its notes; NanoDa 1 + an
+unpermitted axiom on stderr. -/
 def rejectsB : Kernel → Nat → ByteArray → ByteArray → Bool
   | .lean, 1, out, _ => bytesStart leanReject out || bytesStart (leanAccept ++ quotReject) out
-  | .conLeche, 1, _, err => bytesStart conReject err
+  | .conLeche, 1, _, err => conReject.toUTF8.data.toList.isPrefixOf (skipNotes err.data.toList)
   | .nanoda, 1, _, err => bytesStart nanodaReject err
   | _, _, _, _ => false
 
-/-- K2's decline: con-leche 2 + `not implemented yet` on stderr. -/
+/-- K2's decline: con-leche 2 + `not implemented yet` or `declined` on stderr after its notes. -/
 def declinesB : Kernel → Nat → ByteArray → Bool
-  | .conLeche, 2, err => bytesStart conDecline err
+  | .conLeche, 2, err =>
+    conDecline.toUTF8.data.toList.isPrefixOf (skipNotes err.data.toList) ||
+      conDeclined.toUTF8.data.toList.isPrefixOf (skipNotes err.data.toList)
   | _, _, _ => false
 
 /-- K2's per-kernel table over the child's exit code + its streams: an accept (both streams whole),
@@ -211,15 +261,16 @@ def kernelStatus (k : Kernel) (r : KernelRun) : KResult :=
             | .signaled _ => .status .crash
             | .exited c => .status (kernelTable k c r.stdout r.stderr r.whole)
 
-/-- J4: a kernel's own message — the first nonblank line of its stderr, else of its stdout, at most
-1,024 bytes (`(no output)` when both are blank). -/
+/-- J4: a kernel's own message — the first nonblank line of its stderr (con-leche's notes
+skipped), else of its stdout, at most 1,024 bytes (`(no output)` when both are blank). -/
 def kernelLine (r : KernelRun) : String :=
-  let firstOf (b : ByteArray) : Option String :=
-    (splitLf b.data.toList).findSome? fun l =>
+  let firstOf (b : List UInt8) : Option String :=
+    (splitLf b).findSome? fun l =>
       let t := lineText l
       if FvdepCore.Index.Assemble.trimText t != "" then some t else none
   FvdepCore.Profile.cutDetail
-    (((firstOf r.stderr).orElse fun _ => firstOf r.stdout).getD "(no output)")
+    (((firstOf (skipNotes r.stderr.data.toList)).orElse fun _ => firstOf r.stdout.data.toList).getD
+      "(no output)")
 
 /-! ## K3 -/
 

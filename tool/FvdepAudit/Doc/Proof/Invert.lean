@@ -7,7 +7,7 @@ namespace FvdepAudit.Doc.Proof
 
 open FvdepCore.Json FvdepCore.Ids FvdepCore.Doc FvdepAudit.Doc.Spec
 
-theorem string_lt_irrefl (s : String) : ¬s < s := fun h => String.lt_asymm h h
+theorem string_lt_irrefl (s : String) : ¬s < s := Std.lt_irrefl
 
 /-- Two strictly ascending lists with the same members are equal. -/
 theorem sorted_eq :
@@ -29,7 +29,7 @@ theorem sorted_eq :
         rcases List.mem_cons.mp ((h b).mpr List.mem_cons_self) with e | e
         · exact absurd e.symm hne
         · exact e
-      exact String.lt_asymm (h₁.1 b hb) (h₂.1 a ha)
+      exact Std.lt_irrefl (Std.lt_trans (h₁.1 b hb) (h₂.1 a ha))
     subst hab
     congr 1
     apply sorted_eq l₁ l₂ h₁.2 h₂.2

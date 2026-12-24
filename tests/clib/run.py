@@ -37,7 +37,7 @@ MANIFEST = "fvdep.toml"
 BUILD_RECORD = "fvdep-build.json"
 GUARD = ".fvdep-build.lock"
 HELPER = "libfvdep_shim.so.1"
-SHIM = "fvdep/c-shim/1"
+SHIM = "fvdep/c-shim/2"
 # O5's host line (S1's premises beside the C-ABI claim; contract U9 O5 as amended at U9-D2-fix).
 HOSTS = ("Supported hosts: the normal loader only (no dlmopen, no replaced helper or runtime), "
          "exactly that runtime file, and no Lean code in the process except fvdep C libraries")

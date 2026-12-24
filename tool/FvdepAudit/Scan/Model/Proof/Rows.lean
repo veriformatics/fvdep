@@ -31,11 +31,12 @@ theorem map_lt_iff {α : Type} [LT α] (f : α → Nat) (hlt : ∀ a b, f a < f 
     simp only [List.map_cons, List.cons_lt_cons_iff, hlt, heq, map_lt_iff f hlt heq l₁ l₂]
 
 theorem codes_lt (s t : String) : codesS s < codesS t ↔ s < t :=
-  map_lt_iff Char.toNat
-    (fun a b => by
-      rw [Char.lt_def]
-      exact UInt32.lt_iff_toNat_lt.symm)
-    (fun _ _ => Char.toNat_inj) s.toList t.toList
+  (map_lt_iff Char.toNat
+        (fun a b => by
+          rw [Char.lt_def]
+          exact UInt32.lt_iff_toNat_lt.symm)
+        (fun _ _ => Char.toNat_inj) s.toList t.toList).trans
+    String.toList_lt_toList_iff
 
 theorem codes_eq (s t : String) : codesS s = codesS t ↔ s = t := by
   simp only [codesS]
@@ -68,7 +69,7 @@ theorem rowBefore_iff (a b : Row) : a.before b = true ↔ RowLtS a b := by
   by_cases hab : a = b
   · subst hab
     refine ⟨fun h => ?_, fun h => absurd h (List.lt_irrefl _)⟩
-    simp [Row.before] at h
+    simp [Row.before, Std.lt_irrefl] at h
   · have hne : (a != b) = true := bne_iff_ne.mpr hab
     rw [RowLtS, keyS_eq a, keyS_eq b, lex6, codes_lt, codes_eq, codes_lt, codes_eq, codes_lt,
       codes_eq]

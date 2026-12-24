@@ -1,10 +1,10 @@
 import FvdepCore.Profile.Types
 
-/-! The implementation profile v1's table (contract `docs/contracts/U6-profile.md` K, P4, I3, K4):
+/-! The implementation profile v2's table (contract `docs/contracts/U6-profile.md` K, P4, I3, K4):
 the admitted node kinds, each with the atoms it may own + its slot rule; S = the namespaces carrying
 scoped parser entries under `Init` + `Std`; the generated declaration names; the deriving classes.
 Frozen data (Q2: a change = a new profile version). The atom sets = each admitted kind's own tokens
-(its Lean 4.35 parser definition, ASCII alternatives included; the probe corpus missed tokens shared
+(its Lean 4.37 parser definition, ASCII alternatives included; the probe corpus missed tokens shared
 with antiquotation syntax, contract U6 K0's correction) minus K's refused atoms; a token a parser
 only tests (`withForbiddens`, `notFollowedBy`, `lookahead`) is consumed by no admitted form. -/
 
@@ -14,8 +14,10 @@ namespace FvdepCore.Profile
 inductive Shape where
   /-- No slot rule. -/
   | free
-  /-- K2: exactly the opener atom, then one payload atom (any text). -/
+  /-- K2: exactly the opener atom, then the plain comment's body node. -/
   | doc (opener : String)
+  /-- K2: a plain comment's body: exactly one payload atom (any text), then the closing atom. -/
+  | docBody
   /-- K6: exactly one atom, the lexer's spelling (any text). -/
   | literal
   /-- K6: exactly one `name` node, no atom. -/
@@ -49,10 +51,11 @@ structure Rule where
 def rule (k : String) (atoms : List String) (shape : Shape := .free) : Rule :=
   ⟨k.splitOn ".", atoms, shape⟩
 
-/-- K1–K6, v1: every admitted kind. -/
+/-- K1–K6, v2: every admitted kind. -/
 def table : List Rule :=
   [rule "Lean.Parser.Command.moduleDoc" [] (.doc "/-!"),
     rule "Lean.Parser.Command.docComment" [] (.doc "/--"),
+    rule "Lean.Parser.Command.commentBody" [] .docBody,
     rule "Lean.Parser.Command.namespace" ["namespace"] .namespaceCmd,
     rule "Lean.Parser.Command.section" ["section"] .sectionCmd,
     rule "Lean.Parser.Command.sectionHeader" [], rule "Lean.Parser.Command.end" ["end"] .endCmd,
@@ -168,7 +171,7 @@ def table : List Rule :=
     rule "scientific" [] .literal, rule "name" [] .literal, rule "fieldIdx" [] .literal,
     rule "hygieneInfo" []]
 
-/-- P4: S over `[Init, Std]` (Lean 4.35.0; stage `profile-witness` pins it against the live
+/-- P4: S over `[Init, Std]` (Lean 4.37.1; stage `profile-witness` pins it against the live
 grammar: `fvdep-dev profile scoped --check`). -/
 def scopedNamespaces : List (List String) :=
   [["Array"], ["BitVec"], ["Int"], ["Lean"], ["Lean", "Order"], ["Lean", "Parser", "Tactic"],

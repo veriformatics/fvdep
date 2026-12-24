@@ -1,3 +1,4 @@
+import FvdepIO.CompiledCode
 import FvdepLedger.Freeze
 import FvdepLedger.Types
 
@@ -256,7 +257,7 @@ def pathOk (env : Environment) (l : Ledger) (r : Row) : Bool :=
 
 def compiledFlags (env : Environment) (c : Name) : List String :=
   let info := env.find? c
-  (if (Compiler.getImplementedBy? env c).isSome then ["@[implemented_by]"] else []) ++
+  (if FvdepIO.CompiledCode.replaced env c then ["@[implemented_by]"] else []) ++
     (if isExtern env c then ["@[extern]"] else []) ++
     (if info.any ConstantInfo.isPartial then ["partial"] else []) ++
     (if info.any ConstantInfo.isUnsafe then ["unsafe"] else []) ++

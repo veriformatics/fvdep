@@ -192,7 +192,7 @@ FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout ve
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
-TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
+TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO FvdepEmbed «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
     FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
 
 # Every shard STAGES names, once each, in first-use order.
@@ -307,7 +307,8 @@ suite() { # NAME KEY NARROW CMD…
 
 ledger_suite_key() {
     closure_key tool/FvdepLedger tool/FvdepLedger.lean tool/LedgerMain.lean \
-        tool/FvdepLedgerFixtures tool/FvdepLedgerFixtures.lean tests/ledger
+        tool/FvdepLedgerFixtures tool/FvdepLedgerFixtures.lean tests/ledger \
+        tool/FvdepIO/CompiledCode.lean
 }
 
 # The blind fixture suite (L9): the checker's planted breaches + clean controls; it grades the

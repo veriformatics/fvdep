@@ -97,7 +97,7 @@ theorem descents_of_ok (p : List PathSeg) :
     intro y hy
     rcases List.mem_cons.mp hy with rfl | hy
     · exact hlt
-    · exact String.lt_trans hlt ((List.pairwise_cons.mp ih).1 y hy)
+    · exact Std.lt_trans hlt ((List.pairwise_cons.mp ih).1 y hy)
 
 /-- `LockSchemaExact`, the hard half. -/
 theorem lock_of_ok {v : Value} (hk : keysAscend v = true) (h : violations "" lockTy [] v = []) :
@@ -334,7 +334,7 @@ theorem key_total :
   exact Std.le_total
 
 theorem string_lt_of_le_ne {a b : String} (h1 : a ≤ b) (h2 : a ≠ b) : a < b :=
-  Classical.byContradiction fun h3 => h2 (Std.le_antisymm h1 (String.not_lt.mp h3))
+  Classical.byContradiction fun h3 => h2 (Std.le_antisymm h1 (Std.not_lt.mp h3))
 
 /-- D7 `NormalizePreserves`. -/
 theorem normalize_preserves (l : Lock) :

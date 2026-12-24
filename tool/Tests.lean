@@ -319,13 +319,13 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let l := lockOf ["base64.decode", "base64.encode"]
       l.wellFormed && roundTrips l),
-    ("doc: a lock naming U7's verification profile `fvdep/verification/2` round-trips, " ++
+    ("doc: a lock naming U7's verification profile `fvdep/verification/3` round-trips, " ++
         "so does one naming `/1` (a stale receipt's lock) (U8 A1)",
       fun _ =>
       let ms := ["base64.decode", "base64.encode"]
       let l := profLock FvdepCore.Judge.verificationId ms
       let old := profLock "fvdep/verification/1" ms
-      FvdepCore.Judge.verificationId == "fvdep/verification/2" && l.wellFormed && roundTrips l &&
+      FvdepCore.Judge.verificationId == "fvdep/verification/3" && l.wellFormed && roundTrips l &&
         old.wellFormed &&
         roundTrips old),
     ("doc: an unsorted lock is refused at the second module id; normalize repairs it", fun _ =>
@@ -4472,6 +4472,57 @@ def kCases : List (String × (Unit → Bool)) :=
         kShape .conLeche (kExit 3 "" "con-leche: not implemented yet: x\n") == .crash &&
         kShape .conLeche (kExit 1 "" "con-leche: not implemented yet: x\n") == .crash &&
         kShape .conLeche (kExit 2 "con-leche: not implemented yet: x\n" "") == .crash),
+    ("judge K2: con-leche's statistics lines ahead of its verdict's line — an accept over them " ++
+        "alone, its reject + decline after them (the detail = its own line); another line, an " ++
+        "unended one or another kernel's → crash",
+      fun _ =>
+      let stats :=
+        "con-leche: stats: phases: parse 0.0s (index 0.0s), check 0.0s\n" ++
+          "con-leche: stats: check (one worker): 0.001s wall, 1 worker, 12 records, busy 0.001s " ++
+          "(81.4%)\ncon-leche: stats: peak RSS 0.02 GiB\n"
+      let line := "con-leche: accepted 15 declarations (--verified)\n"
+      let bad := "con-leche: invalid: type mismatch in definition d (--verified) t=0.0s\n"
+      let part := "con-leche: not implemented yet: non-standard axiom (C.x) (--verified) t=0.0s\n"
+      kShape .conLeche (kExit 0 line stats) == .accept &&
+        kShape .conLeche (kExit 0 line (stats ++ "warning\n")) == .crash &&
+        kShape .conLeche (kExit 0 line ("warning\n" ++ stats)) == .crash &&
+        kShape .conLeche (kExit 0 line (stats ++ "\n")) == .crash &&
+        kShape .conLeche (kExit 0 line (stats ++ "con-leche: stats: peak")) == .crash &&
+        kShape .conLeche (kExit 0 line (stats ++ bad)) == .crash &&
+        kShape .conLeche (kExit 0 line stats false) == .crash &&
+        kShape .conLeche (kExit 0 "" stats) == .crash &&
+        kShape .conLeche (kExit 1 "" (stats ++ bad)) == .reject &&
+        kShape .conLeche (kExit 1 "" stats) == .crash &&
+        kShape .conLeche (kExit 1 "" (stats ++ "x\n" ++ bad)) == .crash &&
+        kernelStatus .conLeche (kExit 2 "" (stats ++ part)) ==
+          .status
+            (.decline
+              "con-leche: not implemented yet: non-standard axiom (C.x) (--verified)") &&
+        kShape .conLeche (kExit 2 "" (stats ++ "x\n" ++ part)) == .crash &&
+        kShape .conLeche (kExit 3 "" (stats ++ "con-leche: internal error: x\n")) == .crash &&
+        kShape .lean (kExit 0 leanAcc stats) == .crash &&
+        kShape .nanoda (kExit 0 "" stats) == .crash),
+    ("judge K2: con-leche's receipt (the records moved ahead of the pinned Nat operations) = a " ++
+        "note like its statistics; a line short of its exact text = crash; its read-time decline",
+      fun _ =>
+      let receipt (n : String) :=
+        "con-leche: " ++ n ++ " declarations hoisted ahead of the pinned Nat operations they " ++
+          "ground: Nat.mul._f, Nat.mul\n"
+      let stats := "con-leche: stats: peak RSS 0.02 GiB\n"
+      let line := "con-leche: accepted 15 declarations (--verified)\n"
+      let bad := "con-leche: invalid: type mismatch in definition d (--verified) t=0.0s\n"
+      let part := "con-leche: declined: a mutual block of 3 types (--verified)\n"
+      kShape .conLeche (kExit 0 line (receipt "2" ++ stats)) == .accept &&
+        kShape .conLeche (kExit 0 line (receipt "120")) == .accept &&
+        kShape .conLeche (kExit 0 line (receipt "")) == .crash &&
+        kShape .conLeche (kExit 0 line (receipt "2x")) == .crash &&
+        kShape .conLeche (kExit 0 line "con-leche: 2 declarations hoisted\n") == .crash &&
+        kShape .conLeche (kExit 0 line ((receipt "2").dropEnd 1).copy) == .crash &&
+        kShape .conLeche (kExit 1 "" (receipt "2" ++ stats ++ bad)) == .reject &&
+        kShape .conLeche (kExit 1 "" (receipt "2")) == .crash &&
+        kernelStatus .conLeche (kExit 2 "" (receipt "2" ++ part)) ==
+          .status (.decline "con-leche: declined: a mutual block of 3 types (--verified)") &&
+        kShape .conLeche (kExit 0 line part) == .crash),
     ("judge K2/D3: the step's observation first — setup, protocol, a bad or over-cap frame, a " ++
         "contradicting status, a data file, a full tmpfs, a child never started → " ++
         "infrastructure; the deadline → timeout; a signal → crash",
@@ -4546,9 +4597,12 @@ def kCases : List (String × (Unit → Bool)) :=
       fun _ =>
       let run (out err : ByteArray) : KernelRun :=
         ⟨.exited 1, .ok (.exited 1) 0 false, out, err, true, 9⟩
+      let notes := "con-leche: stats: a\ncon-leche: stats: b\n"
       kernelLine (kExit 1 "out line\n" "") == "out line" &&
         kernelLine (kExit 1 "o\n" "\n  \nerr line\nmore") == "err line" &&
         kernelLine (kExit 1 "" "") == "(no output)" &&
+        kernelLine (kExit 1 "" (notes ++ "con-leche: invalid: c\n")) == "con-leche: invalid: c" &&
+        kernelLine (kExit 0 "o\n" "con-leche: stats: a\n") == "o" &&
         kernelLine (run .empty ((kText "e π\n").push 0xff)) == "e π" &&
         kernelLine (run ((kText "o π\n").push 0xff) .empty) == "o π" &&
         kernelLine (kExit 1 "" (String.ofList (List.replicate 2000 'z'))) ==
@@ -4595,7 +4649,7 @@ def kCases : List (String × (Unit → Bool)) :=
       fun _ =>
       let p := verification
       let pin (k : FvdepCore.Evidence.Kernel) : Option String := some (p.kernel k).sha256
-      let lc := "12c38901cdbfab178f1bf6145dd30012e9a3b2c11ca695292a5884fa3cbaddb6"
+      let lc := "437c52be453b0bd769f2c9f852f4a8f1668888a8e7c50b063722e534c5993dd0"
       pinCheck p p.fingerprint pin == none &&
         pinCheck p "ab" pin ==
           some
@@ -4603,7 +4657,7 @@ def kCases : List (String × (Unit → Bool)) :=
         pinCheck p p.fingerprint (fun k => if k == .conLeche then some "cd" else pin k) ==
           some
             ("the kernel binary bin/con-leche has SHA-256 cd; the verification profile pins " ++
-              "23a32522ea2c79f4ec8b48916272b37a423bda171e57cd83cfcf142eec50e621") &&
+              "4f427da707e247bb9fc63e67ec92fdde3dd73a172d3945af84bec56485324f06") &&
         pinCheck p p.fingerprint (fun k => if k == .conLeche then pin k else some "ef") ==
           some
             ("the kernel binary bin/leanchecker has SHA-256 ef; the verification profile pins " ++
@@ -4611,7 +4665,7 @@ def kCases : List (String × (Unit → Bool)) :=
         pinCheck p p.fingerprint (fun k => if k == .lean then none else pin k) == none &&
         pinCheck p p.fingerprint (fun _ => none) == none &&
         (pinCheck p "ab" fun _ => none).isSome &&
-        p.fingerprint == "7cf789f4243d0c8da1ee0bb456a58be0502ab817c5374bf7628edd065f3d6038"),
+        p.fingerprint == "d6ee3fd1c7c12ed735596ce837f62b5ef982ddf6f4512c7bf7978c9d9dd90bbd"),
     ("judge K1/K2: U5's frame → K2's view (the child, the files it carried, either tmpfs full); " ++
         "both streams whole exactly when no byte was dropped",
       fun _ =>
@@ -4819,7 +4873,10 @@ def ioCases : List (String × IO Bool) :=
       let e2 := dir / "e2.ndjson"
       IO.FS.writeFile e2 "{}\n"
       let lc ← kStub dir "lc" "printf 'Lean default kernel accepts the solution\\n'"
-      let cl ← kStub dir "cl" "printf 'con-leche: accepted 3 declarations (--verified)\\n'"
+      let cl ←
+        kStub dir "cl"
+            ("echo 'con-leche: stats: peak RSS 0.02 GiB' >&2; " ++
+              "printf 'con-leche: accepted 3 declarations (--verified)\\n'")
       let nd ← kStub dir "nd" "exit 0"
       let stubs (a b c : System.FilePath) : Array String :=
         #["--kernel-binary", s!"lean={a}", "--kernel-binary", s!"con-leche={b}", "--kernel-binary",
@@ -5082,7 +5139,9 @@ def request : Questions :=
     records := [`Fvdep.Registry.Types.V1.Module, `Nat] }
 
 def ioCases : List (String × IO Bool) :=
-  [("observe driver: Q4 — the program embeds J's codec, Alpha, Wire + Observe exactly", do
+  [("observe driver: Q4 — the program embeds J's codec, Alpha, Wire, CompiledCode + Observe " ++
+        "exactly",
+      do
       let es := FvdepIO.Admit.Driver.embedded
       let same ←
         es.allM fun m => do
@@ -5090,7 +5149,19 @@ def ioCases : List (String × IO Bool) :=
       return same &&
           es.map (·.1) ==
             [`FvdepCore.Json.Value, `FvdepCore.Json.Decode, `FvdepCore.Json.Print,
-              `FvdepCore.Index.Alpha, `FvdepCore.Admit.Wire, `FvdepIO.Observe]),
+              `FvdepCore.Index.Alpha, `FvdepCore.Admit.Wire, `FvdepIO.CompiledCode,
+              `FvdepIO.Observe]),
+    ("observe: implemented_by = another constant's code; Lean's own constructor index of a " ++
+        "library type is its definition's",
+      do
+      initSearchPath (← findSysroot)
+      let env ← importModules #[{ module := `Fvdep }] {}
+      let marked (n : Name) : Option Bool :=
+        (FvdepIO.Observe.nameAnswer env n).map (·.implementedBy)
+      let index := `Fvdep.Semver.Version.V1_0_0.Ident.ctorIdx
+      return (Compiler.getImplementedBy? env index).isSome && marked index == some false &&
+          marked ``Array.foldlM == some true &&
+          marked ``List.map == some false),
     ("observe driver: `lean --run` of the program over the built library prints the bytes the " ++
         "same queries answer in process",
       do
@@ -10362,7 +10433,7 @@ def req : Request :=
   { library := [⟨"Fvdep.Base64.Rfc4648.V1_0_0", []⟩, ⟨"Fvdep.Semver.Version.V1_0_0", []⟩]
     limits := {}
     modules := [⟨"Impl", "Impl.lean", hex 'a'⟩, ⟨"Impl.Util", "Impl/Util.lean", hex 'b'⟩]
-    profile := "fvdep/profile/1"
+    profile := "fvdep/profile/2"
     recipe := "consumer/1"
     role := .consumer
     toolchain := hex 'c' }
@@ -10370,7 +10441,7 @@ def req : Request :=
 def rec (o : FvdepCore.Profile.Outcome) : Record :=
   { modules := [⟨"Impl", hex 'a', ["Init"]⟩, ⟨"Impl.Util", hex 'b', ["Init", "Std.Data.HashMap"]⟩]
     outcome := o
-    profile := "fvdep/profile/1"
+    profile := "fvdep/profile/2"
     recipe := "consumer/1"
     request := hex 'd' }
 
@@ -10392,7 +10463,7 @@ def errOf : Except IntakeError Record → Option IntakeError
   | .ok _ => none
 
 def intakeOf (r : Record) : Option IntakeError :=
-  errOf (intake "fvdep/profile/1" req (hex 'd') (bytesOf r))
+  errOf (intake "fvdep/profile/2" req (hex 'd') (bytesOf r))
 
 def cases : List (String × (Unit → Bool)) :=
   [("profile: a record of each outcome reads back exactly", fun _ =>
@@ -10402,8 +10473,8 @@ def cases : List (String × (Unit → Bool)) :=
     ("profile: another spelling of a valid record is refused (a space, reordered keys)", fun _ =>
       readRecord (edited (rec .accepted) "{\"modules\"" "{ \"modules\"") == none &&
         readRecord
-            (edited (rec .accepted) "\"profile\":\"fvdep/profile/1\",\"recipe\":\"consumer/1\""
-              "\"recipe\":\"consumer/1\",\"profile\":\"fvdep/profile/1\"") ==
+            (edited (rec .accepted) "\"profile\":\"fvdep/profile/2\",\"recipe\":\"consumer/1\""
+              "\"recipe\":\"consumer/1\",\"profile\":\"fvdep/profile/2\"") ==
           none),
     ("profile: a field outside the schema, a missing field, schema 2 are refused", fun _ =>
       readRecord (edited (rec .accepted) "\"schema\":1" "\"schema\":1,\"x\":1") == none &&
@@ -10432,7 +10503,7 @@ def cases : List (String × (Unit → Bool)) :=
         (readRequest (print { req with recipe := "library/1" }.toJson)).isNone &&
         (readRequest (print { req with limits := { depth := 0 } }.toJson)).isNone &&
         -- P5a's literal profile id + the library role's empty rows (reviewer-21 R12).
-        (readRequest (print { req with profile := "fvdep/profile/2" }.toJson)).isNone &&
+        (readRequest (print { req with profile := "fvdep/profile/0" }.toJson)).isNone &&
         (readRequest
             (print
               { req with
@@ -10455,11 +10526,11 @@ def cases : List (String × (Unit → Bool)) :=
         fun r => (readRequest (print r.toJson)).isNone),
     ("profile: intake accepts the bound record + names each failure in P5b's order", fun _ =>
       intakeOf (rec .accepted) == none &&
-        errOf (intake "fvdep/profile/1" req (hex 'd') "{}".toUTF8) == some .malformed &&
+        errOf (intake "fvdep/profile/2" req (hex 'd') "{}".toUTF8) == some .malformed &&
         intakeOf
             { rec .accepted with
-              profile := "fvdep/profile/2", request := hex 'e' } ==
-          some (.profile "fvdep/profile/2") &&
+              profile := "fvdep/profile/0", request := hex 'e' } ==
+          some (.profile "fvdep/profile/0") &&
         intakeOf
             { rec .accepted with
               request := hex 'e', recipe := "library/1" } ==
@@ -10610,9 +10681,18 @@ def cases : List (String × (Unit → Bool)) :=
         run1 con (defA (N "choice" [num "1" 1 9, num "1" 1 9])) == none),
     ("profile walk: doc + literal shapes (opener, payload, exact children)", fun _ =>
       let doc := fun (kids : List Tree) => run1 con (N "Lean.Parser.Command.moduleDoc" kids)
-      doc [A "/-!" 1 0, A "any text -/" 1 4] == none &&
-        is (doc [A "/--" 1 0, A "x -/" 1 4]) 1 0 "shape" ["Lean.Parser.Command.moduleDoc"] &&
+      let body := fun (kids : List Tree) => N "Lean.Parser.Command.commentBody" kids
+      let text := body [A "any text" 1 4, A "-/" 1 13]
+      doc [A "/-!" 1 0, text] == none &&
+        is (doc [A "/--" 1 0, text]) 1 0 "shape" ["Lean.Parser.Command.moduleDoc"] &&
         is (doc [A "/-!" 1 0]) 1 0 "shape" ["Lean.Parser.Command.moduleDoc"] &&
+        is (doc [A "/-!" 1 0, A "any text -/" 1 4]) 1 0 "shape" ["Lean.Parser.Command.moduleDoc"] &&
+        is (doc [A "/-!" 1 0, N "Lean.Parser.Command.versoCommentBody" [A "-/" 1 4]]) 1 0 "shape"
+          ["Lean.Parser.Command.moduleDoc"] &&
+        is (doc [A "/-!" 1 0, body [A "any text -/" 1 4]]) 1 4 "shape"
+          ["Lean.Parser.Command.commentBody"] &&
+        is (doc [A "/-!" 1 0, body [A "any text" 1 4, A "x" 1 13]]) 1 4 "shape"
+          ["Lean.Parser.Command.commentBody"] &&
         is (run1 con (defA (N "num" []))) 1 6 "shape" ["num"] &&
         is (run1 con (defA (N "num" [A "1" 1 9, A "2" 1 10]))) 1 9 "shape" ["num"] &&
         is (run1 con (defA (N "Lean.Parser.Term.quotedName" []))) 1 6 "shape"
@@ -11258,7 +11338,7 @@ def cases : List (String × (Unit → Bool)) :=
       encodeRecord rec0 ==
         ("{\"built\":\"2026-12-04T00:00:00Z\",\"header\":\"aa\",\"library\":\"bb\"," ++
             "\"module\":\"base64.encode\",\"receipt\":\"cc\",\"schema\":1,\"shape\":\"encoder\"," ++
-            "\"shim\":\"fvdep/c-shim/1\",\"verification_profile\":\"fvdep/verification/1\"," ++
+            "\"shim\":\"fvdep/c-shim/2\",\"verification_profile\":\"fvdep/verification/1\"," ++
             "\"version\":\"1.0.0\"}\n").toUTF8),
     ("clib: H1 the header — guard, prototypes, the shared status macros", fun _ =>
       match FvdepCore.Ids.ModuleId.parse "base64.encode",
@@ -11297,7 +11377,7 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let m := FvdepCore.CLib.Native.manifest
       let ps := m.map (·.path)
-      m.length == 56 && FvdepCore.CLib.Recipe.order ps == ps && ps.eraseDups.length == ps.length &&
+      m.length == 58 && FvdepCore.CLib.Recipe.order ps == ps && ps.eraseDups.length == ps.length &&
         m.all fun w =>
           w.sha256.length == 64 && w.sha256.all (fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')) &&
             w.mode == (if w.path.startsWith "bin/" then 365 else 292)),
@@ -11319,7 +11399,7 @@ def cases : List (String × (Unit → Bool)) :=
           (cmds[2]?.map fun c =>
               ["-DFVDEP_M=base64_decode", "-DFVDEP_FN=l_Launch_Base64Abi_decode",
                     "-DFVDEP_INIT=initialize_Launch_Base64Abi", "-DFVDEP_OPTION=1",
-                    "-DFVDEP_SHIM_ID=\"fvdep/c-shim/1\"", "-Werror"].all
+                    "-DFVDEP_SHIM_ID=\"fvdep/c-shim/2\"", "-Werror"].all
                 c.contains) ==
             some true &&
           cmds.getLast? ==
@@ -11588,7 +11668,7 @@ def cases : List (String × (Unit → Bool)) :=
           ls[0]! == "out:Built /o/" ++ lib ++ " for base64.encode@1.0.0 (encoder)" &&
           ls[1]!.startsWith "Trusted base: " &&
           ls[2]! ==
-            "C-ABI delivery also trusts: c-shim (fvdep/c-shim/1), c-build, your binding glue" &&
+            "C-ABI delivery also trusts: c-shim (fvdep/c-shim/2), c-build, your binding glue" &&
           ls[3]! == runtime &&
           ls[4]! == host &&
           ls[5]!.startsWith "Status as of library commit " &&

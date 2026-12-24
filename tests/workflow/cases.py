@@ -763,7 +763,7 @@ CLIB_OPS = {"encode": ("Launch.Base64Abi.encode", "Fvdep.Abi.V1_0_0.encoder"),
             "decode": ("Launch.Base64Abi.decode", "Fvdep.Abi.V1_0_0.decoder")}
 # C4: the shared helper's bytes depend on what the shim id names alone (its sources + the recipe +
 # P2's pinned toolchain files) ⇒ every host reproduces them (qualified on vflab at U9-D1).
-HELPER_SHA256 = "10f1c7fbba535b52d208830d04df3862b68bd5b4ec21e66c21c04020ce52075d"
+HELPER_SHA256 = "0c74759858e37d95b8c2cc0749bc45b5db68cbe6e244998c809cd35fef0c0ba5"
 GLIBC = {"libc.so.6", "libm.so.6", "libpthread.so.0", "libdl.so.2", "librt.so.1", "ld-linux-x86-64.so.2"}
 
 

@@ -4,7 +4,7 @@ import Lean.Expr
 import Std.Data.HashSet
 
 /-! The export reader (contract `docs/contracts/U5b-oracle.md` X1–X5): one `leanexport` run's bytes
-(lean4export format 3.1.0 as Lean 4.35.0's bundled writer emits it) → the projection the oracle
+(lean4export format 3.1.0 as the toolchain's bundled writer emits it) → the projection the oracle
 reads (each declaration's name, kind, level params, type + value), every record validated in full,
 + the records themselves beside it for the judge (U7 X6). Pure. The profile = the pinned writer's
 output: dense indices per table (names + levels from 1 after the predefined 0, exprs from 0), no
@@ -224,19 +224,22 @@ def exprLo (k : String) (p : Value) : R ExprF :=
   | "const", .obj [("name", n), ("us", us)] =>
     return .const (← natR "a constant's name" n) (← natsR "universe levels" us)
   | "forallE", .obj [("binderInfo", bi), ("body", b), ("name", n), ("type", ty)] =>
-    return .forallE (← natR "a binder name" n) (← natR "a binder type" ty)
-      (← natR "a binder body" b) (← binderInfoR bi)
+    return
+      .forallE (← natR "a binder name" n) (← natR "a binder type" ty) (← natR "a binder body" b)
+        (← binderInfoR bi)
   | k, _ => bad s!"an expression form {k} has the wrong shape"
 
 /-- X2: an expression form whose key sorts after `ie`; `mdata` = outside the profile. -/
 def exprHi (k : String) (p : Value) : R ExprF :=
   match k, p with
   | "lam", .obj [("binderInfo", bi), ("body", b), ("name", n), ("type", ty)] =>
-    return .lam (← natR "a binder name" n) (← natR "a binder type" ty) (← natR "a binder body" b)
-      (← binderInfoR bi)
+    return
+      .lam (← natR "a binder name" n) (← natR "a binder type" ty) (← natR "a binder body" b)
+        (← binderInfoR bi)
   | "letE", .obj [("body", b), ("name", n), ("nondep", nd), ("type", ty), ("value", v)] =>
-    return .letE (← natR "a let name" n) (← natR "a let type" ty) (← natR "a let value" v)
-      (← natR "a let body" b) (← boolR "nondep" nd)
+    return
+      .letE (← natR "a let name" n) (← natR "a let type" ty) (← natR "a let value" v)
+        (← natR "a let body" b) (← boolR "nondep" nd)
   | "mdata", _ => outside "metadata (the export step passes no --export-mdata)"
   | "natVal", .str s =>
     return .natVal (← need "a natural literal" (FvdepCore.Ids.parseNat s.toList))
@@ -341,27 +344,32 @@ def recF : Value → R RecF
 def declF (k : String) (p : Value) : R DeclF :=
   match k, p with
   | "axiom", .obj [("isUnsafe", u), ("levelParams", lps), ("name", n), ("type", ty)] =>
-    return .axiom (← boolR "isUnsafe" u) (← natsR "level parameters" lps)
-      (← natR "a declaration name" n) (← natR "a declaration type" ty)
+    return
+      .axiom (← boolR "isUnsafe" u) (← natsR "level parameters" lps) (← natR "a declaration name" n)
+        (← natR "a declaration type" ty)
   | "def",
     .obj
       [("all", all), ("hints", h), ("levelParams", lps), ("name", n), ("safety", s), ("type", ty),
         ("value", v)] =>
-    return .defn (← natsR "all" all) (← hintsR h) (← natsR "level parameters" lps)
-      (← natR "a declaration name" n) (← safetyR s) (← natR "a declaration type" ty)
-      (← natR "a value" v)
+    return
+      .defn (← natsR "all" all) (← hintsR h) (← natsR "level parameters" lps)
+        (← natR "a declaration name" n) (← safetyR s) (← natR "a declaration type" ty)
+        (← natR "a value" v)
   | "thm", .obj [("all", all), ("levelParams", lps), ("name", n), ("type", ty), ("value", v)] =>
-    return .thm (← natsR "all" all) (← natsR "level parameters" lps)
-      (← natR "a declaration name" n) (← natR "a declaration type" ty) (← natR "a value" v)
+    return
+      .thm (← natsR "all" all) (← natsR "level parameters" lps) (← natR "a declaration name" n)
+        (← natR "a declaration type" ty) (← natR "a value" v)
   | "opaque",
     .obj
       [("all", all), ("isUnsafe", u), ("levelParams", lps), ("name", n), ("type", ty),
         ("value", v)] =>
-    return .opaque (← natsR "all" all) (← boolR "isUnsafe" u) (← natsR "level parameters" lps)
-      (← natR "a declaration name" n) (← natR "a declaration type" ty) (← natR "a value" v)
+    return
+      .opaque (← natsR "all" all) (← boolR "isUnsafe" u) (← natsR "level parameters" lps)
+        (← natR "a declaration name" n) (← natR "a declaration type" ty) (← natR "a value" v)
   | "quot", .obj [("kind", q), ("levelParams", lps), ("name", n), ("type", ty)] =>
-    return .quot (← quotKindR q) (← natsR "level parameters" lps)
-      (← natR "a declaration name" n) (← natR "a declaration type" ty)
+    return
+      .quot (← quotKindR q) (← natsR "level parameters" lps) (← natR "a declaration name" n)
+        (← natR "a declaration type" ty)
   | "inductive", .obj [("ctors", .arr cs), ("recs", .arr rs), ("types", .arr ts)] =>
     return .induct (← cs.mapM ctorF) (← rs.mapM recF) (← ts.mapM typeF)
   | k, _ => bad s!"a declaration kind {k} has the wrong shape"
@@ -431,7 +439,7 @@ def exprAt (t : Tables) (i : Nat) : R Lean.Expr := need s!"expression {i} (unbou
 def fresh (table : String) (n i : Nat) : R Unit :=
   if i == n then pure () else outside s!"{table} index {i} is not the next one ({n})"
 
-/-- X2: Lean 4.35's native bounds, checked before a `Level` or `Expr` is built (its C runtime ends
+/-- X2: Lean's native bounds, checked before a `Level` or `Expr` is built (its C runtime ends
 the process past them, `lean_internal_panic`): an `Expr` caches its loose bound-variable range in
 20 bits (`lean_expr_mk_data`: a range past 1,048,575 aborts; `bvar k` spans `k + 1`), a `Level` its
 depth in 24 bits (`lean_level_mk_data`: a depth past 16,777,215 aborts; a level's references are

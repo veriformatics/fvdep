@@ -13,5 +13,10 @@ mkdir -p "$lib/Fvdep"
 printf 'import Std.Data.HashSet\n\ndef Fvdep.Trial.sample : Nat := 1\n' >"$lib/Fvdep/Trial.lean"
 # From the repository root: elan picks the toolchain by `lean-toolchain` (a CI runner has no default).
 lean -R "$lib" -o "$lib/Fvdep/Trial.olean" "$lib/Fvdep/Trial.lean"
-"$dev" profile differential --lib=Fvdep.Trial=Std.Data.HashSet "--path=$lib" \
-    tests/profile/witness/*.lean tests/profile/differential/*.lean
+# One process per module: an imported environment stays mapped for the process's life, and a module
+# imported twice in one process is copied to the heap (~0.8 GB per file).
+rc=0
+for file in tests/profile/witness/*.lean tests/profile/differential/*.lean; do
+    "$dev" profile differential --lib=Fvdep.Trial=Std.Data.HashSet "--path=$lib" "$file" || rc=1
+done
+exit $rc

@@ -10,7 +10,7 @@ Root: `FvdepIO.Parse.main` = `FvdepIO.Parse.execute` (interpreter) applied to `F
 Root: `FvdepIO.Grow.main` = `FvdepIO.Grow.execute` (interpreter) applied to `FvdepCore.Grow.Cli.plan` (shape checked).
 Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Protocol.Types`, `FvdepCore.Oracle.Wire` (`FvdepCore.Oracle.Driver.embedded`; their import lines dropped), calling `FvdepCore.Oracle.Wire.answer` (`FvdepCore.Oracle.Driver.call`).
 Step: `FvdepCore.Oracle.Driver.sampleText` writes a sandbox step's program from the texts of `FvdepCore.Protocol.Types`, `FvdepCore.Oracle.Wire`, `FvdepCore.Oracle.Sample` (`FvdepCore.Oracle.Driver.sampleEmbedded`; their import lines dropped), calling `FvdepCore.Oracle.Sample.emit` (`FvdepCore.Oracle.Driver.sampleCall`).
-Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Json.Value`, `FvdepCore.Json.Decode`, `FvdepCore.Json.Print`, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire`, `FvdepIO.Observe` (`FvdepIO.Admit.Driver.embedded`; their import lines dropped), calling `FvdepIO.Observe.run` (`FvdepIO.Admit.Driver.call`).
+Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Json.Value`, `FvdepCore.Json.Decode`, `FvdepCore.Json.Print`, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire`, `FvdepIO.CompiledCode`, `FvdepIO.Observe` (`FvdepIO.Admit.Driver.embedded`; their import lines dropped), calling `FvdepIO.Observe.run` (`FvdepIO.Admit.Driver.call`).
 
 ## `FvdepCore.Cli`
 
@@ -18,7 +18,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Outside the routed plans (`Cli.PlanArgs`: each line it routes runs as its own plan, each plan its own row), every invocation writes one stream alone: exit 0 with stderr empty, or exit 2 with its usage on stderr (`usageOf`: a command's own usage for a line of that command, `commandUsage`, else fvdep's) + stdout empty. The plan performs exactly the outcome's outputs (stdout, then stderr), an interrupted run a prefix of them; it never reads or replaces a file. The usage refusal the leading-refusal claims name = an empty stdout, fvdep's usage on stderr, exit 2 (`cliUsageErrorExact`).
 - Subject: `FvdepCore.Cli.plan`
 - Path: `main` → `FvdepCore.Cli.plan`
-- Statement `FvdepLedger.Rows.cliStreams` (hash 0x927654a6), proved by `FvdepCore.Cli.run_streams`:
+- Statement `FvdepLedger.Rows.cliStreams` (hash 0xa320a12e), proved by `FvdepCore.Cli.run_streams`:
 
   ```lean
   ∀ (args : List String),
@@ -27,7 +27,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (FvdepCore.Cli.run args).stdout = "" ∧
           (FvdepCore.Cli.run args).stderr = FvdepCore.Cli.usageOf args
   ```
-- Statement `FvdepLedger.Rows.cliPlanComplete` (hash 0x6c3c8199), proved by `FvdepCore.Cli.plan_complete`:
+- Statement `FvdepLedger.Rows.cliPlanComplete` (hash 0x59987faf), proved by `FvdepCore.Cli.plan_complete`:
 
   ```lean
   ∀ (args : List String),
@@ -36,7 +36,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (FvdepCore.Cli.plan args).Runs evs (some code) ↔
           evs = FvdepCore.Cli.outputs (FvdepCore.Cli.run args) ∧ code = (FvdepCore.Cli.run args).exit
   ```
-- Statement `FvdepLedger.Rows.cliPlanInterrupted` (hash 0x3ac3b0fb), proved by `FvdepCore.Cli.plan_interrupted`:
+- Statement `FvdepLedger.Rows.cliPlanInterrupted` (hash 0x601e9907), proved by `FvdepCore.Cli.plan_interrupted`:
 
   ```lean
   ∀ (args : List String),
@@ -45,7 +45,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (FvdepCore.Cli.plan args).Runs evs none →
           evs <+: FvdepCore.Cli.outputs (FvdepCore.Cli.run args)
   ```
-- Statement `FvdepLedger.Rows.cliUsageErrorExact` (hash 0x640c0be0), proved by `FvdepCore.Cli.usageError_eq`:
+- Statement `FvdepLedger.Rows.cliUsageErrorExact` (hash 0xbad6b9fe), proved by `FvdepCore.Cli.usageError_eq`:
 
   ```lean
   FvdepCore.Cli.usageError = { stdout := "", stderr := FvdepCore.Cli.usage, exit := 2 }
@@ -70,13 +70,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The trace semantics of effect plans: a finished plan performs nothing; a step is interrupted or performs its effect with a fitting response; runs of `p >>= f` decompose into runs of `p` and of `f`.
 - Subject: `FvdepCore.Plan.bind`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.planPure` (hash 0xad92f22a), proved by `FvdepCore.Plan.runs_pure_iff`:
+- Statement `FvdepLedger.Rows.planPure` (hash 0xdc163f56), proved by `FvdepCore.Plan.runs_pure_iff`:
 
   ```lean
   ∀ {α : Type} (a : α) (evs : List (FvdepCore.Eff × FvdepCore.Response)) (r : Option α),
     (FvdepCore.Plan.pure a).Runs evs r ↔ evs = [] ∧ r = some a
   ```
-- Statement `FvdepLedger.Rows.planStep` (hash 0x49e402d9), proved by `FvdepCore.Plan.runs_step_iff`:
+- Statement `FvdepLedger.Rows.planStep` (hash 0x8a159f07), proved by `FvdepCore.Plan.runs_step_iff`:
 
   ```lean
   ∀ {α : Type} (e : FvdepCore.Eff) (k : FvdepCore.Response → FvdepCore.Plan α)
@@ -85,7 +85,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       evs = [] ∧ r = none ∨
         ∃ resp rest, evs = (e, resp) :: rest ∧ FvdepCore.Fits e resp ∧ (k resp).Runs rest r
   ```
-- Statement `FvdepLedger.Rows.planBindSome` (hash 0x19895492), proved by `FvdepCore.Plan.runs_bind_some`:
+- Statement `FvdepLedger.Rows.planBindSome` (hash 0x54299fcd), proved by `FvdepCore.Plan.runs_bind_some`:
 
   ```lean
   ∀ {α β : Type} (p : FvdepCore.Plan α) (f : α → FvdepCore.Plan β)
@@ -93,7 +93,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (p.bind f).Runs evs (some b) ↔
       ∃ evs₁ evs₂ a, evs = evs₁ ++ evs₂ ∧ p.Runs evs₁ (some a) ∧ (f a).Runs evs₂ (some b)
   ```
-- Statement `FvdepLedger.Rows.planBindNone` (hash 0xf6b91c6c), proved by `FvdepCore.Plan.runs_bind_none`:
+- Statement `FvdepLedger.Rows.planBindNone` (hash 0xd3a209cb), proved by `FvdepCore.Plan.runs_bind_none`:
 
   ```lean
   ∀ {α β : Type} (p : FvdepCore.Plan α) (f : α → FvdepCore.Plan β)
@@ -132,101 +132,101 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Module ids, entry versions, module references + commits parse only their canonical text and print back to it; versions are ordered numerically by field (total, antisymmetric, transitive, `compare` agreeing); distinct entries never share a Lean module; a reserved consumer module name is decided by its first component alone (string, numeric or none).
 - Subject: `FvdepCore.Ids.ModuleId.parse`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.IdsClaims.moduleIdRoundTrip` (hash 0xe3dc2c3d), proved by `FvdepCore.Ids.ModuleId.parse_toString`:
+- Statement `FvdepLedger.Rows.IdsClaims.moduleIdRoundTrip` (hash 0x7cfa3477), proved by `FvdepCore.Ids.ModuleId.parse_toString`:
 
   ```lean
   ∀ (m : FvdepCore.Ids.ModuleId), FvdepCore.Ids.ModuleId.parse (toString m) = some m
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.moduleIdCanonical` (hash 0x2891c3d3), proved by `FvdepCore.Ids.ModuleId.toString_parse`:
+- Statement `FvdepLedger.Rows.IdsClaims.moduleIdCanonical` (hash 0xd56d652c), proved by `FvdepCore.Ids.ModuleId.toString_parse`:
 
   ```lean
   ∀ {s : String} {m : FvdepCore.Ids.ModuleId},
     FvdepCore.Ids.ModuleId.parse s = some m → toString m = s
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.versionRoundTrip` (hash 0x21e4f129), proved by `FvdepCore.Ids.EntryVersion.parse_toString`:
+- Statement `FvdepLedger.Rows.IdsClaims.versionRoundTrip` (hash 0xf267685d), proved by `FvdepCore.Ids.EntryVersion.parse_toString`:
 
   ```lean
   ∀ (v : FvdepCore.Ids.EntryVersion), FvdepCore.Ids.EntryVersion.parse (toString v) = some v
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.versionCanonical` (hash 0xb0299ef4), proved by `FvdepCore.Ids.EntryVersion.toString_parse`:
+- Statement `FvdepLedger.Rows.IdsClaims.versionCanonical` (hash 0xb02c36d5), proved by `FvdepCore.Ids.EntryVersion.toString_parse`:
 
   ```lean
   ∀ {s : String} {v : FvdepCore.Ids.EntryVersion},
     FvdepCore.Ids.EntryVersion.parse s = some v → toString v = s
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.versionTotal` (hash 0x408e7283), proved by `FvdepCore.Ids.EntryVersion.le_total`:
+- Statement `FvdepLedger.Rows.IdsClaims.versionTotal` (hash 0x170bff36), proved by `FvdepCore.Ids.EntryVersion.le_total`:
 
   ```lean
   ∀ (a b : FvdepCore.Ids.EntryVersion), a.le b ∨ b.le a
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.versionAntisymm` (hash 0xac419cb7), proved by `FvdepCore.Ids.EntryVersion.le_antisymm`:
+- Statement `FvdepLedger.Rows.IdsClaims.versionAntisymm` (hash 0x94ce2c72), proved by `FvdepCore.Ids.EntryVersion.le_antisymm`:
 
   ```lean
   ∀ (a b : FvdepCore.Ids.EntryVersion), a.le b → b.le a → a = b
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.versionTrans` (hash 0xf3422554), proved by `FvdepCore.Ids.EntryVersion.le_trans`:
+- Statement `FvdepLedger.Rows.IdsClaims.versionTrans` (hash 0x85d64ecf), proved by `FvdepCore.Ids.EntryVersion.le_trans`:
 
   ```lean
   ∀ (a b c : FvdepCore.Ids.EntryVersion), a.le b → b.le c → a.le c
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.versionCompare` (hash 0x12b5cc68), proved by `FvdepCore.Ids.EntryVersion.cmp_spec`:
+- Statement `FvdepLedger.Rows.IdsClaims.versionCompare` (hash 0xa7200b0b), proved by `FvdepCore.Ids.EntryVersion.cmp_spec`:
 
   ```lean
   ∀ (a b : FvdepCore.Ids.EntryVersion),
     (a.cmp b ≠ Ordering.gt ↔ a.le b) ∧ (a.cmp b = Ordering.eq ↔ a = b)
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.leanModuleInjective` (hash 0xe7959613), proved by `FvdepCore.Ids.leanModule_inj`:
+- Statement `FvdepLedger.Rows.IdsClaims.leanModuleInjective` (hash 0xe38cfdc9), proved by `FvdepCore.Ids.leanModule_inj`:
 
   ```lean
   ∀ {m m' : FvdepCore.Ids.ModuleId} {v v' : FvdepCore.Ids.EntryVersion},
     FvdepCore.Ids.leanModule m v = FvdepCore.Ids.leanModule m' v' → m = m' ∧ v = v'
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.refRoundTrip` (hash 0x653564aa), proved by `FvdepCore.Ids.ModuleRef.parse_toString`:
+- Statement `FvdepLedger.Rows.IdsClaims.refRoundTrip` (hash 0x2d9c66aa), proved by `FvdepCore.Ids.ModuleRef.parse_toString`:
 
   ```lean
   ∀ (r : FvdepCore.Ids.ModuleRef), FvdepCore.Ids.ModuleRef.parse (toString r) = some r
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.refCanonical` (hash 0xeed09f84), proved by `FvdepCore.Ids.ModuleRef.toString_parse`:
+- Statement `FvdepLedger.Rows.IdsClaims.refCanonical` (hash 0x1f485d6b), proved by `FvdepCore.Ids.ModuleRef.toString_parse`:
 
   ```lean
   ∀ {s : String} {r : FvdepCore.Ids.ModuleRef},
     FvdepCore.Ids.ModuleRef.parse s = some r → toString r = s
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.reservedRoot` (hash 0x1e3073bc), proved by `FvdepCore.Ids.reserved_root`:
+- Statement `FvdepLedger.Rows.IdsClaims.reservedRoot` (hash 0xb33b37d6), proved by `FvdepCore.Ids.reserved_root`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Ids.reserved (Lean.Name.anonymous.str s) =
       (["Init", "Std", "Lean", "Lake"].contains s || s.startsWith "Fvdep")
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.reservedPrefix` (hash 0x9ec0afeb), proved by `FvdepCore.Ids.reserved_str`:
+- Statement `FvdepLedger.Rows.IdsClaims.reservedPrefix` (hash 0x9a9a1307), proved by `FvdepCore.Ids.reserved_str`:
 
   ```lean
   ∀ (p : Lean.Name) (s : String),
     p ≠ Lean.Name.anonymous → FvdepCore.Ids.reserved (p.str s) = FvdepCore.Ids.reserved p
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.reservedNum` (hash 0xd1f26a5b), proved by `FvdepCore.Ids.reserved_num`:
+- Statement `FvdepLedger.Rows.IdsClaims.reservedNum` (hash 0x7e83b9e2), proved by `FvdepCore.Ids.reserved_num`:
 
   ```lean
   ∀ (p : Lean.Name) (k : Nat),
     p ≠ Lean.Name.anonymous → FvdepCore.Ids.reserved (p.num k) = FvdepCore.Ids.reserved p
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.reservedAnonymous` (hash 0xe36469b5), proved by `FvdepCore.Ids.reserved_anonymous`:
+- Statement `FvdepLedger.Rows.IdsClaims.reservedAnonymous` (hash 0x18860dc2), proved by `FvdepCore.Ids.reserved_anonymous`:
 
   ```lean
   FvdepCore.Ids.reserved Lean.Name.anonymous = false
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.reservedNumRoot` (hash 0x6be931df), proved by `FvdepCore.Ids.reserved_num_root`:
+- Statement `FvdepLedger.Rows.IdsClaims.reservedNumRoot` (hash 0xbf4d1477), proved by `FvdepCore.Ids.reserved_num_root`:
 
   ```lean
   ∀ (k : Nat), FvdepCore.Ids.reserved (Lean.Name.anonymous.num k) = false
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.commitRoundTrip` (hash 0x57616522), proved by `FvdepCore.Ids.Commit.parse_toString`:
+- Statement `FvdepLedger.Rows.IdsClaims.commitRoundTrip` (hash 0x27614a88), proved by `FvdepCore.Ids.Commit.parse_toString`:
 
   ```lean
   ∀ (c : FvdepCore.Ids.Commit), FvdepCore.Ids.Commit.parse (toString c) = some c
   ```
-- Statement `FvdepLedger.Rows.IdsClaims.commitCanonical` (hash 0xf723c744), proved by `FvdepCore.Ids.Commit.toString_parse`:
+- Statement `FvdepLedger.Rows.IdsClaims.commitCanonical` (hash 0xfce6b9b8), proved by `FvdepCore.Ids.Commit.toString_parse`:
 
   ```lean
   ∀ {s : String} {c : FvdepCore.Ids.Commit}, FvdepCore.Ids.Commit.parse s = some c → toString c = s
@@ -241,27 +241,27 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A result depends only on the attributed observations (the request's challenge key + export bindings; identical duplicates count once). PROVEN ⇔ a passing proof's observations (implementation profile, both builds, statement, graph, axioms inside the allowlist, all three kernels) with nothing contradicting them. Else the first attributed infrastructure observation (exit 2, negatives kept), else the phase rule: the first failed phase's reasons (NOT PROVEN), a missing phase or a protocol violation → `internal` (negatives kept); reasons appear exactly on NOT PROVEN + MISMATCH. Differential evidence is MATCHED or MISMATCH by its supported comparisons (none → `adapter`), never PROVEN, and proof requests ignore it.
 - Subject: `FvdepCore.Evidence.result`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.EvidenceClaims.isolation` (hash 0x649f2c57), proved by `FvdepCore.Evidence.result_keyed`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.isolation` (hash 0x2dc1099), proved by `FvdepCore.Evidence.result_keyed`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation),
     FvdepCore.Evidence.result c os =
       FvdepCore.Evidence.result c (List.filter (fun o => o.key == c) os)
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.attribution` (hash 0x504eb5fd), proved by `FvdepCore.Evidence.result_attributed`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.attribution` (hash 0x9ec8d973), proved by `FvdepCore.Evidence.result_attributed`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation),
     FvdepCore.Evidence.result c (FvdepCore.Evidence.attributed c os) = FvdepCore.Evidence.result c os
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.duplicates` (hash 0x6101cd91), proved by `FvdepCore.Evidence.result_dup`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.duplicates` (hash 0x1d4a5c87), proved by `FvdepCore.Evidence.result_dup`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation)
     (o : FvdepCore.Evidence.Observation),
     o ∈ os → FvdepCore.Evidence.result c (os ++ [o]) = FvdepCore.Evidence.result c os
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.provenIff` (hash 0xbaba1a8), proved by `FvdepCore.Evidence.proven_iff`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.provenIff` (hash 0xa3dcae5c), proved by `FvdepCore.Evidence.proven_iff`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation),
@@ -276,7 +276,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 o ∈ FvdepCore.Evidence.keyed c os →
                   o ∈ FvdepCore.Evidence.passing e1 e2 names ∨ FvdepCore.Evidence.Elsewhere e1 e2 o
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.phaseRule` (hash 0x7ad7cc14), proved by `FvdepCore.Evidence.result_spec`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.phaseRule` (hash 0xac328bdd), proved by `FvdepCore.Evidence.result_spec`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation),
@@ -310,7 +310,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                           FvdepCore.Evidence.Result.infra
                             { code := FvdepCore.Evidence.Code.internal, detail := d } ns)
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.reasonsShape` (hash 0x88a8c4f7), proved by `FvdepCore.Evidence.result_reasons`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.reasonsShape` (hash 0x5cf62259), proved by `FvdepCore.Evidence.result_reasons`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation)
@@ -318,14 +318,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Evidence.result c os = FvdepCore.Evidence.Result.verdict v rs →
       (rs ≠ [] ↔ v = FvdepCore.Evidence.Verdict.notProven ∨ v = FvdepCore.Evidence.Verdict.mismatch)
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.infraWins` (hash 0x9f1084b7), proved by `FvdepCore.Evidence.infra_result`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.infraWins` (hash 0xb20e0f47), proved by `FvdepCore.Evidence.infra_result`:
 
   ```lean
   ∀ (c : FvdepCore.Evidence.ChallengeKey) (os : List FvdepCore.Evidence.Observation),
     FvdepCore.Evidence.infras (FvdepCore.Evidence.keyed c os) ≠ [] →
       ∃ cause negs, FvdepCore.Evidence.result c os = FvdepCore.Evidence.Result.infra cause negs
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.declineApart` (hash 0x9441705e), proved by `FvdepCore.Evidence.kernelReason_code`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.declineApart` (hash 0xcc6e6b04), proved by `FvdepCore.Evidence.kernelReason_code`:
 
   ```lean
   ∀ (k : FvdepCore.Evidence.Kernel) (st : FvdepCore.Evidence.KernelStatus),
@@ -336,7 +336,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           some FvdepCore.Evidence.Code.kernelDecline ↔
         ∃ d, st = FvdepCore.Evidence.KernelStatus.decline d)
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.diffMatched` (hash 0xf6fa759a), proved by `FvdepCore.Evidence.diff_matched`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.diffMatched` (hash 0x3fa4ceee), proved by `FvdepCore.Evidence.diff_matched`:
 
   ```lean
   ∀ (adapter : Option FvdepCore.Evidence.Digest) (ks : List FvdepCore.Evidence.Obs),
@@ -348,7 +348,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               (FvdepCore.Evidence.supported (FvdepCore.Evidence.comparisons adapter ks)) =
             []
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.diffMismatch` (hash 0xb4144dde), proved by `FvdepCore.Evidence.diff_mismatch`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.diffMismatch` (hash 0x632e305e), proved by `FvdepCore.Evidence.diff_mismatch`:
 
   ```lean
   ∀ (adapter : Option FvdepCore.Evidence.Digest) (ks : List FvdepCore.Evidence.Obs),
@@ -360,7 +360,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Evidence.supported (FvdepCore.Evidence.comparisons adapter ks)) ≠
           []
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.diffNotProven` (hash 0x7e295804), proved by `FvdepCore.Evidence.diff_not_proven`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.diffNotProven` (hash 0x8b7d0083), proved by `FvdepCore.Evidence.diff_not_proven`:
 
   ```lean
   ∀ (adapter : Option FvdepCore.Evidence.Digest) (ks : List FvdepCore.Evidence.Obs)
@@ -368,7 +368,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Evidence.diffResult adapter ks ≠
       FvdepCore.Evidence.Result.verdict FvdepCore.Evidence.Verdict.proven rs
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.diffInfra` (hash 0x97f6dd3c), proved by `FvdepCore.Evidence.diff_infra`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.diffInfra` (hash 0xbe032303), proved by `FvdepCore.Evidence.diff_infra`:
 
   ```lean
   ∀ (adapter : Option FvdepCore.Evidence.Digest) (ks : List FvdepCore.Evidence.Obs)
@@ -379,7 +379,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (List.filterMap FvdepCore.Evidence.mismatchReason
             (FvdepCore.Evidence.supported (FvdepCore.Evidence.comparisons adapter ks)))
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.diffUnsupported` (hash 0xd970af3f), proved by `FvdepCore.Evidence.diff_unsupported`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.diffUnsupported` (hash 0x59b4d0a4), proved by `FvdepCore.Evidence.diff_unsupported`:
 
   ```lean
   ∀ (adapter : Option FvdepCore.Evidence.Digest) (ks : List FvdepCore.Evidence.Obs),
@@ -389,7 +389,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Evidence.Result.infra
             { code := FvdepCore.Evidence.Code.adapter, detail := "no supported comparison" } []
   ```
-- Statement `FvdepLedger.Rows.EvidenceClaims.proofIgnoresComparisons` (hash 0x17697c8f), proved by `FvdepCore.Evidence.proof_ignores_compare`:
+- Statement `FvdepLedger.Rows.EvidenceClaims.proofIgnoresComparisons` (hash 0x27f1c6de), proved by `FvdepCore.Evidence.proof_ignores_compare`:
 
   ```lean
   ∀ (allowed : List String) (a : FvdepCore.Evidence.Digest) (op i : String)
@@ -407,14 +407,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Policy acceptance; exit codes per module + command (`check` from its fresh results alone); receipts only for well-shaped requests, the verdict = the evidence kind; staleness + lock changes = exactly the differing fields, in report order; the exact file disagreements; the first status reason with its payload (delivered ⇔ none); retraction = the first matching notice (monotone, never delivered); `status` exit per policy (the files agree first); the lock decision (a refusal exits as `check` does); the commit step's `commitFiles`: the replaces in order, stopping at the first failure + returning it (`lock` calls it after P9's decision, `init` after I1's checks: U8's plan claims).
 - Subject: `FvdepCore.Status.lockDecision`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatusClaims.meetsRequired` (hash 0x1572f61), proved by `FvdepCore.Status.meets_required`:
+- Statement `FvdepLedger.Rows.StatusClaims.meetsRequired` (hash 0xec883955), proved by `FvdepCore.Status.meets_required`:
 
   ```lean
   ∀ (r : FvdepCore.Evidence.Result) (ret : Option FvdepCore.Status.Retraction),
     FvdepCore.Status.meets FvdepCore.Status.Policy.required r ret = true ↔
       (∃ rs, r = FvdepCore.Evidence.Result.verdict FvdepCore.Evidence.Verdict.proven rs) ∧ ret = none
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.meetsDevelopment` (hash 0xc9c08037), proved by `FvdepCore.Status.meets_development`:
+- Statement `FvdepLedger.Rows.StatusClaims.meetsDevelopment` (hash 0x24812f75), proved by `FvdepCore.Status.meets_development`:
 
   ```lean
   ∀ (r : FvdepCore.Evidence.Result) (ret : Option FvdepCore.Status.Retraction),
@@ -423,27 +423,27 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         r = FvdepCore.Evidence.Result.verdict FvdepCore.Evidence.Verdict.proven rs ∨
           r = FvdepCore.Evidence.Result.verdict FvdepCore.Evidence.Verdict.matched rs
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.exitOk` (hash 0xab63d458), proved by `FvdepCore.Status.commandExit_ok`:
+- Statement `FvdepLedger.Rows.StatusClaims.exitOk` (hash 0x5aebae82), proved by `FvdepCore.Status.commandExit_ok`:
 
   ```lean
   ∀ (es : List FvdepCore.Status.Exit),
     FvdepCore.Status.commandExit es = FvdepCore.Status.Exit.ok ↔
       ∀ (e : FvdepCore.Status.Exit), e ∈ es → e = FvdepCore.Status.Exit.ok
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.exitFailure` (hash 0x5079bc6), proved by `FvdepCore.Status.commandExit_failure`:
+- Statement `FvdepLedger.Rows.StatusClaims.exitFailure` (hash 0x7b4bc051), proved by `FvdepCore.Status.commandExit_failure`:
 
   ```lean
   ∀ (es : List FvdepCore.Status.Exit),
     FvdepCore.Status.commandExit es = FvdepCore.Status.Exit.failure ↔
       FvdepCore.Status.Exit.failure ∈ es
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.exitCodes` (hash 0x683db74f), proved by `FvdepCore.Status.exit_codes`:
+- Statement `FvdepLedger.Rows.StatusClaims.exitCodes` (hash 0x86926a1c), proved by `FvdepCore.Status.exit_codes`:
 
   ```lean
   FvdepCore.Status.Exit.ok.code = 0 ∧
     FvdepCore.Status.Exit.negative.code = 1 ∧ FvdepCore.Status.Exit.failure.code = 2
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.moduleFailure` (hash 0xef97a9a9), proved by `FvdepCore.Status.moduleExit_failure`:
+- Statement `FvdepLedger.Rows.StatusClaims.moduleFailure` (hash 0xd94023b3), proved by `FvdepCore.Status.moduleExit_failure`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy) (r : FvdepCore.Evidence.Result)
@@ -451,7 +451,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Status.moduleExit p r ret = FvdepCore.Status.Exit.failure ↔
       ∃ c ns, r = FvdepCore.Evidence.Result.infra c ns
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.moduleOk` (hash 0x49bdba2d), proved by `FvdepCore.Status.moduleExit_ok`:
+- Statement `FvdepLedger.Rows.StatusClaims.moduleOk` (hash 0x4aac9f09), proved by `FvdepCore.Status.moduleExit_ok`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy) (r : FvdepCore.Evidence.Result)
@@ -459,7 +459,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Status.moduleExit p r ret = FvdepCore.Status.Exit.ok ↔
       FvdepCore.Status.meets p r ret = true
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.checkOk` (hash 0xb8eb778c), proved by `FvdepCore.Status.checkExit_ok`:
+- Statement `FvdepLedger.Rows.StatusClaims.checkOk` (hash 0x6f5d673c), proved by `FvdepCore.Status.checkExit_ok`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy)
@@ -468,7 +468,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Evidence.Result × Option FvdepCore.Status.Retraction),
         x ∈ rs → FvdepCore.Status.meets p x.fst x.snd = true
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.checkFailure` (hash 0xe1becd2b), proved by `FvdepCore.Status.checkExit_failure`:
+- Statement `FvdepLedger.Rows.StatusClaims.checkFailure` (hash 0xcefad308), proved by `FvdepCore.Status.checkExit_failure`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy)
@@ -476,7 +476,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Status.checkExit p rs = FvdepCore.Status.Exit.failure ↔
       ∃ x, x ∈ rs ∧ ∃ c ns, x.fst = FvdepCore.Evidence.Result.infra c ns
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.proofReceipt` (hash 0x558b6cef), proved by `FvdepCore.Status.receiptOf_proof`:
+- Statement `FvdepLedger.Rows.StatusClaims.proofReceipt` (hash 0x62b23b7), proved by `FvdepCore.Status.receiptOf_proof`:
 
   ```lean
   ∀ (c : FvdepCore.Status.Common) (r : FvdepCore.Evidence.Result)
@@ -488,7 +488,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (∃ rs, r = FvdepCore.Evidence.Result.verdict FvdepCore.Evidence.Verdict.proven rs) ∧
             ex = some (e1, e2) ∧ c' = c
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.differentialReceipt` (hash 0x7227ed90), proved by `FvdepCore.Status.receiptOf_differential`:
+- Statement `FvdepLedger.Rows.StatusClaims.differentialReceipt` (hash 0xd477263e), proved by `FvdepCore.Status.receiptOf_differential`:
 
   ```lean
   ∀ (c : FvdepCore.Status.Common) (r : FvdepCore.Evidence.Result)
@@ -499,21 +499,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         c.request.decl.kind = FvdepCore.Evidence.Kind.differential ∧
           (∃ rs, r = FvdepCore.Evidence.Result.verdict FvdepCore.Evidence.Verdict.matched rs) ∧ c' = c
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.noChanges` (hash 0x571027c), proved by `FvdepCore.Status.changes_nil`:
+- Statement `FvdepLedger.Rows.StatusClaims.noChanges` (hash 0xcec2aad7), proved by `FvdepCore.Status.changes_nil`:
 
   ```lean
   ∀ (rc : FvdepCore.Status.Receipt) (i : FvdepCore.Status.Inputs),
     FvdepCore.Status.changes rc i = [] ↔
       rc.common.request = i.request ∧ rc.common.library = i.library ∧ rc.common.profile = i.profile
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.changesExact` (hash 0x898fbcdb), proved by `FvdepCore.Status.changes_exact`:
+- Statement `FvdepLedger.Rows.StatusClaims.changesExact` (hash 0x54851b39), proved by `FvdepCore.Status.changes_exact`:
 
   ```lean
   ∀ (rc : FvdepCore.Status.Receipt) (i : FvdepCore.Status.Inputs),
     FvdepCore.Status.changes rc i =
       List.filter (FvdepCore.Status.inputDiffers rc i) FvdepCore.Status.inputFields
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.agreementExact` (hash 0x82342ee5), proved by `FvdepCore.Status.agreement_mem`:
+- Statement `FvdepLedger.Rows.StatusClaims.agreementExact` (hash 0x56ecf3b4), proved by `FvdepCore.Status.agreement_mem`:
 
   ```lean
   ∀ (mf : FvdepCore.Status.Manifest) (lk : FvdepCore.Status.Lock) (d : FvdepCore.Status.Disagreement),
@@ -535,7 +535,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   x ∈ mf.decls → x.module ≠ rc.common.request.decl.module) ∧
                 d = FvdepCore.Status.Disagreement.extra rc.common.request.decl.module
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.retractionFirst` (hash 0x7fe8af0d), proved by `FvdepCore.Status.retraction_some`:
+- Statement `FvdepLedger.Rows.StatusClaims.retractionFirst` (hash 0xb5e43eaf), proved by `FvdepCore.Status.retraction_some`:
 
   ```lean
   ∀ (s : FvdepCore.Status.Snapshot) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
@@ -547,14 +547,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (∀ (x : FvdepCore.Status.Notice), x ∈ pre → ¬(x.module = m ∧ x.version = v)) ∧
               r = { reason := n.reason, replacement := n.replacement }
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.retractionNone` (hash 0x7cd01d38), proved by `FvdepCore.Status.retraction_none`:
+- Statement `FvdepLedger.Rows.StatusClaims.retractionNone` (hash 0x4ce98da9), proved by `FvdepCore.Status.retraction_none`:
 
   ```lean
   ∀ (s : FvdepCore.Status.Snapshot) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion),
     FvdepCore.Status.retraction s m v = none ↔
       ∀ (n : FvdepCore.Status.Notice), n ∈ s.notices → ¬(n.module = m ∧ n.version = v)
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.retractionMonotone` (hash 0x3f42501d), proved by `FvdepCore.Status.retraction_append`:
+- Statement `FvdepLedger.Rows.StatusClaims.retractionMonotone` (hash 0x896e97d8), proved by `FvdepCore.Status.retraction_append`:
 
   ```lean
   ∀ (s : FvdepCore.Status.Snapshot) (more : List FvdepCore.Status.Notice) (m : FvdepCore.Ids.ModuleId)
@@ -562,20 +562,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Status.retraction s m v = some r →
       FvdepCore.Status.retraction { notices := s.notices ++ more } m v = some r
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.retractionListed` (hash 0x1d38b5dd), proved by `FvdepCore.Status.retraction_listed`:
+- Statement `FvdepLedger.Rows.StatusClaims.retractionListed` (hash 0x3e20c808), proved by `FvdepCore.Status.retraction_listed`:
 
   ```lean
   ∀ (s : FvdepCore.Status.Snapshot) (n : FvdepCore.Status.Notice),
     n ∈ s.notices → FvdepCore.Status.retraction s n.module n.version ≠ none
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.deliveredReason` (hash 0x9425f809), proved by `FvdepCore.Status.statusReason_none`:
+- Statement `FvdepLedger.Rows.StatusClaims.deliveredReason` (hash 0xdb002c4a), proved by `FvdepCore.Status.statusReason_none`:
 
   ```lean
   ∀ (mf : FvdepCore.Status.Manifest) (lk : FvdepCore.Status.Lock) (s : FvdepCore.Status.Snapshot)
     (i : FvdepCore.Status.Inputs),
     FvdepCore.Status.statusReason mf lk s i = none ↔ FvdepCore.Status.Delivered mf lk s i
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.statusReasonOrder` (hash 0x82a15bdb), proved by `FvdepCore.Status.statusReason_some`:
+- Statement `FvdepLedger.Rows.StatusClaims.statusReasonOrder` (hash 0x6f7a6168), proved by `FvdepCore.Status.statusReason_some`:
 
   ```lean
   ∀ (mf : FvdepCore.Status.Manifest) (lk : FvdepCore.Status.Lock) (s : FvdepCore.Status.Snapshot)
@@ -602,7 +602,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                                   some rt ∧
                                 r = FvdepCore.Status.StatusReason.retracted rt))))
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.retractedUndelivered` (hash 0x297af679), proved by `FvdepCore.Status.retracted_not_delivered`:
+- Statement `FvdepLedger.Rows.StatusClaims.retractedUndelivered` (hash 0xbf0ad75b), proved by `FvdepCore.Status.retracted_not_delivered`:
 
   ```lean
   ∀ (mf : FvdepCore.Status.Manifest) (lk : FvdepCore.Status.Lock) (s : FvdepCore.Status.Snapshot)
@@ -611,7 +611,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       n.module = i.request.decl.module →
         n.version = i.request.decl.version → ¬FvdepCore.Status.Delivered mf lk s i
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.statusRequired` (hash 0x9ac8f572), proved by `FvdepCore.Status.statusExit_required`:
+- Statement `FvdepLedger.Rows.StatusClaims.statusRequired` (hash 0xbfa00ca1), proved by `FvdepCore.Status.statusExit_required`:
 
   ```lean
   ∀ (mf : FvdepCore.Status.Manifest) (lk : FvdepCore.Status.Lock) (s : FvdepCore.Status.Snapshot)
@@ -621,7 +621,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Status.agreement mf lk = [] ∧
         ∀ (i : FvdepCore.Status.Inputs), i ∈ is → FvdepCore.Status.Delivered mf lk s i
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.statusDevelopment` (hash 0x341825a2), proved by `FvdepCore.Status.statusExit_development`:
+- Statement `FvdepLedger.Rows.StatusClaims.statusDevelopment` (hash 0x8571f611), proved by `FvdepCore.Status.statusExit_development`:
 
   ```lean
   ∀ (mf : FvdepCore.Status.Manifest) (lk : FvdepCore.Status.Lock) (s : FvdepCore.Status.Snapshot)
@@ -635,7 +635,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               (FvdepCore.Status.entriesFor lk i.request.decl.module).head? = some rc ∧
                 FvdepCore.Status.changes rc i = []
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.lockCommit` (hash 0xab169943), proved by `FvdepCore.Status.lockDecision_commit`:
+- Statement `FvdepLedger.Rows.StatusClaims.lockCommit` (hash 0xa8fdcb42), proved by `FvdepCore.Status.lockDecision_commit`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy)
@@ -644,7 +644,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Evidence.Result × Option FvdepCore.Status.Retraction),
         x ∈ rs → FvdepCore.Status.meets p x.fst x.snd = true
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.lockRefuse` (hash 0x61b62fe), proved by `FvdepCore.Status.lockDecision_refuse`:
+- Statement `FvdepLedger.Rows.StatusClaims.lockRefuse` (hash 0xac0e435b), proved by `FvdepCore.Status.lockDecision_refuse`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy)
@@ -653,7 +653,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Status.lockDecision p rs = FvdepCore.Status.Decision.refuse e →
       e = FvdepCore.Status.Exit.negative ∨ e = FvdepCore.Status.Exit.failure
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.lockRefuseExact` (hash 0xb0bca616), proved by `FvdepCore.Status.lockDecision_refuse_iff`:
+- Statement `FvdepLedger.Rows.StatusClaims.lockRefuseExact` (hash 0x1dc41004), proved by `FvdepCore.Status.lockDecision_refuse_iff`:
 
   ```lean
   ∀ (p : FvdepCore.Status.Policy)
@@ -663,7 +663,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (∃ x, x ∈ rs ∧ FvdepCore.Status.meets p x.fst x.snd = false) ∧
         e = FvdepCore.Status.checkExit p rs
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.lockCurrent` (hash 0x30dcb185), proved by `FvdepCore.Status.lockState_current`:
+- Statement `FvdepLedger.Rows.StatusClaims.lockCurrent` (hash 0x2bb19b92), proved by `FvdepCore.Status.lockState_current`:
 
   ```lean
   ∀ (rc fresh : FvdepCore.Status.Receipt),
@@ -671,21 +671,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Status.changes rc fresh.inputs = [] ∧
         rc.common.policy = fresh.common.policy ∧ rc.exports = fresh.exports
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.lockOutOfDate` (hash 0x41933d8b), proved by `FvdepCore.Status.lockState_outOfDate`:
+- Statement `FvdepLedger.Rows.StatusClaims.lockOutOfDate` (hash 0x9d7e9280), proved by `FvdepCore.Status.lockState_outOfDate`:
 
   ```lean
   ∀ (rc fresh : FvdepCore.Status.Receipt) (cs : List FvdepCore.Status.Change),
     FvdepCore.Status.lockState (some rc) fresh = FvdepCore.Status.LockState.outOfDate cs ↔
       cs ≠ [] ∧ cs = FvdepCore.Status.lockChanges rc fresh
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.lockChangesExact` (hash 0x60450683), proved by `FvdepCore.Status.lockChanges_exact`:
+- Statement `FvdepLedger.Rows.StatusClaims.lockChangesExact` (hash 0x5f3a5fd9), proved by `FvdepCore.Status.lockChanges_exact`:
 
   ```lean
   ∀ (rc fresh : FvdepCore.Status.Receipt),
     FvdepCore.Status.lockChanges rc fresh =
       List.filter (FvdepCore.Status.lockDiffers rc fresh) FvdepCore.Status.lockFields
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.commitAll` (hash 0xf554e58e), proved by `FvdepCore.Status.commitFiles_ok`:
+- Statement `FvdepLedger.Rows.StatusClaims.commitAll` (hash 0x384e734b), proved by `FvdepCore.Status.commitFiles_ok`:
 
   ```lean
   ∀ (fs : List (FvdepCore.ProjectFile × ByteArray)) (evs : List (FvdepCore.Eff × FvdepCore.Response)),
@@ -694,7 +694,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         List.map
           (fun x => (FvdepCore.Eff.replace x.fst x.snd, FvdepCore.Response.replace (Except.ok ()))) fs
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.commitStops` (hash 0x50e19159), proved by `FvdepCore.Status.commitFiles_failed`:
+- Statement `FvdepLedger.Rows.StatusClaims.commitStops` (hash 0xdab6e91e), proved by `FvdepCore.Status.commitFiles_failed`:
 
   ```lean
   ∀ (fs : List (FvdepCore.ProjectFile × ByteArray)) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -705,7 +705,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ∀ (x : FvdepCore.Eff × FvdepCore.Response),
             x ∈ pre → x.snd = FvdepCore.Response.replace (Except.ok ())
   ```
-- Statement `FvdepLedger.Rows.StatusClaims.commitOrder` (hash 0x8d1726f3), proved by `FvdepCore.Status.commitFiles_prefix`:
+- Statement `FvdepLedger.Rows.StatusClaims.commitOrder` (hash 0x89ab4a90), proved by `FvdepCore.Status.commitFiles_prefix`:
 
   ```lean
   ∀ (fs : List (FvdepCore.ProjectFile × ByteArray)) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -723,7 +723,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Value.object` = the members stably sorted by key; `get?` = the first equal key's value (`none` when absent or not an object); each projection = exactly its constructor's payload.
 - Subject: `FvdepCore.Json.Value.get?`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JsonClaims.objectLaw` (hash 0x92c070e9), proved by `FvdepAudit.Json.Proof.object_law`:
+- Statement `FvdepLedger.Rows.JsonClaims.objectLaw` (hash 0x54e73cf1), proved by `FvdepAudit.Json.Proof.object_law`:
 
   ```lean
   ∀ (ms : List (String × FvdepCore.Json.Value)),
@@ -734,7 +734,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             ∀ (k : String),
               List.filter (fun x => x.fst == k) ms' = List.filter (fun x => x.fst == k) ms
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.getLaw` (hash 0xa63db91e), proved by `FvdepAudit.Json.Proof.get_law`:
+- Statement `FvdepLedger.Rows.JsonClaims.getLaw` (hash 0xe19f4c15), proved by `FvdepAudit.Json.Proof.get_law`:
 
   ```lean
   (∀ (ms : List (String × FvdepCore.Json.Value)) (k : String) (w : FvdepCore.Json.Value),
@@ -748,7 +748,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (∀ (ms : List (String × FvdepCore.Json.Value)), v ≠ FvdepCore.Json.Value.obj ms) →
           v.get? k = none
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.asLaws` (hash 0xfe9fe25c), proved by `FvdepAudit.Json.Proof.as_laws`:
+- Statement `FvdepLedger.Rows.JsonClaims.asLaws` (hash 0x9e101061), proved by `FvdepAudit.Json.Proof.as_laws`:
 
   ```lean
   (∀ (v : FvdepCore.Json.Value) (b : Bool), v.asBool? = some b ↔ v = FvdepCore.Json.Value.bool b) ∧
@@ -770,19 +770,19 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `decode` returns exactly the outcome the reviewed byte grammar assigns (too deep, malformed, too large, the duplicate key's site, else the canonical value); every success is a valid value; a text denotes one value.
 - Subject: `FvdepCore.Json.decode`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JsonClaims.decodeExact` (hash 0x824d1cd), proved by `FvdepAudit.Json.Proof.decode_exact`:
+- Statement `FvdepLedger.Rows.JsonClaims.decodeExact` (hash 0x16507041), proved by `FvdepAudit.Json.Proof.decode_exact`:
 
   ```lean
   ∀ (b : ByteArray) (r : Except FvdepCore.Json.DecodeError FvdepCore.Json.Value),
     FvdepCore.Json.decode b = r ↔ FvdepAudit.Json.Spec.Outcome b.data.toList r
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.decodeValid` (hash 0x437e8ca8), proved by `FvdepAudit.Json.Proof.decode_valid`:
+- Statement `FvdepLedger.Rows.JsonClaims.decodeValid` (hash 0x87c3e406), proved by `FvdepAudit.Json.Proof.decode_valid`:
 
   ```lean
   ∀ (b : ByteArray) (v : FvdepCore.Json.Value),
     FvdepCore.Json.decode b = Except.ok v → FvdepAudit.Json.Spec.Valid v
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.textUnique` (hash 0x2d919288), proved by `FvdepAudit.Json.Proof.text_unique`:
+- Statement `FvdepLedger.Rows.JsonClaims.textUnique` (hash 0xd2dc29b3), proved by `FvdepAudit.Json.Proof.text_unique`:
 
   ```lean
   ∀ (bs : FvdepAudit.Json.Spec.Bytes) (v w : FvdepCore.Json.Value),
@@ -798,26 +798,26 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `print` emits exactly the reviewed canonical text; a valid value's text decodes back to it (by the grammar + through the shipped decoder); canonical text tells valid values apart.
 - Subject: `FvdepCore.Json.print`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JsonClaims.printExact` (hash 0x517210), proved by `FvdepAudit.Json.Proof.print_exact`:
+- Statement `FvdepLedger.Rows.JsonClaims.printExact` (hash 0xf8af024e), proved by `FvdepAudit.Json.Proof.print_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
     (FvdepCore.Json.print v).data.toList = FvdepAudit.Json.Spec.canonical v
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.roundTrip` (hash 0x61552e60), proved by `FvdepAudit.Json.Proof.round_trip`:
+- Statement `FvdepLedger.Rows.JsonClaims.roundTrip` (hash 0xfcb1b628), proved by `FvdepAudit.Json.Proof.round_trip`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
     FvdepAudit.Json.Spec.Valid v →
       FvdepAudit.Json.Spec.Outcome (FvdepAudit.Json.Spec.canonical v) (Except.ok v)
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.printDecode` (hash 0x177f8f24), proved by `FvdepAudit.Json.Proof.print_decode`:
+- Statement `FvdepLedger.Rows.JsonClaims.printDecode` (hash 0x11d55d51), proved by `FvdepAudit.Json.Proof.print_decode`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
     FvdepAudit.Json.Spec.Valid v → FvdepCore.Json.decode (FvdepCore.Json.print v) = Except.ok v
   ```
-- Statement `FvdepLedger.Rows.JsonClaims.canonicalInjective` (hash 0xe30cf881), proved by `FvdepAudit.Json.Proof.canonical_injective`:
+- Statement `FvdepLedger.Rows.JsonClaims.canonicalInjective` (hash 0xb4eee218), proved by `FvdepAudit.Json.Proof.canonical_injective`:
 
   ```lean
   ∀ (v w : FvdepCore.Json.Value),
@@ -835,12 +835,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Receipt.toJson` emits exactly the D3 layout; a J1-valid value passes `receiptTy`'s walk exactly when it is a well-formed receipt's layout (`Lock.ofJson` reads each lock entry through it); a well-formed receipt encodes to a valid value; `Receipt.wellFormed` decides well-formedness; each field's general type in the schema data = interface §6's.
 - Subject: `FvdepCore.Status.Receipt.toJson`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.DocClaims.receiptEncodeExact` (hash 0x757e655), proved by `FvdepAudit.Doc.Proof.receipt_encode`:
+- Statement `FvdepLedger.Rows.DocClaims.receiptEncodeExact` (hash 0x56867213), proved by `FvdepAudit.Doc.Proof.receipt_encode`:
 
   ```lean
   ∀ (r : FvdepCore.Status.Receipt), r.toJson = FvdepAudit.Doc.Spec.receiptLayout r
   ```
-- Statement `FvdepLedger.Rows.DocClaims.receiptSchemaExact` (hash 0x80686a8b), proved by `FvdepAudit.Doc.Proof.receipt_schema_exact`:
+- Statement `FvdepLedger.Rows.DocClaims.receiptSchemaExact` (hash 0x9dab58b6), proved by `FvdepAudit.Doc.Proof.receipt_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -848,18 +848,18 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Doc.receiptTy v = none ↔
         ∃ r, FvdepAudit.Doc.Spec.ReceiptWF r ∧ v = FvdepAudit.Doc.Spec.receiptLayout r)
   ```
-- Statement `FvdepLedger.Rows.DocClaims.receiptValid` (hash 0x7dc4d944), proved by `FvdepAudit.Doc.Proof.receipt_valid`:
+- Statement `FvdepLedger.Rows.DocClaims.receiptValid` (hash 0xd4ace95f), proved by `FvdepAudit.Doc.Proof.receipt_valid`:
 
   ```lean
   ∀ (r : FvdepCore.Status.Receipt),
     FvdepAudit.Doc.Spec.ReceiptWF r → FvdepAudit.Json.Spec.Valid r.toJson
   ```
-- Statement `FvdepLedger.Rows.DocClaims.receiptCheck` (hash 0x9f7c0357), proved by `FvdepAudit.Doc.Proof.receipt_check`:
+- Statement `FvdepLedger.Rows.DocClaims.receiptCheck` (hash 0x7f4b1dda), proved by `FvdepAudit.Doc.Proof.receipt_check`:
 
   ```lean
   ∀ (r : FvdepCore.Status.Receipt), r.wellFormed = true ↔ FvdepAudit.Doc.Spec.ReceiptWF r
   ```
-- Statement `FvdepLedger.Rows.DocClaims.receiptKindsExact` (hash 0x23752374), proved by `FvdepAudit.Doc.Proof.receipt_kinds`:
+- Statement `FvdepLedger.Rows.DocClaims.receiptKindsExact` (hash 0xe216fe46), proved by `FvdepAudit.Doc.Proof.receipt_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Doc.receiptTy = FvdepAudit.Doc.Spec.receiptKinds
@@ -874,12 +874,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep.lock`: a lock's JSON is exactly the D4 layout; on a J1-valid value `Lock.ofJson` accepts exactly the layouts of well-formed locks and refuses with the D5 walk's first violation; `decodeLock` returns a well-formed lock's canonical bytes back as that lock and refuses with J3's text error first, else the walk's first violation; `Lock.normalize` keeps the receipts + library, orders module ids (stable), and yields a well-formed lock from distinct well-formed receipts; `Lock.wellFormed` decides well-formedness; each field's general type in the schema data = interface §6's.
 - Subject: `FvdepCore.Doc.decodeLock`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.DocClaims.lockEncodeExact` (hash 0x4b3a96fd), proved by `FvdepAudit.Doc.Proof.lock_encode`:
+- Statement `FvdepLedger.Rows.DocClaims.lockEncodeExact` (hash 0x4e0bb0da), proved by `FvdepAudit.Doc.Proof.lock_encode`:
 
   ```lean
   ∀ (l : FvdepCore.Status.Lock), l.toJson = FvdepAudit.Doc.Spec.lockLayout l
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockSchemaExact` (hash 0x69eeff4d), proved by `FvdepAudit.Doc.Proof.lock_schema_exact`:
+- Statement `FvdepLedger.Rows.DocClaims.lockSchemaExact` (hash 0xa3dd9c60), proved by `FvdepAudit.Doc.Proof.lock_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -887,7 +887,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Doc.lockTy v = none ↔
         ∃ l, FvdepAudit.Doc.Spec.LockWF l ∧ v = FvdepAudit.Doc.Spec.lockLayout l)
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockDecodeOk` (hash 0xa30dea06), proved by `FvdepAudit.Doc.Proof.lock_ok`:
+- Statement `FvdepLedger.Rows.DocClaims.lockDecodeOk` (hash 0x9fe3e43f), proved by `FvdepAudit.Doc.Proof.lock_ok`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -896,35 +896,35 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Status.Lock.ofJson v = Except.ok l ↔
           FvdepAudit.Doc.Spec.LockWF l ∧ v = FvdepAudit.Doc.Spec.lockLayout l
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockDecodeError` (hash 0xa8337ed9), proved by `FvdepAudit.Doc.Proof.lock_error`:
+- Statement `FvdepLedger.Rows.DocClaims.lockDecodeError` (hash 0xd72b2f23), proved by `FvdepAudit.Doc.Proof.lock_error`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value) (e : FvdepCore.Doc.DocError),
     FvdepCore.Status.Lock.ofJson v = Except.error e ↔
       FvdepAudit.Doc.Spec.firstViolation FvdepCore.Doc.lockTy v = some e
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockValid` (hash 0x538af00a), proved by `FvdepAudit.Doc.Proof.lock_valid`:
+- Statement `FvdepLedger.Rows.DocClaims.lockValid` (hash 0x7f480c41), proved by `FvdepAudit.Doc.Proof.lock_valid`:
 
   ```lean
   ∀ (l : FvdepCore.Status.Lock), FvdepAudit.Doc.Spec.LockWF l → FvdepAudit.Json.Spec.Valid l.toJson
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockCheck` (hash 0x6999123f), proved by `FvdepAudit.Doc.Proof.lock_check`:
+- Statement `FvdepLedger.Rows.DocClaims.lockCheck` (hash 0x5d914a95), proved by `FvdepAudit.Doc.Proof.lock_check`:
 
   ```lean
   ∀ (l : FvdepCore.Status.Lock), l.wellFormed = true ↔ FvdepAudit.Doc.Spec.LockWF l
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockKindsExact` (hash 0x17ff4f7e), proved by `FvdepAudit.Doc.Proof.lock_kinds`:
+- Statement `FvdepLedger.Rows.DocClaims.lockKindsExact` (hash 0xcfa9cb08), proved by `FvdepAudit.Doc.Proof.lock_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Doc.lockTy = FvdepAudit.Doc.Spec.lockKinds
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockBytesEncode` (hash 0xea2dfe55), proved by `FvdepAudit.Doc.Proof.lock_bytes_encode`:
+- Statement `FvdepLedger.Rows.DocClaims.lockBytesEncode` (hash 0xd264af28), proved by `FvdepAudit.Doc.Proof.lock_bytes_encode`:
 
   ```lean
   ∀ (l : FvdepCore.Status.Lock),
     FvdepAudit.Doc.Spec.LockWF l → FvdepCore.Doc.decodeLock (FvdepCore.Doc.encodeLock l) = Except.ok l
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockBytesOk` (hash 0xdaf245e), proved by `FvdepAudit.Doc.Proof.lock_bytes_ok`:
+- Statement `FvdepLedger.Rows.DocClaims.lockBytesOk` (hash 0x74fb3b42), proved by `FvdepAudit.Doc.Proof.lock_bytes_ok`:
 
   ```lean
   ∀ (b : ByteArray) (l : FvdepCore.Status.Lock),
@@ -932,7 +932,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Doc.Spec.LockWF l ∧
         ∃ v, FvdepCore.Json.decode b = Except.ok v ∧ v = FvdepAudit.Doc.Spec.lockLayout l
   ```
-- Statement `FvdepLedger.Rows.DocClaims.lockBytesError` (hash 0xf465d599), proved by `FvdepAudit.Doc.Proof.lock_bytes_error`:
+- Statement `FvdepLedger.Rows.DocClaims.lockBytesError` (hash 0x4433d1a9), proved by `FvdepAudit.Doc.Proof.lock_bytes_error`:
 
   ```lean
   ∀ (b : ByteArray) (e : FvdepCore.Doc.LockError),
@@ -943,7 +943,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Doc.Spec.firstViolation FvdepCore.Doc.lockTy v = some d ∧
               e = FvdepCore.Doc.LockError.doc d
   ```
-- Statement `FvdepLedger.Rows.DocClaims.normalizePreserves` (hash 0x406e5a8d), proved by `FvdepAudit.Doc.Proof.normalize_preserves`:
+- Statement `FvdepLedger.Rows.DocClaims.normalizePreserves` (hash 0xda2e7fa4), proved by `FvdepAudit.Doc.Proof.normalize_preserves`:
 
   ```lean
   ∀ (l : FvdepCore.Status.Lock),
@@ -954,7 +954,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             List.filter (fun r => FvdepAudit.Doc.Spec.idOf r == k) l.normalize.entries =
               List.filter (fun r => FvdepAudit.Doc.Spec.idOf r == k) l.entries
   ```
-- Statement `FvdepLedger.Rows.DocClaims.normalizeSorted` (hash 0xe05d2787), proved by `FvdepAudit.Doc.Proof.normalize_sorted`:
+- Statement `FvdepLedger.Rows.DocClaims.normalizeSorted` (hash 0xb47f5325), proved by `FvdepAudit.Doc.Proof.normalize_sorted`:
 
   ```lean
   ∀ (l : FvdepCore.Status.Lock),
@@ -972,17 +972,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The `--json` envelope's JSON is exactly the D6 layout (result members verbatim, diagnostics clipped); a well-formed envelope encodes to a valid value; `Envelope.wellFormed` decides well-formedness.
 - Subject: `FvdepCore.Doc.Envelope.toJson`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.DocClaims.envelopeEncodeExact` (hash 0xddf0636c), proved by `FvdepAudit.Doc.Proof.envelope_encode`:
+- Statement `FvdepLedger.Rows.DocClaims.envelopeEncodeExact` (hash 0x303e38b9), proved by `FvdepAudit.Doc.Proof.envelope_encode`:
 
   ```lean
   ∀ (e : FvdepCore.Doc.Envelope), e.toJson = FvdepAudit.Doc.Spec.envelopeLayout e
   ```
-- Statement `FvdepLedger.Rows.DocClaims.envelopeCheck` (hash 0xa7b6a7a0), proved by `FvdepAudit.Doc.Proof.envelope_check`:
+- Statement `FvdepLedger.Rows.DocClaims.envelopeCheck` (hash 0xf7e1753b), proved by `FvdepAudit.Doc.Proof.envelope_check`:
 
   ```lean
   ∀ (e : FvdepCore.Doc.Envelope), e.wellFormed = true ↔ FvdepAudit.Doc.Spec.EnvelopeWF e
   ```
-- Statement `FvdepLedger.Rows.DocClaims.envelopeValid` (hash 0x69694adb), proved by `FvdepAudit.Doc.Proof.envelope_valid`:
+- Statement `FvdepLedger.Rows.DocClaims.envelopeValid` (hash 0xa8f64ede), proved by `FvdepAudit.Doc.Proof.envelope_valid`:
 
   ```lean
   ∀ (e : FvdepCore.Doc.Envelope),
@@ -998,12 +998,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `clip` keeps a text within 65,536 UTF-8 bytes, else its longest scalar-boundary prefix within 65,520 bytes + ` [truncated]`; every clipped text fits 65,536 bytes.
 - Subject: `FvdepCore.Doc.clip`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.DocClaims.clipExact` (hash 0x2d156300), proved by `FvdepAudit.Doc.Proof.clip_exact`:
+- Statement `FvdepLedger.Rows.DocClaims.clipExact` (hash 0x88635211), proved by `FvdepAudit.Doc.Proof.clip_exact`:
 
   ```lean
   ∀ (s : String), FvdepCore.Doc.clip s = FvdepAudit.Doc.Spec.clipSpec s
   ```
-- Statement `FvdepLedger.Rows.DocClaims.clipBound` (hash 0x2ced49c1), proved by `FvdepAudit.Doc.Proof.clip_bound`:
+- Statement `FvdepLedger.Rows.DocClaims.clipBound` (hash 0xf7ebbb7), proved by `FvdepAudit.Doc.Proof.clip_bound`:
 
   ```lean
   ∀ (s : String), (FvdepCore.Doc.clip s).utf8ByteSize ≤ 65536
@@ -1018,7 +1018,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `escapeControls`: a message's text = its characters' spellings in order: TAB, LF + CR as `\t`, `\n` + `\r`, each other Unicode `Cc` character as `\u00` + its two uppercase hexadecimal digits, every other character as is (`escapeExact`).
 - Subject: `FvdepCore.Doc.escapeControls`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LineClaims.escapeExact` (hash 0x2d7c4110), proved by `FvdepAudit.Line.Proof.escape_exact`:
+- Statement `FvdepLedger.Rows.LineClaims.escapeExact` (hash 0xb23b1051), proved by `FvdepAudit.Line.Proof.escape_exact`:
 
   ```lean
   ∀ (s : String), FvdepCore.Doc.escapeControls s = FvdepAudit.Line.Spec.escape s
@@ -1033,25 +1033,25 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `hex` writes each byte as two lowercase hex digits, high nibble first; `frame` emits exactly H2's layout (tag, count, then the files in path order; UTF-8 lengths as 8-byte big-endian numbers); inside H2's domain `unframe` returns the tag + the files in path order, so equal frames have equal tags + the same files; `unframe` accepts exactly frames (domain, strictly ascending paths, every byte consumed).
 - Subject: `FvdepCore.Hash.frame`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.HashClaims.hexExact` (hash 0x29a94a63), proved by `FvdepAudit.Hash.Proof.hex_exact`:
+- Statement `FvdepLedger.Rows.HashClaims.hexExact` (hash 0x757a9539), proved by `FvdepAudit.Hash.Proof.hex_exact`:
 
   ```lean
   ∀ (b : ByteArray), FvdepCore.Hash.hex b = FvdepAudit.Hash.Spec.hexSpec b
   ```
-- Statement `FvdepLedger.Rows.HashClaims.frameLayout` (hash 0x337b544e), proved by `FvdepAudit.Hash.Proof.frame_layout`:
+- Statement `FvdepLedger.Rows.HashClaims.frameLayout` (hash 0x6b1958f8), proved by `FvdepAudit.Hash.Proof.frame_layout`:
 
   ```lean
   ∀ (t : String) (fs : List (String × ByteArray)),
     (FvdepCore.Hash.frame t fs).data.toList = FvdepAudit.Hash.Spec.frameSpec t fs
   ```
-- Statement `FvdepLedger.Rows.HashClaims.frameDecode` (hash 0xa2c19e56), proved by `FvdepAudit.Hash.Proof.frame_decode`:
+- Statement `FvdepLedger.Rows.HashClaims.frameDecode` (hash 0x5ccb8c41), proved by `FvdepAudit.Hash.Proof.frame_decode`:
 
   ```lean
   ∀ (t : String) (fs : List (String × ByteArray)),
     FvdepAudit.Hash.Spec.FrameDomain t fs →
       FvdepCore.Hash.unframe (FvdepCore.Hash.frame t fs) = some (t, FvdepAudit.Hash.Spec.byPath fs)
   ```
-- Statement `FvdepLedger.Rows.HashClaims.frameInjective` (hash 0xe5521fa8), proved by `FvdepAudit.Hash.Proof.frame_injective`:
+- Statement `FvdepLedger.Rows.HashClaims.frameInjective` (hash 0xb9f56209), proved by `FvdepAudit.Hash.Proof.frame_injective`:
 
   ```lean
   ∀ (t : String) (fs : List (String × ByteArray)) (t' : String) (fs' : List (String × ByteArray)),
@@ -1059,7 +1059,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Hash.Spec.FrameDomain t' fs' →
         FvdepCore.Hash.frame t fs = FvdepCore.Hash.frame t' fs' → t = t' ∧ fs.Perm fs'
   ```
-- Statement `FvdepLedger.Rows.HashClaims.unframeExact` (hash 0x9b6d6725), proved by `FvdepAudit.Hash.Proof.unframe_exact`:
+- Statement `FvdepLedger.Rows.HashClaims.unframeExact` (hash 0x57f5677b), proved by `FvdepAudit.Hash.Proof.unframe_exact`:
 
   ```lean
   ∀ (b : ByteArray) (t : String) (fs : List (String × ByteArray)),
@@ -1088,7 +1088,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `saturate`, the byte count `finish` passes to the C limit check (2^61 bytes; residue `sha`), = min n (2^64 − 1), never wrapped. `update`, `finish`, `ofReader` + `sha256File` join a row's subject closure when U8 wires them.
 - Subject: `FvdepIO.Hash.Sha256.saturate`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.HashClaims.saturateLaw` (hash 0xe7b8dad0), proved by `FvdepAudit.Hash.Proof.saturate_toNat`:
+- Statement `FvdepLedger.Rows.HashClaims.saturateLaw` (hash 0x58e00ce5), proved by `FvdepAudit.Hash.Proof.saturate_toNat`:
 
   ```lean
   ∀ (n : Nat), (FvdepIO.Hash.Sha256.saturate n).toNat = min n (UInt64.size - 1)
@@ -1113,7 +1113,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `utf8ErrorOffset` is `none` exactly on valid UTF-8, else the length of the longest valid prefix; `textStage` refuses more than 65,536 bytes first, then a leading BOM, then the first invalid UTF-8 offset, else returns the text whose bytes are the input.
 - Subject: `FvdepCore.Manifest.textStage`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ManifestClaims.utf8Offset` (hash 0x7ec747ff), proved by `FvdepAudit.Manifest.Proof.utf8Offset`:
+- Statement `FvdepLedger.Rows.ManifestClaims.utf8Offset` (hash 0xf9f7826b), proved by `FvdepAudit.Manifest.Proof.utf8Offset`:
 
   ```lean
   ∀ (b : ByteArray),
@@ -1124,7 +1124,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Manifest.Spec.ValidUtf8 (b.extract 0 k) ∧
               ∀ (j : Nat), k < j → j ≤ b.size → ¬FvdepAudit.Manifest.Spec.ValidUtf8 (b.extract 0 j)
   ```
-- Statement `FvdepLedger.Rows.ManifestClaims.textStageExact` (hash 0x4b0695c8), proved by `FvdepAudit.Manifest.Proof.textStage_spec`:
+- Statement `FvdepLedger.Rows.ManifestClaims.textStageExact` (hash 0x90d20f71), proved by `FvdepAudit.Manifest.Proof.textStage_spec`:
 
   ```lean
   ∀ (b : ByteArray), FvdepAudit.Manifest.Spec.TextSpec b (FvdepCore.Manifest.textStage b)
@@ -1139,26 +1139,26 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `validate` accepts exactly the trees that spell a well-formed manifest (member order free) + returns that manifest, else refuses with the first of T3 + D5's ordered violations (repeated keys, discriminators, unknown, forbidden + missing keys, values in key byte order, list overlap, U11 T1's rule (g): a `proof_for` equal to its entry's `version`); the tree a well-formed manifest prints to validates back to it.
 - Subject: `FvdepCore.Manifest.validate`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ManifestClaims.validateOk` (hash 0x3688cd18), proved by `FvdepAudit.Manifest.Proof.validate_ok`:
+- Statement `FvdepLedger.Rows.ManifestClaims.validateOk` (hash 0xe68c5c6e), proved by `FvdepAudit.Manifest.Proof.validate_ok`:
 
   ```lean
   ∀ (t : FvdepCore.Manifest.Tree) (m : FvdepCore.Manifest.ManifestFile),
     FvdepCore.Manifest.validate t = Except.ok m ↔ FvdepAudit.Manifest.Spec.ManifestSpec t m
   ```
-- Statement `FvdepLedger.Rows.ManifestClaims.validateError` (hash 0xf07dd338), proved by `FvdepAudit.Manifest.Proof.validate_error`:
+- Statement `FvdepLedger.Rows.ManifestClaims.validateError` (hash 0xaffe169c), proved by `FvdepAudit.Manifest.Proof.validate_error`:
 
   ```lean
   ∀ (t : FvdepCore.Manifest.Tree) (e : FvdepCore.Manifest.ManifestError),
     FvdepCore.Manifest.validate t = Except.error e ↔
       FvdepAudit.Manifest.Spec.firstViolation t = some e
   ```
-- Statement `FvdepLedger.Rows.ManifestClaims.validateWellFormed` (hash 0xc0ed3bf0), proved by `FvdepAudit.Manifest.Proof.validate_wellFormed`:
+- Statement `FvdepLedger.Rows.ManifestClaims.validateWellFormed` (hash 0xdefc174), proved by `FvdepAudit.Manifest.Proof.validate_wellFormed`:
 
   ```lean
   ∀ (t : FvdepCore.Manifest.Tree) (m : FvdepCore.Manifest.ManifestFile),
     FvdepCore.Manifest.validate t = Except.ok m → FvdepAudit.Manifest.Spec.WellFormed m
   ```
-- Statement `FvdepLedger.Rows.ManifestClaims.treeRoundTrip` (hash 0x57dfc308), proved by `FvdepAudit.Manifest.Proof.tree_roundtrip`:
+- Statement `FvdepLedger.Rows.ManifestClaims.treeRoundTrip` (hash 0x8771f8bf), proved by `FvdepAudit.Manifest.Proof.tree_roundtrip`:
 
   ```lean
   ∀ (m : FvdepCore.Manifest.ManifestFile),
@@ -1175,14 +1175,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `printManifest` emits exactly T4's canonical bytes for a well-formed manifest, a document of T4's TOML 1.0 subset (keyvals, one- + two-key headers, basic strings, decimal integers, inline string arrays) denoting `toTree m`; Lake's agreement with that subset = residue `toml-parse` (tested by `lake test`: a printed manifest reads back), never claimed.
 - Subject: `FvdepCore.Manifest.printManifest`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ManifestClaims.printExact` (hash 0x72df2c56), proved by `FvdepAudit.Manifest.Proof.print_exact`:
+- Statement `FvdepLedger.Rows.ManifestClaims.printExact` (hash 0x4746524b), proved by `FvdepAudit.Manifest.Proof.print_exact`:
 
   ```lean
   ∀ (m : FvdepCore.Manifest.ManifestFile),
     FvdepAudit.Manifest.Spec.WellFormed m →
       (FvdepCore.Manifest.printManifest m).data.toList = FvdepAudit.Manifest.Spec.canonicalManifest m
   ```
-- Statement `FvdepLedger.Rows.ManifestClaims.printDenotes` (hash 0x4f219d25), proved by `FvdepAudit.Manifest.Proof.print_denotes`:
+- Statement `FvdepLedger.Rows.ManifestClaims.printDenotes` (hash 0xd1ef214), proved by `FvdepAudit.Manifest.Proof.print_denotes`:
 
   ```lean
   ∀ (m : FvdepCore.Manifest.ManifestFile),
@@ -1200,7 +1200,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofLake` rebuilds Lake's table exactly (keys = their one string component, scalars, element + member order, float/date-time tags) or names a key of another shape. `parseTree` (Lake's parser, residue `toml-parse`), `readManifest` (text stage → `parseTree` → `validate`) + `ReadError.code` (`internal` for that key) join a row's subject closure when U8 wires the read path as a plan effect.
 - Subject: `FvdepIO.Toml.ofLake`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ManifestClaims.ofLakeExact` (hash 0xa81d8130), proved by `FvdepAudit.Manifest.Proof.ofLake_exact`:
+- Statement `FvdepLedger.Rows.ManifestClaims.ofLakeExact` (hash 0xff087efb), proved by `FvdepAudit.Manifest.Proof.ofLake_exact`:
 
   ```lean
   ∀ (d : Lake.Toml.Table),
@@ -1224,19 +1224,19 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `tempPath`, `Path.at` + `lockPath` spell F2's names: `<dir>/.<name>.tmp-<pid>-<n>`, `<dir>/<name>`, `<dir>/.fvdep-writer.lock` (the texts the protocol claims name).
 - Subject: `FvdepIO.Sys.tempPath`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.tempPathText` (hash 0x522da8e6), proved by `FvdepAudit.Sys.Proof.tempPath_text`:
+- Statement `FvdepLedger.Rows.SysClaims.tempPathText` (hash 0x58d936ca), proved by `FvdepAudit.Sys.Proof.tempPath_text`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (pid n : Nat),
     (FvdepIO.Sys.tempPath dir name pid n).toString = FvdepAudit.Sys.Spec.tempText dir name pid n
   ```
-- Statement `FvdepLedger.Rows.SysClaims.atText` (hash 0xe275b308), proved by `FvdepAudit.Sys.Proof.at_text`:
+- Statement `FvdepLedger.Rows.SysClaims.atText` (hash 0x7729548c), proved by `FvdepAudit.Sys.Proof.at_text`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name),
     (dir.at name).toString = FvdepAudit.Sys.Spec.targetText dir name
   ```
-- Statement `FvdepLedger.Rows.SysClaims.lockPathText` (hash 0xeab00a9e), proved by `FvdepAudit.Sys.Proof.lockPath_text`:
+- Statement `FvdepLedger.Rows.SysClaims.lockPathText` (hash 0x7a41fd7f), proved by `FvdepAudit.Sys.Proof.lockPath_text`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path), (FvdepIO.Sys.lockPath dir).toString = FvdepAudit.Sys.Spec.lockText dir
@@ -1251,7 +1251,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `create` (create-exclusive, one F3 step): its result is exactly the one `Create` assigns to its calls, ok + error alike; one F3 step is at most `budget + 1` calls of one request, the 65th EINTR ending it as `retryExhausted`.
 - Subject: `FvdepIO.Sys.Policy.create`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.createExact` (hash 0x71849a77), proved by `FvdepAudit.Sys.Proof.create_exact`:
+- Statement `FvdepLedger.Rows.SysClaims.createExact` (hash 0xaaf8758), proved by `FvdepAudit.Sys.Proof.create_exact`:
 
   ```lean
   ∀ (path : FvdepIO.Sys.Path) (mode : FvdepIO.Sys.Mode) (script : FvdepIO.Sys.Policy.Script)
@@ -1260,7 +1260,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Sys.Spec.Create path mode
         ((FvdepIO.Sys.Policy.create FvdepIO.Sys.Policy.scripted path mode).run script).events r
   ```
-- Statement `FvdepLedger.Rows.SysClaims.retryBounded` (hash 0x690273fd), proved by `FvdepAudit.Sys.Proof.retry_bounded`:
+- Statement `FvdepLedger.Rows.SysClaims.retryBounded` (hash 0x56c74246), proved by `FvdepAudit.Sys.Proof.retry_bounded`:
 
   ```lean
   (∀ (request : FvdepIO.Sys.Model.Request) (budget : Nat) (events : FvdepAudit.Sys.Spec.Trace)
@@ -1285,7 +1285,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `writer` (write all, fsync, one close, finalizer): its result is exactly the one `WriterOperation` assigns to its calls; a success acknowledged every byte; it uses only its descriptor, none once closed; a writer's calls (`actions`) attempt close at most once.
 - Subject: `FvdepIO.Sys.Policy.writer`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.writerExact` (hash 0xea563337), proved by `FvdepAudit.Sys.Proof.writer_exact`:
+- Statement `FvdepLedger.Rows.SysClaims.writerExact` (hash 0x95840e60), proved by `FvdepAudit.Sys.Proof.writer_exact`:
 
   ```lean
   ∀ (owned : FvdepIO.Sys.Model.WriterState) (action : FvdepIO.Sys.Model.WriterAction)
@@ -1297,7 +1297,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Sys.Spec.WriterOperation owned action
             ((FvdepIO.Sys.Policy.writer FvdepIO.Sys.Policy.scripted owned action).run script).events r
   ```
-- Statement `FvdepLedger.Rows.SysClaims.writeAcknowledged` (hash 0xdb88519b), proved by `FvdepAudit.Sys.Proof.write_acknowledged`:
+- Statement `FvdepLedger.Rows.SysClaims.writeAcknowledged` (hash 0x261b8992), proved by `FvdepAudit.Sys.Proof.write_acknowledged`:
 
   ```lean
   ∀ (owned : FvdepIO.Sys.Model.WriterState) (size : Nat) (script : FvdepIO.Sys.Policy.Script)
@@ -1316,7 +1316,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 script).events =
           size
   ```
-- Statement `FvdepLedger.Rows.SysClaims.sameDescription` (hash 0x3db641f6), proved by `FvdepAudit.Sys.Proof.same_description`:
+- Statement `FvdepLedger.Rows.SysClaims.sameDescription` (hash 0x64d0a179), proved by `FvdepAudit.Sys.Proof.same_description`:
 
   ```lean
   ∀ (owned : FvdepIO.Sys.Model.WriterState) (action : FvdepIO.Sys.Model.WriterAction)
@@ -1329,7 +1329,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ((FvdepIO.Sys.Policy.writer FvdepIO.Sys.Policy.scripted owned action).run script).events =
             [])
   ```
-- Statement `FvdepLedger.Rows.SysClaims.closeOnceActions` (hash 0x114a3993), proved by `FvdepAudit.Sys.Proof.close_once_actions`:
+- Statement `FvdepLedger.Rows.SysClaims.closeOnceActions` (hash 0x19510ae7), proved by `FvdepAudit.Sys.Proof.close_once_actions`:
 
   ```lean
   ∀ (owned : FvdepIO.Sys.Model.WriterState) (steps : List FvdepIO.Sys.Model.WriterAction)
@@ -1350,7 +1350,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `directory` (`syncDir`: open, fsync, one close): its result is exactly the one `Directory` assigns to its calls; it closes the directory it opened exactly once.
 - Subject: `FvdepIO.Sys.Policy.directory`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.directoryExact` (hash 0x16dad88e), proved by `FvdepAudit.Sys.Proof.directory_exact`:
+- Statement `FvdepLedger.Rows.SysClaims.directoryExact` (hash 0xe8fea721), proved by `FvdepAudit.Sys.Proof.directory_exact`:
 
   ```lean
   ∀ (path : FvdepIO.Sys.Path) (script : FvdepIO.Sys.Policy.Script)
@@ -1359,7 +1359,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Sys.Spec.Directory path
         ((FvdepIO.Sys.Policy.directory FvdepIO.Sys.Policy.scripted path).run script).events r
   ```
-- Statement `FvdepLedger.Rows.SysClaims.closeOnceDirectory` (hash 0xa1c386e5), proved by `FvdepAudit.Sys.Proof.close_once_directory`:
+- Statement `FvdepLedger.Rows.SysClaims.closeOnceDirectory` (hash 0xc4b78715), proved by `FvdepAudit.Sys.Proof.close_once_directory`:
 
   ```lean
   ∀ (path : FvdepIO.Sys.Path) (script : FvdepIO.Sys.Policy.Script),
@@ -1383,7 +1383,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `replace`'s calls + result follow F2's protocol written apart (temp walk, all bytes, fsync, one close, one rename step, `syncDir`; cleanup closes once, then unlinks only its own temp; causes in order; `durability`), which fixes the result; one rename step is the only call naming the target; over the directory model the target holds its old state or the new bytes after any run or interruption (new on success), which is U2 X4's `Holds` step for a present target; a run reads its answers in order (call k + whether it is issued depend on answers 0…k−1 alone). Assumed (F4; residues `os` + `sys-shim`): a stable directory, cooperative writers (fvdep processes under the writer lock), an atomic rename, Linux `close` (the descriptor released on every return; POSIX.1-2024 lets `EINTR` keep it open), the native run issuing the policy's requests in order, each answered once (row `sysNative`); with these, a process stopped after k calls issued the first k calls of a complete run on the same answers (F4's model step).
 - Subject: `FvdepIO.Sys.Policy.replace`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.replaceExact` (hash 0xa38d85f2), proved by `FvdepAudit.Sys.Proof.replace_exact`:
+- Statement `FvdepLedger.Rows.SysClaims.replaceExact` (hash 0x726f7536), proved by `FvdepAudit.Sys.Proof.replace_exact`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (pid size : Nat)
@@ -1399,7 +1399,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               script).events
           r)
   ```
-- Statement `FvdepLedger.Rows.SysClaims.replaceSingleTouch` (hash 0x33ca720d), proved by `FvdepAudit.Sys.Proof.replace_single_touch`:
+- Statement `FvdepLedger.Rows.SysClaims.replaceSingleTouch` (hash 0x98c5fc5d), proved by `FvdepAudit.Sys.Proof.replace_single_touch`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (pid size : Nat)
@@ -1436,7 +1436,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                             rest →
                         ¬FvdepAudit.Sys.Spec.Names (FvdepAudit.Sys.Spec.targetText dir name) e.request
   ```
-- Statement `FvdepLedger.Rows.SysClaims.replaceOldOrNew` (hash 0x28daba6a), proved by `FvdepAudit.Sys.Proof.replace_old_or_new`:
+- Statement `FvdepLedger.Rows.SysClaims.replaceOldOrNew` (hash 0x68179b2e), proved by `FvdepAudit.Sys.Proof.replace_old_or_new`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (pid : Nat) (payload : List UInt8)
@@ -1469,7 +1469,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       s.files (FvdepAudit.Sys.Spec.targetText dir name) =
                         s₀.files (FvdepAudit.Sys.Spec.targetText dir name))
   ```
-- Statement `FvdepLedger.Rows.SysClaims.replaceHolds` (hash 0x7d1d4c59), proved by `FvdepAudit.Sys.Proof.replace_holds`:
+- Statement `FvdepLedger.Rows.SysClaims.replaceHolds` (hash 0xb0e96161), proved by `FvdepAudit.Sys.Proof.replace_holds`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (pid : Nat) (payload old : List UInt8)
@@ -1509,7 +1509,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                               FvdepCore.Response.replace (Except.error msg))]
                           (FvdepAudit.Sys.Spec.bytesOf c)
   ```
-- Statement `FvdepLedger.Rows.SysClaims.replaceCausal` (hash 0x546dcd96), proved by `FvdepAudit.Sys.Proof.replace_causal`:
+- Statement `FvdepLedger.Rows.SysClaims.replaceCausal` (hash 0x3182c648), proved by `FvdepAudit.Sys.Proof.replace_causal`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (pid size : Nat),
@@ -1526,7 +1526,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `readFile`'s calls + result follow the protocol written apart (ENOENT = absent, reads of ≤ 2^20 bytes until 0, the caller's byte cap (`FvdepIO.Sys.readFile`'s default 2^30), one close, the close's failure as primary or secondary cause), which fixes the result.
 - Subject: `FvdepIO.Sys.Policy.readFile`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.readExact` (hash 0x38d79eac), proved by `FvdepAudit.Sys.Proof.read_exact`:
+- Statement `FvdepLedger.Rows.SysClaims.readExact` (hash 0xb079284f), proved by `FvdepAudit.Sys.Proof.read_exact`:
 
   ```lean
   ∀ (path : FvdepIO.Sys.Path) (cap : Nat) (script : FvdepIO.Sys.Policy.Script)
@@ -1547,7 +1547,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `withLock` runs `act` exactly when the lock file's open + `flock` succeed, once, and returns its result; the description is closed on every exit after its open; a refusal (EWOULDBLOCK = `busy`) or an open failure runs nothing.
 - Subject: `FvdepIO.Sys.Policy.withLock`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.lockExact` (hash 0xeba1de9d), proved by `FvdepAudit.Sys.Proof.lock_exact`:
+- Statement `FvdepLedger.Rows.SysClaims.lockExact` (hash 0xe7751a41), proved by `FvdepAudit.Sys.Proof.lock_exact`:
 
   ```lean
   ∀ {α : Type} (dir : FvdepIO.Sys.Path) (act : FvdepIO.Sys.Policy.ScriptIO α)
@@ -1566,7 +1566,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `withLockAt` runs `act` exactly when the lock file's open + `flock` succeed, once, and returns its result; the description is closed on every exit after its open; a refusal (EWOULDBLOCK = `busy`) or an open failure runs nothing (`lockAtExact`).
 - Subject: `FvdepIO.Sys.Policy.withLockAt`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.lockAtExact` (hash 0x2769ddab), proved by `FvdepAudit.Sys.Proof.lockAt_exact_script`:
+- Statement `FvdepLedger.Rows.SysClaims.lockAtExact` (hash 0x1cce420c), proved by `FvdepAudit.Sys.Proof.lockAt_exact_script`:
 
   ```lean
   ∀ {α : Type} (path : FvdepIO.Sys.Path) (act : FvdepIO.Sys.Policy.ScriptIO α)
@@ -1585,7 +1585,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `remove` = one unlink step (ENOENT = nothing removed, no sync; another failure = that error), then the directory's sync (its failure = the error with `durability`) (`removeExact`).
 - Subject: `FvdepIO.Sys.Policy.remove`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SysClaims.removeExact` (hash 0x3bbc634e), proved by `FvdepAudit.Sys.Proof.remove_exact_script`:
+- Statement `FvdepLedger.Rows.SysClaims.removeExact` (hash 0xad39c79), proved by `FvdepAudit.Sys.Proof.remove_exact_script`:
 
   ```lean
   ∀ (dir : FvdepIO.Sys.Path) (name : FvdepIO.Sys.Name) (script : FvdepIO.Sys.Policy.Script)
@@ -1614,25 +1614,25 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Each value encodes to its §8 layout; decoding at a type returns exactly the value whose layout it is, refusing every other value; a value whose strings fit encodes to a valid value; a request line decodes exactly when J decodes it to the target op's request object with typed arguments; a reply line = its reply object's canonical text + LF; the request lines = the LF-separated segments.
 - Subject: `FvdepCore.Protocol.decodeRequest`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProtocolClaims.valLayout` (hash 0x7d7d3d77), proved by `FvdepAudit.Protocol.Proof.val_layout`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.valLayout` (hash 0x2b14eb95), proved by `FvdepAudit.Protocol.Proof.val_layout`:
 
   ```lean
   ∀ (x : FvdepCore.Protocol.Val), FvdepCore.Protocol.encodeVal x = FvdepAudit.Protocol.Spec.valSpec x
   ```
-- Statement `FvdepLedger.Rows.ProtocolClaims.valExact` (hash 0x2213adae), proved by `FvdepAudit.Protocol.Proof.val_exact`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.valExact` (hash 0x1d1c8266), proved by `FvdepAudit.Protocol.Proof.val_exact`:
 
   ```lean
   ∀ (t : FvdepCore.Protocol.Ty) (v : FvdepCore.Json.Value) (x : FvdepCore.Protocol.Val),
     FvdepCore.Protocol.decodeVal t v = some x ↔ x.ty = t ∧ FvdepAudit.Protocol.Spec.valSpec x = v
   ```
-- Statement `FvdepLedger.Rows.ProtocolClaims.valValid` (hash 0x60d52114), proved by `FvdepAudit.Protocol.Proof.val_valid`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.valValid` (hash 0xf826660f), proved by `FvdepAudit.Protocol.Proof.val_valid`:
 
   ```lean
   ∀ (x : FvdepCore.Protocol.Val),
     FvdepAudit.Json.Spec.stringsFit (FvdepAudit.Protocol.Spec.valSpec x) = true →
       FvdepAudit.Json.Spec.Valid (FvdepCore.Protocol.encodeVal x)
   ```
-- Statement `FvdepLedger.Rows.ProtocolClaims.requestExact` (hash 0x592d399b), proved by `FvdepAudit.Protocol.Proof.request_exact`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.requestExact` (hash 0xca2b5389), proved by `FvdepAudit.Protocol.Proof.request_exact`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (b : ByteArray) (xs : List FvdepCore.Protocol.Val),
@@ -1643,14 +1643,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               (List.map FvdepAudit.Protocol.Spec.valSpec xs)) ∧
         List.map FvdepCore.Protocol.Val.ty xs = sig.args
   ```
-- Statement `FvdepLedger.Rows.ProtocolClaims.replyExact` (hash 0x2471d081), proved by `FvdepAudit.Protocol.Proof.reply_layout`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.replyExact` (hash 0xf3d031f6), proved by `FvdepAudit.Protocol.Proof.reply_layout`:
 
   ```lean
   ∀ (r : FvdepCore.Protocol.Reply),
     FvdepCore.Protocol.encodeReply r =
       (FvdepCore.Json.print (FvdepAudit.Protocol.Spec.replyLayout r)).push 10
   ```
-- Statement `FvdepLedger.Rows.ProtocolClaims.linesExact` (hash 0x6fc5ebb), proved by `FvdepAudit.Protocol.Proof.lines_exact`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.linesExact` (hash 0xd8e7f7c), proved by `FvdepAudit.Protocol.Proof.lines_exact`:
 
   ```lean
   ∀ (b : ByteArray),
@@ -1667,7 +1667,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `sigOf` returns a spec type's argument + result types exactly when the type is non-dependent arrows over §8's types (`Option X` result = `option`), read as `Expr` shapes without reduction, metadata transparent; else `none`.
 - Subject: `FvdepCore.Protocol.sigOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProtocolClaims.sigExact` (hash 0xe82c66dd), proved by `FvdepAudit.Protocol.Proof.sigOf_iff`:
+- Statement `FvdepLedger.Rows.ProtocolClaims.sigExact` (hash 0x3ef6f621), proved by `FvdepAudit.Protocol.Proof.sigOf_iff`:
 
   ```lean
   ∀ (e : Lean.Expr) (ts : List FvdepCore.Protocol.Ty) (r : FvdepCore.Protocol.RTy),
@@ -1683,7 +1683,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `index.json` schemas 1 + 2 (the `schema` member selects the schema data): on a value whose objects hold their keys in ascending order (J1's member order: every value J's decoder returns) the D5 walk accepts exactly the layouts of indexes whose nodes are well formed; `IndexFile.ofJson` accepts exactly the layouts of well-formed indexes (the relational clauses V8 + V9 + U10 I3's per profile row included; U11 B1: notices + removed records carry typed ids, schema 1 operation ids alone) and refuses with the walk's first violation, else the first relational one; on every value a walk violation = `IndexFile.ofJson`'s refusal (`indexDecodeWalk`); `decodeIndex` = J's decode of the bytes with one final LF removed, then `IndexFile.ofJson`: it accepts exactly the bytes J decodes to a well-formed index's layout, a text refusal is J's, a document refusal is that value's first violation; a well-formed index's canonical bytes decode back to it; the selector = `SchemaTwo` written apart (`indexSelectorExact`). Shared with the spec (data): U2 I4's reference printer (an operation row's `contract` text), `capitalized`, `vPart` + `join` (I3's module form), `kindOf` (U3 D8: a value's JSON kind, D5's shared data).
 - Subject: `FvdepCore.Index.decodeIndex`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.IndexClaims.indexSchemaExact` (hash 0x4259619), proved by `FvdepAudit.Index.Proof.index_schema_exact`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexSchemaExact` (hash 0x1139f92c), proved by `FvdepAudit.Index.Proof.index_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -1691,14 +1691,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = none ↔
         ∃ i, FvdepAudit.Index.Spec.IndexNodeWF i ∧ v = FvdepAudit.Index.Spec.indexLayout i)
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexSelectorExact` (hash 0xefd90319), proved by `FvdepAudit.Index.Proof.indexTyOf_exact`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexSelectorExact` (hash 0x2c8b9b22), proved by `FvdepAudit.Index.Proof.indexTyOf_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
     (FvdepAudit.Index.Spec.SchemaTwo v → FvdepCore.Index.indexTyOf v = FvdepCore.Index.indexTy2) ∧
       (¬FvdepAudit.Index.Spec.SchemaTwo v → FvdepCore.Index.indexTyOf v = FvdepCore.Index.indexTy)
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeOk` (hash 0x99eb077e), proved by `FvdepAudit.Index.Proof.index_ok`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeOk` (hash 0x77fd7da1), proved by `FvdepAudit.Index.Proof.index_ok`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -1707,7 +1707,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Index.IndexFile.ofJson v = Except.ok i ↔
           FvdepAudit.Index.Spec.IndexWF i ∧ v = FvdepAudit.Index.Spec.indexLayout i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeError` (hash 0x8d6d02fd), proved by `FvdepAudit.Index.Proof.index_error`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeError` (hash 0x4baa2d05), proved by `FvdepAudit.Index.Proof.index_error`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -1721,14 +1721,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Index.Spec.indexLayout i ∧
                     (FvdepAudit.Index.Spec.relationViolations i).head? = some e
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeWalk` (hash 0xad812507), proved by `FvdepAudit.Index.Proof.index_walk`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexDecodeWalk` (hash 0xb75dc3), proved by `FvdepAudit.Index.Proof.index_walk`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value) (e : FvdepCore.Doc.DocError),
     FvdepAudit.Doc.Spec.firstViolation (FvdepCore.Index.indexTyOf v) v = some e →
       FvdepCore.Index.IndexFile.ofJson v = Except.error e
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexBytesEncode` (hash 0x50a87ef9), proved by `FvdepAudit.Index.Proof.index_bytes_encode`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexBytesEncode` (hash 0x989cff45), proved by `FvdepAudit.Index.Proof.index_bytes_encode`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile),
@@ -1737,7 +1737,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ((FvdepCore.Json.print (FvdepAudit.Index.Spec.indexLayout i)).push 10) =
         Except.ok i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexBytesOk` (hash 0x1e6a3292), proved by `FvdepAudit.Index.Proof.index_bytes_ok`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexBytesOk` (hash 0x4485619a), proved by `FvdepAudit.Index.Proof.index_bytes_ok`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile),
@@ -1746,7 +1746,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           Except.ok (FvdepAudit.Index.Spec.indexLayout i) ∧
         FvdepAudit.Index.Spec.IndexWF i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexBytesDoc` (hash 0x11f6dc99), proved by `FvdepAudit.Index.Proof.index_bytes_doc`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexBytesDoc` (hash 0xe8d6b35f), proved by `FvdepAudit.Index.Proof.index_bytes_doc`:
 
   ```lean
   ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
@@ -1760,7 +1760,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Index.Spec.indexLayout i ∧
                     (FvdepAudit.Index.Spec.relationViolations i).head? = some e)
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexBytesText` (hash 0x6133f4f3), proved by `FvdepAudit.Index.Proof.index_bytes_text`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexBytesText` (hash 0x5f875112), proved by `FvdepAudit.Index.Proof.index_bytes_text`:
 
   ```lean
   ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
@@ -1777,7 +1777,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `encodeIndex` refuses an index outside its schema (1 without profiles, 2 with) with the first violation of its layout (the walk's, else the first relational one), else returns its canonical text + LF; an index's JSON is exactly its C6 / I3 layout; a well-formed index's JSON is J1-valid; `IndexFile.wellFormed` decides `IndexWellFormed`; each field's general type in both schemas' data = C6's + I3's. Shared with the spec (data), as in the decode row: U2 I4's reference printer (an operation row's `contract` text), `capitalized`, `vPart` + `join` (I3's module form).
 - Subject: `FvdepCore.Index.encodeIndex`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeBytes` (hash 0x9cfecd68), proved by `FvdepAudit.Index.Proof.encode_index_iff`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeBytes` (hash 0x8e66e1d), proved by `FvdepAudit.Index.Proof.encode_index_iff`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (b : ByteArray),
@@ -1785,7 +1785,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Index.Spec.IndexWF i ∧
         b = (FvdepCore.Json.print (FvdepAudit.Index.Spec.indexLayout i)).push 10
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeError` (hash 0xb8ff9f54), proved by `FvdepAudit.Index.Proof.encode_index_error`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeError` (hash 0x1cc23312), proved by `FvdepAudit.Index.Proof.encode_index_error`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (e : FvdepCore.Doc.DocError),
@@ -1800,23 +1800,23 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             none ∧
           (FvdepAudit.Index.Spec.relationViolations i).head? = some e
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeExact` (hash 0xb2de76b5), proved by `FvdepAudit.Index.Proof.index_encode`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexEncodeExact` (hash 0x8c162117), proved by `FvdepAudit.Index.Proof.index_encode`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile), i.toJson = FvdepAudit.Index.Spec.indexLayout i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexValid` (hash 0xf0ee1976), proved by `FvdepAudit.Index.Proof.index_valid`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexValid` (hash 0x8aade60c), proved by `FvdepAudit.Index.Proof.index_valid`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile),
     FvdepAudit.Index.Spec.IndexWF i → FvdepAudit.Json.Spec.Valid i.toJson
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexCheck` (hash 0x6a3e5d35), proved by `FvdepAudit.Index.Proof.index_check`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexCheck` (hash 0x327252be), proved by `FvdepAudit.Index.Proof.index_check`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile), i.wellFormed = true ↔ FvdepAudit.Index.Spec.IndexWF i
   ```
-- Statement `FvdepLedger.Rows.IndexClaims.indexKindsExact` (hash 0x22fa385b), proved by `FvdepAudit.Index.Proof.index_kinds`:
+- Statement `FvdepLedger.Rows.IndexClaims.indexKindsExact` (hash 0xb6bf435c), proved by `FvdepAudit.Index.Proof.index_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Index.indexTy = FvdepAudit.Index.Spec.indexKinds ∧
@@ -1832,7 +1832,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `lifecycle-v1.json` schema 1: on a J1-valid value the D5 walk accepts exactly the layouts of feeds whose nodes are well formed (B1: a removed record's `kind` selects its id's grammar; a notice's id = an operation id or a profile id); `Feed.ofJson` accepts exactly the layouts of well-formed feeds (B2's notices, A1's compat edges, B3's removed records) and refuses with the walk's first violation, else the first relational one in member order; `decodeLifecycle` = J's decode of the bytes with one final LF removed, then `Feed.ofJson`: it accepts exactly the bytes J decodes to a well-formed feed's layout, a text refusal is J's, a document refusal is that value's first violation; a well-formed feed's canonical bytes decode back to it.
 - Subject: `FvdepCore.Lifecycle.decodeLifecycle`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleSchemaExact` (hash 0x3d78717c), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_schema_exact`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleSchemaExact` (hash 0xdca6a47c), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -1840,7 +1840,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Lifecycle.lifecycleTy v = none ↔
         ∃ f, FvdepAudit.Lifecycle.Spec.FeedNodeWF f ∧ v = FvdepAudit.Lifecycle.Spec.feedLayout f)
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleDecodeOk` (hash 0xdaeb5aa0), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_ok`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleDecodeOk` (hash 0x88038c64), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_ok`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -1849,7 +1849,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Lifecycle.Feed.ofJson v = Except.ok f ↔
           FvdepAudit.Lifecycle.Spec.LifecycleWF f ∧ v = FvdepAudit.Lifecycle.Spec.feedLayout f
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleDecodeError` (hash 0xb54cfc6c), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_error`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleDecodeError` (hash 0x8e124bb4), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_error`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -1863,7 +1863,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Lifecycle.Spec.feedLayout f ∧
                     (FvdepAudit.Lifecycle.Spec.relationViolations f).head? = some e
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesEncode` (hash 0xc0fee38d), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_encode`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesEncode` (hash 0x5b14053), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_encode`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed),
@@ -1872,7 +1872,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ((FvdepCore.Json.print (FvdepAudit.Lifecycle.Spec.feedLayout f)).push 10) =
         Except.ok f
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesOk` (hash 0x8125a174), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_ok`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesOk` (hash 0xe1f4af83), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_ok`:
 
   ```lean
   ∀ (b : ByteArray) (f : FvdepCore.Lifecycle.Feed),
@@ -1881,7 +1881,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           Except.ok (FvdepAudit.Lifecycle.Spec.feedLayout f) ∧
         FvdepAudit.Lifecycle.Spec.LifecycleWF f
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesDoc` (hash 0x92e37697), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_doc`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesDoc` (hash 0xedc6f563), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_doc`:
 
   ```lean
   ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
@@ -1895,7 +1895,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Lifecycle.Spec.feedLayout f ∧
                     (FvdepAudit.Lifecycle.Spec.relationViolations f).head? = some e)
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesText` (hash 0xafe686a3), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_text`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleBytesText` (hash 0x98ca04c7), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_bytes_text`:
 
   ```lean
   ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
@@ -1912,7 +1912,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `encodeLifecycle` refuses a feed outside schema 1 with the first violation of its layout (the walk's, else the first relational one), else returns its canonical text + LF; a feed's JSON is exactly its A1 layout; a well-formed feed's JSON is J1-valid; `Feed.wellFormed` decides `LifecycleWellFormed`; each field's general type in the schema data = A1's.
 - Subject: `FvdepCore.Lifecycle.encodeLifecycle`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeBytes` (hash 0xf06b4128), proved by `FvdepAudit.Lifecycle.Proof.encode_lifecycle_iff`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeBytes` (hash 0xb261eb8), proved by `FvdepAudit.Lifecycle.Proof.encode_lifecycle_iff`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed) (b : ByteArray),
@@ -1920,7 +1920,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Lifecycle.Spec.LifecycleWF f ∧
         b = (FvdepCore.Json.print (FvdepAudit.Lifecycle.Spec.feedLayout f)).push 10
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeError` (hash 0x6a305790), proved by `FvdepAudit.Lifecycle.Proof.encode_lifecycle_error`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeError` (hash 0xc67f8ae3), proved by `FvdepAudit.Lifecycle.Proof.encode_lifecycle_error`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed) (e : FvdepCore.Doc.DocError),
@@ -1933,23 +1933,23 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             none ∧
           (FvdepAudit.Lifecycle.Spec.relationViolations f).head? = some e
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeExact` (hash 0x1ab57239), proved by `FvdepAudit.Lifecycle.Proof.feed_encode`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleEncodeExact` (hash 0x1d6a84d3), proved by `FvdepAudit.Lifecycle.Proof.feed_encode`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed), f.toJson = FvdepAudit.Lifecycle.Spec.feedLayout f
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleValid` (hash 0x78589d7f), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_valid`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleValid` (hash 0xc5cb7217), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_valid`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed),
     FvdepAudit.Lifecycle.Spec.LifecycleWF f → FvdepAudit.Json.Spec.Valid f.toJson
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleCheck` (hash 0x139fd3c4), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_check`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleCheck` (hash 0x82ab23fd), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_check`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed), f.wellFormed = true ↔ FvdepAudit.Lifecycle.Spec.LifecycleWF f
   ```
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleKindsExact` (hash 0x80efdc8f), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_kinds`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleKindsExact` (hash 0x9d435382), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Lifecycle.lifecycleTy =
@@ -1965,7 +1965,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `lifecycleOf` = A2's projection written apart: the index's toolchain; its notices (typed ids) with version, reason + replacement; each operation's (id, version) + compat edge's version + status + the locator's text for that row; each profile row's (area, id, version); each removed record without its digest — every list in the index's order.
 - Subject: `FvdepCore.Lifecycle.lifecycleOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleExact` (hash 0x6ad5f829), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_exact`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleExact` (hash 0x1ff96938), proved by `FvdepAudit.Lifecycle.Proof.lifecycle_exact`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile)
@@ -1983,7 +1983,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The transport locator of (id, version) = the first status row of that (id, version): the compat theorem C5 counts there (`statuses`' `counted`: the decision that sets the edge's status), when it is a plain name (U10 P6), spelled by its string components joined by `.`; none otherwise.
 - Subject: `FvdepCore.Index.Statuses.locator`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleLocator` (hash 0x7e6be79e), proved by `FvdepAudit.Lifecycle.Proof.locator_iff`:
+- Statement `FvdepLedger.Rows.LifecycleClaims.lifecycleLocator` (hash 0x6eca940c), proved by `FvdepAudit.Lifecycle.Proof.locator_iff`:
 
   ```lean
   ∀ (rs : List (FvdepCore.Index.Registry.Entry × FvdepCore.Index.Statuses.EntryStatus))
@@ -2000,7 +2000,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `lifecycle.json` schema 1: on a J1-valid value the D5 walk accepts exactly the layouts of records whose nodes are well formed (the document = A1's feed); `Record.ofJson key` accepts exactly the layouts of records well formed for the store `key` (L2's `RecordWellFormed`: the document well formed, every observed notice well formed alone + once, the document's notices observed, the source = the key) + refuses with the walk's first violation, else the first relational one in member order; `decodeRecord key` = J's decode of the bytes with one final LF removed, then `Record.ofJson key`: it accepts exactly the bytes J decodes to a well-formed record's layout, a text refusal is J's, a document refusal is that value's first violation; a well-formed record's canonical bytes decode back to it. Shared with the spec (data): U11 B1's `entryIdOf` (a notice's id read by its grammar: `ModuleId.parse` ⇒ an operation id, else a profile id).
 - Subject: `FvdepCore.Lifecycle.decodeRecord`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RecordClaims.recordSchemaExact` (hash 0x936af548), proved by `FvdepAudit.Lifecycle.Record.Proof.record_schema_exact`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordSchemaExact` (hash 0x12700660), proved by `FvdepAudit.Lifecycle.Record.Proof.record_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -2010,7 +2010,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Lifecycle.Record.Spec.RecordNodeWF r ∧
             v = FvdepAudit.Lifecycle.Record.Spec.recordLayout r)
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordDecodeOk` (hash 0xade236b), proved by `FvdepAudit.Lifecycle.Record.Proof.record_ok`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordDecodeOk` (hash 0x281e0eda), proved by `FvdepAudit.Lifecycle.Record.Proof.record_ok`:
 
   ```lean
   ∀ (key : String) (v : FvdepCore.Json.Value),
@@ -2020,7 +2020,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Lifecycle.Record.Spec.RecordWF key r ∧
             v = FvdepAudit.Lifecycle.Record.Spec.recordLayout r
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordDecodeError` (hash 0x4d648274), proved by `FvdepAudit.Lifecycle.Record.Proof.record_error`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordDecodeError` (hash 0xd9ea5c61), proved by `FvdepAudit.Lifecycle.Record.Proof.record_error`:
 
   ```lean
   ∀ (key : String) (v : FvdepCore.Json.Value),
@@ -2034,7 +2034,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Lifecycle.Record.Spec.recordLayout r ∧
                     (FvdepAudit.Lifecycle.Record.Spec.recordViolations key r).head? = some e
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordBytesEncode` (hash 0xdf15632), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_encode`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordBytesEncode` (hash 0x5974ca79), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_encode`:
 
   ```lean
   ∀ (key : String) (r : FvdepCore.Lifecycle.Record),
@@ -2042,7 +2042,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Lifecycle.decodeRecord key (FvdepAudit.Lifecycle.Record.Spec.recordBytes r) =
         Except.ok r
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordBytesOk` (hash 0x40dfc906), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_ok`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordBytesOk` (hash 0xd841ac35), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_ok`:
 
   ```lean
   ∀ (key : String) (b : ByteArray) (r : FvdepCore.Lifecycle.Record),
@@ -2051,7 +2051,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           Except.ok (FvdepAudit.Lifecycle.Record.Spec.recordLayout r) ∧
         FvdepAudit.Lifecycle.Record.Spec.RecordWF key r
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordBytesDoc` (hash 0xab3cd416), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_doc`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordBytesDoc` (hash 0xfbc8f78e), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_doc`:
 
   ```lean
   ∀ (key : String) (b : ByteArray) (e : FvdepCore.Doc.DocError),
@@ -2065,7 +2065,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Lifecycle.Record.Spec.recordLayout r ∧
                     (FvdepAudit.Lifecycle.Record.Spec.recordViolations key r).head? = some e)
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordBytesText` (hash 0xd2c48598), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_text`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordBytesText` (hash 0x6825d7dc), proved by `FvdepAudit.Lifecycle.Record.Proof.record_bytes_text`:
 
   ```lean
   ∀ (key : String) (b : ByteArray) (j : FvdepCore.Json.DecodeError),
@@ -2082,7 +2082,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `encodeRecord` refuses a record outside `RecordWellFormed` for its own source with the first violation of its layout (the walk's, else the first relational one), else returns its canonical text + LF; a record's JSON is exactly its L2 layout; a well-formed record's JSON is J1-valid; each field's general type in the schema data = L2's. Shared with the spec (data), as in the decode row: U11 B1's `entryIdOf`.
 - Subject: `FvdepCore.Lifecycle.encodeRecord`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RecordClaims.recordEncodeBytes` (hash 0x91604c3d), proved by `FvdepAudit.Lifecycle.Record.Proof.encode_record_iff`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordEncodeBytes` (hash 0x69b85a76), proved by `FvdepAudit.Lifecycle.Record.Proof.encode_record_iff`:
 
   ```lean
   ∀ (r : FvdepCore.Lifecycle.Record) (b : ByteArray),
@@ -2090,7 +2090,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Lifecycle.Record.Spec.RecordWF r.source r ∧
         b = FvdepAudit.Lifecycle.Record.Spec.recordBytes r
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordEncodeError` (hash 0x4793c2b), proved by `FvdepAudit.Lifecycle.Record.Proof.encode_record_error`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordEncodeError` (hash 0xc82196cf), proved by `FvdepAudit.Lifecycle.Record.Proof.encode_record_error`:
 
   ```lean
   ∀ (r : FvdepCore.Lifecycle.Record) (e : FvdepCore.Doc.DocError),
@@ -2103,18 +2103,18 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             none ∧
           (FvdepAudit.Lifecycle.Record.Spec.recordViolations r.source r).head? = some e
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordEncodeExact` (hash 0xdc3225b6), proved by `FvdepAudit.Lifecycle.Record.Proof.record_encode`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordEncodeExact` (hash 0x814da2e0), proved by `FvdepAudit.Lifecycle.Record.Proof.record_encode`:
 
   ```lean
   ∀ (r : FvdepCore.Lifecycle.Record), r.toJson = FvdepAudit.Lifecycle.Record.Spec.recordLayout r
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordValid` (hash 0x9016dc33), proved by `FvdepAudit.Lifecycle.Record.Proof.record_valid`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordValid` (hash 0xec4af76b), proved by `FvdepAudit.Lifecycle.Record.Proof.record_valid`:
 
   ```lean
   ∀ (key : String) (r : FvdepCore.Lifecycle.Record),
     FvdepAudit.Lifecycle.Record.Spec.RecordWF key r → FvdepAudit.Json.Spec.Valid r.toJson
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordKindsExact` (hash 0xdfa0d953), proved by `FvdepAudit.Lifecycle.Record.Proof.record_kinds`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordKindsExact` (hash 0xdf1f7c25), proved by `FvdepAudit.Lifecycle.Record.Proof.record_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Lifecycle.recordTy =
@@ -2130,7 +2130,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: L3's typed read of `lifecycle.json`: absent (never fetched) for ENOENT alone; valid exactly for the canonical bytes of a record well formed for the store, returning that record; every other observation (a link, a special file, over the read's cap, a fault, bytes J refuses, a document outside schema 1, a record of another store, non-canonical bytes) = damaged. The damaged reason texts = tested presentation.
 - Subject: `FvdepCore.Lifecycle.readRecord`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RecordClaims.recordReadExact` (hash 0xe34aa13e), proved by `FvdepAudit.Lifecycle.Record.Proof.read_valid_iff`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordReadExact` (hash 0x7d8dbd8e), proved by `FvdepAudit.Lifecycle.Record.Proof.read_valid_iff`:
 
   ```lean
   ∀ (key : String) (o : FvdepCore.Project.FileObs) (r : FvdepCore.Lifecycle.Record),
@@ -2138,7 +2138,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       o = FvdepCore.Project.FileObs.bytes (FvdepAudit.Lifecycle.Record.Spec.recordBytes r) ∧
         FvdepAudit.Lifecycle.Record.Spec.RecordWF key r
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.recordReadAbsent` (hash 0x9a64bffe), proved by `FvdepAudit.Lifecycle.Record.Proof.read_absent_iff`:
+- Statement `FvdepLedger.Rows.RecordClaims.recordReadAbsent` (hash 0xca586e98), proved by `FvdepAudit.Lifecycle.Record.Proof.read_absent_iff`:
 
   ```lean
   ∀ (key : String) (o : FvdepCore.Project.FileObs),
@@ -2155,7 +2155,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: L4's transition: the new observed list = the prior one (none: empty), then each notice of the fetched document not yet in it, in order — the prior list a prefix of the new one, every document notice observed; over a prior record well formed for the store, a well-formed document, a digest key + a UTC time, the outcome = the record written apart with its canonical bytes, or the cap's refusal when they pass 4 MiB (a notice is never dropped).
 - Subject: `FvdepCore.Lifecycle.transition`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RecordClaims.observedMonotone` (hash 0x7bc54d16), proved by `FvdepAudit.Lifecycle.Record.Proof.observed_monotone`:
+- Statement `FvdepLedger.Rows.RecordClaims.observedMonotone` (hash 0x8bef95e7), proved by `FvdepAudit.Lifecycle.Record.Proof.observed_monotone`:
 
   ```lean
   ∀ (key : String) (prev : Option FvdepCore.Lifecycle.Record) (doc : FvdepCore.Lifecycle.Feed)
@@ -2163,14 +2163,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (Option.map (fun x => x.observed) prev).getD [] <+:
       (FvdepCore.Lifecycle.afterFetch key prev doc c t).observed
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.observedCovers` (hash 0xf72e3a00), proved by `FvdepAudit.Lifecycle.Record.Proof.observed_covers`:
+- Statement `FvdepLedger.Rows.RecordClaims.observedCovers` (hash 0x5a76eb92), proved by `FvdepAudit.Lifecycle.Record.Proof.observed_covers`:
 
   ```lean
   ∀ (key : String) (prev : Option FvdepCore.Lifecycle.Record) (doc : FvdepCore.Lifecycle.Feed)
     (c : FvdepCore.Ids.Commit) (t : String) (n : FvdepCore.Lifecycle.Notice),
     n ∈ doc.notices → n ∈ (FvdepCore.Lifecycle.afterFetch key prev doc c t).observed
   ```
-- Statement `FvdepLedger.Rows.RecordClaims.transitionExact` (hash 0xa438c7b9), proved by `FvdepAudit.Lifecycle.Record.Proof.transition_exact`:
+- Statement `FvdepLedger.Rows.RecordClaims.transitionExact` (hash 0xa5614523), proved by `FvdepAudit.Lifecycle.Record.Proof.transition_exact`:
 
   ```lean
   ∀ (key : String) (prev : Option FvdepCore.Lifecycle.Record) (doc : FvdepCore.Lifecycle.Feed)
@@ -2201,66 +2201,66 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Each package-profile text check decides its grammar written apart: `isPackageId` = P2's id, `isOpName` + `isDevName` = P5's names, `isPlainText` = P6's plain name, `isRuntime` + `isArtifact` = P10's identity texts, `isOption` = an option text's syntax + sizes (P10's `Cc` refusal = its callers': the P10 rule + I3's row check; `keyOf` = an option's key), `isProfileModule` = R3's entry-module form alone (P1's ecosystem + version components = the rule's); `isComp` = T3's component check; `nameText` on a name of string components = them joined by `.` (I3's spelling). Shared with the spec (data): `join` (separator-joined parts) + `vPart` (an entry version's `V<x>_<y>_<z>`).
 - Subject: `FvdepCore.Package.Grammar.isPackageId`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.packageIdExact` (hash 0x57aa6e74), proved by `FvdepAudit.Package.Grammar.Proof.isPackageId_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.packageIdExact` (hash 0xcc31ee8f), proved by `FvdepAudit.Package.Grammar.Proof.isPackageId_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isPackageId s = true ↔ FvdepAudit.Package.Grammar.Spec.PackageIdText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.opNameExact` (hash 0x4885b917), proved by `FvdepAudit.Package.Grammar.Proof.isOpName_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.opNameExact` (hash 0x1d8108b1), proved by `FvdepAudit.Package.Grammar.Proof.isOpName_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isOpName s = true ↔ FvdepAudit.Package.Grammar.Spec.OpNameText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.devNameExact` (hash 0xbf76756b), proved by `FvdepAudit.Package.Grammar.Proof.isDevName_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.devNameExact` (hash 0x3fd9f386), proved by `FvdepAudit.Package.Grammar.Proof.isDevName_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isDevName s = true ↔ FvdepAudit.Package.Grammar.Spec.DevNameText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.plainNameExact` (hash 0x267b76ec), proved by `FvdepAudit.Package.Grammar.Proof.isPlainText_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.plainNameExact` (hash 0xb3b3b136), proved by `FvdepAudit.Package.Grammar.Proof.isPlainText_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isPlainText s = true ↔ FvdepAudit.Package.Grammar.Spec.PlainNameText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.runtimeExact` (hash 0x31a6477d), proved by `FvdepAudit.Package.Grammar.Proof.isRuntime_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.runtimeExact` (hash 0x4cd8017d), proved by `FvdepAudit.Package.Grammar.Proof.isRuntime_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isRuntime s = true ↔ FvdepAudit.Package.Grammar.Spec.RuntimeText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.optionExact` (hash 0x78bcdc0e), proved by `FvdepAudit.Package.Grammar.Proof.isOption_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.optionExact` (hash 0xf4ccbd21), proved by `FvdepAudit.Package.Grammar.Proof.isOption_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isOption s = true ↔ FvdepAudit.Package.Grammar.Spec.OptionText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.optionKeyExact` (hash 0xd299c9b6), proved by `FvdepAudit.Package.Grammar.Proof.keyOf_eq`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.optionKeyExact` (hash 0x4351aba1), proved by `FvdepAudit.Package.Grammar.Proof.keyOf_eq`:
 
   ```lean
   ∀ (s : String), FvdepCore.Package.Grammar.keyOf s = FvdepAudit.Package.Grammar.Spec.optKey s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.artifactExact` (hash 0xa7c1ea8d), proved by `FvdepAudit.Package.Grammar.Proof.isArtifact_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.artifactExact` (hash 0x46d02f2a), proved by `FvdepAudit.Package.Grammar.Proof.isArtifact_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isArtifact s = true ↔ FvdepAudit.Package.Grammar.Spec.ArtifactText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.profileModuleExact` (hash 0x15e0262f), proved by `FvdepAudit.Package.Grammar.Proof.isProfileModule_iff`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.profileModuleExact` (hash 0x57815327), proved by `FvdepAudit.Package.Grammar.Proof.isProfileModule_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Package.Grammar.isProfileModule s = true ↔
       FvdepAudit.Package.Grammar.Spec.ProfileModuleText s
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.componentSame` (hash 0x34e8ef2d), proved by `FvdepAudit.Package.Grammar.Proof.isComp_eq`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.componentSame` (hash 0xd8e2c37f), proved by `FvdepAudit.Package.Grammar.Proof.isComp_eq`:
 
   ```lean
   FvdepCore.Package.Grammar.isComp = FvdepCore.Manifest.isComponent
   ```
-- Statement `FvdepLedger.Rows.PackageGrammarClaims.nameTextPlain` (hash 0x7e30b744), proved by `FvdepAudit.Package.Grammar.Spelling.nameText_plain`:
+- Statement `FvdepLedger.Rows.PackageGrammarClaims.nameTextPlain` (hash 0xa501bf95), proved by `FvdepAudit.Package.Grammar.Spelling.nameText_plain`:
 
   ```lean
   ∀ (n : Lean.Name) (cs : List String),
@@ -2277,7 +2277,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ProfileRef.parse` accepts exactly a P2 profile id, alone or followed by `@` + a canonical entry version, each text back to its reference (`targetExact`: print after parse = the text, parse after print = the reference; the parse is unique).
 - Subject: `FvdepCore.Package.ProfileRef.parse`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileTargetClaims.targetExact` (hash 0xffe301e), proved by `FvdepAudit.Package.Target.Proof.target_exact`:
+- Statement `FvdepLedger.Rows.ProfileTargetClaims.targetExact` (hash 0xcd225c77), proved by `FvdepAudit.Package.Target.Proof.target_exact`:
 
   ```lean
   ∀ (s : String) (r : FvdepCore.Package.ProfileRef),
@@ -2295,7 +2295,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Registry reading: the walk (`decode` + its list loop `spine`) reads an `Expr` exactly as the accepted-forms relation, written apart, relates it (metadata, `let`/`have`, root registry module constants, `<M>.entry` references, `List.nil`/`List.cons`/the standard `++`, constructor applications over string + name literals, `Option`, enumerations); `readRaw` then `Lists.ofRaw` (as `fvdep index`'s `judge` calls them) return exactly the records the four required list constants denote + the preview list's when its module is observed (U10 R4: five constants then); the shipped record forms = the registry types' field order.
 - Subject: `FvdepCore.Index.Registry.readRaw`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryDecodeExact` (hash 0xdf5f556d), proved by `FvdepAudit.Registry.Proof.registry_decode`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryDecodeExact` (hash 0xea592ebc), proved by `FvdepAudit.Registry.Proof.registry_decode`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (f : FvdepCore.Index.Registry.Form)
@@ -2303,7 +2303,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Index.Registry.decode F reg f e env p = Except.ok v ↔
       FvdepAudit.Registry.Spec.Denotes F reg f e env p v
   ```
-- Statement `FvdepLedger.Rows.RegistryClaims.registryReadExact` (hash 0x2ebda36e), proved by `FvdepAudit.Registry.Proof.registry_read`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryReadExact` (hash 0xe5780bba), proved by `FvdepAudit.Registry.Proof.registry_read`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (r : FvdepCore.Index.Registry.Lists),
@@ -2311,7 +2311,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         Except.ok r ↔
       FvdepAudit.Registry.Spec.RegistryDenotes F r
   ```
-- Statement `FvdepLedger.Rows.RegistryClaims.registryFormsExact` (hash 0xd6bf837f), proved by `FvdepAudit.Registry.Proof.registry_forms`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryFormsExact` (hash 0xcf0ce72f), proved by `FvdepAudit.Registry.Proof.registry_forms`:
 
   ```lean
   FvdepCore.Index.Registry.moduleForm = FvdepAudit.Registry.Spec.moduleFormSpec ∧
@@ -2332,7 +2332,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `readProofs` returns exactly the obligation → theorem map (+ compat theorem) the proof registry constant denotes.
 - Subject: `FvdepCore.Index.Registry.readProofs`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryProofsExact` (hash 0x7e509209), proved by `FvdepAudit.Registry.Proof.registry_proofs`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryProofsExact` (hash 0x3dfd9659), proved by `FvdepAudit.Registry.Proof.registry_proofs`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (c : Lean.Name) (pr : FvdepCore.Index.Registry.Proofs),
@@ -2348,7 +2348,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `listLiteral` (a registry list's literal: constructor applications in field order) decodes back to exactly the values written, for plain forms (no `entry` or `any` position) + values of their shape — the certificate's lists among them.
 - Subject: `FvdepCore.Index.Registry.listLiteral`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryReencodeExact` (hash 0xe292bec9), proved by `FvdepAudit.Registry.Proof.registry_reencode`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryReencodeExact` (hash 0x1f98d839), proved by `FvdepAudit.Registry.Proof.registry_reencode`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (f : FvdepCore.Index.Registry.Form)
@@ -2359,7 +2359,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             p =
           Except.ok (FvdepAudit.Registry.Spec.listVal vs)
   ```
-- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0x74bf2cd), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0xe28ca512), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (r : FvdepCore.Index.Registry.RawLists)
@@ -2381,7 +2381,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `certificate` (the lists C-command's kernel check compares with the registry constants) = `modules`' + the root `profiles`' records with their entry annotations dropped, the preview `profiles`' exactly when its module is observed, `notices`, `removed` (`registryCertificateSelect`, written apart), each written as values whose literals decode back to exactly those values (`registryCertificateExact`).
 - Subject: `FvdepCore.Index.Registry.certificate`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0x74bf2cd), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateExact` (hash 0xe28ca512), proved by `FvdepAudit.Registry.Proof.registry_certificate`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (r : FvdepCore.Index.Registry.RawLists)
@@ -2393,7 +2393,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               p =
             Except.ok (FvdepAudit.Registry.Spec.listVal vs)
   ```
-- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateSelect` (hash 0xa1ed80dc), proved by `FvdepAudit.Registry.Proof.registry_certificate_select`:
+- Statement `FvdepLedger.Rows.RegistryClaims.registryCertificateSelect` (hash 0x8883c8ba), proved by `FvdepAudit.Registry.Proof.registry_certificate_select`:
 
   ```lean
   ∀ (r : FvdepCore.Index.Registry.RawLists),
@@ -2409,13 +2409,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Entry rules: `validate` accepts exactly the registries for which every row of C9's order holds — each listed entry's own file observed; per entry (in `modules` order) V1–V7 + C4's file check, V3's flags over `reach`'s checked constants; the unlisted entry files; V8 notices + V9 removed records, each by its id's class (U11 B2 + B3); U10's P0 (a profile listed), each published profile's P1–P10, then each preview's (each rule's clauses in order, offenders in record order), the unlisted profile entry files (U4's V10 retired at U10-C3) — the rows written apart (shared with the code: the lookups, the naming data — `strComps`, `pOf`, `capitalized` + `ecoOf`, `profilePath`, `contractOf?`, `opConsts`, `textFields` — the algebra pin + S, pinned by their own rows); a refusal is what the first failing row may report; `reach` (`reachIn`) holds exactly the library constants (of the libraries walked) reached from the roots through definition values.
 - Subject: `FvdepCore.Index.Rules.validate`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RulesClaims.validateAccepts` (hash 0x9b1a5333), proved by `FvdepAudit.Index.Rules.Proof.validate_accepts`:
+- Statement `FvdepLedger.Rows.RulesClaims.validateAccepts` (hash 0x31c2ef3d), proved by `FvdepAudit.Index.Rules.Proof.validate_accepts`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (l : FvdepCore.Index.Registry.Lists),
     FvdepCore.Index.Rules.validate F l = none ↔ FvdepAudit.Index.Rules.Spec.RegistryValid F l
   ```
-- Statement `FvdepLedger.Rows.RulesClaims.validateFirst` (hash 0x84edf439), proved by `FvdepAudit.Index.Rules.Proof.validate_first`:
+- Statement `FvdepLedger.Rows.RulesClaims.validateFirst` (hash 0x22f90915), proved by `FvdepAudit.Index.Rules.Proof.validate_first`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (l : FvdepCore.Index.Registry.Lists)
@@ -2423,14 +2423,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Index.Rules.validate F l = some f →
       FvdepAudit.Index.Rules.Spec.FirstFail (FvdepAudit.Index.Rules.Spec.specChecks F l) f
   ```
-- Statement `FvdepLedger.Rows.RulesClaims.reachExact` (hash 0x22db6cf), proved by `FvdepAudit.Index.Rules.Proof.reach_exact`:
+- Statement `FvdepLedger.Rows.RulesClaims.reachExact` (hash 0x49afb0b6), proved by `FvdepAudit.Index.Rules.Proof.reach_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (roots : List Lean.Name) (c : Lean.Name),
     c ∈ FvdepCore.Index.Rules.reach F roots ↔
       FvdepAudit.Index.Rules.Spec.ConstReach F roots c ∧ FvdepCore.Index.Rules.libDecl? F c ≠ none
   ```
-- Statement `FvdepLedger.Rows.RulesClaims.reachInExact` (hash 0x7afa0c10), proved by `FvdepAudit.Index.Rules.Proof.reachIn_exact`:
+- Statement `FvdepLedger.Rows.RulesClaims.reachInExact` (hash 0xd0660f2c), proved by `FvdepAudit.Index.Rules.Proof.reachIn_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (libs roots : List Lean.Name) (c : Lean.Name),
@@ -2448,14 +2448,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `closure F M` holds exactly the modules reachable from `M` through the import edges of `M` + the `Fvdep` modules it reaches, each once; `closureIn F libs M` likewise over the modules of `libs` (U10 P6 + P9: `Fvdep` + `FvdepPreview`).
 - Subject: `FvdepCore.Index.Rules.closure`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.RulesClaims.closureExact` (hash 0x45e14f28), proved by `FvdepAudit.Index.Rules.Proof.closure_exact`:
+- Statement `FvdepLedger.Rows.RulesClaims.closureExact` (hash 0xce61108b), proved by `FvdepAudit.Index.Rules.Proof.closure_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (M m : Lean.Name),
     (m ∈ FvdepCore.Index.Rules.closure F M ↔ FvdepAudit.Index.Rules.Spec.ImportReach F M m) ∧
       (FvdepCore.Index.Rules.closure F M).Nodup
   ```
-- Statement `FvdepLedger.Rows.RulesClaims.closureInExact` (hash 0x1b44282d), proved by `FvdepAudit.Index.Rules.Proof.closureIn_exact`:
+- Statement `FvdepLedger.Rows.RulesClaims.closureInExact` (hash 0x9e3ecab8), proved by `FvdepAudit.Index.Rules.Proof.closureIn_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (libs : List Lean.Name) (M m : Lean.Name),
@@ -2483,7 +2483,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Statement builder: `build` makes an operation's exact claim + each deviation's witness claim exactly when P7's arity clauses hold over the observed types (`buildTotal`), each as A2's form written apart — the algebra's constants applied to X, Y, A, B, the adapters, the model + the contract (`@uncurry2` for two arguments), the deviations as a list literal in record order, a witness's earlier deviations as its `before` (`exactBuild`, `witnessBuild`); P7's role types = `rolesS` written apart (`rolesExact`); P8 compares each claim with `build` over the observed spec + model types through `built?` (shared code: the two types' lookup, then `build`; after P6 + P7 both are observed + of arity 1 or 2, so `build`'s statements exist: `buildTotal`).
 - Subject: `FvdepCore.Package.Statement.build`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PackageStatementClaims.exactBuild` (hash 0xbfa0f541), proved by `FvdepAudit.Package.Statement.Proof.exactBuild`:
+- Statement `FvdepLedger.Rows.PackageStatementClaims.exactBuild` (hash 0x9d87ebd6), proved by `FvdepAudit.Package.Statement.Proof.exactBuild`:
 
   ```lean
   ∀ (o : FvdepCore.Index.Registry.ProfileOp) (spec : Lean.Name) (mt st e : Lean.Expr)
@@ -2493,7 +2493,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepAudit.Package.Statement.Spec.ArityOk mt st xs y as b ∧
           e = FvdepAudit.Package.Statement.Spec.ExactS xs y as b o spec
   ```
-- Statement `FvdepLedger.Rows.PackageStatementClaims.witnessBuild` (hash 0x7b0cd04b), proved by `FvdepAudit.Package.Statement.Proof.witnessBuild`:
+- Statement `FvdepLedger.Rows.PackageStatementClaims.witnessBuild` (hash 0x6fca8eb5), proved by `FvdepAudit.Package.Statement.Proof.witnessBuild`:
 
   ```lean
   ∀ (o : FvdepCore.Index.Registry.ProfileOp) (spec : Lean.Name) (mt st e : Lean.Expr)
@@ -2506,14 +2506,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               o.deviations[i]? = some d →
                 ws[i]? = some (FvdepAudit.Package.Statement.Spec.WitnessS xs y as b o spec i d)
   ```
-- Statement `FvdepLedger.Rows.PackageStatementClaims.buildTotal` (hash 0xcd3ffec6), proved by `FvdepAudit.Package.Statement.Proof.buildTotal`:
+- Statement `FvdepLedger.Rows.PackageStatementClaims.buildTotal` (hash 0x6687aad9), proved by `FvdepAudit.Package.Statement.Proof.buildTotal`:
 
   ```lean
   ∀ (o : FvdepCore.Index.Registry.ProfileOp) (spec : Lean.Name) (mt st : Lean.Expr),
     (FvdepCore.Package.Statement.build o spec mt st).isSome = true ↔
       ∃ xs y as b, FvdepAudit.Package.Statement.Spec.ArityOk mt st xs y as b
   ```
-- Statement `FvdepLedger.Rows.PackageStatementClaims.rolesExact` (hash 0xea34cd8b), proved by `FvdepAudit.Index.Rules.Proof.roles_eq`:
+- Statement `FvdepLedger.Rows.PackageStatementClaims.rolesExact` (hash 0xa4e9ff5d), proved by `FvdepAudit.Index.Rules.Proof.roles_eq`:
 
   ```lean
   ∀ (s : FvdepCore.Package.Statement.Shape) (o : FvdepCore.Index.Registry.ProfileOp),
@@ -2531,7 +2531,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Statuses: after `validate` accepted the lists, `statuses` returns exactly each entry's obligation statuses + axioms (C5's first failing condition → open with no axioms + its warning; else proven, trusts or open from the observed axioms outside the standard three, strictly ascending), its compat edge, and C9's warnings in order, written apart; each entry's counted compat theorem (U11 A2: a mapped theorem whose outcome names no cause, the transport locator's source); with no such statuses (a counted theorem without an observed axiom list) it refuses.
 - Subject: `FvdepCore.Index.Statuses.statuses`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatusesClaims.statusesExact` (hash 0x63499049), proved by `FvdepAudit.Index.Statuses.Proof.statuses_exact`:
+- Statement `FvdepLedger.Rows.StatusesClaims.statusesExact` (hash 0xba4b0239), proved by `FvdepAudit.Index.Statuses.Proof.statuses_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (ax : List (Lean.Name × List Lean.Name))
@@ -2551,7 +2551,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Profile statuses: `profileStatuses` returns exactly each profile entry's claim statuses (the published list, then the previews; per operation its exact claim, then its deviations' witness claims, each by C5's obligation rule under the area's proof registry) + C9's warnings in that order, written apart; with no such statuses (a claim's theorem without an observed axiom list) it refuses (the theorem + profile it names = a tested diagnostic: Decisions U4 C-registry's C9 ruling); the area's registry name = the module's components, the first replaced by `FvdepProofs` (a preview's: `FvdepProofs.Preview`), then `proofs` (`profileProofsNameExact`).
 - Subject: `FvdepCore.Index.Statuses.profileStatuses`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatusesClaims.profileStatusesExact` (hash 0xe292d428), proved by `FvdepAudit.Index.Statuses.Proof.profileStatuses_exact`:
+- Statement `FvdepLedger.Rows.StatusesClaims.profileStatusesExact` (hash 0xff30caf4), proved by `FvdepAudit.Index.Statuses.Proof.profileStatuses_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (ax : List (Lean.Name × List Lean.Name))
@@ -2561,7 +2561,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Index.Statuses.profileStatuses F ax l = Except.ok ps ↔
       FvdepAudit.Index.Statuses.Spec.ProfileStatusesSpec F ax l ps
   ```
-- Statement `FvdepLedger.Rows.StatusesClaims.profileProofsNameExact` (hash 0x74d81e31), proved by `FvdepAudit.Package.Grammar.Spelling.profileProofsName_comps`:
+- Statement `FvdepLedger.Rows.StatusesClaims.profileProofsNameExact` (hash 0x9b64c92e), proved by `FvdepAudit.Package.Grammar.Spelling.profileProofsName_comps`:
 
   ```lean
   ∀ (pre : Bool) (M : Lean.Name) (r : String) (cs : List String),
@@ -2580,7 +2580,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Digest input: `closureFilesIn` (the files an entry's digest frames: an operation entry's over `Fvdep` = `closureFiles`, a profile entry's over `Fvdep` + `FvdepPreview`) holds exactly the closure modules' (canonical path, observed bytes); its paths are distinct when every closure module is plain (string components without `/`), the frame's path premise; a canonical path = the module's string components joined by `/` + `.lean` (`modulePathPlain`).
 - Subject: `FvdepCore.Index.Statuses.closureFilesIn`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesExact` (hash 0xce62a38b), proved by `FvdepAudit.Index.Statuses.Proof.closureFiles_exact`:
+- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesExact` (hash 0x419cbc23), proved by `FvdepAudit.Index.Statuses.Proof.closureFiles_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (M : Lean.Name) (p : String) (b : ByteArray),
@@ -2590,7 +2590,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Index.Rules.modulePath m = p ∧
             ∃ x, FvdepCore.Index.Rules.modFacts? F m = some x ∧ x.file = some b
   ```
-- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesDistinct` (hash 0xb7e8c734), proved by `FvdepAudit.Index.Statuses.Proof.closureFiles_distinct`:
+- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesDistinct` (hash 0x89434adc), proved by `FvdepAudit.Index.Statuses.Proof.closureFiles_distinct`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (M : Lean.Name),
@@ -2599,7 +2599,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Index.Statuses.Spec.PlainModule m) →
       (List.map (fun x => x.fst) (FvdepCore.Index.Statuses.closureFiles F M)).Nodup
   ```
-- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesInExact` (hash 0x7f1beca0), proved by `FvdepAudit.Index.Statuses.Proof.closureFilesIn_exact`:
+- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesInExact` (hash 0x5e7807c0), proved by `FvdepAudit.Index.Statuses.Proof.closureFilesIn_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (libs : List Lean.Name) (M : Lean.Name) (p : String)
@@ -2610,7 +2610,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Index.Rules.modulePath m = p ∧
             ∃ x, FvdepCore.Index.Rules.modFacts? F m = some x ∧ x.file = some b
   ```
-- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesInDistinct` (hash 0x6fa2f511), proved by `FvdepAudit.Index.Statuses.Proof.closureFilesIn_distinct`:
+- Statement `FvdepLedger.Rows.StatusesClaims.closureFilesInDistinct` (hash 0xdc1de7e4), proved by `FvdepAudit.Index.Statuses.Proof.closureFilesIn_distinct`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (libs : List Lean.Name) (M : Lean.Name),
@@ -2619,7 +2619,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Index.Statuses.Spec.PlainModule m) →
       (List.map (fun x => x.fst) (FvdepCore.Index.Statuses.closureFilesIn F libs M)).Nodup
   ```
-- Statement `FvdepLedger.Rows.StatusesClaims.modulePathPlain` (hash 0x84a717e8), proved by `FvdepAudit.Package.Grammar.Spelling.modulePath_plain`:
+- Statement `FvdepLedger.Rows.StatusesClaims.modulePathPlain` (hash 0x3042cbb0), proved by `FvdepAudit.Package.Grammar.Spelling.modulePath_plain`:
 
   ```lean
   ∀ (m : Lean.Name) (cs : List String),
@@ -2636,7 +2636,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Index value (schema 2): after `validate` accepted the lists, `assemble` returns exactly the index value written apart — the entries' statuses, the operations = those entries strictly ascending in C6's (id, version) order, each with its digest `h` of the H3 `fvdep/entry/1` frame of its closure files; the profile entries' statuses, the profile rows (both areas) strictly ascending in the same order, each from its registry strings, area, claim statuses + digest (its closure over `Fvdep` + `FvdepPreview`); notices + removed records in registry order, the `lean-toolchain` text without surrounding whitespace — + C9's warnings (operations in `modules` order, then the profiles); with no such statuses it refuses; the value it returns holds every object's keys in ascending order (J1's member order: the index decode claims' premise, `assembleKeysAscend`).
 - Subject: `FvdepCore.Index.Assemble.assemble`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AssembleClaims.assembleExact` (hash 0x7920e63), proved by `FvdepAudit.Index.Assemble.Proof.assemble_exact`:
+- Statement `FvdepLedger.Rows.AssembleClaims.assembleExact` (hash 0xaf01256a), proved by `FvdepAudit.Index.Assemble.Proof.assemble_exact`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (ax : List (Lean.Name × List Lean.Name))
@@ -2646,7 +2646,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Index.Assemble.assemble F ax l raw h = Except.ok (v, ws) ↔
           FvdepAudit.Index.Assemble.Spec.AssembleSpec F ax l raw h v ws
   ```
-- Statement `FvdepLedger.Rows.AssembleClaims.assembleKeysAscend` (hash 0xdc24bbc1), proved by `FvdepAudit.Index.Assemble.Proof.assemble_keys`:
+- Statement `FvdepLedger.Rows.AssembleClaims.assembleKeysAscend` (hash 0x8dcba12b), proved by `FvdepAudit.Index.Assemble.Proof.assemble_keys`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (ax : List (Lean.Name × List Lean.Name))
@@ -2666,7 +2666,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: History: `history` returns exactly the violations written apart, in C9's order — the parents' divergence, then HEAD's lines, then each parent's: per baseline its operations in index order (≤ 1 line each: changed digest, vanished, removed without a toolchain change, the first removal's witness — lastCommit + toolchain), its profile rows in index order (U10 I5 + U11 B5, keyed by (area, id, version): changed digest, vanished, removed without a toolchain change, the first removal's witness), then its removed records' + notices' extension; then each working-tree removed record no decoded baseline lists or holds, when some baseline decodes (U11 B5: no witness); an undecodable index = its one line.
 - Subject: `FvdepCore.Index.History.history`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.HistoryClaims.historyExact` (hash 0xcf2e7ead), proved by `FvdepAudit.Index.History.Proof.history_exact`:
+- Statement `FvdepLedger.Rows.HistoryClaims.historyExact` (hash 0xf3ec42f8), proved by `FvdepAudit.Index.History.Proof.history_exact`:
 
   ```lean
   ∀ (work : Except String (Option FvdepCore.Index.IndexFile))
@@ -2684,7 +2684,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep index [--check]`: a completed run of the plan = exactly a run written apart — C9's stages in order (library presence, toolchain, build, load, registry form, certificate, entry rules, replay, statuses + warnings, schema 2, U10 I4's 1 MiB cap), then U11 A3's lifecycle feed (A2's projection, its locators from the same statuses, schema 1, its 1 MiB cap), each refusal its messages on stderr + exit 2, then `--check`'s reads + comparisons (`index.json` first, `lifecycle-v1.json` only when it is equal; `index.json is current` 0, each `differs` line 1) or the replaces of `index.json`, then `lifecycle-v1.json`, by the decided bytes; an interrupted run = a prefix of a completed one; every run reads these two files alone + only with `--check`, replaces them alone + only without; every output write = whole lines, no Unicode `Cc` character inside a line; `fvdep index [--check]` runs this plan with SHA-256 hex digests.
 - Subject: `FvdepCore.Index.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Index.Command.plan`
-- Statement `FvdepLedger.Rows.CommandClaims.indexExact` (hash 0xe04e9906), proved by `FvdepAudit.Index.Command.Proof.index_exact`:
+- Statement `FvdepLedger.Rows.CommandClaims.indexExact` (hash 0x7080f8cd), proved by `FvdepAudit.Index.Command.Proof.index_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -2692,14 +2692,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Index.Command.plan h check).Runs evs (some code) ↔
       FvdepAudit.Index.Command.Spec.IndexRun h check evs code
   ```
-- Statement `FvdepLedger.Rows.CommandClaims.indexPrefix` (hash 0xa4e3758e), proved by `FvdepAudit.Index.Command.Proof.index_prefix`:
+- Statement `FvdepLedger.Rows.CommandClaims.indexPrefix` (hash 0xa2265bb), proved by `FvdepAudit.Index.Command.Proof.index_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (FvdepCore.Eff × FvdepCore.Response)),
     (FvdepCore.Index.Command.plan h check).Runs evs none →
       ∃ rest code, FvdepAudit.Index.Command.Spec.IndexRun h check (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.CommandClaims.indexFiles` (hash 0xcfe1bc69), proved by `FvdepAudit.Index.Command.Proof.index_files`:
+- Statement `FvdepLedger.Rows.CommandClaims.indexFiles` (hash 0xd4f7ad6c), proved by `FvdepAudit.Index.Command.Proof.index_files`:
 
   ```lean
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -2716,7 +2716,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 (f = FvdepCore.ProjectFile.index ∨ f = FvdepCore.ProjectFile.lifecycle) ∧
                   check = false
   ```
-- Statement `FvdepLedger.Rows.CommandClaims.indexLines` (hash 0xc03dd8ba), proved by `FvdepAudit.Index.Command.Proof.index_lines`:
+- Statement `FvdepLedger.Rows.CommandClaims.indexLines` (hash 0xb16c60d2), proved by `FvdepAudit.Index.Command.Proof.index_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (check : Bool) (evs : List (FvdepCore.Eff × FvdepCore.Response))
@@ -2733,7 +2733,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       l ∈ ls →
                         ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.CommandClaims.indexCli` (hash 0xf8bf5bd0), proved by `FvdepCore.Cli.plan_index`:
+- Statement `FvdepLedger.Rows.CommandClaims.indexCli` (hash 0xb9ee23c7), proved by `FvdepCore.Cli.plan_index`:
 
   ```lean
   FvdepCore.Cli.plan ["index"] = FvdepCore.Index.Command.plan FvdepCore.Cli.sha false ∧
@@ -2759,14 +2759,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `bwrapArgs s`: bwrap reads exactly `ops s`, then the helper + the step's argv verbatim; the operations open with the isolation (every namespace unshared: no network); the writable storage = two sized tmpfs (`/fvdep/work`, `/tmp`); the environment = cleared + exactly the spec's variables; `/` + `/dev` remounted read-only after every mount; every destination in the layout. Every host path is bound read-only: `Op` has no writable bind, network or namespace-sharing constructor.
 - Subject: `FvdepCore.Sandbox.bwrapArgs`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SandboxClaims.argsRead` (hash 0x300dd265), proved by `FvdepAudit.Sandbox.Proof.bwrapArgs_read`:
+- Statement `FvdepLedger.Rows.SandboxClaims.argsRead` (hash 0xbfbf102e), proved by `FvdepAudit.Sandbox.Proof.bwrapArgs_read`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.Spec),
     FvdepAudit.Sandbox.Spec.bwrapRead (FvdepCore.Sandbox.bwrapArgs s) =
       some (FvdepCore.Sandbox.ops s, FvdepCore.Sandbox.helper :: s.argv)
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.isolationFirst` (hash 0x3e7d0b84), proved by `FvdepAudit.Sandbox.Proof.ops_isolation`:
+- Statement `FvdepLedger.Rows.SandboxClaims.isolationFirst` (hash 0x3861f94a), proved by `FvdepAudit.Sandbox.Proof.ops_isolation`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.Spec),
@@ -2777,7 +2777,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepCore.Sandbox.Op.newSession, FvdepCore.Sandbox.Op.capDropAll] ++
           rest
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.writableExact` (hash 0x17133e96), proved by `FvdepAudit.Sandbox.Proof.ops_writable`:
+- Statement `FvdepLedger.Rows.SandboxClaims.writableExact` (hash 0x7956b1fb), proved by `FvdepAudit.Sandbox.Proof.ops_writable`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.Spec),
@@ -2785,7 +2785,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       [FvdepCore.Sandbox.Op.sizedTmpfs s.workBytes "/fvdep/work",
         FvdepCore.Sandbox.Op.sizedTmpfs s.tmpBytes "/tmp"]
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.envExact` (hash 0x57c4521a), proved by `FvdepAudit.Sandbox.Proof.ops_env`:
+- Statement `FvdepLedger.Rows.SandboxClaims.envExact` (hash 0xffb786a3), proved by `FvdepAudit.Sandbox.Proof.ops_env`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.Spec),
@@ -2793,7 +2793,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Sandbox.Op.clearenv ::
         List.map (fun e => FvdepCore.Sandbox.Op.setenv e.fst e.snd) s.env
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.remountLast` (hash 0x52d5b253), proved by `FvdepAudit.Sandbox.Proof.ops_finish`:
+- Statement `FvdepLedger.Rows.SandboxClaims.remountLast` (hash 0x5de5673e), proved by `FvdepAudit.Sandbox.Proof.ops_finish`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.Spec),
@@ -2804,7 +2804,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               FvdepCore.Sandbox.Op.chdir "/fvdep/src", FvdepCore.Sandbox.Op.jsonStatusFd 3] ∧
         ∀ (o : FvdepCore.Sandbox.Op), o ∈ pre → ∀ (d : String), o ≠ FvdepCore.Sandbox.Op.remountRo d
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.destInLayout` (hash 0xe6a97ce9), proved by `FvdepAudit.Sandbox.Proof.ops_dest`:
+- Statement `FvdepLedger.Rows.SandboxClaims.destInLayout` (hash 0x404373d8), proved by `FvdepAudit.Sandbox.Proof.ops_dest`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.Spec) (o : FvdepCore.Sandbox.Op),
@@ -2821,14 +2821,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `adapterArgs s`: bwrap reads exactly `adapterOps s`, then the helper + its arguments verbatim; the operations open with R1's isolation (every namespace unshared: no network); the host binds in order, all read-only (`/usr`, each `PATH` directory + the project at their own paths, the requests at `/fvdep/in/requests`, the helper's directory at `/fvdep/step`); the writable storage = two sized tmpfs (`/fvdep/work`, `/tmp`), both before every host-path bind but `/usr`'s; the environment = cleared + `PATH` (the bound directories) + `HOME` = `/tmp`; `/` + `/dev` remounted read-only after every mount, the cwd = the project. Every host path is bound read-only: `Op` has no writable bind, network or namespace-sharing constructor.
 - Subject: `FvdepCore.Sandbox.adapterArgs`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterArgsRead` (hash 0xe6bb1208), proved by `FvdepAudit.Sandbox.Proof.adapterArgs_read`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterArgsRead` (hash 0xd0152a2a), proved by `FvdepAudit.Sandbox.Proof.adapterArgs_read`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
     FvdepAudit.Sandbox.Spec.bwrapRead (FvdepCore.Sandbox.adapterArgs s) =
       some (FvdepCore.Sandbox.adapterOps s, FvdepCore.Sandbox.helper :: s.argv)
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterIsolation` (hash 0x19f6e0fd), proved by `FvdepAudit.Sandbox.Proof.adapterOps_isolation`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterIsolation` (hash 0xf6aacd67), proved by `FvdepAudit.Sandbox.Proof.adapterOps_isolation`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
@@ -2839,7 +2839,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepCore.Sandbox.Op.newSession, FvdepCore.Sandbox.Op.capDropAll] ++
           rest
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterBinds` (hash 0xe900c574), proved by `FvdepAudit.Sandbox.Proof.adapterOps_binds`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterBinds` (hash 0xdc1fec17), proved by `FvdepAudit.Sandbox.Proof.adapterOps_binds`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
@@ -2850,7 +2850,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Sandbox.Op.roBind s.requests "/fvdep/in/requests",
           FvdepCore.Sandbox.Op.roBind s.step "/fvdep/step"]
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterWritable` (hash 0x222bdfbb), proved by `FvdepAudit.Sandbox.Proof.adapterOps_writable`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterWritable` (hash 0x23199878), proved by `FvdepAudit.Sandbox.Proof.adapterOps_writable`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
@@ -2858,7 +2858,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       [FvdepCore.Sandbox.Op.sizedTmpfs s.workBytes "/fvdep/work",
         FvdepCore.Sandbox.Op.sizedTmpfs s.tmpBytes "/tmp"]
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterEnvExact` (hash 0x58b4e582), proved by `FvdepAudit.Sandbox.Proof.adapterOps_env`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterEnvExact` (hash 0xb93ad2c), proved by `FvdepAudit.Sandbox.Proof.adapterOps_env`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
@@ -2866,7 +2866,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       [FvdepCore.Sandbox.Op.clearenv, FvdepCore.Sandbox.Op.setenv "PATH" (":".intercalate s.pathDirs),
         FvdepCore.Sandbox.Op.setenv "HOME" "/tmp"]
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterFinish` (hash 0x1c16f6d), proved by `FvdepAudit.Sandbox.Proof.adapterOps_finish`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterFinish` (hash 0xbd7e0e37), proved by `FvdepAudit.Sandbox.Proof.adapterOps_finish`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
@@ -2877,7 +2877,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               FvdepCore.Sandbox.Op.chdir s.project, FvdepCore.Sandbox.Op.jsonStatusFd 3] ∧
         ∀ (o : FvdepCore.Sandbox.Op), o ∈ pre → ∀ (d : String), o ≠ FvdepCore.Sandbox.Op.remountRo d
   ```
-- Statement `FvdepLedger.Rows.SandboxClaims.adapterTmpfsFirst` (hash 0xa926bf3d), proved by `FvdepAudit.Sandbox.Proof.adapterOps_tmpfs_first`:
+- Statement `FvdepLedger.Rows.SandboxClaims.adapterTmpfsFirst` (hash 0xa55bb709), proved by `FvdepAudit.Sandbox.Proof.adapterOps_tmpfs_first`:
 
   ```lean
   ∀ (s : FvdepCore.Sandbox.AdapterSpec),
@@ -2899,7 +2899,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `classify`: one exit-code line → `exited` (a later deadline kill changes nothing); two or more → `protocol`; none → `timedOut` when the supervisor killed the step, else `setupFailed` with bwrap's first stderr line.
 - Subject: `FvdepCore.Sandbox.classify`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SandboxClaims.outcomeExact` (hash 0x483b1b28), proved by `FvdepAudit.Sandbox.Proof.classify_exact`:
+- Statement `FvdepLedger.Rows.SandboxClaims.outcomeExact` (hash 0xca6a6406), proved by `FvdepAudit.Sandbox.Proof.classify_exact`:
 
   ```lean
   ∀ (lines : List FvdepCore.Sandbox.StatusLine) (killed : Bool) (e : String),
@@ -2924,21 +2924,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `plan nodes roots`: an order = a valid build order of the closure (each reached module once, a node, after all its imports); a refusal names a duplicate, a reached module no node provides (+ who imports it) or a nonempty set of reached modules each importing another of them; a missing or stuck refusal ⇒ no valid order exists.
 - Subject: `FvdepCore.Build.plan`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BuildClaims.planValid` (hash 0x3d536164), proved by `FvdepAudit.Build.Proof.plan_ok`:
+- Statement `FvdepLedger.Rows.BuildClaims.planValid` (hash 0x148f0e08), proved by `FvdepAudit.Build.Proof.plan_ok`:
 
   ```lean
   ∀ (nodes : List FvdepCore.Build.Node) (roots order : List String),
     FvdepCore.Build.plan nodes roots = Except.ok order →
       FvdepAudit.Build.Spec.ValidOrder nodes roots order
   ```
-- Statement `FvdepLedger.Rows.BuildClaims.planDuplicate` (hash 0x7da3733c), proved by `FvdepAudit.Build.Proof.plan_duplicate`:
+- Statement `FvdepLedger.Rows.BuildClaims.planDuplicate` (hash 0x607a6032), proved by `FvdepAudit.Build.Proof.plan_duplicate`:
 
   ```lean
   ∀ (nodes : List FvdepCore.Build.Node) (roots : List String) (n : String),
     FvdepCore.Build.plan nodes roots = Except.error (FvdepCore.Build.Refusal.duplicate n) →
       2 ≤ List.count n (List.map (fun x => x.name) nodes)
   ```
-- Statement `FvdepLedger.Rows.BuildClaims.planMissing` (hash 0x4c417378), proved by `FvdepAudit.Build.Proof.plan_missing`:
+- Statement `FvdepLedger.Rows.BuildClaims.planMissing` (hash 0x89c42743), proved by `FvdepAudit.Build.Proof.plan_missing`:
 
   ```lean
   ∀ (nodes : List FvdepCore.Build.Node) (roots : List String) (a : Option String) (t : String),
@@ -2950,7 +2950,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepAudit.Build.Spec.Reach nodes roots x ∧ FvdepAudit.Build.Spec.Imports nodes x t) ∧
             (a = none → t ∈ roots)
   ```
-- Statement `FvdepLedger.Rows.BuildClaims.planStuck` (hash 0xe7ac0a47), proved by `FvdepAudit.Build.Proof.plan_stuck`:
+- Statement `FvdepLedger.Rows.BuildClaims.planStuck` (hash 0x6d0cbf2), proved by `FvdepAudit.Build.Proof.plan_stuck`:
 
   ```lean
   ∀ (nodes : List FvdepCore.Build.Node) (roots ms : List String),
@@ -2961,7 +2961,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Build.Spec.Reach nodes roots m ∧
               ∃ i, FvdepAudit.Build.Spec.Imports nodes m i ∧ i ∈ ms
   ```
-- Statement `FvdepLedger.Rows.BuildClaims.planRefuses` (hash 0xeb457639), proved by `FvdepAudit.Build.Proof.plan_refuses`:
+- Statement `FvdepLedger.Rows.BuildClaims.planRefuses` (hash 0xb19f1cc7), proved by `FvdepAudit.Build.Proof.plan_refuses`:
 
   ```lean
   ∀ (nodes : List FvdepCore.Build.Node) (roots : List String) (r : FvdepCore.Build.Refusal),
@@ -2979,7 +2979,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `preimage k` = the canonical JSON of `keyValue k` (recipe incl. the toolchain fingerprint, module, path, the source's SHA-256, the ordered imports with their keys): within the JSON profile's bounds distinct inputs have distinct preimages, so two inputs share a key (`keyOf h` = SHA-256 of the preimage) only through a SHA-256 collision (a stated premise, never a theorem).
 - Subject: `FvdepCore.Build.preimage`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BuildClaims.preimageInjective` (hash 0xc069fb12), proved by `FvdepAudit.Build.Proof.preimage_injective`:
+- Statement `FvdepLedger.Rows.BuildClaims.preimageInjective` (hash 0x7e0f40fc), proved by `FvdepAudit.Build.Proof.preimage_injective`:
 
   ```lean
   ∀ (a b : FvdepCore.Build.KeyInput),
@@ -2997,7 +2997,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `evictPlan entries target`: from the unpinned entries in (used, key) order, the shortest prefix bringing the charged total to the target or under it — all of them when none does; a pinned entry is never named.
 - Subject: `FvdepCore.Build.evictPlan`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BuildClaims.evictExact` (hash 0x9779a8c6), proved by `FvdepAudit.Build.Proof.evict_exact`:
+- Statement `FvdepLedger.Rows.BuildClaims.evictExact` (hash 0x4c8bd0b8), proved by `FvdepAudit.Build.Proof.evict_exact`:
 
   ```lean
   ∀ (entries : List FvdepCore.Build.Entry) (target : Nat),
@@ -3026,7 +3026,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `validate h dir m files` ⇔ the manifest is schema 1, its key inputs hash to the directory's name, no artifact takes a metadata file's name, both metadata files are present, every listed artifact is present with its size + digest, every file present is an artifact or one of the two metadata files.
 - Subject: `FvdepCore.Build.validate`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BuildClaims.validateExact` (hash 0xc3959c35), proved by `FvdepAudit.Build.Proof.validate_exact`:
+- Statement `FvdepLedger.Rows.BuildClaims.validateExact` (hash 0xdca38b76), proved by `FvdepAudit.Build.Proof.validate_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (dir : String) (m : FvdepCore.Build.Manifest)
@@ -3043,7 +3043,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A step's observation as data: the child's end as the frame records it (`Child`), what descriptor 4 delivered (`Frame`), P5's view of one step (`StepResult`), derived instances (the toolchain's deriving handlers); the helper's exit code for its child (`Child.helperExit`: the child's code, 128 + the signal, 127 when not started: `helperExitExact`).
 - Subject: `FvdepCore.Phase.Child.helperExit`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseResultClaims.helperExitExact` (hash 0xa8f09869), proved by `FvdepAudit.Phase.Proof.helperExit_exact`:
+- Statement `FvdepLedger.Rows.PhaseResultClaims.helperExitExact` (hash 0x738b617d), proved by `FvdepAudit.Phase.Proof.helperExit_exact`:
 
   ```lean
   (∀ (n : Nat), (FvdepCore.Phase.Child.exited n).helperExit = n) ∧
@@ -3060,7 +3060,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `stepVerdict`: a step passes exactly on bwrap exit 0 + a complete frame recording the child's exit 0 + no size cap hit; it fails on its input exactly when bwrap + the frame agree on the child's exit code, no size cap was hit, + that code is nonzero (Lean refusing it; never a library root) or 0 with an incomplete artifact family; every other step gets `infra` (`Verdict`'s third case).
 - Subject: `FvdepCore.Phase.stepVerdict`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.verdictPass` (hash 0xe393d971), proved by `FvdepAudit.Phase.Proof.verdict_pass`:
+- Statement `FvdepLedger.Rows.PhaseClaims.verdictPass` (hash 0x25acf334), proved by `FvdepAudit.Phase.Proof.verdict_pass`:
 
   ```lean
   ∀ (s : FvdepCore.Phase.Step) (r : FvdepCore.Phase.StepResult),
@@ -3068,7 +3068,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       r.outcome = FvdepCore.Sandbox.Outcome.exited 0 ∧
         r.frame = FvdepCore.Phase.Frame.ok (FvdepCore.Phase.Child.exited 0) true ∧ r.exhausted = false
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.verdictFailed` (hash 0x2f781da4), proved by `FvdepAudit.Phase.Proof.verdict_failed`:
+- Statement `FvdepLedger.Rows.PhaseClaims.verdictFailed` (hash 0x4fa12bb5), proved by `FvdepAudit.Phase.Proof.verdict_failed`:
 
   ```lean
   ∀ (s : FvdepCore.Phase.Step) (r : FvdepCore.Phase.StepResult),
@@ -3089,7 +3089,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `drive exec steps` runs exactly the steps up to + including the first that does not pass, in order, + returns it with its verdict; every step passing ⇒ all run + `none`.
 - Subject: `FvdepCore.Phase.drive`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.driveTrace` (hash 0xd2ae82af), proved by `FvdepAudit.Phase.Proof.drive_trace`:
+- Statement `FvdepLedger.Rows.PhaseClaims.driveTrace` (hash 0x7af4dc49), proved by `FvdepAudit.Phase.Proof.drive_trace`:
 
   ```lean
   ∀ (answer : FvdepCore.Phase.Step → FvdepCore.Phase.StepResult)
@@ -3117,20 +3117,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `stem` (`A.B` → `A/B`): a module's dot-separated components joined by `/` (the paths `compileArgv`, `family` + `sourceFiles` build); distinct module names without `/` (U3 T3's) have distinct stems, so the frames of `implSources` + `proofSources` name distinct files.
 - Subject: `FvdepCore.Phase.stem`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.stemComponents` (hash 0x91059c37), proved by `FvdepAudit.Phase.Proof.stem_components`:
+- Statement `FvdepLedger.Rows.PhaseClaims.stemComponents` (hash 0x1b049681), proved by `FvdepAudit.Phase.Proof.stem_components`:
 
   ```lean
   ∀ (cs : List String),
     (∀ (c : String), c ∈ cs → ¬'.' ∈ c.toList) →
       FvdepCore.Phase.stem (".".intercalate cs) = "/".intercalate cs
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.stemInjective` (hash 0xa9b4aecf), proved by `FvdepAudit.Phase.Proof.stem_injective`:
+- Statement `FvdepLedger.Rows.PhaseClaims.stemInjective` (hash 0xc551e03c), proved by `FvdepAudit.Phase.Proof.stem_injective`:
 
   ```lean
   ∀ (a b : String),
     ¬'/' ∈ a.toList → ¬'/' ∈ b.toList → FvdepCore.Phase.stem a = FvdepCore.Phase.stem b → a = b
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.sourceFilesDistinct` (hash 0xe4896722), proved by `FvdepAudit.Phase.Proof.source_files_distinct`:
+- Statement `FvdepLedger.Rows.PhaseClaims.sourceFilesDistinct` (hash 0x72d88b1e), proved by `FvdepAudit.Phase.Proof.source_files_distinct`:
 
   ```lean
   ∀ (ms : List (String × ByteArray)),
@@ -3138,7 +3138,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (∀ (m : String × ByteArray), m ∈ ms → ¬'/' ∈ m.fst.toList) →
         (List.map (fun x => x.fst) (FvdepCore.Phase.sourceFiles ms)).Nodup
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.sourceFilesExact` (hash 0xcbc6dc5c), proved by `FvdepAudit.Phase.Proof.source_files_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.sourceFilesExact` (hash 0x9e06cf1f), proved by `FvdepAudit.Phase.Proof.source_files_exact`:
 
   ```lean
   ∀ (ms : List (String × ByteArray)) (p : String) (b : ByteArray),
@@ -3154,7 +3154,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `snapNames`, `snapDecide`, `snapRead`: names pass exactly when plain + unrepeated; a component is descended into exactly when a directory on the way, read exactly when the module's regular file within both caps (under the smaller); a read is accepted exactly when within its cap.
 - Subject: `FvdepCore.Phase.snapDecide`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.snapReads` (hash 0xf4634e8e), proved by `FvdepAudit.Phase.Proof.snap_reads`:
+- Statement `FvdepLedger.Rows.PhaseClaims.snapReads` (hash 0xd111ea48), proved by `FvdepAudit.Phase.Proof.snap_reads`:
 
   ```lean
   ∀ (l : FvdepCore.Phase.SourceLimits) (used : Nat) (leaf : Bool) (o : FvdepCore.Phase.Opened)
@@ -3166,20 +3166,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             size ≤ l.fileBytes ∧
               used + size ≤ l.totalBytes ∧ cap = min l.fileBytes (l.totalBytes - used)
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.snapDescends` (hash 0x7676b17e), proved by `FvdepAudit.Phase.Proof.snap_descends`:
+- Statement `FvdepLedger.Rows.PhaseClaims.snapDescends` (hash 0x46142ee6), proved by `FvdepAudit.Phase.Proof.snap_descends`:
 
   ```lean
   ∀ (l : FvdepCore.Phase.SourceLimits) (used : Nat) (leaf : Bool) (o : FvdepCore.Phase.Opened),
     FvdepCore.Phase.snapDecide l used leaf o = FvdepCore.Phase.Snap.descend ↔
       leaf = false ∧ ∃ size, o = FvdepCore.Phase.Opened.file FvdepCore.Phase.Kind.directory size
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.snapReadAccepts` (hash 0x83b1d415), proved by `FvdepAudit.Phase.Proof.snap_read_accepts`:
+- Statement `FvdepLedger.Rows.PhaseClaims.snapReadAccepts` (hash 0xb9309c62), proved by `FvdepAudit.Phase.Proof.snap_read_accepts`:
 
   ```lean
   ∀ (l : FvdepCore.Phase.SourceLimits) (used cap n total : Nat),
     FvdepCore.Phase.snapRead l used cap n = Except.ok total ↔ n ≤ cap ∧ total = used + n
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.snapNamesNone` (hash 0x56e46787), proved by `FvdepAudit.Phase.Proof.snap_names_none`:
+- Statement `FvdepLedger.Rows.PhaseClaims.snapNamesNone` (hash 0x54fe01c8), proved by `FvdepAudit.Phase.Proof.snap_names_none`:
 
   ```lean
   ∀ (ms : List String),
@@ -3188,7 +3188,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           m ∈ ms → ((m.splitOn ".").all fun c => FvdepCore.Manifest.isComponent c.toList) = true) ∧
         ms.Nodup
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.snapReadRefuses` (hash 0xda9a8d9d), proved by `FvdepAudit.Phase.Proof.snap_read_refuses`:
+- Statement `FvdepLedger.Rows.PhaseClaims.snapReadRefuses` (hash 0x4ca6cf5c), proved by `FvdepAudit.Phase.Proof.snap_read_refuses`:
 
   ```lean
   ∀ (l : FvdepCore.Phase.SourceLimits) (used n : Nat),
@@ -3205,7 +3205,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               FvdepCore.Phase.snapRead l used (min l.fileBytes (l.totalBytes - used)) n =
                 Except.error (FvdepCore.Phase.Refusal.grewTotal l.totalBytes))
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.snapNamesSome` (hash 0x58c36e7f), proved by `FvdepAudit.Phase.Proof.snap_names_some`:
+- Statement `FvdepLedger.Rows.PhaseClaims.snapNamesSome` (hash 0xa35dcfc7), proved by `FvdepAudit.Phase.Proof.snap_names_some`:
 
   ```lean
   ∀ (ms : List String) (m : String) (r : FvdepCore.Phase.Refusal),
@@ -3225,35 +3225,35 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `importClass`: an import is the consumer's own refusal exactly when no listed, phase-1, toolchain or library-held module bears its name; it reads the library exactly when the library holds it + nothing earlier matches.
 - Subject: `FvdepCore.Phase.importClass`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.importAbsent` (hash 0xb20c4c8d), proved by `FvdepAudit.Phase.Proof.import_absent`:
+- Statement `FvdepLedger.Rows.PhaseClaims.importAbsent` (hash 0x3f6918f8), proved by `FvdepAudit.Phase.Proof.import_absent`:
 
   ```lean
   ∀ (listed built : List String) (present : String → Bool) (m : String),
     FvdepCore.Phase.importClass listed built present m = FvdepCore.Phase.ImportClass.absent ↔
       ¬m ∈ listed ∧ ¬m ∈ built ∧ FvdepCore.Build.toolchainModule m = false ∧ present m = false
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.importLibrary` (hash 0xe50ccdb2), proved by `FvdepAudit.Phase.Proof.import_library`:
+- Statement `FvdepLedger.Rows.PhaseClaims.importLibrary` (hash 0x3c0537bf), proved by `FvdepAudit.Phase.Proof.import_library`:
 
   ```lean
   ∀ (listed built : List String) (present : String → Bool) (m : String),
     FvdepCore.Phase.importClass listed built present m = FvdepCore.Phase.ImportClass.library ↔
       ¬m ∈ listed ∧ ¬m ∈ built ∧ FvdepCore.Build.toolchainModule m = false ∧ present m = true
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.importListed` (hash 0xddb1b917), proved by `FvdepAudit.Phase.Proof.import_listed`:
+- Statement `FvdepLedger.Rows.PhaseClaims.importListed` (hash 0x7bd2ac3c), proved by `FvdepAudit.Phase.Proof.import_listed`:
 
   ```lean
   ∀ (listed built : List String) (present : String → Bool) (m : String),
     FvdepCore.Phase.importClass listed built present m = FvdepCore.Phase.ImportClass.listed ↔
       m ∈ listed
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.importBuilt` (hash 0x571460bb), proved by `FvdepAudit.Phase.Proof.import_built`:
+- Statement `FvdepLedger.Rows.PhaseClaims.importBuilt` (hash 0xfa4af930), proved by `FvdepAudit.Phase.Proof.import_built`:
 
   ```lean
   ∀ (listed built : List String) (present : String → Bool) (m : String),
     FvdepCore.Phase.importClass listed built present m = FvdepCore.Phase.ImportClass.built ↔
       ¬m ∈ listed ∧ m ∈ built
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.importToolchain` (hash 0xeaac671d), proved by `FvdepAudit.Phase.Proof.import_toolchain`:
+- Statement `FvdepLedger.Rows.PhaseClaims.importToolchain` (hash 0xcdad0455), proved by `FvdepAudit.Phase.Proof.import_toolchain`:
 
   ```lean
   ∀ (listed built : List String) (present : String → Bool) (m : String),
@@ -3270,7 +3270,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `observe1`/`observe2`: `ok` exactly when every step passed, `failed r` exactly when the stopping step failed with `r` (phase 2 bound to its e1), its infrastructure otherwise; `handoff`: phase 2 runs on `e1` exactly when phase 1 observed `ok e1`; the driver never stops on a passing step.
 - Subject: `FvdepCore.Phase.observe1`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.observe1Exact` (hash 0x7351a5e5), proved by `FvdepAudit.Phase.Proof.observe1_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.observe1Exact` (hash 0x5aace2), proved by `FvdepAudit.Phase.Proof.observe1_exact`:
 
   ```lean
   ∀ (o : Option (FvdepCore.Phase.Step × FvdepCore.Phase.Verdict)) (e1 : String),
@@ -3284,7 +3284,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           o = some (s, FvdepCore.Phase.Verdict.infra c d) →
             FvdepCore.Phase.observe1 o e1 = FvdepCore.Evidence.Obs.infra c d
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.observe2Exact` (hash 0xbf390608), proved by `FvdepAudit.Phase.Proof.observe2_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.observe2Exact` (hash 0xaec268c5), proved by `FvdepAudit.Phase.Proof.observe2_exact`:
 
   ```lean
   ∀ (o : Option (FvdepCore.Phase.Step × FvdepCore.Phase.Verdict)) (e1 e2 : String),
@@ -3299,14 +3299,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           o = some (s, FvdepCore.Phase.Verdict.infra c d) →
             FvdepCore.Phase.observe2 e1 o e2 = FvdepCore.Evidence.Obs.infra c d
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.handoffExact` (hash 0xdc081642), proved by `FvdepAudit.Phase.Proof.handoff_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.handoffExact` (hash 0x8122ac9), proved by `FvdepAudit.Phase.Proof.handoff_exact`:
 
   ```lean
   ∀ (o : FvdepCore.Evidence.Obs) (e1 : String),
     FvdepCore.Phase.handoff o = some e1 ↔
       o = FvdepCore.Evidence.Obs.phase1 (FvdepCore.Evidence.Built.ok e1)
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.driveStopsNotPass` (hash 0x687717f0), proved by `FvdepAudit.Phase.Proof.drive_stops_not_pass`:
+- Statement `FvdepLedger.Rows.PhaseClaims.driveStopsNotPass` (hash 0x2b27570c), proved by `FvdepAudit.Phase.Proof.drive_stops_not_pass`:
 
   ```lean
   ∀ (answer : FvdepCore.Phase.Step → FvdepCore.Phase.StepResult)
@@ -3326,7 +3326,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `steps`: each compile in K2's order, then the roots check, then the export; `family`: `.olean`, `.ilean`, `.c` + under a `module` header `.olean.server`, `.olean.private`, `.ir`, `.ir.sig`.
 - Subject: `FvdepCore.Phase.steps`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.stepsPlan` (hash 0x43270957), proved by `FvdepAudit.Phase.Proof.steps_plan`:
+- Statement `FvdepLedger.Rows.PhaseClaims.stepsPlan` (hash 0x33409e9e), proved by `FvdepAudit.Phase.Proof.steps_plan`:
 
   ```lean
   ∀ (order : List String),
@@ -3334,7 +3334,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       List.map FvdepCore.Phase.Step.compile order ++
         [FvdepCore.Phase.Step.consumerRoots, FvdepCore.Phase.Step.exportStep]
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.familyExact` (hash 0x9cc88ade), proved by `FvdepAudit.Phase.Proof.family_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.familyExact` (hash 0x47b7364a), proved by `FvdepAudit.Phase.Proof.family_exact`:
 
   ```lean
   ∀ (isModule : Bool) (m f : String),
@@ -3346,12 +3346,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 f = FvdepCore.Phase.stem m ++ ".ir" ∨ f = FvdepCore.Phase.stem m ++ ".ir.sig") ∨
           f = FvdepCore.Phase.stem m ++ ".ilean" ∨ f = FvdepCore.Phase.stem m ++ ".c"
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.familyNodup` (hash 0xcea88ec), proved by `FvdepAudit.Phase.Proof.family_nodup`:
+- Statement `FvdepLedger.Rows.PhaseClaims.familyNodup` (hash 0xd7ac5084), proved by `FvdepAudit.Phase.Proof.family_nodup`:
 
   ```lean
   ∀ (isModule : Bool) (m : String), (FvdepCore.Phase.family isModule m).Nodup
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.phasePlanFirst` (hash 0x90051d5f), proved by `FvdepAudit.Phase.Proof.phase_plan_first`:
+- Statement `FvdepLedger.Rows.PhaseClaims.phasePlanFirst` (hash 0xb26cf90), proved by `FvdepAudit.Phase.Proof.phase_plan_first`:
 
   ```lean
   ∀ (order : List String),
@@ -3369,7 +3369,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `compileArgv`: under `consumer/1` = `lean --json -j 4 -R /fvdep/src`, the three outputs under `/fvdep/work/out`, the source as `./A/B.lean` last; under `library/1` the same with `-D <name>=<value>` per `libraryOptions` entry before the outputs; both recipes search `/fvdep/lib` then `/fvdep/prior` (`stepEnv`: the compile environment + that `LEAN_PATH`), keep their release + fingerprint + differ in id + options alone.
 - Subject: `FvdepCore.Phase.compileArgv`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PhaseClaims.compileArgvExact` (hash 0x6d16faef), proved by `FvdepAudit.Phase.Proof.compile_argv_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.compileArgvExact` (hash 0xc6ad2440), proved by `FvdepAudit.Phase.Proof.compile_argv_exact`:
 
   ```lean
   ∀ (rel fp m : String),
@@ -3387,7 +3387,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             "/fvdep/work/out/" ++ FvdepCore.Phase.stem m ++ ".c",
             "./" ++ FvdepCore.Phase.stem m ++ ".lean"]
   ```
-- Statement `FvdepLedger.Rows.PhaseClaims.recipesExact` (hash 0xafc5fd17), proved by `FvdepAudit.Phase.Proof.recipes_exact`:
+- Statement `FvdepLedger.Rows.PhaseClaims.recipesExact` (hash 0x21afedb8), proved by `FvdepAudit.Phase.Proof.recipes_exact`:
 
   ```lean
   ∀ (rel fp : String),
@@ -3421,7 +3421,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read`: one `leanexport` output → each declaration's name, kind, level params, type + value, every record validated in full under the pinned profile (dense indices, no `mdata`, J's bounds), or the first violating line + its class (`readAccepts`, `readFirst`).
 - Subject: `FvdepCore.Export.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ExportClaims.readAccepts` (hash 0xe7b2c6e4), proved by `FvdepAudit.Export.Proof.read_accepts`:
+- Statement `FvdepLedger.Rows.ExportClaims.readAccepts` (hash 0xf2f910e3), proved by `FvdepAudit.Export.Proof.read_accepts`:
 
   ```lean
   ∀ (githash version : String) (b : ByteArray) (ds : List FvdepCore.Export.Decl),
@@ -3431,7 +3431,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepAudit.Protocol.Spec.linesSpec b.data.toList) (Except.ok t) ∧
           ds = t.decls.toList
   ```
-- Statement `FvdepLedger.Rows.ExportClaims.readFirst` (hash 0x8a612dca), proved by `FvdepAudit.Export.Proof.read_first`:
+- Statement `FvdepLedger.Rows.ExportClaims.readFirst` (hash 0x28f165b2), proved by `FvdepAudit.Export.Proof.read_first`:
 
   ```lean
   ∀ (githash version : String) (b : ByteArray) (k : Nat) (c : FvdepCore.Export.Class),
@@ -3451,7 +3451,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `readTables`: one `leanexport` output → the final tables of the run (U5b's projection + the expression + declaration records as read, in line order: `rawExprs`, `rawDecls`), every record validated in full, or the first violating line (`readTablesAccepts`; the refusal side = `readFirst` through `read`).
 - Subject: `FvdepCore.Export.readTables`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ExportClaims.readTablesAccepts` (hash 0x43ac2e38), proved by `FvdepAudit.Export.Proof.read_tables`:
+- Statement `FvdepLedger.Rows.ExportClaims.readTablesAccepts` (hash 0x9ac3376f), proved by `FvdepAudit.Export.Proof.read_tables`:
 
   ```lean
   ∀ (githash version : String) (b : ByteArray) (t : FvdepCore.Export.Tables),
@@ -3469,7 +3469,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `eqExpr`: two exports' expressions compared by index pairs over their raw records (names, levels + expressions; binder names, binder info + `nondep` never compared), each pair once per judge run (a memo the run's comparisons share), one unit of the work budget per pair taken: within the budget `.equal` ⇒ U4's alpha-equivalence of the denoted expressions, `.differ` ⇒ not, the memo stays sound (`eqExprExact`); `.exhausted` = no verdict (S + G count it a failure).
 - Subject: `FvdepCore.Judge.eqExpr`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JudgeClaims.eqExprExact` (hash 0x5b11611d), proved by `FvdepAudit.Judge.Proof.eqExpr_exact`:
+- Statement `FvdepLedger.Rows.JudgeClaims.eqExprExact` (hash 0xcf78b01c), proved by `FvdepAudit.Judge.Proof.eqExpr_exact`:
 
   ```lean
   ∀ (githash version : String) (b1 b2 : ByteArray) (t1 t2 : FvdepCore.Export.Tables) (i j fuel : Nat)
@@ -3497,7 +3497,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `declEq`: two constants (X6's per-constant records, every field) compared — the kind, flags, numbers, hints, safety, quotient kind, list lengths + rule `nfields` exactly, names + expressions through `eqExpr`'s walk: within the budget `.equal` ⇒ `EntryEq` (field by field), `.differ` ⇒ not, the memo stays sound (`declEqExact`).
 - Subject: `FvdepCore.Judge.declEq`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JudgeClaims.declEqExact` (hash 0x2640a68b), proved by `FvdepAudit.Judge.Proof.declEq_exact`:
+- Statement `FvdepLedger.Rows.JudgeClaims.declEqExact` (hash 0xe16530a5), proved by `FvdepAudit.Judge.Proof.declEq_exact`:
 
   ```lean
   ∀ (githash version : String) (b1 b2 : ByteArray) (t1 t2 : FvdepCore.Export.Tables)
@@ -3524,7 +3524,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `viewOf`: the reader's tables + an index of their constants (X6's per-constant records) by denoted name: on an export the reader accepts, a name finds exactly its constant (`viewLookup`; X8: one declaration per name).
 - Subject: `FvdepCore.Judge.viewOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatementClaims.viewLookup` (hash 0x16dc7a93), proved by `FvdepAudit.Judge.Proof.view_lookup`:
+- Statement `FvdepLedger.Rows.StatementClaims.viewLookup` (hash 0x756b46d), proved by `FvdepAudit.Judge.Proof.view_lookup`:
 
   ```lean
   ∀ (githash version : String) (b : ByteArray) (t : FvdepCore.Export.Tables) (n : Lean.Name)
@@ -3542,7 +3542,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `statement`: e2's proof constant vs the template over e1's trusted constants — fn `@Eq.{u} T impl spec` (T = the spec's type), abi `@Eq.{u} T impl (shape spec)` (T = the codomain of the shape's closed nondependent arrow type), Part B's `prop` = the obligation constant itself (a safe definition of type `Prop` without level parameters), `compat` = `@Eq.{u} T new old` (T = the new spec's type), u = the proof's own `Eq` level, T compared by `eqExpr`: infrastructure exactly without the trusted data (part A: T; part B: an absent root — a present root of another form = the mismatch), `.matched` ⇒ `Holds` (the memo kept sound), `Holds` ⇒ matched or `exhausted` (`statementExact`); `exhausted` only with no work unit left (`statementStop`); the causes' texts = J4's tested detail lines.
 - Subject: `FvdepCore.Judge.statement`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatementClaims.statementExact` (hash 0x827a1557), proved by `FvdepAudit.Judge.Proof.statement_exact`:
+- Statement `FvdepLedger.Rows.StatementClaims.statementExact` (hash 0x294129c6), proved by `FvdepAudit.Judge.Proof.statement_exact`:
 
   ```lean
   ∀ (githash version : String) (b1 b2 : ByteArray) (t1 t2 : FvdepCore.Export.Tables)
@@ -3569,7 +3569,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       (¬∃ T, FvdepAudit.Judge.Statement.Spec.Target t1 r T) →
                         ∃ c, o.fst = FvdepCore.Judge.Outcome.mismatch c)
   ```
-- Statement `FvdepLedger.Rows.StatementClaims.statementStop` (hash 0xc52e9793), proved by `FvdepAudit.Judge.Proof.statement_stop`:
+- Statement `FvdepLedger.Rows.StatementClaims.statementStop` (hash 0xb2ee649), proved by `FvdepAudit.Judge.Proof.statement_stop`:
 
   ```lean
   ∀ (v1 v2 : FvdepCore.Judge.View) (r : FvdepCore.Judge.Request) (fuel : Nat)
@@ -3588,7 +3588,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `statementDigest h x` = `h (templateBytes x)`: the template's canonical J text over the request's names as written — its six members (the form tagging the kind: `eq`, `prop`, `compat`) + a compat's `target` spelled in `templateLayout` — (`statementDigestExact`); on names within J's string bound the bytes determine the request (`templateInjective`); the digest's separation = SHA-256's collision resistance over those bytes (never premised).
 - Subject: `FvdepCore.Judge.statementDigest`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StatementClaims.templateLayout` (hash 0xe35f0e7), proved by `FvdepAudit.Judge.Proof.template_layout`:
+- Statement `FvdepLedger.Rows.StatementClaims.templateLayout` (hash 0xd803369b), proved by `FvdepAudit.Judge.Proof.template_layout`:
 
   ```lean
   ∀ (x : FvdepCore.Judge.Template),
@@ -3609,13 +3609,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               ("spec", FvdepCore.Json.Value.str x.spec)] ++
             List.map (fun t => ("target", FvdepCore.Json.Value.str t)) x.target.toList))
   ```
-- Statement `FvdepLedger.Rows.StatementClaims.statementDigestExact` (hash 0x725535fa), proved by `FvdepAudit.Judge.Proof.statementDigest_exact`:
+- Statement `FvdepLedger.Rows.StatementClaims.statementDigestExact` (hash 0xe1078268), proved by `FvdepAudit.Judge.Proof.statementDigest_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (x : FvdepCore.Judge.Template),
     FvdepCore.Judge.statementDigest h x = h (FvdepCore.Judge.templateBytes x)
   ```
-- Statement `FvdepLedger.Rows.StatementClaims.templateInjective` (hash 0x1fb5f727), proved by `FvdepAudit.Judge.Proof.template_injective`:
+- Statement `FvdepLedger.Rows.StatementClaims.templateInjective` (hash 0x26dd48f8), proved by `FvdepAudit.Judge.Proof.template_injective`:
 
   ```lean
   ∀ (x y : FvdepCore.Judge.Template),
@@ -3635,7 +3635,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `graph`: G3 walks e1 from G1's roots (the template's constants + the mandatory inventory) through each constant's uses (G2: Lean's `runForUsedConsts` over the raw records, each expression scanned once per export), every reached name declared in e2 field for field (`declEq`, S's memo + budget); then G5 (no reached `opaque` outside the reviewed list); then G6 (the proof's closure in e2 declared, its axioms recorded): `.matched` ⇒ `GraphHolds` ∧ `OpaqueHolds` ∧ `ProofHolds` + the axioms returned = exactly the reached ones, once each; infrastructure ⇒ e1 lacks a reached name; all three ⇒ matched or `exhausted` (`graphExact`); every reached constant e1 declares agreeing with e2 + a reached name e1 lacks ⇒ infrastructure or `exhausted` (`graphInfra`); `exhausted` only with no work unit left (`graphStop`); the walk order + the causes' texts = J4's tested detail lines.
 - Subject: `FvdepCore.Judge.graph`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GraphClaims.graphExact` (hash 0xea7db0ea), proved by `FvdepAudit.Judge.Proof.graph_exact`:
+- Statement `FvdepLedger.Rows.GraphClaims.graphExact` (hash 0x50171a34), proved by `FvdepAudit.Judge.Proof.graph_exact`:
 
   ```lean
   ∀ (githash version : String) (b1 b2 : ByteArray) (t1 t2 : FvdepCore.Export.Tables)
@@ -3670,7 +3670,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       o.fst = FvdepCore.Judge.Outcome.matched ∨
                         o.fst = FvdepCore.Judge.Outcome.exhausted)
   ```
-- Statement `FvdepLedger.Rows.GraphClaims.graphInfra` (hash 0xb9cdae4f), proved by `FvdepAudit.Judge.Proof.graph_infra`:
+- Statement `FvdepLedger.Rows.GraphClaims.graphInfra` (hash 0x9f5759d0), proved by `FvdepAudit.Judge.Proof.graph_infra`:
 
   ```lean
   ∀ (githash version : String) (b1 b2 : ByteArray) (t1 t2 : FvdepCore.Export.Tables)
@@ -3697,7 +3697,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 (∃ d, o.fst = FvdepCore.Judge.Outcome.infra d) ∨
                   o.fst = FvdepCore.Judge.Outcome.exhausted
   ```
-- Statement `FvdepLedger.Rows.GraphClaims.graphStop` (hash 0x4e15f07), proved by `FvdepAudit.Judge.Proof.graph_stop`:
+- Statement `FvdepLedger.Rows.GraphClaims.graphStop` (hash 0x4e7622c2), proved by `FvdepAudit.Judge.Proof.graph_stop`:
 
   ```lean
   ∀ (v1 v2 : FvdepCore.Judge.View) (r : FvdepCore.Judge.Request) (opaques : List Lean.Name)
@@ -3716,7 +3716,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `axiomText`: an allowlisted axiom (U4's `std`) → its plain name, any other → `«…»` over its components, `\`, `«`, `»` + `.` escaped (at most 255 characters inside): an axiom's text is an allowlisted string exactly when its structured name is allowlisted (`axiomTextExact`); the quoted form = tested presentation.
 - Subject: `FvdepCore.Judge.axiomText`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GraphClaims.axiomTextExact` (hash 0x568cb915), proved by `FvdepAudit.Judge.Proof.axiomText_exact`:
+- Statement `FvdepLedger.Rows.GraphClaims.axiomTextExact` (hash 0x97b377f), proved by `FvdepAudit.Judge.Proof.axiomText_exact`:
 
   ```lean
   ∀ (n : Lean.Name),
@@ -3730,10 +3730,10 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Judge.Kernel`
 
 - Contract: U7 K1–K3
-- Claim: `kernelStatus`: U5's step observation first (setup + protocol failures, an unreadable or over-cap frame, a status the helper contradicts, a data file, a full tmpfs, a child that never started → infrastructure; the deadline → `timeout`), then each kernel's table over the child's exit code + the bytes it printed: accept exactly on the kernel's accept line(s) with both streams whole + stderr empty, reject + decline on their prefixes, every other outcome a crash (`kernelStatusExact`); the kernels' texts = the named constants (reviewed against K2's measurements); K1's step layout + argv + K3's config bytes = tested data; each kernel's own verdict = residue `kernels` (U7-D2).
+- Claim: `kernelStatus`: U5's step observation first (setup + protocol failures, an unreadable or over-cap frame, a status the helper contradicts, a data file, a full tmpfs, a child that never started → infrastructure; the deadline → `timeout`), then each kernel's table over the child's exit code + the bytes it printed: accept exactly on the kernel's accept line(s) with both streams whole + stderr empty (con-leche's: past its leading notes, whole lines of its receipt or its statistics), reject + decline on their prefixes (con-leche's: past the same notes), every other outcome a crash (`kernelStatusExact`); the kernels' texts = the named constants (reviewed against K2's measurements); K1's step layout + argv + K3's config bytes = tested data; each kernel's own verdict = residue `kernels` (U7-D2).
 - Subject: `FvdepCore.Judge.kernelStatus`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.KernelClaims.kernelStatusExact` (hash 0x6a42168a), proved by `FvdepAudit.Judge.Proof.kernelStatus_exact`:
+- Statement `FvdepLedger.Rows.KernelClaims.kernelStatusExact` (hash 0x56f9bcfe), proved by `FvdepAudit.Judge.Proof.kernelStatus_exact`:
 
   ```lean
   ∀ (k : FvdepCore.Evidence.Kernel) (r : FvdepCore.Judge.KernelRun),
@@ -3766,7 +3766,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `stages`: e1 + e2 read once each (a trusted-side read or parse fault = infrastructure, the solution's unreadable export = a statement mismatch), then S → G → A, the first failure or infrastructure stopping every later stage: the kernel phase is reached only on two parsed exports whose statement, graph + proof closure hold, every reached axiom allowlisted, the stages then observing exactly statement + graph + axioms, the axiom names = the reached axioms' texts (`stagesSound`); on such exports it is reached unless S ran out of W or S matched + G ran out (`stagesComplete`); J3's export roots (`exportRoots1`, `exportRoots2`, `trustedRoots`) + `judgeObs`'s kernel observations = tested data (`tests/judge`: the launch cases).
 - Subject: `FvdepCore.Judge.stages`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JudgePlanClaims.stagesSound` (hash 0x3238d217), proved by `FvdepAudit.Judge.Proof.stages_sound`:
+- Statement `FvdepLedger.Rows.JudgePlanClaims.stagesSound` (hash 0x6fca8e91), proved by `FvdepAudit.Judge.Proof.stages_sound`:
 
   ```lean
   ∀ (p : FvdepCore.Judge.VProfile) (githash version : String) (r : FvdepCore.Judge.Request)
@@ -3795,7 +3795,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                                 FvdepAudit.Judge.Graph.Spec.ReachedAxiom t2 r c →
                                   FvdepCore.Judge.axiomText c ∈ p.allowlist
   ```
-- Statement `FvdepLedger.Rows.JudgePlanClaims.stagesComplete` (hash 0xa913a33f), proved by `FvdepAudit.Judge.Proof.stages_complete`:
+- Statement `FvdepLedger.Rows.JudgePlanClaims.stagesComplete` (hash 0x1cc0a8b0), proved by `FvdepAudit.Judge.Proof.stages_complete`:
 
   ```lean
   ∀ (p : FvdepCore.Judge.VProfile) (githash version : String) (r : FvdepCore.Judge.Request)
@@ -3833,7 +3833,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Memo`: a lookup answers exactly with the first recordable answer (a completed status: accept, reject, crash, decline — never infrastructure or a timeout) the command's run events gave under that very key (the full invocation context, the kernel, the staged e2's digest) — sound (an earlier event of this key) + local (never another key's) (`reuseExact`); the live memo admission's kernel phase keeps (one `record` per miss) = `Memo.ofEvents` of its runs so far (`recordStep`).
 - Subject: `FvdepCore.Judge.Memo.record`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JudgeReuseClaims.reuseExact` (hash 0xe11d79e5), proved by `FvdepAudit.Judge.Proof.reuse_exact`:
+- Statement `FvdepLedger.Rows.JudgeReuseClaims.reuseExact` (hash 0x9a629d0e), proved by `FvdepAudit.Judge.Proof.reuse_exact`:
 
   ```lean
   ∀ (es : List (FvdepCore.Judge.ReuseKey × FvdepCore.Judge.Answer)) (k : FvdepCore.Judge.ReuseKey),
@@ -3841,7 +3841,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       Option.map (fun x => x.snd)
         (List.find? (fun e => e.fst == k && FvdepAudit.Judge.Reuse.Spec.recordableS e.snd.fst) es)
   ```
-- Statement `FvdepLedger.Rows.JudgeReuseClaims.recordStep` (hash 0x2576024b), proved by `FvdepAudit.Judge.Proof.record_step`:
+- Statement `FvdepLedger.Rows.JudgeReuseClaims.recordStep` (hash 0xbaf8d5f2), proved by `FvdepAudit.Judge.Proof.record_step`:
 
   ```lean
   ∀ (es : List (FvdepCore.Judge.ReuseKey × FvdepCore.Judge.Answer))
@@ -3858,7 +3858,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `withinF F reg k e env p`: a walk's countdown over C2's read-through facts = `k` minus its expanded size (every node at every use: a `let` value at each variable, an `<M>.entry` value or a registry-module definition at each reference, once per path), `none` past `k` (`decodeBudget`); the admission plan runs C2's uncharged decode only after it accepts (U7-B-P).
 - Subject: `FvdepCore.Index.Registry.withinF`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BudgetClaims.decodeBudget` (hash 0xfb7ec72c), proved by `FvdepAudit.Index.Budget.Proof.withinF_eq`:
+- Statement `FvdepLedger.Rows.BudgetClaims.decodeBudget` (hash 0xab19d054), proved by `FvdepAudit.Index.Budget.Proof.withinF_eq`:
 
   ```lean
   ∀ (F : FvdepCore.Index.Registry.Facts) (reg : Lean.Name) (k : Nat) (e : Lean.Expr)
@@ -3878,7 +3878,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `AbiType.toFacts` stores the class the observation driver computes (`AbiType.classOf`) in V5's slot: V5's verdict over the class = V5's verdict over the type it stands for (`abiAdapter`: the verdict, not the four-way class — which class `classOf` names = tested, `lake test` `observe:` + reviewer-26 J7).
 - Subject: `FvdepCore.Index.Rules.AbiType.toFacts`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.abiAdapter` (hash 0x752bc48e), proved by `FvdepAudit.Index.Alpha.Proof.abi_adapter`:
+- Statement `FvdepLedger.Rows.ObserveClaims.abiAdapter` (hash 0xfda80e53), proved by `FvdepAudit.Index.Alpha.Proof.abi_adapter`:
 
   ```lean
   ∀ (F G : FvdepCore.Index.Registry.Facts) (a spec : Lean.Name) (t : Option Lean.Expr),
@@ -3897,13 +3897,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Questions.toJson`: the request as canonical J (`fvdep/observe-request/1`; names as component arrays): a well-formed request's text reads back exactly + the reader accepts nothing else (`questionsRead`, `questionsExact`).
 - Subject: `FvdepCore.Admit.Questions.toJson`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.questionsRead` (hash 0xe6a9a442), proved by `FvdepAudit.Admit.Wire.Proof.questions_read`:
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsRead` (hash 0x6611dfc2), proved by `FvdepAudit.Admit.Wire.Proof.questions_read`:
 
   ```lean
   ∀ (q : FvdepCore.Admit.Questions),
     q.ok = true → FvdepCore.Admit.readQuestions (FvdepCore.Json.print q.toJson) = some q
   ```
-- Statement `FvdepLedger.Rows.ObserveClaims.questionsExact` (hash 0x3b9ce478), proved by `FvdepAudit.Admit.Wire.Proof.questions_exact`:
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsExact` (hash 0xf2b5c077), proved by `FvdepAudit.Admit.Wire.Proof.questions_exact`:
 
   ```lean
   ∀ (b : ByteArray) (q : FvdepCore.Admit.Questions),
@@ -3919,7 +3919,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `table`: C2's literal subset (applications, constants at zero levels, string literals) as a flat node table, each child an earlier node: the table denotes that very literal (`literalTable`).
 - Subject: `FvdepCore.Admit.table`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.literalTable` (hash 0x29c9cf91), proved by `FvdepAudit.Admit.Wire.Proof.literal_table`:
+- Statement `FvdepLedger.Rows.ObserveClaims.literalTable` (hash 0xb8c0dd72), proved by `FvdepAudit.Admit.Wire.Proof.literal_table`:
 
   ```lean
   ∀ (e : Lean.Expr) (ns : List FvdepCore.Admit.Node),
@@ -3935,13 +3935,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `readAnswers`: the driver's answers as canonical J (`fvdep/observe/1`): well-formed answers' text reads back exactly + another spelling, member or value is refused (`answersRead`, `answersExact`).
 - Subject: `FvdepCore.Admit.readAnswers`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.answersRead` (hash 0x8abdcde1), proved by `FvdepAudit.Admit.Wire.Proof.answers_read`:
+- Statement `FvdepLedger.Rows.ObserveClaims.answersRead` (hash 0xb3528d39), proved by `FvdepAudit.Admit.Wire.Proof.answers_read`:
 
   ```lean
   ∀ (a : FvdepCore.Admit.Answers),
     a.ok = true → FvdepCore.Admit.readAnswers (FvdepCore.Json.print a.toJson) = some a
   ```
-- Statement `FvdepLedger.Rows.ObserveClaims.answersExact` (hash 0xb18ea66b), proved by `FvdepAudit.Admit.Wire.Proof.answers_exact`:
+- Statement `FvdepLedger.Rows.ObserveClaims.answersExact` (hash 0xd18b4be9), proved by `FvdepAudit.Admit.Wire.Proof.answers_exact`:
 
   ```lean
   ∀ (b : ByteArray) (a : FvdepCore.Admit.Answers),
@@ -3957,7 +3957,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `observeRead`: exactly the answers to this very request pass — canonical + well-formed, its digest echoed, one answer per question of each kind (`observeIntake`); which check a refusal names = tested (`lake test` `observe:`).
 - Subject: `FvdepCore.Admit.observeRead`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.observeIntake` (hash 0xe55a6b98), proved by `FvdepAudit.Admit.Observe.Proof.observe_intake`:
+- Statement `FvdepLedger.Rows.ObserveClaims.observeIntake` (hash 0x3454dba9), proved by `FvdepAudit.Admit.Observe.Proof.observe_intake`:
 
   ```lean
   ∀ (q : FvdepCore.Admit.Questions) (d : String) (b : ByteArray) (a : FvdepCore.Admit.Answers),
@@ -3979,7 +3979,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `questionsOf` over e1's names: a request always exists — each constant of e1 (none else), each entry's (ABI shape, spec), each compat entry's (spec, the first listed target's spec), each certificate literal as a table denoting it + the six record types (U10 R4; `questionsAsked`).
 - Subject: `FvdepCore.Admit.questionsOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.questionsAsked` (hash 0xb9bc33a8), proved by `FvdepAudit.Admit.Observe.Join.questions_asked`:
+- Statement `FvdepLedger.Rows.ObserveClaims.questionsAsked` (hash 0xcf68439f), proved by `FvdepAudit.Admit.Observe.Join.questions_asked`:
 
   ```lean
   ∀ (t : FvdepCore.Export.Tables) (r : FvdepCore.Index.Registry.RawLists),
@@ -4011,7 +4011,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `observed`: each e1 constant's declaration from its own positional answer (origin, kind, safety, marks) + e1's type, value + universe parameters, then the companions answers name that no e1 row declares (real rows first: a first-name lookup meets them), the modules + entry files as given, each ABI, compat, record + certificate answer with its own question (`joinExact`); the wire's kind + safety tables = the facts' (`kindTable`, `safetyTable`).
 - Subject: `FvdepCore.Admit.observed`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x56c650df), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
+- Statement `FvdepLedger.Rows.ObserveClaims.joinExact` (hash 0x14258607), proved by `FvdepAudit.Admit.Observe.Join.observed_exact`:
 
   ```lean
   ∀ (t : FvdepCore.Export.Tables) (q : FvdepCore.Admit.Questions) (a : FvdepCore.Admit.Answers)
@@ -4043,12 +4043,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       o.certified =
                         List.map (fun x => (x.fst.fst, x.snd)) (q.certificate.zip a.certificate)
   ```
-- Statement `FvdepLedger.Rows.ObserveClaims.kindTable` (hash 0x27a2c25c), proved by `FvdepAudit.Admit.Observe.Join.kind_table`:
+- Statement `FvdepLedger.Rows.ObserveClaims.kindTable` (hash 0x3f469e3b), proved by `FvdepAudit.Admit.Observe.Join.kind_table`:
 
   ```lean
   ∀ (k : FvdepCore.Admit.DKind), k.toDecl = FvdepAudit.Admit.Observe.Spec.declKindS k
   ```
-- Statement `FvdepLedger.Rows.ObserveClaims.safetyTable` (hash 0x18cb14e7), proved by `FvdepAudit.Admit.Observe.Join.safety_table`:
+- Statement `FvdepLedger.Rows.ObserveClaims.safetyTable` (hash 0x7a836bd5), proved by `FvdepAudit.Admit.Observe.Join.safety_table`:
 
   ```lean
   ∀ (s : FvdepCore.Admit.DSafety), s.toDecl = FvdepAudit.Admit.Observe.Spec.safetyS s
@@ -4060,7 +4060,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.Admit.Driver`
 
 - Contract: U7 Part B B4a
-- Claim: The program = `import Lean` alone, then J's codec, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire` + `FvdepIO.Observe` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` = `FvdepIO.Observe.run` under the request's digest.
+- Claim: The program = `import Lean` alone, then J's codec, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire`, `FvdepIO.CompiledCode` + `FvdepIO.Observe` after their import lines as fvdep was built (embedded; `lake test` checks the bytes), then a `main` = `FvdepIO.Observe.run` under the request's digest.
 - Subject: `FvdepIO.Admit.Driver.driverText`
 - Path: none (a supporting component)
 - Uninterpreted: none
@@ -4077,13 +4077,23 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Residue: none
 - Unproven (residue): `observe-driver` (the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields))
 
+## `FvdepIO.CompiledCode`
+
+- Contract: U4 C2 + C3 V3, U7 Part B B4a, U2 L5
+- Claim: `replaced`: a constant's compiled code is another constant's (`@[implemented_by]`), Lean's own constructor index — `T.ctorIdx` by `T.ctorIdx._impl`, exactly the terms its generator builds under the generator's own conditions — apart.
+- Subject: `FvdepIO.CompiledCode.replaced`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `lean-env` (`fvdep index`'s observation filler (`FvdepIO.Index`): the presence probe + `lean-toolchain`'s bytes; the snapshot (the three root modules + the `.lean` files of `Fvdep`, `FvdepPreview` + `FvdepProofs` copied into a per-process run directory `.lake/fvdep-index/<pid>/`, removed at the end; a link followed for its content + marked irregular, a special file never opened); the build (Lake from fvdep's toolchain in a clean environment: PATH, HOME, ELAN_HOME, Lake's artifact cache off) + its first `error:` line, Lake's progress relayed through the line rule; the load (`importModules` over the built oleans) + the facts read from that environment (declarations, marks, module imports + files, entry files, ABI application types, spec-type comparisons), `collectAxioms` per `FvdepProofs` theorem, the registry record fields, the kernel's verdict on each certificate literal (`Kernel.check` + `isDefEq`, synchronous); `leanchecker` over the built modules + its first rejection; `index.json`'s + `lifecycle-v1.json`'s reads (`--check`) + replaces (`FvdepIO.Sys`; U11 A3)), `observe-driver` (the observation step's driver (U7 Part B B4a): `Driver.lean`'s file IO (`request.json` read, the answers written to `/fvdep/work/out/observe.json`), the toolchain elaborating + interpreting the text (`lean --run`) inside a U5 step over the frozen view, `importModules` of `Fvdep` + `FvdepPreview` at run time + the environment's answers (`find?`, module indices, `isUnsafe`/`isPartial`, `implemented_by`, `extern`, noncomputable, `Kernel.check`, `Kernel.isDefEq`, structure fields))
+
 ## `FvdepCore.Admit.Plan`
 
 - Contract: U7 Part B B1–B10
 - Claim: A completed run of `fvdep admit` = exactly the run written apart (`AdmitRun`): the destinations, the base, T1 + K4, the capture + its toolchain, the barrier over Σ's phase-1 projection, the fills + view, the registry constants' roots, e1a + the provisional read (B4's module guess: a user-named private name → its encoded module, `<M>.entry` → `M` for a module `M` of the closure, else the first component's registry module), the candidate roots + their grammar + roots, e1, the observation, B5 (the join + Σ's algebra + profile files, the countdowns, the certificate, C3 + U10 P, C4 + C6, U10 I4's cap, C7 against the base), one proof build, each target in order — the operation entries, the published profiles (U7's path over the carrier), the previews (U10 B2: an emptied one's line; else, after a successful map + export, every mapped claim's S → G → A, K once iff at least one claim is mapped and every mapped claim passed: a claim proven ⇔ mapped ∧ S/G/A passed ∧ every mapped claim passed ∧ the kernels accepted) — until an infrastructure outcome, the results; each stop = its lines + exit (`admitOrder`); an interrupted run = a prefix of one (`admitPrefix`); B8's rendering = B8 written apart (`admitResults`); the `admit` grammar exact (`cliAdmitArgs`) + routed to this plan with SHA-256, T's default limits + `verification` (`cliAdmit`); a line outside it, `admit --help` aside = exit 2 + `admit`'s usage alone (`cliAdmitUsage`); every run's effects = admission effects + output writes, no project file (`admitNoWrite`), each write whole lines (`admitLines`), the barrier, the fills + the proof build each reading its projection of Σ (`frozenShared`; the profile files, the algebra bytes + the digests: `admitOrder`). K5's memo lives in the interpreter (a hit starts no process).
 - Subject: `FvdepCore.Admit.Plan.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Admit.Plan.plan`
-- Statement `FvdepLedger.Rows.AdmitClaims.admitOrder` (hash 0x49275ce4), proved by `FvdepAudit.Admit.Run.Proof.admit_exact`:
+- Statement `FvdepLedger.Rows.AdmitClaims.admitOrder` (hash 0xbb63cb8a), proved by `FvdepAudit.Admit.Run.Proof.admit_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -4091,7 +4101,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs (some code) ↔
       FvdepAudit.Admit.Run.Spec.AdmitRun h lim p dir rev evs code
   ```
-- Statement `FvdepLedger.Rows.AdmitClaims.admitPrefix` (hash 0xac57801c), proved by `FvdepAudit.Admit.Run.Proof.admit_prefix`:
+- Statement `FvdepLedger.Rows.AdmitClaims.admitPrefix` (hash 0xf79d6bc), proved by `FvdepAudit.Admit.Run.Proof.admit_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -4099,13 +4109,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Admit.Plan.plan h lim p dir rev).Runs evs none →
       ∃ rest code, FvdepAudit.Admit.Run.Spec.AdmitRun h lim p dir rev (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.AdmitClaims.admitResults` (hash 0xf74e929), proved by `FvdepAudit.Admit.Run.Proof.admit_results`:
+- Statement `FvdepLedger.Rows.AdmitClaims.admitResults` (hash 0x7ea5c8df), proved by `FvdepAudit.Admit.Run.Proof.admit_results`:
 
   ```lean
   ∀ (digest pid : String) (rs : List (FvdepCore.Admit.Outcome × List String)),
     FvdepAudit.Admit.Run.Spec.Rendered digest pid rs (FvdepCore.Admit.Plan.render digest pid rs)
   ```
-- Statement `FvdepLedger.Rows.AdmitClaims.admitNoWrite` (hash 0x6d954757), proved by `FvdepAudit.Admit.Run.Proof.admit_no_write`:
+- Statement `FvdepLedger.Rows.AdmitClaims.admitNoWrite` (hash 0x80e766d5), proved by `FvdepAudit.Admit.Run.Proof.admit_no_write`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -4117,7 +4127,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (∃ a, x.fst = FvdepCore.Eff.admit a) ∨
             (∃ s, x.fst = FvdepCore.Eff.out s) ∨ ∃ s, x.fst = FvdepCore.Eff.err s
   ```
-- Statement `FvdepLedger.Rows.AdmitClaims.admitLines` (hash 0x2ef14448), proved by `FvdepAudit.Admit.Run.Proof.admit_lines`:
+- Statement `FvdepLedger.Rows.AdmitClaims.admitLines` (hash 0x4523e273), proved by `FvdepAudit.Admit.Run.Proof.admit_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -4134,7 +4144,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.AdmitClaims.frozenShared` (hash 0xd3c75ca4), proved by `FvdepAudit.Admit.Run.Proof.admit_frozen_shared`:
+- Statement `FvdepLedger.Rows.AdmitClaims.frozenShared` (hash 0x3a94bb2b), proved by `FvdepAudit.Admit.Run.Proof.admit_frozen_shared`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -4158,7 +4168,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       x.fst = FvdepCore.Eff.admit (FvdepCore.Admit.Eff.compile v fs) →
                         fs = FvdepCore.Admit.phase2 ms
   ```
-- Statement `FvdepLedger.Rows.cliAdmit` (hash 0xf77aed04), proved by `FvdepCore.Cli.plan_admit`:
+- Statement `FvdepLedger.Rows.cliAdmit` (hash 0xee64817d), proved by `FvdepCore.Cli.plan_admit`:
 
   ```lean
   ∀ (args : List String) (d : String) (r : Option String),
@@ -4166,7 +4176,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Cli.plan args =
         FvdepCore.Admit.Plan.plan FvdepCore.Cli.sha { } FvdepCore.Judge.verification d r
   ```
-- Statement `FvdepLedger.Rows.cliAdmitArgs` (hash 0xc8fc7c6f), proved by `FvdepCore.Cli.admitArgs_eq`:
+- Statement `FvdepLedger.Rows.cliAdmitArgs` (hash 0x4c6f670f), proved by `FvdepCore.Cli.admitArgs_eq`:
 
   ```lean
   ∀ (args : List String) (d : String) (r : Option String),
@@ -4178,7 +4188,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               b.startsWith "-" = false ∧
                 (args = ["admit", d, "--base", b] ∨ args = ["admit", "--base", b, d]))
   ```
-- Statement `FvdepLedger.Rows.cliAdmitUsage` (hash 0x153e55c1), proved by `FvdepCore.Cli.run_admit_malformed`:
+- Statement `FvdepLedger.Rows.cliAdmitUsage` (hash 0xe6345811), proved by `FvdepCore.Cli.run_admit_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -4198,7 +4208,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The candidate index = the declarations' countdown (`withinTree`: the tree size), then B5's pipeline (`candidateIndexExact`); the registry read = each list's countdown, then C2's read (`budgetedRawExact`); the candidate roots = each entry's names, first occurrences with their entry (`candidateRootsExact`), the profiles' after them (`profileRootsExact`: per listed profile each operation's record constants + its contract's spec, then P0's constants); the name bound = P4/T3's grammar (U10 P6's `isPlainName`) + 1 MiB of argv (`firstBadNameExact`), that grammar written apart (`plainNameExact`); Σ's modules keep every captured (path, bytes) (`sigmaPreserves`).
 - Subject: `FvdepCore.Admit.candidateIndex`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdmitStageClaims.candidateIndexExact` (hash 0x28c670f7), proved by `FvdepAudit.Admit.Run.Proof.candidateIndex_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.candidateIndexExact` (hash 0xfb012456), proved by `FvdepAudit.Admit.Run.Proof.candidateIndex_eq`:
 
   ```lean
   ∀ (k : Nat) (h : ByteArray → String) (tc : String) (o : FvdepCore.Index.Observed)
@@ -4210,7 +4220,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Admit.Stop.refused "library"
             (toString c ++ " passes its decode budget of " ++ toString k ++ " nodes"))
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.withinTreeExact` (hash 0x483ce133), proved by `FvdepAudit.Admit.Run.Proof.withinTree_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.withinTreeExact` (hash 0x91dd9395), proved by `FvdepAudit.Admit.Run.Proof.withinTree_eq`:
 
   ```lean
   ∀ (k : Nat) (e : Lean.Expr),
@@ -4218,25 +4228,25 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       if FvdepAudit.Admit.Run.Spec.treeSize e ≤ k then some (k - FvdepAudit.Admit.Run.Spec.treeSize e)
       else none
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.budgetedRawExact` (hash 0x22f046d2), proved by `FvdepAudit.Admit.Run.Proof.budgetedRaw_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.budgetedRawExact` (hash 0xd992a7a2), proved by `FvdepAudit.Admit.Run.Proof.budgetedRaw_eq`:
 
   ```lean
   ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts),
     FvdepCore.Admit.budgetedRaw k F = FvdepAudit.Admit.Run.Spec.readS k F
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.candidateRootsExact` (hash 0x50e23bdd), proved by `FvdepAudit.Admit.Run.Proof.candidateRoots_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.candidateRootsExact` (hash 0x5f3f00d0), proved by `FvdepAudit.Admit.Run.Proof.candidateRoots_eq`:
 
   ```lean
   ∀ (r : FvdepCore.Index.Registry.RawLists),
     FvdepCore.Admit.candidateRoots r = FvdepAudit.Admit.Run.Spec.candS r
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.firstBadNameExact` (hash 0x44faace1), proved by `FvdepAudit.Admit.Run.Proof.firstBadName_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.firstBadNameExact` (hash 0x4656c688), proved by `FvdepAudit.Admit.Run.Proof.firstBadName_eq`:
 
   ```lean
   ∀ (acc : Nat) (xs : List (String × Lean.Name)),
     FvdepCore.Admit.firstBadName acc xs = FvdepAudit.Admit.Run.Spec.badS acc xs
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.sigmaPreserves` (hash 0x6f502f14), proved by `FvdepAudit.Admit.Run.Proof.sigma_preserves`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.sigmaPreserves` (hash 0x17e76ac), proved by `FvdepAudit.Admit.Run.Proof.sigma_preserves`:
 
   ```lean
   ∀ (s : FvdepCore.Admit.Sigma) (ms : List (String × String × ByteArray)),
@@ -4245,13 +4255,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         ∀ (x : String × String × ByteArray),
           x ∈ ms → FvdepCore.Admit.moduleOfPath x.fst = some x.snd.fst
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.plainNameExact` (hash 0x6d78cf41), proved by `FvdepAudit.Admit.Run.Proof.plainName_iff`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.plainNameExact` (hash 0xf823e553), proved by `FvdepAudit.Admit.Run.Proof.plainName_iff`:
 
   ```lean
   ∀ (n : Lean.Name),
     FvdepCore.Package.Grammar.isPlainName n = true ↔ FvdepAudit.Admit.Run.Proof.PlainS n
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.profileRootsExact` (hash 0xa83d526c), proved by `FvdepAudit.Admit.Run.Proof.profileRoots_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.profileRootsExact` (hash 0x66d33cd7), proved by `FvdepAudit.Admit.Run.Proof.profileRoots_eq`:
 
   ```lean
   ∀ (r : FvdepCore.Index.Registry.RawLists),
@@ -4267,25 +4277,25 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: P_E's map under the countdown, then each statement's theorem in order (`mappingExact`); a preview's map, an unmapped claim allowed (`previewMappingExact`); every statement's S → G → A first, the first stop ending an operation or published entry (`preAllExact`; a preview's mapped claims each pass through S → G → A, none ending it: `admitOrder`); a statement's outcome = U2 E5 under its key over E6's observations (`verdictExact`); after K, for an operation or published entry, the first statement not PROVEN decides (`judgedExact`); a published profile's carrier (`carrierExact`) + a profile claim's key = the carrier's with the entry's own C4 digest (`profileKeyExact`).
 - Subject: `FvdepCore.Admit.judged`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdmitStageClaims.mappingExact` (hash 0xf4214feb), proved by `FvdepAudit.Admit.Run.Proof.mapping_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.mappingExact` (hash 0xa799b7b0), proved by `FvdepAudit.Admit.Run.Proof.mapping_eq`:
 
   ```lean
   ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts) (P : Lean.Name) (ss : List FvdepCore.Admit.Stmt),
     FvdepCore.Admit.mapping k F P ss = FvdepAudit.Admit.Run.Spec.mappingS k F P ss
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.previewMappingExact` (hash 0x72c98ac9), proved by `FvdepAudit.Admit.Run.Proof.previewMapping_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.previewMappingExact` (hash 0x46a33700), proved by `FvdepAudit.Admit.Run.Proof.previewMapping_eq`:
 
   ```lean
   ∀ (k : Nat) (F : FvdepCore.Index.Registry.Facts) (P : Lean.Name) (cs : List Lean.Name),
     FvdepCore.Admit.previewMapping k F P cs = FvdepAudit.Admit.Run.Spec.preMappingS k F P cs
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.carrierExact` (hash 0xa431b984), proved by `FvdepAudit.Admit.Run.Proof.carrier_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.carrierExact` (hash 0x28ea9e79), proved by `FvdepAudit.Admit.Run.Proof.carrier_eq`:
 
   ```lean
   ∀ (h : ByteArray → String) (pre : Bool) (pe : FvdepCore.Index.Registry.ProfileEntry),
     FvdepCore.Admit.carrier h pre pe = FvdepAudit.Admit.Run.Spec.carrierS h pre pe
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.profileKeyExact` (hash 0xc55a215a), proved by `FvdepAudit.Admit.Run.Proof.profileKey_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.profileKeyExact` (hash 0xfbc5a4b1), proved by `FvdepAudit.Admit.Run.Proof.profileKey_eq`:
 
   ```lean
   ∀ (h : ByteArray → String) (p : FvdepCore.Judge.VProfile) (c : FvdepCore.Admit.Plan.Ctx)
@@ -4299,7 +4309,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Admit.Run.Spec.keyS h p c (FvdepAudit.Admit.Run.Spec.carrierS h pre pe)
         (FvdepAudit.Admit.Run.Spec.profileDigestS h c pe) t (FvdepCore.Admit.Stmt.prop cl)
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.preAllExact` (hash 0xff0865), proved by `FvdepAudit.Admit.Run.Proof.preAll_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.preAllExact` (hash 0x6cc54fea), proved by `FvdepAudit.Admit.Run.Proof.preAll_eq`:
 
   ```lean
   ∀ (f : FvdepCore.Judge.Request → FvdepCore.Judge.Pre) (items : List FvdepCore.Admit.Item),
@@ -4307,7 +4317,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (List.find? (fun y => !y.snd.kernels) (List.map (fun y => (y.fst, f y.snd)) items)).elim
         (Except.ok (List.map (fun y => (y.fst, f y.snd)) items)) Except.error
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.verdictExact` (hash 0xee7bc344), proved by `FvdepAudit.Admit.Run.Proof.verdict_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.verdictExact` (hash 0xd3149a48), proved by `FvdepAudit.Admit.Run.Proof.verdict_eq`:
 
   ```lean
   ∀ (s : String) (d1 d2 : FvdepCore.Evidence.Digest) (k : Option FvdepCore.Evidence.ChallengeKey)
@@ -4316,7 +4326,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Admit.verdict s d1 d2 k pre ks extra lines =
       FvdepAudit.Admit.Run.Spec.outcomeS s k d1 d2 pre ks extra lines
   ```
-- Statement `FvdepLedger.Rows.AdmitStageClaims.judgedExact` (hash 0x1f6ed864), proved by `FvdepAudit.Admit.Run.Proof.judged_eq`:
+- Statement `FvdepLedger.Rows.AdmitStageClaims.judgedExact` (hash 0x2a860290), proved by `FvdepAudit.Admit.Run.Proof.judged_eq`:
 
   ```lean
   ∀ (s : String) (d1 d2 : FvdepCore.Evidence.Digest)
@@ -4365,13 +4375,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `verification`: the compiled-in profile (pins, deadlines, threads, the step limits, the allowlist, G5's opaque names, W, the implementation profile's freeze) — U2's challenge profile from it = its id + exactly the standard three axioms (`profileBridge`); its kernels = U2's `kernels`, one entry each by construction; the persisted form `docs/verification-profile.json` = `toJson`'s canonical text (tested data: `lake test` compares the bytes + the freeze record's digest); K4's `pinCheck`: the pins hold exactly when T1's fingerprint + every hashed kernel binary equal their pins, a digest given as `none` skipped (`pinCheckExact`: the pass iff; the first mismatch named + K4's order = tested, `judge K4` + `judge D3`: `pins` passes one binary's digest per call, `none` for the rest + D3's stubs).
 - Subject: `FvdepCore.Judge.verification`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x2b3af6d5), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
+- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x5c28bf20), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
 
   ```lean
   FvdepCore.Judge.verification.evidence =
-    { id := "fvdep/verification/2", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
+    { id := "fvdep/verification/3", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
   ```
-- Statement `FvdepLedger.Rows.KernelClaims.pinCheckExact` (hash 0x4a58ecdc), proved by `FvdepAudit.Judge.Proof.pinCheck_exact`:
+- Statement `FvdepLedger.Rows.KernelClaims.pinCheckExact` (hash 0xd860fb0a), proved by `FvdepAudit.Judge.Proof.pinCheck_exact`:
 
   ```lean
   ∀ (p : FvdepCore.Judge.VProfile) (f : String) (d : FvdepCore.Evidence.Kernel → Option String),
@@ -4390,7 +4400,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `selectProject`: `--project` decides alone, else the nearest candidate holding a manifest (its refusal typed: not found, a link or special file, an `lstat` fault).
 - Subject: `FvdepCore.Project.selectProject`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.selectProjectExact` (hash 0xbadf5ae5), proved by `FvdepAudit.Library.Proof.selectProject_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.selectProjectExact` (hash 0xb6e0952a), proved by `FvdepAudit.Library.Proof.selectProject_exact`:
 
   ```lean
   ∀ (s : FvdepCore.Project.Seen) (c : FvdepCore.Project.Choice),
@@ -4406,7 +4416,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `sourceKey`: `h` over exactly the anchored spelling's bytes; unequal ones differ.
 - Subject: `FvdepCore.Library.sourceKey`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.sourceKeyExact` (hash 0x54092de8), proved by `FvdepAudit.Library.Proof.sourceKey_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.sourceKeyExact` (hash 0xf96ef3a3), proved by `FvdepAudit.Library.Proof.sourceKey_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (s t : String),
@@ -4422,7 +4432,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `parseTree`: exactly the NUL-terminated record layouts of well-formed entries.
 - Subject: `FvdepCore.Library.parseTree`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.treeExact` (hash 0xe9d1858b), proved by `FvdepAudit.Library.Proof.parseTree_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.treeExact` (hash 0xd8a1e834), proved by `FvdepAudit.Library.Proof.parseTree_exact`:
 
   ```lean
   ∀ (b : ByteArray) (es : List FvdepCore.Library.TreeEntry),
@@ -4440,7 +4450,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `planTree`: the policy's listings alone; the plan = their blobs in listing order.
 - Subject: `FvdepCore.Library.planTree`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.planTreeExact` (hash 0xb7f38b58), proved by `FvdepAudit.Library.Proof.planTree_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.planTreeExact` (hash 0xea854e2b), proved by `FvdepAudit.Library.Proof.planTree_exact`:
 
   ```lean
   ∀ (caps : FvdepCore.Library.Caps) (es : List FvdepCore.Library.TreeEntry)
@@ -4458,7 +4468,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `parseBatch`: exactly the replies to the planned blobs, contents in plan order.
 - Subject: `FvdepCore.Library.parseBatch`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.batchExact` (hash 0xff84ff98), proved by `FvdepAudit.Library.Proof.parseBatch_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.batchExact` (hash 0x17e8b6e6), proved by `FvdepAudit.Library.Proof.parseBatch_exact`:
 
   ```lean
   ∀ (plan : List FvdepCore.Library.Blob) (b : ByteArray) (cs : List ByteArray),
@@ -4477,7 +4487,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `feedEntry`: exactly the one regular blob record at `lifecycle-v1.json` within the cap.
 - Subject: `FvdepCore.Library.feedEntry`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.feedEntryExact` (hash 0x7cb5fbc3), proved by `FvdepAudit.Library.Proof.feedEntry_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.feedEntryExact` (hash 0xfd5fa5bf), proved by `FvdepAudit.Library.Proof.feedEntry_exact`:
 
   ```lean
   ∀ (commit : String) (cap : Nat) (es : List FvdepCore.Library.TreeEntry)
@@ -4495,7 +4505,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `headOf`: exactly the well-formed records' `head.json` bytes (`headText`).
 - Subject: `FvdepCore.Library.headOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.headExact` (hash 0x14ba0350), proved by `FvdepAudit.Library.Proof.head_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.headExact` (hash 0x5b91f872), proved by `FvdepAudit.Library.Proof.head_exact`:
 
   ```lean
   ∀ (b : ByteArray) (h : FvdepCore.Library.Head),
@@ -4512,7 +4522,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `start`: a published pin served, else the pin's or the head's fetch.
 - Subject: `FvdepCore.Library.start`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.startExact` (hash 0xc54571c2), proved by `FvdepAudit.Library.Proof.start_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.startExact` (hash 0x9b533d8e), proved by `FvdepAudit.Library.Proof.start_exact`:
 
   ```lean
   ∀ (pin : Option String) (published : Bool) (s : FvdepCore.Library.Start),
@@ -4528,14 +4538,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `afterPin`: the pin's tree, or `Fetch failed` with the failure's reason (no fallback; U8 Q5's typed refusal).
 - Subject: `FvdepCore.Library.afterPin`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.pinExact` (hash 0x68f3add1), proved by `FvdepAudit.Library.Proof.afterPin_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.pinExact` (hash 0x643a09bc), proved by `FvdepAudit.Library.Proof.afterPin_exact`:
 
   ```lean
   ∀ (pin : String) (f : FvdepCore.Library.Fetch) (v : FvdepAudit.Library.Spec.Verdict),
     FvdepAudit.Library.Spec.verdict (FvdepCore.Library.afterPin pin f) = v ↔
       FvdepAudit.Library.Spec.PinSpec pin f v
   ```
-- Statement `FvdepLedger.Rows.LibraryClaims.pinRefusalExact` (hash 0x1bb3472d), proved by `FvdepAudit.Library.Proof.afterPin_refusal`:
+- Statement `FvdepLedger.Rows.LibraryClaims.pinRefusalExact` (hash 0x77feec44), proved by `FvdepAudit.Library.Proof.afterPin_refusal`:
 
   ```lean
   ∀ (pin : String) (f : FvdepCore.Library.Fetch) (r : FvdepCore.Library.Refusal),
@@ -4552,7 +4562,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `afterHead`: the head's tree; a transport failure → the last head + a notice; else refused, typed (U8 Q5): no head record = `never`, a damaged record = its store fault, any other failure = `Fetch failed` with its reason.
 - Subject: `FvdepCore.Library.afterHead`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.headSelectExact` (hash 0xcd88be8f), proved by `FvdepAudit.Library.Proof.afterHead_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.headSelectExact` (hash 0xccf9cc1a), proved by `FvdepAudit.Library.Proof.afterHead_exact`:
 
   ```lean
   ∀ (s : FvdepCore.Library.HeadState) (f : FvdepCore.Library.Fetch)
@@ -4560,7 +4570,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepAudit.Library.Spec.verdict (FvdepCore.Library.afterHead s f) = v ↔
       FvdepAudit.Library.Spec.HeadSpec s f v
   ```
-- Statement `FvdepLedger.Rows.LibraryClaims.headRefusalExact` (hash 0x216fbb7d), proved by `FvdepAudit.Library.Proof.afterHead_refusal`:
+- Statement `FvdepLedger.Rows.LibraryClaims.headRefusalExact` (hash 0xd7dd0e8f), proved by `FvdepAudit.Library.Proof.afterHead_refusal`:
 
   ```lean
   ∀ (s : FvdepCore.Library.HeadState) (f : FvdepCore.Library.Fetch) (r : FvdepCore.Library.Refusal),
@@ -4577,7 +4587,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `toolchainRefusal`: none exactly when the trimmed `lean-toolchain` equals fvdep's.
 - Subject: `FvdepCore.Library.toolchainRefusal`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LibraryClaims.toolchainExact` (hash 0x20fb9f7d), proved by `FvdepAudit.Library.Proof.toolchain_exact`:
+- Statement `FvdepLedger.Rows.LibraryClaims.toolchainExact` (hash 0xc0407a86), proved by `FvdepAudit.Library.Proof.toolchain_exact`:
 
   ```lean
   ∀ (commit theirs ours : String),
@@ -4594,7 +4604,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Each served representation's values carry its protocol type (`Val.ty`).
 - Subject: `FvdepCore.Protocol.Val.ty`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.WireClaims.nativeTys` (hash 0xef245057), proved by `FvdepAudit.Oracle.Wire.Proof.native_tys`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeTys` (hash 0x84c40a48), proved by `FvdepAudit.Oracle.Wire.Proof.native_tys`:
 
   ```lean
   (∀ (x : List UInt8),
@@ -4627,14 +4637,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A request line reads as typed values exactly when it is their W1 layout (tokens in argument order, space-separated); `encodeArgs` writes that layout.
 - Subject: `FvdepCore.Oracle.Wire.decodeArgs`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.WireClaims.argsExact` (hash 0x142d6638), proved by `FvdepAudit.Oracle.Wire.Proof.decodeArgs_exact`:
+- Statement `FvdepLedger.Rows.WireClaims.argsExact` (hash 0x59c2b99b), proved by `FvdepAudit.Oracle.Wire.Proof.decodeArgs_exact`:
 
   ```lean
   ∀ (ts : List FvdepCore.Protocol.Ty) (s : String) (xs : List FvdepCore.Protocol.Val),
     FvdepCore.Oracle.Wire.decodeArgs ts s = some xs ↔
       List.map FvdepCore.Protocol.Val.ty xs = ts ∧ s = FvdepAudit.Oracle.Wire.Spec.argsLayout xs
   ```
-- Statement `FvdepLedger.Rows.WireClaims.encodeArgsLayout` (hash 0x38e86801), proved by `FvdepAudit.Oracle.Wire.Proof.encodeArgs_eq`:
+- Statement `FvdepLedger.Rows.WireClaims.encodeArgsLayout` (hash 0x987caf42), proved by `FvdepAudit.Oracle.Wire.Proof.encodeArgs_eq`:
 
   ```lean
   ∀ (xs : List FvdepCore.Protocol.Val),
@@ -4650,21 +4660,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A result line reads as a reply exactly when the result type admits it + the line is its W2 layout (`ok <token>`, `err` for an optional none); the printers write that layout.
 - Subject: `FvdepCore.Oracle.Wire.parseResult`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.WireClaims.resultExact` (hash 0xcd546bec), proved by `FvdepAudit.Oracle.Wire.Proof.parseResult_exact`:
+- Statement `FvdepLedger.Rows.WireClaims.resultExact` (hash 0xf0719580), proved by `FvdepAudit.Oracle.Wire.Proof.parseResult_exact`:
 
   ```lean
   ∀ (rt : FvdepCore.Protocol.RTy) (s : String) (r : FvdepCore.Protocol.Reply),
     FvdepCore.Oracle.Wire.parseResult rt s = some r ↔
       FvdepAudit.Oracle.Wire.Spec.Typed rt r ∧ s = FvdepAudit.Oracle.Wire.Spec.resultLayout r
   ```
-- Statement `FvdepLedger.Rows.WireClaims.printResultLayout` (hash 0xe0d6cbf0), proved by `FvdepAudit.Oracle.Wire.Proof.printResult_eq`:
+- Statement `FvdepLedger.Rows.WireClaims.printResultLayout` (hash 0x2707f6f6), proved by `FvdepAudit.Oracle.Wire.Proof.printResult_eq`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val),
     FvdepCore.Oracle.Wire.printResult v =
       FvdepAudit.Oracle.Wire.Spec.resultLayout (FvdepCore.Protocol.Reply.ok v)
   ```
-- Statement `FvdepLedger.Rows.WireClaims.printNoneLayout` (hash 0xbe0888c), proved by `FvdepAudit.Oracle.Wire.Proof.printNone_eq`:
+- Statement `FvdepLedger.Rows.WireClaims.printNoneLayout` (hash 0x44245b87), proved by `FvdepAudit.Oracle.Wire.Proof.printNone_eq`:
 
   ```lean
   FvdepCore.Oracle.Wire.printNone =
@@ -4680,13 +4690,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : List UInt8` exactly when `v` is `toVal x`; per served representation `toVal x` is its protocol value (bytes, characters + code units in order, the number itself, the ordering, the version).
 - Subject: `FvdepCore.Oracle.Wire.bytesNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeBytes` (hash 0x27ce1e25), proved by `FvdepAudit.Oracle.Wire.Proof.native_bytes`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeBytes` (hash 0x79dd732b), proved by `FvdepAudit.Oracle.Wire.Proof.native_bytes`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : List UInt8),
     FvdepCore.Oracle.Wire.Native.ofVal v = some x ↔ v = FvdepCore.Oracle.Wire.Native.toVal x
   ```
-- Statement `FvdepLedger.Rows.WireClaims.nativeValues` (hash 0x61e2cfac), proved by `FvdepAudit.Oracle.Wire.Proof.native_values`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeValues` (hash 0x293aab6b), proved by `FvdepAudit.Oracle.Wire.Proof.native_values`:
 
   ```lean
   (∀ (x : List UInt8), FvdepCore.Oracle.Wire.Native.toVal x = FvdepCore.Protocol.Val.bytes x) ∧
@@ -4711,7 +4721,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : ByteArray` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.byteArrayNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeByteArray` (hash 0x637d6ed4), proved by `FvdepAudit.Oracle.Wire.Proof.native_byteArray`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeByteArray` (hash 0x70214687), proved by `FvdepAudit.Oracle.Wire.Proof.native_byteArray`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : ByteArray),
@@ -4727,7 +4737,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : List Char` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.textNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeText` (hash 0xe1117a8), proved by `FvdepAudit.Oracle.Wire.Proof.native_text`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeText` (hash 0xb5602d9c), proved by `FvdepAudit.Oracle.Wire.Proof.native_text`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : List Char),
@@ -4743,7 +4753,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : List UInt16` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.utf16Native`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeUtf16` (hash 0x52f56b79), proved by `FvdepAudit.Oracle.Wire.Proof.native_utf16`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeUtf16` (hash 0x53d48b86), proved by `FvdepAudit.Oracle.Wire.Proof.native_utf16`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : List UInt16),
@@ -4759,7 +4769,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : Nat` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.natNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeNat` (hash 0xbe248e56), proved by `FvdepAudit.Oracle.Wire.Proof.native_nat`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeNat` (hash 0x38221e9c), proved by `FvdepAudit.Oracle.Wire.Proof.native_nat`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : Nat),
@@ -4775,7 +4785,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : Int` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.intNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeInt` (hash 0x72d8f298), proved by `FvdepAudit.Oracle.Wire.Proof.native_int`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeInt` (hash 0x511d7471), proved by `FvdepAudit.Oracle.Wire.Proof.native_int`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : Int),
@@ -4791,7 +4801,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : Ordering` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.orderingNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeOrdering` (hash 0xb31edbb9), proved by `FvdepAudit.Oracle.Wire.Proof.native_ordering`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeOrdering` (hash 0x2b08127d), proved by `FvdepAudit.Oracle.Wire.Proof.native_ordering`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : Ordering),
@@ -4807,7 +4817,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `ofVal v` is `x : Version` exactly when `v` is `toVal x`.
 - Subject: `FvdepCore.Oracle.Wire.versionNative`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.WireClaims.nativeVersion` (hash 0x6cbe70b0), proved by `FvdepAudit.Oracle.Wire.Proof.native_version`:
+- Statement `FvdepLedger.Rows.WireClaims.nativeVersion` (hash 0xe58b7668), proved by `FvdepAudit.Oracle.Wire.Proof.native_version`:
 
   ```lean
   ∀ (v : FvdepCore.Protocol.Val) (x : Fvdep.Semver.Version.V1_0_0.Version),
@@ -4823,7 +4833,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A request line answered by `f` (its dictionaries supplied): a line that is the W1 layout of values of `f`'s argument types (`Serve.args`) → `f`'s served call on them, `malformed` where it gives none; any other line → `malformed`.
 - Subject: `FvdepCore.Oracle.Wire.answer`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.ServeClaims.answerExact` (hash 0x93b62ab1), proved by `FvdepAudit.Oracle.Wire.Proof.answer_exact`:
+- Statement `FvdepLedger.Rows.ServeClaims.answerExact` (hash 0x9226188d), proved by `FvdepAudit.Oracle.Wire.Proof.answer_exact`:
 
   ```lean
   ∀ {F : Type} [inst : FvdepCore.Oracle.Wire.Serve F] (f : F) (line : String),
@@ -4847,7 +4857,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A plain result: its type = `.plain` of its representation's; its line = W2's layout of `ok` its value.
 - Subject: `FvdepCore.Oracle.Wire.plainAnswer`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.ServeClaims.answerPlain` (hash 0x1d52cca7), proved by `FvdepAudit.Oracle.Wire.Proof.answer_plain`:
+- Statement `FvdepLedger.Rows.ServeClaims.answerPlain` (hash 0x972c8341), proved by `FvdepAudit.Oracle.Wire.Proof.answer_plain`:
 
   ```lean
   ∀ {β : Type} [inst : FvdepCore.Oracle.Wire.Native β] (b : β),
@@ -4867,7 +4877,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: An optional result: its type = `.option` of its representation's; `some b`'s line = W2's layout of `ok` its value, `none`'s = W2's `err`.
 - Subject: `FvdepCore.Oracle.Wire.optionAnswer`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.ServeClaims.answerOption` (hash 0x37c63078), proved by `FvdepAudit.Oracle.Wire.Proof.answer_option`:
+- Statement `FvdepLedger.Rows.ServeClaims.answerOption` (hash 0xba432b17), proved by `FvdepAudit.Oracle.Wire.Proof.answer_option`:
 
   ```lean
   ∀ {β : Type} [inst : FvdepCore.Oracle.Wire.Native β] (b : β),
@@ -4889,7 +4899,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A result served: no argument types, its answer's result type; applied to no value = its line, to any value = none.
 - Subject: `FvdepCore.Oracle.Wire.resultServe`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.ServeClaims.serveResult` (hash 0x445f276b), proved by `FvdepAudit.Oracle.Wire.Proof.serve_result`:
+- Statement `FvdepLedger.Rows.ServeClaims.serveResult` (hash 0x365dce31), proved by `FvdepAudit.Oracle.Wire.Proof.serve_result`:
 
   ```lean
   ∀ {β : Type} [inst : FvdepCore.Oracle.Wire.Answer β] (b : β) (vs : List FvdepCore.Protocol.Val)
@@ -4909,7 +4919,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A function served (its argument's conversions exact, as `nativeExact` proves for W's): its argument's type before the rest's; applied to `v :: vs` = `f x` applied to `vs` exactly when `v` is `x`'s value; to no value = none.
 - Subject: `FvdepCore.Oracle.Wire.argServe`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.ServeClaims.serveArg` (hash 0xba001d2b), proved by `FvdepAudit.Oracle.Wire.Proof.serve_arg`:
+- Statement `FvdepLedger.Rows.ServeClaims.serveArg` (hash 0xc554d590), proved by `FvdepAudit.Oracle.Wire.Proof.serve_arg`:
 
   ```lean
   ∀ {α β : Type} [inst : FvdepCore.Oracle.Wire.Native α] [inst_1 : FvdepCore.Oracle.Wire.Serve β],
@@ -4935,7 +4945,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The replies in request order: a refused request's `invalid` reply where it stands, a valid one's admitted reply whose W2 line is the step's next LF-terminated line, one line per valid request, else refused; W's encoder + decoder link up.
 - Subject: `FvdepCore.Oracle.merge`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.OracleClaims.trace` (hash 0xe9ed4668), proved by `FvdepAudit.Oracle.Proof.merge_exact`:
+- Statement `FvdepLedger.Rows.OracleClaims.trace` (hash 0x490506a), proved by `FvdepAudit.Oracle.Proof.merge_exact`:
 
   ```lean
   ∀ (rt : FvdepCore.Protocol.RTy) (reqs : List FvdepCore.Oracle.Req) (b : ByteArray)
@@ -4945,7 +4955,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         b.data.toList = FvdepAudit.Oracle.Spec.framed ls ∧
           (∀ (l : List UInt8), l ∈ ls → ¬10 ∈ l) ∧ FvdepAudit.Oracle.Spec.Merged rt reqs ls out
   ```
-- Statement `FvdepLedger.Rows.OracleClaims.wireLink` (hash 0x5d8b036a), proved by `FvdepAudit.Oracle.Proof.wire_link`:
+- Statement `FvdepLedger.Rows.OracleClaims.wireLink` (hash 0x5be6ad0b), proved by `FvdepAudit.Oracle.Proof.wire_link`:
 
   ```lean
   (∀ (xs : List FvdepCore.Protocol.Val),
@@ -4996,7 +5006,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The supervisor reads back exactly what the step helper framed: the status record + the files in path order, when the status fits J's profile, the frame lies in H2's domain + every file path is safe (nonempty, `/`-separated components, each nonempty, never `.` or `..`, no NUL); whatever it accepts lies in that domain + is the helper's frame of the status + files it returns (the status entry = that status's canonical JSON: another spelling of the same value is refused), so it accepts exactly the helper's frames.
 - Subject: `FvdepCore.Step.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StepClaims.frameRead` (hash 0xdac9fdb3), proved by `FvdepAudit.Step.Proof.frame_read`:
+- Statement `FvdepLedger.Rows.StepClaims.frameRead` (hash 0x9398c8c5), proved by `FvdepAudit.Step.Proof.frame_read`:
 
   ```lean
   ∀ (s : FvdepCore.Step.Status) (files : List (String × ByteArray)),
@@ -5007,7 +5017,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Step.read (FvdepCore.Step.frameOf s files) =
             some { status := s, files := FvdepAudit.Hash.Spec.byPath files }
   ```
-- Statement `FvdepLedger.Rows.StepClaims.frameExact` (hash 0x6589d47d), proved by `FvdepAudit.Step.Proof.frame_exact`:
+- Statement `FvdepLedger.Rows.StepClaims.frameExact` (hash 0xb11a9227), proved by `FvdepAudit.Step.Proof.frame_exact`:
 
   ```lean
   ∀ (b : ByteArray) (o : FvdepCore.Step.Output),
@@ -5028,7 +5038,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The step helper's frame of its status + files reads back exactly (`read` returns that status + the files in path order) whenever the status fits J's profile, the frame lies in H2's domain + every file path is safe.
 - Subject: `FvdepCore.Step.frameOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StepClaims.frameRead` (hash 0xdac9fdb3), proved by `FvdepAudit.Step.Proof.frame_read`:
+- Statement `FvdepLedger.Rows.StepClaims.frameRead` (hash 0x9398c8c5), proved by `FvdepAudit.Step.Proof.frame_read`:
 
   ```lean
   ∀ (s : FvdepCore.Step.Status) (files : List (String × ByteArray)),
@@ -5079,7 +5089,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Limits.check`: none exactly when every effective bound is usable — the deadline, the /tmp tmpfs, the diagnostic + frame caps each ≥ 1, each tmpfs size within bwrap's cap, the per-file cap ≥ 1 with eight such files inside the work tmpfs, the export cap ≥ 1 + within the per-file cap; the first failing bound's text = tested presentation.
 - Subject: `FvdepCore.Sandbox.Limits.check`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SandboxClaims.limitsCheck` (hash 0x208a0cd), proved by `FvdepAudit.Sandbox.Proof.limits_check`:
+- Statement `FvdepLedger.Rows.SandboxClaims.limitsCheck` (hash 0x34db40a7), proved by `FvdepAudit.Sandbox.Proof.limits_check`:
 
   ```lean
   ∀ (l : FvdepCore.Sandbox.Limits), l.check = none ↔ FvdepAudit.Sandbox.Spec.LimitsValid l
@@ -5164,14 +5174,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: An operation target reads exactly when the text is the printed `<id>@<x.y.z>` (U2 I4); a profile target exactly when no operation reference reads the text + it is a P2 id + `@` + a canonical entry version (C1's `ProfileRef` with its version required).
 - Subject: `FvdepCore.Oracle.Target.parse`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.targetOp` (hash 0x99a685e0), proved by `FvdepAudit.Oracle.Resolve.Proof.target_op`:
+- Statement `FvdepLedger.Rows.ResolveClaims.targetOp` (hash 0xbd78edaa), proved by `FvdepAudit.Oracle.Resolve.Proof.target_op`:
 
   ```lean
   ∀ (s : String) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion),
     FvdepCore.Oracle.Target.parse s = some (FvdepCore.Oracle.Target.op m v) ↔
       toString { id := m, version := some v } = s
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.targetProfile` (hash 0xcbdb3148), proved by `FvdepAudit.Oracle.Resolve.Proof.target_profile`:
+- Statement `FvdepLedger.Rows.ResolveClaims.targetProfile` (hash 0x26405166), proved by `FvdepAudit.Oracle.Resolve.Proof.target_profile`:
 
   ```lean
   ∀ (s p : String) (v : FvdepCore.Ids.EntryVersion),
@@ -5189,14 +5199,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The target's row = an operation of `index.json` with its id + version; none exactly when the index lists none (a removed record + a notice never make or erase a row).
 - Subject: `FvdepCore.Oracle.rowOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.rowListed` (hash 0x979d152a), proved by `FvdepAudit.Oracle.Resolve.Proof.rowOf_listed`:
+- Statement `FvdepLedger.Rows.ResolveClaims.rowListed` (hash 0x833e3426), proved by `FvdepAudit.Oracle.Resolve.Proof.rowOf_listed`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
     (o : FvdepCore.Index.Operation),
     FvdepCore.Oracle.rowOf i m v = some o → FvdepAudit.Oracle.Resolve.Spec.Listed i m v o
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.rowAbsent` (hash 0x2b210beb), proved by `FvdepAudit.Oracle.Resolve.Proof.rowOf_none`:
+- Statement `FvdepLedger.Rows.ResolveClaims.rowAbsent` (hash 0x8f3f3844), proved by `FvdepAudit.Oracle.Resolve.Proof.rowOf_none`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion),
@@ -5213,7 +5223,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Coherent exactly when every module of the entry module's C4 closure (the entry module + the modules its header graph reaches) was discovered with its source, `index.json`'s toolchain = the tree's `lean-toolchain` trimmed + the row's digest = `h` of C4's entry frame over that closure (no other root enters it).
 - Subject: `FvdepCore.Oracle.coherence`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.coherenceExact` (hash 0x5eb63dd4), proved by `FvdepAudit.Oracle.Resolve.Proof.coherence_none`:
+- Statement `FvdepLedger.Rows.ResolveClaims.coherenceExact` (hash 0x19e591a3), proved by `FvdepAudit.Oracle.Resolve.Proof.coherence_none`:
 
   ```lean
   ∀ (h : ByteArray → String) (tc : String) (i : FvdepCore.Index.IndexFile)
@@ -5231,7 +5241,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The countdown = the expanded size C2's decoder may visit against the budget; the entry stage yields `S.<fn>` exactly when `<M>.entry` is a definition with a value within the budget that C2 reads (no read-through facts) as a record naming the target's id + version + `S.<fn>`, `S` in `M`'s closure; its budget refusal exactly past the budget.
 - Subject: `FvdepCore.Oracle.entrySpec`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.withinExact` (hash 0xebd08f27), proved by `FvdepAudit.Oracle.Resolve.Proof.within_eq`:
+- Statement `FvdepLedger.Rows.ResolveClaims.withinExact` (hash 0xd1d05adf), proved by `FvdepAudit.Oracle.Resolve.Proof.within_eq`:
 
   ```lean
   ∀ (k : Nat) (e : Lean.Expr) (env : List Lean.Expr),
@@ -5240,7 +5250,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         some (k - FvdepAudit.Oracle.Resolve.Spec.size e env)
       else none
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.entryExact` (hash 0x44fcafc3), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_exact`:
+- Statement `FvdepLedger.Rows.ResolveClaims.entryExact` (hash 0x6d4e5c18), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_exact`:
 
   ```lean
   ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
@@ -5248,7 +5258,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Oracle.entrySpec budget m v mods ds = Except.ok spec ↔
       FvdepAudit.Oracle.Resolve.Spec.EntryOk budget m v mods ds spec
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.entryBudget` (hash 0x1e4500e), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_budget`:
+- Statement `FvdepLedger.Rows.ResolveClaims.entryBudget` (hash 0xe9900f76), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_budget`:
 
   ```lean
   ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
@@ -5266,14 +5276,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The signature = the spec definition's type read by `sigOf`, `op` = the spec's last component; the type refusal exactly when `sigOf` refuses a definition's type.
 - Subject: `FvdepCore.Oracle.specSig`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.sigExact` (hash 0xbd6ecdf3), proved by `FvdepAudit.Oracle.Resolve.Proof.sig_exact`:
+- Statement `FvdepLedger.Rows.ResolveClaims.sigExact` (hash 0x674bbb66), proved by `FvdepAudit.Oracle.Resolve.Proof.sig_exact`:
 
   ```lean
   ∀ (spec : Lean.Name) (ds : List FvdepCore.Export.Decl) (sig : FvdepCore.Protocol.Sig),
     FvdepCore.Oracle.specSig spec ds = Except.ok sig ↔
       FvdepAudit.Oracle.Resolve.Spec.SigOk spec ds sig
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.sigRefused` (hash 0x3540ef6a), proved by `FvdepAudit.Oracle.Resolve.Proof.sig_refused`:
+- Statement `FvdepLedger.Rows.ResolveClaims.sigRefused` (hash 0xdabdb0d3), proved by `FvdepAudit.Oracle.Resolve.Proof.sig_refused`:
 
   ```lean
   ∀ (spec : Lean.Name) (ds : List FvdepCore.Export.Decl),
@@ -5290,7 +5300,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The target's profile row = a profile entry of `index.json` (either area) with its id + entry version; none exactly when the index lists none (schema 1 lists no profile).
 - Subject: `FvdepCore.Oracle.profileRowOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.profileRowListed` (hash 0xe6097544), proved by `FvdepAudit.Oracle.Resolve.Proof.profileRowOf_listed`:
+- Statement `FvdepLedger.Rows.ResolveClaims.profileRowListed` (hash 0xe1e0a0f5), proved by `FvdepAudit.Oracle.Resolve.Proof.profileRowOf_listed`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (p : String) (v : FvdepCore.Ids.EntryVersion)
@@ -5298,7 +5308,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Oracle.profileRowOf i p v = some r →
       FvdepAudit.Oracle.Resolve.Spec.ProfileListed i p v r
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.profileRowAbsent` (hash 0xa9c0a9ba), proved by `FvdepAudit.Oracle.Resolve.Proof.profileRowOf_none`:
+- Statement `FvdepLedger.Rows.ResolveClaims.profileRowAbsent` (hash 0x85581da2), proved by `FvdepAudit.Oracle.Resolve.Proof.profileRowOf_none`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (p : String) (v : FvdepCore.Ids.EntryVersion),
@@ -5315,7 +5325,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Coherent exactly when every module of the profile entry module's I1 closure (the entry module + the `Fvdep` + `FvdepPreview` modules its header graph reaches) was discovered with its source, `index.json`'s toolchain = the tree's `lean-toolchain` trimmed + the row's digest = `h` of I1's frame over that closure.
 - Subject: `FvdepCore.Oracle.profileCoherence`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.profileCoherenceExact` (hash 0x8a65fbca), proved by `FvdepAudit.Oracle.Resolve.Proof.profileCoherence_none`:
+- Statement `FvdepLedger.Rows.ResolveClaims.profileCoherenceExact` (hash 0x262c3f9f), proved by `FvdepAudit.Oracle.Resolve.Proof.profileCoherence_none`:
 
   ```lean
   ∀ (h : ByteArray → String) (tc : String) (i : FvdepCore.Index.IndexFile)
@@ -5333,13 +5343,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The entry stage yields the record exactly when `<M>.entry` is a definition with a value within the budget that C2 reads (`profileForm`, no read-through facts) as a record whose projection = the row: the entry module's spelling (the module itself = the row's locator, never decoded from the payload), the identity texts, every operation's fields + deviations in order, `uncovered`, each represented payload name plain + spelled as the row's (statuses + axioms aside); the incoherence refusal exactly when the projection differs; the budget refusal exactly when the entry value's expanded size passes the budget.
 - Subject: `FvdepCore.Oracle.profileEntry`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.sameEntryExact` (hash 0xedad5018), proved by `FvdepAudit.Oracle.Resolve.Proof.sameEntry_iff`:
+- Statement `FvdepLedger.Rows.ResolveClaims.sameEntryExact` (hash 0x114f5ab4), proved by `FvdepAudit.Oracle.Resolve.Proof.sameEntry_iff`:
 
   ```lean
   ∀ (r : FvdepCore.Index.ProfileRow) (e : FvdepCore.Index.Registry.ProfileEntry),
     FvdepCore.Oracle.sameEntry r e = true ↔ FvdepAudit.Oracle.Resolve.Spec.EntrySame r e
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryExact` (hash 0x2478cbf9), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_exact`:
+- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryExact` (hash 0x7bb7ec1), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_exact`:
 
   ```lean
   ∀ (budget : Nat) (r : FvdepCore.Index.ProfileRow) (M : Lean.Name) (ds : List FvdepCore.Export.Decl)
@@ -5347,7 +5357,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Oracle.profileEntry budget r M ds = Except.ok e ↔
       FvdepAudit.Oracle.Resolve.Spec.ProfileEntryOk budget r M ds e
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryIncoherent` (hash 0xf901d832), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_incoherent`:
+- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryIncoherent` (hash 0xbf838f75), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_incoherent`:
 
   ```lean
   ∀ (budget : Nat) (r : FvdepCore.Index.ProfileRow) (M : Lean.Name) (ds : List FvdepCore.Export.Decl),
@@ -5358,7 +5368,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ¬FvdepAudit.Oracle.Resolve.Spec.EntrySame r
               (FvdepCore.Index.Registry.profileOf (FvdepCore.Index.Registry.Val.entry M payload))
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryBudget` (hash 0xb2c459a2), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_budget`:
+- Statement `FvdepLedger.Rows.ResolveClaims.profileEntryBudget` (hash 0x73089bf), proved by `FvdepAudit.Oracle.Resolve.Proof.profileEntry_budget`:
 
   ```lean
   ∀ (budget : Nat) (r : FvdepCore.Index.ProfileRow) (M : Lean.Name) (ds : List FvdepCore.Export.Decl),
@@ -5376,7 +5386,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Each operation's partition (record order) = its model, a definition of the models' export whose type `sigOf` reads (`op` = the operation's name), applied by the step; the first failing operation refuses, naming its model + its class (absent, no definition, a type `sigOf` cannot read).
 - Subject: `FvdepCore.Oracle.modelParts`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.modelPartsExact` (hash 0x90dbdec6), proved by `FvdepAudit.Oracle.Resolve.Proof.modelParts_ok`:
+- Statement `FvdepLedger.Rows.ResolveClaims.modelPartsExact` (hash 0x39915f33), proved by `FvdepAudit.Oracle.Resolve.Proof.modelParts_ok`:
 
   ```lean
   ∀ (ds : List FvdepCore.Export.Decl) (ops : List FvdepCore.Index.Registry.ProfileOp)
@@ -5384,7 +5394,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Oracle.modelParts ds ops = Except.ok parts ↔
       FvdepAudit.Oracle.Resolve.Spec.Pairwise2 (FvdepAudit.Oracle.Resolve.Spec.PartOk ds) ops parts
   ```
-- Statement `FvdepLedger.Rows.ResolveClaims.modelPartsRefused` (hash 0x75a3d98b), proved by `FvdepAudit.Oracle.Resolve.Proof.modelParts_error`:
+- Statement `FvdepLedger.Rows.ResolveClaims.modelPartsRefused` (hash 0xf9662b8c), proved by `FvdepAudit.Oracle.Resolve.Proof.modelParts_error`:
 
   ```lean
   ∀ (ds : List FvdepCore.Export.Decl) (ops : List FvdepCore.Index.Registry.ProfileOp)
@@ -5402,7 +5412,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The models export's roots = every operation's model at its first occurrence, in record order.
 - Subject: `FvdepCore.Oracle.modelRoots`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ResolveClaims.modelRootsExact` (hash 0x5fcdd41), proved by `FvdepAudit.Oracle.Resolve.Proof.modelRoots_exact`:
+- Statement `FvdepLedger.Rows.ResolveClaims.modelRootsExact` (hash 0xa69c0b6b), proved by `FvdepAudit.Oracle.Resolve.Proof.modelRoots_exact`:
 
   ```lean
   ∀ (ops : List FvdepCore.Index.Registry.ProfileOp),
@@ -5419,7 +5429,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A line naming the first listed signature of its name is decided as `decodeRequest` decides it at that signature's index; a line naming none is refused as `decodeRequest` refuses it under a signature of another name; over one signature = `decodeRequest` (its reasons included).
 - Subject: `FvdepCore.Protocol.decodeAmong`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PartsClaims.dispatchExact` (hash 0x647a3647), proved by `FvdepAudit.Oracle.Parts.Proof.dispatch_exact`:
+- Statement `FvdepLedger.Rows.PartsClaims.dispatchExact` (hash 0x5e85833c), proved by `FvdepAudit.Oracle.Parts.Proof.dispatch_exact`:
 
   ```lean
   ∀ (sigs : List FvdepCore.Protocol.Sig) (l : ByteArray),
@@ -5434,7 +5444,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepCore.Protocol.decodeAmong sigs l =
               Except.map (fun x => (0, x)) (FvdepCore.Protocol.decodeRequest s l)
   ```
-- Statement `FvdepLedger.Rows.PartsClaims.dispatchSingle` (hash 0xc5faa52), proved by `FvdepAudit.Oracle.Parts.Proof.dispatch_single`:
+- Statement `FvdepLedger.Rows.PartsClaims.dispatchSingle` (hash 0x31b4cba3), proved by `FvdepAudit.Oracle.Parts.Proof.dispatch_single`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (l : ByteArray),
@@ -5451,7 +5461,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Once each partition holds one reply per request of it, the merged replies = one per request, a refused request's `invalid` reply where it stands, each partition's replies at its requests' positions in order.
 - Subject: `FvdepCore.Oracle.interleave`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.PartsClaims.interleaveExact` (hash 0x51f6c15), proved by `FvdepAudit.Oracle.Parts.Proof.interleave_exact`:
+- Statement `FvdepLedger.Rows.PartsClaims.interleaveExact` (hash 0x404de486), proved by `FvdepAudit.Oracle.Parts.Proof.interleave_exact`:
 
   ```lean
   ∀ (ss : List FvdepCore.Oracle.Slot) (qs : List (List FvdepCore.Protocol.Reply))
@@ -5469,7 +5479,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `fvdep oracle` = exactly the run written apart (`OracleRun`): the project, its manifest's pin or the head, the snapshot (its notice), the toolchain, `index.json`, the target's row, K's discovery + E2, the view, export 1 + the entry, export 2 + the signature, stdin, V2's staging + budgets over `Protocol.lines`, the one evaluation (none for no valid request), the merge, the batch budget, then the replies in one stdout write; a profile target (U10 C4): its row (an emptied entry refused before the discovery), K's discovery + I1's coherence, the view, export 1 + the entry coherent with its row, one export of the models + each operation's partition, stdin, V2's staging over every partition's signature (both budgets global, the first line passing one names it), one evaluation per partition with a valid request (record order), each partition's replies read + charged before the next step, the replies merged by position, then one stdout write; each refusal = its line on stderr + exit 2, no effect after it; every module + root parameter of a name of string components = them joined by `.` (`dottedPlain`); an interrupted run = a prefix of one; no project file written, none read through the generic project-file effects (the selected `fvdep.toml` = U8 Q2's `file` effect); every text write = LF-ended lines with no `Cc` inside (§1's line rule, structurally); the `oracle` grammar exact (`cliOracleArgs`) + routed to this plan with SHA-256 + T's default limits (`cliOracle`); a line outside it, `oracle --help` aside = exit 2 + `oracle`'s usage alone (`cliOracleUsage`; a leading `--project` likewise, `cliOracleUsageLeading`).
 - Subject: `FvdepCore.Oracle.Command.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Oracle.Command.plan`
-- Statement `FvdepLedger.Rows.OracleRunClaims.oracleExact` (hash 0x439556c), proved by `FvdepAudit.Oracle.Command.Proof.oracle_exact`:
+- Statement `FvdepLedger.Rows.OracleRunClaims.oracleExact` (hash 0x8a1fa45b), proved by `FvdepAudit.Oracle.Command.Proof.oracle_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits) (t : FvdepCore.Oracle.Target)
@@ -5477,7 +5487,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Oracle.Command.plan h lim t explicit).Runs evs (some code) ↔
       FvdepAudit.Oracle.Command.Spec.OracleRun h lim t explicit evs code
   ```
-- Statement `FvdepLedger.Rows.OracleRunClaims.oraclePrefix` (hash 0x6d1301), proved by `FvdepAudit.Oracle.Command.Proof.oracle_prefix`:
+- Statement `FvdepLedger.Rows.OracleRunClaims.oraclePrefix` (hash 0xb47404a8), proved by `FvdepAudit.Oracle.Command.Proof.oracle_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits) (t : FvdepCore.Oracle.Target)
@@ -5485,7 +5495,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Oracle.Command.plan h lim t explicit).Runs evs none →
       ∃ rest code, FvdepAudit.Oracle.Command.Spec.OracleRun h lim t explicit (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.OracleRunClaims.oracleFiles` (hash 0xdedde110), proved by `FvdepAudit.Oracle.Command.Proof.oracle_files`:
+- Statement `FvdepLedger.Rows.OracleRunClaims.oracleFiles` (hash 0xfdf00acb), proved by `FvdepAudit.Oracle.Command.Proof.oracle_files`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits) (t : FvdepCore.Oracle.Target)
@@ -5496,7 +5506,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (∀ (f : FvdepCore.ProjectFile), x.fst ≠ FvdepCore.Eff.read f) ∧
             ∀ (f : FvdepCore.ProjectFile) (b : ByteArray), x.fst ≠ FvdepCore.Eff.replace f b
   ```
-- Statement `FvdepLedger.Rows.OracleRunClaims.oracleLines` (hash 0x3b6ecf90), proved by `FvdepAudit.Oracle.Command.Proof.oracle_lines`:
+- Statement `FvdepLedger.Rows.OracleRunClaims.oracleLines` (hash 0xd2d22a7c), proved by `FvdepAudit.Oracle.Command.Proof.oracle_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Oracle.Command.Limits) (t : FvdepCore.Oracle.Target)
@@ -5513,14 +5523,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       l ∈ ls →
                         ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.cliOracle` (hash 0xa6e3b3d1), proved by `FvdepCore.Cli.plan_oracle`:
+- Statement `FvdepLedger.Rows.cliOracle` (hash 0x2ec0ec94), proved by `FvdepCore.Cli.plan_oracle`:
 
   ```lean
   ∀ (args : List String) (t : FvdepCore.Oracle.Target) (p : Option String),
     FvdepCore.Cli.oracleArgs args = some (t, p) →
       FvdepCore.Cli.plan args = FvdepCore.Oracle.Command.plan FvdepCore.Cli.sha { } t p
   ```
-- Statement `FvdepLedger.Rows.cliOracleArgs` (hash 0x6884cf1c), proved by `FvdepCore.Cli.oracleArgs_eq`:
+- Statement `FvdepLedger.Rows.cliOracleArgs` (hash 0xd6b91674), proved by `FvdepCore.Cli.oracleArgs_eq`:
 
   ```lean
   ∀ (args : List String) (t : FvdepCore.Oracle.Target) (p : Option String),
@@ -5534,7 +5544,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   s ≠ "--project" ∧ args = ["oracle", s, "--project", d] ∨
                     args = ["--project", d, "oracle", s]))
   ```
-- Statement `FvdepLedger.Rows.cliOracleUsage` (hash 0x498e911), proved by `FvdepCore.Cli.run_oracle_malformed`:
+- Statement `FvdepLedger.Rows.cliOracleUsage` (hash 0x8a799712), proved by `FvdepCore.Cli.run_oracle_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -5544,7 +5554,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("oracle" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("oracle" :: rest)).stderr = FvdepCore.Oracle.Command.usage
   ```
-- Statement `FvdepLedger.Rows.cliOracleUsageLeading` (hash 0x9db31ae8), proved by `FvdepCore.Cli.run_oracle_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliOracleUsageLeading` (hash 0x72fa5741), proved by `FvdepCore.Cli.run_oracle_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -5555,7 +5565,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "oracle" :: rest)).stderr =
               FvdepCore.Oracle.Command.usage
   ```
-- Statement `FvdepLedger.Rows.OracleRunClaims.dottedPlain` (hash 0x18bbf3), proved by `FvdepAudit.Package.Grammar.Spelling.dotted_plain`:
+- Statement `FvdepLedger.Rows.OracleRunClaims.dottedPlain` (hash 0x9b384f90), proved by `FvdepAudit.Package.Grammar.Spelling.dotted_plain`:
 
   ```lean
   ∀ (n : Lean.Name) (cs : List String),
@@ -5643,7 +5653,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep check` as a pure effect plan: C2's order exact (`checkOrder`; each proof entry's stage = `ProofRun`, its outcome — a stop, a barrier refusal (unkeyed) or a judged result under its challenge key: `entryProofExact`), an interrupted run a prefix of one (`checkPrefix`), no project write (`checkNoWrite`), every text write (`out`/`err`) = whole LF-ended lines with no raw Cc inside (`checkLines`: structural; each message's spelling = `escapeExact`; the envelope's bytes = the canonical J text of its D6 layout + LF: `jsonLineExact`), each proof entry's later effects after its barrier accepted (`checkBarrierFirst`; a differential entry's view + exports = effects of their own kind, C7), at most one capture; each barrier or phases request that occurs uses its proof entry's projection, the barrier under the request printed from it (`captureLineage`; the request's fields: `requestLayout`), the reason code of a refusal (`refusalCode`), a clock answer outside D2's UTC = the clock's stop (O2: `checkOrder`'s `Finished`), the typed report (`checkResults`: each block's + module object's selection, the exit-2 causes, P5's disagreement, the exit; R8; the selections it shares with U2 pinned: `selectionsExact`) + its `--json` envelope (`jsonResults`: always well-formed, J2's layout whenever that layout is + every receipt is within D2 + D3, else `internal` with the status head kept: `fallbackS`), the one status snapshot (`snapshotExact`: the record's observed notices, then the pin's; its head; U11 S1 + S2); the `check` grammar exact (`cliCheckArgs`) + a well-formed line (`--json` included) routed to this plan with SHA-256 + T's default limits (`cliCheck`); `check`'s help = exit 0 + its usage on stdout (`cliCheckHelp`); a line outside the grammar, `check --help` aside = exit 2 + `check`'s usage alone (`cliCheckUsage`; a leading `--project` likewise, `cliCheckUsageLeading`). Shared adapters (U7: tested data): `judgeObs` + `FvdepCore.Admit.kresults` (the kernels' observations).
 - Subject: `FvdepCore.Workflow.Check.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Check.plan`
-- Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x49f46252), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkOrder` (hash 0x2bcf6521), proved by `FvdepAudit.Workflow.Check.Proof.check_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5651,7 +5661,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Check.plan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Check.Spec.CheckRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.checkPrefix` (hash 0xde1b2415), proved by `FvdepAudit.Workflow.Check.Proof.check_prefix`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkPrefix` (hash 0x4c9173d8), proved by `FvdepAudit.Workflow.Check.Proof.check_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5659,7 +5669,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Check.plan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Check.Spec.CheckRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.entryProofExact` (hash 0x56d7bbc3), proved by `FvdepAudit.Workflow.Check.Proof.runs_entryProof`:
+- Statement `FvdepLedger.Rows.CheckClaims.entryProofExact` (hash 0x4cdc2e0), proved by `FvdepAudit.Workflow.Check.Proof.runs_entryProof`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5668,7 +5678,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Plan.Runs (FvdepCore.Workflow.Check.entryProof h lim c i e) evs (some o) ↔
       FvdepAudit.Workflow.Check.Spec.ProofRun h lim c i e evs o
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.checkNoWrite` (hash 0xa9e7be6c), proved by `FvdepAudit.Workflow.Check.Proof.check_no_write`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkNoWrite` (hash 0xba6d769e), proved by `FvdepAudit.Workflow.Check.Proof.check_no_write`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5678,7 +5688,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Check.Spec.Allowed x.fst
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.checkLines` (hash 0x9ebde413), proved by `FvdepAudit.Workflow.Check.Proof.check_lines`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkLines` (hash 0x8572cabe), proved by `FvdepAudit.Workflow.Check.Proof.check_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5695,7 +5705,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.checkBarrierFirst` (hash 0x30b70b7b), proved by `FvdepAudit.Workflow.Check.Proof.check_barrier_first`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkBarrierFirst` (hash 0x102207ca), proved by `FvdepAudit.Workflow.Check.Proof.check_barrier_first`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5709,7 +5719,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Workflow.Check.Spec.EntryLater i x.fst →
               ∃ y, y ∈ pre ∧ FvdepAudit.Workflow.Check.Spec.BarrierOk h y i
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0xc59705a5), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
+- Statement `FvdepLedger.Rows.CheckClaims.captureLineage` (hash 0xddef275b), proved by `FvdepAudit.Workflow.Check.Proof.capture_lineage`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5757,7 +5767,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                                       some p ∧
                                     p <+: q.proof ∧ (e.proofFor = none → q.proof = p))
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.requestLayout` (hash 0x5b96445b), proved by `FvdepAudit.Workflow.Check.Proof.request_layout`:
+- Statement `FvdepLedger.Rows.CheckClaims.requestLayout` (hash 0xc666bacc), proved by `FvdepAudit.Workflow.Check.Proof.request_layout`:
 
   ```lean
   ∀ (role : FvdepCore.Profile.Role) (library : List FvdepCore.Profile.LibModule)
@@ -5784,14 +5794,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       (FvdepCore.Profile.requestOf role library limits mods toolchain).toolchain =
                         toolchain
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.refusalCode` (hash 0x25907341), proved by `FvdepAudit.Workflow.Check.Proof.refusal_code`:
+- Statement `FvdepLedger.Rows.CheckClaims.refusalCode` (hash 0x8a74936d), proved by `FvdepAudit.Workflow.Check.Proof.refusal_code`:
 
   ```lean
   ∀ (impl : List (String × ByteArray)) (f : FvdepCore.Profile.Refusal),
     (FvdepCore.Workflow.Check.refusedReason impl f).code =
       FvdepAudit.Workflow.Check.Spec.refusalCodeS f
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.checkResults` (hash 0x3ae820bd), proved by `FvdepAudit.Workflow.Check.Proof.check_results`:
+- Statement `FvdepLedger.Rows.CheckClaims.checkResults` (hash 0x1f0214ec), proved by `FvdepAudit.Workflow.Check.Proof.check_results`:
 
   ```lean
   (∀ (c : FvdepCore.Workflow.Check.Ctx) (t : String)
@@ -5805,7 +5815,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (v = FvdepCore.Evidence.Verdict.proven ∨ v = FvdepCore.Evidence.Verdict.matched) ∧
             FvdepAudit.Workflow.Check.Spec.policyS p v ret = []
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.jsonResults` (hash 0xb2cc1b8b), proved by `FvdepAudit.Workflow.Check.Proof.json_results`:
+- Statement `FvdepLedger.Rows.CheckClaims.jsonResults` (hash 0xbb2eda51), proved by `FvdepAudit.Workflow.Check.Proof.json_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Check.Report),
@@ -5834,7 +5844,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 (FvdepAudit.Workflow.Check.Spec.reportS c t outs)).error.isSome =
           ((FvdepAudit.Workflow.Check.Spec.reportS c t outs).exit == FvdepCore.Status.Exit.failure)
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.snapshotExact` (hash 0x4a8ea353), proved by `FvdepAudit.Workflow.Check.Proof.snapshot_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.snapshotExact` (hash 0xd9245d5a), proved by `FvdepAudit.Workflow.Check.Proof.snapshot_exact`:
 
   ```lean
   (∀ (rec : Option FvdepCore.Lifecycle.Record) (i : FvdepCore.Index.IndexFile),
@@ -5843,20 +5853,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       c.status = FvdepAudit.Workflow.Check.Spec.ctxSnapshotS c ∧
         c.head = FvdepAudit.Workflow.Check.Spec.statusHeadS c
   ```
-- Statement `FvdepLedger.Rows.cliCheck` (hash 0x3e847924), proved by `FvdepCore.Cli.plan_check`:
+- Statement `FvdepLedger.Rows.cliCheck` (hash 0xf7b37ec2), proved by `FvdepCore.Cli.plan_check`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Check.Args),
     FvdepCore.Cli.checkArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Check.plan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliCheckArgs` (hash 0xbb222c93), proved by `FvdepAudit.Workflow.Check.Proof.check_args_eq`:
+- Statement `FvdepLedger.Rows.cliCheckArgs` (hash 0x46c985d5), proved by `FvdepAudit.Workflow.Check.Proof.check_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Check.Args),
     FvdepCore.Cli.checkArgs args = some a ↔ FvdepAudit.Workflow.Check.Spec.CheckLine args a
   ```
-- Statement `FvdepLedger.Rows.cliCheckUsage` (hash 0x701849c7), proved by `FvdepCore.Cli.run_check_malformed`:
+- Statement `FvdepLedger.Rows.cliCheckUsage` (hash 0xa7bb4756), proved by `FvdepCore.Cli.run_check_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -5866,7 +5876,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("check" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("check" :: rest)).stderr = FvdepCore.Workflow.Check.usage
   ```
-- Statement `FvdepLedger.Rows.cliCheckUsageLeading` (hash 0x7fd1ba56), proved by `FvdepCore.Cli.run_check_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliCheckUsageLeading` (hash 0xb23b6fcc), proved by `FvdepCore.Cli.run_check_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -5877,7 +5887,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "check" :: rest)).stderr =
               FvdepCore.Workflow.Check.usage
   ```
-- Statement `FvdepLedger.Rows.cliCheckHelp` (hash 0x9a97b93), proved by `FvdepCore.Cli.run_check_help`:
+- Statement `FvdepLedger.Rows.cliCheckHelp` (hash 0x6bda9835), proved by `FvdepCore.Cli.run_check_help`:
 
   ```lean
   FvdepCore.Cli.run ["check", "--help"] =
@@ -5888,14 +5898,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Cli.run ["--project", d, "check", "--help"] =
           { stdout := FvdepCore.Workflow.Check.usage, stderr := "", exit := 0 }
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.jsonLineExact` (hash 0xb39d6b86), proved by `FvdepAudit.Workflow.Check.Proof.jsonLine_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.jsonLineExact` (hash 0xf33ecd35), proved by `FvdepAudit.Workflow.Check.Proof.jsonLine_exact`:
 
   ```lean
   ∀ (e : FvdepCore.Doc.Envelope),
     (FvdepCore.Workflow.Check.jsonLine e).data.toList =
       FvdepAudit.Json.Spec.canonical (FvdepAudit.Doc.Spec.envelopeLayout e) ++ [10]
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.selectionsExact` (hash 0x5a3d067e), proved by `FvdepAudit.Workflow.Check.Proof.selections_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.selectionsExact` (hash 0xed398bbe), proved by `FvdepAudit.Workflow.Check.Proof.selections_exact`:
 
   ```lean
   (∀ (lk : FvdepCore.Status.Lock) (m : FvdepCore.Ids.ModuleId),
@@ -5914,7 +5924,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep lock` as a pure effect plan: K1's order exact (`lockOrder`: Q1's project, the writer lock's guard — its refusal a stop before any project file is read —, `check`'s chain over every manifest module (no id requested), the clock once (an answer outside D2's UTC = the clock's stop), P9's decision, the commit step, then the writes), an interrupted run a prefix of one (`lockPrefix`); every effect = one `check` may issue, the guard or a `replace` of `fvdep.lock`, at most one per run (`lockWriteSet`); a `replace` comes after the guard held, the whole chain, a UTC clock answer + every fresh result meeting the saved policy, with the canonical bytes of the lock made of the pin + each fresh receipt (`lockNoWriteBeforeDecision`: a refusal or a stop before the replace writes nothing; the bytes = the canonical J text of the lock's D4 layout, the cap = 1 MiB: `encodeLockExact`); every text write (`out`/`err`) = whole LF-ended lines with no raw Cc inside (`lockLines`); the text after the commit step, the `--json` envelope (always well-formed, J2's layout under `lock` whenever that layout is + every receipt is within D2 + D3), a stop's envelope + the guard's stop = their layouts written apart (`lockResults`); the `lock` grammar exact (`cliLockArgs`) + a well-formed line (`--json` included) routed to this plan with SHA-256 + T's default limits (`cliLock`); `lock`'s help = exit 0 + its usage on stdout (`cliLockHelp`); a line outside the grammar, `lock --help` aside = exit 2 + `lock`'s usage alone (`cliLockUsage`; a leading `--project` likewise, `cliLockUsageLeading`). The guard's scope (every effect of the plan's rest; the output-failure diagnostic follows the release) + the replaced bytes on disk (U3 F2: a failed replace leaves the old or the new bytes) = the interpreter's (tested).
 - Subject: `FvdepCore.Workflow.Lock.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Lock.plan`
-- Statement `FvdepLedger.Rows.LockClaims.lockOrder` (hash 0xf37ac5c4), proved by `FvdepAudit.Workflow.Lock.Proof.lock_exact`:
+- Statement `FvdepLedger.Rows.LockClaims.lockOrder` (hash 0x69e866c0), proved by `FvdepAudit.Workflow.Lock.Proof.lock_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5922,7 +5932,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Lock.plan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Lock.Spec.LockRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.LockClaims.lockPrefix` (hash 0x885e95cc), proved by `FvdepAudit.Workflow.Lock.Proof.lock_prefix`:
+- Statement `FvdepLedger.Rows.LockClaims.lockPrefix` (hash 0x1a6e940d), proved by `FvdepAudit.Workflow.Lock.Proof.lock_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5930,7 +5940,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Lock.plan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Lock.Spec.LockRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.LockClaims.lockWriteSet` (hash 0x2268dc4f), proved by `FvdepAudit.Workflow.Lock.Proof.lock_write_set`:
+- Statement `FvdepLedger.Rows.LockClaims.lockWriteSet` (hash 0xa4c55877), proved by `FvdepAudit.Workflow.Lock.Proof.lock_write_set`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5946,7 +5956,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 y ∈ pre ∨ y ∈ post →
                   ∀ (f : FvdepCore.ProjectFile) (b : ByteArray), y.fst ≠ FvdepCore.Eff.replace f b
   ```
-- Statement `FvdepLedger.Rows.LockClaims.lockNoWriteBeforeDecision` (hash 0xa9dbd90b), proved by `FvdepAudit.Workflow.Lock.Proof.lock_no_write_before_decision`:
+- Statement `FvdepLedger.Rows.LockClaims.lockNoWriteBeforeDecision` (hash 0x152002a8), proved by `FvdepAudit.Workflow.Lock.Proof.lock_no_write_before_decision`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5959,7 +5969,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             x.fst = FvdepCore.Eff.replace f b →
               FvdepAudit.Workflow.Lock.Spec.Decided h lim a pre x.fst
   ```
-- Statement `FvdepLedger.Rows.LockClaims.lockLines` (hash 0x95fcb10b), proved by `FvdepAudit.Workflow.Lock.Proof.lock_lines`:
+- Statement `FvdepLedger.Rows.LockClaims.lockLines` (hash 0x2d921edc), proved by `FvdepAudit.Workflow.Lock.Proof.lock_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -5975,7 +5985,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.LockClaims.lockResults` (hash 0x3bbe2d9e), proved by `FvdepAudit.Workflow.Lock.Proof.lock_results`:
+- Statement `FvdepLedger.Rows.LockClaims.lockResults` (hash 0x1cd13033), proved by `FvdepAudit.Workflow.Lock.Proof.lock_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Check.Report) (k : FvdepCore.Workflow.Lock.Commit),
@@ -6002,20 +6012,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         ∀ (dir : String) (g : FvdepCore.Workflow.GuardObs),
           FvdepCore.Workflow.Lock.guardStop dir g = FvdepAudit.Workflow.Lock.Spec.guardStopS dir g
   ```
-- Statement `FvdepLedger.Rows.cliLock` (hash 0xfad7c174), proved by `FvdepCore.Cli.plan_lock`:
+- Statement `FvdepLedger.Rows.cliLock` (hash 0x7ea6dc14), proved by `FvdepCore.Cli.plan_lock`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Lock.Args),
     FvdepCore.Cli.lockArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Lock.plan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliLockArgs` (hash 0xc44c1261), proved by `FvdepAudit.Workflow.Lock.Proof.lock_args_eq`:
+- Statement `FvdepLedger.Rows.cliLockArgs` (hash 0x5f860adb), proved by `FvdepAudit.Workflow.Lock.Proof.lock_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Lock.Args),
     FvdepCore.Cli.lockArgs args = some a ↔ FvdepAudit.Workflow.Lock.Spec.LockLine args a
   ```
-- Statement `FvdepLedger.Rows.cliLockUsage` (hash 0x2462f797), proved by `FvdepCore.Cli.run_lock_malformed`:
+- Statement `FvdepLedger.Rows.cliLockUsage` (hash 0x409a6c0c), proved by `FvdepCore.Cli.run_lock_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6025,7 +6035,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("lock" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("lock" :: rest)).stderr = FvdepCore.Workflow.Lock.usage
   ```
-- Statement `FvdepLedger.Rows.cliLockUsageLeading` (hash 0x8e266f0c), proved by `FvdepCore.Cli.run_lock_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliLockUsageLeading` (hash 0x297296b4), proved by `FvdepCore.Cli.run_lock_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -6036,7 +6046,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "lock" :: rest)).stderr =
               FvdepCore.Workflow.Lock.usage
   ```
-- Statement `FvdepLedger.Rows.cliLockHelp` (hash 0xeeddfe01), proved by `FvdepCore.Cli.run_lock_help`:
+- Statement `FvdepLedger.Rows.cliLockHelp` (hash 0x9b7b76e4), proved by `FvdepCore.Cli.run_lock_help`:
 
   ```lean
   FvdepCore.Cli.run ["lock", "--help"] =
@@ -6047,7 +6057,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Cli.run ["--project", d, "lock", "--help"] =
           { stdout := FvdepCore.Workflow.Lock.usage, stderr := "", exit := 0 }
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.encodeLockExact` (hash 0x1fd22533), proved by `FvdepAudit.Workflow.Lock.Proof.encodeLock_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.encodeLockExact` (hash 0x401f3b8a), proved by `FvdepAudit.Workflow.Lock.Proof.encodeLock_exact`:
 
   ```lean
   (∀ (l : FvdepCore.Status.Lock),
@@ -6065,7 +6075,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep status` as a pure effect plan: S1's order exact (`statusOrder`: Q1 through Q6 — `check`'s chain, no capture stage —, then an absent lock = every manifest module `no lock entry`, exit 1 (an empty manifest: 0), U2 P5's disagreement = every module not delivered with it, exit 1, nothing else read, or the one capture of the modules whose receipt names the current verification profile, each such proof module's inputs without a build (`inputsExact`: the index row, K2's discovery + E2's coherence, the H3 digests spelled apart; `factsOfExact`: the discovery read as facts; no source read on an older receipt's behalf), the report = U2 P6's reason + P7's exit over those inputs, then the writes), an interrupted run a prefix of one (`statusPrefix`); every effect = the project, a file read (a project file, the library store's `lifecycle.json`: U11 S1, or the pinned tree's `lifecycle-v1.json`: U11 T3), Lake's parse, the snapshot, W1's destinations, U11 S1's store query, the capture, K2's discovery (+ a `proof_for` entry's transport discovery) or an output (`statusNoBuild`: a differential module's adapter frame = a read of its named files; no step, view, fill, compile, kernel, adapter run, replace, writer lock or clock); every text write = whole LF-ended lines with no raw Cc (`statusLines`); the `--json` envelope (always well-formed, J2's status layout whenever that layout is) + a stop's envelope = their layouts written apart (`statusResults`); the `status` grammar exact (`cliStatusArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliStatus`); `status`'s help = exit 0 + its usage on stdout (`cliStatusHelp`); a line outside the grammar, `status --help` aside = exit 2 + `status`'s usage alone (`cliStatusUsage`; a leading `--project` likewise, `cliStatusUsageLeading`). A delivery claim rests on the lock's receipts (residue `lock-receipts`: S3).
 - Subject: `FvdepCore.Workflow.Status.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Status.plan`
-- Statement `FvdepLedger.Rows.StatusPlanClaims.statusOrder` (hash 0x62c297da), proved by `FvdepAudit.Workflow.Status.Proof.status_exact`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.statusOrder` (hash 0x8f436a92), proved by `FvdepAudit.Workflow.Status.Proof.status_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6073,7 +6083,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Status.plan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Status.Spec.StatusRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.statusPrefix` (hash 0x744177b7), proved by `FvdepAudit.Workflow.Status.Proof.status_prefix`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.statusPrefix` (hash 0x6a89be7a), proved by `FvdepAudit.Workflow.Status.Proof.status_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6081,7 +6091,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Status.plan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Status.Spec.StatusRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.statusNoBuild` (hash 0x4dc83804), proved by `FvdepAudit.Workflow.Status.Proof.status_no_build`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.statusNoBuild` (hash 0x45a27711), proved by `FvdepAudit.Workflow.Status.Proof.status_no_build`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6091,7 +6101,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Status.Spec.StatusAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.statusLines` (hash 0xf42e9c42), proved by `FvdepAudit.Workflow.Status.Proof.status_lines`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.statusLines` (hash 0x3881dc86), proved by `FvdepAudit.Workflow.Status.Proof.status_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6108,7 +6118,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.statusResults` (hash 0xd226ddec), proved by `FvdepAudit.Workflow.Status.Proof.status_results`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.statusResults` (hash 0x2988d94d), proved by `FvdepAudit.Workflow.Status.Proof.status_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Status.Report),
@@ -6131,7 +6141,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Workflow.Status.Spec.statusStopEnvelopeS st ∧
         (FvdepCore.Workflow.Status.stopEnvelope st).wellFormed = true
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.inputsExact` (hash 0x1f8a5724), proved by `FvdepAudit.Workflow.Status.Proof.runs_entryInputs`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.inputsExact` (hash 0xd8f58498), proved by `FvdepAudit.Workflow.Status.Proof.runs_entryInputs`:
 
   ```lean
   ∀ (h : ByteArray → String) (c : FvdepCore.Workflow.Check.Ctx) (files : List (String × ByteArray))
@@ -6140,26 +6150,26 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Status.entryInputs h c files i e).Runs evs (some o) ↔
       FvdepAudit.Workflow.Status.Spec.InputsRun h c files i e evs o
   ```
-- Statement `FvdepLedger.Rows.StatusPlanClaims.factsOfExact` (hash 0xc371aa5c), proved by `FvdepAudit.Oracle.Resolve.Proof.factsOf_exact`:
+- Statement `FvdepLedger.Rows.StatusPlanClaims.factsOfExact` (hash 0xc8d0c41), proved by `FvdepAudit.Oracle.Resolve.Proof.factsOf_exact`:
 
   ```lean
   ∀ (srcs : List FvdepCore.Oracle.Src),
     FvdepCore.Oracle.factsOf srcs = FvdepAudit.Oracle.Resolve.Spec.factsOfS srcs
   ```
-- Statement `FvdepLedger.Rows.cliStatus` (hash 0xecb49b36), proved by `FvdepCore.Cli.plan_status`:
+- Statement `FvdepLedger.Rows.cliStatus` (hash 0x8d26a0a), proved by `FvdepCore.Cli.plan_status`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Status.Args),
     FvdepCore.Cli.statusArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Status.plan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliStatusArgs` (hash 0xffcb9700), proved by `FvdepAudit.Workflow.Status.Proof.status_args_eq`:
+- Statement `FvdepLedger.Rows.cliStatusArgs` (hash 0x96c3d891), proved by `FvdepAudit.Workflow.Status.Proof.status_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Status.Args),
     FvdepCore.Cli.statusArgs args = some a ↔ FvdepAudit.Workflow.Status.Spec.StatusLine args a
   ```
-- Statement `FvdepLedger.Rows.cliStatusUsage` (hash 0x31b3a4f7), proved by `FvdepCore.Cli.run_status_malformed`:
+- Statement `FvdepLedger.Rows.cliStatusUsage` (hash 0x25131f8b), proved by `FvdepCore.Cli.run_status_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6169,7 +6179,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("status" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("status" :: rest)).stderr = FvdepCore.Workflow.Status.usage
   ```
-- Statement `FvdepLedger.Rows.cliStatusUsageLeading` (hash 0xe5d7483d), proved by `FvdepCore.Cli.run_status_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliStatusUsageLeading` (hash 0xc9f6654f), proved by `FvdepCore.Cli.run_status_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -6180,7 +6190,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "status" :: rest)).stderr =
               FvdepCore.Workflow.Status.usage
   ```
-- Statement `FvdepLedger.Rows.cliStatusHelp` (hash 0xbb0113b2), proved by `FvdepCore.Cli.run_status_help`:
+- Statement `FvdepLedger.Rows.cliStatusHelp` (hash 0x978ace59), proved by `FvdepCore.Cli.run_status_help`:
 
   ```lean
   FvdepCore.Cli.run ["status", "--help"] =
@@ -6201,7 +6211,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep init` as a pure effect plan: I1's order exact (`initOrder`: the directory, K1's guard, Q2's absence check under it, the cache's place (a cache directory at or below fvdep.toml's or fvdep.lock's path = io), the head fetched now (a served fallback = its Fetch failed line), the toolchain check, one replace of fvdep.toml with the canonical bytes of the head + the policy + no module, then the created line), an interrupted run a prefix of one (`initPrefix`); every effect = one `InitAllowed` names (`initAllowed`); every text write = whole LF-ended lines with no raw Cc (`initLines`); the `init` grammar exact (`cliInitArgs`) + a well-formed line routed to this plan (`cliInit`); `init`'s help = exit 0 + its usage on stdout (`cliInitHelp`); a line outside the grammar = exit 2 + `init`'s usage alone (`cliInitUsage`, `cliInitUsageLeading`). The absence check + the rename run under the writer lock: a process outside fvdep creating fvdep.toml between them is outside the model (I2).
 - Subject: `FvdepCore.Workflow.Init.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Init.plan`
-- Statement `FvdepLedger.Rows.InitPlanClaims.initOrder` (hash 0x717135a3), proved by `FvdepAudit.Workflow.Init.Proof.init_exact`:
+- Statement `FvdepLedger.Rows.InitPlanClaims.initOrder` (hash 0xe3686809), proved by `FvdepAudit.Workflow.Init.Proof.init_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
@@ -6209,7 +6219,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Init.plan lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Init.Spec.InitRun lim a evs code
   ```
-- Statement `FvdepLedger.Rows.InitPlanClaims.initPrefix` (hash 0xfb5012c0), proved by `FvdepAudit.Workflow.Init.Proof.init_prefix`:
+- Statement `FvdepLedger.Rows.InitPlanClaims.initPrefix` (hash 0x239bebc9), proved by `FvdepAudit.Workflow.Init.Proof.init_prefix`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
@@ -6217,7 +6227,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Init.plan lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Init.Spec.InitRun lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.InitPlanClaims.initAllowed` (hash 0xfedc7b), proved by `FvdepAudit.Workflow.Init.Proof.init_allowed`:
+- Statement `FvdepLedger.Rows.InitPlanClaims.initAllowed` (hash 0xf1bb9da4), proved by `FvdepAudit.Workflow.Init.Proof.init_allowed`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
@@ -6226,7 +6236,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Init.Spec.InitAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.InitPlanClaims.initLines` (hash 0xa1a61ea8), proved by `FvdepAudit.Workflow.Init.Proof.init_lines`:
+- Statement `FvdepLedger.Rows.InitPlanClaims.initLines` (hash 0x686459fe), proved by `FvdepAudit.Workflow.Init.Proof.init_lines`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Init.Args)
@@ -6242,20 +6252,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.cliInit` (hash 0xc3c08a60), proved by `FvdepCore.Cli.plan_init`:
+- Statement `FvdepLedger.Rows.cliInit` (hash 0x75ca0420), proved by `FvdepCore.Cli.plan_init`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Init.Args),
     FvdepCore.Cli.initArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Init.plan { } a
   ```
-- Statement `FvdepLedger.Rows.cliInitArgs` (hash 0x27c44b57), proved by `FvdepAudit.Workflow.Init.Proof.init_args_eq`:
+- Statement `FvdepLedger.Rows.cliInitArgs` (hash 0xfbfa41b6), proved by `FvdepAudit.Workflow.Init.Proof.init_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Init.Args),
     FvdepCore.Cli.initArgs args = some a ↔ FvdepAudit.Workflow.Init.Spec.InitLine args a
   ```
-- Statement `FvdepLedger.Rows.cliInitUsage` (hash 0xa9557657), proved by `FvdepCore.Cli.run_init_malformed`:
+- Statement `FvdepLedger.Rows.cliInitUsage` (hash 0x83d7837c), proved by `FvdepCore.Cli.run_init_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6265,7 +6275,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("init" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("init" :: rest)).stderr = FvdepCore.Workflow.Init.usage
   ```
-- Statement `FvdepLedger.Rows.cliInitUsageLeading` (hash 0xca543b30), proved by `FvdepCore.Cli.run_init_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliInitUsageLeading` (hash 0xa1ee2ea5), proved by `FvdepCore.Cli.run_init_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -6276,7 +6286,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "init" :: rest)).stderr =
               FvdepCore.Workflow.Init.usage
   ```
-- Statement `FvdepLedger.Rows.cliInitHelp` (hash 0xdd454b30), proved by `FvdepCore.Cli.run_init_help`:
+- Statement `FvdepLedger.Rows.cliInitHelp` (hash 0x5a37ca6e), proved by `FvdepCore.Cli.run_init_help`:
 
   ```lean
   FvdepCore.Cli.run ["init", "--help"] =
@@ -6297,7 +6307,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep fetch` as a pure effect plan: a completed run = `FetchRun` exactly (`fetchOrder`: `refresh` — the source's store, its lock, L3's prior record under the lock (damaged = `io`, before any network), F1's feed (a failure or a document outside schema 1 = `Fetch failed: …` naming the record's last successful fetch, `fetch_failed`), the clock (not D2's UTC = `io`, nothing written), L4's transition + cap, the replace, the unlock after every outcome once the lock is held (`refreshExact`) — then the `Fetched library status at …` line after the acknowledged replace alone, or the stop's line), an interrupted run a prefix of one (`fetchPrefix`); every effect = the store, its lock + release, the feed, the record's read + replace, the clock or an output (`fetchAllowed`: no project read, writer lock, snapshot, capture or build); every text write = whole LF-ended lines with no raw Cc (`fetchLines`); the line `fetch` alone runs it, its usage + help (`cliFetch`, `cliFetchUsage`, `cliFetchLeading`, `cliFetchHelp`); the failure + success lines written apart (`fetchTextsExact`). The unlock = an effect the plan issues after every outcome once the lock is held, whatever it answers; the lock's physical release (the interpreter drops its handle before `unlock`, so the descriptor's close releases the `flock` lock) = residue `workflow-io`. Tested presentation, shared with the spec (data): `outsideText`, `overCapText`, `writeText`, `encodeText`, `noCommitText`, `lockText`, the store's `damaged` + `stayedLocked` texts (each line's spelling = `escapeExact`). The store's other writers are fvdep processes under the same lock (L5): a process outside fvdep writing the store is outside the model.
 - Subject: `FvdepCore.Workflow.Fetch.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Fetch.plan`
-- Statement `FvdepLedger.Rows.FetchPlanClaims.refreshExact` (hash 0x81eb3963), proved by `FvdepAudit.Workflow.Fetch.Proof.refresh_exact`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.refreshExact` (hash 0x6c5004b3), proved by `FvdepAudit.Workflow.Fetch.Proof.refresh_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Library.Limits) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
@@ -6305,7 +6315,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Plan.Runs (FvdepCore.Workflow.Fetch.refresh lim) evs (some res) ↔
       FvdepAudit.Workflow.Fetch.Spec.RefreshRun lim evs res
   ```
-- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchOrder` (hash 0x33070cac), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_exact`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchOrder` (hash 0x66d4e2ed), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
@@ -6313,14 +6323,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Fetch.plan lim).Runs evs (some code) ↔
       FvdepAudit.Workflow.Fetch.Spec.FetchRun lim evs code
   ```
-- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchPrefix` (hash 0xb38b9c0), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_prefix`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchPrefix` (hash 0x715373d1), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_prefix`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : FvdepAudit.Workflow.Check.Spec.Evs),
     (FvdepCore.Workflow.Fetch.plan lim).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Fetch.Spec.FetchRun lim (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchAllowed` (hash 0xccf6f34), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_allowed`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchAllowed` (hash 0xdf2949ad), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_allowed`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
@@ -6329,7 +6339,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Fetch.Spec.FetchAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchLines` (hash 0xd662f2ae), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_lines`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchLines` (hash 0x99643ed5), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_lines`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (evs : FvdepAudit.Workflow.Check.Spec.Evs)
@@ -6345,7 +6355,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchTextsExact` (hash 0xf369ad72), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_texts`:
+- Statement `FvdepLedger.Rows.FetchPlanClaims.fetchTextsExact` (hash 0xff0bd6b3), proved by `FvdepAudit.Workflow.Fetch.Proof.fetch_texts`:
 
   ```lean
   (∀ (why : String),
@@ -6358,12 +6368,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Workflow.Fetch.fetchedLine r =
           "Fetched library status at " ++ toString r.commit ++ " (" ++ r.fetched ++ ")"
   ```
-- Statement `FvdepLedger.Rows.cliFetch` (hash 0x5875f270), proved by `FvdepCore.Cli.plan_fetch`:
+- Statement `FvdepLedger.Rows.cliFetch` (hash 0x16b2d294), proved by `FvdepCore.Cli.plan_fetch`:
 
   ```lean
   FvdepCore.Cli.plan ["fetch"] = FvdepCore.Workflow.Fetch.plan { }
   ```
-- Statement `FvdepLedger.Rows.cliFetchUsage` (hash 0xd84d2867), proved by `FvdepCore.Cli.run_fetch_malformed`:
+- Statement `FvdepLedger.Rows.cliFetchUsage` (hash 0xee653978), proved by `FvdepCore.Cli.run_fetch_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6373,13 +6383,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("fetch" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("fetch" :: rest)).stderr = FvdepCore.Workflow.Fetch.usage
   ```
-- Statement `FvdepLedger.Rows.cliFetchLeading` (hash 0x71fc8056), proved by `FvdepCore.Cli.run_fetch_leading`:
+- Statement `FvdepLedger.Rows.cliFetchLeading` (hash 0xf9f27941), proved by `FvdepCore.Cli.run_fetch_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
     FvdepCore.Cli.run ("--project" :: d :: "fetch" :: rest) = FvdepCore.Cli.usageError
   ```
-- Statement `FvdepLedger.Rows.cliFetchHelp` (hash 0xccf2a2e), proved by `FvdepCore.Cli.run_fetch_help`:
+- Statement `FvdepLedger.Rows.cliFetchHelp` (hash 0x9f0fb2d6), proved by `FvdepCore.Cli.run_fetch_help`:
 
   ```lean
   FvdepCore.Cli.run ["fetch", "--help"] =
@@ -6397,7 +6407,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep outdated` as a pure effect plan: O1's order exact (`outdatedOrder`: Q1's project, Q3's manifest (no lock, no Lake pin), U8 I1's narrowed W1 before the fetch, F2's `refresh` (`refreshExact`: its unlock issued after every outcome once the lock is held), the pin's tree + its `lifecycle-v1.json` (absent = its `index.json`'s projection; outside its schema or over 1 MiB = `schema`), the view (the record after the refresh, else the pin's metadata), S1's snapshot (the record's observed notices, the pin's, the view's), one row per manifest module (`outdatedRows`), the lines or the envelope; F3's failure = its line on stderr first, then the pin's read: the rows over the prior record's document, else over the pin's metadata (its feed, else its `index.json`'s projection), exit 2 (a pin stop = no rows); a stop after the refresh keeps the record's head + F3's reason: O5), an interrupted run a prefix of one (`outdatedPrefix`); every effect = `fetch`'s, the project, `fvdep.toml`'s read + Lake's parse, W1's destinations, the pin's snapshot + its `lifecycle-v1.json` or an output (`outdatedAllowed`: no writer lock, project write, capture, step or build); every text write = whole LF-ended lines with no raw Cc (`outdatedLines`); the `--json` envelope + a stop's = J2's layouts written apart whenever well-formed, else `internal` (`outdatedResults`); the `outdated` grammar exact (`cliOutdatedArgs`) + a well-formed line routed to this plan with T's default limits (`cliOutdated`); its help (`cliOutdatedHelp`); a line outside the grammar, `outdated --help` aside = exit 2 + its usage alone (`cliOutdatedUsage`, `cliOutdatedUsageLeading`). A row's lines (`Row.lines`) = tested presentation.
 - Subject: `FvdepCore.Workflow.Outdated.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Outdated.plan`
-- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedOrder` (hash 0x455147f), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_exact`:
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedOrder` (hash 0x23df7662), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
@@ -6405,7 +6415,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Outdated.plan lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Outdated.Spec.OutdatedRun lim a evs code
   ```
-- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedPrefix` (hash 0xa5362567), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_prefix`:
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedPrefix` (hash 0x3434f194), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_prefix`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
@@ -6413,7 +6423,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Outdated.plan lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Outdated.Spec.OutdatedRun lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedAllowed` (hash 0xbe3f7d6c), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_allowed`:
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedAllowed` (hash 0x12b304dd), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_allowed`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
@@ -6422,7 +6432,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Outdated.Spec.OutdatedAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedLines` (hash 0x43ded69d), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_lines`:
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedLines` (hash 0x241869fb), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_lines`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Outdated.Args)
@@ -6438,7 +6448,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedResults` (hash 0x3efd95be), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_results`:
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedResults` (hash 0x7082135b), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_results`:
 
   ```lean
   (∀ (rec : Option FvdepCore.Lifecycle.Record) (why : Option String)
@@ -6452,20 +6462,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (FvdepAudit.Workflow.Outdated.Spec.stopEnvelopeS rec why st)
         (FvdepCore.Workflow.Outdated.checked (FvdepCore.Workflow.Outdated.stopEnvelope rec why st))
   ```
-- Statement `FvdepLedger.Rows.cliOutdated` (hash 0x7402e5f4), proved by `FvdepCore.Cli.plan_outdated`:
+- Statement `FvdepLedger.Rows.cliOutdated` (hash 0xfcff518a), proved by `FvdepCore.Cli.plan_outdated`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Outdated.Args),
     FvdepCore.Cli.outdatedArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Outdated.plan { } a
   ```
-- Statement `FvdepLedger.Rows.cliOutdatedArgs` (hash 0x2265eea5), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_args_eq`:
+- Statement `FvdepLedger.Rows.cliOutdatedArgs` (hash 0x525d17d3), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Outdated.Args),
     FvdepCore.Cli.outdatedArgs args = some a ↔ FvdepAudit.Workflow.Outdated.Spec.OutdatedLine args a
   ```
-- Statement `FvdepLedger.Rows.cliOutdatedUsage` (hash 0xe4d91433), proved by `FvdepCore.Cli.run_outdated_malformed`:
+- Statement `FvdepLedger.Rows.cliOutdatedUsage` (hash 0xbb3ac8be), proved by `FvdepCore.Cli.run_outdated_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6475,7 +6485,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("outdated" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("outdated" :: rest)).stderr = FvdepCore.Workflow.Outdated.usage
   ```
-- Statement `FvdepLedger.Rows.cliOutdatedUsageLeading` (hash 0x17b6195a), proved by `FvdepCore.Cli.run_outdated_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliOutdatedUsageLeading` (hash 0x155aef29), proved by `FvdepCore.Cli.run_outdated_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -6486,7 +6496,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "outdated" :: rest)).stderr =
               FvdepCore.Workflow.Outdated.usage
   ```
-- Statement `FvdepLedger.Rows.cliOutdatedHelp` (hash 0x33adcf0a), proved by `FvdepCore.Cli.run_outdated_help`:
+- Statement `FvdepLedger.Rows.cliOutdatedHelp` (hash 0xf4bc2a31), proved by `FvdepCore.Cli.run_outdated_help`:
 
   ```lean
   FvdepCore.Cli.run ["outdated", "--help"] =
@@ -6507,7 +6517,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A manifest module's `outdated` row = O2's row written apart (`RowS`): the latest candidate in U2's order (a version the view lists for the id that P8 over S1's snapshot leaves unretracted; none = no unretracted version), its classification against the pinned version (equal = `up_to_date` after a successful refresh, `cached_equal` after a failed one; else T2's relation over the view's compat edges of the id: `classifyExact`), P8's retraction of the pinned version.
 - Subject: `FvdepCore.Workflow.Outdated.outdatedRow`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedRows` (hash 0x88adeb21), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_rows`:
+- Statement `FvdepLedger.Rows.OutdatedPlanClaims.outdatedRows` (hash 0xce5a8a7f), proved by `FvdepAudit.Workflow.Outdated.Proof.outdated_rows`:
 
   ```lean
   ∀ (v : FvdepCore.Lifecycle.Feed) (s : FvdepCore.Status.Snapshot) (fresh : Bool)
@@ -6526,7 +6536,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Two versions of one operation id: `same` exactly when a path of proven steps joins them (a step = a version's first row naming a listed older version through a `proven` compat edge, taken in either direction), else `notStated` for one major version, else `major` (`classifyExact`; `root`'s climb ends: each step lowers the count of listed versions below).
 - Subject: `FvdepCore.Lifecycle.classify`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ClassifyClaims.classifyExact` (hash 0xf9cf060c), proved by `FvdepAudit.Lifecycle.Classify.Proof.classify_exact`:
+- Statement `FvdepLedger.Rows.ClassifyClaims.classifyExact` (hash 0x2df51a05), proved by `FvdepAudit.Lifecycle.Classify.Proof.classify_exact`:
 
   ```lean
   ∀ (ns : List FvdepCore.Lifecycle.Node) (u v : FvdepCore.Ids.EntryVersion)
@@ -6543,7 +6553,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The path between two versions of an operation id = the unique simple path of its compat forest (a version's first row naming a listed older version, any status): ups from the start to the lowest common ancestor, then downs to the end; none when either is unlisted or the trees differ (`pathExact`).
 - Subject: `FvdepCore.Lifecycle.transportPath`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.TransportClaims.pathExact` (hash 0x7509b09), proved by `FvdepAudit.Lifecycle.Transport.Proof.path_exact`:
+- Statement `FvdepLedger.Rows.TransportClaims.pathExact` (hash 0x68b6997f), proved by `FvdepAudit.Lifecycle.Transport.Proof.path_exact`:
 
   ```lean
   ∀ (ns : List FvdepCore.Lifecycle.Node) (u v : FvdepCore.Ids.EntryVersion)
@@ -6561,14 +6571,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `proof_for`'s version passes T3's first check exactly when the pinned snapshot's `index.json` lists it as an operation of the id (`originExact`); its stop is a `schema` stop (`originCode`).
 - Subject: `FvdepCore.Lifecycle.originStop`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.TransportClaims.originExact` (hash 0xed459509), proved by `FvdepAudit.Lifecycle.Transport.Proof.origin_none`:
+- Statement `FvdepLedger.Rows.TransportClaims.originExact` (hash 0xf13361a1), proved by `FvdepAudit.Lifecycle.Transport.Proof.origin_none`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (m : FvdepCore.Ids.ModuleId)
     (u : FvdepCore.Ids.EntryVersion),
     FvdepCore.Lifecycle.originStop i pin m u = none ↔ ∃ o, o ∈ i.operations ∧ o.id = m ∧ o.version = u
   ```
-- Statement `FvdepLedger.Rows.TransportClaims.originCode` (hash 0xc05e28bb), proved by `FvdepAudit.Lifecycle.Transport.Proof.origin_code`:
+- Statement `FvdepLedger.Rows.TransportClaims.originCode` (hash 0x817f9406), proved by `FvdepAudit.Lifecycle.Transport.Proof.origin_code`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (m : FvdepCore.Ids.ModuleId)
@@ -6586,7 +6596,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: T3 accepts a descriptor exactly when the pinned feed, decoded, supports one: coherent with `index.json`, the simple path, each step's locator, plain names, the sorted proof modules (`descriptorSound`, `descriptorComplete`); its bytes = U3 J4's text of its layout + LF (`descriptorBytes`); a refusal = an `io` stop for an unreadable feed (a link or special file, a read fault), else a `schema` stop (`descriptorCode`). The stops' texts: tested.
 - Subject: `FvdepCore.Lifecycle.descriptorOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.TransportClaims.descriptorSound` (hash 0x6cd52d68), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_sound`:
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorSound` (hash 0x4b7951cd), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_sound`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (tree : String)
@@ -6598,7 +6608,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Lifecycle.decodeLifecycle b = Except.ok f ∧
             FvdepAudit.Lifecycle.Transport.Spec.DescOkS i e u f d
   ```
-- Statement `FvdepLedger.Rows.TransportClaims.descriptorCode` (hash 0xf6912090), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_code`:
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorCode` (hash 0x50614675), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_code`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (tree : String)
@@ -6617,7 +6627,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               FvdepCore.Lifecycle.descriptorOf i pin tree e u o = Except.error st →
                 ∃ msg, st = FvdepAudit.Workflow.Check.Spec.infraS FvdepCore.Doc.PublicCode.schema msg
   ```
-- Statement `FvdepLedger.Rows.TransportClaims.descriptorComplete` (hash 0xa3472087), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_complete`:
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorComplete` (hash 0x96040eb8), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_complete`:
 
   ```lean
   ∀ (i : FvdepCore.Index.IndexFile) (pin : FvdepCore.Ids.Commit) (tree : String)
@@ -6629,7 +6639,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Lifecycle.descriptorOf i pin tree e u (FvdepCore.Project.FileObs.bytes b) =
             Except.ok d'
   ```
-- Statement `FvdepLedger.Rows.TransportClaims.descriptorBytes` (hash 0x5b59cf8c), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_bytes`:
+- Statement `FvdepLedger.Rows.TransportClaims.descriptorBytes` (hash 0x78c20ef0), proved by `FvdepAudit.Lifecycle.Transport.Proof.descriptor_bytes`:
 
   ```lean
   ∀ (d : FvdepCore.Lifecycle.Descriptor),
@@ -6645,7 +6655,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The library proof sources a transport binds = the `FvdepProofs` modules K2's discovery read over the steps' registry modules, complete + within S1's caps, in discovery order (`selectionExact`); a refusal = a `schema` stop exactly when the discovery is incomplete, else an `io` stop (`selectionCode`). The stops' texts: tested.
 - Subject: `FvdepCore.Lifecycle.selection`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.TransportClaims.selectionExact` (hash 0x743106f1), proved by `FvdepAudit.Lifecycle.Transport.Proof.selection_ok`:
+- Statement `FvdepLedger.Rows.TransportClaims.selectionExact` (hash 0xb66b3711), proved by `FvdepAudit.Lifecycle.Transport.Proof.selection_ok`:
 
   ```lean
   ∀ (pin : FvdepCore.Ids.Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
@@ -6653,7 +6663,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Lifecycle.selection pin roots srcs = Except.ok sel ↔
       FvdepAudit.Lifecycle.Transport.Spec.SelOkS roots srcs sel
   ```
-- Statement `FvdepLedger.Rows.TransportClaims.selectionCode` (hash 0x56afbfca), proved by `FvdepAudit.Lifecycle.Transport.Proof.selection_code`:
+- Statement `FvdepLedger.Rows.TransportClaims.selectionCode` (hash 0xf44a7b31), proved by `FvdepAudit.Lifecycle.Transport.Proof.selection_code`:
 
   ```lean
   ∀ (pin : FvdepCore.Ids.Commit) (roots : List String) (srcs : List FvdepCore.Oracle.Src)
@@ -6674,7 +6684,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `proof_sources`' frame = the proof files alone without a transport (earlier receipts unchanged), + the selected library proof sources + the descriptor at `.fvdep/transport` with one (`proofFilesExact`).
 - Subject: `FvdepCore.Lifecycle.proofFiles`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.TransportClaims.proofFilesExact` (hash 0xcaf4dbe3), proved by `FvdepAudit.Lifecycle.Transport.Proof.proof_files`:
+- Statement `FvdepLedger.Rows.TransportClaims.proofFilesExact` (hash 0xecf7f2ce), proved by `FvdepAudit.Lifecycle.Transport.Proof.proof_files`:
 
   ```lean
   ∀ (proof : List (String × ByteArray)) (t : FvdepCore.Lifecycle.Transport),
@@ -6696,7 +6706,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `FvdepTransport.lean` = T5's text: the imports, then `FvdepTransport.proof` stating the target statement over root-qualified names, proved by `Eq.trans` of the manifest's proof + the steps' compat theorems (`transportSourceExact`). Shared with the spec: U2 I3's module-form helpers `Seg.camel`, `camelAll`, `vPart` (the steps' registry modules, `regNameS`: also `ProofRun`'s roots).
 - Subject: `FvdepCore.Lifecycle.transportSource`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.TransportClaims.transportSourceExact` (hash 0x2c484989), proved by `FvdepAudit.Lifecycle.Transport.Proof.transport_source`:
+- Statement `FvdepLedger.Rows.TransportClaims.transportSourceExact` (hash 0x9d6706ba), proved by `FvdepAudit.Lifecycle.Transport.Proof.transport_source`:
 
   ```lean
   ∀ (d : FvdepCore.Lifecycle.Descriptor) (impl proof spec : String) (abi : Option String),
@@ -6713,7 +6723,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: With a transport, phase 2 judges `FvdepTransport.proof` over the manifest's proof modules + the selected library proof sources + `FvdepTransport` (T5's text over the descriptor + the manifest's + E3's names; a spec or ABI shape name that is no plain name = `schema`); without one, the manifest's proof + no extra source (`transportLineage`; the request, template + key around it: `checkOrder`; the key the stage returns: `entryProofExact`).
 - Subject: `FvdepCore.Workflow.Check.transported`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CheckClaims.transportLineage` (hash 0xf78fb68c), proved by `FvdepAudit.Workflow.Check.Proof.transported_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.transportLineage` (hash 0xb24660dd), proved by `FvdepAudit.Workflow.Check.Proof.transported_eq`:
 
   ```lean
   ∀ (tr : Option FvdepCore.Lifecycle.Transport) (implC proofC : String) (spec : Lean.Name)
@@ -6731,7 +6741,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep diff` as a pure effect plan: D1's order exact (`diffOrder`: a malformed id or version, or two equal versions = usage before any read; R1's snapshot (no project option: the nearest project's pin, else the head); both versions' membership (a listed operation or a removed record of the id; an unknown version = R3's unknown line, exit 2) before any resolution; each listed version through R3's resolution in its own run namespace (module index 0, then 1); then D2's lines: the relation's line = T2 over the snapshot's index written apart (`ClassS` over the id's rows: `classifyExact`), each version's lines, each version's notices), an interrupted run a prefix of one (`diffPrefix`); every effect = show's at module index 0 or 1 (`diffAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); every text write = whole LF-ended lines with no raw Cc (`diffLines`); the `diff` grammar exact (`cliDiffArgs`) + a line of it routed to this plan (`cliDiff`); its help (`cliDiffHelp`); a line outside the grammar = exit 2 + `diff`'s usage alone (`cliDiffUsage`), a leading `--project` = fvdep's usage (`cliDiffLeading`). The lookup (`find`, `member`) + the lines (the type printer, each version's lines, the notices) = tested presentation.
 - Subject: `FvdepCore.Workflow.Report.diffPlan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Report.diffPlan`
-- Statement `FvdepLedger.Rows.DiffPlanClaims.diffOrder` (hash 0x799bb606), proved by `FvdepAudit.Workflow.Report.Proof.diff_exact`:
+- Statement `FvdepLedger.Rows.DiffPlanClaims.diffOrder` (hash 0x266172), proved by `FvdepAudit.Workflow.Report.Proof.diff_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6740,7 +6750,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.diffPlan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Report.Spec.DiffRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.DiffPlanClaims.diffPrefix` (hash 0xdcc99c24), proved by `FvdepAudit.Workflow.Report.Proof.diff_prefix`:
+- Statement `FvdepLedger.Rows.DiffPlanClaims.diffPrefix` (hash 0xf971c4ff), proved by `FvdepAudit.Workflow.Report.Proof.diff_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6748,7 +6758,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.diffPlan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Report.Spec.DiffRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.DiffPlanClaims.diffAllowed` (hash 0x7f99ee63), proved by `FvdepAudit.Workflow.Report.Proof.diff_allowed`:
+- Statement `FvdepLedger.Rows.DiffPlanClaims.diffAllowed` (hash 0x878b6817), proved by `FvdepAudit.Workflow.Report.Proof.diff_allowed`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6758,7 +6768,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Report.Spec.DiffAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.DiffPlanClaims.diffLines` (hash 0xfff289c0), proved by `FvdepAudit.Workflow.Report.Proof.diff_lines`:
+- Statement `FvdepLedger.Rows.DiffPlanClaims.diffLines` (hash 0xfca8e9dd), proved by `FvdepAudit.Workflow.Report.Proof.diff_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6775,20 +6785,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.cliDiff` (hash 0xa0fe86f8), proved by `FvdepCore.Cli.plan_diff`:
+- Statement `FvdepLedger.Rows.cliDiff` (hash 0x72fa115b), proved by `FvdepCore.Cli.plan_diff`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.DiffArgs),
     FvdepCore.Cli.diffArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Report.diffPlan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliDiffArgs` (hash 0x544cabe2), proved by `FvdepAudit.Workflow.Report.Proof.diff_args_eq`:
+- Statement `FvdepLedger.Rows.cliDiffArgs` (hash 0xabf0f204), proved by `FvdepAudit.Workflow.Report.Proof.diff_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.DiffArgs),
     FvdepCore.Cli.diffArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.DiffLine args a
   ```
-- Statement `FvdepLedger.Rows.cliDiffUsage` (hash 0xdca90035), proved by `FvdepCore.Cli.run_diff_malformed`:
+- Statement `FvdepLedger.Rows.cliDiffUsage` (hash 0x916da1e), proved by `FvdepCore.Cli.run_diff_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6798,13 +6808,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("diff" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("diff" :: rest)).stderr = FvdepCore.Workflow.Report.diffUsage
   ```
-- Statement `FvdepLedger.Rows.cliDiffLeading` (hash 0xf36f899c), proved by `FvdepCore.Cli.run_diff_leading`:
+- Statement `FvdepLedger.Rows.cliDiffLeading` (hash 0x62821db), proved by `FvdepCore.Cli.run_diff_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
     FvdepCore.Cli.run ("--project" :: d :: "diff" :: rest) = FvdepCore.Cli.usageError
   ```
-- Statement `FvdepLedger.Rows.cliDiffHelp` (hash 0xdde433b5), proved by `FvdepCore.Cli.run_diff_help`:
+- Statement `FvdepLedger.Rows.cliDiffHelp` (hash 0x23d0607d), proved by `FvdepCore.Cli.run_diff_help`:
 
   ```lean
   FvdepCore.Cli.run ["diff", "--help"] =
@@ -6822,7 +6832,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep upgrade` as a pure effect plan: U1's order exact (`upgradeOrder`: Q1's project, the writer lock's guard, Q3 (the id a manifest module), Q4, W1, Q5's pinned snapshot, the target — a `--to` version the pinned snapshot lists reads no head, else F2's `refresh` + the target over its record, the pin moved to exactly the record's commit when the pinned snapshot lacks it —, T9's `proof_for` over the final tree's feed, M′, `check`'s chain over M′, the clock once, P9's decision, the decided bytes, the replaces (the lock, then the manifest when it changed), the writes), an interrupted run a prefix of one (`upgradePrefix`); every effect = `check`'s, F2's, the guard or a replace of `fvdep.lock` or `fvdep.toml`, the replaced files a prefix of the lock, then the manifest (`upgradeWriteSet`); each replace after the whole decision with its file's decided bytes (`upgradeNoWriteBeforeDecision`); every text write = whole LF-ended lines with no raw Cc (`upgradeLines`); the texts, the envelope + a stop's = their layouts written apart, J2's check before the first replace = every reachable outcome's layout (`upgradeResults`); the target, M′ + S1's original-pin notices (`upgradeTarget`) + T9's `proof_for` (`transportChoiceExact`) = their specs written apart; the target's + the last line's texts written apart (`upgradeTextsExact`; `commitLine` + `present` = tested presentation, shared with `lock` + `check`); F2's refresh = `fetch`'s (its unlock issued after every outcome once the lock is held, whatever it answers: `refreshExact`); the `upgrade` grammar exact (`cliUpgradeArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliUpgrade`); its help (`cliUpgradeHelp`); a line outside the grammar, `upgrade --help` aside = exit 2 + its usage alone (`cliUpgradeUsage`, `cliUpgradeUsageLeading`).
 - Subject: `FvdepCore.Workflow.Upgrade.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Upgrade.plan`
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeOrder` (hash 0xd2e6c22c), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_exact`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeOrder` (hash 0xd7444b65), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6830,7 +6840,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Upgrade.Spec.UpgradeRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradePrefix` (hash 0x911cc1d9), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_prefix`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradePrefix` (hash 0x99d9d77d), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6838,7 +6848,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Upgrade.plan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Upgrade.Spec.UpgradeRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeWriteSet` (hash 0xcdb83ab8), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_write_set`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeWriteSet` (hash 0x33e4f64c), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_write_set`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6850,7 +6860,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepAudit.Workflow.Upgrade.Spec.replacedS evs <+:
           [FvdepCore.ProjectFile.lock, FvdepCore.ProjectFile.manifest]
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeNoWriteBeforeDecision` (hash 0x17717121), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_no_write_before_decision`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeNoWriteBeforeDecision` (hash 0xe7de4ad1), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_no_write_before_decision`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6864,7 +6874,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             x.fst = FvdepCore.Eff.replace f b →
               FvdepAudit.Workflow.Upgrade.Spec.Decided h lim a pre x.fst
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeLines` (hash 0x48b94031), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_lines`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeLines` (hash 0xd4885ecc), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -6881,7 +6891,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeResults` (hash 0x4a656bfe), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_results`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeResults` (hash 0xe5583df1), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_results`:
 
   ```lean
   (∀ (r : FvdepCore.Workflow.Check.Report) (k : FvdepCore.Workflow.Upgrade.Outcome) (done : String),
@@ -6918,7 +6928,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                 FvdepAudit.Workflow.Upgrade.Spec.ReachableS fs k →
                   (FvdepAudit.Workflow.Upgrade.Spec.envelopeUS r k moved).wellFormed = true
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeTarget` (hash 0xdd074fa7), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_target`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeTarget` (hash 0x191fbee6), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_target`:
 
   ```lean
   (∀ (m : FvdepCore.Ids.ModuleId) (i : FvdepCore.Index.IndexFile)
@@ -6933,13 +6943,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (i : FvdepCore.Index.IndexFile),
         FvdepCore.Workflow.Upgrade.pinNotices i = FvdepAudit.Workflow.Upgrade.Spec.pinNoticesS i
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.transportChoiceExact` (hash 0xbea7c7e2), proved by `FvdepAudit.Workflow.Upgrade.Proof.choice_exact`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.transportChoiceExact` (hash 0xcfef4029), proved by `FvdepAudit.Workflow.Upgrade.Proof.choice_exact`:
 
   ```lean
   ∀ (f : FvdepCore.Lifecycle.Feed) (e : FvdepCore.Manifest.Entry) (w : FvdepCore.Ids.EntryVersion),
     FvdepAudit.Workflow.Upgrade.Spec.ChoiceS f e w (FvdepCore.Workflow.Upgrade.transportChoice f e w)
   ```
-- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeTextsExact` (hash 0xbfecff5f), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_texts`:
+- Statement `FvdepLedger.Rows.UpgradePlanClaims.upgradeTextsExact` (hash 0x4bf9b98a), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_texts`:
 
   ```lean
   (∀ (m : FvdepCore.Ids.ModuleId) (w : FvdepCore.Ids.EntryVersion) (c : FvdepCore.Ids.Commit),
@@ -6976,20 +6986,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                         toString ((toString z).take 12) ++
                       ")")
   ```
-- Statement `FvdepLedger.Rows.cliUpgrade` (hash 0xc799f6c7), proved by `FvdepCore.Cli.plan_upgrade`:
+- Statement `FvdepLedger.Rows.cliUpgrade` (hash 0xeb6f1515), proved by `FvdepCore.Cli.plan_upgrade`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Upgrade.Args),
     FvdepCore.Cli.upgradeArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Upgrade.plan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliUpgradeArgs` (hash 0xae97faa8), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_args_eq`:
+- Statement `FvdepLedger.Rows.cliUpgradeArgs` (hash 0x3758cb60), proved by `FvdepAudit.Workflow.Upgrade.Proof.upgrade_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Upgrade.Args),
     FvdepCore.Cli.upgradeArgs args = some a ↔ FvdepAudit.Workflow.Upgrade.Spec.UpgradeLine args a
   ```
-- Statement `FvdepLedger.Rows.cliUpgradeUsage` (hash 0xd31c5c3b), proved by `FvdepCore.Cli.run_upgrade_malformed`:
+- Statement `FvdepLedger.Rows.cliUpgradeUsage` (hash 0x69c861f6), proved by `FvdepCore.Cli.run_upgrade_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -6999,7 +7009,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("upgrade" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("upgrade" :: rest)).stderr = FvdepCore.Workflow.Upgrade.usage
   ```
-- Statement `FvdepLedger.Rows.cliUpgradeUsageLeading` (hash 0xbead7480), proved by `FvdepCore.Cli.run_upgrade_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliUpgradeUsageLeading` (hash 0xd3bd3a79), proved by `FvdepCore.Cli.run_upgrade_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -7010,7 +7020,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "upgrade" :: rest)).stderr =
               FvdepCore.Workflow.Upgrade.usage
   ```
-- Statement `FvdepLedger.Rows.cliUpgradeHelp` (hash 0x419ffb5e), proved by `FvdepCore.Cli.run_upgrade_help`:
+- Statement `FvdepLedger.Rows.cliUpgradeHelp` (hash 0x3abd0536), proved by `FvdepCore.Cli.run_upgrade_help`:
 
   ```lean
   FvdepCore.Cli.run ["upgrade", "--help"] =
@@ -7031,7 +7041,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep list` as a pure effect plan: R1's snapshot then R2's writes exact (`listOrder`: no project = the library source's head, a project = its pin after Q3's manifest read, a refusal = Q1's stop; L's notice first; Q5's toolchain + index.json; the rows' lines (a profile row's = `profileLine`: shared, tested presentation) | the envelope), an interrupted run a prefix of one (`listPrefix`); every effect = the project, the read of fvdep.toml, Lake's parse, the snapshot or an output (`listAllowed`: no writer lock, capture, build or replace); every text write = whole LF-ended lines with no raw Cc (`listLines`); the rows over the decoded index = per id its latest version + its obligation counts, ids ascending (`listRows`); the --json envelope (always well-formed, J2's list layout whenever that layout is) + a stop's = their layouts written apart (`listResults`); the `list` grammar exact (`cliListArgs`) + a well-formed line routed to this plan (`cliList`); `list`'s help = exit 0 + its usage on stdout (`cliListHelp`); a line outside the grammar = exit 2 + `list`'s usage alone (`cliListUsage`, `cliListUsageLeading`); U10 C2's current profile entries over the decoded index = P4 + C2 written apart (`listProfiles`: per id its latest published entry, with --previews its latest preview, each shown only when it lists an operation (never an earlier one), ids ascending; a schema-1 index lists none).
 - Subject: `FvdepCore.Workflow.Report.listPlan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Report.listPlan`
-- Statement `FvdepLedger.Rows.ListPlanClaims.listOrder` (hash 0x910d9f20), proved by `FvdepAudit.Workflow.Report.Proof.list_exact`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listOrder` (hash 0x9379ff11), proved by `FvdepAudit.Workflow.Report.Proof.list_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Report.ListArgs)
@@ -7039,7 +7049,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.listPlan lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Report.Spec.ListRun lim a evs code
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listPrefix` (hash 0xd0a5a495), proved by `FvdepAudit.Workflow.Report.Proof.list_prefix`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listPrefix` (hash 0x1fb4c5f5), proved by `FvdepAudit.Workflow.Report.Proof.list_prefix`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Report.ListArgs)
@@ -7047,7 +7057,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.listPlan lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Report.Spec.ListRun lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listAllowed` (hash 0x571a7bda), proved by `FvdepAudit.Workflow.Report.Proof.list_allowed`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listAllowed` (hash 0xf4261941), proved by `FvdepAudit.Workflow.Report.Proof.list_allowed`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Report.ListArgs)
@@ -7056,7 +7066,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Report.Spec.ListAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listLines` (hash 0x606c03b7), proved by `FvdepAudit.Workflow.Report.Proof.list_lines`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listLines` (hash 0x95a05673), proved by `FvdepAudit.Workflow.Report.Proof.list_lines`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Report.ListArgs)
@@ -7072,14 +7082,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listRows` (hash 0x6549544d), proved by `FvdepAudit.Workflow.Report.Proof.rows_exact`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listRows` (hash 0xa1417276), proved by `FvdepAudit.Workflow.Report.Proof.rows_exact`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile),
     FvdepCore.Index.decodeIndex b = Except.ok i →
       FvdepAudit.Workflow.Report.Spec.RowsS i.operations (FvdepCore.Workflow.Report.rows i.operations)
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listProfiles` (hash 0x6140e6), proved by `FvdepAudit.Workflow.Report.Proof.current_rows_exact`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listProfiles` (hash 0x3d7f8a30), proved by `FvdepAudit.Workflow.Report.Proof.current_rows_exact`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (previews : Bool),
@@ -7087,7 +7097,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Workflow.Report.Spec.CurrentS previews (i.profiles.getD [])
         (FvdepCore.Workflow.Report.currentRows previews (i.profiles.getD []))
   ```
-- Statement `FvdepLedger.Rows.ListPlanClaims.listResults` (hash 0x5b65ccec), proved by `FvdepAudit.Workflow.Report.Proof.list_results`:
+- Statement `FvdepLedger.Rows.ListPlanClaims.listResults` (hash 0x53425f6e), proved by `FvdepAudit.Workflow.Report.Proof.list_results`:
 
   ```lean
   (∀ (c : FvdepCore.Ids.Commit) (rs : List FvdepCore.Workflow.Report.Row)
@@ -7111,20 +7121,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Workflow.Report.Spec.listStopEnvelopeS st ∧
         (FvdepCore.Workflow.Report.stopEnvelope st).wellFormed = true
   ```
-- Statement `FvdepLedger.Rows.cliList` (hash 0x922f28ca), proved by `FvdepCore.Cli.plan_list`:
+- Statement `FvdepLedger.Rows.cliList` (hash 0xccfc013a), proved by `FvdepCore.Cli.plan_list`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.ListArgs),
     FvdepCore.Cli.listArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Report.listPlan { } a
   ```
-- Statement `FvdepLedger.Rows.cliListArgs` (hash 0xf4c24127), proved by `FvdepAudit.Workflow.Report.Proof.list_args_eq`:
+- Statement `FvdepLedger.Rows.cliListArgs` (hash 0xc3ade219), proved by `FvdepAudit.Workflow.Report.Proof.list_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.ListArgs),
     FvdepCore.Cli.listArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.ListLine args a
   ```
-- Statement `FvdepLedger.Rows.cliListUsage` (hash 0x7261d147), proved by `FvdepCore.Cli.run_list_malformed`:
+- Statement `FvdepLedger.Rows.cliListUsage` (hash 0x1f7d2ba0), proved by `FvdepCore.Cli.run_list_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -7134,7 +7144,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("list" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("list" :: rest)).stderr = FvdepCore.Workflow.Report.listUsage
   ```
-- Statement `FvdepLedger.Rows.cliListUsageLeading` (hash 0xec07eac0), proved by `FvdepCore.Cli.run_list_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliListUsageLeading` (hash 0xa9f186d9), proved by `FvdepCore.Cli.run_list_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -7145,7 +7155,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "list" :: rest)).stderr =
               FvdepCore.Workflow.Report.listUsage
   ```
-- Statement `FvdepLedger.Rows.cliListHelp` (hash 0x5c81be2a), proved by `FvdepCore.Cli.run_list_help`:
+- Statement `FvdepLedger.Rows.cliListHelp` (hash 0x72ee61b), proved by `FvdepCore.Cli.run_list_help`:
 
   ```lean
   FvdepCore.Cli.run ["list", "--help"] =
@@ -7166,7 +7176,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep show` as a pure effect plan: R1's snapshot then R3 exact (`showOrder`: a malformed target = usage before any read; the lookup — an active operation = T1, K2's discovery + E2's coherence, the view, E3's export of the registry entry, the spec export, its lines; a removed record = its lines; an unknown target = its usage stop; a profile target = U10 C3's entries from index.json alone, then their lines (each with its notices: U11 B7), else its removed record + notices (B7), none = the unknown-target stop), U10 C3's entries = C3 written apart (`showProfiles`: a version = that entry, none = the current published entry, then the current preview), B7's lookup over rows + removed records + each entry's notices written apart (`showProfilesRemoved`), an interrupted run a prefix of one (`showPrefix`); every effect = R1's, T1 without kernel pins, the discovery, the view, an export or an output (`showAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); every text write = whole LF-ended lines with no raw Cc (`showLines`); the `show` option/operand grammar exact (`cliShowArgs`) + a line of it routed to this plan (`cliShow`); `show`'s help = exit 0 + its usage on stdout (`cliShowHelp`); a line outside the grammar = exit 2 + `show`'s usage alone (`cliShowUsage`, `cliShowUsageLeading`). The target's grammar (`Target.parse`: U2's ModuleRef, else U10 C1's profile target, claim `targetExact`), the lookup (`find`: the latest, a removed record, an unknown version) + the lines (the type printer + the profile lines included) = tested presentation.
 - Subject: `FvdepCore.Workflow.Report.showPlan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Report.showPlan`
-- Statement `FvdepLedger.Rows.ShowPlanClaims.showOrder` (hash 0x867b812d), proved by `FvdepAudit.Workflow.Report.Proof.show_exact`:
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showOrder` (hash 0x2690d98a), proved by `FvdepAudit.Workflow.Report.Proof.show_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7175,7 +7185,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.showPlan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Report.Spec.ShowRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.ShowPlanClaims.showPrefix` (hash 0xd2ef1ae), proved by `FvdepAudit.Workflow.Report.Proof.show_prefix`:
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showPrefix` (hash 0x2b51f916), proved by `FvdepAudit.Workflow.Report.Proof.show_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7183,7 +7193,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.showPlan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Report.Spec.ShowRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.ShowPlanClaims.showAllowed` (hash 0x353bad9e), proved by `FvdepAudit.Workflow.Report.Proof.show_allowed`:
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showAllowed` (hash 0x75503e), proved by `FvdepAudit.Workflow.Report.Proof.show_allowed`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7193,7 +7203,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Report.Spec.ShowAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.ShowPlanClaims.showLines` (hash 0xb5a1b98d), proved by `FvdepAudit.Workflow.Report.Proof.show_lines`:
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showLines` (hash 0x12acad77), proved by `FvdepAudit.Workflow.Report.Proof.show_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7210,7 +7220,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.ShowPlanClaims.showProfiles` (hash 0xa1be5219), proved by `FvdepAudit.Workflow.Report.Proof.shown_exact`:
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showProfiles` (hash 0x7e01bd41), proved by `FvdepAudit.Workflow.Report.Proof.shown_exact`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef),
@@ -7218,7 +7228,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Workflow.Report.Spec.ShownS (i.profiles.getD []) r
         (FvdepCore.Workflow.Report.profileShown (i.profiles.getD []) r)
   ```
-- Statement `FvdepLedger.Rows.ShowPlanClaims.showProfilesRemoved` (hash 0x43bcd659), proved by `FvdepAudit.Workflow.Report.Proof.found_exact`:
+- Statement `FvdepLedger.Rows.ShowPlanClaims.showProfilesRemoved` (hash 0x17ca75c0), proved by `FvdepAudit.Workflow.Report.Proof.found_exact`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (r : FvdepCore.Package.ProfileRef),
@@ -7228,20 +7238,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Workflow.Report.Spec.NoticesS i id v
             (FvdepCore.Workflow.Report.profileNotices i id v)
   ```
-- Statement `FvdepLedger.Rows.cliShow` (hash 0x1ca2b911), proved by `FvdepCore.Cli.plan_show`:
+- Statement `FvdepLedger.Rows.cliShow` (hash 0x2b6d3137), proved by `FvdepCore.Cli.plan_show`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs),
     FvdepCore.Cli.showArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Report.showPlan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliShowArgs` (hash 0x8eb08af3), proved by `FvdepAudit.Workflow.Report.Proof.show_args_eq`:
+- Statement `FvdepLedger.Rows.cliShowArgs` (hash 0xee77e089), proved by `FvdepAudit.Workflow.Report.Proof.show_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs),
     FvdepCore.Cli.showArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.ShowLine args a
   ```
-- Statement `FvdepLedger.Rows.cliShowUsage` (hash 0x66209f33), proved by `FvdepCore.Cli.run_show_malformed`:
+- Statement `FvdepLedger.Rows.cliShowUsage` (hash 0xb49383db), proved by `FvdepCore.Cli.run_show_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -7251,7 +7261,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("show" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("show" :: rest)).stderr = FvdepCore.Workflow.Report.showUsage
   ```
-- Statement `FvdepLedger.Rows.cliShowUsageLeading` (hash 0xa81f943), proved by `FvdepCore.Cli.run_show_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliShowUsageLeading` (hash 0x56093bb4), proved by `FvdepCore.Cli.run_show_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -7262,7 +7272,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "show" :: rest)).stderr =
               FvdepCore.Workflow.Report.showUsage
   ```
-- Statement `FvdepLedger.Rows.cliShowHelp` (hash 0x9c140111), proved by `FvdepCore.Cli.run_show_help`:
+- Statement `FvdepLedger.Rows.cliShowHelp` (hash 0x9dfe20f), proved by `FvdepCore.Cli.run_show_help`:
 
   ```lean
   FvdepCore.Cli.run ["show", "--help"] =
@@ -7283,7 +7293,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep brief` as a pure effect plan: R1's snapshot then R4 exact (`briefOrder`: a target outside U2's ModuleRef = usage before any read; the lookup — an active operation = R3's resolution (T1, K2's discovery + E2's coherence, the view, E3's export of the registry entry, the spec export), then its lines; a removed record or an unknown target = its usage stop), an interrupted run a prefix of one (`briefPrefix`); every effect = show's (`briefAllowed`: no writer lock, capture, barrier, phase, kernel, clock or replace); every text write = whole LF-ended lines with no raw Cc (`briefLines`); the `brief` option/operand grammar exact (`cliBriefArgs`) + a line of it routed to this plan (`cliBrief`); `brief`'s help = exit 0 + its usage on stdout (`cliBriefHelp`); a line outside the grammar = exit 2 + `brief`'s usage alone (`cliBriefUsage`, `cliBriefUsageLeading`). The lookup (`find`) + the lines (the steps, the profile's rules, the `type_of%` templates, the fvdep.toml entries) = tested presentation (the templates: W.brief's round trip through fvdep check).
 - Subject: `FvdepCore.Workflow.Report.briefPlan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Report.briefPlan`
-- Statement `FvdepLedger.Rows.BriefPlanClaims.briefOrder` (hash 0x150d062c), proved by `FvdepAudit.Workflow.Report.Proof.brief_exact`:
+- Statement `FvdepLedger.Rows.BriefPlanClaims.briefOrder` (hash 0x1ffb843), proved by `FvdepAudit.Workflow.Report.Proof.brief_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7292,7 +7302,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.briefPlan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Report.Spec.BriefRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.BriefPlanClaims.briefPrefix` (hash 0x8e8ddc38), proved by `FvdepAudit.Workflow.Report.Proof.brief_prefix`:
+- Statement `FvdepLedger.Rows.BriefPlanClaims.briefPrefix` (hash 0x967a3b3), proved by `FvdepAudit.Workflow.Report.Proof.brief_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7300,7 +7310,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Report.briefPlan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Report.Spec.BriefRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.BriefPlanClaims.briefAllowed` (hash 0xefa5496b), proved by `FvdepAudit.Workflow.Report.Proof.brief_allowed`:
+- Statement `FvdepLedger.Rows.BriefPlanClaims.briefAllowed` (hash 0x17764c99), proved by `FvdepAudit.Workflow.Report.Proof.brief_allowed`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7310,7 +7320,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Report.Spec.BriefAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.BriefPlanClaims.briefLines` (hash 0x64968def), proved by `FvdepAudit.Workflow.Report.Proof.brief_lines`:
+- Statement `FvdepLedger.Rows.BriefPlanClaims.briefLines` (hash 0x98bbaf98), proved by `FvdepAudit.Workflow.Report.Proof.brief_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7327,20 +7337,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.cliBrief` (hash 0x89cad446), proved by `FvdepCore.Cli.plan_brief`:
+- Statement `FvdepLedger.Rows.cliBrief` (hash 0xf7bd9914), proved by `FvdepCore.Cli.plan_brief`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs),
     FvdepCore.Cli.briefArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Report.briefPlan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliBriefArgs` (hash 0x26e66bea), proved by `FvdepAudit.Workflow.Report.Proof.brief_args_eq`:
+- Statement `FvdepLedger.Rows.cliBriefArgs` (hash 0x8bbd2c1f), proved by `FvdepAudit.Workflow.Report.Proof.brief_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Report.TargetArgs),
     FvdepCore.Cli.briefArgs args = some a ↔ FvdepAudit.Workflow.Report.Spec.BriefLine args a
   ```
-- Statement `FvdepLedger.Rows.cliBriefUsage` (hash 0x402723), proved by `FvdepCore.Cli.run_brief_malformed`:
+- Statement `FvdepLedger.Rows.cliBriefUsage` (hash 0xf4e73a25), proved by `FvdepCore.Cli.run_brief_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -7350,7 +7360,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("brief" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("brief" :: rest)).stderr = FvdepCore.Workflow.Report.briefUsage
   ```
-- Statement `FvdepLedger.Rows.cliBriefUsageLeading` (hash 0xa3127f94), proved by `FvdepCore.Cli.run_brief_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliBriefUsageLeading` (hash 0x4dc9dc96), proved by `FvdepCore.Cli.run_brief_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -7361,7 +7371,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "brief" :: rest)).stderr =
               FvdepCore.Workflow.Report.briefUsage
   ```
-- Statement `FvdepLedger.Rows.cliBriefHelp` (hash 0x5cc6329b), proved by `FvdepCore.Cli.run_brief_help`:
+- Statement `FvdepLedger.Rows.cliBriefHelp` (hash 0x2c45d967), proved by `FvdepCore.Cli.run_brief_help`:
 
   ```lean
   FvdepCore.Cli.run ["brief", "--help"] =
@@ -7382,7 +7392,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep profile … --check` as a pure effect plan: R1's snapshot, then C5 exact (`profileOrder`: C1's single entry — unknown, an emptied entry + no adapter = usage stops before any discovery —, K2's discovery + E2's coherence, T1 without kernel pins, the view, E3's export + entry, the plain references, the models' export, per operation C6's sample step + its reader, the requests, the adapter step + `pair` folded, the final writes, each effect with its parameters), an interrupted run a prefix of one (`profilePrefix`); C1's single entry = C1 written apart (`checkTargetExact`); one operation's fold = C5 written apart (`profileVerdict`: positions counted, the first mismatch's line, the first infrastructure observation); the plain-name guard (`plainRefsExact`) + the request check (`requestsBound`: the stream = each record's §8 object as J's canonical text + LF, written apart) exact; every effect = R1's, T1 without pins, the discovery, the view, an export, a sample step, an adapter step or a text write (`profileAllowed`); every text write = whole LF-ended lines with no raw Cc (`profileLines`); the `profile` grammar exact (`cliProfileArgs`) + routed (`cliProfile`); `profile`'s help = exit 0 + its usage on stdout (`cliProfileHelp`); a line outside the grammar = exit 2 + its usage alone (`cliProfileUsage`, `cliProfileUsageLeading`). The lines' texts + the usage text = tested presentation.
 - Subject: `FvdepCore.Workflow.ProfileCheck.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.ProfileCheck.plan`
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileOrder` (hash 0xe339e254), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_exact`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileOrder` (hash 0xb6a689a3), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7391,7 +7401,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.ProfileCheck.plan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.ProfileCheck.Spec.ProfileCheckRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.profilePrefix` (hash 0xe21a8c65), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_prefix`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profilePrefix` (hash 0xfed15562), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7399,7 +7409,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.ProfileCheck.plan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.ProfileCheck.Spec.ProfileCheckRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileAllowed` (hash 0x96bd68c), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_allowed`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileAllowed` (hash 0x66044bd1), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_allowed`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7409,7 +7419,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.ProfileCheck.Spec.ProfileAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileLines` (hash 0x7dd37322), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_lines`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileLines` (hash 0xd5ab1160), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -7426,48 +7436,48 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.checkTargetExact` (hash 0x8415c6c3), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.checkTarget_exact`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.checkTargetExact` (hash 0x74ad57e2), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.checkTarget_exact`:
 
   ```lean
   ∀ (rs : List FvdepCore.Index.ProfileRow) (r : FvdepCore.Package.ProfileRef),
     FvdepAudit.Workflow.ProfileCheck.Spec.TargetS rs r
       (FvdepCore.Workflow.ProfileCheck.checkTarget rs r)
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileVerdict` (hash 0x44333759), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.opOut_exact`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.profileVerdict` (hash 0x62d1c982), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.opOut_exact`:
 
   ```lean
   ∀ (subject op : String) (obs : List FvdepCore.Evidence.Obs),
     FvdepAudit.Workflow.ProfileCheck.Spec.OpOutS subject op obs
       (FvdepCore.Workflow.ProfileCheck.opOut subject op obs)
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.plainRefsExact` (hash 0x8cd11199), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.plainRefs_exact`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.plainRefsExact` (hash 0x4b57b2f3), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.plainRefs_exact`:
 
   ```lean
   ∀ (ops : List FvdepCore.Index.Registry.ProfileOp),
     FvdepCore.Workflow.ProfileCheck.plainRefs ops = true ↔
       FvdepAudit.Workflow.ProfileCheck.Spec.PlainRefsS ops
   ```
-- Statement `FvdepLedger.Rows.ProfileCheckClaims.requestsBound` (hash 0xe224ab7e), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.requests_exact`:
+- Statement `FvdepLedger.Rows.ProfileCheckClaims.requestsBound` (hash 0x1eac5d57), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.requests_exact`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (cap : Nat) (reqs : List (List FvdepCore.Protocol.Val)),
     FvdepAudit.Workflow.ProfileCheck.Spec.RequestsS sig cap reqs
       (FvdepCore.Workflow.ProfileCheck.requests sig cap reqs)
   ```
-- Statement `FvdepLedger.Rows.cliProfile` (hash 0x5717739f), proved by `FvdepCore.Cli.plan_profile`:
+- Statement `FvdepLedger.Rows.cliProfile` (hash 0xe23c8dbb), proved by `FvdepCore.Cli.plan_profile`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.ProfileCheck.Args),
     FvdepCore.Cli.profileArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.ProfileCheck.plan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliProfileArgs` (hash 0x847782be), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_args_eq`:
+- Statement `FvdepLedger.Rows.cliProfileArgs` (hash 0xc1b64e88), proved by `FvdepAudit.Workflow.ProfileCheck.Proof.profile_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.ProfileCheck.Args),
     FvdepCore.Cli.profileArgs args = some a ↔ FvdepAudit.Workflow.ProfileCheck.Spec.ProfileLine args a
   ```
-- Statement `FvdepLedger.Rows.cliProfileUsage` (hash 0x43a417af), proved by `FvdepCore.Cli.run_profile_malformed`:
+- Statement `FvdepLedger.Rows.cliProfileUsage` (hash 0x14591b73), proved by `FvdepCore.Cli.run_profile_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -7477,7 +7487,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("profile" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("profile" :: rest)).stderr = FvdepCore.Workflow.ProfileCheck.usage
   ```
-- Statement `FvdepLedger.Rows.cliProfileUsageLeading` (hash 0x39de0fe4), proved by `FvdepCore.Cli.run_profile_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliProfileUsageLeading` (hash 0x99ef1fa3), proved by `FvdepCore.Cli.run_profile_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -7488,7 +7498,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "profile" :: rest)).stderr =
               FvdepCore.Workflow.ProfileCheck.usage
   ```
-- Statement `FvdepLedger.Rows.cliProfileHelp` (hash 0x5bc8edaf), proved by `FvdepCore.Cli.run_profile_help`:
+- Statement `FvdepLedger.Rows.cliProfileHelp` (hash 0x12e1ba07), proved by `FvdepCore.Cli.run_profile_help`:
 
   ```lean
   FvdepCore.Cli.run ["profile", "--help"] =
@@ -7509,7 +7519,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The sample step's output reads as records exactly when it is the count line of some s from 1 to 4096 + s + w records, each W1's arguments line of values of the signature's types + W2's result line of a reply the result type admits, every line LF-terminated, nothing after the last record (`sampleReadExact`); the refusal texts = tested presentation.
 - Subject: `FvdepCore.Oracle.SampleRead.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SampleReadClaims.sampleReadExact` (hash 0x29526995), proved by `FvdepAudit.Oracle.SampleRead.Proof.read_exact`:
+- Statement `FvdepLedger.Rows.SampleReadClaims.sampleReadExact` (hash 0x5598f883), proved by `FvdepAudit.Oracle.SampleRead.Proof.read_exact`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (w : Nat) (b : ByteArray)
@@ -7535,7 +7545,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The sample step's text = the canonical decimal of the sample count + LF, then per input of the samples ++ the witnesses in order its W1 arguments line + LF + the model's served line (`malformed` where none) + LF (`emitExact`).
 - Subject: `FvdepCore.Oracle.Sample.emit`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.SampleClaims.emitExact` (hash 0x39c89f54), proved by `FvdepAudit.Oracle.Sample.Proof.emit_exact`:
+- Statement `FvdepLedger.Rows.SampleClaims.emitExact` (hash 0x24b28677), proved by `FvdepAudit.Oracle.Sample.Proof.emit_exact`:
 
   ```lean
   ∀ {X F : Type} [inst : FvdepCore.Oracle.Sample.Args X] [inst_1 : FvdepCore.Oracle.Wire.Serve F]
@@ -7561,7 +7571,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A unary model's input = its one value (`argsOne`).
 - Subject: `FvdepCore.Oracle.Sample.oneArg`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.SampleClaims.argsOne` (hash 0x2ed2e574), proved by `FvdepAudit.Oracle.Sample.Proof.args_one`:
+- Statement `FvdepLedger.Rows.SampleClaims.argsOne` (hash 0x55a21290), proved by `FvdepAudit.Oracle.Sample.Proof.args_one`:
 
   ```lean
   ∀ {α : Type} [inst : FvdepCore.Oracle.Wire.Native α] (x : α),
@@ -7577,7 +7587,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A binary model's input = its pair's two components, in order (`argsPair`).
 - Subject: `FvdepCore.Oracle.Sample.pairArgs`
 - Path: none (run inside a sandbox step)
-- Statement `FvdepLedger.Rows.SampleClaims.argsPair` (hash 0x8423ae58), proved by `FvdepAudit.Oracle.Sample.Proof.args_pair`:
+- Statement `FvdepLedger.Rows.SampleClaims.argsPair` (hash 0x98085e99), proved by `FvdepAudit.Oracle.Sample.Proof.args_pair`:
 
   ```lean
   ∀ {α β : Type} [inst : FvdepCore.Oracle.Wire.Native α] [inst_1 : FvdepCore.Oracle.Wire.Native β]
@@ -7595,7 +7605,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A reply line read exactly (`decodeReplyExact`): over 1 MiB = overCap; outside C10's reply profile (J's grammar, depth + repeated keys, no string cap: `decodeLoose`) = notJson; a value in none of §8's four forms = notReply; else its form, an `ok` value read at the result type (an optional result's `some` value; a value outside that type's encoding = `foreign`, compared as a mismatch).
 - Subject: `FvdepCore.Workflow.Adapter.decodeReply`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdapterClaims.decodeReplyExact` (hash 0xe02cdb55), proved by `FvdepAudit.Workflow.Adapter.Proof.decodeReply_exact`:
+- Statement `FvdepLedger.Rows.AdapterClaims.decodeReplyExact` (hash 0xe0a4c7a2), proved by `FvdepAudit.Workflow.Adapter.Proof.decodeReply_exact`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (line : ByteArray)
@@ -7613,7 +7623,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The requests of a differential check (`requestsExact`): each line decodes back to its tuple under the signature, the requests distinct (per argument type C9's edge set + 64 seeded tuples, kept when they decode back, the first of each). The edge sets + the seeded values = tested data.
 - Subject: `FvdepCore.Workflow.Adapter.of`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdapterClaims.requestsExact` (hash 0xe18343a7), proved by `FvdepAudit.Workflow.Adapter.Proof.requests_exact`:
+- Statement `FvdepLedger.Rows.AdapterClaims.requestsExact` (hash 0xef9e0004), proved by `FvdepAudit.Workflow.Adapter.Proof.requests_exact`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig),
@@ -7633,7 +7643,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `pair` = `paired`'s observations, each as `render` prints it (`pairRendered`); `paired`: the adapter's run as typed observations = exactly `PairRun`, written apart (`pairExact`) — changed named files, else replies past 8 MiB, each the one fault; else the reply lines (each LF-ended one + a clean run's final fragment) paired by position with the requests + the oracle's answers (`Pairs`: a comparison per line read as a reply other than `invalid`; the first line breaking the protocol or an `invalid` reply = the fault naming its input, nothing later; lines past the requests, a request without a line or a failed process = the run's end fault; a line + request the oracle left unanswered = fvdep's own fault), then, when every observation is an unsupported comparison (none included) with no fault before, the no-supported-reply fault; `compareOne`'s verdict (`compareVerdict`); `render`'s typed choices (`renderKind`: a comparison under the frame's digest + the op, its input's display text = `inputTextS` (E7's key: two requests share one only when these texts agree; its escape + cut spelled apart: `escapeExact`, `cutExact`), its verdict = `compareOne`'s; an adapter fault = infra `adapter`, the oracle's shortfall = infra `io`). Tested: the step's execution controls (`helperArgs`, `limits`, `pathCandidate`) under residue `adapter-step`; the fault texts (`faultText`, `render`'s fault strings: argv[0], a failed run's stderr line) = tested presentation; the mismatches' J texts = tested key payload (E7 merges equal keys: their spelling can change the count of reasons, never a verdict) (tester-11's `adapter.` group, `lake test` DiffT).
 - Subject: `FvdepCore.Workflow.Differential.pair`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdapterClaims.pairRendered` (hash 0xbbd984b0), proved by `FvdepAudit.Workflow.Differential.Proof.pair_rendered`:
+- Statement `FvdepLedger.Rows.AdapterClaims.pairRendered` (hash 0x5e5cdc1b), proved by `FvdepAudit.Workflow.Differential.Proof.pair_rendered`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (argv : List String) (reqs : List (List FvdepCore.Protocol.Val))
@@ -7642,7 +7652,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       List.map (FvdepCore.Workflow.Differential.render sig argv o)
         (FvdepCore.Workflow.Differential.paired sig reqs oracle o)
   ```
-- Statement `FvdepLedger.Rows.AdapterClaims.pairExact` (hash 0xe1979230), proved by `FvdepAudit.Workflow.Differential.Proof.paired_exact`:
+- Statement `FvdepLedger.Rows.AdapterClaims.pairExact` (hash 0xdbe6f89e), proved by `FvdepAudit.Workflow.Differential.Proof.paired_exact`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (reqs : List (List FvdepCore.Protocol.Val))
@@ -7651,7 +7661,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Workflow.Differential.paired sig reqs oracle o = ps ↔
       FvdepAudit.Workflow.Differential.Spec.PairRun sig reqs oracle o ps
   ```
-- Statement `FvdepLedger.Rows.AdapterClaims.compareVerdict` (hash 0xdae00c77), proved by `FvdepAudit.Workflow.Differential.Proof.compare_verdict`:
+- Statement `FvdepLedger.Rows.AdapterClaims.compareVerdict` (hash 0xe929f9fb), proved by `FvdepAudit.Workflow.Differential.Proof.compare_verdict`:
 
   ```lean
   ∀ (a : FvdepCore.Workflow.Adapter.AdapterReply) (w : FvdepCore.Protocol.Reply),
@@ -7663,7 +7673,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         a = FvdepCore.Workflow.Adapter.AdapterReply.unsupported ∨
           ∃ s, a = FvdepCore.Workflow.Adapter.AdapterReply.invalid s)
   ```
-- Statement `FvdepLedger.Rows.AdapterClaims.renderKind` (hash 0x3ba2a042), proved by `FvdepAudit.Workflow.Differential.Proof.render_kind`:
+- Statement `FvdepLedger.Rows.AdapterClaims.renderKind` (hash 0x32d9d0ed), proved by `FvdepAudit.Workflow.Differential.Proof.render_kind`:
 
   ```lean
   ∀ (sig : FvdepCore.Protocol.Sig) (argv : List String) (o : FvdepCore.Workflow.AdapterObs)
@@ -7695,43 +7705,43 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Q's maps: the project's selection, the manifest's text + validation, the lock's read + D4's decode, L's typed refusal (`Fetch failed` = `fetch_failed`, a store fault = `io`), the snapshot's toolchain + `index.json` — each a typed stop (interface §6's code + the stderr line) or its value = its table written apart; the consumer's Lake pin: a stderr warning line or none, never an exit change, given the observed revision (`lakeRev`'s extraction = tested presentation); the stop texts (U3 T's details, D4's render, the toolchain message) = shared tested presentation.
 - Subject: `FvdepCore.Workflow.lakeLine`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CheckClaims.filesProject` (hash 0xbbea2120), proved by `FvdepAudit.Workflow.Check.Proof.projectDir_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesProject` (hash 0x8713529d), proved by `FvdepAudit.Workflow.Check.Proof.projectDir_eq`:
 
   ```lean
   ∀ (c : FvdepCore.Project.Choice),
     FvdepCore.Workflow.projectDir c = FvdepAudit.Workflow.Check.Spec.projectS c
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.filesManifestText` (hash 0xfcc15c6e), proved by `FvdepAudit.Workflow.Check.Proof.manifestText_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesManifestText` (hash 0x8b8439f7), proved by `FvdepAudit.Workflow.Check.Proof.manifestText_eq`:
 
   ```lean
   ∀ (dir : String) (o : FvdepCore.Project.FileObs),
     FvdepCore.Workflow.manifestText dir o = FvdepAudit.Workflow.Check.Spec.manifestTextS dir o
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.filesManifestOf` (hash 0xb406af02), proved by `FvdepAudit.Workflow.Check.Proof.manifestOf_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesManifestOf` (hash 0x247d9f0d), proved by `FvdepAudit.Workflow.Check.Proof.manifestOf_eq`:
 
   ```lean
   ∀ (dir : String) (r : Except FvdepCore.Manifest.ParseError FvdepCore.Manifest.Tree),
     FvdepCore.Workflow.manifestOf dir r = FvdepAudit.Workflow.Check.Spec.manifestOfS dir r
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.filesLock` (hash 0x55c9b38e), proved by `FvdepAudit.Workflow.Check.Proof.lockOf_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesLock` (hash 0x92a45a35), proved by `FvdepAudit.Workflow.Check.Proof.lockOf_eq`:
 
   ```lean
   ∀ (dir : String) (o : FvdepCore.Project.FileObs),
     FvdepCore.Workflow.lockOf dir o = FvdepAudit.Workflow.Check.Spec.lockOfS dir o
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.filesLibrary` (hash 0x3b34eefa), proved by `FvdepAudit.Workflow.Check.Proof.libraryOf_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesLibrary` (hash 0x89bc2515), proved by `FvdepAudit.Workflow.Check.Proof.libraryOf_eq`:
 
   ```lean
   ∀ (s : FvdepCore.Oracle.Snap),
     FvdepCore.Workflow.libraryOf s = FvdepAudit.Workflow.Check.Spec.libraryOfS s
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.filesSnapshot` (hash 0x6b96426e), proved by `FvdepAudit.Workflow.Check.Proof.snapStop_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesSnapshot` (hash 0x9a31f540), proved by `FvdepAudit.Workflow.Check.Proof.snapStop_eq`:
 
   ```lean
   ∀ (r : FvdepCore.Library.Refusal),
     FvdepCore.Workflow.snapStop r = FvdepAudit.Workflow.Check.Spec.snapStopS r
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.filesLake` (hash 0x21ba6e6), proved by `FvdepAudit.Workflow.Check.Proof.lakeLine_eq`:
+- Statement `FvdepLedger.Rows.CheckClaims.filesLake` (hash 0x8206b5f4), proved by `FvdepAudit.Workflow.Check.Proof.lakeLine_eq`:
 
   ```lean
   ∀ (pin : String) (o : FvdepCore.Project.FileObs),
@@ -7747,7 +7757,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `entryAbi`: E3's read of `M.entry` (as `entrySpec`'s) → the record's ABI field exactly: absent = none, `P.<shape>` with its namespace prefix `P` in the entry's closure = (`P`, the shape) (`entryAbiExact`); the budget refusal exactly past the budget (`entryAbiBudget`); every other refusal = `inconsistent` (`entryAbiRefuses`).
 - Subject: `FvdepCore.Oracle.entryAbi`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CheckClaims.entryAbiExact` (hash 0xba17d17a), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_exact`:
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiExact` (hash 0x30e1bce9), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_exact`:
 
   ```lean
   ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
@@ -7755,7 +7765,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Oracle.entryAbi budget m v mods ds = Except.ok r ↔
       FvdepAudit.Oracle.Resolve.Spec.AbiOk budget m v mods ds r
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.entryAbiBudget` (hash 0x9ef6bfbd), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_budget`:
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiBudget` (hash 0x226140bd), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_budget`:
 
   ```lean
   ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
@@ -7763,7 +7773,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Oracle.entryAbi budget m v mods ds = Except.error FvdepCore.Oracle.Why.budget ↔
       FvdepAudit.Oracle.Resolve.Spec.EntryOver budget m v ds
   ```
-- Statement `FvdepLedger.Rows.CheckClaims.entryAbiRefuses` (hash 0x23d1f7c7), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_refuses`:
+- Statement `FvdepLedger.Rows.CheckClaims.entryAbiRefuses` (hash 0xe161db47), proved by `FvdepAudit.Oracle.Resolve.Proof.entry_abi_refuses`:
 
   ```lean
   ∀ (budget : Nat) (m : FvdepCore.Ids.ModuleId) (v : FvdepCore.Ids.EntryVersion)
@@ -7801,19 +7811,19 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `intake`: the parse child's result record read back exactly (canonical J text of a well-formed record alone: T's rules + arities, J's bounds, plain module names, lowercase SHA-256 digests) + bound to the supervisor's request in P5b's order — profile, request digest, recipe, module count, each name, each digest, a refusal's module inside the batch; the first failure named (`recordRead`, `recordExact`, `intakeExact`).
 - Subject: `FvdepCore.Profile.intake`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.recordRead` (hash 0x201a5a9f), proved by `FvdepAudit.Profile.Proof.record_read`:
+- Statement `FvdepLedger.Rows.ProfileClaims.recordRead` (hash 0x68b66494), proved by `FvdepAudit.Profile.Proof.record_read`:
 
   ```lean
   ∀ (r : FvdepCore.Profile.Record),
     r.ok = true → FvdepCore.Profile.readRecord (FvdepCore.Json.print r.toJson) = some r
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.recordExact` (hash 0xdb287159), proved by `FvdepAudit.Profile.Proof.record_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.recordExact` (hash 0x8cac738f), proved by `FvdepAudit.Profile.Proof.record_exact`:
 
   ```lean
   ∀ (b : ByteArray) (r : FvdepCore.Profile.Record),
     FvdepCore.Profile.readRecord b = some r → r.ok = true ∧ FvdepCore.Json.print r.toJson = b
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.intakeExact` (hash 0xc38c59b6), proved by `FvdepAudit.Profile.Proof.intake_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.intakeExact` (hash 0xd9773fd3), proved by `FvdepAudit.Profile.Proof.intake_exact`:
 
   ```lean
   ∀ (profile : String) (req : FvdepCore.Profile.Request) (digest : String) (b : ByteArray),
@@ -7830,13 +7840,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `readRequest`: the request read back exactly (canonical J text of a well-formed request alone: both module lists strictly ascending, each path = its module's file, the role's recipe, P6's limits ≥ 1, J's bounds) (`requestRead`, `requestExact`).
 - Subject: `FvdepCore.Profile.readRequest`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.requestRead` (hash 0xfee7437c), proved by `FvdepAudit.Profile.Proof.request_read`:
+- Statement `FvdepLedger.Rows.ProfileClaims.requestRead` (hash 0x7d2188b), proved by `FvdepAudit.Profile.Proof.request_read`:
 
   ```lean
   ∀ (r : FvdepCore.Profile.Request),
     r.ok = true → FvdepCore.Profile.readRequest (FvdepCore.Json.print r.toJson) = some r
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.requestExact` (hash 0x48c6890), proved by `FvdepAudit.Profile.Proof.request_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.requestExact` (hash 0x37a626df), proved by `FvdepAudit.Profile.Proof.request_exact`:
 
   ```lean
   ∀ (b : ByteArray) (r : FvdepCore.Profile.Request),
@@ -7849,12 +7859,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Profile.Table`
 
 - Contract: U6 K, P4, I3, K4
-- Claim: The v1 table: K's admitted kinds + the atoms each may own + its slot rule, S, Lean's generated declaration names, the admitted deriving classes (reviewed data: contract U6's layer 2).
+- Claim: The profile's table: K's admitted kinds + the atoms each may own + its slot rule, S, Lean's generated declaration names, the admitted deriving classes (reviewed data: contract U6's layer 2).
 - Subject: `FvdepCore.Profile.table`
 - Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none
-- Unproven (residue): `profile-table` (the implementation profile's v1 table (`FvdepCore.Profile.Table`: K's kinds + their atom sets + slot rules, S, the generated declaration names, the deriving classes))
+- Unproven (residue): `profile-table` (the implementation profile's table (`FvdepCore.Profile.Table`: K's kinds + their atom sets + slot rules, S, the generated declaration names, the deriving classes))
 
 ## `FvdepCore.Profile.Check`
 
@@ -7862,7 +7872,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `grammar`: a module's grammar list opens with `Init` (`grammarInit`: the proved part); its tail — the closure's toolchain modules, depth-first first-meeting order, one listing each — is tested, not proved (ruling, U6-D: `lake test` ProfileC + P4's differential, whose loaded order = the frontend's `allImportedModuleNames`).
 - Subject: `FvdepCore.Profile.grammar`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.grammarInit` (hash 0xf77219d8), proved by `FvdepAudit.Profile.Proof.grammar_init`:
+- Statement `FvdepLedger.Rows.ProfileClaims.grammarInit` (hash 0x52729c7f), proved by `FvdepAudit.Profile.Proof.grammar_init`:
 
   ```lean
   ∀ (imports : String → List String) (fuel : Nat) (m : String),
@@ -7878,17 +7888,17 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `cutDetail`: a text within 1,024 UTF-8 bytes whole, else its longest prefix within 1,021 bytes + `...` (`cutExact`; its bound `detailBytes`); every recorded refusal's detail stays within the cap (`outcomeDetails`; `outcomeOf` cuts each, a parse or cap event's text included).
 - Subject: `FvdepCore.Profile.cutDetail`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.LineClaims.cutExact` (hash 0xe3973857), proved by `FvdepAudit.Line.Proof.cut_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.cutExact` (hash 0x8a35413a), proved by `FvdepAudit.Line.Proof.cut_exact`:
 
   ```lean
   ∀ (s : String), FvdepCore.Profile.cutDetail s = FvdepAudit.Line.Spec.cut s
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.detailBytes` (hash 0xa69a436), proved by `FvdepAudit.Profile.Proof.detail_bytes`:
+- Statement `FvdepLedger.Rows.ProfileClaims.detailBytes` (hash 0xc1c440c2), proved by `FvdepAudit.Profile.Proof.detail_bytes`:
 
   ```lean
   ∀ (s : String), (FvdepCore.Profile.cutDetail s).utf8ByteSize ≤ FvdepCore.Profile.detailMax
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.outcomeDetails` (hash 0x302b19e), proved by `FvdepAudit.Profile.Proof.outcome_details`:
+- Statement `FvdepLedger.Rows.ProfileClaims.outcomeDetails` (hash 0xfa5914df), proved by `FvdepAudit.Profile.Proof.outcome_details`:
 
   ```lean
   ∀ (m : String) (e : FvdepCore.Profile.Event) (r : FvdepCore.Profile.Refusal),
@@ -7905,7 +7915,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `walk`: a command's first finding = the head of the spec's findings in C1's total order, every rule restated over the occurrence's ancestor chain (`walkFirst`; a declaring slot's path holds no anchor kind); a clean command = no rule fires at any occurrence (`walkAccepts`); the layouts (`shapeOk`) = spec text shared with the implementation, their match to Lean's parser = residue.
 - Subject: `FvdepCore.Profile.walk`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.walkFirst` (hash 0xd474a8bc), proved by `FvdepAudit.Profile.Walk.Proof.walk_first`:
+- Statement `FvdepLedger.Rows.ProfileClaims.walkFirst` (hash 0xf4b38863), proved by `FvdepAudit.Profile.Walk.Proof.walk_first`:
 
   ```lean
   ∀ (s : FvdepCore.Profile.Subject) (ns : List String) (start : FvdepCore.Profile.Pos)
@@ -7913,7 +7923,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Profile.walk s ns start none none [] t =
       (FvdepAudit.Profile.Walk.Spec.findings s ns start t).head?
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.walkAccepts` (hash 0xde9b2e4a), proved by `FvdepAudit.Profile.Walk.Proof.walk_accepts`:
+- Statement `FvdepLedger.Rows.ProfileClaims.walkAccepts` (hash 0x340cd914), proved by `FvdepAudit.Profile.Walk.Proof.walk_accepts`:
 
   ```lean
   ∀ (s : FvdepCore.Profile.Subject) (ns : List String) (start : FvdepCore.Profile.Pos)
@@ -7933,7 +7943,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `step` folded over a module's items: the body stage's event = the spec's — each command's first finding under the namespace of the scope stack the earlier clean commands built, else a parse or cap stop at its item (`bodyFirst`); the transitions (`nextScopes`) restate `next` verbatim: their link to K0''s layouts rests on the table's `.namespaceCmd`, `.sectionCmd` + `.endCmd` rows + the fail-closed `lake test` cases.
 - Subject: `FvdepCore.Profile.step`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.bodyFirst` (hash 0x2fa79328), proved by `FvdepAudit.Profile.Stage.Proof.body_first`:
+- Statement `FvdepLedger.Rows.ProfileClaims.bodyFirst` (hash 0x65e207c5), proved by `FvdepAudit.Profile.Stage.Proof.body_first`:
 
   ```lean
   ∀ (s : FvdepCore.Profile.Subject) (items : List FvdepCore.Profile.Item),
@@ -7950,7 +7960,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `header`: a module's header finding = the head of the spec's header findings in C1's order — its own name (I2), the header's layout, `module`, `prelude`, each import's layout, modifier, name (I1's pure rules: by parsed components, another batch module alone; I1's presence read = residue `lean-parser`, after them) + I3 (a) on the name, each at C1's location (`headerFirst`); the layout readers (`headerParts`, `keywordSlot`, `importParts`) = spec text shared with the implementation, their match to Lean's parser = residue; `importAdmitted` restates `importOk` verbatim (I1's sets, read against the contract).
 - Subject: `FvdepCore.Profile.header`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.headerFirst` (hash 0xf87afeb4), proved by `FvdepAudit.Profile.Stage.Proof.header_first`:
+- Statement `FvdepLedger.Rows.ProfileClaims.headerFirst` (hash 0x91dd3fe9), proved by `FvdepAudit.Profile.Stage.Proof.header_first`:
 
   ```lean
   ∀ (role : FvdepCore.Profile.Role) (lib batch : List String) (self : String)
@@ -7968,7 +7978,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `conclude`: the batch's outcome + each module's grammar from the child's observations in C1's order (the header stage over every module, then the body stage); `accepted` only when the observations name the request's modules in order, every header was observed with no event + every body met its input's end with no event (`concludeAccepts`); the outcome = the spec's over the header stage's findings + the observed body events (`concludeFirst`).
 - Subject: `FvdepCore.Profile.conclude`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ProfileClaims.concludeAccepts` (hash 0x647db699), proved by `FvdepAudit.Profile.Batch.conclude_accepts`:
+- Statement `FvdepLedger.Rows.ProfileClaims.concludeAccepts` (hash 0x7ce5d3d1), proved by `FvdepAudit.Profile.Batch.conclude_accepts`:
 
   ```lean
   ∀ (req : FvdepCore.Profile.Request) (obs : List FvdepCore.Profile.Observed)
@@ -7984,7 +7994,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     none) ∧
               o.state.event = none ∧ o.ended = true
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.concludeFirst` (hash 0xbe239755), proved by `FvdepAudit.Profile.Barrier.Proof.conclude_first`:
+- Statement `FvdepLedger.Rows.ProfileClaims.concludeFirst` (hash 0x6aa54084), proved by `FvdepAudit.Profile.Barrier.Proof.conclude_first`:
 
   ```lean
   ∀ (req : FvdepCore.Profile.Request) (obs : List FvdepCore.Profile.Observed),
@@ -7997,10 +8007,10 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepCore.Profile.Barrier`
 
 - Contract: U6 P5a, P5c, P5b, B3
-- Claim: `disposition` (the barrier step's answer, `FvdepIO.Admit.barrierIn`) = P5c's first failure of the parse step's run in P5c's order, else the record's bytes (`dispositionExact`; no failure ⇒ the run carries the record: `judgeRecord`); `verdictOf` (`check`'s + `admit`'s plans, over those bytes) = P5b's intake + B3's outcome mapping (`verdictOfExact`). `judge` = their composition, the dev seam's (`fvdep-dev profile check`): `accepted r` exactly when the disposition yields the record's bytes + the intake binds them to the request as `r` + `r` is accepted (`judgeAccepts`), every verdict = the spec's (`judgeExact`) — v1's frozen claims (U6 Q2); the halves' claims = `BarrierClaims`, outside the freeze's digest.
+- Claim: `disposition` (the barrier step's answer, `FvdepIO.Admit.barrierIn`) = P5c's first failure of the parse step's run in P5c's order, else the record's bytes (`dispositionExact`; no failure ⇒ the run carries the record: `judgeRecord`); `verdictOf` (`check`'s + `admit`'s plans, over those bytes) = P5b's intake + B3's outcome mapping (`verdictOfExact`). `judge` = their composition, the dev seam's (`fvdep-dev profile check`): `accepted r` exactly when the disposition yields the record's bytes + the intake binds them to the request as `r` + `r` is accepted (`judgeAccepts`), every verdict = the spec's (`judgeExact`). All frozen (U6 Q2).
 - Subject: `FvdepCore.Profile.verdictOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BarrierClaims.dispositionExact` (hash 0xc151151d), proved by `FvdepAudit.Profile.Barrier.Proof.disposition_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.dispositionExact` (hash 0xf2f771a2), proved by `FvdepAudit.Profile.Barrier.Proof.disposition_exact`:
 
   ```lean
   ∀ (seconds frameBytes : Nat) (run : FvdepCore.Profile.Run),
@@ -8012,21 +8022,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Profile.Barrier.Spec.recordBytes run = some b →
             FvdepCore.Profile.disposition seconds frameBytes run = Except.ok b
   ```
-- Statement `FvdepLedger.Rows.BarrierClaims.verdictOfExact` (hash 0xd45d5bed), proved by `FvdepAudit.Profile.Barrier.Proof.verdictOf_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.verdictOfExact` (hash 0xc60fe52c), proved by `FvdepAudit.Profile.Barrier.Proof.verdictOf_exact`:
 
   ```lean
   ∀ (req : FvdepCore.Profile.Request) (digest : String) (b : ByteArray),
     FvdepCore.Profile.verdictOf req digest b =
       FvdepAudit.Profile.Barrier.Spec.outcomeVerdict req digest b
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.judgeRecord` (hash 0x31fb3393), proved by `FvdepAudit.Profile.Barrier.Proof.judge_record`:
+- Statement `FvdepLedger.Rows.ProfileClaims.judgeRecord` (hash 0xc5bc7ecf), proved by `FvdepAudit.Profile.Barrier.Proof.judge_record`:
 
   ```lean
   ∀ (seconds frameBytes : Nat) (run : FvdepCore.Profile.Run),
     FvdepAudit.Profile.Barrier.Spec.failures seconds frameBytes run = [] →
       (FvdepAudit.Profile.Barrier.Spec.recordBytes run).isSome = true
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.judgeAccepts` (hash 0xd51ca965), proved by `FvdepAudit.Profile.Batch.judge_accepts`:
+- Statement `FvdepLedger.Rows.ProfileClaims.judgeAccepts` (hash 0x4e2fc145), proved by `FvdepAudit.Profile.Batch.judge_accepts`:
 
   ```lean
   ∀ (req : FvdepCore.Profile.Request) (digest : String) (seconds frameBytes : Nat)
@@ -8037,7 +8047,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Profile.intake FvdepCore.Profile.profileId req digest b = Except.ok r ∧
             r.outcome = FvdepCore.Profile.Outcome.accepted
   ```
-- Statement `FvdepLedger.Rows.ProfileClaims.judgeExact` (hash 0x5fa685bf), proved by `FvdepAudit.Profile.Barrier.Proof.judge_exact`:
+- Statement `FvdepLedger.Rows.ProfileClaims.judgeExact` (hash 0xe4c92faf), proved by `FvdepAudit.Profile.Barrier.Proof.judge_exact`:
 
   ```lean
   ∀ (req : FvdepCore.Profile.Request) (digest : String) (seconds frameBytes : Nat)
@@ -8085,7 +8095,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `stem`: a module's C name stem = its id with `.` → `_`, injective over module ids (no segment holds `_`) (`stemExact`).
 - Subject: `FvdepCore.CLib.stem`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CLibClaims.stemExact` (hash 0xececb638), proved by `FvdepAudit.CLib.Proof.stem_claim`:
+- Statement `FvdepLedger.Rows.CLibClaims.stemExact` (hash 0xe9fddf10), proved by `FvdepAudit.CLib.Proof.stem_claim`:
 
   ```lean
   (∀ (m : FvdepCore.Ids.ModuleId), FvdepCore.CLib.stem m = FvdepAudit.CLib.Spec.stemS m) ∧
@@ -8101,7 +8111,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `qualify`: over the implementation modules' phase-1 C, which form is bound = the spec's (Q2's byte convention for the pinned emitter's lines: a line starting `LEAN_EXPORT `, ending `{`, holding ` <name>(`) — the one file defining the direct name (the toolchain's `l_` mangling) exactly once, its initializer (the toolchain's name) exactly once in the initializer form, then the boxed wrapper (the toolchain's name) when defined (exactly once, the object form), else the direct function (the object form); every other input refused (Q5); Q4's result class = the table (`qualifyExact`).
 - Subject: `FvdepCore.CLib.qualify`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CLibClaims.qualifyExact` (hash 0x83d113bb), proved by `FvdepAudit.CLib.Proof.qualify_claim`:
+- Statement `FvdepLedger.Rows.CLibClaims.qualifyExact` (hash 0x3adcb2ce), proved by `FvdepAudit.CLib.Proof.qualify_claim`:
 
   ```lean
   (∀ (impl : Lean.Name) (files : List (Lean.Name × ByteArray)) (b : FvdepCore.CLib.Binding),
@@ -8118,7 +8128,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `encodeRecord`: `fvdep-build.json` = the canonical J text of interface §6's object + LF; with every field within J's string cap, those bytes decode back to the object (`buildRecordExact`).
 - Subject: `FvdepCore.CLib.encodeRecord`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CLibClaims.buildRecordExact` (hash 0x443b18e2), proved by `FvdepAudit.CLib.Proof.record_claim`:
+- Statement `FvdepLedger.Rows.CLibClaims.buildRecordExact` (hash 0xf85e34a8), proved by `FvdepAudit.CLib.Proof.record_claim`:
 
   ```lean
   (∀ (r : FvdepCore.CLib.Record),
@@ -8139,7 +8149,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fingerprintStop` refuses exactly a fingerprint other than the verification profile's; `nativeStop` passes exactly when the observations are as many as the pinned toolchain files + each = its pin's SHA-256; with no more observations than pins, a refusal names the first differing pin (`clibPinExact`).
 - Subject: `FvdepCore.CLib.nativeStop`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.CLibClaims.clibPinExact` (hash 0x175e1847), proved by `FvdepAudit.CLib.Proof.pin_claim`:
+- Statement `FvdepLedger.Rows.CLibClaims.clibPinExact` (hash 0xcb26b6c1), proved by `FvdepAudit.CLib.Proof.pin_claim`:
 
   ```lean
   (∀ (p : FvdepCore.Judge.VProfile) (fp : String),
@@ -8202,7 +8212,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep build-lib` as a pure effect plan: B2's order exact (`buildLibOrder`: Q1, Q3 + the id's membership, D1, Q4's lock, W1, O1's `--out`, Q5 + Q6, D2 = `status`'s judgment of the module alone over one capture + one entry discovery (with `proof_for`, the pinned feed's read + the transport discovery before it: U11 T3 + T4), P1, P2, U6's barrier over the captured implementation files, C5, phase 1 alone + its export against the receipt, Q4's result class, R3's lineage over the implementation's + the view's `.c`, Q's binding, C's step + C3's verdict, the clock, the header + the record from their sources, O2's directory, lock, removal + four replaces in `--out` as requested (else `<project>/fvdep-build`) under A2's literal names, the record last, O5's lines incl. S1's host line), an interrupted run a prefix of one (`buildLibPrefix`); every effect's kind = one B2 allows — `status`'s reads (U11 S1's store query + record read included), R's build effects, P2's closed view, the clock, O2's effects, an output (`buildLibAllowed`: a constructor whitelist; the destinations + arguments = `buildLibOrder`'s); every O2 effect after the C step answered built + the clock in UTC (`buildLibNoWriteBeforeBuilt`: a refusal or stop before them issues no O2 effect — an existing `--out` keeps its files where O1's paths stay stable + the cache's writes stay inside its resolved root); every text write = whole LF-ended lines with no raw Cc (`buildLibLines`); exit 0 = the record's replace answered + a nonempty stdout write last (its lines = O5's: `buildLibOrder`), 1 = the `NOT BUILT` line last + no O2 effect, 2 = a nonempty stderr write last (`buildLibExit`); the `build-lib` grammar exact (`cliBuildLibArgs`) + a well-formed line routed to this plan with SHA-256 + T's default limits (`cliBuildLib`); its help = exit 0 + its usage on stdout (`cliBuildLibHelp`); a line outside the grammar, `build-lib --help` aside = exit 2 + its usage alone (`cliBuildLibUsage`), a leading-`--project` line outside it likewise (`cliBuildLibUsageLeading`). D2's delivery rests on the lock's receipts (residue `lock-receipts`); the C library rests on the shim + the C build (residues `c-shim`, `c-build`).
 - Subject: `FvdepCore.Workflow.BuildLib.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.BuildLib.plan`
-- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibOrder` (hash 0xb6ea06d3), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exact`:
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibOrder` (hash 0x2c45987), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -8210,7 +8220,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.BuildLib.Spec.BuildLibRun h lim a evs code
   ```
-- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibPrefix` (hash 0x3121b5f), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_prefix`:
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibPrefix` (hash 0xe22222d9), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_prefix`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -8218,7 +8228,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.BuildLib.plan h lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.BuildLib.Spec.BuildLibRun h lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibAllowed` (hash 0xd08d7134), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_allowed`:
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibAllowed` (hash 0x2a746b4b), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_allowed`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -8228,7 +8238,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.BuildLib.Spec.BuildLibAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibNoWriteBeforeBuilt` (hash 0xd217d56d), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_noWriteBeforeBuilt`:
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibNoWriteBeforeBuilt` (hash 0x572498ec), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_noWriteBeforeBuilt`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -8241,7 +8251,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Workflow.BuildLib.Spec.OutWrite x.fst →
             FvdepAudit.Workflow.BuildLib.Spec.BuiltBefore a.id pre
   ```
-- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibLines` (hash 0xc792aa68), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_lines`:
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibLines` (hash 0x640cbaec), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_lines`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -8258,7 +8268,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibExit` (hash 0x6bb0cb91), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exit`:
+- Statement `FvdepLedger.Rows.BuildLibPlanClaims.buildLibExit` (hash 0xbdcce0d4), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_exit`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Workflow.Check.Limits)
@@ -8293,20 +8303,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     [(FvdepCore.Eff.out (FvdepAudit.Index.Command.Spec.Out (l :: ls)),
                         FvdepCore.Response.done)]
   ```
-- Statement `FvdepLedger.Rows.cliBuildLib` (hash 0xf480be2d), proved by `FvdepCore.Cli.plan_buildLib`:
+- Statement `FvdepLedger.Rows.cliBuildLib` (hash 0x6f38b07d), proved by `FvdepCore.Cli.plan_buildLib`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.BuildLib.Args),
     FvdepCore.Cli.buildLibArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.BuildLib.plan FvdepCore.Cli.sha { } a
   ```
-- Statement `FvdepLedger.Rows.cliBuildLibArgs` (hash 0xc76c6999), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_args_eq`:
+- Statement `FvdepLedger.Rows.cliBuildLibArgs` (hash 0x159df8fb), proved by `FvdepAudit.Workflow.BuildLib.Proof.buildLib_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.BuildLib.Args),
     FvdepCore.Cli.buildLibArgs args = some a ↔ FvdepAudit.Workflow.BuildLib.Spec.BuildLibLine args a
   ```
-- Statement `FvdepLedger.Rows.cliBuildLibUsage` (hash 0x54707ec), proved by `FvdepCore.Cli.run_buildLib_malformed`:
+- Statement `FvdepLedger.Rows.cliBuildLibUsage` (hash 0x9f5d1c36), proved by `FvdepCore.Cli.run_buildLib_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -8316,7 +8326,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("build-lib" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("build-lib" :: rest)).stderr = FvdepCore.Workflow.BuildLib.usage
   ```
-- Statement `FvdepLedger.Rows.cliBuildLibUsageLeading` (hash 0xee057122), proved by `FvdepCore.Cli.run_buildLib_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliBuildLibUsageLeading` (hash 0xa6299168), proved by `FvdepCore.Cli.run_buildLib_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -8327,7 +8337,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "build-lib" :: rest)).stderr =
               FvdepCore.Workflow.BuildLib.usage
   ```
-- Statement `FvdepLedger.Rows.cliBuildLibHelp` (hash 0x8c04e7f3), proved by `FvdepCore.Cli.run_buildLib_help`:
+- Statement `FvdepLedger.Rows.cliBuildLibHelp` (hash 0x167d9f62), proved by `FvdepCore.Cli.run_buildLib_help`:
 
   ```lean
   FvdepCore.Cli.run ["build-lib", "--help"] =
@@ -8348,7 +8358,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `decode` returns a file's characters exactly when they encode to its bytes: strict UTF-8 (`decodeExact`). A refusal's line + column (`locate`, `refusal`: Unicode scalar values, a tab 1, CR LF one line end) = tested presentation.
 - Subject: `FvdepCore.Scan.decode`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanTextClaims.decodeExact` (hash 0x3840f8b1), proved by `FvdepAudit.Scan.Toml.Proof.decodeExact`:
+- Statement `FvdepLedger.Rows.ScanTextClaims.decodeExact` (hash 0x7cad2799), proved by `FvdepAudit.Scan.Toml.Proof.decodeExact`:
 
   ```lean
   ∀ (b : ByteArray) (cs : List Char), FvdepCore.Scan.decode b = some cs ↔ cs.utf8Encode = b
@@ -8363,13 +8373,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns a tree exactly when M's relation written apart derives it from the bytes: strict UTF-8, no byte order mark, TOML 1.0's grammar restricted as M1–M3 state, B2's depth, M4's table rules, M5's tree (`tomlExact`); that tree holds at most one node per input byte + 1 + at most 127 nested collections (`tomlBound`). A refusal's line, column + cause = tested presentation.
 - Subject: `FvdepCore.Scan.Toml.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanTomlClaims.tomlExact` (hash 0xcabb197), proved by `FvdepAudit.Scan.Toml.Proof.tomlExact`:
+- Statement `FvdepLedger.Rows.ScanTomlClaims.tomlExact` (hash 0xe817c2d0), proved by `FvdepAudit.Scan.Toml.Proof.tomlExact`:
 
   ```lean
   ∀ (b : ByteArray) (t : FvdepCore.Scan.Toml.Value),
     FvdepCore.Scan.Toml.read b = Except.ok t ↔ FvdepAudit.Scan.Toml.Spec.Doc b t
   ```
-- Statement `FvdepLedger.Rows.ScanTomlClaims.tomlBound` (hash 0x93a01b01), proved by `FvdepAudit.Scan.Toml.Proof.tomlBound`:
+- Statement `FvdepLedger.Rows.ScanTomlClaims.tomlBound` (hash 0xcd76bc26), proved by `FvdepAudit.Scan.Toml.Proof.tomlBound`:
 
   ```lean
   ∀ (b : ByteArray) (t : FvdepCore.Scan.Toml.Value),
@@ -8386,7 +8396,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fullMatch` accepts a text exactly when the spec's matching relation written apart (`Matches`: the empty text, one character of a class, a run of a class, sequence, choice) derives it from the expression, carried over constructor for constructor (`fullMatchExact`).
 - Subject: `FvdepCore.Scan.Regex.fullMatch`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanRegexClaims.fullMatchExact` (hash 0x5f2248e0), proved by `FvdepAudit.Scan.Yaml.Proof.fullMatch_iff`:
+- Statement `FvdepLedger.Rows.ScanRegexClaims.fullMatchExact` (hash 0x422e2137), proved by `FvdepAudit.Scan.Yaml.Proof.fullMatch_iff`:
 
   ```lean
   ∀ (e : FvdepCore.Scan.Regex.Re) (cs : List Char),
@@ -8403,13 +8413,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns the documents exactly when Y's relation written apart derives them from the bytes: strict UTF-8, no byte order mark, Y1's lines, Y2's stream, Y3's block structure, Y4's values + keys, Y5's typed + unique keys, B2's depth + scalar size (`yamlExact`); those documents hold at most one node per input byte + 1 in all + each at most 64 nested collections (`yamlBound`). A refusal's line, column + cause = tested presentation.
 - Subject: `FvdepCore.Scan.Yaml.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanYamlClaims.yamlExact` (hash 0x8d5f7058), proved by `FvdepAudit.Scan.Yaml.Proof.yamlExact`:
+- Statement `FvdepLedger.Rows.ScanYamlClaims.yamlExact` (hash 0xc777920e), proved by `FvdepAudit.Scan.Yaml.Proof.yamlExact`:
 
   ```lean
   ∀ (b : ByteArray) (docs : List (List (String × FvdepCore.Scan.Yaml.Node))),
     FvdepCore.Scan.Yaml.read b = Except.ok docs ↔ FvdepAudit.Scan.Yaml.Spec.Doc b docs
   ```
-- Statement `FvdepLedger.Rows.ScanYamlClaims.yamlBound` (hash 0x4d151ce3), proved by `FvdepAudit.Scan.Yaml.Proof.yamlBound`:
+- Statement `FvdepLedger.Rows.ScanYamlClaims.yamlBound` (hash 0xa8edd6bb), proved by `FvdepAudit.Scan.Yaml.Proof.yamlBound`:
 
   ```lean
   ∀ (b : ByteArray) (docs : List (List (String × FvdepCore.Scan.Yaml.Node))),
@@ -8430,7 +8440,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The lock model as data: ecosystems, classes, artifact facts, observations, occurrences, identities + graphs, derived instances (the toolchain's deriving handlers); each ecosystem + class has its own text, the contract's words (L1's four, L2's eight: `textsExact`); the types + their defaults are shared with the specs as data, every spec spelling each field it sets.
 - Subject: `FvdepCore.Scan.Eco.text`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.textsExact` (hash 0x42cc7e7b), proved by `FvdepAudit.Scan.Model.Proof.texts_exact`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.textsExact` (hash 0x63b9e97), proved by `FvdepAudit.Scan.Model.Proof.texts_exact`:
 
   ```lean
   ((∀ (a b : FvdepCore.Scan.Eco), a.text = b.text → a = b) ∧
@@ -8455,7 +8465,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `occurrences` lists exactly the identities L5's relation written apart derives: reached from a root (an identity of class `local`) by edges, of a class other than `local`, direct iff a non-root target of a root's edge (`scopeExact`).
 - Subject: `FvdepCore.Scan.Lock.occurrences`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.scopeExact` (hash 0x160b0476), proved by `FvdepAudit.Scan.Model.Proof.occurrences_iff`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.scopeExact` (hash 0x9d1ad9f9), proved by `FvdepAudit.Scan.Model.Proof.occurrences_iff`:
 
   ```lean
   ∀ (g : FvdepCore.Scan.Lock) (o : FvdepCore.Scan.Occurrence),
@@ -8471,7 +8481,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `parse` returns an SRI text's (algorithm, lowercase hex digest) pairs exactly when K4's syntax written apart derives them: tokens split on spaces, each `<alg>-<base64>`, the canonical padded RFC 4648 §4 encoding of a digest of the algorithm's size (`sriExact`).
 - Subject: `FvdepCore.Scan.Sri.parse`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.sriExact` (hash 0xff7cbfd), proved by `FvdepAudit.Scan.Model.Proof.parse_iff`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.sriExact` (hash 0xfaf47284), proved by `FvdepAudit.Scan.Model.Proof.parse_iff`:
 
   ```lean
   ∀ (s : String) (outs : List (String × String)),
@@ -8487,7 +8497,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Over a decoded index's current profile rows + the status snapshot's notices, `classify` returns exactly K's verdict written apart: K1's candidates (not retracted, no published row with an unproven claim), K2's applicability, K3's facts (K4's artifact fact: `artifactExact`), K5's best class + least id, K6's suggestions, K7 (`classifyExact`).
 - Subject: `FvdepCore.Scan.classify`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.classifyExact` (hash 0x14a02a02), proved by `FvdepAudit.Scan.Model.Proof.classify_exact`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.classifyExact` (hash 0xfec18e2a), proved by `FvdepAudit.Scan.Model.Proof.classify_exact`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (ns : List FvdepCore.Index.Notice)
@@ -8500,7 +8510,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           v ↔
         FvdepAudit.Scan.Model.Spec.ClassifyS (i.profiles.getD []) ns o v)
   ```
-- Statement `FvdepLedger.Rows.ScanModelClaims.artifactExact` (hash 0xc4a4ec1e), proved by `FvdepAudit.Scan.Model.Proof.artifact_exact`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.artifactExact` (hash 0x84abd12b), proved by `FvdepAudit.Scan.Model.Proof.artifact_exact`:
 
   ```lean
   ∀ (a : String) (f : FvdepCore.Scan.Facts) (r : FvdepCore.Scan.Fact),
@@ -8516,7 +8526,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Classification over `cands` of the current rows returns the verdict K1–K7 specify (`classifyExact`); the candidate list itself is not claimed.
 - Subject: `FvdepCore.Scan.cands`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.classifyExact` (hash 0x14a02a02), proved by `FvdepAudit.Scan.Model.Proof.classify_exact`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.classifyExact` (hash 0xfec18e2a), proved by `FvdepAudit.Scan.Model.Proof.classify_exact`:
 
   ```lean
   ∀ (b : ByteArray) (i : FvdepCore.Index.IndexFile) (ns : List FvdepCore.Index.Notice)
@@ -8539,7 +8549,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: On occurrences whose rows' objects are J-valid, `rows` returns exactly one lock file's merged rows (classes + interface §6 objects equal but for `scope`: one row, direct iff one is), each once, strictly in L8's order: scope, package, kind, version or range, class name, then the canonical J bytes (`rowsExact`); on every input its rows = the merged rows as a set (`rowsMember`: B4 sees every occurrence's strings).
 - Subject: `FvdepCore.Scan.rows`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.rowsExact` (hash 0x4a7d7290), proved by `FvdepAudit.Scan.Model.Proof.rows_exact`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.rowsExact` (hash 0x986e3e1d), proved by `FvdepAudit.Scan.Model.Proof.rows_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Scan.Occurrence → FvdepCore.Scan.Verdict) (file : String)
@@ -8550,7 +8560,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepAudit.Scan.Model.Spec.rowJsonS (FvdepAudit.Scan.Model.Spec.rowOfS v file o))) →
       (FvdepCore.Scan.rows v file occs = rs ↔ FvdepAudit.Scan.Model.Spec.RowsS v file occs rs)
   ```
-- Statement `FvdepLedger.Rows.ScanModelClaims.rowsMember` (hash 0x2ae15e8b), proved by `FvdepAudit.Scan.Model.Proof.mem_rows`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.rowsMember` (hash 0xf7618458), proved by `FvdepAudit.Scan.Model.Proof.mem_rows`:
 
   ```lean
   ∀ (v : FvdepCore.Scan.Occurrence → FvdepCore.Scan.Verdict) (file : String)
@@ -8567,7 +8577,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `budget` = B4 over the `scan` result: a string over J's 65,536 bytes, else an integer outside J, else its canonical bytes past 64 MiB, else none (`budgetExact`).
 - Subject: `FvdepCore.Scan.budget`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanModelClaims.budgetExact` (hash 0xda266c8a), proved by `FvdepAudit.Scan.Model.Proof.budget_exact`:
+- Statement `FvdepLedger.Rows.ScanModelClaims.budgetExact` (hash 0xe8fc5a74), proved by `FvdepAudit.Scan.Model.Proof.budget_exact`:
 
   ```lean
   ∀ (rs : List FvdepCore.Scan.Row), FvdepCore.Scan.budget rs = FvdepAudit.Scan.Model.Spec.budgetS rs
@@ -8582,7 +8592,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `pass` accepts a table exactly when each member holds its rule written apart (a read member its form, else an ignored name) under shipped rules that decide the spec's (`passExact`); `cands` over `keyed` holds no index, exactly one index or `many` under a key exactly when no element, exactly that element or two distinct elements carry it (`candsNone`, `candsOne`, `candsMany`). The readers' claims (`cargoExact`, `uvExact`, `lakeExact`, `npmExact`, `pnpmExact`) cover the rest, the TOML, Y + J getters included; a refusal's text = tested presentation.
 - Subject: `FvdepCore.Scan.Layout.pass`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0xfa61e9c5), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.passExact` (hash 0xb4e133bc), proved by `FvdepAudit.Scan.Layout.Proof.pass_exact`:
 
   ```lean
   ∀ {V : Type} (r : FvdepCore.Scan.Layout.Rules V) (rs : FvdepAudit.Scan.Layout.Spec.RulesS V),
@@ -8590,7 +8600,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (kvs : List (String × V)),
         FvdepCore.Scan.Layout.pass r kvs = Except.ok () ↔ FvdepAudit.Scan.Layout.Spec.PassS rs kvs
   ```
-- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsNone` (hash 0xb8ccc9a), proved by `FvdepAudit.Scan.Layout.Proof.cands_none`:
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsNone` (hash 0x2119b7b5), proved by `FvdepAudit.Scan.Layout.Proof.cands_none`:
 
   ```lean
   ∀ {α K : Type} [inst : BEq K] [inst_1 : Hashable K] [LawfulBEq K] [LawfulHashable K]
@@ -8598,7 +8608,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Scan.Layout.cands (FvdepCore.Scan.Layout.keyed key 0 xs))[k]? = none ↔
       ∀ (j : Nat) (x : α), xs[j]? = some x → key x ≠ some k
   ```
-- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsOne` (hash 0x3d2f8701), proved by `FvdepAudit.Scan.Layout.Proof.cands_one`:
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsOne` (hash 0x5c56b8fb), proved by `FvdepAudit.Scan.Layout.Proof.cands_one`:
 
   ```lean
   ∀ {α K : Type} [inst : BEq K] [inst_1 : Hashable K] [LawfulBEq K] [LawfulHashable K]
@@ -8607,7 +8617,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         some (FvdepCore.Scan.Layout.Hits.one j) ↔
       ∀ (i : Nat), (∃ x, xs[i]? = some x ∧ key x = some k) ↔ i = j
   ```
-- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsMany` (hash 0xbd5d3155), proved by `FvdepAudit.Scan.Layout.Proof.cands_many`:
+- Statement `FvdepLedger.Rows.ScanLayoutClaims.candsMany` (hash 0x1a408827), proved by `FvdepAudit.Scan.Layout.Proof.cands_many`:
 
   ```lean
   ∀ {α K : Type} [inst : BEq K] [inst_1 : Hashable K] [LawfulBEq K] [LawfulHashable K]
@@ -8627,7 +8637,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns occurrences exactly when F3's relation written apart relates the bytes to them: M's tree, C1–C7's layout (the version first), B3's identity + edge bounds, C4's repeated identities, C5's edge resolution, then L3–L5 + L7's occurrences over C6's roots (`cargoExact`). A refusal's cause + A6's order = tested presentation.
 - Subject: `FvdepCore.Scan.Cargo.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanCargoClaims.cargoExact` (hash 0xc56c9421), proved by `FvdepAudit.Scan.Cargo.Proof.cargoExact`:
+- Statement `FvdepLedger.Rows.ScanCargoClaims.cargoExact` (hash 0x52dd2c08), proved by `FvdepAudit.Scan.Cargo.Proof.cargoExact`:
 
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
@@ -8643,7 +8653,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns occurrences exactly when F4's relation written apart relates the bytes to them: M's tree, U1–U5's layout (`version`, then `revision`), B3's identity, edge + walk-state bounds, U5's identities + edge resolution, U6's project record, U7's walk over (identity, extra) states, then L5 + L7's occurrences with U8's alternatives (`uvExact`). A refusal's cause + A6's order = tested presentation.
 - Subject: `FvdepCore.Scan.Uv.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanUvClaims.uvExact` (hash 0x5b580b80), proved by `FvdepAudit.Scan.Uv.Proof.uvExact`:
+- Statement `FvdepLedger.Rows.ScanUvClaims.uvExact` (hash 0xd975ea18), proved by `FvdepAudit.Scan.Uv.Proof.uvExact`:
 
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
@@ -8659,13 +8669,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns occurrences exactly when F5's relation written apart relates the bytes to them: J's value, V1–V2's layout (the version first), V3's names, B3's identity bound + V3's unique names, then V4's occurrences (`lakeExact`); an occurrence = a git entry's, direct exactly when its `inherited` is false (`lakeScopeExact`). A refusal's cause + A6's order = tested presentation.
 - Subject: `FvdepCore.Scan.Lake.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanLakeClaims.lakeExact` (hash 0x6f569c4a), proved by `FvdepAudit.Scan.Lake.Proof.lakeExact`:
+- Statement `FvdepLedger.Rows.ScanLakeClaims.lakeExact` (hash 0x84c0cf2), proved by `FvdepAudit.Scan.Lake.Proof.lakeExact`:
 
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
     FvdepCore.Scan.Lake.read b = Except.ok occs ↔ FvdepAudit.Scan.Lake.Spec.LakeS b occs
   ```
-- Statement `FvdepLedger.Rows.ScanLakeClaims.lakeScopeExact` (hash 0x40593d39), proved by `FvdepAudit.Scan.Lake.Proof.lakeScopeExact`:
+- Statement `FvdepLedger.Rows.ScanLakeClaims.lakeScopeExact` (hash 0xfea1945e), proved by `FvdepAudit.Scan.Lake.Proof.lakeScopeExact`:
 
   ```lean
   ∀ (es : List FvdepCore.Scan.Lake.Entry) (o : FvdepCore.Scan.Occurrence),
@@ -8681,7 +8691,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns occurrences exactly when F2's relation written apart relates the bytes to them: J's value, P1–P4's layout (`lockfileVersion` first, the keys' forms, each entry's members + class), B3's counts, P5's resolve walk (Arborist's, through links) + L6's unresolved root declarations, then L3–L7's occurrences (`npmExact`). A refusal's cause + A6's order = tested presentation.
 - Subject: `FvdepCore.Scan.Npm.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanNpmClaims.npmExact` (hash 0x7f5260c0), proved by `FvdepAudit.Scan.Npm.Proof.npmExact`:
+- Statement `FvdepLedger.Rows.ScanNpmClaims.npmExact` (hash 0x579f1e04), proved by `FvdepAudit.Scan.Npm.Proof.npmExact`:
 
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
@@ -8697,7 +8707,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` returns occurrences exactly when F1's relation written apart relates the bytes to them: Y's documents (the project document, or a boot document + it), N1–N5's layout over Y5's slots (`lockfileVersion` first, each section's members + records), N4's keys + exact SemVer, N5's groups + bases, N6's references (a snapshot key, or a `link:` path normalized from its importer: `LinkToS`, read against N6 — no output reads a link edge, a link's target being a root), B3's counts over both documents, then L3–L7's occurrences (`pnpmExact`). A refusal's cause + A6's order = tested presentation.
 - Subject: `FvdepCore.Scan.Pnpm.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanPnpmClaims.pnpmExact` (hash 0xd7b4c156), proved by `FvdepAudit.Scan.Pnpm.Proof.pnpmExact`:
+- Statement `FvdepLedger.Rows.ScanPnpmClaims.pnpmExact` (hash 0xf9393ca6), proved by `FvdepAudit.Scan.Pnpm.Proof.pnpmExact`:
 
   ```lean
   ∀ (b : ByteArray) (occs : List FvdepCore.Scan.Occurrence),
@@ -8713,13 +8723,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The trie of the root alone holds the trie's invariant (`emptyInv`); `insertFrom` keeps it + returns the node whose path = the start's ++ the labels, every older node keeping its path, every new node's path = the start's ++ a prefix of the labels (`insertFromSpec`); under the invariant one path names one node (`pathInj`) + a child lookup by label finds exactly the node one label below (`nextPath`). The readers use it; their claims (`npmExact`, `pnpmExact`) cover acceptance + the occurrences, not the walks.
 - Subject: `FvdepCore.Scan.Trie.insertFrom`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.ScanTrieClaims.emptyInv` (hash 0x73b19ccb), proved by `FvdepAudit.Scan.Trie.Proof.empty_inv`:
+- Statement `FvdepLedger.Rows.ScanTrieClaims.emptyInv` (hash 0xa8dd9cce), proved by `FvdepAudit.Scan.Trie.Proof.empty_inv`:
 
   ```lean
   ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] (r : L),
     FvdepAudit.Scan.Trie.Proof.TrieInv r (FvdepCore.Scan.Trie.empty r)
   ```
-- Statement `FvdepLedger.Rows.ScanTrieClaims.insertFromSpec` (hash 0xeaae3ef9), proved by `FvdepAudit.Scan.Trie.Proof.insertFrom_spec`:
+- Statement `FvdepLedger.Rows.ScanTrieClaims.insertFromSpec` (hash 0xaa0380fa), proved by `FvdepAudit.Scan.Trie.Proof.insertFrom_spec`:
 
   ```lean
   ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] [LawfulBEq L] [inst_3 : Inhabited L] {r : L}
@@ -8743,7 +8753,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                             FvdepAudit.Scan.Trie.Proof.path (t.insertFrom i p).fst a =
                               FvdepAudit.Scan.Trie.Proof.path t i ++ q
   ```
-- Statement `FvdepLedger.Rows.ScanTrieClaims.pathInj` (hash 0xaaa23b5a), proved by `FvdepAudit.Scan.Trie.Proof.path_inj`:
+- Statement `FvdepLedger.Rows.ScanTrieClaims.pathInj` (hash 0x63b84887), proved by `FvdepAudit.Scan.Trie.Proof.path_inj`:
 
   ```lean
   ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] [inst_2 : Inhabited L] {r : L}
@@ -8754,7 +8764,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           j < t.par.size →
             FvdepAudit.Scan.Trie.Proof.path t i = FvdepAudit.Scan.Trie.Proof.path t j → i = j
   ```
-- Statement `FvdepLedger.Rows.ScanTrieClaims.nextPath` (hash 0x3aba43e1), proved by `FvdepAudit.Scan.Trie.Proof.next_path`:
+- Statement `FvdepLedger.Rows.ScanTrieClaims.nextPath` (hash 0x8cd3c420), proved by `FvdepAudit.Scan.Trie.Proof.next_path`:
 
   ```lean
   ∀ {L : Type} [inst : BEq L] [inst_1 : Hashable L] [inst_2 : Inhabited L] {r : L}
@@ -8777,7 +8787,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep scan` as a pure effect plan: E1's places, R1's snapshot, E2's status snapshot, A3's reads in their order through the five readers, then K + L8 + B4 + O's writes exact (`scanOrder`: every stop's code + scan's own lines; no lock file = no_lockfile, a reader's refusal = lockfile, B4 = report_too_large), an interrupted run a prefix of one (`scanPrefix`); every effect = E1's observation, R1's, E2's, a lock file's read or an output (`scanAllowed`: no writer lock, capture, step, build or replace); at most one library snapshot + one lifecycle record read (`scanSnapshot`); every text write = LF-ended lines with no raw Cc, structurally (`scanLines`); the --json envelope (always well-formed, the scan layout whenever that layout is) + a stop's = their layouts written apart (`scanResults`); rows passing B4 = L8 per file (`scanRows`); the `scan` grammar exact (`cliScanArgs`) + a well-formed line routed to this plan (`cliScan`); `scan`'s help = exit 0 + its usage on stdout (`cliScanHelp`); a line outside the grammar = exit 2 + `scan`'s usage alone (`cliScanUsage`, `cliScanUsageLeading`). Scan's own O4 stop sentences = the spec's (`scanOrder`); R1's stops, E2's damaged-record wrapper (`Library.damaged`, U11), a reader's cause (A6), the rows' lines (`lineOf`), the status line (`StatusHead.line`) + the alternatives notice (`altLines`) = tested presentation; which message each line carries = shared tested presentation, its spelling = `escapeExact`.
 - Subject: `FvdepCore.Workflow.Scan.plan`
 - Path: `main` → `FvdepCore.Cli.plan` → `FvdepCore.Workflow.Scan.plan`
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanOrder` (hash 0xc4541039), proved by `FvdepAudit.Workflow.Scan.Proof.scan_exact`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanOrder` (hash 0x3371dc96), proved by `FvdepAudit.Workflow.Scan.Proof.scan_exact`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Scan.Args)
@@ -8785,7 +8795,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Scan.plan lim a).Runs evs (some code) ↔
       FvdepAudit.Workflow.Scan.Spec.ScanRun lim a evs code
   ```
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanPrefix` (hash 0x361844c7), proved by `FvdepAudit.Workflow.Scan.Proof.scan_prefix`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanPrefix` (hash 0x98982537), proved by `FvdepAudit.Workflow.Scan.Proof.scan_prefix`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Scan.Args)
@@ -8793,7 +8803,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Workflow.Scan.plan lim a).Runs evs none →
       ∃ rest code, FvdepAudit.Workflow.Scan.Spec.ScanRun lim a (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanAllowed` (hash 0x10140a1d), proved by `FvdepAudit.Workflow.Scan.Proof.scan_allowed`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanAllowed` (hash 0xd3772b5d), proved by `FvdepAudit.Workflow.Scan.Proof.scan_allowed`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Scan.Args)
@@ -8802,7 +8812,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Workflow.Scan.Spec.ScanAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanSnapshot` (hash 0xaac6ef7), proved by `FvdepAudit.Workflow.Scan.Proof.scan_snapshot`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanSnapshot` (hash 0x8c6ed9f7), proved by `FvdepAudit.Workflow.Scan.Proof.scan_snapshot`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Scan.Args)
@@ -8811,7 +8821,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       List.countP FvdepAudit.Workflow.Scan.Spec.snapshotEv evs ≤ 1 ∧
         List.countP FvdepAudit.Workflow.Scan.Spec.recordEv evs ≤ 1
   ```
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanLines` (hash 0x9752c220), proved by `FvdepAudit.Workflow.Scan.Proof.scan_lines`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanLines` (hash 0xca37e53c), proved by `FvdepAudit.Workflow.Scan.Proof.scan_lines`:
 
   ```lean
   ∀ (lim : FvdepCore.Workflow.Check.Limits) (a : FvdepCore.Workflow.Scan.Args)
@@ -8827,7 +8837,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanResults` (hash 0x9ec7c995), proved by `FvdepAudit.Workflow.Scan.Proof.scan_results`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanResults` (hash 0xd1e41abf), proved by `FvdepAudit.Workflow.Scan.Proof.scan_results`:
 
   ```lean
   (∀ (head : FvdepCore.Workflow.Check.StatusHead) (rs : List FvdepCore.Scan.Row),
@@ -8853,7 +8863,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Workflow.Scan.stopEnvelope st = FvdepAudit.Workflow.Scan.Spec.stopEnvelopeS st ∧
         (FvdepCore.Workflow.Scan.stopEnvelope st).wellFormed = true
   ```
-- Statement `FvdepLedger.Rows.ScanPlanClaims.scanRows` (hash 0x1d76c44c), proved by `FvdepAudit.Workflow.Scan.Proof.scan_rows`:
+- Statement `FvdepLedger.Rows.ScanPlanClaims.scanRows` (hash 0x7ac9123f), proved by `FvdepAudit.Workflow.Scan.Proof.scan_rows`:
 
   ```lean
   ∀ (v : FvdepCore.Scan.Occurrence → FvdepCore.Scan.Verdict)
@@ -8862,20 +8872,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : String × List FvdepCore.Scan.Occurrence),
         x ∈ files → FvdepAudit.Scan.Model.Spec.RowsS v x.fst x.snd (FvdepCore.Scan.rows v x.fst x.snd)
   ```
-- Statement `FvdepLedger.Rows.cliScan` (hash 0xda702154), proved by `FvdepCore.Cli.plan_scan`:
+- Statement `FvdepLedger.Rows.cliScan` (hash 0xc5921b60), proved by `FvdepCore.Cli.plan_scan`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Scan.Args),
     FvdepCore.Cli.scanArgs args = some a →
       FvdepCore.Cli.plan args = FvdepCore.Workflow.Scan.plan { } a
   ```
-- Statement `FvdepLedger.Rows.cliScanArgs` (hash 0xa5e1156a), proved by `FvdepAudit.Workflow.Scan.Proof.scan_args_eq`:
+- Statement `FvdepLedger.Rows.cliScanArgs` (hash 0x7934d497), proved by `FvdepAudit.Workflow.Scan.Proof.scan_args_eq`:
 
   ```lean
   ∀ (args : List String) (a : FvdepCore.Workflow.Scan.Args),
     FvdepCore.Cli.scanArgs args = some a ↔ FvdepAudit.Workflow.Scan.Spec.ScanLine args a
   ```
-- Statement `FvdepLedger.Rows.cliScanUsage` (hash 0xa99badfd), proved by `FvdepCore.Cli.run_scan_malformed`:
+- Statement `FvdepLedger.Rows.cliScanUsage` (hash 0xbd7a55d), proved by `FvdepCore.Cli.run_scan_malformed`:
 
   ```lean
   ∀ (rest : List String),
@@ -8885,7 +8895,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (FvdepCore.Cli.run ("scan" :: rest)).stdout = "" ∧
             (FvdepCore.Cli.run ("scan" :: rest)).stderr = FvdepCore.Workflow.Scan.usage
   ```
-- Statement `FvdepLedger.Rows.cliScanUsageLeading` (hash 0x53a50763), proved by `FvdepCore.Cli.run_scan_malformed_leading`:
+- Statement `FvdepLedger.Rows.cliScanUsageLeading` (hash 0x9eb23e36), proved by `FvdepCore.Cli.run_scan_malformed_leading`:
 
   ```lean
   ∀ (d : String) (rest : List String),
@@ -8896,7 +8906,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             (FvdepCore.Cli.run ("--project" :: d :: "scan" :: rest)).stderr =
               FvdepCore.Workflow.Scan.usage
   ```
-- Statement `FvdepLedger.Rows.cliScanHelp` (hash 0xc1cbfdb6), proved by `FvdepCore.Cli.run_scan_help`:
+- Statement `FvdepLedger.Rows.cliScanHelp` (hash 0xf34cd59e), proved by `FvdepCore.Cli.run_scan_help`:
 
   ```lean
   FvdepCore.Cli.run ["scan", "--help"] =
@@ -8917,49 +8927,49 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Each growth text check decides its spec written apart: npm transport names + versions (I1), Q1's targets (a parse = well-formed parts spelled back) + profile ids, S4's file names + URLs, S6's Gregorian dates + the six-day window.
 - Subject: `FvdepCore.Grow.Text.isTarget`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowTextClaims.transportNameExact` (hash 0xdc40d1ae), proved by `FvdepAudit.Grow.Text.Proof.isTransportName_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.transportNameExact` (hash 0x9207960), proved by `FvdepAudit.Grow.Text.Proof.isTransportName_iff`:
 
   ```lean
   ∀ (s : String),
     FvdepCore.Grow.Text.isTransportName s = true ↔ FvdepAudit.Grow.Text.Spec.TransportNameText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.versionExact` (hash 0x98dec709), proved by `FvdepAudit.Grow.Text.Proof.isVersion_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.versionExact` (hash 0x86cc5526), proved by `FvdepAudit.Grow.Text.Proof.isVersion_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.Text.isVersion s = true ↔ FvdepAudit.Grow.Text.Spec.VersionText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.targetParseExact` (hash 0x9f2c3041), proved by `FvdepAudit.Grow.Text.Proof.parse_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.targetParseExact` (hash 0x148798df), proved by `FvdepAudit.Grow.Text.Proof.parse_iff`:
 
   ```lean
   ∀ (s : String) (t : FvdepCore.Grow.Text.Target),
     FvdepCore.Grow.Text.Target.parse s = some t ↔ FvdepAudit.Grow.Text.Spec.TargetWF t ∧ s = t.text
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.targetExact` (hash 0x697d911f), proved by `FvdepAudit.Grow.Text.Proof.isTarget_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.targetExact` (hash 0x3eadd763), proved by `FvdepAudit.Grow.Text.Proof.isTarget_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.Text.isTarget s = true ↔ FvdepAudit.Grow.Text.Spec.TargetText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.pidExact` (hash 0xe988e5e3), proved by `FvdepAudit.Grow.Text.Proof.isPid_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.pidExact` (hash 0xc39e5293), proved by `FvdepAudit.Grow.Text.Proof.isPid_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.Text.isPid s = true ↔ FvdepAudit.Grow.Text.Spec.PidText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.nameExact` (hash 0x135c470a), proved by `FvdepAudit.Grow.Text.Proof.isName_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.nameExact` (hash 0x24958665), proved by `FvdepAudit.Grow.Text.Proof.isName_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.Text.isName s = true ↔ FvdepAudit.Grow.Text.Spec.GrowNameText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.urlExact` (hash 0x1b5aa96), proved by `FvdepAudit.Grow.Text.Proof.isUrl_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.urlExact` (hash 0xa2ed1547), proved by `FvdepAudit.Grow.Text.Proof.isUrl_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.Text.isUrl s = true ↔ FvdepAudit.Grow.Text.Spec.UrlText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.dateExact` (hash 0x220a791c), proved by `FvdepAudit.Grow.Text.Proof.isDate_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.dateExact` (hash 0x9c5d01bc), proved by `FvdepAudit.Grow.Text.Proof.isDate_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.Text.isDate s = true ↔ FvdepAudit.Grow.Text.Spec.DateText s
   ```
-- Statement `FvdepLedger.Rows.GrowTextClaims.sixDaysExact` (hash 0xbbf42721), proved by `FvdepAudit.Grow.Text.Proof.sixDays_iff`:
+- Statement `FvdepLedger.Rows.GrowTextClaims.sixDaysExact` (hash 0xc032ae01), proved by `FvdepAudit.Grow.Text.Proof.sixDays_iff`:
 
   ```lean
   ∀ (a b : String), FvdepCore.Grow.Text.sixDays a b = true ↔ FvdepAudit.Grow.Text.Spec.SixDaysS a b
@@ -8974,12 +8984,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `state.json`: the JSON = the layout; the walk accepts exactly the layouts of well-formed node trees; the decode accepts exactly the well-formed states (S4's relations), else the first violation (the walk's, then the relations' in S4's order); the encode = the canonical text + LF of a well-formed state, decoded back; the typed read.
 - Subject: `FvdepCore.Grow.readState`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeExact` (hash 0x15186a08), proved by `FvdepAudit.Grow.State.Proof.state_encode`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeExact` (hash 0x60e89203), proved by `FvdepAudit.Grow.State.Proof.state_encode`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.State), s.toJson = FvdepAudit.Grow.State.Spec.stateLayout s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateSchemaExact` (hash 0xfa6b0265), proved by `FvdepAudit.Grow.State.Proof.state_schema_exact`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateSchemaExact` (hash 0xafb5242e), proved by `FvdepAudit.Grow.State.Proof.state_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -8987,7 +8997,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       (FvdepAudit.Doc.Spec.firstViolation FvdepCore.Grow.stateTy v = none ↔
         ∃ s, FvdepAudit.Grow.State.Spec.StateNodeWF s ∧ v = FvdepAudit.Grow.State.Spec.stateLayout s)
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateDecodeOk` (hash 0x2d634b46), proved by `FvdepAudit.Grow.State.Proof.state_ok`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateDecodeOk` (hash 0xc7bf9f8e), proved by `FvdepAudit.Grow.State.Proof.state_ok`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -8996,7 +9006,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.State.ofJson v = Except.ok s ↔
           FvdepAudit.Grow.State.Spec.StateWF s ∧ v = FvdepAudit.Grow.State.Spec.stateLayout s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateDecodeError` (hash 0xe3f81444), proved by `FvdepAudit.Grow.State.Proof.state_error`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateDecodeError` (hash 0x605e7325), proved by `FvdepAudit.Grow.State.Proof.state_error`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -9010,25 +9020,25 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Grow.State.Spec.stateLayout s ∧
                     (FvdepAudit.Grow.State.Spec.stateViolationsS s).head? = some e
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateValid` (hash 0x36df8075), proved by `FvdepAudit.Grow.State.Proof.state_valid`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateValid` (hash 0x85938d93), proved by `FvdepAudit.Grow.State.Proof.state_valid`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.State),
     FvdepAudit.Grow.State.Spec.StateWF s → FvdepAudit.Json.Spec.Valid s.toJson
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateKindsExact` (hash 0xe28bc374), proved by `FvdepAudit.Grow.State.Proof.state_kinds`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateKindsExact` (hash 0x169afd01), proved by `FvdepAudit.Grow.State.Proof.state_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Grow.stateTy = FvdepAudit.Grow.State.Spec.stateKinds
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeBytes` (hash 0x9e602350), proved by `FvdepAudit.Grow.State.Proof.encode_state_iff`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeBytes` (hash 0x99dd432e), proved by `FvdepAudit.Grow.State.Proof.encode_state_iff`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.State) (b : ByteArray),
     FvdepCore.Grow.encodeState s = Except.ok b ↔
       FvdepAudit.Grow.State.Spec.StateWF s ∧ b = FvdepAudit.Grow.State.Spec.stateBytes s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeError` (hash 0x7412bc52), proved by `FvdepAudit.Grow.State.Proof.encode_state_error`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateEncodeError` (hash 0xdb1f84e2), proved by `FvdepAudit.Grow.State.Proof.encode_state_error`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.State) (e : FvdepCore.Doc.DocError),
@@ -9041,14 +9051,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             none ∧
           (FvdepAudit.Grow.State.Spec.stateViolationsS s).head? = some e
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesEncode` (hash 0xba7ae108), proved by `FvdepAudit.Grow.State.Proof.state_bytes_encode`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesEncode` (hash 0x9fb87f91), proved by `FvdepAudit.Grow.State.Proof.state_bytes_encode`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.State),
     FvdepAudit.Grow.State.Spec.StateWF s →
       FvdepCore.Grow.decodeState (FvdepAudit.Grow.State.Spec.stateBytes s) = Except.ok s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesOk` (hash 0x699c52b0), proved by `FvdepAudit.Grow.State.Proof.state_bytes_ok`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesOk` (hash 0x39b534b3), proved by `FvdepAudit.Grow.State.Proof.state_bytes_ok`:
 
   ```lean
   ∀ (b : ByteArray) (s : FvdepCore.Grow.State),
@@ -9057,7 +9067,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           Except.ok (FvdepAudit.Grow.State.Spec.stateLayout s) ∧
         FvdepAudit.Grow.State.Spec.StateWF s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesDoc` (hash 0xa056b549), proved by `FvdepAudit.Grow.State.Proof.state_bytes_doc`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesDoc` (hash 0xbe58554a), proved by `FvdepAudit.Grow.State.Proof.state_bytes_doc`:
 
   ```lean
   ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
@@ -9071,14 +9081,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Grow.State.Spec.stateLayout s ∧
                     (FvdepAudit.Grow.State.Spec.stateViolationsS s).head? = some e)
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesText` (hash 0x31ca9ed3), proved by `FvdepAudit.Grow.State.Proof.state_bytes_text`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateBytesText` (hash 0x13eba44), proved by `FvdepAudit.Grow.State.Proof.state_bytes_text`:
 
   ```lean
   ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
     FvdepCore.Grow.decodeState b = Except.error (FvdepCore.Index.IndexError.text j) ↔
       FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.error j
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateReadExact` (hash 0x4f0fc421), proved by `FvdepAudit.Grow.State.Proof.read_state_valid`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateReadExact` (hash 0xfdebecfa), proved by `FvdepAudit.Grow.State.Proof.read_state_valid`:
 
   ```lean
   ∀ (o : FvdepCore.Project.FileObs) (s : FvdepCore.Grow.State),
@@ -9086,7 +9096,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       o = FvdepCore.Project.FileObs.bytes (FvdepAudit.Grow.State.Spec.stateBytes s) ∧
         FvdepAudit.Grow.State.Spec.StateWF s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.stateReadAbsent` (hash 0x6dd3929c), proved by `FvdepAudit.Grow.State.Proof.read_state_absent`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.stateReadAbsent` (hash 0x21b25eb0), proved by `FvdepAudit.Grow.State.Proof.read_state_absent`:
 
   ```lean
   ∀ (o : FvdepCore.Project.FileObs),
@@ -9103,12 +9113,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `rankings/<sha256>.json`: the JSON = the layout; the decode accepts exactly the well-formed snapshots (1–10,000 entries, downloads descending then pkg ascending, pkg unique, a six-day window), else the first violation; the encode decodes back; the typed read checks the name = the bytes' SHA-256.
 - Subject: `FvdepCore.Grow.readSnapshot`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeExact` (hash 0x2ccbb412), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_encode`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeExact` (hash 0x9c7dac23), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_encode`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.Snapshot), s.toJson = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotSchemaExact` (hash 0x1d5e9c5a), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_schema_exact`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotSchemaExact` (hash 0xcdd53825), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_schema_exact`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -9118,7 +9128,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Grow.Ranking.Spec.SnapshotNodeWF s ∧
             v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s)
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotDecodeOk` (hash 0xc763b158), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_ok`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotDecodeOk` (hash 0xd5711b90), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_ok`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -9128,7 +9138,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Grow.Ranking.Spec.SnapshotWF s ∧
             v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotDecodeError` (hash 0x85202723), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_error`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotDecodeError` (hash 0xb34daf2c), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_error`:
 
   ```lean
   ∀ (v : FvdepCore.Json.Value),
@@ -9142,26 +9152,26 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s ∧
                     (FvdepAudit.Grow.Ranking.Spec.snapshotViolationsS s).head? = some e
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotValid` (hash 0x8b42a410), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_valid`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotValid` (hash 0x5cbb2f35), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_valid`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.Snapshot),
     FvdepAudit.Grow.Ranking.Spec.SnapshotWF s → FvdepAudit.Json.Spec.Valid s.toJson
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotKindsExact` (hash 0x95f15ce1), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_kinds`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotKindsExact` (hash 0x45c75d9c), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_kinds`:
 
   ```lean
   FvdepAudit.Doc.Spec.kindTable "" [] FvdepCore.Grow.rankingTy =
     FvdepAudit.Grow.Ranking.Spec.snapshotKinds
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeBytes` (hash 0x488711d0), proved by `FvdepAudit.Grow.Ranking.Proof.encode_snapshot_iff`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeBytes` (hash 0x5a9f95e2), proved by `FvdepAudit.Grow.Ranking.Proof.encode_snapshot_iff`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.Snapshot) (b : ByteArray),
     FvdepCore.Grow.encodeSnapshot s = Except.ok b ↔
       FvdepAudit.Grow.Ranking.Spec.SnapshotWF s ∧ b = FvdepAudit.Grow.Ranking.Spec.snapshotBytes s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeError` (hash 0x7b8e8ca2), proved by `FvdepAudit.Grow.Ranking.Proof.encode_snapshot_error`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotEncodeError` (hash 0xa232ff9f), proved by `FvdepAudit.Grow.Ranking.Proof.encode_snapshot_error`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.Snapshot) (e : FvdepCore.Doc.DocError),
@@ -9174,14 +9184,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             none ∧
           (FvdepAudit.Grow.Ranking.Spec.snapshotViolationsS s).head? = some e
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesEncode` (hash 0x39186af6), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_encode`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesEncode` (hash 0xd0a3853d), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_encode`:
 
   ```lean
   ∀ (s : FvdepCore.Grow.Snapshot),
     FvdepAudit.Grow.Ranking.Spec.SnapshotWF s →
       FvdepCore.Grow.decodeSnapshot (FvdepAudit.Grow.Ranking.Spec.snapshotBytes s) = Except.ok s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesOk` (hash 0x65b276d0), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_ok`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesOk` (hash 0xf649250), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_ok`:
 
   ```lean
   ∀ (b : ByteArray) (s : FvdepCore.Grow.Snapshot),
@@ -9190,7 +9200,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           Except.ok (FvdepAudit.Grow.Ranking.Spec.snapshotLayout s) ∧
         FvdepAudit.Grow.Ranking.Spec.SnapshotWF s
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesDoc` (hash 0x7181f72a), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_doc`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesDoc` (hash 0x53f47d8d), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_doc`:
 
   ```lean
   ∀ (b : ByteArray) (e : FvdepCore.Doc.DocError),
@@ -9204,14 +9214,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   v = FvdepAudit.Grow.Ranking.Spec.snapshotLayout s ∧
                     (FvdepAudit.Grow.Ranking.Spec.snapshotViolationsS s).head? = some e)
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesText` (hash 0xee233021), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_text`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotBytesText` (hash 0x4be69044), proved by `FvdepAudit.Grow.Ranking.Proof.snapshot_bytes_text`:
 
   ```lean
   ∀ (b : ByteArray) (j : FvdepCore.Json.DecodeError),
     FvdepCore.Grow.decodeSnapshot b = Except.error (FvdepCore.Index.IndexError.text j) ↔
       FvdepCore.Json.decode (FvdepAudit.Index.Spec.withoutFinalLF b) = Except.error j
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotReadExact` (hash 0x95833477), proved by `FvdepAudit.Grow.Ranking.Proof.read_snapshot_valid`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotReadExact` (hash 0xca0109e9), proved by `FvdepAudit.Grow.Ranking.Proof.read_snapshot_valid`:
 
   ```lean
   ∀ (sha : ByteArray → String) (name : String) (o : FvdepCore.Project.FileObs)
@@ -9221,7 +9231,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepAudit.Grow.Ranking.Spec.SnapshotWF s ∧
           sha (FvdepAudit.Grow.Ranking.Spec.snapshotBytes s) = name
   ```
-- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotReadAbsent` (hash 0x1bb8d340), proved by `FvdepAudit.Grow.Ranking.Proof.read_snapshot_absent`:
+- Statement `FvdepLedger.Rows.GrowCodecClaims.snapshotReadAbsent` (hash 0x64fdfcd9), proved by `FvdepAudit.Grow.Ranking.Proof.read_snapshot_absent`:
 
   ```lean
   ∀ (sha : ByteArray → String) (name : String) (o : FvdepCore.Project.FileObs),
@@ -9238,19 +9248,19 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `config.toml`: M's tree → the settings exactly when `schema = 1`, every key known + an integer inside its bounds (S5's table: `configKeys`) + the two cross-key bounds hold (`configExact`); the read: an absent file = every default, else M's tree (`configReadExact`); an `io` fault = a link, a special file, a file past the cap or a fault alone (`configReadIo`).
 - Subject: `FvdepCore.Grow.readConfig`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowConfigClaims.configExact` (hash 0xe3b6a05f), proved by `FvdepAudit.Grow.Config.Proof.config_ok`:
+- Statement `FvdepLedger.Rows.GrowConfigClaims.configExact` (hash 0xb023a225), proved by `FvdepAudit.Grow.Config.Proof.config_ok`:
 
   ```lean
   ∀ (t : FvdepCore.Scan.Toml.Value) (c : FvdepCore.Grow.Config),
     FvdepCore.Grow.configOf t = Except.ok c ↔ FvdepAudit.Grow.Config.Spec.ConfigS t c
   ```
-- Statement `FvdepLedger.Rows.GrowConfigClaims.configKeys` (hash 0x82cbd5f7), proved by `FvdepAudit.Grow.Config.Proof.key_rules`:
+- Statement `FvdepLedger.Rows.GrowConfigClaims.configKeys` (hash 0xa518784a), proved by `FvdepAudit.Grow.Config.Proof.key_rules`:
 
   ```lean
   ∀ (k : String) (r : FvdepCore.Grow.KeyRule),
     FvdepCore.Grow.keyRule k = some r ↔ (k, r) ∈ FvdepAudit.Grow.Config.Spec.rulesS
   ```
-- Statement `FvdepLedger.Rows.GrowConfigClaims.configReadExact` (hash 0xdfd7b0a2), proved by `FvdepAudit.Grow.Config.Proof.read_config_ok`:
+- Statement `FvdepLedger.Rows.GrowConfigClaims.configReadExact` (hash 0x47922945), proved by `FvdepAudit.Grow.Config.Proof.read_config_ok`:
 
   ```lean
   ∀ (path : String) (o : FvdepCore.Project.FileObs) (c : FvdepCore.Grow.Config),
@@ -9260,7 +9270,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           o = FvdepCore.Project.FileObs.bytes b ∧
             FvdepCore.Scan.Toml.read b = Except.ok t ∧ FvdepAudit.Grow.Config.Spec.ConfigS t c
   ```
-- Statement `FvdepLedger.Rows.GrowConfigClaims.configReadIo` (hash 0x2a2cb8df), proved by `FvdepAudit.Grow.Config.Proof.read_config_io`:
+- Statement `FvdepLedger.Rows.GrowConfigClaims.configReadIo` (hash 0xe50f836f), proved by `FvdepAudit.Grow.Config.Proof.read_config_io`:
 
   ```lean
   ∀ (path : String) (o : FvdepCore.Project.FileObs),
@@ -9278,7 +9288,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The budget check at a clock reading = `budgetS` written apart: a day's used minutes from the attempts alone (an end's charge, else the reservation), the reservation cut at the UTC day's end, B2's two stops (`budgetDerived`).
 - Subject: `FvdepCore.Grow.budgetCheck`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.BudgetClaims.budgetDerived` (hash 0xf4ec3d3d), proved by `FvdepAudit.Grow.Budget.Proof.budget_eq`:
+- Statement `FvdepLedger.Rows.BudgetClaims.budgetDerived` (hash 0x2126f919), proved by `FvdepAudit.Grow.Budget.Proof.budget_eq`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (as : List FvdepCore.Grow.Attempt) (now : Nat),
@@ -9294,13 +9304,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The commit step = `stepS` written apart: each committing command's checks in the contract's order, then the state change (`stepExact`); A9's invariants over every committed step: at most one open attempt, numbers ascending below `next`, an ended entry kept but for the files `attach` adds to it unless it is `superseded`, an S4-valid result (`oneOpen`, `idsAscend`, `endedKept`, `staysValid`); B5: a start within `daily_minutes` (`startCap`), no other step adding to a day's used minutes in all (`settleNonincrease`; one end's charge within its reservation = S4's rule: `stepExact`, `staysValid`); the fence's decision (`fenceDecision`).
 - Subject: `FvdepCore.Grow.step`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AttemptClaims.stepExact` (hash 0xe5006cb1), proved by `FvdepAudit.Grow.Move.Proof.step_eq`:
+- Statement `FvdepLedger.Rows.AttemptClaims.stepExact` (hash 0x94267561), proved by `FvdepAudit.Grow.Move.Proof.step_eq`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move),
     FvdepCore.Grow.step c st now m = FvdepAudit.Grow.Move.Spec.stepS c st now m
   ```
-- Statement `FvdepLedger.Rows.AttemptClaims.oneOpen` (hash 0x1c43d3e3), proved by `FvdepAudit.Grow.Move.Proof.one_open`:
+- Statement `FvdepLedger.Rows.AttemptClaims.oneOpen` (hash 0xc84b2dc2), proved by `FvdepAudit.Grow.Move.Proof.one_open`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
@@ -9309,7 +9319,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepCore.Grow.step c st now m = Except.ok st' →
         FvdepAudit.Grow.Move.Spec.openCount st'.attempts ≤ 1
   ```
-- Statement `FvdepLedger.Rows.AttemptClaims.idsAscend` (hash 0x4afa61d2), proved by `FvdepAudit.Grow.Move.Proof.ids_ascend`:
+- Statement `FvdepLedger.Rows.AttemptClaims.idsAscend` (hash 0xcc3ad8ba), proved by `FvdepAudit.Grow.Move.Proof.ids_ascend`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
@@ -9320,7 +9330,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepAudit.Grow.State.Spec.Ascending (List.map (fun x => x.n) st'.attempts) ∧
             ∀ (a : FvdepCore.Grow.Attempt), a ∈ st'.attempts → a.n < st'.next
   ```
-- Statement `FvdepLedger.Rows.AttemptClaims.endedKept` (hash 0x9c5d479a), proved by `FvdepAudit.Grow.Move.Proof.ended_kept`:
+- Statement `FvdepLedger.Rows.AttemptClaims.endedKept` (hash 0xab6c890), proved by `FvdepAudit.Grow.Move.Proof.ended_kept`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
@@ -9342,7 +9352,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                               ranking := a.ranking, reserved := a.reserved, source := a.source,
                               started := a.started, stops := a.stops, target := a.target }
   ```
-- Statement `FvdepLedger.Rows.AttemptClaims.staysValid` (hash 0xf9beb7a7), proved by `FvdepAudit.Grow.Move.Proof.stays_valid`:
+- Statement `FvdepLedger.Rows.AttemptClaims.staysValid` (hash 0xf1c29865), proved by `FvdepAudit.Grow.Move.Proof.stays_valid`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
@@ -9352,7 +9362,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepAudit.Grow.Move.Spec.MoveForms m →
           FvdepCore.Grow.step c st now m = Except.ok st' → FvdepAudit.Grow.State.Spec.StateWF st'
   ```
-- Statement `FvdepLedger.Rows.BudgetClaims.startCap` (hash 0x9b0380cf), proved by `FvdepAudit.Grow.Move.Proof.start_cap`:
+- Statement `FvdepLedger.Rows.BudgetClaims.startCap` (hash 0x5696ccd5), proved by `FvdepAudit.Grow.Move.Proof.start_cap`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (p : FvdepCore.Grow.Pick)
@@ -9360,7 +9370,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Grow.step c st now (FvdepCore.Grow.Move.start p base ins) = Except.ok st' →
       FvdepAudit.Grow.Budget.Spec.usedS (now / 86400) st'.attempts ≤ c.daily
   ```
-- Statement `FvdepLedger.Rows.BudgetClaims.settleNonincrease` (hash 0xca0e8e9c), proved by `FvdepAudit.Grow.Move.Proof.settle_nonincrease`:
+- Statement `FvdepLedger.Rows.BudgetClaims.settleNonincrease` (hash 0xabff16c9), proved by `FvdepAudit.Grow.Move.Proof.settle_nonincrease`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (now : Nat) (m : FvdepCore.Grow.Move)
@@ -9374,7 +9384,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepAudit.Grow.Budget.Spec.usedS d st'.attempts ≤
               FvdepAudit.Grow.Budget.Spec.usedS d st.attempts
   ```
-- Statement `FvdepLedger.Rows.FenceClaims.fenceDecision` (hash 0x95b0415), proved by `FvdepAudit.Grow.Move.Proof.fence_iff`:
+- Statement `FvdepLedger.Rows.FenceClaims.fenceDecision` (hash 0xf03718bd), proved by `FvdepAudit.Grow.Move.Proof.fence_iff`:
 
   ```lean
   ∀ (attach : Bool) (as : List FvdepCore.Grow.Attempt) (n now : Nat)
@@ -9391,7 +9401,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The selection over the settled state from the command's earlier answers = `SelectS` written apart: a live attempt, B2's stop + the empty check before the base read, then the walk over the candidates' typed answers with E4's skips in order (`selectExact`); the base is read only past the local checks: no live attempt, a reservation B2 grants, a queue or a snapshot (`selectShape`); its requests distinct, none among the earlier answers, with them at most `resolve_limit` when it makes a new one (`selectAsks`); its pick's key + source meet `start`'s premises (`pickSound`); the candidates' target, request + pick = their specs (`candExact`).
 - Subject: `FvdepCore.Grow.select`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.SelectClaims.selectExact` (hash 0x650fa3f3), proved by `FvdepAudit.Grow.Select.Proof.select_iff`:
+- Statement `FvdepLedger.Rows.SelectClaims.selectExact` (hash 0x8106bb31), proved by `FvdepAudit.Grow.Select.Proof.select_iff`:
 
   ```lean
   ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
@@ -9402,7 +9412,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now memo) = (asks, o) ↔
       FvdepAudit.Grow.Select.Spec.SelectS c st snap now memo b ans asks o
   ```
-- Statement `FvdepLedger.Rows.SelectClaims.selectShape` (hash 0x695f36ab), proved by `FvdepAudit.Grow.Select.Proof.select_shape`:
+- Statement `FvdepLedger.Rows.SelectClaims.selectShape` (hash 0x61bdad10), proved by `FvdepAudit.Grow.Select.Proof.select_shape`:
 
   ```lean
   ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
@@ -9421,7 +9431,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               FvdepCore.Grow.select c st snap now memo = FvdepCore.Grow.Sel.base k ∧
                 ∀ (b : FvdepCore.Index.IndexFile), FvdepAudit.Grow.Select.Spec.BaseFree (k b)
   ```
-- Statement `FvdepLedger.Rows.SelectClaims.selectAsks` (hash 0x146a7ef6), proved by `FvdepAudit.Grow.Select.Proof.select_asks`:
+- Statement `FvdepLedger.Rows.SelectClaims.selectAsks` (hash 0x9b3c36c7), proved by `FvdepAudit.Grow.Select.Proof.select_asks`:
 
   ```lean
   ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
@@ -9437,7 +9447,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               (FvdepCore.Grow.Sel.trace b ans (FvdepCore.Grow.select c st snap now memo)).fst.length ≤
             c.resolveLimit)
   ```
-- Statement `FvdepLedger.Rows.SelectClaims.pickSound` (hash 0x65321d6b), proved by `FvdepAudit.Grow.Select.Proof.pick_sound`:
+- Statement `FvdepLedger.Rows.SelectClaims.pickSound` (hash 0x3e210ad6), proved by `FvdepAudit.Grow.Select.Proof.pick_sound`:
 
   ```lean
   ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
@@ -9450,7 +9460,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         (asks, { skips := skips, res := FvdepCore.Grow.Res.pick cand key r x }) →
       FvdepAudit.Grow.Move.Spec.PickS st (cand.pick key)
   ```
-- Statement `FvdepLedger.Rows.SelectClaims.candExact` (hash 0x39de756b), proved by `FvdepAudit.Grow.Select.Proof.cand_exact`:
+- Statement `FvdepLedger.Rows.SelectClaims.candExact` (hash 0x1dacc6f2), proved by `FvdepAudit.Grow.Select.Proof.cand_exact`:
 
   ```lean
   ∀ (c : FvdepCore.Grow.Cand) (key : String),
@@ -9468,7 +9478,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `fvdep admit`'s plan = the bridge's typed result, then its writes (`admissionBridge`); a completed run of the bridge = `JudgeRun` over the admission spec's global stage + B6's entries without their writes (`judgeExact`); its outcomes pair with a prefix of the targets, a shorter list ending at an infrastructure outcome (`judgeResults`).
 - Subject: `FvdepCore.Grow.Admission.judge`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdmissionClaims.admissionBridge` (hash 0x3535f108), proved by `FvdepAudit.Grow.Admission.Proof.bridge`:
+- Statement `FvdepLedger.Rows.AdmissionClaims.admissionBridge` (hash 0x4f3436a5), proved by `FvdepAudit.Grow.Admission.Proof.bridge`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -9476,7 +9486,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Admit.Plan.plan h lim p dir rev =
       (FvdepCore.Grow.Admission.judge h lim p dir rev).bind FvdepCore.Grow.Admission.writeJudged
   ```
-- Statement `FvdepLedger.Rows.AdmissionClaims.judgeExact` (hash 0x4a8f6659), proved by `FvdepAudit.Grow.Admission.Proof.judge_exact`:
+- Statement `FvdepLedger.Rows.AdmissionClaims.judgeExact` (hash 0x3bef1eb2), proved by `FvdepAudit.Grow.Admission.Proof.judge_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -9485,7 +9495,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Admission.judge h lim p dir rev).Runs evs (some j) ↔
       FvdepAudit.Grow.Admission.Spec.JudgeRun h lim p dir rev evs j
   ```
-- Statement `FvdepLedger.Rows.AdmissionClaims.judgeResults` (hash 0x4ce2ec96), proved by `FvdepAudit.Grow.Admission.Proof.judge_results`:
+- Statement `FvdepLedger.Rows.AdmissionClaims.judgeResults` (hash 0x7d95008e), proved by `FvdepAudit.Grow.Admission.Proof.judge_results`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -9508,7 +9518,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Judged.text` = what `fvdep admit`'s writes print for the result: its stdout lines, its stderr lines, its exit (`textExact`).
 - Subject: `FvdepCore.Grow.Admission.Judged.text`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.AdmissionClaims.textExact` (hash 0xc41cda54), proved by `FvdepAudit.Grow.Admission.Proof.text_exact`:
+- Statement `FvdepLedger.Rows.AdmissionClaims.textExact` (hash 0x8097cf49), proved by `FvdepAudit.Grow.Admission.Proof.text_exact`:
 
   ```lean
   ∀ (j : FvdepCore.Grow.Admission.Judged) (evs : FvdepAudit.Admit.Run.Spec.Evs) (code : UInt32),
@@ -9529,7 +9539,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: The classification of a judged admission = `ClassS` written apart: the first infrastructure stop, the first refusal, then the key's new entries by position (`admitted`, `drafted`, the no-entry stop, the first artifact mismatch: `classifyExact`); every text an S4 `<text>` (`classifyForms`); an infrastructure stop ⇔ the admission's exit 2, a refusal ⇔ exit 1 (`classifyExit`).
 - Subject: `FvdepCore.Grow.Classify.classify`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExact` (hash 0xc61e6cbd), proved by `FvdepAudit.Grow.Classify.Proof.classify_exact`:
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExact` (hash 0x869fa985), proved by `FvdepAudit.Grow.Classify.Proof.classify_exact`:
 
   ```lean
   ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
@@ -9537,7 +9547,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Grow.Classify.classify key base sha j = cl ↔
       FvdepAudit.Grow.Classify.Spec.ClassS key base sha j cl
   ```
-- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyForms` (hash 0x16a065b2), proved by `FvdepAudit.Grow.Classify.Proof.classify_forms`:
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyForms` (hash 0x7b46980), proved by `FvdepAudit.Grow.Classify.Proof.classify_forms`:
 
   ```lean
   ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
@@ -9547,7 +9557,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Grow.Classify.classify key base sha j = FvdepCore.Grow.Classify.Class.refused t →
       FvdepAudit.Doc.Spec.TextFits 1024 t
   ```
-- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExit` (hash 0x903cf4d8), proved by `FvdepAudit.Grow.Classify.Proof.classify_exit`:
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExit` (hash 0x8a164a30), proved by `FvdepAudit.Grow.Classify.Proof.classify_exit`:
 
   ```lean
   ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
@@ -9568,7 +9578,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `read` accepts exactly git's measured `diff-tree -r -z --no-renames --raw` layouts of well-formed records + returns them in order (`deltaReadExact`).
 - Subject: `FvdepCore.Grow.Delta.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.DeltaClaims.deltaReadExact` (hash 0x8a44b13b), proved by `FvdepAudit.Grow.Delta.Proof.read_exact`:
+- Statement `FvdepLedger.Rows.DeltaClaims.deltaReadExact` (hash 0xb713346f), proved by `FvdepAudit.Grow.Delta.Proof.read_exact`:
 
   ```lean
   ∀ (b : ByteArray) (rs : List FvdepCore.Grow.Delta.Rec),
@@ -9586,7 +9596,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `first` = `DeltaS` written apart: `none` when every record is an addition of a regular file or a modification keeping its mode inside the growth file set, else the first other record's path (`deltaExact`).
 - Subject: `FvdepCore.Grow.Delta.first`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.DeltaClaims.deltaExact` (hash 0xa112093d), proved by `FvdepAudit.Grow.Delta.Proof.first_exact`:
+- Statement `FvdepLedger.Rows.DeltaClaims.deltaExact` (hash 0xb08e7b33), proved by `FvdepAudit.Grow.Delta.Proof.first_exact`:
 
   ```lean
   ∀ (rs : List FvdepCore.Grow.Delta.Rec) (o : Option (List UInt8)),
@@ -9602,24 +9612,24 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `parse` accepts exactly C1's lines written apart (`cliGrowArgs`: each command's words + operands — Q1's target, S4's `<url>` + `<text>` —, `<n>` = the canonical decimal (`Ids.decimal`, shared) of 1–2^31, `cliGrowAttempt`); every other line = `fixed`'s outcome (`cliGrowFixed`: `--version`, the help texts on stdout, exit 0; else one usage line on stderr, stdout empty, exit 2); a parsed command runs its plan (`cliGrowRoutes`: queue, rank, next, start, input, admit, finish, attach, status). Tested presentation: the help texts + the usage lines' wording.
 - Subject: `FvdepCore.Grow.Cli.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan`
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowArgs` (hash 0x37bc860a), proved by `FvdepAudit.Grow.Cli.Proof.parse_iff`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowArgs` (hash 0xc9c07ff0), proved by `FvdepAudit.Grow.Cli.Proof.parse_iff`:
 
   ```lean
   ∀ (args : List String) (c : FvdepCore.Grow.Cli.Cmd),
     FvdepCore.Grow.Cli.parse args = some c ↔ FvdepAudit.Grow.Cli.Spec.GrowLine args c
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowAttempt` (hash 0x8346bec1), proved by `FvdepAudit.Grow.Cli.Proof.attemptArg_iff`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowAttempt` (hash 0xff6d861c), proved by `FvdepAudit.Grow.Cli.Proof.attemptArg_iff`:
 
   ```lean
   ∀ (s : String) (n : Nat),
     FvdepCore.Grow.Cli.attemptArg s = some n ↔ FvdepAudit.Grow.Cli.Spec.AttemptS s n
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowFixed` (hash 0xb9ddc175), proved by `FvdepAudit.Grow.Cli.Proof.fixed_exact`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowFixed` (hash 0x467ed7c8), proved by `FvdepAudit.Grow.Cli.Proof.fixed_exact`:
 
   ```lean
   ∀ (args : List String), FvdepAudit.Grow.Cli.Spec.FixedS args (FvdepCore.Grow.Cli.fixed args)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9683,14 +9693,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `queue add <t>` = `EditRun` over Q2's decision written apart (`queueAddOrder`: S1's root — the setting, its form, one `lstat`, an absent root created —, then A2's commit step under the state lock, then the outcome's lines); an interrupted run of any queue command = a prefix of a completed one (`queuePrefix`); every effect = one `QueueAllowed` names (`queueAllowed`); a state write = the fourth event of its commit window, the clock within B6's rule, the bytes = Q2's next state's encoding within S7's rule (`queueAddCommit`); every text write = escaped lines (`queueLines`); a parsed `queue add` line runs this plan (`cliGrowRoutes`). Tested presentation: the queue lines + the stop texts.
 - Subject: `FvdepCore.Grow.Queue.addPlan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Queue.addPlan`
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueAddOrder` (hash 0xcb3a613), proved by `FvdepAudit.Grow.Queue.Proof.add_exact`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueAddOrder` (hash 0x52daab5f), proved by `FvdepAudit.Grow.Queue.Proof.add_exact`:
 
   ```lean
   ∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     (FvdepCore.Grow.Queue.addPlan t).Runs evs (some code) ↔
       FvdepAudit.Grow.Queue.Spec.EditRun (FvdepAudit.Grow.Queue.Spec.addS t) evs code
   ```
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queuePrefix` (hash 0xa9ffb091), proved by `FvdepAudit.Grow.Queue.Proof.queue_prefix`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queuePrefix` (hash 0x2a75d920), proved by `FvdepAudit.Grow.Queue.Proof.queue_prefix`:
 
   ```lean
   (∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
@@ -9706,7 +9716,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Queue.listPlan.Runs evs none →
           ∃ rest code, FvdepAudit.Grow.Queue.Spec.ListRun (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueAllowed` (hash 0x86b88831), proved by `FvdepAudit.Grow.Queue.Proof.queue_allowed`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueAllowed` (hash 0x3209576d), proved by `FvdepAudit.Grow.Queue.Proof.queue_allowed`:
 
   ```lean
   ∀ (p : FvdepCore.Plan UInt32),
@@ -9717,7 +9727,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ∀ (x : FvdepCore.Eff × FvdepCore.Response),
             x ∈ evs → FvdepAudit.Grow.Queue.Spec.QueueAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueAddCommit` (hash 0xb253f084), proved by `FvdepAudit.Grow.Queue.Proof.add_commit`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueAddCommit` (hash 0x8a427007), proved by `FvdepAudit.Grow.Queue.Proof.add_commit`:
 
   ```lean
   ∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
@@ -9741,7 +9751,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   FvdepCore.Grow.encodeState next = Except.ok b ∧
                     FvdepAudit.Grow.Run.Spec.CapOkS next b.size
   ```
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueLines` (hash 0xf9510826), proved by `FvdepAudit.Grow.Queue.Proof.queue_lines`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueLines` (hash 0x3ba76f24), proved by `FvdepAudit.Grow.Queue.Proof.queue_lines`:
 
   ```lean
   ∀ (p : FvdepCore.Plan UInt32),
@@ -9759,7 +9769,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                         l ∈ ls →
                           ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9823,14 +9833,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `queue remove <t>` = `EditRun` over Q3's decision written apart (`queueRemoveOrder`); a state write = the fourth event of its commit window, the clock within B6's rule, the bytes = Q3's next state's encoding within S7's rule (`queueRemoveCommit`); a parsed `queue remove` line runs this plan (`cliGrowRoutes`); its prefix, allowed effects + lines = `growQueueAddRow`'s claims.
 - Subject: `FvdepCore.Grow.Queue.removePlan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Queue.removePlan`
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueRemoveOrder` (hash 0xd1cf1fff), proved by `FvdepAudit.Grow.Queue.Proof.remove_exact`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueRemoveOrder` (hash 0x9039de7d), proved by `FvdepAudit.Grow.Queue.Proof.remove_exact`:
 
   ```lean
   ∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     (FvdepCore.Grow.Queue.removePlan t).Runs evs (some code) ↔
       FvdepAudit.Grow.Queue.Spec.EditRun (FvdepAudit.Grow.Queue.Spec.removeS t) evs code
   ```
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueRemoveCommit` (hash 0xcc1c1c90), proved by `FvdepAudit.Grow.Queue.Proof.remove_commit`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueRemoveCommit` (hash 0x5262e97b), proved by `FvdepAudit.Grow.Queue.Proof.remove_commit`:
 
   ```lean
   ∀ (t : String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
@@ -9854,7 +9864,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                   FvdepCore.Grow.encodeState next = Except.ok b ∧
                     FvdepAudit.Grow.Run.Spec.CapOkS next b.size
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9918,13 +9928,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `queue list` = `ListRun` (`queueListOrder`: S1's root — absent = no output, nothing created —, `state.json` read, one line per entry in queue order; no lock, no clock); a parsed `queue list` line runs this plan (`cliGrowRoutes`); its prefix, allowed effects + lines = `growQueueAddRow`'s claims.
 - Subject: `FvdepCore.Grow.Queue.listPlan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Queue.listPlan`
-- Statement `FvdepLedger.Rows.GrowQueueClaims.queueListOrder` (hash 0xfe1348c7), proved by `FvdepAudit.Grow.Queue.Proof.runs_list`:
+- Statement `FvdepLedger.Rows.GrowQueueClaims.queueListOrder` (hash 0x4f7987e9), proved by `FvdepAudit.Grow.Queue.Proof.runs_list`:
 
   ```lean
   ∀ (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     FvdepCore.Grow.Queue.listPlan.Runs evs (some code) ↔ FvdepAudit.Grow.Queue.Spec.ListRun evs code
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -9988,7 +9998,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `rank` = `RankRun` (`rankOrder`: S1's root, S5's settings, K1's candidates, F1's floor before any staging, one staging directory (its answer a plain name: `plainNameExact`), the fetch, the staging's removal issued, K3's empty check, then A2's commit with F1's floor at the commit + F3's sweep, then the outcome's lines); an interrupted run = a prefix of a completed one (`rankPrefix`); every effect = one `RankAllowed` names: each request to one of K's two host prefixes under its own cap, into a staging directory under a root (`rankAllowed`); the fetch = requests + their answers' reads + the monotonic clock alone (`fetchAllowed`); a commit's write publishes one file, the canonical bytes of a snapshot fetched at the commit's clock reading, named by their digest, + sets the state's ranking to that digest (`rankCommit`), + an encodable snapshot always yields that write decision (`rankWrites`); every text write = escaped lines (`rankLines`); a parsed `rank` line runs this plan (`cliGrowRoutes`). Data tier, tested (`lake test` GrowRankT, tester-16's rank group): the readers of the candidate file, the page, the window + the counts, the requests' order + K2's deadline, the ranking, the texts.
 - Subject: `FvdepCore.Grow.Rank.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Rank.plan`
-- Statement `FvdepLedger.Rows.GrowRankClaims.rankOrder` (hash 0x6d4c9cdf), proved by `FvdepAudit.Grow.Rank.Proof.rank_exact`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.rankOrder` (hash 0xe2fed191), proved by `FvdepAudit.Grow.Rank.Proof.rank_exact`:
 
   ```lean
   ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -9996,14 +10006,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Rank.plan sha file).Runs evs (some code) ↔
       FvdepAudit.Grow.Rank.Spec.RankRun sha file evs code
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.rankPrefix` (hash 0xd2e905ca), proved by `FvdepAudit.Grow.Rank.Proof.rank_prefix`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.rankPrefix` (hash 0x2b816223), proved by `FvdepAudit.Grow.Rank.Proof.rank_prefix`:
 
   ```lean
   ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
     (FvdepCore.Grow.Rank.plan sha file).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Rank.Spec.RankRun sha file (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.rankAllowed` (hash 0x6a9a8a86), proved by `FvdepAudit.Grow.Rank.Proof.rank_allowed`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.rankAllowed` (hash 0xffb79351), proved by `FvdepAudit.Grow.Rank.Proof.rank_allowed`:
 
   ```lean
   ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10012,7 +10022,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Rank.Spec.RankAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.rankCommit` (hash 0xd8ec2bc8), proved by `FvdepAudit.Grow.Rank.Proof.rank_decide`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.rankCommit` (hash 0x3de76784), proved by `FvdepAudit.Grow.Rank.Proof.rank_decide`:
 
   ```lean
   ∀ (sha : ByteArray → String) (root : String) (size : Nat) (source : String)
@@ -10022,7 +10032,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Decision.write next pubs out →
       FvdepAudit.Grow.Rank.Spec.DecideS sha root st now next pubs
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.rankWrites` (hash 0x7252b2b1), proved by `FvdepAudit.Grow.Rank.Proof.rank_writes`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.rankWrites` (hash 0x11940fb3), proved by `FvdepAudit.Grow.Rank.Proof.rank_writes`:
 
   ```lean
   ∀ (sha : ByteArray → String) (root : String) (size : Nat) (source : String)
@@ -10041,7 +10051,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Grow.Rank.rankDecide sha root size source f st now =
             FvdepCore.Grow.Decision.stop [l] 2
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.fetchAllowed` (hash 0x64d0dc2), proved by `FvdepAudit.Grow.Rank.Proof.fetch_allowed`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.fetchAllowed` (hash 0x133596d8), proved by `FvdepAudit.Grow.Rank.Proof.fetch_allowed`:
 
   ```lean
   ∀ (dir : String) (size : Nat) (src : FvdepCore.Grow.Rank.Cands) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10049,12 +10059,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Rank.fetch dir size src).Runs evs r →
       ∀ (x : FvdepCore.Eff × FvdepCore.Response), x ∈ evs → FvdepAudit.Grow.Rank.Spec.FetchS dir x.fst
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.plainNameExact` (hash 0xd33928f3), proved by `FvdepAudit.Grow.Rank.Proof.plainName_iff`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.plainNameExact` (hash 0x1232edfe), proved by `FvdepAudit.Grow.Rank.Proof.plainName_iff`:
 
   ```lean
   ∀ (u : String), FvdepCore.Grow.Rank.plainName u = true ↔ FvdepAudit.Grow.Rank.Spec.PlainS u
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.rankLines` (hash 0xfa17f756), proved by `FvdepAudit.Grow.Rank.Proof.rank_lines`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.rankLines` (hash 0xf9eaf1c2), proved by `FvdepAudit.Grow.Rank.Proof.rank_lines`:
 
   ```lean
   ∀ (sha : ByteArray → String) (file : Option String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10070,7 +10080,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitExact` (hash 0xb488326), proved by `FvdepAudit.Grow.Run.Proof.runs_commit`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitExact` (hash 0x60d230fc), proved by `FvdepAudit.Grow.Run.Proof.runs_commit`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard)
@@ -10079,13 +10089,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.commit root g decide).Runs evs (some res) ↔
       FvdepAudit.Grow.Run.Spec.CommitRun root g decide evs res
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.floorExact` (hash 0x24576608), proved by `FvdepAudit.Grow.Run.Proof.floorStop_none`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.floorExact` (hash 0x55bdb001), proved by `FvdepAudit.Grow.Run.Proof.floorStop_none`:
 
   ```lean
   ∀ (root : String) (m f : Nat),
     FvdepCore.Grow.floorStop root m (Except.ok f) = none ↔ FvdepAudit.Grow.Run.Spec.FloorOkS m f
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -10149,20 +10159,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `next` = `NextRun` over G2's base read (`nextOrder`: S1's root — an absent one = the empty state with every default, nothing created —, S4's state, S5's settings, S6's snapshot, B6's clock, then E5's local result before any base read, else G2's base read + the selection from no earlier answer over the run's answers (`SelectS`), its requests in one staging directory, the staging's removal issued (best effort: a leftover = F3's sweep), then the outcome's lines); the lines' stream + exit (`nextReport`); one registry request's effects + outcome (`fetchShape`); an interrupted run = a prefix of a completed one (`nextPrefix`); every effect = one `NextAllowed` names: read-only, each registry request to `https://registry.npmjs.org/` (16 MiB, 60 s) into a staging directory under a root, each git run one of G2's three reads under G1's options (`nextAllowed`); every text write = escaped lines (`nextLines`); a parsed `next` line runs this plan (`cliGrowRoutes`). Data tier, tested (`lake test` GrowNextT, tester-16's select group): the registry reader (I2), G2's decisions over git's output, the texts.
 - Subject: `FvdepCore.Grow.Next.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Next.plan`
-- Statement `FvdepLedger.Rows.NextClaims.nextOrder` (hash 0xc6b1bc81), proved by `FvdepAudit.Grow.Next.Proof.next_exact`:
+- Statement `FvdepLedger.Rows.NextClaims.nextOrder` (hash 0x1bd55af5), proved by `FvdepAudit.Grow.Next.Proof.next_exact`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     (FvdepCore.Grow.Next.plan sha).Runs evs (some code) ↔
       FvdepAudit.Grow.Next.Spec.NextRun sha FvdepCore.Grow.Base.read evs code
   ```
-- Statement `FvdepLedger.Rows.NextClaims.nextReport` (hash 0x2d5c85bd), proved by `FvdepAudit.Grow.Next.Proof.next_report`:
+- Statement `FvdepLedger.Rows.NextClaims.nextReport` (hash 0x4b74fa33), proved by `FvdepAudit.Grow.Next.Proof.next_report`:
 
   ```lean
   ∀ (st : FvdepCore.Grow.State) (now : Nat) (o : FvdepCore.Grow.Out FvdepCore.Grow.Registry.Doc),
     FvdepCore.Grow.Next.report st now o = FvdepAudit.Grow.Next.Spec.nextLinesS st now o
   ```
-- Statement `FvdepLedger.Rows.NextClaims.fetchShape` (hash 0x5f63742b), proved by `FvdepAudit.Grow.Next.Proof.fetch_shape`:
+- Statement `FvdepLedger.Rows.NextClaims.fetchShape` (hash 0x9117f4b8), proved by `FvdepAudit.Grow.Next.Proof.fetch_shape`:
 
   ```lean
   ∀ (dir : String) (r : FvdepCore.Grow.Req) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10170,20 +10180,20 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Next.fetchAnswer dir r).Runs evs (some a) →
       FvdepAudit.Grow.Next.Spec.AnswerRun dir r evs a
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.registryUrlExact` (hash 0x958a1a86), proved by `FvdepAudit.Grow.Pin.Proof.registry_url_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.registryUrlExact` (hash 0x5622f392), proved by `FvdepAudit.Grow.Pin.Proof.registry_url_exact`:
 
   ```lean
   FvdepCore.Grow.Registry.origin = "https://registry.npmjs.org/" ∧
     ∀ (r : FvdepCore.Grow.Req), FvdepCore.Grow.Registry.url r = FvdepAudit.Grow.Pin.Spec.urlS r
   ```
-- Statement `FvdepLedger.Rows.NextClaims.nextPrefix` (hash 0xb4fb7570), proved by `FvdepAudit.Grow.Next.Proof.next_prefix`:
+- Statement `FvdepLedger.Rows.NextClaims.nextPrefix` (hash 0x40efa4fc), proved by `FvdepAudit.Grow.Next.Proof.next_prefix`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
     (FvdepCore.Grow.Next.plan sha).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Next.Spec.NextRun sha FvdepCore.Grow.Base.read (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.NextClaims.nextAllowed` (hash 0x81b60a41), proved by `FvdepAudit.Grow.Next.Proof.next_allowed`:
+- Statement `FvdepLedger.Rows.NextClaims.nextAllowed` (hash 0xca38e400), proved by `FvdepAudit.Grow.Next.Proof.next_allowed`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
@@ -10191,7 +10201,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Next.Spec.NextAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.NextClaims.nextLines` (hash 0x24ff24d1), proved by `FvdepAudit.Grow.Next.Proof.next_lines`:
+- Statement `FvdepLedger.Rows.NextClaims.nextLines` (hash 0x155b79e5), proved by `FvdepAudit.Grow.Next.Proof.next_lines`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
@@ -10206,7 +10216,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -10270,7 +10280,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Every effect of a base read (`next`'s index, `start`'s commit + index) = one of G2's three git reads (`rev-parse` of `main`, `ls-tree` of `index.json`, `cat-file` of its blob, at most 1 MiB) under G1's options at the read's own root: hooks off, `--git-dir=<root>/repo.git`, 60 s (`baseAllowed`: the argvs' shape, not which commit or blob they name); `rev-parse`'s stdout read as a commit exactly for its 40 hex digits + LF (`commitLineExact`). Data tier, tested (`lake test` GrowNextT, tester-16's select.base group): the listing's + the blob's decisions (G2), the texts.
 - Subject: `FvdepCore.Grow.Base.readWith`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.NextClaims.baseAllowed` (hash 0x2010e911), proved by `FvdepAudit.Grow.Next.Proof.base_allowed`:
+- Statement `FvdepLedger.Rows.NextClaims.baseAllowed` (hash 0x761c92b8), proved by `FvdepAudit.Grow.Next.Proof.base_allowed`:
 
   ```lean
   ∀ {α : Type} (root : String) (k : String → FvdepCore.Index.IndexFile → α)
@@ -10279,14 +10289,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Next.Spec.GitReadAt root x.fst
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.endedExact` (hash 0x984c1c8f), proved by `FvdepAudit.Grow.Pin.Proof.ended_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.endedExact` (hash 0x4910add6), proved by `FvdepAudit.Grow.Pin.Proof.ended_exact`:
 
   ```lean
   ∀ (o : FvdepCore.Grow.GitObs) (n : Nat) (out err : ByteArray),
     FvdepCore.Grow.Base.ended o = Except.ok (n, out, err) ↔
       o = FvdepCore.Grow.GitObs.ran (some n) false out false err
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.commitLineExact` (hash 0x8dfdaf0c), proved by `FvdepAudit.Grow.Pin.Proof.commit_line_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.commitLineExact` (hash 0x39f13dca), proved by `FvdepAudit.Grow.Pin.Proof.commit_line_exact`:
 
   ```lean
   ∀ (b : ByteArray) (s : String),
@@ -10302,7 +10312,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Every registry request's URL lies under `https://registry.npmjs.org/`; its cap = 16 MiB, its time = 60 s, its accepted statuses = 200 + 404; a 404 answers unavailable (`registryRequest`); the URL = the origin, the name with `%2f` for `/`, the version or `latest` (`registryUrlExact`). Data tier, tested (`lake test` GrowNextT, tester-16's select.registry group): the document's checks (I2), the skip causes.
 - Subject: `FvdepCore.Grow.Registry.answerOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.NextClaims.registryRequest` (hash 0x2eb9fdcc), proved by `FvdepAudit.Grow.Next.Proof.registry_request`:
+- Statement `FvdepLedger.Rows.NextClaims.registryRequest` (hash 0x29be196c), proved by `FvdepAudit.Grow.Next.Proof.registry_request`:
 
   ```lean
   (∀ (r : FvdepCore.Grow.Req),
@@ -10313,7 +10323,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ∀ (pkg : String) (b : ByteArray),
             FvdepCore.Grow.Registry.answerOf pkg 404 b = FvdepCore.Grow.Answer.unavailable
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.registryUrlExact` (hash 0x958a1a86), proved by `FvdepAudit.Grow.Pin.Proof.registry_url_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.registryUrlExact` (hash 0x5622f392), proved by `FvdepAudit.Grow.Pin.Proof.registry_url_exact`:
 
   ```lean
   FvdepCore.Grow.Registry.origin = "https://registry.npmjs.org/" ∧
@@ -10329,7 +10339,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: G1's argv of every growth read + ref write: `args` = hooks off + `--git-dir=<root>/repo.git` before the subcommand (`gitCallExact`; each plan's effect set spells the argv: `baseAllowed`, `startAllowed`, `growStatusAllowed`, `growAdmitAllowed`, whose clone names the repository as its source + whose checkout names the clone); `env` = U5b L3's local list + `GIT_NO_REPLACE_OBJECTS=1` (`gitCallExact`), added by the interpreter (residue `git`); a run counts as ended exactly when it ended by itself within its bounds (`endedExact`). Tested (`lake test` GrowNextT's `Base.args` + `Base.env` cases, tester-16's git settings case): the failure texts.
 - Subject: `FvdepCore.Grow.Base.env`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowPinClaims.gitCallExact` (hash 0xa96d1388), proved by `FvdepAudit.Grow.Pin.Proof.git_call_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.gitCallExact` (hash 0x710690c9), proved by `FvdepAudit.Grow.Pin.Proof.git_call_exact`:
 
   ```lean
   (∀ (root : String), FvdepCore.Grow.Base.repo root = root ++ "/repo.git") ∧
@@ -10340,7 +10350,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Base.env repo path =
           FvdepCore.Library.gitEnv repo repo path none none ++ ["GIT_NO_REPLACE_OBJECTS=1"]
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.endedExact` (hash 0x984c1c8f), proved by `FvdepAudit.Grow.Pin.Proof.ended_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.endedExact` (hash 0x4910add6), proved by `FvdepAudit.Grow.Pin.Proof.ended_exact`:
 
   ```lean
   ∀ (o : FvdepCore.Grow.GitObs) (n : Nat) (out err : ByteArray),
@@ -10357,7 +10367,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: Every source archive URL lies under `https://codeload.github.com/`; an archive request = one `Rank.request` of 256 MiB, 300 s, status 200 alone (`archiveRequest`), its effects + outcome `RequestRun`'s (`requestShape`). Data tier, tested (`lake test` GrowStartT, tester-16's upstream cases): the four repository forms, the reasons a source stays absent.
 - Subject: `FvdepCore.Grow.Source.urlOf`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.StartClaims.archiveRequest` (hash 0x620b89b1), proved by `FvdepAudit.Grow.Start.Proof.archive_request`:
+- Statement `FvdepLedger.Rows.StartClaims.archiveRequest` (hash 0x4b4c205), proved by `FvdepAudit.Grow.Start.Proof.archive_request`:
 
   ```lean
   FvdepCore.Grow.Start.archiveCap = 268435456 ∧
@@ -10370,7 +10380,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
             FvdepCore.Grow.Source.urlOf ms = Except.ok u →
               ∃ q, u = "https://codeload.github.com/" ++ q
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.requestShape` (hash 0x21187512), proved by `FvdepAudit.Grow.Rank.Proof.request_shape`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.requestShape` (hash 0x8d3112eb), proved by `FvdepAudit.Grow.Rank.Proof.request_shape`:
 
   ```lean
   ∀ (cap secs : Nat) (accepts : List Nat) (dir url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10388,21 +10398,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `start` = `StartRun` (`startOrder`: S1's root, created when absent; at most two rounds — S4's state (the round's premise), `next` = 2^31 = exhausted before any other effect, S5's settings, S6's snapshot, B6's clock, E5's local result before any base read, else G2's base read (`main`'s commit + its index) + the selection from the round's earlier answers, F1's floor, one staging directory, the requests, the pick's archives (I3: the package archive under the registry's origin + its SHA-512 against the registry token, the source or why it is absent), the staging's removal issued (best effort: a leftover = F3's sweep), then A2's commit over the premise: another read = the second round from the first one's answers, whose own change = `busy`); an interrupted run = a prefix of a completed one (`startPrefix`); every effect = one `StartAllowed` names: G2's git reads, each registry request (16 MiB, 60 s) or archive request (256 MiB, 300 s: the registry's tarball or a GitHub source archive) into a staging directory under a root, the commit step's lock, reads, replace + sweep, attempt `<n>`'s files + ref (`startAllowed`); a commit's write = attempt `st.next` opened as A3's change at the commit's clock reading over the re-read state, its files, its ref at the base (`startCommit`); the selection's pick = the attempt the commit opens over the same state + clock, an attempt number available (`nextStartAgree`); a round's lines' stream + exit (`startReport`); every text write = escaped lines (`startLines`); a parsed `start` line runs this plan over SHA-256 + SHA-512 (`cliGrowRoutes`). Data tier, tested (`lake test` GrowStartT, tester-16's select + fault groups): the archives' checks (I3), the texts.
 - Subject: `FvdepCore.Grow.Start.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Start.plan`
-- Statement `FvdepLedger.Rows.StartClaims.startOrder` (hash 0x3b0271c8), proved by `FvdepAudit.Grow.Start.Proof.start_exact`:
+- Statement `FvdepLedger.Rows.StartClaims.startOrder` (hash 0xe64cb6a8), proved by `FvdepAudit.Grow.Start.Proof.start_exact`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     (FvdepCore.Grow.Start.plan sha sha512).Runs evs (some code) ↔
       FvdepAudit.Grow.Start.Spec.StartRun sha sha512 evs code
   ```
-- Statement `FvdepLedger.Rows.StartClaims.startPrefix` (hash 0x25cdebee), proved by `FvdepAudit.Grow.Start.Proof.start_prefix`:
+- Statement `FvdepLedger.Rows.StartClaims.startPrefix` (hash 0x1af6ed62), proved by `FvdepAudit.Grow.Start.Proof.start_prefix`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
     (FvdepCore.Grow.Start.plan sha sha512).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Start.Spec.StartRun sha sha512 (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.StartClaims.startAllowed` (hash 0xeb2148c6), proved by `FvdepAudit.Grow.Start.Proof.start_allowed`:
+- Statement `FvdepLedger.Rows.StartClaims.startAllowed` (hash 0xe4c8d1ab), proved by `FvdepAudit.Grow.Start.Proof.start_allowed`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
@@ -10410,7 +10420,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Start.Spec.StartAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.StartClaims.startCommit` (hash 0x3f2205b8), proved by `FvdepAudit.Grow.Start.Proof.start_commit`:
+- Statement `FvdepLedger.Rows.StartClaims.startCommit` (hash 0xf57d9396), proved by `FvdepAudit.Grow.Start.Proof.start_commit`:
 
   ```lean
   ∀ (sha : ByteArray → String) (root : String) (cfg : FvdepCore.Grow.Config) (p : FvdepCore.Grow.Pick)
@@ -10423,7 +10433,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Choice.write next ops refs out →
       FvdepAudit.Grow.Start.Spec.CommitS sha cfg p base r doc pkg src st now next ops refs
   ```
-- Statement `FvdepLedger.Rows.StartClaims.startLines` (hash 0xb9388776), proved by `FvdepAudit.Grow.Start.Proof.start_lines`:
+- Statement `FvdepLedger.Rows.StartClaims.startLines` (hash 0x9d0602ba), proved by `FvdepAudit.Grow.Start.Proof.start_lines`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
@@ -10438,7 +10448,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.StartClaims.nextStartAgree` (hash 0xcd1c6bf3), proved by `FvdepAudit.Grow.Start.Proof.next_start_agree`:
+- Statement `FvdepLedger.Rows.StartClaims.nextStartAgree` (hash 0xd7b547f3), proved by `FvdepAudit.Grow.Start.Proof.next_start_agree`:
 
   ```lean
   ∀ {α : Type} (c : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State)
@@ -10459,13 +10469,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                       (FvdepAudit.Grow.Select.Spec.candPickS cand key) base ins],
               next := st.next + 1, qnext := st.qnext, queue := st.queue, ranking := st.ranking }
   ```
-- Statement `FvdepLedger.Rows.StartClaims.startReport` (hash 0x6a5af150), proved by `FvdepAudit.Grow.Start.Proof.start_report`:
+- Statement `FvdepLedger.Rows.StartClaims.startReport` (hash 0xf4237302), proved by `FvdepAudit.Grow.Start.Proof.start_report`:
 
   ```lean
   ∀ (now : Nat) (o : FvdepCore.Grow.Out FvdepCore.Grow.Registry.Doc),
     FvdepCore.Grow.Start.report now o = FvdepAudit.Grow.Start.Spec.startLinesS now o
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.requestShape` (hash 0x21187512), proved by `FvdepAudit.Grow.Rank.Proof.request_shape`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.requestShape` (hash 0x8d3112eb), proved by `FvdepAudit.Grow.Rank.Proof.request_shape`:
 
   ```lean
   ∀ (cap secs : Nat) (accepts : List Nat) (dir url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10473,7 +10483,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Rank.request cap secs accepts dir url).Runs evs (some r) →
       FvdepAudit.Grow.Rank.Spec.RequestRun cap secs accepts dir url evs r
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0xdc228595), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
@@ -10485,7 +10495,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
         FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -10549,7 +10559,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `input <n> <url>` = `InputRun` (`inputOrder`: S1's root, created when absent; S4's state, S5's settings, B6's clock, then attempt `n` open + live at that reading with a free input slot — a refusal = its line, no request —; F3's listings of the attempt's directories, F1's floor, one staging directory, I4's request, the staging's removal issued, then A2's commit, every read its premise); an interrupted run = a prefix of a completed one (`inputPrefix`); every effect = one `InputAllowed` names: the one request to the URL (64 MiB, 300 s) into a staging directory under a root, attempt `n`'s listings, the commit step's lock, read, replace + sweep, a removal of one of attempt `n`'s unnamed files, its `inputs/` + the input (`inputAllowed`); a commit's write = A7's change at the commit's clock reading over the re-read state — the fence passing, a free slot, a new name —, its files, no ref (`inputCommit`); a write follows the fence passing at that reading (`fenceInput`); every text write = escaped lines (`inputLines`); the request's literals (`inputRequest`) + its effects + outcome (`requestShape`); a parsed `input` line runs this plan over SHA-256 (`cliGrowRoutes`). Data tier, tested (`lake test` GrowInputT, tester-16's attempt + fault groups): the name (`nameOf`), the texts.
 - Subject: `FvdepCore.Grow.Download.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Download.plan`
-- Statement `FvdepLedger.Rows.InputClaims.inputOrder` (hash 0xe7553c4a), proved by `FvdepAudit.Grow.Download.Proof.input_exact`:
+- Statement `FvdepLedger.Rows.InputClaims.inputOrder` (hash 0xea98fb35), proved by `FvdepAudit.Grow.Download.Proof.input_exact`:
 
   ```lean
   ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10557,14 +10567,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Download.plan sha n url).Runs evs (some code) ↔
       FvdepAudit.Grow.Download.Spec.InputRun sha n url evs code
   ```
-- Statement `FvdepLedger.Rows.InputClaims.inputPrefix` (hash 0x3a10216), proved by `FvdepAudit.Grow.Download.Proof.input_prefix`:
+- Statement `FvdepLedger.Rows.InputClaims.inputPrefix` (hash 0xb22ab142), proved by `FvdepAudit.Grow.Download.Proof.input_prefix`:
 
   ```lean
   ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
     (FvdepCore.Grow.Download.plan sha n url).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Download.Spec.InputRun sha n url (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.InputClaims.inputAllowed` (hash 0x992d56ca), proved by `FvdepAudit.Grow.Download.Proof.input_allowed`:
+- Statement `FvdepLedger.Rows.InputClaims.inputAllowed` (hash 0xca8551c4), proved by `FvdepAudit.Grow.Download.Proof.input_allowed`:
 
   ```lean
   ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10573,7 +10583,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Download.Spec.InputAllowed n url x.fst
   ```
-- Statement `FvdepLedger.Rows.InputClaims.inputCommit` (hash 0x7c0e659c), proved by `FvdepAudit.Grow.Download.Proof.input_commit`:
+- Statement `FvdepLedger.Rows.InputClaims.inputCommit` (hash 0xd01b340), proved by `FvdepAudit.Grow.Download.Proof.input_commit`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (n : Nat) (url : String) (b : ByteArray) (h : String)
@@ -10584,7 +10594,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Choice.write next ops refs out →
       FvdepAudit.Grow.Download.Spec.InputCommitS n url b h d st now next ops refs out
   ```
-- Statement `FvdepLedger.Rows.InputClaims.inputLines` (hash 0x3edb9c5a), proved by `FvdepAudit.Grow.Download.Proof.input_lines`:
+- Statement `FvdepLedger.Rows.InputClaims.inputLines` (hash 0x5b667287), proved by `FvdepAudit.Grow.Download.Proof.input_lines`:
 
   ```lean
   ∀ (sha : ByteArray → String) (n : Nat) (url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10600,13 +10610,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.InputClaims.inputRequest` (hash 0x23a2e974), proved by `FvdepAudit.Grow.Download.Proof.input_request`:
+- Statement `FvdepLedger.Rows.InputClaims.inputRequest` (hash 0xdac4a836), proved by `FvdepAudit.Grow.Download.Proof.input_request`:
 
   ```lean
   FvdepCore.Grow.Download.inputCap = 67108864 ∧
     FvdepCore.Grow.Download.inputSecs = 300 ∧ FvdepCore.Grow.Download.inputAccepts = [200]
   ```
-- Statement `FvdepLedger.Rows.GrowRankClaims.requestShape` (hash 0x21187512), proved by `FvdepAudit.Grow.Rank.Proof.request_shape`:
+- Statement `FvdepLedger.Rows.GrowRankClaims.requestShape` (hash 0x8d3112eb), proved by `FvdepAudit.Grow.Rank.Proof.request_shape`:
 
   ```lean
   ∀ (cap secs : Nat) (accepts : List Nat) (dir url : String) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10614,7 +10624,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Rank.request cap secs accepts dir url).Runs evs (some r) →
       FvdepAudit.Grow.Rank.Spec.RequestRun cap secs accepts dir url evs r
   ```
-- Statement `FvdepLedger.Rows.FenceClaims.fenceInput` (hash 0x9b51f9b8), proved by `FvdepAudit.Grow.Download.Proof.fence_input`:
+- Statement `FvdepLedger.Rows.FenceClaims.fenceInput` (hash 0x75c5e282), proved by `FvdepAudit.Grow.Download.Proof.fence_input`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (n : Nat) (url : String) (b : ByteArray) (h : String)
@@ -10625,7 +10635,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Choice.write next ops refs out →
       ∃ a, FvdepAudit.Grow.Move.Spec.FirstN st.attempts n a ∧ a.ended = none ∧ now < a.lease
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0xdc228595), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
@@ -10637,7 +10647,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
         FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -10701,7 +10711,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `finish <n> --decline|--abandon <reason>` | `attach <n>` = `FinishRun` (`finishOrder`: S1's root, created when absent; S4's state, S5's settings, B6's clock, then A4's fence at that reading — `finish`: attempt `n` open + live; `attach`: open + live, or ended other than `superseded` —, a refusal = its line; F3's listings of the attempt's directories, R3's intake of its `drop/` (the names + kinds + sizes checked, then each file read whole), then A2's commit with F1's floor + F3's sweep, every read its premise); an interrupted run = a prefix of a completed one (`finishPrefix`); every effect = one `FinishAllowed` names: attempt `n`'s listings + drop reads, the commit step's lock, read, replace + sweep, a removal of one of attempt `n`'s unnamed files, its `record/files/` + a copy there, no request or git call (`finishAllowed`); a commit's write = the mode's change at the commit's clock reading over the re-read state — the fence passing, the drop's new files (at least one for `attach`) —, the removals + copies, no ref (`finishCommit`); nothing written = an `attach` whose drop holds no new file (`attachKeep`); a write follows the fence passing at that reading (`fenceFinish`, `fenceAttach`); every text write = escaped lines (`finishLines`); a parsed `finish` | `attach` line runs this plan over SHA-256 (`cliGrowRoutes`). Data tier, tested (`lake test` GrowFinishT, tester-16's attempt + drop groups): the drop's refusal texts, the lines.
 - Subject: `FvdepCore.Grow.Finish.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Finish.plan`
-- Statement `FvdepLedger.Rows.FinishClaims.finishOrder` (hash 0xc73f9fde), proved by `FvdepAudit.Grow.Finish.Proof.finish_exact`:
+- Statement `FvdepLedger.Rows.FinishClaims.finishOrder` (hash 0x62e4bd86), proved by `FvdepAudit.Grow.Finish.Proof.finish_exact`:
 
   ```lean
   ∀ (sha : ByteArray → String) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10709,7 +10719,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Finish.plan sha m n).Runs evs (some code) ↔
       FvdepAudit.Grow.Finish.Spec.FinishRun sha m n evs code
   ```
-- Statement `FvdepLedger.Rows.FinishClaims.finishPrefix` (hash 0xbec0f77c), proved by `FvdepAudit.Grow.Finish.Proof.finish_prefix`:
+- Statement `FvdepLedger.Rows.FinishClaims.finishPrefix` (hash 0xf7472a0b), proved by `FvdepAudit.Grow.Finish.Proof.finish_prefix`:
 
   ```lean
   ∀ (sha : ByteArray → String) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10717,7 +10727,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Finish.plan sha m n).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Finish.Spec.FinishRun sha m n (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.FinishClaims.finishAllowed` (hash 0x34237247), proved by `FvdepAudit.Grow.Finish.Proof.finish_allowed`:
+- Statement `FvdepLedger.Rows.FinishClaims.finishAllowed` (hash 0xf801a6c4), proved by `FvdepAudit.Grow.Finish.Proof.finish_allowed`:
 
   ```lean
   ∀ (sha : ByteArray → String) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10726,7 +10736,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Finish.Spec.FinishAllowed n x.fst
   ```
-- Statement `FvdepLedger.Rows.FinishClaims.finishCommit` (hash 0xdfa754ae), proved by `FvdepAudit.Grow.Finish.Proof.finish_commit`:
+- Statement `FvdepLedger.Rows.FinishClaims.finishCommit` (hash 0xdbc16e5d), proved by `FvdepAudit.Grow.Finish.Proof.finish_commit`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10737,7 +10747,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Choice.write next ops refs out →
       FvdepAudit.Grow.Finish.Spec.FinishCommitS cfg m n items d st now next ops refs out
   ```
-- Statement `FvdepLedger.Rows.FinishClaims.attachKeep` (hash 0x6911879a), proved by `FvdepAudit.Grow.Finish.Proof.attach_keep`:
+- Statement `FvdepLedger.Rows.FinishClaims.attachKeep` (hash 0xa3b2a6f2), proved by `FvdepAudit.Grow.Finish.Proof.attach_keep`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10746,7 +10756,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Grow.Finish.decide cfg m n items d st now = FvdepCore.Grow.Choice.keep out →
       FvdepAudit.Grow.Finish.Spec.KeepS m n items st now out
   ```
-- Statement `FvdepLedger.Rows.FinishClaims.finishLines` (hash 0x40b1198b), proved by `FvdepAudit.Grow.Finish.Proof.finish_lines`:
+- Statement `FvdepLedger.Rows.FinishClaims.finishLines` (hash 0xb9da0db), proved by `FvdepAudit.Grow.Finish.Proof.finish_lines`:
 
   ```lean
   ∀ (sha : ByteArray → String) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10762,7 +10772,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.FenceClaims.fenceFinish` (hash 0x8fc1d83d), proved by `FvdepAudit.Grow.Finish.Proof.fence_finish`:
+- Statement `FvdepLedger.Rows.FenceClaims.fenceFinish` (hash 0x3fa0e2), proved by `FvdepAudit.Grow.Finish.Proof.fence_finish`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (why : String) (m : FvdepCore.Grow.Finish.Mode) (n : Nat)
@@ -10774,7 +10784,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Grow.Choice.write next ops refs out →
         ∃ a, FvdepAudit.Grow.Move.Spec.FirstN st.attempts n a ∧ a.ended = none ∧ now < a.lease
   ```
-- Statement `FvdepLedger.Rows.FenceClaims.fenceAttach` (hash 0xaed9d0cc), proved by `FvdepAudit.Grow.Finish.Proof.fence_attach`:
+- Statement `FvdepLedger.Rows.FenceClaims.fenceAttach` (hash 0x85775fa8), proved by `FvdepAudit.Grow.Finish.Proof.fence_attach`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (n : Nat) (items : List FvdepCore.Grow.Drop.Item)
@@ -10788,7 +10798,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           (a.ended = none ∧ now < a.lease ∨
             ∃ e, a.ended = some e ∧ e.result ≠ FvdepCore.Grow.Result.superseded)
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0xdc228595), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
@@ -10800,7 +10810,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
         FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -10864,7 +10874,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: R3's intake of an attempt's `drop/` runs exactly as `DropS` (`dropIntake`: the listing, the entries checked in name order — plain UTF-8 names, `admission.txt` reserved, regular files of at most 64 MiB, at most 64 names, 256 MiB in all —, then each file read whole); at the commit the items meet the attempt's recorded files as `freshS` (`dropFresh`: a recorded name with the same size + SHA-256 = nothing, with others = the batch refused). The texts = tested presentation (`lake test` GrowFinishT, tester-16's drop group).
 - Subject: `FvdepCore.Grow.Drop.intake`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowDropClaims.dropIntake` (hash 0xf78bcd68), proved by `FvdepAudit.Grow.Drop.Proof.runs_intake`:
+- Statement `FvdepLedger.Rows.GrowDropClaims.dropIntake` (hash 0x690e7943), proved by `FvdepAudit.Grow.Drop.Proof.runs_intake`:
 
   ```lean
   ∀ (sha : ByteArray → String) (root : String) (n : Nat)
@@ -10876,7 +10886,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ((FvdepCore.Grow.Drop.intake sha root n k).Runs evs (some res) ↔
         FvdepAudit.Grow.Drop.Spec.DropS sha root n evs res P)
   ```
-- Statement `FvdepLedger.Rows.GrowDropClaims.dropFresh` (hash 0x707ea8a6), proved by `FvdepAudit.Grow.Drop.Proof.fresh_eq`:
+- Statement `FvdepLedger.Rows.GrowDropClaims.dropFresh` (hash 0xbd95a6fb), proved by `FvdepAudit.Grow.Drop.Proof.fresh_eq`:
 
   ```lean
   ∀ (fs : List FvdepCore.Grow.Rec) (is : List FvdepCore.Grow.Drop.Item),
@@ -10892,21 +10902,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `admit <n>` = `GrowAdmitRun` (`growAdmitOrder`: S1's root, created when absent; S4's state, S5's settings, B6's clock, then A4's fence at that reading — attempt `n` open + live —, a refusal = its line; the admit lock `attempts/<n>/.admit.lock` (held elsewhere = `busy`), released on every path past it; attempt `n`'s leftover admission directories' removal issued; R0 = `refs/heads/attempt/<n>`'s commit (exit 1 with nothing printed = no draft); the attempt's base an ancestor of R0; G3's delta — a refused path = R2's growth stop, committed at once with no admission run —; the base's `index.json` (G2's reads at the base: `Base.indexAt`, data tier); `registry.json` + `package.tgz` re-hashed against the recorded SHA-256 + the document's SHA-512 integrity; F3's listings, R3's intake, F1's floor; one admission directory, R0's clone + detached checkout, the cache `<state>/cache` (a failure = its line, the directory's removal issued); the admission = A10's bridge under `fvdep admit`'s own arguments (`judgeExact`); its stderr lines at once; the directory's removal issued; R2's class (`classifyExact`); A2's commit with F1's floor + F3's sweep, every read its premise; C2's exit for a written state); an interrupted run = a prefix of a completed one (`growAdmitPrefix`); every effect = one `GrowAdmitAllowed` names (`growAdmitAllowed`); a commit's write = a stop's `stops` entry, or the end with its record, copies + `admitted/<n>` = R0 for `admitted` + `drafted` (`growAdmitCommit`), following the fence passing at the commit's reading (`fenceAdmit`); every text write = escaped lines (`growAdmitLines`); a parsed `admit` line runs this plan over SHA-256 + SHA-512 (`cliGrowRoutes`). Data tier, tested (`lake test` GrowJudgingT, tester-16's admission groups): the base index read, the stored inputs' + the drop's reading, the texts.
 - Subject: `FvdepCore.Grow.Judging.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Judging.plan`
-- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitOrder` (hash 0xf7b37466), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_exact`:
+- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitOrder` (hash 0x3e446f58), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_exact`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     (FvdepCore.Grow.Judging.plan sha sha512 n).Runs evs (some code) ↔
       FvdepAudit.Grow.Judging.Spec.GrowAdmitRun sha sha512 n evs code
   ```
-- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitPrefix` (hash 0x31330574), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_prefix`:
+- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitPrefix` (hash 0x4c851ed7), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_prefix`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs),
     (FvdepCore.Grow.Judging.plan sha sha512 n).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Judging.Spec.GrowAdmitRun sha sha512 n (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitAllowed` (hash 0x690423f8), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_allowed`:
+- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitAllowed` (hash 0xf34d8331), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_allowed`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10915,7 +10925,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Judging.Spec.GrowAdmitAllowed n x.fst
   ```
-- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitCommit` (hash 0xe1896170), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_commit`:
+- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitCommit` (hash 0x4da67b8c), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_commit`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (n : Nat) (tip : FvdepCore.Ids.Commit)
@@ -10928,7 +10938,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       FvdepAudit.Grow.Judging.Spec.GrowAdmitCommitS cfg n tip c out record rh items d st now next ops
         refs lines
   ```
-- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitLines` (hash 0xf9b222f0), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_lines`:
+- Statement `FvdepLedger.Rows.GrowAdmitClaims.growAdmitLines` (hash 0xe4967552), proved by `FvdepAudit.Grow.Judging.Proof.grow_admit_lines`:
 
   ```lean
   ∀ (sha sha512 : ByteArray → String) (n : Nat) (evs : FvdepAudit.Grow.Run.Spec.Evs)
@@ -10944,7 +10954,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.FenceClaims.fenceAdmit` (hash 0xcb852b13), proved by `FvdepAudit.Grow.Judging.Proof.fence_admit`:
+- Statement `FvdepLedger.Rows.FenceClaims.fenceAdmit` (hash 0xb6570be0), proved by `FvdepAudit.Grow.Judging.Proof.fence_admit`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (n : Nat) (tip : FvdepCore.Ids.Commit)
@@ -10956,7 +10966,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         FvdepCore.Grow.Choice.write next ops refs lines →
       ∃ a, FvdepAudit.Grow.Move.Spec.FirstN st.attempts n a ∧ a.ended = none ∧ now < a.lease
   ```
-- Statement `FvdepLedger.Rows.AdmissionClaims.judgeExact` (hash 0x4a8f6659), proved by `FvdepAudit.Grow.Admission.Proof.judge_exact`:
+- Statement `FvdepLedger.Rows.AdmissionClaims.judgeExact` (hash 0x3bef1eb2), proved by `FvdepAudit.Grow.Admission.Proof.judge_exact`:
 
   ```lean
   ∀ (h : ByteArray → String) (lim : FvdepCore.Admit.Plan.Limits) (p : FvdepCore.Judge.VProfile)
@@ -10965,7 +10975,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.Admission.judge h lim p dir rev).Runs evs (some j) ↔
       FvdepAudit.Grow.Admission.Spec.JudgeRun h lim p dir rev evs j
   ```
-- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExact` (hash 0xc61e6cbd), proved by `FvdepAudit.Grow.Classify.Proof.classify_exact`:
+- Statement `FvdepLedger.Rows.GrowClassifyClaims.classifyExact` (hash 0x869fa985), proved by `FvdepAudit.Grow.Classify.Proof.classify_exact`:
 
   ```lean
   ∀ (key : String) (base : FvdepCore.Index.IndexFile) (sha : String)
@@ -10973,7 +10983,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     FvdepCore.Grow.Classify.classify key base sha j = cl ↔
       FvdepAudit.Grow.Classify.Spec.ClassS key base sha j cl
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0xdc228595), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
@@ -10985,7 +10995,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
         FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -11049,7 +11059,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `for-each-ref`'s output is read exactly: git's measured layout of well-formed refs (40 lowercase hex, SP, a `refs/heads/` name of bytes above the space but DEL, LF), in the listing's order, anything outside the layout refused (`refsReadExact`; the names' ascending order = git's, measured, not checked); an attempt number = exactly the canonical digits (`Ids.decimal`, shared) of a number >= 1 (`refsDecimalExact`); growth's ref names = exactly `refs/heads/attempt/<n>` + `refs/heads/admitted/<n>` (`refsOursExact`). Tested (`lake test` GrowStatusT): the reader's refusal classes, the names.
 - Subject: `FvdepCore.Grow.Refs.read`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowStatusClaims.refsReadExact` (hash 0xf53a2851), proved by `FvdepAudit.Grow.Refs.Proof.read_exact`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.refsReadExact` (hash 0x56754384), proved by `FvdepAudit.Grow.Refs.Proof.read_exact`:
 
   ```lean
   ∀ (b : ByteArray) (rs : List FvdepCore.Grow.Refs.Ref),
@@ -11057,13 +11067,13 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       b.data.toList = FvdepAudit.Grow.Refs.Spec.layoutS rs ∧
         ∀ (r : FvdepCore.Grow.Refs.Ref), r ∈ rs → FvdepAudit.Grow.Refs.Spec.RefWF r
   ```
-- Statement `FvdepLedger.Rows.GrowStatusClaims.refsDecimalExact` (hash 0x93e11fff), proved by `FvdepAudit.Grow.Refs.Proof.decimal_exact`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.refsDecimalExact` (hash 0x5ef36366), proved by `FvdepAudit.Grow.Refs.Proof.decimal_exact`:
 
   ```lean
   ∀ (s : List UInt8) (n : Nat),
     FvdepCore.Grow.Refs.decimal s = some n ↔ s = FvdepCore.Library.digits n ∧ 0 < n
   ```
-- Statement `FvdepLedger.Rows.GrowStatusClaims.refsOursExact` (hash 0xdb674711), proved by `FvdepAudit.Grow.Refs.Proof.ours_exact`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.refsOursExact` (hash 0xe08d6270), proved by `FvdepAudit.Grow.Refs.Proof.ours_exact`:
 
   ```lean
   ∀ (name : List UInt8) (k : FvdepCore.Grow.Refs.Kind) (n : Nat),
@@ -11080,21 +11090,21 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `status` = `StatusRun` (`growStatusOrder`: S1's root — an absent one = its one line, exit 0, nothing created —, S4's state, S5's settings, S6's snapshot, B6's clock, the free space, G4's repository reads, F3's listings, then the report's lines + its exit: 2 while a record is damaged); an interrupted run = a prefix of a completed one (`growStatusPrefix`); every effect = one `StatusAllowed` names: read-only, each git run one of G4's three reads under G1's options, each listing F3's (`growStatusAllowed`); a ref listing's run gives refs exactly when it ended by itself within its bounds with exit 0 + its whole stdout reads as them (`refsSeenExact`); every text write = escaped lines (`growStatusLines`); the report = `reportS` (`growStatusReport`: B1's used minutes, the open attempt + its lost ref, the 10 latest ends, G4's verdicts, the oldest unmerged age, F3's orphans + damaged records); a parsed `status` line runs this plan (`cliGrowRoutes`). Data tier, tested (`lake test` GrowStatusT, tester-16's status cases): `main`'s reading, the texts.
 - Subject: `FvdepCore.Grow.Overview.plan`
 - Path: `FvdepIO.Grow.main` → `FvdepCore.Grow.Cli.plan` → `FvdepCore.Grow.Overview.plan`
-- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusOrder` (hash 0x9f4945b2), proved by `FvdepAudit.Grow.Overview.Proof.plan_exact`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusOrder` (hash 0x4d8a310), proved by `FvdepAudit.Grow.Overview.Proof.plan_exact`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
     (FvdepCore.Grow.Overview.plan sha).Runs evs (some code) ↔
       FvdepAudit.Grow.Overview.Spec.StatusRun sha evs code
   ```
-- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusPrefix` (hash 0x7a5f6f32), proved by `FvdepAudit.Grow.Overview.Proof.plan_prefix`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusPrefix` (hash 0x250302b4), proved by `FvdepAudit.Grow.Overview.Proof.plan_prefix`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs),
     (FvdepCore.Grow.Overview.plan sha).Runs evs none →
       ∃ rest code, FvdepAudit.Grow.Overview.Spec.StatusRun sha (evs ++ rest) code
   ```
-- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusAllowed` (hash 0x4efd6bd0), proved by `FvdepAudit.Grow.Overview.Proof.status_allowed`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusAllowed` (hash 0x26d2a90e), proved by `FvdepAudit.Grow.Overview.Proof.status_allowed`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
@@ -11102,7 +11112,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ∀ (x : FvdepCore.Eff × FvdepCore.Response),
         x ∈ evs → FvdepAudit.Grow.Overview.Spec.StatusAllowed x.fst
   ```
-- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusLines` (hash 0x535ddb7e), proved by `FvdepAudit.Grow.Overview.Proof.status_lines`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusLines` (hash 0x3daca520), proved by `FvdepAudit.Grow.Overview.Proof.status_lines`:
 
   ```lean
   ∀ (sha : ByteArray → String) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : Option UInt32),
@@ -11117,14 +11127,14 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
                     l ∈ ls →
                       ∀ (c : Char), c ∈ l.toList → ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
   ```
-- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusReport` (hash 0xff6553e2), proved by `FvdepAudit.Grow.Overview.Proof.judge_exact`:
+- Statement `FvdepLedger.Rows.GrowStatusClaims.growStatusReport` (hash 0x6f1ae679), proved by `FvdepAudit.Grow.Overview.Proof.judge_exact`:
 
   ```lean
   ∀ (cfg : FvdepCore.Grow.Config) (st : FvdepCore.Grow.State) (snap : Option FvdepCore.Grow.Snapshot)
     (s : FvdepCore.Grow.Overview.Seen),
     FvdepCore.Grow.Overview.judge cfg st snap s = FvdepAudit.Grow.Overview.Spec.reportS cfg st snap s
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.refsSeenExact` (hash 0x223ddd71), proved by `FvdepAudit.Grow.Pin.Proof.refs_seen_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.refsSeenExact` (hash 0x910ad860), proved by `FvdepAudit.Grow.Pin.Proof.refs_seen_exact`:
 
   ```lean
   ∀ (root : String) (o : FvdepCore.Grow.GitObs) (rs : List FvdepCore.Grow.Refs.Ref),
@@ -11133,7 +11143,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
         o = FvdepCore.Grow.GitObs.ran (some 0) false out false err ∧
           FvdepCore.Grow.Refs.read out = some rs
   ```
-- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xdc8d5e34), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
+- Statement `FvdepLedger.Rows.GrowCliClaims.cliGrowRoutes` (hash 0xa56fdeb6), proved by `FvdepAudit.Grow.Cli.Proof.plan_routes`:
 
   ```lean
   ∀ (args : List String),
@@ -11197,19 +11207,19 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `rootOk` = S1's form written apart (`rootExact`); a completed run of `rooted` = `RootedRun` (`rootedExact`: the setting, its form, one `lstat`, an absent root created by a writing command alone); the default root's path (`statePins`); a refusal = its lines on stderr alone, exit 2 unless named (`refusalExact`).
 - Subject: `FvdepCore.Grow.rooted`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowRunClaims.rootExact` (hash 0x99b06f61), proved by `FvdepAudit.Grow.Run.Proof.rootOk_iff`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.rootExact` (hash 0x258b8816), proved by `FvdepAudit.Grow.Run.Proof.rootOk_iff`:
 
   ```lean
   ∀ (s : String), FvdepCore.Grow.rootOk s = true ↔ FvdepAudit.Grow.Run.Spec.RootS s
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.rootedExact` (hash 0xfdd2b203), proved by `FvdepAudit.Grow.Run.Proof.runs_rooted`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.rootedExact` (hash 0x10a32035), proved by `FvdepAudit.Grow.Run.Proof.runs_rooted`:
 
   ```lean
   ∀ (writing : Bool) (evs : FvdepAudit.Grow.Run.Spec.Evs) (r : FvdepCore.Grow.Rooted),
     (FvdepCore.Grow.rooted writing).Runs evs (some r) ↔
       FvdepAudit.Grow.Run.Spec.RootedRun writing evs r
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.statePins` (hash 0x6f3041b4), proved by `FvdepAudit.Grow.Pin.Proof.state_pins`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.statePins` (hash 0xb5b74497), proved by `FvdepAudit.Grow.Pin.Proof.state_pins`:
 
   ```lean
   FvdepCore.Grow.defaultRoot = "/srv/data/fvdep/growth" ∧
@@ -11221,7 +11231,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               rankingSize := 200, resolveLimit := 50 } ∧
           { }.floor = none ∧ { }.sweep = false
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.refusalExact` (hash 0x7d507e2a), proved by `FvdepAudit.Grow.Pin.Proof.refusal_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.refusalExact` (hash 0xdd12d089), proved by `FvdepAudit.Grow.Pin.Proof.refusal_exact`:
 
   ```lean
   ∀ (ls : List String) (c : UInt32),
@@ -11238,7 +11248,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `commit` = `CommitRun` (`commitExact`: the state lock, the re-read state, the clock, the decision, F1's floor at the commit, S7, the publish phase, the replace, F3's sweep; the lock released on every path once held); `clockStop` = B6's rule over every recorded time (`clockExact`); `capacityStop` = S7's rule (`capacityExact`); `floorStop` = F1's rule (`floorExact`); a completed run of the shared step `commitOn` = `CommitOnRun` (`commitOnExact`: the re-read state judged by the command's premise first — another read = the lock released, then the command's continuation, unless S4's read finds it damaged —; a write's files, then its refs, then the state); the literals these relations share with the code: the lock's path, the empty state, the default settings, a commit's default options (`statePins`), the read + output caps + a git run's time (`capsExact`), the refs phase's argvs (`refArgsExact`). The lock's release = an effect the plan issues; its physical release (the descriptor's close) = residue `growth-io`.
 - Subject: `FvdepCore.Grow.commit`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitExact` (hash 0xb488326), proved by `FvdepAudit.Grow.Run.Proof.runs_commit`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitExact` (hash 0x60d230fc), proved by `FvdepAudit.Grow.Run.Proof.runs_commit`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard)
@@ -11247,7 +11257,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     (FvdepCore.Grow.commit root g decide).Runs evs (some res) ↔
       FvdepAudit.Grow.Run.Spec.CommitRun root g decide evs res
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0x7245a79), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.commitOnExact` (hash 0xdc228595), proved by `FvdepAudit.Grow.Run.Proof.runs_commitOn`:
 
   ```lean
   ∀ (root : String) (g : FvdepCore.Grow.Guard) (same : FvdepCore.Project.FileObs → Bool)
@@ -11259,25 +11269,25 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
       ((FvdepCore.Grow.commitOn root g same changed decide).Runs evs (some res) ↔
         FvdepAudit.Grow.Run.Spec.CommitOnRun root g same Changed decide evs res)
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.clockExact` (hash 0xa7f8394f), proved by `FvdepAudit.Grow.Run.Proof.clockStop_none`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.clockExact` (hash 0x79e142f1), proved by `FvdepAudit.Grow.Run.Proof.clockStop_none`:
 
   ```lean
   ∀ (st : FvdepCore.Grow.State) (now : Nat),
     FvdepCore.Grow.clockStop st now = none ↔ FvdepAudit.Grow.Run.Spec.ClockOkS st now
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.capacityExact` (hash 0xb9627b54), proved by `FvdepAudit.Grow.Run.Proof.capacityStop_none`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.capacityExact` (hash 0xce12654c), proved by `FvdepAudit.Grow.Run.Proof.capacityStop_none`:
 
   ```lean
   ∀ (next : FvdepCore.Grow.State) (size : Nat),
     FvdepCore.Grow.capacityStop next size = none ↔ FvdepAudit.Grow.Run.Spec.CapOkS next size
   ```
-- Statement `FvdepLedger.Rows.GrowRunClaims.floorExact` (hash 0x24576608), proved by `FvdepAudit.Grow.Run.Proof.floorStop_none`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.floorExact` (hash 0x55bdb001), proved by `FvdepAudit.Grow.Run.Proof.floorStop_none`:
 
   ```lean
   ∀ (root : String) (m f : Nat),
     FvdepCore.Grow.floorStop root m (Except.ok f) = none ↔ FvdepAudit.Grow.Run.Spec.FloorOkS m f
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.statePins` (hash 0x6f3041b4), proved by `FvdepAudit.Grow.Pin.Proof.state_pins`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.statePins` (hash 0xb5b74497), proved by `FvdepAudit.Grow.Pin.Proof.state_pins`:
 
   ```lean
   FvdepCore.Grow.defaultRoot = "/srv/data/fvdep/growth" ∧
@@ -11289,7 +11299,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
               rankingSize := 200, resolveLimit := 50 } ∧
           { }.floor = none ∧ { }.sweep = false
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.capsExact` (hash 0x1e950e63), proved by `FvdepAudit.Grow.Pin.Proof.caps_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.capsExact` (hash 0x856b01c2), proved by `FvdepAudit.Grow.Pin.Proof.caps_exact`:
 
   ```lean
   FvdepCore.Grow.stateCap = 16777216 ∧
@@ -11299,7 +11309,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           FvdepCore.Grow.refCap = 16777216 ∧
             FvdepCore.Grow.updateCap = 4096 ∧ FvdepCore.Grow.Base.secs = 60
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.refArgsExact` (hash 0x770febaf), proved by `FvdepAudit.Grow.Pin.Proof.ref_args_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.refArgsExact` (hash 0xf2e6292a), proved by `FvdepAudit.Grow.Pin.Proof.ref_args_exact`:
 
   ```lean
   ∀ (name oid : String),
@@ -11311,7 +11321,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
           ["update-ref", "--no-deref", "--end-of-options", name, oid,
             "0000000000000000000000000000000000000000"]
   ```
-- Statement `FvdepLedger.Rows.GrowPinClaims.endedExact` (hash 0x984c1c8f), proved by `FvdepAudit.Grow.Pin.Proof.ended_exact`:
+- Statement `FvdepLedger.Rows.GrowPinClaims.endedExact` (hash 0x4910add6), proved by `FvdepAudit.Grow.Pin.Proof.ended_exact`:
 
   ```lean
   ∀ (o : FvdepCore.Grow.GitObs) (n : Nat) (out err : ByteArray),
@@ -11328,7 +11338,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: A completed run of `emit o` = stdout's lines (when any), then stderr's (when any), the exit = `o`'s (`emitExact`).
 - Subject: `FvdepCore.Grow.emit`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.GrowRunClaims.emitExact` (hash 0xbb7b4ad4), proved by `FvdepAudit.Grow.Run.Proof.runs_emit`:
+- Statement `FvdepLedger.Rows.GrowRunClaims.emitExact` (hash 0x797b63e7), proved by `FvdepAudit.Grow.Run.Proof.runs_emit`:
 
   ```lean
   ∀ (o : FvdepCore.Grow.Outcome) (evs : FvdepAudit.Grow.Run.Spec.Evs) (code : UInt32),
@@ -11361,7 +11371,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## Trusted residue
 
 - `interpreter` — the IO interpreter's effect → primitive mapping (`FvdepIO.Run`): an IO primitive has no Lean semantics to prove against; the U1 K2 smoke cases test the output mapping (full device, broken pipe) (ruling: "the IO interpreter's effect → primitive mapping (tested)")
-- `profile-table` — the implementation profile's v1 table (`FvdepCore.Profile.Table`: K's kinds + their atom sets + slot rules, S, the generated declaration names, the deriving classes): data has no behaviour to prove; contract U6's layer 2: reviewed against researcher-16's lists + each kind's parser tokens (every leftover token classed), pinned by R's planted modules (`lake test` ProfileC; tester-8's suite from U6-C) + U6-D's freeze probe (ruling: "the v1 table = reviewed kernel data (residue `profile-table`)")
+- `profile-table` — the implementation profile's table (`FvdepCore.Profile.Table`: K's kinds + their atom sets + slot rules, S, the generated declaration names, the deriving classes): data has no behaviour to prove; contract U6's layer 2: reviewed against researcher-16's lists + each kind's parser tokens (every leftover token classed), pinned by R's planted modules (`lake test` ProfileC; tester-8's suite from U6-C) + U6-D's freeze probe (ruling: "the implementation profile's table = reviewed kernel data (residue `profile-table`)")
 - `lean-parser` — the profile's parse: `fvdep-parse` (`FvdepIO.Parse`: the request + sources read at `/fvdep/src`, the digests compared, Lean's `parseHeader` + `parseCommand` under each module's grammar — `importModules (loadExts := true)` over the toolchain's modules at `/fvdep/sysroot` alone, each clean header's toolchain imports first read present at Lean's module path there (I1) —, P5's failures read from the message log, the `Syntax` → tree conversion under P6's caps + C1's cap location, the record written) + the supervisor's in-process header reads of trusted library modules (`FvdepIO.Profile.headerImports`): Lean's parser + the `Syntax` projection have no fvdep-owned semantics to prove against (contract U6 N): that the checked tree = the tree the build elaborates is the residue; the walk + the batch's conclusion over the observed trees are claimed (rows `FvdepCore.Profile.*`); tested by tester-8's blind suite (stage `profile-suite`: R's planted modules, the caps at their limits + one over, the step faults, the records) + `lake test` ProfileC (a 20,000-term left-nested chain past `depth`, non-UTF-8 bytes, an import the toolchain lacks, each table form on Lean's own trees) (ruling: "the Lean parser + the `Syntax` projection (residue `lean-parser`)")
 - `runtime` — Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives): the toolchain is trusted (Decisions `Self-verification scope`) (ruling: "Lean compiler + runtime")
 - `os` — OS, filesystem + process semantics: outside Lean; fvdep's effects reach them through the interpreter (ruling: "OS, filesystem + process semantics")
@@ -11373,7 +11383,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - `bwrap` — bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3): an OS tool with no Lean semantics; the claims hold the arguments fvdep builds against a model of bwrap's reading, written from its manual (bubblewrap 0.11.1); the CI smoke + U5-B's isolation tests (G1) check the real tool on vflab + the CI runner (ruling: "bwrap")
 - `lean-toolchain` — `lean` + `leanexport` as processes: a compile's exit code (Lean refusing its input exits 1), its outputs + diagnostics, the export's bytes: the toolchain is trusted (Decisions `Self-verification scope`: Lean parser, elaborator + exporter); P5's verdicts map its exit codes, tested by tester-6's blind suite through `fvdep-dev` (U5-D) (ruling: "Lean parser, elaborator + exporter")
 - `cache-fs` — the build cache's filesystem effects: publication (temp, fsync, rename, directory fsync), per-key locks + pins, the observed entry listings + use stamps eviction + validation decide over: filesystem semantics have no Lean model here; the pure policies decide over observed state (K5, K6), the effects are tested by K7's work counts + tester-6's cache cases (U5-C) (ruling: "the build cache's filesystem effects")
-- `kernels` — the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints: external checkers fvdep runs, trusted by diversity (Decisions `Verification profile`: Lean's default kernel, con-leche's machine-checked consistency theorem for `--verified`, NanoDa an independent implementation); K2's table maps each exit code + output (texts from the 4.35 sources, each class measured on the pinned binaries: C's raw controls, stage `verification-canaries`, + `R.forged`); C's canaries run each against known-good + known-false inputs (ruling: "kernels (diversity above)")
+- `kernels` — the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints: external checkers fvdep runs, trusted by diversity (Decisions `Verification profile`: Lean's default kernel, con-leche's machine-checked consistency theorem for `--verified`, NanoDa an independent implementation); K2's table maps each exit code + output (texts from the toolchain's sources, each class measured on the pinned binaries: C's raw controls, stage `verification-canaries`, + `R.forged`); C's canaries run each against known-good + known-false inputs (ruling: "kernels (diversity above)")
 - `export-parse` — each other kernel's own reading of the export file: con-leche's + NanoDa's parsers of e2 (fvdep's reader = Lean's `LeanExport.parseStream` on the accepted subset, X9): the other kernels' parsers are their own code, outside fvdep: X9 differential-tests fvdep's projection against Lean's reader alone (`lake test` over the `export-decode` corpus + the launch exports); C's canaries reach each kernel's parser on known-good + known-false inputs (ruling: "the other kernels' parsers assumed (residue `export-parse`)")
 - `toolchain-install` — the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind: the user's own files + fvdep's own cache record (contract U7 K4: a modification of one's own toolchain or cache that keeps T1's stat stamp is outside the threat model); T1's stamp + K4's per-command rehash of the three binaries (ruling: "premise `toolchain-install`")
 - `kernel-steps` — `FvdepIO.Judge`'s IO: the three kernel binaries hashed, e2 + NanoDa's config + D3's stubs staged into a fresh directory (the copy re-hashed), each kernel step through `FvdepIO.Sandbox.run`: filesystem + process effects without a Lean model; the pin decision (`pinCheck`) + the status table (`kernelStatus`) are pure + claimed; the IO is tested by `lake test`'s `judge D3` stub kernels through the real runner + `judge K4` on the installed toolchain (vflab + CI) (ruling: "the IO interpreter's effect → primitive mapping (tested)")

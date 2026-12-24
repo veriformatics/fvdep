@@ -160,8 +160,8 @@ for sample, mutation in MALFORMED.items():
 def misbinding(v: dict[str, Any], batch: Sources, change_: str, alternate: str = "a" * 64) -> str:
     match change_:
         case "profile":
-            v["profile"] = "fvdep/profile/2"
-            return "names profile fvdep/profile/2"
+            v["profile"] = "fvdep/profile/0"
+            return "names profile fvdep/profile/0"
         case "request":
             expected = v["request"]
             v["request"] = alternate

@@ -9,7 +9,7 @@ The library holds the specifications in Lean 4. You write the implementation and
 ## What you need
 
 - Linux on x86-64.
-- Lean 4.35.0, installed with [elan](https://github.com/leanprover/elan). The release includes the
+- Lean 4.37.1, installed with [elan](https://github.com/leanprover/elan). The release includes the
   three proof checkers that fvdep runs on every proof.
 - bubblewrap 0.8.0 or later. Your system must let it create user namespaces, because fvdep builds
   and checks each proof in a sandbox.

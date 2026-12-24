@@ -57,7 +57,7 @@ def recordOf (b : ByteArray) : Record :=
         (List.range (byteOf b (10 + k) % 3)).map fun j => moduleOf (byteOf b (14 + j))⟩
   { modules := ms
     outcome := outcomeOf b 20
-    profile := pick ["fvdep/profile/1", "fvdep/profile/2", ""] (byteOf b 30)
+    profile := pick ["fvdep/profile/2", "fvdep/profile/1", ""] (byteOf b 30)
     recipe := pick ["consumer/1", "library/1"] (byteOf b 31)
     request := digestOf (byteOf b 32) }
 
@@ -72,7 +72,7 @@ def requestOf (b : ByteArray) : Request :=
       names.map fun m =>
         ⟨m, if byteOf b 49 % 5 == 0 then "x.lean" else modulePath m,
           digestOf (byteOf b 50 + m.length)⟩
-    profile := "fvdep/profile/1"
+    profile := "fvdep/profile/2"
     recipe := if byteOf b 51 % 7 == 0 then "consumer/1" else role.recipe
     role
     toolchain := digestOf (byteOf b 52) }
@@ -89,7 +89,7 @@ def profileTarget (b : ByteArray) : UInt8 :=
     let s := b.extract 1 b.size
     let req := requestOf (ByteArray.mk #[1, 1, 2, 3])
     let bound :=
-      match intake "fvdep/profile/1" req (digestOf 0) s with
+      match intake "fvdep/profile/2" req (digestOf 0) s with
       | .ok _ => (readRecord s).isSome
       | .error _ => true
     let ok :=

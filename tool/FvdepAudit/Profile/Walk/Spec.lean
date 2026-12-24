@@ -169,7 +169,7 @@ def atomRules (start : Pos) (o : Occ) : List Finding :=
   match o.1, ownerOf o.2 with
   | .atom a _, some r =>
     match r.shape with
-    | .doc _ | .literal => []
+    | .doc _ | .docBody | .literal => []
     | _ => if r.atoms.contains a then [] else [mk (locOf start o.1 o.2) "atom" [dotted r.kind, a]]
   | _, _ => []
 

@@ -18,7 +18,7 @@ theorem canonical_invariants : (v : Value) → keysAscend v = true → canon v =
   | .obj ms, h => by
     simp only [keysAscend, Bool.and_eq_true, decide_eq_true_eq] at h
     have hi := canonicalMembers_invariants ms h.2
-    have hn : (ms.map (·.1)).Nodup := h.1.imp String.ne_of_lt
+    have hn : (ms.map (·.1)).Nodup := h.1.imp Std.ne_of_lt
     have hs : ms.Pairwise (fun a b => decide (a.1 ≤ b.1) = true) := by
       apply (List.pairwise_map.mp h.1).imp
       intro a b hab

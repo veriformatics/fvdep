@@ -13,9 +13,7 @@ open FvdepCore.Evidence FvdepCore.Phase FvdepCore.Sandbox FvdepCore.Judge
 theorem bytesAre_iff (s : String) (b : ByteArray) :
     bytesAre s b = true ↔ b.data.toList = utf8 s := by simp only [bytesAre, utf8, beq_iff_eq]
 
-theorem bytesAre_empty (b : ByteArray) : bytesAre "" b = true ↔ b.data.toList = [] := by
-  rw [bytesAre_iff]
-  simp [utf8]
+theorem utf8_empty : utf8 "" = [] := by simp [utf8]
 
 theorem bytesStart_iff (p : String) (b : ByteArray) :
     bytesStart p b = true ↔ utf8 p <+: b.data.toList := by
@@ -84,22 +82,243 @@ theorem isConAccept_iff (b : ByteArray) :
   simp only [isConAccept, Bool.and_eq_true, List.isPrefixOf_iff_prefix, List.isSuffixOf_iff_suffix,
     decide_eq_true_eq, List.all_eq_true, hd, utf8, and_assoc]
 
+/-! ## con-leche's statistics -/
+
+theorem afterLf_some :
+    ∀ {xs rest : List UInt8}, afterLf xs = some rest → ∃ l, 10 ∉ l ∧ xs = l ++ 10 :: rest
+  | [], _, h => nomatch h
+  | b :: xs, rest, h => by
+    unfold afterLf at h
+    split at h
+    · next hb =>
+        cases h
+        exact ⟨[], by simp, by simpa using hb⟩
+    · next hb =>
+        obtain ⟨l, hl, rfl⟩ := afterLf_some h
+        refine ⟨b :: l, ?_, rfl⟩
+        simp only [List.mem_cons, not_or]
+        exact ⟨fun e => hb (by simp [← e]), hl⟩
+
+theorem afterLf_line :
+    ∀ {l : List UInt8} (rest : List UInt8), 10 ∉ l → afterLf (l ++ 10 :: rest) = some rest
+  | [], _, _ => by simp [afterLf]
+  | b :: l, rest, h => by
+    simp only [List.mem_cons, not_or] at h
+    have hb : (b == 10) = false := by simpa using fun e : b = 10 => h.1 e.symm
+    simp only [List.cons_append, afterLf, hb, Bool.false_eq_true, ↓reduceIte]
+    exact afterLf_line rest h.2
+
+/-- A text without an LF that begins a stream lies within the stream's first line. -/
+theorem prefix_line :
+    ∀ {p l : List UInt8} {rest : List UInt8}, 10 ∉ p → p <+: l ++ 10 :: rest → p <+: l
+  | [], _, _, _, _ => List.nil_prefix
+  | a :: p, [], _, hp, h => by
+    simp only [List.nil_append, List.cons_prefix_cons] at h
+    exact absurd (by simp [h.1]) hp
+  | a :: p, b :: l, rest, hp, h => by
+    simp only [List.cons_append, List.cons_prefix_cons] at h ⊢
+    simp only [List.mem_cons, not_or] at hp
+    exact ⟨h.1, prefix_line hp.2 h.2⟩
+
+theorem conStats_line : 10 ∉ utf8 conStats := by decide +kernel
+
+/-- `isReceipt` = the stream begins with `conHead`, one or more digits, `conHoist`. -/
+theorem isReceipt_iff (xs : List UInt8) :
+    isReceipt xs = true ↔
+      ∃ ds rest : List UInt8,
+        ds ≠ [] ∧
+          (∀ d ∈ ds, isDigitByte d = true) ∧ xs = utf8 conHead ++ ds ++ utf8 conHoist ++ rest := by
+  have hsp : ∃ t, utf8 conHoist = 32 :: t := ⟨(utf8 conHoist).drop 1, by decide +kernel⟩
+  obtain ⟨t, ht⟩ := hsp
+  unfold isReceipt
+  simp only [Bool.and_eq_true, List.isPrefixOf_iff_prefix, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff]
+  constructor
+  · rintro ⟨⟨⟨r, rfl⟩, hne⟩, ⟨rest, hr⟩⟩
+    simp only [List.drop_left] at hne hr
+    refine ⟨r.takeWhile isDigitByte, rest, hne, List.all_eq_true.mp List.all_takeWhile, ?_⟩
+    rw [List.append_assoc, List.append_assoc]
+    show _ = _ ++ (_ ++ (conHoist.toUTF8.data.toList ++ rest))
+    rw [hr, List.takeWhile_append_dropWhile]
+    rfl
+  · rintro ⟨ds, rest, hne, hds, rfl⟩
+    have hd :
+      (utf8 conHead ++ ds ++ utf8 conHoist ++ rest).drop conHead.toUTF8.data.toList.length =
+        ds ++ (utf8 conHoist ++ rest) := by
+      rw [List.append_assoc, List.append_assoc]
+      exact List.drop_left
+    have h32 : isDigitByte 32 = false := by decide
+    rw [hd, List.takeWhile_append_of_pos hds, List.dropWhile_append_of_pos hds, ht]
+    simp only [List.cons_append, List.takeWhile_cons, List.dropWhile_cons, h32, Bool.false_eq_true,
+      ↓reduceIte, List.append_nil]
+    refine ⟨⟨?_, hne⟩, ?_⟩
+    · rw [List.append_assoc, List.append_assoc]
+      exact List.prefix_append _ _
+    · exact
+        ⟨rest, by
+          rw [show conHoist.toUTF8.data.toList = 32 :: t from ht]; rfl⟩
+
+theorem digit_iff (d : UInt8) : isDigitByte d = true ↔ 48 ≤ d ∧ d ≤ 57 := by simp [isDigitByte]
+
+/-- One line's note, read off the stream it begins. -/
+theorem receipt_line {l rest : List UInt8} (hl : 10 ∉ l) :
+    isReceipt (l ++ 10 :: rest) = true ↔ ReceiptLine l := by
+  rw [isReceipt_iff]
+  constructor
+  · rintro ⟨ds, r, hne, hds, he⟩
+    have hp : utf8 conHead ++ ds ++ utf8 conHoist <+: l ++ 10 :: rest := ⟨r, he.symm⟩
+    have hn : 10 ∉ utf8 conHead ++ ds ++ utf8 conHoist := by
+      simp only [List.mem_append, not_or]
+      refine ⟨⟨by decide +kernel, fun h => ?_⟩, by decide +kernel⟩
+      exact absurd (hds 10 h) (by decide)
+    obtain ⟨names, hq⟩ := prefix_line hn hp
+    exact ⟨ds, names, hne, fun d hd => (digit_iff d).mp (hds d hd), hq.symm⟩
+  · rintro ⟨ds, names, hne, hds, rfl⟩
+    exact
+      ⟨ds, names ++ 10 :: rest, hne, fun d hd => (digit_iff d).mpr (hds d hd), by
+        simp only [List.append_assoc]⟩
+
+/-- A stream that begins with neither note. -/
+theorem skipNotes_self {xs : List UInt8} (h : ¬utf8 conStats <+: xs) (hr : isReceipt xs = false) :
+    skipNotes xs = xs := by
+  rw [skipNotes]
+  have hf : conStats.toUTF8.data.toList.isPrefixOf xs = false := by
+    rw [← Bool.not_eq_true, List.isPrefixOf_iff_prefix]
+    exact h
+  simp only [hf, hr, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+
+theorem skipNotes_line {l : List UInt8} (rest : List UInt8)
+    (hp : utf8 conStats <+: l ∨ ReceiptLine l) (hl : 10 ∉ l) :
+    skipNotes (l ++ 10 :: rest) = skipNotes rest := by
+  have ht :
+    (conStats.toUTF8.data.toList.isPrefixOf (l ++ 10 :: rest) || isReceipt (l ++ 10 :: rest)) =
+      true := by
+    rw [Bool.or_eq_true]
+    rcases hp with hp | hp
+    · left
+      rw [List.isPrefixOf_iff_prefix]
+      exact hp.trans (List.prefix_append _ _)
+    · exact .inr ((receipt_line hl).mpr hp)
+  rw [skipNotes]
+  simp only [ht, ↓reduceIte]
+  split
+  · next r hr =>
+      rw [afterLf_line rest hl] at hr
+      cases hr
+      rfl
+  · next hr =>
+      rw [afterLf_line rest hl] at hr
+      cases hr
+
+theorem skipNotes_lines (rest : List UInt8) :
+    ∀ ls : List (List UInt8),
+      (∀ l ∈ ls, (utf8 conStats <+: l ∨ ReceiptLine l) ∧ 10 ∉ l) →
+        skipNotes ((ls.map fun l => l ++ [10]).flatten ++ rest) = skipNotes rest
+  | [], _ => rfl
+  | l :: ls, h => by
+    have hl := h l (by simp)
+    have ih := skipNotes_lines rest ls fun x hx => h x (by simp [hx])
+    simp only [List.map_cons, List.flatten_cons, List.append_assoc, List.cons_append,
+      List.nil_append]
+    rw [skipNotes_line _ hl.1 hl.2, ih]
+
+/-- A stream = its notes' lines, then what `skipNotes` leaves. -/
+theorem skipNotes_split (xs : List UInt8) :
+    ∃ notes, NoteLines notes ∧ xs = notes ++ skipNotes xs := by
+  fun_induction skipNotes xs with
+  | case1 xs hp rest hr _ ih =>
+    obtain ⟨_, ⟨ls, hls, rfl⟩, he⟩ := ih
+    obtain ⟨l, hl, rfl⟩ := afterLf_some hr
+    rw [Bool.or_eq_true, List.isPrefixOf_iff_prefix, receipt_line hl] at hp
+    refine ⟨_, ⟨l :: ls, ?_, rfl⟩, ?_⟩
+    · intro x hx
+      rcases List.mem_cons.1 hx with rfl | hx
+      · exact ⟨hp.imp_left (prefix_line conStats_line), hl⟩
+      · exact hls x hx
+    · simp only [List.map_cons, List.flatten_cons, List.append_assoc, List.cons_append,
+        List.nil_append]
+      rw [← he]
+  | case2 xs _ _ => exact ⟨[], ⟨[], by simp, rfl⟩, rfl⟩
+  | case3 xs _ => exact ⟨[], ⟨[], by simp, rfl⟩, rfl⟩
+
+theorem skipNotes_empty (xs : List UInt8) : (skipNotes xs).isEmpty = true ↔ NoteLines xs := by
+  rw [List.isEmpty_iff]
+  constructor
+  · intro h
+    obtain ⟨notes, hs, he⟩ := skipNotes_split xs
+    rw [h, List.append_nil] at he
+    exact he ▸ hs
+  · rintro ⟨ls, hls, rfl⟩
+    have h := skipNotes_lines [] ls hls
+    rw [List.append_nil] at h
+    rw [h]
+    exact skipNotes_self (by decide +kernel) (by decide +kernel)
+
+/-- `p` begins what `skipNotes` leaves, for a `p` neither begun by `conStats` nor beginning it whose
+text after `conHead` begins with no digit. -/
+theorem skipNotes_prefix (p : String) (xs : List UInt8) (h1 : ¬utf8 conStats <+: utf8 p)
+    (h2 : ¬utf8 p <+: utf8 conStats)
+    (h3 : ∃ c t, utf8 p = utf8 conHead ++ c :: t ∧ isDigitByte c = false) :
+    p.toUTF8.data.toList.isPrefixOf (skipNotes xs) = true ↔ AfterNotes p xs := by
+  rw [List.isPrefixOf_iff_prefix]
+  constructor
+  · intro h
+    obtain ⟨notes, hs, he⟩ := skipNotes_split xs
+    exact ⟨notes, _, hs, h, he⟩
+  · rintro ⟨_, rest, ⟨ls, hls, rfl⟩, hp, rfl⟩
+    have hn : ¬utf8 conStats <+: rest := fun hc =>
+      (List.prefix_or_prefix_of_prefix hc hp).elim h1 h2
+    have hr : isReceipt rest = false := by
+      rw [← Bool.not_eq_true, isReceipt_iff]
+      rintro ⟨ds, r, hne, hds, he⟩
+      obtain ⟨c, t, hc, hd⟩ := h3
+      obtain ⟨u, rfl⟩ := hp
+      rw [hc] at he
+      simp only [List.append_assoc] at he
+      have he := List.append_cancel_left he
+      cases ds with
+      | nil => exact hne rfl
+      | cons d ds =>
+        simp only [List.cons_append, List.cons.injEq] at he
+        rw [he.1, hds d (by simp)] at hd
+        cases hd
+    rw [skipNotes_lines rest ls hls, skipNotes_self hn hr]
+    exact hp
+
+theorem conReject_notes (xs : List UInt8) :
+    conReject.toUTF8.data.toList.isPrefixOf (skipNotes xs) = true ↔ AfterNotes conReject xs :=
+  skipNotes_prefix conReject xs (by decide +kernel) (by decide +kernel)
+    ⟨105, (utf8 conReject).drop 12, by decide +kernel, by decide⟩
+
+theorem conDecline_notes (xs : List UInt8) :
+    conDecline.toUTF8.data.toList.isPrefixOf (skipNotes xs) = true ↔ AfterNotes conDecline xs :=
+  skipNotes_prefix conDecline xs (by decide +kernel) (by decide +kernel)
+    ⟨110, (utf8 conDecline).drop 12, by decide +kernel, by decide⟩
+
+theorem conDeclined_notes (xs : List UInt8) :
+    conDeclined.toUTF8.data.toList.isPrefixOf (skipNotes xs) = true ↔ AfterNotes conDeclined xs :=
+  skipNotes_prefix conDeclined xs (by decide +kernel) (by decide +kernel)
+    ⟨100, (utf8 conDeclined).drop 12, by decide +kernel, by decide⟩
+
 /-! ## The table -/
 
 theorem acceptsB_iff (k : Kernel) (c : Nat) (out err : ByteArray) :
     acceptsB k c out err = true ↔ Accepts k c out err := by
   rcases k with _ | _ | _ <;> rcases c with _ | c <;>
-    simp [acceptsB, Accepts, bytesAre_iff, isConAccept_iff, utf8]
+    simp only [acceptsB, Accepts, bytesAre_iff, utf8_empty, isConAccept_iff, skipNotes_empty,
+      Bool.and_eq_true, Bool.false_eq_true]
 
 theorem rejectsB_iff (k : Kernel) (c : Nat) (out err : ByteArray) :
     rejectsB k c out err = true ↔ Rejects k c out err := by
   rcases k with _ | _ | _ <;> rcases c with _ | _ | c <;>
-    simp [rejectsB, Rejects, bytesStart_iff, utf8_append]
+    simp only [rejectsB, Rejects, bytesStart_iff, utf8_append, conReject_notes, Bool.or_eq_true,
+      Bool.false_eq_true]
 
 theorem declinesB_iff (k : Kernel) (c : Nat) (err : ByteArray) :
     declinesB k c err = true ↔ Declines k c err := by
   rcases k with _ | _ | _ <;> rcases c with _ | _ | _ | c <;>
-    simp [declinesB, Declines, bytesStart_iff]
+    simp only [declinesB, Declines, conDecline_notes, conDeclined_notes, Bool.or_eq_true,
+      Bool.false_eq_true]
 
 theorem accepts_code {k : Kernel} {c : Nat} {out err : ByteArray} (h : Accepts k c out err) :
     c = 0 := by rcases k with _ | _ | _ <;> rcases c with _ | c <;> simp_all [Accepts]
@@ -342,6 +561,6 @@ theorem pinCheck_exact (p : VProfile) (f : String) (d : Kernel → Option String
 /-- U7 V2 `profileBridge`. -/
 theorem profile_bridge :
     verification.evidence =
-      ⟨"fvdep/verification/2", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
+      ⟨"fvdep/verification/3", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
 
 end FvdepAudit.Judge.Proof

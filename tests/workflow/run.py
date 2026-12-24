@@ -758,24 +758,21 @@ def init_development(ctx: Context) -> None:
 def full_or_broken(ctx: Context, kind: str) -> None:
     pin = ctx.manifest()
     before = tree(ctx.project)
-    if kind == "closed":
-        res = ctx.cli("lock", "--json", closed=1, timeout=30)
+    if kind == "full":
+        sink = os.open("/dev/full", os.O_WRONLY)
     else:
-        if kind == "full":
-            sink = os.open("/dev/full", os.O_WRONLY)
-        else:
-            reader, sink = os.pipe()
-            os.close(reader)
+        reader, sink = os.pipe()
+        os.close(reader)
+    try:
         try:
-            try:
-                os.write(sink, b"control")
-            except OSError as exc:
-                assert exc.errno == (errno.EPIPE if kind == "broken" else errno.ENOSPC), exc
-            else:
-                raise AssertionError("output failure control accepted bytes")
-            res = ctx.cli("lock", "--json", stdout=sink, timeout=30)
-        finally:
-            os.close(sink)
+            os.write(sink, b"control")
+        except OSError as exc:
+            assert exc.errno == (errno.EPIPE if kind == "broken" else errno.ENOSPC), exc
+        else:
+            raise AssertionError("output failure control accepted bytes")
+        res = ctx.cli("lock", "--json", stdout=sink, timeout=30)
+    finally:
+        os.close(sink)
     res.exit(2)
     if kind == "broken":
         assert "Could not write the output:" not in res.err, "broken pipe must be quiet"
@@ -784,8 +781,19 @@ def full_or_broken(ctx: Context, kind: str) -> None:
     writer_delta(ctx, before, LOCK, empty_lock(pin))
 
 
-@case("check.output.stderr-closed")
-def stderr_closed(ctx: Context) -> None:
+@case("lock.output.stdout-closed")
+def stdout_closed(ctx: Context) -> None:
+    # §2: a closed stream reads as /dev/null (Lean's runtime opens it before main), so no write fails
+    # and no file fvdep opens takes descriptor 1: the lock's bytes stay the lock's.
+    pin = ctx.manifest()
+    before = tree(ctx.project)
+    res = ctx.cli("lock", "--json", closed=1, timeout=30)
+    res.exit(0)
+    assert not res.out and not res.err, "a closed stdout is no failure"
+    writer_delta(ctx, before, LOCK, empty_lock(pin))
+
+
+def stderr_fault(ctx: Context, kind: str) -> None:
     pin = ctx.manifest()
     rev = alt_pin(pin)
     (ctx.project / LAKE).write_bytes(lake_pin(rev))
@@ -793,14 +801,25 @@ def stderr_closed(ctx: Context) -> None:
     check_lake(ctx, exact=f"Your Lake package requires fvdep at {rev}; fvdep checks {pin}. Update the requirement to {pin}.")
     env = ctx.hook("observe", LAKE)
     with unchanged(ctx.project):
-        res = ctx.cli("check", "--json", env=env, closed=2, timeout=30)
-        res.exit(2)
-        assert not res.out and not res.err, "an output-write failure has no envelope"
+        if kind == "closed":
+            res = ctx.cli("check", "--json", env=env, closed=2, timeout=30)
+            res.json(0)
+            assert not res.err, "a closed stderr is no failure"
+        else:
+            sink = os.open("/dev/full", os.O_WRONLY)
+            try:
+                res = ctx.cli("check", "--json", env=env, stderr=sink, timeout=30)
+            finally:
+                os.close(sink)
+            res.exit(2)
+            assert not res.out, "an output-write failure has no envelope"
         assert "target-open pass\n" in read_log(ctx), "did not reach the Lake-pin warning read"
 
 
-for sink_kind in ("full", "closed", "broken"):
+for sink_kind in ("full", "broken"):
     case(f"lock.output.stdout-{sink_kind}")(partial(full_or_broken, kind=sink_kind))
+for sink_kind in ("full", "closed"):
+    case(f"check.output.stderr-{sink_kind}")(partial(stderr_fault, kind=sink_kind))
 
 
 @case("status.nobuild.absent")

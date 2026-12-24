@@ -363,6 +363,168 @@ def fixtures() -> list[Fixture]:
                 plan="def plan (args : List String) : Nat := step args.length",
             ),
             Fixture(
+                "ConstructorIndex",
+                extra=(
+                    "inductive Shade where\n  | light\n  | mid (n : Nat)\n  | dark\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .mid n\n\n"
+                    "/- One type parameter + one index. -/\n"
+                    "inductive Row (α : Type) : Nat → Type where\n"
+                    "  | empty : Row α 0\n  | more {n : Nat} (x : α) (r : Row α n) : Row α (n + 1)\n\n"
+                    "def row : (n : Nat) → Row String n\n"
+                    "  | 0 => .empty\n  | n + 1 => .more \"\" (row n)\n\n"
+                    "/- Constructors without a field alone. -/\n"
+                    "inductive Side where\n  | left\n  | right\n\n"
+                    "def side (n : Nat) : Side := if n = 0 then .left else .right\n\n"
+                    "def places (n : Nat) : Nat := (shade n).ctorIdx + (row n).ctorIdx + (side n).ctorIdx"
+                ),
+                plan="def plan (args : List String) : Nat := places args.length",
+                statement="def statement : Prop := ∀ args : List String, plan args = places args.length",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = places args.length := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexForged",
+                extra=(
+                    "set_option genCtorIdx false in\ninductive Shade where\n  | light\n  | dark\n\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := 1 - getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\ndef Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  match s with\n  | .light => 0\n  | .dark => 1\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexMoved",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | light\n"
+                    "  | dark\n\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (_ : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat) Shade.light (nat_lit 0) (nat_lit 1)\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexShifted",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | light\n"
+                    "  | dark\n\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat → Nat) s (fun _ => nat_lit 7) (fun _ => nat_lit 0) (nat_lit 1)\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexSingle",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | tone (n : Nat)\n\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat) s (fun _ => nat_lit 0)\n\n"
+                    "def shade (n : Nat) : Shade := .tone n"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexChained",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | light\n"
+                    "  | dark\n\n"
+                    "unsafe def other (s : Shade) : Nat := 1 - getObjTagNat s\n"
+                    "\n"
+                    "@[implemented_by other]\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat) s (nat_lit 0) (nat_lit 1)\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexExtern",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | light\n"
+                    "  | dark\n\n"
+                    "@[extern \"fvdep_ledger_fixture_index\"]\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat) s (nat_lit 0) (nat_lit 1)\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
+                "ConstructorIndexUnsafeRec",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | light\n"
+                    "  | dark\n\n"
+                    "noncomputable unsafe def Shade.ctorIdx._impl._unsafe_rec (s : Shade) : Nat := 1 - getObjTagNat s\n\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat) s (nat_lit 0) (nat_lit 1)\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            Fixture(
                 "ForgedUnusedImport",
                 imports=[f"import {PREFIX}.ForgedImport"],
             ),

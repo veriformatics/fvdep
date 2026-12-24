@@ -1,8 +1,8 @@
 import FvdepCore.Build
 import FvdepCore.Index.Command
+import FvdepIO.CompiledCode
 import FvdepIO.Sys
 import Lean.Compiler.ExternAttr
-import Lean.Compiler.ImplementedByAttr
 import Lean.Compiler.NoncomputableAttr
 import Lean.CoreM
 import Lean.Structure
@@ -231,7 +231,7 @@ def decls (env : Environment) : List Decl :=
           type := ci.type
           levelParams := ci.levelParams
           safety := if ci.isUnsafe then .unsafe else if ci.isPartial then .partial else .safe
-          implementedBy := (Compiler.getImplementedBy? env n).isSome
+          implementedBy := CompiledCode.replaced env n
           isExtern := isExtern env n
           isNoncomputable := isNoncomputable env n }
 

@@ -28,12 +28,12 @@ def rootModules : List Name :=
     `FvdepAudit.Profile.Spec, `FvdepCore.Profile.Table, `FvdepCore.Profile.Types]
 
 /-- Named deep roots: the converter's cap logic + tie order, I1's presence read + its path rule,
-the recipes + their options, the id. -/
+the recipes + their options, T's cut as specified, the id. -/
 def rootNames : List Name :=
   [`FvdepIO.Parse.loop, `FvdepIO.Parse.capAt, `FvdepIO.Parse.convert, `FvdepIO.Parse.optionsOf,
     `FvdepIO.Parse.presence, `FvdepIO.Parse.oleanAt, `FvdepCore.Build.consumer,
     `FvdepCore.Build.library, `FvdepCore.Build.libraryOptions, `FvdepCore.Profile.Role.recipe,
-    `FvdepCore.Profile.profileId]
+    `FvdepAudit.Line.Spec.cut, `FvdepCore.Profile.profileId]
 
 /-- The claim statements: shallow roots. -/
 def claimNamespace : Name := `FvdepLedger.Rows.ProfileClaims
@@ -145,7 +145,7 @@ def verificationSpec : Spec :=
         `FvdepLedger.Rows.KernelClaims, `FvdepLedger.Rows.JudgePlanClaims,
         `FvdepLedger.Rows.JudgeReuseClaims] }
 
-/-- U9 S9: the C shim's identity `fvdep/c-shim/1` — the helper + stub sources (`c/clib/`, embedded
+/-- U9 S9: the C shim's identity `fvdep/c-shim/2` — the helper + stub sources (`c/clib/`, embedded
 by `FvdepCore.CLib.Shim`), the header template (H1), recipe `fvdep/c-build/1` (the commands, the
 step helper's sequence, C3's verdict + deadline), the binding rule (Q) + the result class the stub
 takes, P's pins (P2's manifest, P1's + P2's stop rules) + the C step's IO that applies them (P2's

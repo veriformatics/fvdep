@@ -28,7 +28,7 @@ The complete suite needs the implemented library and tool. Unit labels identify 
 | `FVDEP_CACHE` | The suite replaces it with a fresh temporary cache for every case. One case separately checks the XDG default in another temporary directory. |
 | `FVDEP_GROWTH_STATE` | The suite replaces it with a fresh temporary state directory. |
 
-Git, Lean 4.35.0, Lake, and bwrap must be available for the implemented product's checks. Real-package profile and C binding tests need their future unit contracts before this suite can pin their invocation details. Tests do not use the real growth account, subscription login, or vflab state.
+Git, the Lean release that `lean-toolchain` names, Lake, and bwrap must be available for the implemented product's checks. Real-package profile and C binding tests need their future unit contracts before this suite can pin their invocation details. Tests do not use the real growth account, subscription login, or vflab state.
 
 A case removes its temporary files when it ends. Output-write checks use Linux `/dev/full`. The listener in the network-confinement case binds only to `127.0.0.1` and closes when the case ends.
 

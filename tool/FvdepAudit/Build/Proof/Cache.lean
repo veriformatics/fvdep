@@ -64,13 +64,13 @@ theorem before_trans (a b c : Entry) (h1 : before a b = true) (h2 : before b c =
   · exact Or.inl (by omega)
   · exact Or.inl (by omega)
   · exact Or.inl (by omega)
-  · exact Or.inr ⟨by omega, String.le_trans hk hk'⟩
+  · exact Or.inr ⟨by omega, Std.le_trans hk hk'⟩
 
 theorem before_total (a b : Entry) : (before a b || before b a) = true := by
   simp only [before, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq]
   rcases Nat.lt_trichotomy a.used b.used with h | h | h
   · exact Or.inl (Or.inl h)
-  · rcases String.le_total a.key b.key with hk | hk
+  · rcases Std.le_total (a := a.key) (b := b.key) with hk | hk
     · exact Or.inl (Or.inr ⟨h, hk⟩)
     · exact Or.inr (Or.inr ⟨h.symm, hk⟩)
   · exact Or.inr (Or.inl h)
