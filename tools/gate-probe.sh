@@ -117,11 +117,10 @@ copy() {
 # probe NAME PLANT EXPECT CHECK… — CHECK passes on a fresh copy, fails after PLANT with EXPECT in
 # its output, passes again after the copy is restored byte for byte (its own files + git from a
 # pristine copy, its `taken` directories from the tree). `probe` queues; `launch` (after the last
-# declaration) runs the queue in the background, at most $jobs at a time (each owns its copy),
-# `first` before the rest: the stage lasts at least its longest probe, so a long one started late
-# sets the tail (the index probes spread out: they share one lock). Results print in declaration
-# order once all finish.
-jobs=4
+# declaration) runs the queue in the background as gate.sh runs its stages (tools/first-fit.sh, its
+# `gate_jobs` + `gate_budget`; each owns its copy), `first` before the rest: the stage lasts at least
+# its longest probe, so a long one started late sets the tail (the index probes spread out: they share
+# one lock). Results print in declaration order once all finish.
 results="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 n=0
@@ -183,15 +182,58 @@ run_probe() {
     rm -rf -- "$dir" "$pristine" "$pristine".{sync,control,planted,restored}
 }
 
+# The pool's limits + the stages' weights = tools/gate.sh's. A probe weighs (GiB) as the heaviest stage
+# its check runs through that file: the GATE_WEIGHTS entries among the words after `source tools/gate.sh`
+# in the check's arguments + in the functions they name; 1 = none. Its planted run alone executes the
+# stage (control + restored reuse the tree's verdict).
+{
+    read -r jobs
+    read -r budget
+    read -r stage_weights
+} < <(bash -c 'source tools/gate.sh; printf "%s\n%s\n%s\n" "$(gate_jobs)" "$(gate_budget)" "$GATE_WEIGHTS"')
+# shellcheck source=tools/first-fit.sh
+source tools/first-fit.sh
+weight_of() { # CHECK…
+    local text="$*" word w max=1
+    for word in "$@"; do
+        if [[ $word =~ ^[a-z_][a-z0-9_]*$ ]] && declare -F "$word" >/dev/null; then
+            text+=" $(declare -f "$word")"
+        fi
+    done
+    [[ $text == *"source tools/gate.sh"* ]] || text=""
+    text=" $(tr -s "[:space:];|&()'\"" ' ' <<<"${text#*source tools/gate.sh}") "
+    for w in $stage_weights; do
+        word="${w%=*}"
+        if [[ $text == *" ${word//-/_} "* ]] && ((${w#*=} > max)); then max="${w#*=}"; fi
+    done
+    printf '%s' "$max"
+}
+
 # The harness's own checks (stage `probe-harness`), on the functions above: (1) a copy holds no pack
 # under a global `gc.auto` of 1 with maintenance in the foreground (a commit that would pack does so
 # before copy() returns, so only the copy's own settings keep it loose); (2) a restore whose rsync fails
 # fails its probe: a toy probe whose plant leaves a directory the restore cannot delete (mode 0000),
-# its check reading README.md alone, reads FAILED with a nonzero restore rc.
+# its check reading README.md alone, reads FAILED with a nonzero restore rc; (3) the pool holds jobs +
+# weights: over six toy items (one above the budget) no more than the jobs run at once, their weights
+# stay within the budget unless one item runs alone, + two do overlap; (4) a check's weight = its stage's
+# GATE_WEIGHTS entry, read through a function + through `bash -c`; 1 for a stage without one.
 selftest_check() { cat README.md >/dev/null; }
 selftest_plant() { mkdir -p selftest/locked && touch selftest/locked/f && chmod 0000 selftest/locked && rm README.md; }
+selftest_start() { # ITEM
+    printf '+ %s\n' "${fit_weight[$1]:-1}" >>"$log"
+    sleep 0.2 &
+}
+selftest_end() { printf -- '- %s\n' "${fit_weight[$1]:-1}" >>"$log"; }
+selftest_pool() {
+    local log="$scratch/selftest.pool"
+    local -A fit_weight=([a]=3 [b]=9 [c]=2 [e]=4)
+    first_fit 3 6 selftest_start selftest_end a b c d e f
+    awk '$1 == "+" { n++; w += $2; if (n > 3 || (w > 6 && n > 1)) bad = 1; if (n > 1) shared = 1 }
+        $1 == "-" { n--; w -= $2 } END { exit bad || !shared || NR != 12 }' "$log"
+}
+selftest_weighed() { bash -c 'source tools/gate.sh; coverage'; }
 selftest() {
-    local cfg dir out tmp rc=0
+    local cfg dir out tmp want rc=0
     with_build=0
     cfg="$scratch/selftest.gitconfig"
     printf '[gc]\n\tauto = 1\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n' >"$cfg"
@@ -213,6 +255,20 @@ selftest() {
         printf '%s\n' "$out" | head -n 12 | sed 's/^/    /'
         rc=1
     fi
+    if selftest_pool; then
+        printf 'SELFTEST pool: jobs + weights held\n'
+    else
+        printf 'SELFTEST pool: FAILED: the pool passes its jobs or its memory budget\n'
+        rc=1
+    fi
+    want="$(tr ' ' '\n' <<<"$stage_weights" | sed -n 's/^coverage=//p')"
+    out="$(weight_of selftest_weighed) $(weight_of bash -c 'source tools/gate.sh; coverage') $(weight_of bash -c 'source tools/gate.sh; spec')"
+    if [[ $want -gt 1 && $out == "$want $want 1" ]]; then
+        printf "SELFTEST weights: a check weighs its stage's GATE_WEIGHTS entry\n"
+    else
+        printf 'SELFTEST weights: FAILED: a check weighs %s, want %s\n' "$out" "$want $want 1"
+        rc=1
+    fi
     return "$rc"
 }
 if [[ -n $selftest ]]; then
@@ -223,6 +279,7 @@ fi
 queued=()
 suites_of=()
 builds_of=()
+declare -A fit_weight=()
 probe() {
     # FVDEP_PROBE = a name prefix: a narrowed run queues the matching probes alone (iteration; the
     # gate's `probes` stage leaves it unset + runs every probe).
@@ -231,9 +288,8 @@ probe() {
     printf -v 'queued[n]' '%q ' "$@"
     suites_of[n]="${with_suites:-0}"
     builds_of[n]="${with_build:-1}"
+    [[ -n $list ]] || fit_weight[$n]="$(weight_of "${@:4}")"
 }
-# The coverage probes (≈ 5 GiB each: the checker loads the whole environment) alternate with
-# lighter ones: four at once peak at the run's 24 GiB cap.
 first=(coverage clib profile-check vendor-upstream coverage-extra-reach index-replay coverage-extra-root lean-fmt
     coverage-step admit clib-sanitize lean-style coverage-step-binding clib-native sys-suite
     index-registry fast-gate cli index-drift manifest-suite codec-suite library-conformance)
@@ -261,11 +317,11 @@ launch() {
     ((part_n == 0)) || printf 'gate-probe: part %d/%d: %d of %d probes\n' "$part_k" "$part_n" \
         "${#mine[@]}" "${#order[@]}"
     n="${#mine[@]}"
-    for i in "${mine[@]}"; do
-        while [[ "$(jobs -rp | wc -l)" -ge $jobs ]]; do wait -n; done
-        with_suites="${suites_of[i]}" with_build="${builds_of[i]}" eval "run_probe ${queued[i]}" \
-            >"$results/$(printf '%03d' "$i")" 2>&1 &
-    done
+    first_fit "$jobs" "$budget" probe_start : "${mine[@]}"
+}
+probe_start() { # INDEX
+    with_suites="${suites_of[$1]}" with_build="${builds_of[$1]}" eval "run_probe ${queued[$1]}" \
+        >"$results/$(printf '%03d' "$1")" 2>&1 &
 }
 
 plant_marker() { touch .planted; }
@@ -417,7 +473,7 @@ with_build=0 probe gate-ledger plant_ledger "ledger: cannot append" ledger_rows
 # leaves the row of the stage it stopped, which tools/gate-ledger.sh lists as unclassified + classifies;
 # the stage ended before it keeps its verdict. The plant = a gate that writes no row at a stage's start.
 # shellcheck disable=SC2016  # tools/gate.sh's own text
-plant_ledger_start() { sed -i 's/^    ledger_start "$name"$/    :/; s/^                ledger_start "$name"$/                :/' tools/gate.sh; }
+plant_ledger_start() { sed -i 's/^    ledger_start "$name"$/    :/; s/^    ledger_start "$1"$/    :/' tools/gate.sh; }
 ledger_killed() {
     local i reds line
     rm -rf .gate
@@ -470,16 +526,18 @@ tree_written() {
 }
 with_build=0 probe tree-clean plant_marker "probe-written.txt" tree_written
 
-# probe-harness: copy() without its maintenance settings + run_probe blind to the restore's rsync
-# status (the gc-race unit's two fixes reverted in the copy's harness) → each named.
+# probe-harness: copy() without its maintenance settings, run_probe blind to the restore's rsync status
+# (the gc-race unit's two fixes reverted in the copy's harness), every check weighing 1 + a pool blind to
+# its memory budget → each named.
 probe_harness_stage() { bash -c 'source tools/gate.sh; probe_harness'; }
 plant_probe_harness() {
     # shellcheck disable=SC2016  # the plant's sed patterns name the harness's literal $dir + $?
     sed -i -e 's/ && git -C "\$dir" config gc\.auto 0 && git -C "\$dir" config maintenance\.auto false//' \
-        -e 's/^    resynced=\$?$/    resynced=0/' tools/gate-probe.sh
+        -e 's/^    resynced=\$?$/    resynced=0/' -e 's/^    printf .%s. "\$max"$/    printf 1/' tools/gate-probe.sh
+    sed -i 's/ && used + w <= budget))/))/' tools/first-fit.sh
 }
 with_build=0 probe probe-harness plant_probe_harness \
-    $'a probe copy runs git\'s auto maintenance\na failed restore passed its probe' probe_harness_stage
+    $'a probe copy runs git\'s auto maintenance\na failed restore passed its probe\nthe pool passes its jobs or its memory budget\na check weighs 1 1 1, want' probe_harness_stage
 
 # G3: a stage whose pinned tool has no lock line fails; a changed cached tool binary is not used:
 # fetch-tools reinstalls it from the verified download (the planted case fails if corrupt bytes
@@ -1771,7 +1829,6 @@ probe index-history-diverge plant_history_diverge "the parents' notices diverge"
 probe index-history-shallow plant_history_shallow "shallow repository" history_stage
 
 launch
-wait
 cat "$results"/*
 missed="$(cat "$results"/* | grep -c '^PROBE .*: FAILED')"
 # A probe job that died before printing its line counts as failed.

@@ -11,6 +11,8 @@ set -uo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd -- "$root" || exit 1
+# shellcheck source=tools/first-fit.sh
+source tools/first-fit.sh
 
 failed=()
 
@@ -1012,52 +1014,38 @@ part_ok() {
     return 1
 }
 
-# STAGE… at once (G1; bash ≥ 5.1: `wait -n -p`): at most `gate_jobs` running, their weights
-# (GATE_WEIGHTS) summed within `gate_budget` (a stage over it starts alone), started GATE_FIRST
-# first, then in the given order, each started as soon as it fits; each stage's ledger row is final
-# as it ends, its block + rc line print in the given order once it + every earlier one has ended.
+# STAGE… at once (G1; tools/first-fit.sh): at most `gate_jobs` running, their weights (GATE_WEIGHTS)
+# within `gate_budget`, started GATE_FIRST first, then in the given order; each stage's ledger row is
+# final as it ends, its block + rc line print in the given order once it + every earlier one has ended.
 pool() {
-    local names=("$@") todo=() next=() name w p rc used=0 shown=0 jobs budget out
-    local -A weight=() pid=() began=() result=()
-    jobs="$(gate_jobs)"
-    budget="$(gate_budget)"
-    for w in $GATE_WEIGHTS; do weight[${w%=*}]="${w#*=}"; done
-    for name in $GATE_FIRST; do [[ " $* " == *" $name "* ]] && todo+=("$name"); done
-    for name in "$@"; do [[ " $GATE_FIRST " == *" $name "* ]] || todo+=("$name"); done
+    local names=("$@") order=() name w shown=0 out
+    local -A fit_weight=() began=() result=()
+    for w in $GATE_WEIGHTS; do fit_weight[${w%=*}]="${w#*=}"; done
+    for name in $GATE_FIRST; do [[ " $* " == *" $name "* ]] && order+=("$name"); done
+    for name in "$@"; do [[ " $GATE_FIRST " == *" $name "* ]] || order+=("$name"); done
     out="$(mktemp -d)" || return 1
-    while [[ ${#todo[@]} -gt 0 || ${#pid[@]} -gt 0 ]]; do
-        next=()
-        for name in "${todo[@]}"; do
-            w="${weight[$name]:-1}"
-            if [[ ${#pid[@]} -eq 0 ]] || ((${#pid[@]} < jobs && used + w <= budget)); then
-                began[$name]="$(stamp)"
-                ledger_start "$name"
-                "${name//-/_}" >"$out/$name" 2>&1 &
-                pid[$!]="$name"
-                used=$((used + w))
-            else
-                next+=("$name")
-            fi
-        done
-        todo=("${next[@]}")
-        wait -n -p p
-        rc=$?
-        name="${pid[$p]}"
-        unset "pid[$p]"
-        used=$((used - ${weight[$name]:-1}))
-        result[$name]="$rc $(elapsed "${began[$name]}")"
-        # shellcheck disable=SC2086  # "RC SECONDS" splits into two arguments
-        ledger_end "$name" ${result[$name]}
-        while [[ $shown -lt ${#names[@]} && -n "${result[${names[shown]}]:-}" ]]; do
-            name="${names[shown]}"
-            printf '\n=== %s ===\n' "$name"
-            cat -- "$out/$name"
-            # shellcheck disable=SC2086  # "RC SECONDS" splits into report's two arguments
-            report "$name" ${result[$name]}
-            shown=$((shown + 1))
-        done
-    done
+    first_fit "$(gate_jobs)" "$(gate_budget)" pool_start pool_end "${order[@]}"
     rm -rf -- "$out"
+}
+# pool's two callbacks (its locals: names, shown, out, began, result).
+pool_start() { # NAME
+    began[$1]="$(stamp)"
+    ledger_start "$1"
+    "${1//-/_}" >"$out/$1" 2>&1 &
+}
+pool_end() { # NAME RC
+    local name took
+    took="$(elapsed "${began[$1]}")"
+    result[$1]="$2 $took"
+    ledger_end "$1" "$2" "$took"
+    while [[ $shown -lt ${#names[@]} && -n "${result[${names[shown]}]:-}" ]]; do
+        name="${names[shown]}"
+        printf '\n=== %s ===\n' "$name"
+        cat -- "$out/$name"
+        # shellcheck disable=SC2086  # "RC SECONDS" splits into report's two arguments
+        report "$name" ${result[$name]}
+        shown=$((shown + 1))
+    done
 }
 
 # The selected stages in their phases (G1): the build phase (`tools`, `lean-build`) in order; then
