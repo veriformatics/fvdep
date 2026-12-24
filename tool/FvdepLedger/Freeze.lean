@@ -38,8 +38,9 @@ def rootNames : List Name :=
 /-- The claim statements: shallow roots. -/
 def claimNamespace : Name := `FvdepLedger.Rows.ProfileClaims
 
+/-- The module holding `n`. (`env.header.moduleNames` maps the whole module list at every call.) -/
 def moduleOf (env : Environment) (n : Name) : Option Name :=
-  env.getModuleIdxFor? n |>.map fun i => env.header.moduleNames[i.toNat]!
+  env.getModuleIdxFor? n |>.bind fun i => env.header.modules[i.toNat]?.map (·.module)
 
 /-- A constant's hashed terms: its type, its value (an opaque's + its `_unsafe_rec` companion's). -/
 def terms (env : Environment) (n : Name) : List Expr :=

@@ -10,6 +10,8 @@ open Lean
 
 namespace FvdepLedger.Check
 
+open FvdepLedger.Freeze (moduleOf)
+
 /-! ## Decoding literal ledger values -/
 
 /-- Bound on nested references between ledger values: rows are shallow, a list costs one level per
@@ -167,9 +169,6 @@ def roots (l : Ledger) : List Root :=
   { main := l.main, interpreter := l.interpreter, plan := l.plan } :: l.extraRoots
 
 /-! ## The environment's code graph -/
-
-def moduleOf (env : Environment) (n : Name) : Option Name :=
-  env.getModuleIdxFor? n |>.map fun i => env.header.moduleNames[i.toNat]!
 
 /-- fvdep's own modules: `Main` + every module under a root starting with `Fvdep`. -/
 def ownedModule (m : Name) : Bool := m == `Main || m.getRoot.toString.startsWith "Fvdep"
@@ -704,7 +703,6 @@ unsafe def main (argv : List String) : IO UInt32 := do
       IO.eprintln s!"ledger: usage: cannot read {a.spec}: {e}"
       return 2
   let mut fs := findings env l spec (← axiomsOf env l)
-  fs := fs ++ (← replay env)
   -- U6 Q2, U7 V3, U9 S9: each frozen identity's record = its id + the digest of its content.
   for (fz, fr, wr) in a.freezes do
     match Freeze.currentOf env fz.spec with
@@ -730,24 +728,28 @@ unsafe def main (argv : List String) : IO UInt32 := do
   -- U7 B·T T2: `fvdep trust`'s reasons = the registry's ids, one plain line each.
   if a.trust then
     fs := fs ++ trustFindings env l
-  let text ← render env l a.ledger
-  unless fs.isEmpty do
+  let report (fs : Array Finding) : IO UInt32 := do
     for f in fs do
       IO.eprintln f.line
     return 1
+  unless fs.isEmpty do
+    return (← report fs)
+  let text ← render env l a.ledger
+  unless a.write do
+    let old ←
+      try
+        IO.FS.readFile a.doc
+      catch _ =>
+        pure ""
+    if let some n := firstDiff old text then
+      let why := s!"{a.doc} differs from the ledger at line {n}; run --write"
+      return (← report #[⟨"root", "doc", why⟩])
+  -- L6 last: it costs more than every other check together + a red needs one finding.
+  let forged ← replay env
+  unless forged.isEmpty do
+    return (← report forged)
   if a.write then
     IO.FS.writeFile a.doc text
-    return 0
-  let old ←
-    try
-      IO.FS.readFile a.doc
-    catch _ =>
-      pure ""
-  match firstDiff old text with
-  | none =>
-    return 0
-  | some n =>
-    IO.eprintln s!"ledger: root: doc: {a.doc} differs from the ledger at line {n}; run --write"
-    return 1
+  return 0
 
 end FvdepLedger.Check
