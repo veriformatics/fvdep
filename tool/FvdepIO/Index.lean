@@ -1,6 +1,7 @@
 import FvdepCore.Build
 import FvdepCore.Index.Command
 import FvdepIO.CompiledCode
+import FvdepIO.RunDir
 import FvdepIO.Sys
 import Lean.Compiler.ExternAttr
 import Lean.Compiler.NoncomputableAttr
@@ -10,8 +11,8 @@ import Lean.Util.CollectAxioms
 
 /-! `fvdep index`'s observation effects (contract `docs/contracts/U4-library.md` C1 + C2 + C4 + C5;
 ledger residue `lean-env`): a fresh snapshot build of the working copy's library in
-`.lake/fvdep-index/<pid>/` (its own Lake package: the working copy's `lakefile.lean`, `.lake/` +
-`LEAN_PATH` never enter; one directory per process, so concurrent runs never share a build), Lake's
+`.lake/fvdep-index/<pid>.<ns>/` (its own Lake package: the working copy's `lakefile.lean`, `.lake/`
++ `LEAN_PATH` never enter; one directory per run, `FvdepIO.RunDir`: no two share a build), Lake's
 lines relayed through the line rule, the library loaded by `importModules`, its raw observations
 (`Facts`, axiom lists, record fields, the kernel's certificate verdicts), and the toolchain's
 `leanchecker` replay. The pure plan (`FvdepCore.Index.Command`) decides; this module observes. -/
@@ -22,7 +23,7 @@ open Lean System FvdepCore FvdepCore.Index FvdepCore.Index.Registry
 
 /-- What the interpreter keeps between one run's effects: the run directory + the sysroot. -/
 structure State where
-  run : Option FilePath := none
+  run : Option FvdepIO.RunDir := none
   sysroot : Option FilePath := none
 
 /-- `./<name>` through the persistence API (F2): `none` = absent. -/
@@ -103,14 +104,6 @@ def snapshot : IO (Array Source) := do
   for r in roots do
     st := (← (collect 64 r true).run st).2
   return st.2
-
-/-- `.lake/fvdep-index/<pid>/`, fresh: a directory of that name belongs to a dead process. -/
-def prepare : IO FilePath := do
-  let run : FilePath := ".lake" / "fvdep-index" / toString (← IO.Process.getPID)
-  if ← run.pathExists then
-    IO.FS.removeDirAll run
-  IO.FS.createDirAll run
-  return run
 
 /-- The build configuration: fvdep's qualified elaboration profile (C1: a change requalifies the
 library) + the three libraries; Lake's artifact cache off. -/
@@ -341,8 +334,9 @@ def observe (env : Environment) (sources : Array Source) : IO Observed := do
 def libraryFacts (st : IO.Ref State) : IO Response := do
   let prepared ←
     (do
-          let run ← prepare
-          st.modify fun s => { s with run := some run }
+          let own ← FvdepIO.RunDir.claim (".lake" / "fvdep-index")
+          st.modify fun s => { s with run := some own }
+          let run := own.dir
           let sources ← snapshot
           for s in sources do
             let dest := run / s.path
@@ -388,7 +382,8 @@ def libraryFacts (st : IO.Ref State) : IO Response := do
 rejection names the module leanchecker reports + the first kernel line; anything else = failed. -/
 def replay (st : IO.Ref State) : IO Response := do
   let s ← st.get
-  let (some run, some sys) := (s.run, s.sysroot) | return .replay (.error "no built library")
+  let (some run, some sys) := (s.run.map (·.dir), s.sysroot)
+    | return .replay (.error "no built library")
   try
     let env ←
       cleanEnv
@@ -434,12 +429,9 @@ def replaceNamed (name : String) (b : ByteArray) : IO Response := do
   catch e =>
     return .replace (.error s!"{e}")
 
-/-- C1: the run directory removed at the end (a killed run leaves it). -/
+/-- C1: the run directory removed at the end (a killed run leaves it to the next one's sweep). -/
 def cleanup (st : IO.Ref State) : IO Unit := do
   if let some run := (← st.get).run then
-    try
-      IO.FS.removeDirAll run
-    catch _ =>
-      pure ()
+    run.release
 
 end FvdepIO.Index

@@ -15,6 +15,7 @@ import ast
 import os
 import secrets
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -300,6 +301,95 @@ def supervisor_kill(tmp: Path) -> None:
     finally:
         if p.poll() is None:
             p.kill()
+
+
+LAUNCH = ["phase", "check", "examples/launch", "base64.encode", "--library", ".", "--spec-module",
+          "Fvdep.Base64.Encode.V1_0_0", "--spec", "Fvdep.Base64.Encode.V1_0_0.encode", "--manifest",
+          "examples/launch/fvdep.toml"]
+
+
+def run_dirs(base: Path) -> list[str]:
+    return sorted(p.name for p in base.iterdir()) if base.is_dir() else []
+
+
+@case("R7.interrupted", "runlock")
+def interrupted(tmp: Path) -> None:
+    """A command ended mid-step by a signal leaves its run directory; the next command removes it,
+    keeps a live command's, + reports one it cannot remove (R7). `fvdep index` beside it: a dead
+    run's directory in the working copy goes the same way."""
+    cache = tmp / "cache"
+    env = dict(os.environ, FVDEP_CACHE=str(cache))
+
+    def midstep() -> subprocess.Popen[bytes]:
+        before = set(run_dirs(cache / "runs"))
+        p = subprocess.Popen([str(DEV), *LAUNCH], cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        end = time.monotonic() + 120
+        while time.monotonic() < end and p.poll() is None:
+            fresh = [d for d in run_dirs(cache / "runs")
+                     if d not in before and not d.endswith(".lock")]
+            if fresh and any(q != p.pid for q in holders(f"/runs/{fresh[0]}/step")):
+                return p
+            time.sleep(0.05)
+        raise Fail(f"no step started: exit {p.poll()}")
+
+    def following() -> str:
+        r = subprocess.run([str(DEV), "judge", "pins"], env=env, capture_output=True, text=True,
+                           timeout=300, check=False)
+        need(r.returncode == 0, f"the next command: exit {r.returncode}: {r.stderr[:300]}")
+        return r.stderr
+
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
+        p = midstep()
+        os.killpg(p.pid, sig)
+        p.wait()
+        need(run_dirs(cache / "runs") != [], f"control: {sig.name} left no run directory")
+        need(following() == "", "the sweep wrote to stderr")
+        need(run_dirs(cache / "runs") == [], f"after {sig.name}: {run_dirs(cache / 'runs')}")
+    live = midstep()
+    try:
+        kept = run_dirs(cache / "runs")
+        following()
+        need(run_dirs(cache / "runs") == kept, f"a live command's directory went: {kept}")
+    finally:
+        os.killpg(live.pid, signal.SIGKILL)
+        live.wait()
+    stuck = cache / "runs" / next(d for d in run_dirs(cache / "runs") if not d.endswith(".lock"))
+    (stuck / "held").mkdir()
+    (stuck / "held" / "file").touch()
+    (stuck / "held").chmod(0o500)
+    need(f"The run directory {stuck} could not be removed" in following(), "no warning")
+    need(stuck.is_dir(), "control: the directory went")
+    (stuck / "held").chmod(0o700)
+    lock = stuck.with_name(stuck.name + ".lock")
+    lock.chmod(0o400)
+    need(f"The run directory {stuck} could not be examined" in following(), "no warning for its lock")
+    need(stuck.is_dir() and lock.is_file(), "control: a directory whose lock cannot be opened went")
+    lock.chmod(0o600)
+    following()
+    need(run_dirs(cache / "runs") == [], f"after the repair: {run_dirs(cache / 'runs')}")
+    helpers = list((cache / "helper").iterdir())
+    need(len(helpers) == 1, f"helper copies: {helpers}")
+    # The helper cache on another filesystem (cold, then a copy there): each run takes its own copy.
+    shutil.rmtree(cache / "helper")
+    with tempfile.TemporaryDirectory(dir="/dev/shm") as other:
+        need(os.stat(other).st_dev != os.stat(cache).st_dev, "control: /dev/shm is the cache's filesystem")
+        (cache / "helper").symlink_to(other)
+        need(following() == "", "a helper cache on another filesystem")
+        need(list(Path(other).iterdir()) == [], f"left there: {list(Path(other).iterdir())}")
+
+    library = tmp / "library"
+    (library / "Fvdep").mkdir(parents=True)
+    shutil.copyfile(ROOT / "lean-toolchain", library / "lean-toolchain")
+    (library / "Fvdep" / "Registry.lean").write_text("no library\n")
+    dead = library / ".lake" / "fvdep-index" / "1.1"
+    (dead / "build").mkdir(parents=True)
+    dead.with_name("1.1.lock").touch()
+    r = subprocess.run([str(DEV.with_name("fvdep")), "index"], cwd=library, env=env,
+                       capture_output=True, text=True, timeout=300, check=False)
+    need(r.returncode == 2 and "Build failed" in r.stderr,
+         f"index: {r.returncode}: {r.stderr[:300]}")
+    need(run_dirs(dead.parent) == [], f"fvdep index left {run_dirs(dead.parent)}")
 
 
 # The runner's four-channel poll fails with ENOMEM once the flag file exists; fvdep-dev then stays
@@ -600,6 +690,8 @@ def main() -> int:
     base.mkdir(parents=True, exist_ok=True)
     chosen = [c for c in CASES if args.case in c[0]]
     bad = 0
+    # A gate stage = a background job: SIGINT arrives ignored, + a child would inherit that.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     for cid, mech, f in chosen:
         tmp = Path(tempfile.mkdtemp(dir=base))
         start = time.monotonic()

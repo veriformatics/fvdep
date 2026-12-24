@@ -42,7 +42,7 @@ def unprepared : String := "the tools were not prepared"
 /-- Module `i`'s run namespace (`<run>/m<i>`), created. -/
 def modDir (as : IO.Ref Admit.State) (i : Nat) : IO (Option System.FilePath) := do
   let some run := (← as.get).run | return none
-  let d := run / s!"m{i}"
+  let d := run.dir / s!"m{i}"
   IO.FS.createDirAll d
   return some d
 

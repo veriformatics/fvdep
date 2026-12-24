@@ -127,7 +127,8 @@ def withTools (act : String → System.FilePath → System.FilePath → String �
     | .error e =>
       say [s!"infra tool_missing: {e}"]
       return 2
-  let run ← FvdepIO.Phase.runDir root
+  let own ← FvdepIO.Phase.runDir root
+  let run := own.dir
   try
     match ← FvdepIO.Tools.tools root run with
     | .ok (sys, fp) =>
@@ -136,10 +137,7 @@ def withTools (act : String → System.FilePath → System.FilePath → String �
       say [s!"infra tool_missing: {e}"]
       return 2
   finally
-    try
-      IO.FS.removeDirAll run
-    catch ex =>
-      IO.eprintln s!"fvdep-dev: the run directory {run} stayed: {ex}"
+    own.release
 
 def pins : IO UInt32 :=
   withTools fun _ sys _ fp => do

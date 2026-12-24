@@ -6,5 +6,5 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # The steps run fvdep-step: on vflab (shared) only inside a PID namespace of this job's own.
 bash tools/pidns-check.sh || exit 2
-(cd tool && lake build -q «fvdep-dev» «fvdep-step»)
+(cd tool && lake build -q «fvdep-dev» «fvdep-step» «fvdep-cli»)
 exec python3 -I tests/isolation/run.py "$@"

@@ -605,7 +605,9 @@ stage_key() { # NAME
     fuzz-replay) shipped_closure tests/fuzz tool/FvdepFuzz tool/FvdepFuzz.lean tools/fuzz.sh ;;
     sys-suite) shipped_closure tests/sys tool/FvdepDev tool/FvdepDev.lean tool/DevMain.lean ;;
     sandbox-suite) sandbox_closure tests/sandbox ;;
-    isolation) sandbox_closure tests/isolation ;;
+    isolation)
+        sandbox_closure tests/isolation tests/sandbox/fixtures/honest examples/launch tool/Main.lean
+        ;;
     oracle-suite) sandbox_closure tests/oracle tool/Main.lean ;;
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
     profiles-suite) sandbox_closure tests/profiles tool/Main.lean tool/ParseMain.lean ;;

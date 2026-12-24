@@ -1,6 +1,7 @@
 import FvdepCore.Bundle
 import FvdepCore.Phase
 import FvdepIO.Cache
+import FvdepIO.RunDir
 
 /-! A check's two phases (contract `docs/contracts/U5-sandbox.md` P1–P8 + B1; residues `bwrap`,
 `sandbox-spawn`, `step-helper`, `lean-toolchain`, `cache-fs`): the project's frozen sources (S)
@@ -431,12 +432,9 @@ def phase (s : Setup) (r : Request) (n : Nat) (mods : List (String × ByteArray)
   tryCatch (phaseBody s r n mods built libPrev e1) fun ex =>
     pure { obs := .infra .io s!"phase {n}: a host I/O operation failed: {ex}", libRoots := libPrev }
 
-/-- A command's fresh run directory on the cache's filesystem (`<cache>/runs/<pid>.<ns>`): K4's
-views = hard links into the cache, which `link(2)` refuses across filesystems (`EXDEV`). -/
-def runDir (cache : System.FilePath) : IO System.FilePath := do
-  let dir := cache / "runs" / s!"{← IO.Process.getPID}.{← IO.monoNanosNow}"
-  IO.FS.createDirAll dir
-  return dir
+/-- A command's run directory on the cache's filesystem (`<cache>/runs/<pid>.<ns>`): K4's views =
+hard links into the cache, which `link(2)` refuses across filesystems (`EXDEV`). -/
+def runDir (cache : System.FilePath) : IO RunDir := RunDir.claim (cache / "runs")
 
 /-- P3 → P6: S2's digests, phase 1, then phase 2 on `handoff`'s export alone (phase 1's `ok e1`). -/
 def check (s : Setup) (r : Request) : IO Report := do

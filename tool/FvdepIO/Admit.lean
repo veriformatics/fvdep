@@ -23,7 +23,7 @@ open FvdepCore.Oracle (Cause)
 /-- The command's state once T1 ran: the run directory, the cache setting, the toolchain, K5's
 memo. -/
 structure State where
-  run : Option System.FilePath := none
+  run : Option FvdepIO.RunDir := none
   env : Option FvdepIO.Cache.Env := none
   sys : Option System.FilePath := none
   fp : String := ""
@@ -73,7 +73,7 @@ def destOf (st : State) (dir : String) : IO (Except String Dest) := do
         let mut cs := #[(← canonical root).toString]
         for s in
           [root / "runs", root / "build" / "v1" / "entries", root / "build" / "v1" / "tmp",
-            root / "build" / "v1" / "locks", root / "toolchain"] do
+            root / "build" / "v1" / "locks", root / "toolchain", root / "helper"] do
           if ← s.pathExists then
             cs := cs.push (← IO.FS.realPath s).toString
         return .ok ⟨lib.toString, cs.toList⟩)
@@ -87,11 +87,11 @@ def dest (st : State) (dir : String) : IO Admit.Response := do
 def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := do
   match (← st.get).run with
   | some r =>
-    return r
+    return r.dir
   | none =>
     let r ← FvdepIO.Phase.runDir root
     st.modify fun x => { x with run := some r }
-    return r
+    return r.dir
 
 /-- T1 (bwrap, the toolchain, the helper, the fingerprint) + K4 (the kernels' pins against
 `verification`) when `pins`. -/
@@ -138,7 +138,7 @@ def barrierIn (st : IO.Ref State) (src : Option System.FilePath) (req : ByteArra
     (files : List (String × ByteArray)) :
     IO (Except (FvdepCore.Evidence.Infra × String) ByteArray) := do
   let s ← st.get
-  let (some env, some sys, some run) := (s.env, s.sys, s.run)
+  let (some env, some sys, some run) := (s.env, s.sys, s.run.map (·.dir))
     | return .error (.io, "the tools were not prepared")
   unless s.parse do
     match ← FvdepIO.Profile.installParse run none with
@@ -162,7 +162,7 @@ K2 refuses) = `Filled.candidate`. -/
 def fill (st : IO.Ref State) (files : List (String × ByteArray)) : IO Admit.Response := do
   let s ← st.get
   let (some env, some run) :=
-    (s.env, s.run) | return .fill (.error ⟨.io, "the tools were not prepared"⟩)
+    (s.env, s.run.map (·.dir)) | return .fill (.error ⟨.io, "the tools were not prepared"⟩)
   let roots := ["Fvdep", "FvdepPreview"]
   let failed (f : FvdepIO.Cache.Failure) : Admit.Response :=
     match f.candidate with
@@ -249,7 +249,7 @@ def step (s : State) (env : FvdepIO.Cache.Env) (run : System.FilePath) (view : S
 def roots (st : IO.Ref State) (view : String) (imports rs : List String) : IO Admit.Response := do
   let s ← st.get
   let (some env, some run) :=
-    (s.env, s.run) | return .roots (.error ⟨.io, "the tools were not prepared"⟩)
+    (s.env, s.run.map (·.dir)) | return .roots (.error ⟨.io, "the tools were not prepared"⟩)
   let write (src : System.FilePath) : IO Unit :=
     IO.FS.writeFile (src / "FvdepRoots.lean") (FvdepCore.Phase.rootsSource imports rs)
   let (pre, cmd, extra, fam, _) :=
@@ -266,7 +266,7 @@ def roots (st : IO.Ref State) (view : String) (imports rs : List String) : IO Ad
 def leanexport (st : IO.Ref State) (view : String) (imports rs : List String) : IO Admit.Response :=
   do
   let s ← st.get
-  let (some env, some run) := (s.env, s.run)
+  let (some env, some run) := (s.env, s.run.map (·.dir))
     | return .leanexport (.error ⟨.io, "the tools were not prepared"⟩)
   let (pre, cmd, extra, fam, _) := FvdepIO.Phase.stepCommand env.recipe .exportStep imports rs false
   match
@@ -290,7 +290,7 @@ def observeBytes : Nat := 16777216
 def observe (st : IO.Ref State) (view digest : String) (request : ByteArray) (seconds : Nat) :
     IO Admit.Response := do
   let s ← st.get
-  let (some env, some run) := (s.env, s.run)
+  let (some env, some run) := (s.env, s.run.map (·.dir))
     | return .observe (.error ⟨.io, "the tools were not prepared"⟩)
   let write (src : System.FilePath) : IO Unit := do
     IO.FS.writeFile (src / "Driver.lean")
@@ -351,7 +351,7 @@ def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref Sta
 def kernelsWith (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State) (e2 : ByteArray)
     (digest : String) : IO Admit.Response := do
   let s ← st.get
-  let (some env, some run) := (s.env, s.run)
+  let (some env, some run) := (s.env, s.run.map (·.dir))
     | return .kernels (.error (.io, "the tools were not prepared"))
   let n ← env.counter.modifyGet fun k => (k, k + 1)
   return .kernels (← kernelsAt seen st (run / s!"e2-{n}.ndjson") (run / s!"kernels-{n}") e2 digest)
@@ -372,7 +372,7 @@ artifacts). -/
 def compile (st : IO.Ref State) (view : String) (files : List (String × ByteArray)) :
     IO Admit.Response := do
   let s ← st.get
-  let (some env, some run) := (s.env, s.run)
+  let (some env, some run) := (s.env, s.run.map (·.dir))
     | return .compile (.error ⟨.io, "the tools were not prepared"⟩)
   let prior := run / "phase2"
   IO.FS.createDirAll prior
@@ -562,9 +562,6 @@ def cleanup (st : IO.Ref State) : IO Unit := do
     catch _ =>
       pure ()
   if let some run := s.run then
-    try
-      IO.FS.removeDirAll run
-    catch _ =>
-      pure ()
+    run.release
 
 end FvdepIO.Admit

@@ -121,7 +121,7 @@ def step (o : Options) : IO UInt32 := do
         say [s!"infra tool_missing: {e}"]
         return 2
       | .ok sys =>
-        if let .error e← installHelper run then
+        if let .error e← installHelper none run then
           say [s!"infra tool_missing: {e}"]
           return 2
         match o.src with

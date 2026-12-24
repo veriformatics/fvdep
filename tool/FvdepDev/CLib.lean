@@ -82,7 +82,8 @@ def withView (k : FvdepIO.Cache.Env → System.FilePath → IO UInt32) : IO UInt
       pure b
     | .error why =>
       return ← fail s!"infra tool_missing: {why}"
-  let run ← FvdepIO.Phase.runDir r
+  let own ← FvdepIO.Phase.runDir r
+  let run := own.dir
   try
     let (sys, fp) ←
       match ← FvdepIO.Tools.tools r run with
@@ -101,8 +102,7 @@ def withView (k : FvdepIO.Cache.Env → System.FilePath → IO UInt32) : IO UInt
     | .ok view =>
       k e view
   finally
-    if ← run.pathExists then
-      IO.FS.removeDirAll run
+    own.release
 
 /-- Writes the framed libraries into `dir` + prints `<file> <sha256>` per file. -/
 def emit (dir : System.FilePath) (files : List (String × ByteArray)) : IO UInt32 := do

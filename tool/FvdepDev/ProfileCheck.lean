@@ -139,7 +139,8 @@ def check (o : Options) (role : Role) (src : String) (mods : List String) : IO U
     | .error e =>
       say [s!"infra tool_missing: {e}"]
       return 2
-  let run ← FvdepIO.Phase.runDir root
+  let own ← FvdepIO.Phase.runDir root
+  let run := own.dir
   try
     let (sys, fp) ←
       match ← FvdepIO.Tools.tools root run with
@@ -164,10 +165,7 @@ def check (o : Options) (role : Role) (src : String) (mods : List String) : IO U
     say (s!"request {digest}" :: ls)
     return rc
   finally
-    try
-      IO.FS.removeDirAll run
-    catch ex =>
-      IO.eprintln s!"fvdep-dev: the run directory {run} stayed: {ex}"
+    own.release
 
 def run (args : List String) : IO UInt32 := do
   let usageError (why : String) : IO UInt32 := do

@@ -11320,6 +11320,20 @@ def oracleEffectsRow : Row :=
       ["library-store", "git", "cache-fs", "sandbox-spawn", "step-helper", "bwrap",
         "lean-toolchain", "oracle-driver"] }
 
+/-- U5 R7: a command's run directory + its lock (tested residue; case `R7.interrupted`). -/
+def runDirRow : Row :=
+  { component := `FvdepIO.RunDir
+    contract := "U5 R7, P0"
+    claim :=
+      "A command's run directory lies beside a lock file the command holds until both are gone; " ++
+        "the next command removes the directories whose lock is free."
+    claims := []
+    subject := ``FvdepIO.RunDir.claim
+    path := []
+    noCaller := "support"
+    residue := ["os", "runtime"]
+    unproven := ["cache-fs"] }
+
 /-- U5 T1: a command's sandbox tools (tested residues). -/
 def toolsRow : Row :=
   { component := `FvdepIO.Tools
@@ -11327,7 +11341,8 @@ def toolsRow : Row :=
     claim :=
       "The cache root (`FVDEP_CACHE`, else XDG, else `~/.cache`), the first `bwrap` on `PATH` " ++
         "at least 0.8.0, fvdep's own toolchain (elan's `lean --print-prefix`, `lean` + " ++
-        "`leanexport` present), the step helper copied beside the run, T1's fingerprint."
+        "`leanexport` present), the step helper (one copy per cache, linked into the run), T1's " ++
+        "fingerprint."
     claims := []
     subject := ``FvdepIO.Tools.tools
     path := []
@@ -13952,9 +13967,9 @@ def ledger : Ledger :=
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleProfileRowRow,
         oracleProfileCoherenceRow, oracleProfileEntryRow, oracleModelsRow, oracleModelRootsRow,
         oracleDispatchRow, oracleInterleaveRow, oracleCommandRow, oracleDriverRow, sampleDriverRow,
-        oracleEffectsRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow, checkPlanRow,
-        lockPlanRow, statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow, outdatedRowRow,
-        classifyRow, transportPathRow, transportOriginRow, transportDescriptorRow,
+        oracleEffectsRow, runDirRow, toolsRow, manifestTreeRow, libraryLimitsRow, versionTypeRow,
+        checkPlanRow, lockPlanRow, statusPlanRow, initPlanRow, fetchPlanRow, outdatedPlanRow,
+        outdatedRowRow, classifyRow, transportPathRow, transportOriginRow, transportDescriptorRow,
         transportSelectionRow, transportFilesRow, transportSourceRow, transportedRow, diffPlanRow,
         upgradePlanRow, jsonWritesRow, trustJsonRow, listPlanRow, showPlanRow, briefPlanRow,
         profileCheckPlanRow, sampleReadRow, sampleEmitRow, sampleOneArgRow, samplePairArgsRow,

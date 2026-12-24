@@ -19,7 +19,7 @@ open FvdepCore FvdepCore.Oracle FvdepCore.Phase FvdepCore.Build FvdepCore.Sandbo
 /-- The command's state: its run directory + cache setting once T1 ran, the last discovery, the
 dev seam's substitute replies. -/
 structure State where
-  run : Option System.FilePath := none
+  run : Option FvdepIO.RunDir := none
   env : Option FvdepIO.Cache.Env := none
   discovered : Option (String × List String × Array FvdepIO.Cache.Source) := none
   replies : Option ByteArray := none
@@ -87,11 +87,11 @@ def closure (st : IO.Ref State) (tree : String) (roots : List String) : IO Respo
 def runDir (st : IO.Ref State) (root : System.FilePath) : IO System.FilePath := do
   match (← st.get).run with
   | some r =>
-    return r
+    return r.dir
   | none =>
     let r ← FvdepIO.Phase.runDir root
     st.modify fun x => { x with run := some r }
-    return r
+    return r.dir
 
 /-- O1 + K: T1's tools (bwrap, fvdep's toolchain, the helper, the fingerprint), the closure of
 `roots` built from the kept discovery (a fresh one when none matches), one view; its handle = its
@@ -185,7 +185,7 @@ def step (env : FvdepIO.Cache.Env) (run src : System.FilePath) (view : String) (
 def leanexport (st : IO.Ref State) (view : String) (imports roots : List String) : IO Response := do
   let s ← st.get
   let (some env, some run) :=
-    (s.env, s.run) | return .leanexport (.error ⟨.io, "no view was built"⟩)
+    (s.env, s.run.map (·.dir)) | return .leanexport (.error ⟨.io, "no view was built"⟩)
   let empty := run / "empty"
   IO.FS.createDirAll empty
   let lim : Limits := {}
@@ -219,7 +219,8 @@ def evaluate (st : IO.Ref State) (view driver : String) (requests : ByteArray) (
   let s ← st.get
   if let some b := s.replies then
     return .evaluate (.ok b)
-  let (some env, some run) := (s.env, s.run) | return .evaluate (.error ⟨.io, "no view was built"⟩)
+  let (some env, some run) := (s.env, s.run.map (·.dir))
+    | return .evaluate (.error ⟨.io, "no view was built"⟩)
   st.modify fun x => { x with evaluations := x.evaluations + 1 }
   let src := run / s!"evaluate-{s.evaluations}"
   IO.FS.createDirAll src
@@ -240,9 +241,6 @@ def cleanup (st : IO.Ref State) : IO Unit := do
     catch _ =>
       pure ()
   if let some run := s.run then
-    try
-      IO.FS.removeDirAll run
-    catch _ =>
-      pure ()
+    run.release
 
 end FvdepIO.Oracle

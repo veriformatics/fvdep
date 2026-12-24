@@ -19147,7 +19147,7 @@ def ioCases : List (String × IO Bool) :=
         let got ← FvdepIO.Admit.destOf (← as.get) d.toString
         let routed ← FvdepIO.Admit.perform as (.dest d.toString)
         discard <| FvdepIO.Admit.perform as (.base (d / "absent").toString "HEAD")
-        let run := (← as.get).run.map fun r => r.toString.startsWith (c ++ "/runs/")
+        let run := (← as.get).run.map fun r => r.dir.toString.startsWith (c ++ "/runs/")
         FvdepIO.Admit.cleanup as
         let want := (← IO.FS.realPath d).toString ++ "/cache"
         IO.FS.removeDirAll d

@@ -299,7 +299,8 @@ def check (o : Options) : IO UInt32 := do
     | .error e =>
       say [s!"infra tool_missing: {e}"]
       return 2
-  let run ← FvdepIO.Phase.runDir r
+  let own ← FvdepIO.Phase.runDir r
+  let run := own.dir
   try
     let (sys, fp) ←
       match ← FvdepIO.Tools.tools r run with
@@ -417,10 +418,7 @@ def check (o : Options) : IO UInt32 := do
         return 2
     return judgeRc.getD (exitOf obs)
   finally
-    try
-      IO.FS.removeDirAll run
-    catch ex =>
-      IO.eprintln s!"fvdep-dev: the run directory {run} stayed: {ex}"
+    own.release
 
 /-- A bundle's `src` files as (module, bytes) pairs (`A/B.lean` → `A.B`). -/
 partial def sources (dir : System.FilePath) (rel : String := "") : IO (List (String × ByteArray)) :=

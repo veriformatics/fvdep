@@ -77,18 +77,57 @@ def preflightSysroot (run : System.FilePath) : IO (Except String System.FilePath
       return .error s!"{tool} is missing from the toolchain at {sys}"
   return .ok sys
 
-/-- R8: a copy of the step helper beside the running executable, at `<run>/step/fvdep-step` (the
-directory bound at `/fvdep/step`). -/
-def installHelper (run : System.FilePath) : IO (Except String Unit) := do
+/-- A copy of the executable `src` at `dst`, mode 0755. -/
+def copyExe (src dst : System.FilePath) : IO Unit := do
+  IO.FS.writeBinFile dst (← IO.FS.readBinFile src)
+  IO.setAccessRights dst
+      { user := { read := true, write := true, execution := true }
+        group := { read := true, execution := true }
+        other := { read := true, execution := true } }
+
+/-- The cache's one copy of the step helper `src`: `<root>/helper/<key>`, the key = its path, size +
+modification time. Absent → copied inside `run` (a killed copy goes with it), renamed into place,
+the entries of other helper builds removed (each run holds a link of its own); no rename (`run` on
+another filesystem than `<root>/helper`: a linked cache subtree) = none. -/
+def helperEntry (root run src : System.FilePath) : IO (Option System.FilePath) := do
+  let m ← src.metadata
+  let stamp := s!"{src}\n{m.byteSize}\n{m.modified.sec}.{m.modified.nsec}"
+  let key := FvdepIO.Hash.sha256Hex stamp.toUTF8
+  let store := root / "helper"
+  let entry := store / key
+  unless ← entry.pathExists do
+    let tmp := run / "fvdep-step.new"
+    copyExe src tmp
+    let n ← src.metadata
+    unless n.byteSize == m.byteSize && n.modified == m.modified do
+      throw (IO.userError s!"{src} changed while it was copied")
+    IO.FS.createDirAll store
+    unless (← (IO.FS.rename tmp entry).toBaseIO) matches .ok _ do
+      IO.FS.removeFile tmp
+      return none
+    for e in ← store.readDir do
+      unless e.fileName == key do
+        discard <| (IO.FS.removeFile e.path).toBaseIO
+  return some entry
+
+/-- R8: the step helper beside the running executable, at `<run>/step/fvdep-step` (the directory
+bound at `/fvdep/step`): a hard link to the cache `root`'s copy, so a run writes no copy of its own
+(~114 MB); without a cache, or with `run` on another filesystem, a copy. -/
+def installHelper (root : Option System.FilePath) (run : System.FilePath) :
+    IO (Except String Unit) := do
   let helper := ((← IO.appPath).parent.getD ".") / "fvdep-step"
   unless ← helper.pathExists do
     return .error s!"fvdep-step is missing beside the running executable ({helper})"
   IO.FS.createDirAll (run / "step")
-  IO.FS.writeBinFile (run / "step" / "fvdep-step") (← IO.FS.readBinFile helper)
-  IO.setAccessRights (run / "step" / "fvdep-step")
-      { user := { read := true, write := true, execution := true }
-        group := { read := true, execution := true }
-        other := { read := true, execution := true } }
+  let dst := run / "step" / "fvdep-step"
+  if let some r := root then
+    try
+      if let some entry← helperEntry r run helper then
+        if (← FvdepIO.Cache.link entry.toString dst.toString) matches .ok _ then
+          return .ok ()
+    catch e =>
+      return .error s!"the step helper could not be installed: {e}"
+  copyExe helper dst
   return .ok ()
 
 /-- T1 + D3's tools: the sysroot (in `run`), the helper copy, the fingerprint. -/
@@ -97,7 +136,7 @@ def tools (root run : System.FilePath) : IO (Except String (System.FilePath × S
   | .error e =>
     return .error e
   | .ok sys =>
-    if let .error e← installHelper run then
+    if let .error e← installHelper (some root) run then
       return .error e
     match ← FvdepIO.Toolchain.fingerprint root sys with
     | .error e =>
