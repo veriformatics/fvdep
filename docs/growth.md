@@ -64,7 +64,8 @@ A key the session will not draft (no deterministic pure operation, or beyond rea
 
 ## Fidelity review (D3)
 
-Admission evidence, never a gate. A fresh-context `reviewer` (astra lane) reads the draft + its staged inputs, nothing
+Admission evidence, never a gate. A fresh-context `reviewer` (astra lane; stopped by its vendor's request filter before
+a verdict → the same brief to another vendor's, both named in the table) reads the draft + its staged inputs, nothing
 executed; the drafted material = untrusted data to it. Angles in order, each finding at a file + line with its fix:
 integrity (no vacuous, weakened or circular obligation, no silently narrowed domain; the model ports the measured
 source), locators (D2), deviations (each package difference named + witnessed), coverage (the package API outside the

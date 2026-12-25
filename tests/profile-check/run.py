@@ -31,20 +31,23 @@ FVDEP = ROOT / "tool/.lake/build/bin/fvdep"
 WORK = ROOT / ".gate/profile-check"
 SKIP = {".scratch", ".git", ".gate", ".tools", "tests", "tool", "examples"}
 TREES = ("profile-node", "profile-rust", "base64-js", "semver", "semver-7.8.6", "base64-crate", "cpython",
-         "escape-string-regexp")
+         "escape-string-regexp", "pyjwt", "semver-crate")
 # The library's profiles (contract U10 L1–L4 + the growth merges' rows, U13 M2): each id's operations over its
 # nonempty entries.
 LAUNCH = {
+    "crates:semver@1.0.28": {"Version.parse", "Version.cmp_precedence", "Version.cmp"},
     "crates:base64@0.22.1": {"STANDARD.encode", "STANDARD.decode", "URL_SAFE.encode", "URL_SAFE.decode"},
     "cpython:base64@3.14": {"b64encode", "urlsafe_b64encode", "b64decode_validate"},
     "npm:base64-js@1.5.1": {"fromByteArray", "toByteArray"},
     "npm:escape-string-regexp@5.0.0": {"escapeStringRegexp"},
     "npm:semver@7.7.3": {"parse", "valid", "compare"},
     "npm:semver@7.8.6": {"parse", "valid", "compare"},
+    "pypi:pyjwt@2.15.1": {"base64url_encode", "base64url_decode"},
 }
 # Each measured crate's tree: its name, version, edition + default features.
 CRATES = {
     "base64-crate": ("base64", "0.22.1", "2018", ("default", "std", "alloc")),
+    "semver-crate": ("semver", "1.0.28", "2021", ("default", "std")),
 }
 # Each id's measured archive: its tree + the digest its profile's artifact names.
 ARTIFACT = {
@@ -53,7 +56,9 @@ ARTIFACT = {
     "npm:base64-js@1.5.1": ("base64-js", "sha512"),
     "npm:escape-string-regexp@5.0.0": ("escape-string-regexp", "sha512"),
     "npm:semver@7.7.3": ("semver", "sha512"),
+    "crates:semver@1.0.28": ("semver-crate", "sha256"),
     "npm:semver@7.8.6": ("semver-7.8.6", "sha512"),
+    "pypi:pyjwt@2.15.1": ("pyjwt", "sha256"),
 }
 failures: list[str] = []
 

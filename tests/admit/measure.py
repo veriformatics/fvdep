@@ -30,15 +30,16 @@ OPS = [f"ADMITTED {x}@1.0.0" for x in ("base64.encode", "base64.decode", "base64
 PROFILES = ["ADMITTED crates:base64@0.22.1@1.0.0", "ADMITTED cpython:base64@3.14@1.0.0",
             "ADMITTED npm:base64-js@1.5.1@1.0.0", "ADMITTED npm:base64-js@1.5.1@1.2.0",
             "ADMITTED npm:semver@7.7.3@1.0.0", "ADMITTED npm:semver@7.8.6@1.0.0",
-            "ADMITTED npm:escape-string-regexp@5.0.0@1.0.0",
+            "ADMITTED npm:escape-string-regexp@5.0.0@1.0.0", "ADMITTED pypi:pyjwt@2.15.1@1.0.0",
+            "ADMITTED crates:semver@1.0.28@1.0.0",
             "PREVIEW npm:base64-js@1.5.1@1.1.0: every claim proven",
             "PREVIEW npm:base64-js@1.5.1@1.3.0: no operations"]
 LAUNCH = OPS + PROFILES
 COMPAT = OPS[:1] + ["ADMITTED base64.encode@1.0.1"] + OPS[1:] + PROFILES
 # Statements measured per run (`work` records: the contracts' obligations + the profiles' mapped
-# claims = 71; compat + its 2 obligations + its compat) + the deliberately open claims (`open` records: an
+# claims = 82; compat + its 2 obligations + its compat) + the deliberately open claims (`open` records: an
 # unmapped preview claim).
-STATEMENTS = {"launch": 71, "compat": 74}
+STATEMENTS = {"launch": 82, "compat": 85}
 OPEN: set[tuple[str, str]] = set()
 # Q4 (contract U7 Q): the E cases' maxima on the current toolchain — the judge suite ×3 (each kernel's
 # wall, ms; S + G work, `E.abi.decode`'s) — the union below = these + admission's.

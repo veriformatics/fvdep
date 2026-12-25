@@ -911,6 +911,10 @@ def register_cli_schema(ctx: Any) -> None:
               ("STANDARD.decode", "base64.decode@1.0.0", []),
               ("URL_SAFE.encode", "base64.encode_url@1.0.0", []),
               ("URL_SAFE.decode", "base64.decode_url@1.0.0", [])]),
+            ("crates:semver@1.0.28", "1.0.0", "published", reg + "Crates.Semver.V1_0_0",
+             [("Version.parse", "semver.parse@1.0.0", ["core-above-u64"]),
+              ("Version.cmp_precedence", "semver.compare@1.0.0", []),
+              ("Version.cmp", "semver.compare@1.0.0", ["build-ordered"])]),
             ("npm:base64-js@1.5.1", "1.0.0", "published", reg + "Npm.Base64Js.V1_0_0",
              [("fromByteArray", "base64.encode@1.0.0", [])]),
             ("npm:base64-js@1.5.1", "1.1.0", "preview", pre + "Npm.Base64Js.V1_1_0",
@@ -928,6 +932,10 @@ def register_cli_schema(ctx: Any) -> None:
              [("parse", "semver.parse@1.0.0", sv_dev),
               ("valid", "semver.parse@1.0.0", sv_dev + ["build-dropped"]),
               ("compare", "semver.compare@1.0.0", ["numeric-ids-rounded"])]),
+            ("pypi:pyjwt@2.15.1", "1.0.0", "published", reg + "Pypi.Pyjwt.V1_0_0",
+             [("base64url_encode", "base64.encode_url@1.0.0", ["no-padding"]),
+              ("base64url_decode", "base64.decode_url@1.0.0", ["padding-completed", "unused-bits-ignored",
+                                                              "lax-alphabet"])]),
         ]
         ctx.eq([(x["id"], x["version"], x["area"], x["module"],
                  [(o["name"], o["contract"], [d["name"] for d in o["deviations"]])

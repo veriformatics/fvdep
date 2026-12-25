@@ -37,7 +37,8 @@ profiles() {
     printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
         'ADMITTED npm:base64-js@1\.5\.1@1\.0\.0' 'ADMITTED npm:base64-js@1\.5\.1@1\.2\.0' \
         'ADMITTED npm:semver@7\.7\.3@1\.0\.0' 'ADMITTED npm:semver@7\.8\.6@1\.0\.0' \
-        'ADMITTED npm:escape-string-regexp@5\.0\.0@1\.0\.0' \
+        'ADMITTED npm:escape-string-regexp@5\.0\.0@1\.0\.0' 'ADMITTED pypi:pyjwt@2\.15\.1@1\.0\.0' \
+        'ADMITTED crates:semver@1\.0\.28@1\.0\.0' \
         'PREVIEW npm:base64-js@1\.5\.1@1\.1\.0: every claim proven' \
         'PREVIEW npm:base64-js@1\.5\.1@1\.3\.0: no operations'
 }
