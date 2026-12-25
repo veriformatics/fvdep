@@ -226,6 +226,7 @@ base64 reference and with the specification.
 ## More documents
 
 - [`docs/implementing.md`](docs/implementing.md): how to write an implementation and its proof.
+- [`docs/adopting.md`](docs/adopting.md): how to use fvdep in the checks of your own repository.
 - [`docs/library.md`](docs/library.md): the names, types and versions in the library.
 - [`docs/interface.md`](docs/interface.md): the exact behaviour of every command, the `--json` output
   and the file formats.

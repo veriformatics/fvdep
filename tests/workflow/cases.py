@@ -485,10 +485,10 @@ def case_brief(ctx: Ctx) -> None:
                "simp only [Impl.encode, Launch.Proof.Base64.encode_eq]")
 
 
-def guide_blocks() -> dict[str, list[str]]:
-    """docs/implementing.md's fenced blocks by language, in order (a list item's indent stripped)."""
+def guide_blocks(guide: str) -> dict[str, list[str]]:
+    """A guide's fenced blocks by language, in order (a list item's indent stripped)."""
     found: dict[str, list[str]] = {}
-    text = (ROOT / "docs/implementing.md").read_text()
+    text = (ROOT / "docs" / guide).read_text()
     for m in re.finditer(r"^( *)~~~(\w+)\n(.*?)^\1~~~$".replace("~", chr(96)), text, re.M | re.S):
         pad = m.group(1)
         lines = [x.removeprefix(pad) for x in m.group(3).splitlines()]
@@ -499,7 +499,7 @@ def guide_blocks() -> dict[str, list[str]]:
 def case_guide(ctx: Ctx) -> None:
     """The guide for implementers as a reader follows it: its Impl.lean + Proof.lean + entry PROVEN,
     then its Python adapter + entry = MISMATCH, exit 1 (the text beside each says so)."""
-    found = guide_blocks()
+    found = guide_blocks("implementing.md")
     impl, proof = found["lean"]
     entry = next(x for x in found["toml"] if "proof_modules" in x)
     adapter = next(x for x in found["toml"] if "adapter" in x)
@@ -518,6 +518,62 @@ def case_guide(ctx: Ctx) -> None:
     res = ctx.check(proj, "base64.decode")
     assert res.returncode == 1, (res.returncode, res.stdout, res.stderr)
     assert res.stdout.startswith("MISMATCH base64.decode@1.0.0 "), res.stdout
+
+
+def case_adopt(ctx: Ctx) -> None:
+    """The guide for a repository's own checks as a reader follows it: the recorded list of covered
+    dependencies holds until one moves to a version without a profile (`diff` → 1); a copied
+    specification holds until its bytes change; a retracted version → 1. The commands that fetch +
+    build fvdep itself are read by the shell alone; `check`, `outdated` = the other cases'."""
+    get, record, show, compare, *_, copy, verify, notices = guide_blocks("adopting.md")["sh"]
+    env = ctx.env | {"PATH": f"{BIN.parent}{os.pathsep}{os.environ['PATH']}"}
+    proj = ctx.base / "adopt"
+    proj.mkdir()
+
+    def sh(block: str, want: int, *flags: str) -> str:
+        res = run(["bash", "-euo", "pipefail", *flags, "-c", block], proj, env)
+        assert res.returncode == want, (block, res.returncode, res.stdout, res.stderr)
+        return res.stdout
+
+    def locked(version: str) -> None:
+        name = "node_modules/base64-js"
+        (proj / "package-lock.json").write_text(json.dumps({
+            "name": "adopt", "version": "1.0.0", "lockfileVersion": 3, "requires": True,
+            "packages": {"": {"name": "adopt", "version": "1.0.0", "dependencies": {"base64-js": version}},
+                         name: {"version": version,
+                                "resolved": f"https://registry.npmjs.org/base64-js/-/base64-js-{version}.tgz"}}}))
+
+    sh(get, 0, "-n")
+    locked("1.5.1")
+    sh(record, 0)
+    covered = (proj / "fvdep-covered.txt").read_text()
+    assert re.fullmatch(r"npm:base64-js@1\.5\.1 conditional \d/\d\n", covered), covered
+    assert "npm:base64-js@1.5.1" in sh(show, 0)
+    assert sh(compare, 0) == ""
+    locked("1.5.0")
+    assert "-npm:base64-js@1.5.1 " in sh(compare, 1)
+
+    for name in ("Encode", "Rfc4648"):
+        (proj / "Fvdep/Base64" / name).mkdir(parents=True)
+        shutil.copy2(ctx.lib / f"Fvdep/Base64/{name}/V1_0_0.lean", proj / f"Fvdep/Base64/{name}")
+    sh(copy, 0)
+    sh(verify, 0)
+    with (proj / "Fvdep/Base64/Encode/V1_0_0.lean").open("a") as f:
+        f.write("\n")
+    sh(verify, 1)
+
+    url = "https://raw.githubusercontent.com/veriformatics/fvdep/main/lifecycle-v1.json"
+    assert url in notices
+    feed = ctx.base / "adopt-feed.json"
+    here = notices.replace(url, feed.as_uri())
+    doc = json.loads((ctx.lib / "lifecycle-v1.json").read_text())
+    feed.write_text(json.dumps(doc))
+    sh(here, 0)
+    doc["notices"].append({"id": "base64.encode", "version": "1.0.0", "reason": "planted", "replacement": None})
+    feed.write_text(json.dumps(doc))
+    sh(here, 1)
+    feed.write_text("{}")
+    sh(here, 1)
 
 
 def case_adapter_setup(ctx: Ctx) -> None:
@@ -1305,7 +1361,7 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.barrier": case_barrier, "W.sorry": case_sorry, "W.forged": case_forged,
          "W.json.proven": case_json_proven, "W.json.absent": case_json_absent,
          "W.lock.commit": case_lock_commit, "W.lock.guard": case_lock_guard, "W.status": case_status,
-         "W.show": case_show, "W.brief": case_brief, "W.guide": case_guide,
+         "W.show": case_show, "W.brief": case_brief, "W.guide": case_guide, "W.adopt": case_adopt,
          "W.adapter.setup": case_adapter_setup, "W.repair.parse": case_repair_parse,
          "W.repair.elaboration": case_repair_elaboration, "W.repair.profile": case_repair_profile,
          "W.repair.kernel": case_repair_kernel, "W.matrix": case_matrix, "W.mixed": case_mixed,
