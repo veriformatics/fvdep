@@ -7766,7 +7766,7 @@ def residue : List Residue :=
           "state (K5, K6), the effects are tested by K7's work counts + tester-6's cache cases " ++
           "(U5-C)"
       ruling := "the build cache's filesystem effects"
-      boundary := [``FvdepIO.Cache.link, ``FvdepIO.Cache.touch] },
+      boundary := [``FvdepIO.Cache.link, ``FvdepIO.Cache.touch, ``FvdepIO.Cache.openFiles] },
     { id := "kernels"
       what :=
         "the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in " ++

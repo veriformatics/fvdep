@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -44,4 +45,17 @@ LEAN_EXPORT lean_obj_res fvdep_cache_touch(b_lean_obj_arg path) {
         return fvdep_cache_result(-1);
     }
     return fvdep_cache_result(utimensat(AT_FDCWD, p, NULL, AT_SYMLINK_NOFOLLOW));
+}
+
+LEAN_EXPORT lean_obj_res fvdep_cache_open_files(uint32_t want) {
+    struct rlimit r;
+    if (getrlimit(RLIMIT_NOFILE, &r) != 0) {
+        return fvdep_cache_result(-1);
+    }
+    rlim_t to = r.rlim_max < want ? r.rlim_max : want;
+    if (to <= r.rlim_cur) {
+        return fvdep_cache_result(0);
+    }
+    r.rlim_cur = to;
+    return fvdep_cache_result(setrlimit(RLIMIT_NOFILE, &r));
 }

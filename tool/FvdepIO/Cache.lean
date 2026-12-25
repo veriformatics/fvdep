@@ -24,6 +24,15 @@ opaque link (src dst : @& String) : IO (Except Nat Unit)
 @[extern "fvdep_cache_touch"]
 opaque touch (path : @& String) : IO (Except Nat Unit)
 
+/-- K3: the soft limit on open files raised to the smaller of `want` + the hard limit. -/
+@[extern "fvdep_cache_open_files"]
+opaque openFiles (want : UInt32) : IO (Except Nat Unit)
+
+/-- K3: the open files a command asks for. Each pin = one open lock file until the command ends, so
+a run over a library of about 1,000 entries passes the usual soft limit (1,024). Bounded: the steps
+inherit the limit, and a program may walk every descriptor below it. -/
+def openFilesWanted : UInt32 := 65536
+
 /-- A cache command's setting: the cache root (`FVDEP_CACHE`), T1's tools (bwrap, the sysroot, a
 directory holding `fvdep-step`), the library recipe (its fingerprint = T1's), the limits, K7's trace
 file, the command's supervisor-only run directory, + its state: one lock handle per key (`flock`
@@ -74,12 +83,15 @@ def fresh (e : Env) (key : String) : IO String := do
   let n ← e.counter.modifyGet fun n => (n, n + 1)
   return s!"{key}.{← IO.Process.getPID}.{n}"
 
-/-- `locks/<key>`, opened once per command (created when absent, never deleted). -/
+/-- `locks/<key>`, opened once per command (created when absent, never deleted); the first one
+raises the open-file limit (a refusal leaves it: the run ends at the limit if it gets there). -/
 def handle (e : Env) (key : String) : IO IO.FS.Handle := do
   match (← e.handles.get).find? (·.1 == key) with
   | some (_, h) =>
     return h
   | none =>
+    if (← e.handles.get).isEmpty then
+      discard <| openFiles openFilesWanted
     IO.FS.createDirAll e.locks
     let h ← IO.FS.Handle.mk (e.locks / key) .append
     e.handles.modify (·.push (key, h))

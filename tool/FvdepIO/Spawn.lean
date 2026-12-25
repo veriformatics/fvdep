@@ -70,6 +70,7 @@ def errnoText : Nat → String
   | 20 => "Not a directory"
   | 21 => "Is a directory"
   | 22 => "Invalid argument"
+  | 24 => "Too many open files (`ulimit -Hn` = the limit fvdep can use)"
   | 28 => "No space left on device"
   | 38 => "posix_spawn cannot close inherited descriptors here (glibc before 2.34)"
   | 40 => "Too many levels of symbolic links"

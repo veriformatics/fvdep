@@ -14,5 +14,8 @@ LEAN_EXPORT lean_obj_res fvdep_cache_link(b_lean_obj_arg src, b_lean_obj_arg dst
 /* K5: utimensat(AT_FDCWD, path, NULL, AT_SYMLINK_NOFOLLOW) — the entry's `used` stamp set to now
  * (explicit: atime is unreliable on `noatime` mounts; a link at path is stamped itself). */
 LEAN_EXPORT lean_obj_res fvdep_cache_touch(b_lean_obj_arg path);
+/* K3: the process's soft RLIMIT_NOFILE raised to the smaller of `want` + its hard limit; a soft limit
+ * already there stays. */
+LEAN_EXPORT lean_obj_res fvdep_cache_open_files(uint32_t want);
 
 #endif

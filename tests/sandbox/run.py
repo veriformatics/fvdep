@@ -1155,6 +1155,19 @@ def stale_temp(c: Context) -> None:
     need(key in cache_list(c), "refill not published")
 
 
+@case("K.pins.open-files", "D3", "K3/D3", "more live pins than the soft open-file limit: the command raises it, builds + reuses the closure")
+def pins_open_files(c: Context) -> None:
+    lib, soft = c.library(), 40
+    names = [f"Pin{k}" for k in range(soft)]
+    for name in names:
+        put(lib, f"Fvdep/CacheTrial/{name}.lean", f"def cache{name} : Nat := 0\n")
+    roots = [f"Fvdep.CacheTrial.{name}" for name in names]
+    limited = [f"--nofile={soft}:", str(DEV), "cache", "build", str(lib), *roots]
+    for _ in ("cold", "warm"):
+        c.call(limited, binary=Path("/usr/bin/prlimit")).code(0)
+    need({m for _, m in cache_list(c).values()} == set(roots), "the closure is not whole in the cache")
+
+
 @case("K.lock-retained", "D3", "K3/K5/D3", "eviction leaves permanent per-key lock file")
 def lock_retained(c: Context) -> None:
     p, ms = graph_library(c)

@@ -110,6 +110,7 @@ K.module-family	D3	K3/K6/P2/D3	module-header cache entry retains all 7 parts; ab
 K.used-stamp	D3	K5/D3	warm use explicitly advances used mtime without changing immutable manifest
 K.single-flight	D3	K3/K7/D3	two simultaneous fills of same closure compile each module exactly once
 K.stale-temp	D3	K3/D3	miss reclaims abandoned free-key fill temp and publishes intact entry
+K.pins.open-files	D3	K3/D3	more live pins than the soft open-file limit: the command raises it, builds + reuses the closure
 K.lock-retained	D3	K3/K5/D3	eviction leaves permanent per-key lock file
 K.evict.empty	D3	K5/D3	empty cache eviction reports success with zero/nothing evictable
 K.evict.lru	D3	K5/D3	small target evicts least-used first, key breaks ties, exact charge target
