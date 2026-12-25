@@ -707,7 +707,9 @@ def usage : String :=
     "Then checks the proofs of each entry under the verification profile.\n\n" ++
     "Prints one line for each entry: ADMITTED, or REFUSED with the reason.\n" ++
     "A preview profile prints PREVIEW, with each claim that is not proven.\n" ++
-    "No file under <dir> changes. fvdep's own cache can change.\n\n" ++
+    "No file under <dir> changes. fvdep's own cache can change.\n" ++
+    "A later run on this machine can use from the cache what a checker accepted before\n" ++
+    "for the same proofs. It prints a line when it does.\n\n" ++
     "Options:\n" ++
     "  --base <rev>  Also check that no published entry changes against the\n" ++
     "                index.json of commit <rev>.\n" ++

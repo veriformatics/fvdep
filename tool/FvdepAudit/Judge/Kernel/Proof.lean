@@ -562,6 +562,6 @@ theorem pinCheck_exact (p : VProfile) (f : String) (d : Kernel → Option String
 /-- U7 V2 `profileBridge`. -/
 theorem profile_bridge :
     verification.evidence =
-      ⟨"fvdep/verification/5", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
+      ⟨"fvdep/verification/6", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
 
 end FvdepAudit.Judge.Proof

@@ -338,7 +338,8 @@ def statusEmptyS : List (String × FvdepCore.Json.Value) :=
 /-- J2's status envelope written apart: the first exit-2 cause as `error`, P5's first disagreement
 (its text: tested presentation) + the module objects, the effective status snapshot's head (the
 record's head commit + fetch time, else the pin, never fetched), the trusted base (every residue but
-the differential arm's + the C arm's, `lock-receipts` included) with a delivered module. -/
+the differential arm's, the C arm's, `fvdep-grow`'s + `admit`'s, `lock-receipts` included) with a
+delivered module. -/
 def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
   { command := .status
     exit := r.exit
@@ -360,7 +361,8 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
           x != "oracle-driver" && x != "adapter-step" && x != "c-shim" && x != "c-build" &&
             x != "bindings" &&
             x != "growth-io" &&
-            x != "http"
+            x != "http" &&
+            x != "verdict-store"
       else [] }
 
 /-- J1 + J2: a stop's status envelope written apart (no status reported). -/

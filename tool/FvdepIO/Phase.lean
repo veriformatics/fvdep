@@ -156,6 +156,16 @@ build order, then the spec's + the ABI shape's defining modules, each once. -/
 def exportRequestImports (order : List String) (specModule : String) (abiModule : List String) :
     List String := (order ++ [specModule] ++ abiModule).eraseDups
 
+/-- P4: the most roots an export's command line names; more travel in a file (R8 `--args`): bwrap
+takes 9,000 arguments in all, a library of 1,000 entries passes that. -/
+def argvRoots : Nat := 1024
+
+/-- P4: an export step's sources: its roots, when they travel in a file. -/
+def exportSrc (src : System.FilePath) (roots : List String) : IO Unit := do
+  IO.FS.createDirAll src
+  if argvRoots < roots.length then
+    IO.FS.writeBinFile (src / "args.json") (FvdepCore.Step.argsText roots)
+
 /-- A step's command (P1, P4; T2's recipe): the helper's options before `--file-bytes`, the argv,
 extra environment, the artifact family its frame must hold, the tool B1 names. `imports` + `roots`
 = the roots check's or the export's request; `isModule` = a compiled module's header flag (P2). -/
@@ -168,8 +178,10 @@ def stepCommand (recipe : Recipe) (step : Step) (imports roots : List String) (i
     (["--mkdir", "out"], recipe.argv ++ compileFlags recipe ++ ["./FvdepRoots.lean"], [], [],
       "lean")
   | .exportStep =>
-    (["--mkdir", "out", "--stdout", "out/export.ndjson"],
-      ["leanexport"] ++ imports ++ ["--"] ++ roots, [("LEAN_ABORT_ON_PANIC", "1")],
+    let (staged, words) :=
+      if argvRoots < roots.length then (["--args", FvdepCore.Step.argsPath], []) else ([], roots)
+    (["--mkdir", "out", "--stdout", "out/export.ndjson"] ++ staged,
+      ["leanexport"] ++ imports ++ ["--"] ++ words, [("LEAN_ABORT_ON_PANIC", "1")],
       ["export.ndjson"], "leanexport")
 
 /-- One step run + judged (P5) over its materialized inputs: its `StepResult` (B1's reason or the
@@ -308,8 +320,6 @@ def phaseBody (s : Setup) (r : Request) (n : Nat) (mods : List (String × ByteAr
   let exportImports := exportRequestImports g.order r.specModule abiModule
   let roots := if n == 1 then r.roots1 else r.roots2
   let libConsts := ([r.spec] ++ (r.abi.map (·.2)).toList ++ r.trusted).eraseDups
-  let empty := run / "empty"
-  IO.FS.createDirAll empty
   let st ← IO.mkRef ({} : Shared)
   let exec : Step → IO StepResult := fun step => do
     st.modify fun x => { x with current := some step }
@@ -348,7 +358,9 @@ def phaseBody (s : Setup) (r : Request) (n : Nat) (mods : List (String × ByteAr
         IO.FS.writeFile (src / "FvdepRoots.lean") (rootsSource imports rs)
         pure (src, imports, rs, false)
       | .exportStep =>
-        pure (empty, exportImports, roots, false)
+        let src := run / s!"export{n}"
+        exportSrc src roots
+        pure (src, exportImports, roots, false)
     match ← judge s n step src view (run / "consumer") imports rs isMod stepLim untilMs with
     | .error why =>
       return { outcome := .setupFailed why, frame := .missing, exhausted := false,

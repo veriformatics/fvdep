@@ -116,6 +116,7 @@ inductive Tag where
   | entry
   | step
   | admitSource
+  | verdict
   deriving Repr, DecidableEq
 
 /-- H3: the domain tag a digest of this kind frames. -/
@@ -127,6 +128,7 @@ def Tag.spelling : Tag → String
   | .entry => "fvdep/entry/1"
   | .step => "fvdep/step/1"
   | .admitSource => "fvdep/admit-source/1"
+  | .verdict => "fvdep/verdict/1"
 
 /-- H3: `fvdep/adapter/1`'s `""` payload: `u64be(count) ++` per argument `u64be(|arg|) ++ arg`, argv
 order, repeats kept. -/

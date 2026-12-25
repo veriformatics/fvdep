@@ -132,4 +132,47 @@ theorem frame_exact (b : ByteArray) (o : Output) (h : read b = some o) :
     · simp at h
   · simp at h
 
+theorem words_valid (ws : List String)
+    (h : ∀ w ∈ ws, w.utf8ByteSize ≤ FvdepAudit.Json.Spec.maxStringBytes) :
+    FvdepAudit.Json.Spec.Valid (.arr (ws.map .str)) := by
+  have hi : FvdepAudit.Json.Spec.intsFitList (ws.map .str) = true := by
+    clear h
+    induction ws with
+    | nil => rfl
+    | cons w ws ih => simp [FvdepAudit.Json.Spec.intsFitList, FvdepAudit.Json.Spec.intsFit, ih]
+  have hs : FvdepAudit.Json.Spec.stringsFitList (ws.map .str) = true := by
+    clear hi
+    induction ws with
+    | nil => rfl
+    | cons w ws ih =>
+      simp [FvdepAudit.Json.Spec.stringsFitList, FvdepAudit.Json.Spec.stringsFit,
+        h w List.mem_cons_self, ih fun x hx => h x (List.mem_cons_of_mem _ hx)]
+  have hd : FvdepAudit.Json.Spec.depthList (ws.map .str) = 0 := by
+    clear h hi hs
+    induction ws with
+    | nil => rfl
+    | cons w ws ih => simp [FvdepAudit.Json.Spec.depthList, FvdepAudit.Json.Spec.depth, ih]
+  have hk : FvdepAudit.Json.Spec.keysAscendList (ws.map .str) = true := by
+    clear h hi hs hd
+    induction ws with
+    | nil => rfl
+    | cons w ws ih =>
+      simp [FvdepAudit.Json.Spec.keysAscendList, FvdepAudit.Json.Spec.keysAscend, ih]
+  exact
+    ⟨by simp [FvdepAudit.Json.Spec.intsFit, hi], by simp [FvdepAudit.Json.Spec.stringsFit, hs], by
+      simp [FvdepAudit.Json.Spec.depth, hd, FvdepAudit.Json.Spec.maxDepth], by
+      simp [FvdepAudit.Json.Spec.keysAscend, hk]⟩
+
+theorem words_read (ws : List String) : (ws.map Value.str).mapM word? = some ws := by
+  induction ws with
+  | nil => rfl
+  | cons w ws ih => simp [List.mapM_cons, word?, ih]
+
+/-- R8 `ArgsRead`. -/
+theorem args_read (ws : List String)
+    (h : ∀ w ∈ ws, w.utf8ByteSize ≤ FvdepAudit.Json.Spec.maxStringBytes) :
+    readArgs (argsText ws) = some ws := by
+  rw [readArgs, argsText, FvdepAudit.Json.Proof.print_decode _ (words_valid ws h)]
+  exact words_read ws
+
 end FvdepAudit.Step.Proof

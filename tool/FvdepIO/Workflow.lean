@@ -100,14 +100,14 @@ def leanexport (as : IO.Ref Admit.State) (i : Nat) (view : String) (imports root
     IO Response := do
   let some env := (← as.get).env | return .leanexport (.error ⟨.io, unprepared⟩)
   let some dir ← modDir as i | return .leanexport (.error ⟨.io, unprepared⟩)
-  let empty := dir / "export-src"
-  IO.FS.createDirAll empty
+  let src := dir / "export-src"
+  FvdepIO.Phase.exportSrc src roots
   let (pre, cmd, extra, fam, _) :=
     FvdepIO.Phase.stepCommand
       (FvdepCore.Build.consumer FvdepIO.Toolchain.release env.recipe.fingerprint) .exportStep
       imports roots false
   return .leanexport
-      (← FvdepIO.Oracle.step env dir empty view {} pre cmd extra fam "export.ndjson" "the export")
+      (← FvdepIO.Oracle.step env dir src view {} pre cmd extra fam "export.ndjson" "the export")
 
 /-- C4: U6's parse step over module `i`'s frozen implementation files (its batch staged at
 `<run>/m<i>/profile-src`). -/

@@ -87,7 +87,9 @@ structure Walk where
   memo : Std.HashSet Pair
 
 /-- G3, at most `steps` names (one unit of fuel each): each name not yet checked — missing in e1
-= infrastructure, missing in e2 or not `declEq` = mismatch — then its uses (in e1) join. -/
+= infrastructure, missing in e2 or not `declEq` = mismatch — then its uses (in e1) join. An
+exhausted scan's state drops `seen`: an arm that kept it would share the set with the scan, whose
+first insertion would copy it, once per constant (`proofWalk` alike). -/
 def graphWalk (v1 v2 : View) : Nat → Walk → Outcome × Walk
   | 0, w => if w.todo.isEmpty then (.matched, w) else (.exhausted, w)
   | steps + 1, w =>
@@ -128,7 +130,7 @@ def graphWalk (v1 v2 : View) : Nat → Walk → Outcome × Walk
                 | none =>
                   (.exhausted,
                     { w with
-                      todo := rest, fuel := 0, memo := m })
+                      todo := rest, seen := {}, fuel := 0, memo := m })
                 | some (ns, f', s') =>
                   graphWalk v1 v2 steps
                     { todo := ns ++ rest
@@ -190,7 +192,7 @@ def proofWalk (v2 : View) : Nat → ProofWalk → Outcome × ProofWalk
             | none =>
               (.exhausted,
                 { w with
-                  todo := rest, fuel := 0 })
+                  todo := rest, seen := {}, fuel := 0 })
             | some (ns, f, s) =>
               proofWalk v2 steps
                 { todo := ns ++ rest

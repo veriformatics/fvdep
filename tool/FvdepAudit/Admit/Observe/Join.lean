@@ -21,14 +21,14 @@ theorem tableGo_some {e : Expr} (h : InTable e) : ∀ acc, ∃ ns, tableGo acc e
     intro acc
     obtain ⟨acc1, h1⟩ := ihf acc
     obtain ⟨acc2, h2⟩ := iha acc1
-    exact ⟨acc2 ++ [.app (acc1.length - 1) (acc2.length - 1)], by simp [tableGo, h1, h2]⟩
+    exact ⟨acc2.push (.app (acc1.size - 1) (acc2.size - 1)), by simp [tableGo, h1, h2]⟩
   | @const c us hz =>
     intro acc
     have hall : us.all isZero = true :=
       List.all_eq_true.mpr fun u hu => by
         rw [hz u hu]
         rfl
-    exact ⟨acc ++ [.const c us.length], by simp [tableGo, hall]⟩
+    exact ⟨acc.push (.const c us.length), by simp [tableGo, hall]⟩
   | str =>
     intro acc
     exact ⟨_, rfl⟩
@@ -258,11 +258,11 @@ theorem certificate_tables (r : RawLists) :
   | nil => exact ⟨[], rfl, rfl⟩
   | cons x xs ih =>
     obtain ⟨cs, hcs, hmap⟩ := ih
-    obtain ⟨ns, hns⟩ := tableGo_some (inTable_listLiteral x.2.1 x.2.2) []
-    have ht : table (listLiteral x.2.1 x.2.2) = some ns := hns
-    refine ⟨(x.1, ns) :: cs, ?_, ?_⟩
+    obtain ⟨as, has⟩ := tableGo_some (inTable_listLiteral x.2.1 x.2.2) #[]
+    have ht : table (listLiteral x.2.1 x.2.2) = some as.toList := by simp [table, has]
+    refine ⟨(x.1, as.toList) :: cs, ?_, ?_⟩
     · simp [List.mapM_cons, ht, hcs]
-    · simp only [List.map_cons, hmap, FvdepAudit.Admit.Wire.Proof.literal_table _ _ hns]
+    · simp only [List.map_cons, hmap, FvdepAudit.Admit.Wire.Proof.literal_table _ _ ht]
 
 /-- U7 B4a (a)–(e) `questionsAsked` (reviewer-26 J8 + J10; reviewer-27 A1-2): a request always
 exists; it asks about each constant of e1 in the reader's order (the join's positions: answer `i`

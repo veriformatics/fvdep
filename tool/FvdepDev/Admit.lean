@@ -250,7 +250,7 @@ state + cleanup), its records into `file`. -/
 def measure (dir file : String) (rev : Option String) : IO UInt32 := do
   let st ← IO.mkRef ({} : FvdepIO.Index.State)
   let os ← IO.mkRef ({} : FvdepIO.Oracle.State)
-  let as ← IO.mkRef ({} : FvdepIO.Admit.State)
+  let as ← IO.mkRef ({ fresh := true } : FvdepIO.Admit.State)
   let ws ← IO.mkRef ({} : FvdepIO.Workflow.State)
   let log ← IO.mkRef ({} : Rec)
   let t0 ← IO.monoMsNow

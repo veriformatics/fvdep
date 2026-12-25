@@ -331,13 +331,13 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let l := lockOf ["base64.decode", "base64.encode"]
       l.wellFormed && roundTrips l),
-    ("doc: a lock naming U7's verification profile `fvdep/verification/5` round-trips, " ++
+    ("doc: a lock naming U7's verification profile `fvdep/verification/6` round-trips, " ++
         "so does one naming `/1` (a stale receipt's lock) (U8 A1)",
       fun _ =>
       let ms := ["base64.decode", "base64.encode"]
       let l := profLock FvdepCore.Judge.verificationId ms
       let old := profLock "fvdep/verification/1" ms
-      FvdepCore.Judge.verificationId == "fvdep/verification/5" && l.wellFormed && roundTrips l &&
+      FvdepCore.Judge.verificationId == "fvdep/verification/6" && l.wellFormed && roundTrips l &&
         old.wellFormed &&
         roundTrips old),
     ("doc: an unsorted lock is refused at the second module id; normalize repairs it", fun _ =>
@@ -3465,6 +3465,35 @@ def cases : List (String × (Unit → Bool)) :=
   [("phase: P1's window = the compiles in order, the roots check, the export", fun _ =>
       steps ["A", "B.C"] == [.compile "A", .compile "B.C", .consumerRoots, .exportStep] &&
         steps [] == [.consumerRoots, .exportStep]),
+    ("phase: an export of up to 1,024 roots names them on its command line; past that they are " ++
+        "staged + its step takes as many bwrap arguments for 1,025 roots as for 20,000, under " ++
+        "bwrap's 9,000 (U5 P4, R8)",
+      fun _ =>
+      let roots (n : Nat) := (List.range n).map fun i => s!"L.r{i}"
+      let cmd (n : Nat) :=
+        let (pre, argv, _) :=
+          FvdepIO.Phase.stepCommand (FvdepCore.Build.consumer "v" "f") .exportStep ["M"] (roots n)
+            false
+        (pre, argv)
+      let args (n : Nat) :=
+        (FvdepCore.Sandbox.bwrapArgs
+            { ro := [], env := [], workBytes := 1, tmpBytes := 1,
+              argv := (cmd n).1 ++ ["--"] ++ (cmd n).2 }).length
+      (cmd 1024).2 == ["leanexport", "M", "--"] ++ roots 1024 && args 1025 == args 20000 &&
+        args 20000 < 9000 &&
+        match FvdepIO.Step.plan ((cmd 1025).1 ++ ["--"] ++ (cmd 1025).2) with
+        | .ok r => r.args == some FvdepCore.Step.argsPath && r.argv == ["leanexport", "M", "--"]
+        | .error _ => false),
+    ("step: --args names one path, once; the staged words come back in order, another file = " ++
+        "none " ++
+        "(U5 R8)",
+      fun _ =>
+      let bad (l : List String) := (FvdepIO.Step.plan (l ++ ["--", "x"])) matches .error _
+      let ws := ["L.a", "", "«x y».\"q\"", "L.a"]
+      bad ["--args", "/etc/passwd"] &&
+        bad ["--args", FvdepCore.Step.argsPath, "--args", FvdepCore.Step.argsPath] &&
+        FvdepCore.Step.readArgs (FvdepCore.Step.argsText ws) == some ws &&
+        ["[1]", "{}", "[\"a\"", ""].all fun t => FvdepCore.Step.readArgs t.toUTF8 == none),
     ("phase: an import's class — listed, built, toolchain, library, else absent (first match)",
       fun _ =>
       let c := importClass ["P.A", "P.B"] ["Q.A"] (fun m => m == "Fvdep.X" || m == "P.A")
@@ -4547,13 +4576,13 @@ def kFixture : IO KFixture := do
 
 /-- One kernel phase over export `which`, its private directory = `work`. -/
 def KFixture.phase (f : KFixture) (step : FvdepIO.Judge.StepRunner) (work which : String)
-    (memo : IO.Ref FvdepCore.Judge.Memo) :
+    (memo : IO.Ref FvdepCore.Judge.Memo) (store : Option FvdepIO.Judge.Store := none) :
     IO (Except (FvdepCore.Evidence.Infra × String) (List FvdepIO.Judge.KernelOut)) := do
   let e2 := f.dir / s!"{which}.ndjson"
   IO.FS.writeFile e2 (f.export which)
   IO.FS.createDirAll (f.dir / work)
   FvdepIO.Judge.runWith step f.tools (f.dir / "sys") (f.dir / "step") (f.dir / work) "fp" f.profile
-      e2 (FvdepCore.Hash.hex (FvdepIO.Hash.sha256 (f.export which).toUTF8)) [] memo
+      e2 (FvdepCore.Hash.hex (FvdepIO.Hash.sha256 (f.export which).toUTF8)) [] memo store
 
 /-- A step's observation: exit 0 + `out`. -/
 def kObserved (out : String) : FvdepIO.Sandbox.Observation :=
@@ -4748,12 +4777,12 @@ def kCases : List (String × (Unit → Bool)) :=
           [.axioms "b" [], .kernel "b" .lean .accept, .infra .io "x", .kernel "b" .nanoda .reject]),
     ("judge K5: the memo answers a key with its first completed answer — one hit + two misses, " ++
         "a distinct invocation (another deadline or identity) misses, a timeout + " ++
-        "infrastructure are never " ++
-        "kept (the retry runs), a later answer for a kept key changes nothing",
+        "infrastructure " ++
+        "are never kept (the retry runs), a later answer for a kept key changes nothing",
       fun _ =>
       let spec : FvdepCore.Sandbox.Spec := ⟨[], [], 1, 1, []⟩
       let inv (d : Nat) (id : String) : Invocation :=
-        ⟨"fp", "pin", spec, { deadline := d }, "", id⟩
+        ⟨"v/1", "fp", "pin", spec, { deadline := d }, "", id⟩
       let key (d : Nat) (k : FvdepCore.Evidence.Kernel) (e : String) (id : String := "i") :
         ReuseKey := ⟨inv d id, k, e⟩
       let seen (text : String) : FvaRecheck.Observation :=
@@ -4775,6 +4804,44 @@ def kCases : List (String × (Unit → Bool)) :=
               [(key 60 .lean "e", (.infra .io "x", seen "x")), (key 60 .lean "e", acc)])
             (key 60 .lean "e") ==
           some (.status .accept, "ok")),
+    ("judge K5b: a kept file answers its own key alone — another deadline, kernel, e2, " ++
+        "identity, " ++
+        "bind, cap or profile, a cut file, the key respelled, a foreign tag + a stdout that is " ++
+        "no " ++
+        "accept answer nothing; no file for a reject or a crash",
+      fun _ =>
+      let spec : FvdepCore.Sandbox.Spec := ⟨[("/t", .sysroot)], [("A", "1")], 1, 1, ["x"]⟩
+      let key (d : Nat := 60) (k : FvdepCore.Evidence.Kernel := .lean) (e : String := "e")
+        (id : String := "i") (s : FvdepCore.Sandbox.Spec := spec) (cap : Option Nat := none)
+        (p : String := "v/1") :
+        ReuseKey := ⟨⟨p, "fp", "pin", s, { deadline := d, fileBytes := cap }, "", id⟩, k, e⟩
+      let seen (code : Nat) (text : String) : FvaRecheck.Observation :=
+        observationOf .lean (kExit code text "") 1 1
+      let file (out : String) (tag : String := "fvdep/verdict/1") : ByteArray :=
+        FvdepCore.Hash.frame tag [("key", (key).bytes), ("out", out.toUTF8)]
+      let respelled :=
+        FvdepCore.Hash.frame "fvdep/verdict/1"
+          [("key", " ".toUTF8 ++ (key).bytes), ("out", leanAcc.toUTF8)]
+      let read (k : ReuseKey) (b : ByteArray) : Option KResult := (keptRead k b).map k.judge
+      let good := file leanAcc
+      keptWrite key (seen 0 leanAcc) == some good &&
+        keptWrite key (seen 1 "Lean default kernel rejects the solution: x\n") == none &&
+        keptWrite key (seen 0 "x") == none &&
+        read key good == some (.status .accept) &&
+        read (key 61) good == none &&
+        read (key 60 .conLeche) good == none &&
+        read (key 60 .lean "f") good == none &&
+        read (key 60 .lean "e" "j") good == none &&
+        read (key 60 .lean "e" "i" { spec with ro := [("/u", .sysroot)] }) good == none &&
+        read (key 60 .lean "e" "i" { spec with ro := [("/t", .step)] }) good == none &&
+        read (key 60 .lean "e" "i" { spec with env := [("A", "2")] }) good == none &&
+        read (key 60 .lean "e" "i" spec (some 5)) good == none &&
+        read (key 60 .lean "e" "i" spec none "v/2") good == none &&
+        read key respelled == none &&
+        read key (good.extract 0 (good.size - 1)) == none &&
+        read key (file leanAcc "fvdep/step/1") == none &&
+        read key (file "x") == none &&
+        read key .empty == none),
     ("judge J4: a kernel's own line = the first nonblank line of stderr, else of stdout, cut in " ++
         "bytes before decoding (a later invalid byte never re-decodes it), capped",
       fun _ =>
@@ -4870,8 +4937,43 @@ def kCases : List (String × (Unit → Bool)) :=
         (FvdepIO.Judge.kernelRunOf 7 (o .invalid cut)).deadline == 7 &&
         !(FvdepIO.Judge.kernelRunOf 7 { o .invalid whole with stderr := cut }).whole)]
 
+/-- `n` constants + an axiom, each constant's value = a use of the next inside two expression
+records of its own: a walk over it scans `2 * n + 1` expressions, two new ones a constant. -/
+def gLine (n : Nat) : FvdepCore.Judge.View :=
+  let name (i : Nat) : String := s!"c{i}"
+  let link (i : Nat) : List ExprF := [.const (i + 2) [], .app (1 + 2 * i) 0]
+  let decl (i : Nat) : DeclF := .defn [] .abbrev [] (i + 1) .safe 0 (2 + 2 * i)
+  FvdepCore.Judge.viewOf
+    { names := (.anonymous :: (List.range (n + 1)).map fun i => .str .anonymous (name i)).toArray
+      rawNames := (none :: (List.range (n + 1)).map fun i => some (.str 0 (name i))).toArray
+      rawExprs := (.sort 0 :: (List.range n).flatMap link).toArray
+      rawDecls := ((List.range n).map decl ++ [DeclF.axiom false [] (n + 1) 0]).toArray }
+
 def ioCases : List (String × IO Bool) :=
-  [("sandbox: an invalid step limit refuses before any spawn (the run names the limit, never " ++
+  [("judge G at growth scale: a closure of 100,000 constants, each with expressions of its own, " ++
+        "is " ++
+        "walked (G3) + its proof side read (G6) within 10 s (a copy of the scanned set at each " ++
+        "constant takes minutes)",
+      do
+      let n := 100000
+      let v ← IO.lazyPure fun _ => gLine n
+      let t0 ← IO.monoMsNow
+      let g ←
+        IO.lazyPure fun _ =>
+            let (o, w) :=
+              FvdepCore.Judge.graphWalk v v (101 * n)
+                { todo := [`c0], checked := {}, order := [], seen := {}, fuel := 100 * n,
+                  memo := {} }
+            (o == .matched, w.order.length, w.seen.size)
+      let p ←
+        IO.lazyPure fun _ =>
+            let (o, w) :=
+              FvdepCore.Judge.proofWalk v (101 * n)
+                { todo := [`c0], checked := {}, axioms := [], seen := {}, fuel := 100 * n }
+            (o == .matched, w.axioms, w.seen.size)
+      let ms := (← IO.monoMsNow) - t0
+      return g == (true, n + 1, 2 * n + 1) && p == (true, [`c100000], 2 * n + 1) && ms ≤ 10000),
+    ("sandbox: an invalid step limit refuses before any spawn (the run names the limit, never " ++
         "bwrap)",
       do
       match ← FvdepIO.Sandbox.run "/nonexistent/bwrap" ⟨[], [], 1, 1, []⟩ { deadline := 0 } with
@@ -4964,6 +5066,60 @@ def ioCases : List (String × IO Bool) :=
       return (n1, m1) == (3, 2) && (n2, m2) == (4, 2) && (n3, m3) == (7, 4) && (n4, m4) == (9, 5) &&
           shape a &&
           shape b),
+    ("judge K5b: a second command (its own memo) over the same e2 starts no step; another e2 or " ++
+        "deadline runs; a stale file under the key's name + a cut one run every kernel again; a " ++
+        "crash is never kept",
+      do
+      let calls ← IO.mkRef 0
+      let told ← IO.mkRef false
+      let lean ← IO.mkRef FvdepCore.Judge.leanAccept
+      let step : FvdepIO.Judge.StepRunner := fun spec _ => do
+        calls.modify (· + 1)
+        if spec.argv.any (·.endsWith "con-leche") then
+          return .ok (kObserved "con-leche: accepted 1 declarations (--verified)\n")
+        if spec.argv.any (·.endsWith "nanoda_bin") then
+          return .ok (kObserved "")
+        return .ok (kObserved (← lean.get))
+      let f ← kFixture
+      let store : FvdepIO.Judge.Store := ⟨f.dir / "verdict" / "v1", told⟩
+      let files : IO (Array System.FilePath) := do
+        match ← store.dir.readDir.toBaseIO with
+        | .ok es =>
+          return es.map (·.path)
+        | .error _ =>
+          return #[]
+      let go (g : KFixture) (which : String) : IO (Nat × Bool × Nat × Option (List KShape)) := do
+        calls.set 0
+        told.set false
+        let r ← g.phase step "w" which (← IO.mkRef []) (some store)
+        return (← calls.get, ← told.get, (← files).size, r.toOption.map (·.map (·.result.shape)))
+      let accepts := some [KShape.accept, .accept, .accept]
+      let first ← go f "a"
+      let ofA ← files
+      let again ← go f "a"
+      let other ← go f "b"
+      let some ofB := (← files).find? (!ofA.contains ·) | return false
+      let sooner := { f.profile with lean := { f.profile.lean with deadline := 61 } }
+      let late ← go { f with profile := sooner } "a"
+      for p in ofA do
+        IO.FS.writeBinFile p (← IO.FS.readBinFile ofB)
+      let stale ← go f "a"
+      for p in ofA do
+        let b ← IO.FS.readBinFile p
+        IO.FS.writeBinFile p (b.extract 0 (b.size - 1))
+      let cut ← go f "a"
+      lean.set "x"
+      let crash ← go f "c"
+      let crash2 ← go f "c"
+      IO.FS.removeDirAll f.dir
+      let crashed := some [KShape.crash, .accept, .accept]
+      return first == (3, false, 3, accepts) && again == (0, true, 3, accepts) &&
+          other == (3, false, 6, accepts) &&
+          late == (1, true, 7, accepts) &&
+          stale == (3, false, 7, accepts) &&
+          cut == (3, false, 7, accepts) &&
+          crash == (3, false, 9, crashed) &&
+          crash2 == (1, true, 9, crashed)),
     ("judge K4: the pins in K4's order while acquired — T1's fingerprint first, then each " ++
         "kernel binary hashed + compared in turn (a mismatch named before a later missing binary)",
       do
@@ -5335,8 +5491,19 @@ def request : Questions :=
         (modulesName, (table (listLiteral moduleForm [])).getD [])]
     records := [`Fvdep.Registry.Types.V1.Module, `Nat] }
 
+/-- A literal of `2 ^ (n + 1) - 1` nodes. -/
+def full : Nat → Expr
+  | 0 => .lit (.strVal "x")
+  | n + 1 => .app (full n) (full n)
+
 def ioCases : List (String × IO Bool) :=
-  [("observe driver: Q4 — the program embeds J's codec, Alpha, Wire, CompiledCode + Observe " ++
+  [("admit wire: a literal of 262,143 nodes becomes its table within 1 s, its last node on top", do
+      let t0 ← IO.monoMsNow
+      let ns ← IO.lazyPure fun _ => (table (full 17)).getD []
+      let size := ns.length
+      let ms := (← IO.monoMsNow) - t0
+      return size == 262143 && ns.getLast? == some (.app 131070 262141) && ms ≤ 1000),
+    ("observe driver: Q4 — the program embeds J's codec, Alpha, Wire, CompiledCode + Observe " ++
         "exactly",
       do
       let es := FvdepIO.Admit.Driver.embedded
@@ -7268,9 +7435,9 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = the ledger's 34 residues in order but the differential arm's " ++
+  [("status: the trusted base = the ledger's 35 residues in order but the differential arm's " ++
         "(oracle-driver, adapter-step), the C arm's (c-shim, c-build, bindings) + growth's " ++
-        "(growth-io, http), " ++
+        "(growth-io, http) + admission's (verdict-store), " ++
         "lock-receipts last; check's + lock's = its first 26 " ++
         "(U8 S2, S3, C8, J2)",
       fun _ =>
@@ -7280,7 +7447,7 @@ def cases : List (String × (Unit → Bool)) :=
           "export-parse", "toolchain-install", "kernel-steps", "recheck-runner", "sandbox-spawn",
           "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
           "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step",
-          "c-shim", "c-build", "bindings", "growth-io", "http"]
+          "c-shim", "c-build", "bindings", "growth-io", "http", "verdict-store"]
       let delivery :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "sha", "toml-parse",
           "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs", "kernels",

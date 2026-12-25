@@ -988,15 +988,16 @@ def block (r : ModReport) : List String :=
 /-- The trusted base beside a PROVEN block (`fvdep trust` prints each id with its reason): every
 residue but `lock-receipts` (`status`'s alone: S3), the differential arm's `oracle-driver` +
 `adapter-step` (development evidence, never a delivery: C8) + the C arm's `c-shim`, `c-build` +
-`bindings` (C-ABI delivery's own: contract U9 L) + `growth-io` (`fvdep-grow`'s own: contract U13
-N1). -/
+`bindings` (C-ABI delivery's own: contract U9 L), `growth-io` + `http` (`fvdep-grow`'s own:
+contract U13 N1) + `verdict-store` (`admit`'s own: contract U7 K5b). -/
 def trustedIds : List String :=
   (FvdepCore.Trust.residues.map (·.1)).filter fun x =>
     x != "lock-receipts" && x != "oracle-driver" && x != "adapter-step" && x != "c-shim" &&
       x != "c-build" &&
       x != "bindings" &&
       x != "growth-io" &&
-      x != "http"
+      x != "http" &&
+      x != "verdict-store"
 
 /-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
 block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/

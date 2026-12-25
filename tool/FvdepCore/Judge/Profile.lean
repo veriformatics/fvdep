@@ -56,7 +56,7 @@ def VProfile.limits (p : VProfile) (k : Kernel) : Limits :=
   { p.step with deadline := (p.kernel k).deadline }
 
 /-- V1's id (V3: the freeze record names it; a change of the frozen content = a new id). -/
-def verificationId : String := "fvdep/verification/5"
+def verificationId : String := "fvdep/verification/6"
 
 /-- V1: the deadlines + W = Q1's rule over Q1 + Q2's union (contract Q: the launch cases' +
 admission's measured maxima × 10, deadlines floored at 60 s); `sufficient` = the largest proven

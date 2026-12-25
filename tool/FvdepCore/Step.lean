@@ -92,4 +92,23 @@ def read (b : ByteArray) : Option Output := do
   | _ =>
     none
 
+/-! ## Staged words (R8 `--args`) -/
+
+/-- The one path the helper takes staged words from: beside the step's sources, read-only. -/
+def argsPath : String := "/fvdep/src/args.json"
+
+/-- Words past what one command line holds (bwrap takes 9,000 arguments in all, its own + the
+command's), as canonical JSON: an array of strings. -/
+def argsText (words : List String) : ByteArray := print (.arr (words.map .str))
+
+def word? : Value → Option String
+  | .str s => some s
+  | _ => none
+
+/-- The words of such a file, else `none` (another shape, or bytes the codec refuses). -/
+def readArgs (b : ByteArray) : Option (List String) :=
+  match decode b with
+  | .ok (.arr vs) => vs.mapM word?
+  | _ => none
+
 end FvdepCore.Step

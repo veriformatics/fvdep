@@ -137,7 +137,7 @@ cache_linked() {
     local s sub rest top rc want i=0 bad=0
     s=$(date +%s)
     for sub in runs build/v1/entries build/v1/tmp build/v1/locks toolchains/v1 helper library/v2 \
-        build:v1/entries build/v1:entries toolchains:v1 library:v2; do
+        verdict/v1 build:v1/entries build/v1:entries toolchains:v1 library:v2 verdict:v1; do
         i=$((i + 1))
         top=$logs/linked-$i rest=
         [[ $sub != *:* ]] || rest=/${sub#*:}

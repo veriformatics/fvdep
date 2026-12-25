@@ -186,14 +186,14 @@ def leanexport (st : IO.Ref State) (view : String) (imports roots : List String)
   let s ← st.get
   let (some env, some run) :=
     (s.env, s.run.map (·.dir)) | return .leanexport (.error ⟨.io, "no view was built"⟩)
-  let empty := run / "empty"
-  IO.FS.createDirAll empty
+  let src := run / "export"
+  FvdepIO.Phase.exportSrc src roots
   let lim : Limits := {}
   let (pre, cmd, extra, fam, _) :=
     FvdepIO.Phase.stepCommand
       (FvdepCore.Build.consumer FvdepIO.Toolchain.release env.recipe.fingerprint) .exportStep
       imports roots false
-  return .leanexport (← step env run empty view lim pre cmd extra fam "export.ndjson" "the export")
+  return .leanexport (← step env run src view lim pre cmd extra fam "export.ndjson" "the export")
 
 /-- V1: stdin to its end in chunks, at most `cap` bytes (one more = `tooLarge`). -/
 def stdin (cap : Nat) : IO Response := do

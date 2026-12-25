@@ -2,8 +2,10 @@ import Fvdep.Version
 import FvdepCore.Judge.Plan
 import FvdepCore.Judge.Recheck
 import FvdepCore.Judge.Reuse
+import FvdepIO.RunDir
 import FvdepIO.Sandbox
 import FvdepIO.Sha256
+import FvdepIO.Sys
 
 /-! U7 K1, K4 + K5 (contract `docs/contracts/U7-judge.md`): the kernel phase's IO — K4's pins (T1's
 fingerprint + the three kernel binaries' SHA-256 against the profile), then one request to the
@@ -78,9 +80,65 @@ structure KernelOut where
   ms : Nat
   peakKiB : Nat
 
+/-- K5b: where admission keeps accepted answers across commands (one file per key) + whether this
+command has said that it uses one. -/
+structure Store where
+  dir : System.FilePath
+  told : IO.Ref Bool
+
+/-- At most `cap` bytes of the file at `path` through one handle: a `cap + 1`-th byte ends the
+read as over the cap (the file is never read whole first); a read failure = its error text. -/
+def readCapped (path : System.FilePath) (cap : Nat) : IO (Except String ByteArray) :=
+  tryCatch
+    (IO.FS.withFile path .read fun h => do
+      let mut acc := ByteArray.empty
+      repeat
+        let chunk ← h.read 1048576
+        if chunk.isEmpty then
+          break
+        acc := acc ++ chunk
+        if cap < acc.size then
+          return .error s!"{path.fileName.getD ""} passes the export cap of {cap} bytes"
+      return .ok acc)
+    fun e => pure (.error s!"{e}")
+
+/-- A key's file: named by the key's digest, its content the key in full (`keptRead`). -/
+def keptName (k : FvdepCore.Judge.ReuseKey) : String := FvdepIO.Hash.sha256Hex k.bytes
+
+/-- The accept kept for `k`; an absent, unreadable or other file = none. -/
+def Store.read (s : Store) (k : FvdepCore.Judge.ReuseKey) : IO (Option FvaRecheck.Observation) := do
+  match ← readCapped (s.dir / keptName k) 1048576 with
+  | .ok b =>
+    return keptRead k b
+  | .error _ =>
+    return none
+
+/-- One stderr line, once a command, when an answer comes from the store (among its progress: before
+every result). -/
+def Store.tell (s : Store) : IO Unit := do
+  unless ← s.told.get do
+    s.told.set true
+    let dir := FvdepCore.Doc.escapeControls s.dir.toString
+    RunDir.warn s!"kernel verdicts of earlier fvdep commands on this machine are in use ({dir})"
+
+/-- `k`'s answer kept when it is an accept, through U3's atomic replacement (F2); a failed write
+keeps nothing (the next command runs the kernel again). -/
+def Store.write (s : Store) (k : FvdepCore.Judge.ReuseKey) (o : FvaRecheck.Observation) : IO Unit :=
+  do
+  let some b := keptWrite k o | return
+  tryCatch
+      (do
+        IO.FS.createDirAll s.dir
+        let (some dir, some name) :=
+          (FvdepIO.Sys.Path.ofString? s.dir.toString,
+            FvdepIO.Sys.Name.ofString? (keptName k)) | return
+        discard (FvdepIO.Sys.replace dir name b))
+      fun _ => pure ()
+
 /-- One kernel phase's fixed parts: U5's runner, the package's names for what runs a step (its
 identity's launcher: bwrap + the step helper), the toolchain + the helper's directory, T1's
-fingerprint, the profile, the frozen export's digest, D3's stubs (kernel, host path, SHA-256). -/
+fingerprint, the profile, the frozen export's digest, D3's stubs (kernel, host path, SHA-256),
+K5b's store when the command has one. -/
 structure Phase where
   step : StepRunner
   tools : FvaRecheck.Tools
@@ -90,15 +148,17 @@ structure Phase where
   profile : VProfile
   digest : String
   stubs : List (Kernel × String × String)
+  store : Option Store := none
 
-/-- K5's key for kernel `k` on the staged e2: T1's fingerprint, the kernel's pinned binary digest,
-its step with the call's own host directories as fixed placeholders (the bytes staged there are
-keyed by their digests: e2's + the config's), its limits, the package's identity of the
-invocation, the kernel. -/
+/-- K5's key for kernel `k` on the staged e2: the profile's id, T1's fingerprint, the kernel's
+pinned binary digest, its step with the call's own host directories as fixed placeholders (the bytes
+staged there are keyed by their digests: e2's + the config's), its limits, the package's identity of
+the invocation, the kernel. -/
 def Phase.reuseKey (r : Phase) (k : Kernel) (identity : String) : FvdepCore.Judge.ReuseKey :=
   let p := r.profile
   { invocation :=
-      { fingerprint := r.fingerprint
+      { profile := p.id
+        fingerprint := r.fingerprint
         pin := (p.kernel k).sha256
         spec := kernelSpec r.sys.toString "" "" p.step (p.kernel k).threads k (kernelPath k)
         limits := p.limits k
@@ -142,8 +202,9 @@ def Phase.run (r : Phase) (src : System.FilePath) (k : Kernel) : IO FvaRecheck.O
   return { o with wallMs := (← IO.monoMsNow) - t0 }
 
 /-- K5 at the package's launch, past its pin check + the staged copy's digest: an answer the
-command's memo holds for the key hands back its observation with no process (its measures 0); a
-miss runs the step + is recorded (a completed status alone: `Memo.record`; a stub's never). -/
+command's memo holds for the key, else one K5b's store keeps for it, hands back its observation with
+no process (its measures 0); a miss runs the step + is recorded (a completed status alone:
+`Memo.record`; in the store an accept alone: `keptWrite`; a stub's in neither). -/
 def Phase.launch (r : Phase) (memo : IO.Ref FvdepCore.Judge.Memo) (inv : FvaRecheck.Invocation) :
     IO (Except String FvaRecheck.Observation) := do
   let unknown := s!"{inv.kernel.id} is not a kernel of the verification profile"
@@ -158,8 +219,15 @@ def Phase.launch (r : Phase) (memo : IO.Ref FvdepCore.Judge.Memo) (inv : FvaRech
         { o with
           wallMs := 0, statusRecords := .empty }
   | none =>
+    if let some s := r.store then
+      if let some o← s.read key then
+        s.tell
+        memo.modify (·.record key (key.judge o, o))
+        return .ok o
     let o ← r.run src k
     memo.modify (·.record key (kernelStatus k (r.profile.kernel k).deadline o, o))
+    if let some s := r.store then
+      s.write key o
     return .ok o
 
 /-- The package's effects: a digest K4 has just read is not read again, every other file is hashed
@@ -196,8 +264,8 @@ launched alone in U2's order whatever another reported); infrastructure before a
 `.error (code, detail)`. -/
 def runWith (step : StepRunner) (tools : FvaRecheck.Tools) (sys stepDir work : System.FilePath)
     (fingerprint : String) (p : VProfile) (e2 : System.FilePath) (digest : String)
-    (stubs : List (Kernel × System.FilePath)) (memo : IO.Ref FvdepCore.Judge.Memo) :
-    IO (Except (Infra × String) (List KernelOut)) := do
+    (stubs : List (Kernel × System.FilePath)) (memo : IO.Ref FvdepCore.Judge.Memo)
+    (store : Option Store := none) : IO (Except (Infra × String) (List KernelOut)) := do
   match ← pins sys fingerprint p (stubs.map (·.1)) with
   | .error why =>
     return .error (.toolMissing, why)
@@ -205,7 +273,7 @@ def runWith (step : StepRunner) (tools : FvaRecheck.Tools) (sys stepDir work : S
     let stubs ←
       stubs.mapM fun (k, f) =>
           return (k, f.toString, FvdepCore.Hash.hex (← FvdepIO.Hash.sha256File f))
-    let r : Phase := ⟨step, tools, sys, stepDir, fingerprint, p, digest, stubs⟩
+    let r : Phase := ⟨step, tools, sys, stepDir, fingerprint, p, digest, stubs, store⟩
     let req := request p sys.toString work.toString e2.toString digest stubs
     let answers (attempts : List FvaRecheck.Attempt) : List KernelOut :=
       kernels.map fun k =>
@@ -224,12 +292,13 @@ def runWith (step : StepRunner) (tools : FvaRecheck.Tools) (sys stepDir work : S
       return .ok (answers attempts)
 
 /-- The package's launcher as fvdep has it: bwrap runs the step + `fvdep-step` stands where the
-package's own shell, supervisor + limits tools would (its identity names both by digest). -/
+package's own shell, supervisor + limits tools would. Its identity names both by digest, never by
+path: each command links the helper into its own run directory. -/
 def toolsOf (bwrap : String) (stepDir : System.FilePath) : IO FvaRecheck.Tools := do
   let info (name : String) (path : System.FilePath) : IO FvaRecheck.ToolInfo :=
     return {
         name
-        path := path.toString
+        path := ""
         version := Fvdep.version
         sha256 := FvdepCore.Hash.hex (← FvdepIO.Hash.sha256File path) }
   let helper ← info "fvdep-step" (stepDir / "fvdep-step")
@@ -245,14 +314,14 @@ def toolsOf (bwrap : String) (stepDir : System.FilePath) : IO FvaRecheck.Tools :
           sha256 := "" }
       bwrap := some (← info "bwrap" bwrap) }
 
-/-- The kernel phase through U5's runner, over the command's memo; `tools` = `toolsOf`'s, hashed
-once per command. -/
+/-- The kernel phase through U5's runner, over the command's memo (+ K5b's store); `tools` =
+`toolsOf`'s, hashed once per command. -/
 def runMemo (bwrap : String) (tools : FvaRecheck.Tools) (sys stepDir work : System.FilePath)
     (fingerprint : String) (p : VProfile) (e2 : System.FilePath) (digest : String)
-    (stubs : List (Kernel × System.FilePath)) (memo : IO.Ref FvdepCore.Judge.Memo) :
-    IO (Except (Infra × String) (List KernelOut)) := do
+    (stubs : List (Kernel × System.FilePath)) (memo : IO.Ref FvdepCore.Judge.Memo)
+    (store : Option Store := none) : IO (Except (Infra × String) (List KernelOut)) := do
   runWith (fun spec lim => FvdepIO.Sandbox.run bwrap spec lim) tools sys stepDir work fingerprint p
-      e2 digest stubs memo
+      e2 digest stubs memo store
 
 /-- One request's kernel phase (no other request's answers). -/
 def run (bwrap : String) (sys stepDir work : System.FilePath) (fingerprint : String) (p : VProfile)
@@ -260,22 +329,6 @@ def run (bwrap : String) (sys stepDir work : System.FilePath) (fingerprint : Str
     IO (Except (Infra × String) (List KernelOut)) := do
   runMemo bwrap (← toolsOf bwrap stepDir) sys stepDir work fingerprint p e2 digest stubs
       (← IO.mkRef [])
-
-/-- At most `cap` bytes of the file at `path` through one handle: a `cap + 1`-th byte ends the
-read as over the cap (the file is never read whole first); a read failure = its error text. -/
-def readCapped (path : System.FilePath) (cap : Nat) : IO (Except String ByteArray) :=
-  tryCatch
-    (IO.FS.withFile path .read fun h => do
-      let mut acc := ByteArray.empty
-      repeat
-        let chunk ← h.read 1048576
-        if chunk.isEmpty then
-          break
-        acc := acc ++ chunk
-        if cap < acc.size then
-          return .error s!"{path.fileName.getD ""} passes the export cap of {cap} bytes"
-      return .ok acc)
-    fun e => pure (.error s!"{e}")
 
 /-- J1 + X8: an export's bytes, read once (at most `cap` bytes: T's export cap) + checked against
 the digest its phase recorded. -/

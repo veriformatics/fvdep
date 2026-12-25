@@ -126,6 +126,30 @@ def zero_statement(lib: fx.Library) -> None:
     lib.entry(obligations=[])
 
 
+MANY = [f"1.0.{k}" for k in range(6)]
+
+
+def many_roots(lib: fx.Library) -> None:
+    # The export e1 names every obligation: past bwrap's 9,000 arguments in all, a registry's
+    # roots travel in the step's sources (U5 P4, R8). Each entry stops at its first unproven one;
+    # six of them, since one definition's list compiles within Lean's recursion depth to about 2,000.
+    for version in MANY:
+        module = "V" + version.replace(".", "_")
+        spec = "Fvdep.Base64.Encode." + module
+        if version != "1.0.0":
+            lib.add_version(version)
+        names = ["bits", "length", *(f"p{i}" for i in range(1500))]
+        defs = "\n".join(f"def {o} : Prop := True" for o in names)
+        lib.spec(f"""namespace {spec}
+def encode (_ : List UInt8) : List Char := []
+{defs}
+end {spec}
+""", spec)
+        lib.entry(module="Fvdep.Registry.Base64.Encode." + module, spec=spec + ".encode",
+                  version=version, obligations=[f"{spec}.{o}" for o in names])
+    lib.registry(["Fvdep.Registry.Base64.Encode.V" + v.replace(".", "_") for v in MANY])
+
+
 def v5a(lib: fx.Library) -> None:
     sp = S.split(".")
     obls = ", ".join(name(*sp, o) for o in ("bits", "length"))
@@ -211,6 +235,9 @@ CONTROLS: dict[str, tuple[Callable[[fx.Library], None], int, list[str]]] = {
     "no-registry": (no_registry, 1, [esc(f"REFUSED {ENC}: no proof registry")]),
     "forged": (forged, 1, [esc(f"REFUSED {ENC}: kernel lean rejected the proof"), "  detail: .+"]),
     "zero-statement": (zero_statement, 1, [esc(f"REFUSED {ENC}: no statement to prove")]),
+    "many-roots": (many_roots, 1, [
+        esc(f"REFUSED base64.encode@{v}: Fvdep.Base64.Encode.V{v.replace('.', '_')}.p0 has no proof")
+        for v in MANY]),
     "v5a": (v5a, 1, [esc(f"REFUSED {ENC}: {S} is not imported by the entry module {E}")]),
     "misplaced-entry": (misplaced_entry, 1, [esc(f"REFUSED {ENC}: the entry is declared in "
                                                  f"Fvdep.Registry.Base64.Encode.Extra.V1_0_0, not {E}")]),
@@ -534,8 +561,64 @@ def migration(fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
     return True, "PASS admit.control.migration"
 
 
+KEPT = re.compile(r"kernel verdicts of earlier fvdep commands on this machine are in use \(.*/verdict/v1\)")
+
+
+def kept_verdicts(fvdep: str, _cache: str, show: bool) -> tuple[bool, str]:
+    """U7 K5b on a cache of its own: a second admission takes every accept from the first one's
+    files + says so before its results; another proof runs every kernel; a stale file under each
+    name answers nothing; a proof's build code reaches no store."""
+    seen: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root, own = Path(tmp) / "lib", Path(tmp) / "cache"
+        lib = fx.Library(root, REPO)
+
+        def admit(what: str) -> bool:
+            r = subprocess.run([fvdep, "admit", str(root)], capture_output=True, text=True,
+                               env=os.environ | {"FVDEP_CACHE": str(own)}, timeout=1800, check=False)
+            told = [n for n, x in enumerate(r.stderr.splitlines()) if KEPT.fullmatch(x)]
+            seen.append(f"{what}: rc={r.returncode} {r.stdout.strip()} told={told}")
+            assert r.returncode == 0 and r.stdout == f"ADMITTED {ENC}\n", what + "\n" + r.stderr[-900:]
+            scope = next(n for n, x in enumerate(r.stderr.splitlines()) if x.startswith("Admitted scope: "))
+            assert len(told) <= 1 and all(n < scope for n in told), f"{what}: the notice at {told}"
+            return bool(told)
+
+        def files() -> list[Path]:
+            return sorted((own / "verdict/v1").iterdir())
+        try:
+            assert not admit("first"), "the first command found kept verdicts"
+            first = files()
+            assert len(first) == 3, f"{len(first)} files: one export, three kernels"
+            made = [f.stat().st_mtime_ns for f in first]
+            assert admit("again"), "the second command took no kept verdict"
+            assert [f.stat().st_mtime_ns for f in files()] == made, "the second command ran a kernel"
+            contents = [f.read_bytes() for f in first]
+            for f, other in zip(first, contents[1:] + contents[:1], strict=True):
+                f.write_bytes(other)
+            assert not admit("stale"), "a stale file answered"
+            assert [f.read_bytes() for f in files()] == contents, "the stale files were not replaced"
+            # Its build code writes into the store: the sandbox shows it none.
+            proofs_mapping(lib, [("bits", f"{P}.bits"), ("length", f"{P}.length")], extra=f"""#eval show IO Unit from do
+  try
+    IO.FS.createDirAll "{own}/verdict/v1"
+    IO.FS.writeFile "{own}/verdict/v1/planted" "x"
+  catch _ => pure ()
+""")
+            source = lib.root / (P.replace(".", "/") + ".lean")
+            source.write_text(source.read_text().replace(".length := True.intro", ".length := id True.intro"))
+            assert not admit("another proof"), "a kept verdict answered for another proof"
+            assert len(files()) == 6, f"{len(files())} files: another export, three kernels"
+            assert own / "verdict/v1/planted" not in files(), "a proof's build code wrote into the store"
+        except (AssertionError, OSError) as exc:
+            return False, f"FAIL admit.control.kept-verdicts: {exc}\n" + "\n".join("  " + x for x in seen)
+    if show:
+        return True, "SHOW kept-verdicts\n" + "\n".join("  " + x for x in seen)
+    return True, "PASS admit.control.kept-verdicts"
+
+
 # id → a multi-step scenario over its own fixture repository (its verdict = its own checks).
-SCENARIOS: dict[str, Callable[[str, str, bool], tuple[bool, str]]] = {"migration": migration}
+SCENARIOS: dict[str, Callable[[str, str, bool], tuple[bool, str]]] = {
+    "migration": migration, "kept-verdicts": kept_verdicts}
 
 
 def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
@@ -557,7 +640,8 @@ def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:
     if show:
         return True, f"SHOW {cid} rc={r.returncode}\n" + "\n".join("  " + x for x in detail)
     # A control's lines = its EREs in order; `  detail:` lines past the last ERE are allowed.
-    errs = [x for x in r.stderr.splitlines() if x.strip()]
+    # K5b's notice depends on which control ran first on the shared cache.
+    errs = [x for x in r.stderr.splitlines() if x.strip() and not KEPT.fullmatch(x)]
     ok = r.returncode == want_rc and len(lines) >= len(want) and all(
         re.fullmatch(w, x) for w, x in zip(want, lines[:len(want)], strict=True)) and all(
         x.startswith("  detail: ") for x in lines[len(want):]) and (

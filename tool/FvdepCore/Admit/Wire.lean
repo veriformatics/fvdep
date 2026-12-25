@@ -72,19 +72,19 @@ def isZero : Level → Bool
   | _ => false
 
 /-- A literal's table, children first (`none` outside the subset: another level, literal or node
-kind). -/
-def tableGo (acc : List Node) : Expr → Option (List Node)
+kind). Its accumulator = an array: a node costs one push however long the table is. -/
+def tableGo (acc : Array Node) : Expr → Option (Array Node)
   | .app f a => do
     let acc ← tableGo acc f
-    let i := acc.length - 1
+    let i := acc.size - 1
     let acc ← tableGo acc a
-    let j := acc.length - 1
-    some (acc ++ [.app i j])
-  | .const c us => if us.all isZero then some (acc ++ [.const c us.length]) else none
-  | .lit (.strVal s) => some (acc ++ [.str s])
+    let j := acc.size - 1
+    some (acc.push (.app i j))
+  | .const c us => if us.all isZero then some (acc.push (.const c us.length)) else none
+  | .lit (.strVal s) => some (acc.push (.str s))
   | _ => none
 
-def table (e : Expr) : Option (List Node) := tableGo [] e
+def table (e : Expr) : Option (List Node) := (tableGo #[] e).map (·.toList)
 
 def Node.toJson : Node → Value
   | .app f a => .arr [.str "app", .int f, .int a]

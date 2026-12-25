@@ -137,7 +137,12 @@ def residues : List (String × String) :=
       "The program curl that fvdep-grow runs for each download from npm, ecosyste.ms, GitHub " ++
         "and the addresses that its user gives, and the servers that answer. fvdep-grow checks " ++
         "the status and the size of each answer and reads it as data; tests check the " ++
-        "requests; no proof covers curl or the servers.")]
+        "requests; no proof covers curl or the servers."),
+    ("verdict-store",
+      "The files in which fvdep admit keeps the accepted answers of the three checkers for " ++
+        "later runs on this machine. fvdep proves that a file answers only for the same proof " ++
+        "export, checker and settings; it trusts that nobody else wrote the file. fvdep check " ++
+        "and fvdep lock do not read these files. Tests check it.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

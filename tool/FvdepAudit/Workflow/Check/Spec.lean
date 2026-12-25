@@ -1114,7 +1114,8 @@ def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
             x != "c-build" &&
             x != "bindings" &&
             x != "growth-io" &&
-            x != "http"
+            x != "http" &&
+            x != "verdict-store"
       else [] }
 
 /-- J1 + J2: a stop's envelope — exit 2, the stop's code + detail, the default `result`, the status

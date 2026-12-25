@@ -113,14 +113,15 @@ canary digest), K's table + texts + step layout (+ the per-file cap + the helper
 reads, + U2's kernel order K1 runs + V2 prints) + NanoDa's config, the request K hands the shared
 package (`Recheck`) + that package's code as far as its re-check reaches it (`FvaRecheck` = own:
 hashed by body as built, never by its names or its release tag alone) + the launch it is given
-(`FvdepIO.Judge`'s `Phase.*`, `toolsOf`, `runWith`, `outOf`), J's stages + J3's export roots,
-P4's export request (`stepCommand`'s argv, `exportRequestImports`' order, the export cap), the
-reader (X), S/G/A's code (the statement kinds included) + G1's inventory, K5's key + memo
-(`FvdepCore.Judge.Reuse`), admission's statement policy (Part B B·Q2: which statements an entry
-states, each one's request, template + challenge key, the candidate + phase-1/2 export roots;
-`FvdepCore.Admit` = own, so the helpers they reach hash by body), the claims' spec modules (deep: a
-spec edit changes what a claim says) + their statements; the IO interpreter (residue) + the
-admission plan's order (its own claims, `AdmitClaims`) outside it. -/
+(`FvdepIO.Judge`'s `Phase.*`, `Store.*`, `keptName`, `toolsOf`, `runWith`, `outOf`), J's stages
++ J3's export roots, P4's export request (`stepCommand`'s argv, `exportSrc`'s staged roots,
+`exportRequestImports`' order, the export cap), the reader (X), S/G/A's code (the statement kinds
+included) + G1's inventory, K5's key + memo (`FvdepCore.Judge.Reuse`), admission's statement policy
+(Part B B·Q2: which statements an entry states, each one's request, template + challenge key, the
+candidate + phase-1/2 export roots; `FvdepCore.Admit` = own, so the helpers they reach hash by
+body), the claims' spec modules (deep: a spec edit changes what a claim says) + their statements;
+the IO interpreter (residue) + the admission plan's order (its own claims, `AdmitClaims`) outside
+it. -/
 def verificationSpec : Spec :=
   { idConst := `FvdepCore.Judge.verificationId
     own := fun m =>
@@ -138,13 +139,15 @@ def verificationSpec : Spec :=
       [`FvdepCore.Judge.verification, `FvdepCore.Judge.verificationId,
         `FvdepCore.Sandbox.Limits.fileCap, `FvdepCore.Sandbox.Limits.exportCap,
         `FvdepCore.Phase.Child.helperExit, `FvdepIO.Phase.stepCommand,
-        `FvdepIO.Phase.exportRequestImports, `FvdepCore.Evidence.kernels, `FvdepCore.Admit.Stmt,
-        `FvdepCore.Admit.statementsOf, `FvdepCore.Admit.requestOf, `FvdepCore.Admit.templateOf,
-        `FvdepCore.Admit.keyOf, `FvdepCore.Admit.candidateRoots, `FvdepCore.Admit.Plan.roots1,
-        `FvdepCore.Admit.Plan.roots2, `FvaRecheck.recheck, `FvaRecheck.toAttempt,
-        `FvaRecheck.classifyWhy, `FvaRecheck.Regex.searchBytes, `FvdepIO.Judge.Phase.reuseKey,
-        `FvdepIO.Judge.Phase.run, `FvdepIO.Judge.Phase.launch, `FvdepIO.Judge.Phase.effects,
-        `FvdepIO.Judge.outOf, `FvdepIO.Judge.runWith, `FvdepIO.Judge.toolsOf]
+        `FvdepIO.Phase.exportRequestImports, `FvdepIO.Phase.exportSrc, `FvdepCore.Evidence.kernels,
+        `FvdepCore.Admit.Stmt, `FvdepCore.Admit.statementsOf, `FvdepCore.Admit.requestOf,
+        `FvdepCore.Admit.templateOf, `FvdepCore.Admit.keyOf, `FvdepCore.Admit.candidateRoots,
+        `FvdepCore.Admit.Plan.roots1, `FvdepCore.Admit.Plan.roots2, `FvaRecheck.recheck,
+        `FvaRecheck.toAttempt, `FvaRecheck.classifyWhy, `FvaRecheck.Regex.searchBytes,
+        `FvdepIO.Judge.Phase.reuseKey, `FvdepIO.Judge.Phase.run, `FvdepIO.Judge.Phase.launch,
+        `FvdepIO.Judge.Phase.effects, `FvdepIO.Judge.keptName, `FvdepIO.Judge.Store.read,
+        `FvdepIO.Judge.Store.write, `FvdepIO.Judge.outOf, `FvdepIO.Judge.runWith,
+        `FvdepIO.Judge.toolsOf]
     claims :=
       [`FvdepLedger.Rows.ExportClaims, `FvdepLedger.Rows.JudgeClaims,
         `FvdepLedger.Rows.StatementClaims, `FvdepLedger.Rows.GraphClaims,

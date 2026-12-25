@@ -180,7 +180,8 @@ def envelopeLS (r : Report) (k : Commit) : FvdepCore.Doc.Envelope :=
             x != "c-build" &&
             x != "bindings" &&
             x != "growth-io" &&
-            x != "http"
+            x != "http" &&
+            x != "verdict-store"
       else [] }
 
 /-- J1 under `lock`: a stop's envelope, apart — exit 2, the stop's code + detail, the default

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+import shutil
 from typing import Any
 
 from .fixture import ARTIFACT, PKG, Http, bare, fx, library, log_rows, profile, public_admit, watch_tool
@@ -53,7 +54,9 @@ def compare_table(c: Context, d: Draft, result: Any, *, expected_cli: int,
                   env: dict[str, str] | None = None) -> Any:
     assert not (c.work / "ordinary-cache").exists(), "growth used caller FVDEP_CACHE"
     # Rerun the independent public command over exactly the same git tree and base.
-    # Reuse cached fills only; no expected status or output comes from the cache.
+    # Reuse cached fills only; no expected status or output comes from the cache: the kernel accepts the
+    # growth run kept there (contract U7 K5b) go first, so the reference runs every kernel itself.
+    shutil.rmtree(c.state / "cache" / "verdict", ignore_errors=True)
     reference = public_admit(c, d.root, d.base, env={"FVDEP_CACHE": str(c.state / "cache"), **(env or {})}).expect(expected_cli)
     equal(result.out.splitlines()[:-1], reference.out.splitlines(), "bridge stdout agrees with fvdep admit")
     return reference
@@ -91,6 +94,7 @@ def successful(c: Context, *, preview: bool) -> None:
     assert any({"clone", "--no-checkout", "--no-hardlinks", str(c.repo)} <= set(row["args"]) for row in git_calls), git_calls
     assert any({"checkout", "--detach", tip} <= set(row["args"]) for row in git_calls), git_calls
     scope(result)
+    assert any((c.state / "cache" / "verdict" / "v1").iterdir()), "K5b: the growth run kept no kernel accept"
     reference = compare_table(c, d, result, expected_cli=0)
     reference.has(f"PREVIEW {p.subject}: every claim proven\n" if preview else f"ADMITTED {p.subject}\n")
     if preview:

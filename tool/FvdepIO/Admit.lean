@@ -34,6 +34,10 @@ structure State where
   views : List (String × System.FilePath × System.FilePath) := []
   /-- The parse child staged in `<run>/step` (once per command). -/
   parse : Bool := false
+  /-- K5b: every kernel verdict comes from a run of this command (the dev seam's measurements). -/
+  fresh : Bool := false
+  /-- Whether the command has said that kernel verdicts come from K5b's store. -/
+  told : Bool := false
   /-- The cache root set by the command (`fvdep-grow admit`: U13 A5's `<state>/cache`); none =
   `FvdepIO.Tools.cacheRoot`'s. -/
   cache : Option System.FilePath := none
@@ -68,7 +72,7 @@ def canonical (p : System.FilePath) : IO System.FilePath := do
 /-- B10: the cache's subtrees some command writes below, relative to its root. -/
 def cacheSubtrees : List System.FilePath :=
   ["runs", "build/v1/entries", "build/v1/tmp", "build/v1/locks", "toolchains/v1", "helper",
-    "library/v2"]
+    "library/v2", "verdict/v1"]
 
 /-- B10 + U8 W1: `<dir>` + the cache root (`canonical`: an absent root = where it will be created) +
 every write-bearing cache subtree likewise (an absent one can lie below a linked parent); a
@@ -275,7 +279,9 @@ def leanexport (st : IO.Ref State) (view : String) (imports rs : List String) : 
     | return .leanexport (.error ⟨.io, "the tools were not prepared"⟩)
   let (pre, cmd, extra, fam, _) := FvdepIO.Phase.stepCommand env.recipe .exportStep imports rs false
   match
-    ← step s env run view .exportStep pre cmd extra fam {} (fun _ => pure ()) "export.ndjson" with
+    ←
+      step s env run view .exportStep pre cmd extra fam {} (FvdepIO.Phase.exportSrc · rs)
+          "export.ndjson" with
   | .pass fs =>
     match fs.lookup "export.ndjson" with
     | some b =>
@@ -322,9 +328,11 @@ def observe (st : IO.Ref State) (view digest : String) (request : ByteArray) (se
 /-- K4 + K1 + K5: e2 staged at `e2path` (re-hashed against `digest`), each kernel alone through U5's
 runner under `dir` in U2's order — every one run whatever another reported — unless the command's
 memo answers its key (`FvdepIO.Judge.runMemo`: a hit starts no process); `seen` gets each kernel's
-own observation, its wall included (B·Q2's measurement seam, `fvdep-dev admit --measure`). -/
+own observation, its wall included (B·Q2's measurement seam, `fvdep-dev admit --measure`);
+`store` = K5b's (admission's alone). -/
 def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State)
-    (e2path dir : System.FilePath) (e2 : ByteArray) (digest : String) :
+    (e2path dir : System.FilePath) (e2 : ByteArray) (digest : String)
+    (store : Option FvdepIO.Judge.Store := none) :
     IO
       (Except (FvdepCore.Evidence.Infra × String)
         (List
@@ -346,7 +354,7 @@ def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref Sta
   match
     ←
       FvdepIO.Judge.runMemo env.bwrap tools sys env.helper dir s.fp FvdepCore.Judge.verification
-          e2path digest [] memo with
+          e2path digest [] memo store with
   | .error (c, d) =>
     return .error (c, d)
   | .ok ks =>
@@ -361,24 +369,29 @@ def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref Sta
             | .infra c d => .error (c, d)),
             k.line))
 
-/-- `kernelsAt` under the command's run directory, one staged e2 per call. -/
+/-- `kernelsAt` under the command's run directory, one staged e2 per call, over K5b's store. -/
 def kernelsWith (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State) (e2 : ByteArray)
     (digest : String) : IO Admit.Response := do
   let s ← st.get
   let (some env, some run) := (s.env, s.run.map (·.dir))
     | return .kernels (.error (.io, "the tools were not prepared"))
   let n ← env.counter.modifyGet fun k => (k, k + 1)
-  return .kernels (← kernelsAt seen st (run / s!"e2-{n}.ndjson") (run / s!"kernels-{n}") e2 digest)
+  let told ← IO.mkRef s.told
+  let store := if s.fresh then none else some ⟨env.root / "verdict" / "v1", told⟩
+  let r ← kernelsAt seen st (run / s!"e2-{n}.ndjson") (run / s!"kernels-{n}") e2 digest store
+  let told ← told.get
+  st.modify fun x => { x with told }
+  return .kernels r
 
 /-- `kernelsWith`, nothing seen (`perform`'s). -/
 def kernels (st : IO.Ref State) (e2 : ByteArray) (digest : String) : IO Admit.Response :=
   kernelsWith (fun _ => pure ()) st e2 digest
 
-/-- U5 P1's phase-2 deadline (one window over every compile). -/
+/-- U5 P1's phase-2 deadline, for each compile (B6: the library's proof modules grow with it). -/
 def phase2Seconds : Nat := 600
 
 /-- B6: the `FvdepProofs*` modules compiled in K2's dependency order against the phase-1 view
-(library recipe, one deadline), each frame's artifacts frozen under phase 2's directory. A module
+(library recipe, a deadline each), each frame's artifacts frozen under phase 2's directory. A module
 fails alone (its header does not parse, it imports a proof module Σ lacks, it sits on an import
 cycle, its compile exits nonzero: K2's text or the step's reason); a module importing a failed or
 skipped one is skipped with the failure it inherits; the phase-2 view = (the view, those
@@ -390,8 +403,6 @@ def compile (st : IO.Ref State) (view : String) (files : List (String × ByteArr
     | return .compile (.error ⟨.io, "the tools were not prepared"⟩)
   let prior := run / "phase2"
   IO.FS.createDirAll prior
-  let fin ← IO.monoMsNow
-  let untilMs := fin + phase2Seconds * 1000
   let isProof (m : String) : Bool := rootOf m == "FvdepProofs"
   let mut results : Array (String × ModResult) := #[]
   let mut srcs : Array FvdepIO.Cache.Source := #[]
@@ -446,6 +457,7 @@ def compile (st : IO.Ref State) (view : String) (files : List (String × ByteArr
         IO.FS.createDirAll p
       IO.FS.writeBinFile f x.bytes
     let s' := { s with views := s.views ++ [("phase1+2", ((view : System.FilePath), prior))] }
+    let untilMs := (← IO.monoMsNow) + phase2Seconds * 1000
     match
       ← step s' env run "phase1+2" (.compile m) pre cmd extra fam {} write "" (some untilMs) with
     | .pass fs =>

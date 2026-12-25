@@ -6033,6 +6033,12 @@ def frameExact : Prop :=
       FrameDomain Tag.step.spelling (("", print o.status.toJson) :: o.files) ∧
       (∀ f ∈ o.files, safePath f.1 = true) ∧ frameOf o.status o.files = b
 
+/-- R8 `--args`: the helper reads back exactly the words the supervisor staged, in order, when
+each fits J's string bound (64 KiB). -/
+def argsRead : Prop :=
+  ∀ (ws : List String) (_h : ∀ w ∈ ws, w.utf8ByteSize ≤ FvdepAudit.Json.Spec.maxStringBytes),
+    readArgs (argsText ws) = some ws
+
 end FvdepLedger.Rows.StepClaims
 
 namespace FvdepLedger.Rows.ExportClaims
@@ -6325,7 +6331,7 @@ def pinCheckExact : Prop :=
 /-- U7 V2: the challenge profile U2 judges by (E1) = `verification`'s id + exactly the standard
 three axioms (A2's allowlisted strings). -/
 def profileBridge : Prop :=
-  verification.evidence = ⟨"fvdep/verification/5", ["propext", "Classical.choice", "Quot.sound"]⟩
+  verification.evidence = ⟨"fvdep/verification/6", ["propext", "Classical.choice", "Quot.sound"]⟩
 
 end FvdepLedger.Rows.KernelClaims
 
@@ -6344,6 +6350,25 @@ def reuseExact : Prop :=
 def recordStep : Prop :=
   ∀ (es : List (ReuseKey × Answer)) (e : ReuseKey × Answer),
     Memo.ofEvents (es ++ [e]) = (Memo.ofEvents es).record e.1 e.2
+
+/-- U7 part B K5b `keptLocal`: one file answers one key — a file kept for another invocation, kernel
+or e2 never answers. -/
+def keptLocal : Prop :=
+  ∀ (k k' : ReuseKey) (b : ByteArray) (o o' : FvaRecheck.Observation),
+    keptRead k b = some o → keptRead k' b = some o' → k = k'
+
+/-- U7 part B K5b `keptAccepts`: a file's answer = an observation K2's table accepts for that key's
+kernel under its deadline. -/
+def keptAccepts : Prop :=
+  ∀ (k : ReuseKey) (b : ByteArray) (o : FvaRecheck.Observation),
+    keptRead k b = some o → kernelStatus k.kernel k.invocation.limits.deadline o = .status .accept
+
+/-- U7 part B K5b `keptWritten`: a file is written for an accept alone, + answers its key. -/
+def keptWritten : Prop :=
+  ∀ (k : ReuseKey) (o : FvaRecheck.Observation) (b : ByteArray),
+    keptWrite k o = some b →
+      kernelStatus k.kernel k.invocation.limits.deadline o = .status .accept ∧
+        ∃ o', keptRead k b = some o'
 
 end FvdepLedger.Rows.JudgeReuseClaims
 
@@ -8119,6 +8144,20 @@ def residue : List Residue :=
           "stays out of every `check`, `lock`, `status`, `upgrade` + `build-lib` `Trusted " ++
           "base:` list (fvdep-grow's own effects)"
       ruling := "residue `http`"
+      boundary := [] },
+    { id := "verdict-store"
+      what :=
+        "`<cache>/verdict/v1`'s files (contract U7 K5b): that each was written by an fvdep of " ++
+          "this user after the kernel accepted; their reads, temp files + renames"
+      reason :=
+        "the user's own cache directory: who can write there can replace fvdep itself, + no " ++
+          "sandbox step reaches it; what a file can answer is claimed (`keptLocal`: one key; " ++
+          "`keptAccepts`; `keptWritten`), the IO tested by `lake test`'s `judge K5b` case (a " ++
+          "planted stale, cut or foreign file answers nothing) + `admit.control.kept-verdicts`; " ++
+          "read by " ++
+          "`fvdep admit` + `fvdep-grow admit` alone, which say so on stderr: consumer " ++
+          "checks + the gate's admission (a fresh cache) run every kernel"
+      ruling := "residue `verdict-store`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -10571,18 +10610,49 @@ def decodeBudgetRow : Row :=
 /-- U7 part B K5: one command's memo of kernel answers. -/
 def judgeReuseRow : Row :=
   { component := `FvdepCore.Judge.Reuse
-    contract := "U7 Part B K5"
+    contract := "U7 Part B K5, K5b"
     claim :=
       "`Memo`: a lookup answers exactly with the first recordable answer (a completed status: " ++
         "accept, reject, crash, decline — never infrastructure or a timeout) the command's run " ++
         "events gave under that very key (the full invocation context, the kernel, the staged " ++
         "e2's digest) — sound (an earlier event of this key) + local (never another key's) " ++
         "(`reuseExact`); the live memo admission's kernel phase keeps (one `record` per miss) = " ++
-        "`Memo.ofEvents` of its runs so far (`recordStep`)."
+        "`Memo.ofEvents` of its answers so far, each a run's or the accept K5b's store kept for " ++
+        "the key (`recordStep`)."
     claims :=
       [(``JudgeReuseClaims.reuseExact, ``FvdepAudit.Judge.Proof.reuse_exact),
         (``JudgeReuseClaims.recordStep, ``FvdepAudit.Judge.Proof.record_step)]
     subject := ``FvdepCore.Judge.Memo.record
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U7 part B K5b: a kept file read. -/
+def judgeKeptReadRow : Row :=
+  { component := `FvdepCore.Judge.Reuse
+    contract := "U7 Part B K5b"
+    claim :=
+      "`keptRead`: one file answers at most one key, so a stale one (another profile, e2, pin, " ++
+        "limit, argument, package identity or toolchain) answers nothing (`keptLocal`); an " ++
+        "answer = an accept by K2's table (`keptAccepts`). Who writes the directory = residue " ++
+        "`verdict-store`."
+    claims :=
+      [(``JudgeReuseClaims.keptLocal, ``FvdepAudit.Judge.Proof.kept_local),
+        (``JudgeReuseClaims.keptAccepts, ``FvdepAudit.Judge.Proof.kept_accepts)]
+    subject := ``FvdepCore.Judge.keptRead
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- U7 part B K5b: a kept file written. -/
+def judgeKeptWriteRow : Row :=
+  { component := `FvdepCore.Judge.Reuse
+    contract := "U7 Part B K5b"
+    claim := "`keptWrite`: a file is written for an accept alone + answers its key (`keptWritten`)."
+    claims := [(``JudgeReuseClaims.keptWritten, ``FvdepAudit.Judge.Proof.kept_written)]
+    subject := ``FvdepCore.Judge.keptWrite
     path := []
     noCaller := "support"
     residue := []
@@ -10623,8 +10693,10 @@ def judgeKernelStepRow : Row :=
         "the pins again, stages e2 + NanoDa's config in a fresh directory on every call (a " ++
         "second read of e2: the copy's SHA-256 = the frozen export's, X8; a memo hit skips " ++
         "neither) + launches each kernel alone in U2's order; its launch (`Phase.launch`): an " ++
-        "answer the command's memo holds for its K5 key (`Phase.reuseKey`) hands back its " ++
-        "observation with no process, a miss runs K1's step through U5's runner (an exception " ++
+        "answer the command's memo holds for its K5 key (`Phase.reuseKey`), or admission's " ++
+        "store " ++
+        "keeps for it (K5b), hands back its observation with no process, a miss runs K1's step " ++
+        "through U5's runner (an exception " ++
         "= that kernel's infrastructure) + is recorded (`Memo.record`: a completed status " ++
         "alone); each attempt judged by K2's `kernelStatus` (`attemptExact`; `kframeOf` + " ++
         "`kernelRunOf`: tested) + its own line kept for J4. `judge` (the frozen exports read + " ++
@@ -10637,7 +10709,7 @@ def judgeKernelStepRow : Row :=
     residue :=
       ["kernels", "export-parse", "toolchain-install", "sandbox-spawn", "step-helper", "sha",
         "bwrap", "os", "runtime"]
-    unproven := ["kernel-steps", "recheck-runner"] }
+    unproven := ["kernel-steps", "recheck-runner", "verdict-store"] }
 
 /-- U7 V1–V2: the verification profile `verification`. -/
 def judgeProfileRow : Row :=
@@ -11131,6 +11203,20 @@ def stepFrameOfRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U5 R8 + P4: the words of an export request past `argvRoots`, staged for the helper. -/
+def stepArgsRow : Row :=
+  { component := `FvdepCore.Step
+    contract := "U5 R8, P4"
+    claim :=
+      "The step helper reads back exactly the words the supervisor staged for `--args`, in " ++
+        "order, when each is at most 64 KiB long (P4: an export's roots are plain names)."
+    claims := [(``StepClaims.argsRead, ``FvdepAudit.Step.Proof.args_read)]
+    subject := ``FvdepCore.Step.readArgs
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U5 R8: `fvdep-step`'s IO (the helper's root = `FvdepIO.Step.main`). -/
 def stepExecuteRow : Row :=
   { component := `FvdepIO.Step
@@ -11153,8 +11239,10 @@ def stepPlanRow : Row :=
     contract := "U5 R8"
     claim :=
       "`fvdep-step` reads `[--mkdir <dir>]… [--stdout <path> | --stdout-file <path>] " ++
-        "[--stdin /fvdep/in/requests] [--file-bytes <n>] -- <argv>` (U8 C10: the adapter's " ++
-        "stdin = the staged request file alone), " ++
+        "[--stdin /fvdep/in/requests] [--args /fvdep/src/args.json] [--file-bytes <n>] -- " ++
+        "<argv>` " ++
+        "(U8 C10: the adapter's stdin = the staged request file alone; P4: `--args` = the " ++
+        "staged words, appended to the argv), " ++
         "every path safe, `n` ≥ 1; anything else = a usage error (exit 125)."
     claims := []
     subject := ``FvdepIO.Step.plan
@@ -14380,17 +14468,18 @@ def ledger : Ledger :=
         judgeRecheckRow, recheckRunRow, recheckRecordsRow, recheckRulesRow, recheckLaunchRow,
         recheckIdentityRow, recheckProfileRow, recheckRegexRow, recheckShaRow, recheckSourceKeyRow,
         recheckPolicyRow, recheckSpecRow, recheckCacheRow, recheckSpecRulesRow, recheckOutcomeRow,
-        judgePlanRow, judgeReuseRow, indexByNameRow, decodeBudgetRow, abiClassRow,
-        observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
-        observeJoinRow, observeDriverRow, observeRunRow, compiledCodeRow, admitPlanRow,
-        admitDiscoverRow, admitEntryRow, admitJsonRow, admitEffectsRow, workflowEffectsRow,
-        judgeKernelStepRow, judgeProfileRow, projectSelectRow, librarySourceRow, libraryTreeRow,
-        libraryPlanRow, libraryBatchRow, feedEntryRow, libraryHeadRow, libraryStartRow,
-        libraryPinRow, libraryHeadSelectRow, libraryToolchainRow, protocolTypesRow, wireArgsRow,
-        wireResultRow, wireNativeRow, wireNativeByteArrayRow, wireNativeTextRow, wireNativeUtf16Row,
-        wireNativeNatRow, wireNativeIntRow, wireNativeOrderingRow, wireNativeVersionRow,
-        wireAnswerRow, wirePlainAnswerRow, wireOptionAnswerRow, wireResultServeRow, wireArgServeRow,
-        oracleMergeRow, gitRunRow, librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow,
+        judgePlanRow, judgeReuseRow, judgeKeptReadRow, judgeKeptWriteRow, indexByNameRow,
+        decodeBudgetRow, abiClassRow, observeQuestionsRow, observeLiteralRow, observeAnswersRow,
+        observeIntakeRow, observeAskRow, observeJoinRow, observeDriverRow, observeRunRow,
+        compiledCodeRow, admitPlanRow, admitDiscoverRow, admitEntryRow, admitJsonRow,
+        admitEffectsRow, workflowEffectsRow, judgeKernelStepRow, judgeProfileRow, projectSelectRow,
+        librarySourceRow, libraryTreeRow, libraryPlanRow, libraryBatchRow, feedEntryRow,
+        libraryHeadRow, libraryStartRow, libraryPinRow, libraryHeadSelectRow, libraryToolchainRow,
+        protocolTypesRow, wireArgsRow, wireResultRow, wireNativeRow, wireNativeByteArrayRow,
+        wireNativeTextRow, wireNativeUtf16Row, wireNativeNatRow, wireNativeIntRow,
+        wireNativeOrderingRow, wireNativeVersionRow, wireAnswerRow, wirePlainAnswerRow,
+        wireOptionAnswerRow, wireResultServeRow, wireArgServeRow, oracleMergeRow, gitRunRow,
+        librarySnapshotRow, projectReadRow, stepFrameRow, stepFrameOfRow, stepArgsRow,
         stepExecuteRow, stepPlanRow, spawnRow, limitsRow, runnerRow, cacheRow, headerRow,
         toolchainRow, snapshotRow, bundleCoreRow, phaseRunRow, oracleTargetRow, oracleIndexRow,
         oracleCoherenceRow, oracleEntryRow, oracleSigRow, oracleProfileRowRow,

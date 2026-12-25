@@ -452,13 +452,13 @@ theorem back_of_size {ys : Array Expr} {i : Nat} (hi : i + 1 = ys.size) : ys.bac
 
 /-- `tableGo` extends the table: the nodes' expressions keep the earlier ones + end with `e`. -/
 theorem tableGo_spec (e : Expr) :
-    ∀ (acc ns : List Node) (xs : Array Expr),
+    ∀ (acc ns : Array Node) (xs : Array Expr),
       tableGo acc e = some ns →
-        acc.foldlM nodeStep #[] = some xs →
-        xs.size = acc.length →
+        acc.toList.foldlM nodeStep #[] = some xs →
+        xs.size = acc.size →
         ∃ ys,
-          ns.foldlM nodeStep #[] = some ys ∧
-            ys.size = ns.length ∧
+          ns.toList.foldlM nodeStep #[] = some ys ∧
+            ys.size = ns.size ∧
             ys.back? = some e ∧ xs.size < ys.size ∧ ∀ i < xs.size, ys[i]? = xs[i]? := by
   induction e with
   | app f a ihf iha =>
@@ -483,11 +483,10 @@ theorem tableGo_spec (e : Expr) :
         rw [this] at b2
         cases b2
       | succ n => omega
-    have gi : ys2[acc1.length - 1]? = some f := by
-      rw [p2 _ (by omega), ← back_of_size (by omega), b1]
-    have gj : ys2[acc2.length - 1]? = some a := by rw [← back_of_size (by omega), b2]
+    have gi : ys2[acc1.size - 1]? = some f := by rw [p2 _ (by omega), ← back_of_size (by omega), b1]
+    have gj : ys2[acc2.size - 1]? = some a := by rw [← back_of_size (by omega), b2]
     refine ⟨ys2.push (.app f a), ?_, ?_, ?_, ?_, ?_⟩
-    · rw [List.foldlM_append, f2]
+    · rw [Array.toList_push, List.foldlM_append, f2]
       simp [nodeStep, gi, gj]
     · simp [s2]
     · simp
@@ -509,7 +508,7 @@ theorem tableGo_spec (e : Expr) :
         have := hz u hu
         cases u <;> simp_all [isZero]
       refine ⟨xs.push (.const c us), ?_, ?_, ?_, ?_, ?_⟩
-      · rw [List.foldlM_append, hx]
+      · rw [Array.toList_push, List.foldlM_append, hx]
         simp [nodeStep, hus]
       · simp [hs]
       · simp
@@ -524,7 +523,7 @@ theorem tableGo_spec (e : Expr) :
       simp only [tableGo, Option.some.injEq] at ht
       subst ht
       refine ⟨xs.push (.lit (.strVal s)), ?_, ?_, ?_, ?_, ?_⟩
-      · rw [List.foldlM_append, hx]
+      · rw [Array.toList_push, List.foldlM_append, hx]
         simp [nodeStep]
       · simp [hs]
       · simp
@@ -548,7 +547,8 @@ theorem tableGo_spec (e : Expr) :
 the driver checks the literal fvdep decoded, never another. -/
 theorem literal_table (e : Expr) (ns : List Node) (h : table e = some ns) :
     literal ns = some e := by
-  obtain ⟨ys, hy, _, hb, _, _⟩ := tableGo_spec e [] ns #[] h rfl rfl
+  obtain ⟨as, ha, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨ys, hy, _, hb, _, _⟩ := tableGo_spec e #[] as #[] ha rfl rfl
   simp [literal, nodeExprs, hy, hb]
 
 end FvdepAudit.Admit.Wire.Proof
