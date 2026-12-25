@@ -938,7 +938,7 @@ def cases : List (String × (Unit → Bool)) :=
           name := .str (.str specM "p") "_unsafe_rec", safety := .partial }
       (validate (facts [p] [rec']) (lists [entry])).map render ==
         some "Library error: base64.encode@1.0.0: Fvdep.Base64.Encode.V1_0_0.p is partial."),
-    ("rules: a hand-written `_unsafe_rec` (Lean compiles callers from it) → `implemented_by`",
+    ("rules: a hand-written `_unsafe_rec` (Lean compiles callers from it) → `implementedBy`",
       fun _ =>
       let q := defn "q"
       let rec' := { defn "q" with name := .str (.str specM "q") "_unsafe_rec" }
@@ -5521,11 +5521,31 @@ def ioCases : List (String × IO Bool) :=
       initSearchPath (← findSysroot)
       let env ← importModules #[{ module := `Fvdep }] {}
       let marked (n : Name) : Option Bool :=
-        (FvdepIO.Observe.nameAnswer env n).map (·.implementedBy)
+        (FvdepIO.Observe.nameAnswer env (FvdepIO.CompiledCode.csimpReach env) n).map
+          (·.implementedBy)
       let index := `Fvdep.Semver.Version.V1_0_0.Ident.ctorIdx
       return (Compiler.getImplementedBy? env index).isSome && marked index == some false &&
           marked ``Array.foldlM == some true &&
           marked ``List.map == some false),
+    ("observe: an initializer's value, a csimp theorem's reach (declared, scoped, imported) → " ++
+        "marked; a definition of the same modules' import without one → not",
+      do
+      initSearchPath (← findSysroot)
+      let fixture (m : Name) := `FvdepLedgerFixtures ++ m
+      let env ←
+        importModules
+            #[{ module := fixture `InitValue }, { module := fixture `CsimpOwned },
+              { module := fixture `CsimpScoped }, { module := fixture `CsimpImported },
+              { module := fixture `Clean }]
+            {}
+      let marked (n : Name) : Option Bool :=
+        (FvdepIO.Observe.nameAnswer env (FvdepIO.CompiledCode.csimpReach env) (fixture n)).map
+          (·.implementedBy)
+      return [`InitValue.offset, `CsimpOwned.plan, `CsimpScoped.plan, `CsimpImported.plan].map
+              marked ==
+            [some true, some true, some true, some true] &&
+          [`InitValue.act, `InitValue.plan, `Clean.plan].map marked ==
+            [some false, some false, some false]),
     ("observe driver: `lean --run` of the program over the built library prints the bytes the " ++
         "same queries answer in process",
       do

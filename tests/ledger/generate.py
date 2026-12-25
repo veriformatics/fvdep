@@ -13,6 +13,18 @@ RULING = "Fixture interpreter mapping is trusted."
 LITERAL_RULING = "Fixture literal data is structurally checked."
 
 
+# A csimp theorem over a definition the plan calls: the compiled plan calls `other`.
+CSIMP = (
+    "def slow (n : Nat) : Nat := n\n\n"
+    "def other (n : Nat) : Nat := 0 + n\n\n"
+    "@[{kind}csimp]\n"
+    "theorem slow_eq : @slow = @other := by\n"
+    "  funext n\n"
+    "  exact (Nat.zero_add n).symm"
+)
+CSIMP_PLAN = "def plan (args : List String) : Nat := slow args.length"
+
+
 @dataclass
 class Row:
     subject: str = "plan"
@@ -545,6 +557,48 @@ def fixtures() -> list[Fixture]:
                     "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
                     "  intro args\n  rfl"
                 ),
+            ),
+            Fixture(
+                "ConstructorIndexInit",
+                extra=(
+                    "set_option genCtorIdx false in\n"
+                    "inductive Shade where\n"
+                    "  | light\n"
+                    "  | dark\n\n"
+                    "def other : IO (Shade → Nat) := pure fun _ => 7\n\n"
+                    "@[init other]\n"
+                    "unsafe def Shade.ctorIdx._impl (s : Shade) : Nat := getObjTagNat s\n\n"
+                    "@[implemented_by Shade.ctorIdx._impl]\n"
+                    "def Shade.ctorIdx (s : Shade) : Nat :=\n"
+                    "  Shade.casesOn (motive := fun _ => Nat) s (nat_lit 0) (nat_lit 1)\n\n"
+                    "def shade (n : Nat) : Shade := if n = 0 then .light else .dark"
+                ),
+                plan="def plan (args : List String) : Nat := (shade args.length).ctorIdx",
+                statement="def statement : Prop := ∀ args : List String, plan args = (shade args.length).ctorIdx",
+                proof=(
+                    "theorem proof : ∀ args : List String, plan args = (shade args.length).ctorIdx := by\n"
+                    "  intro args\n  rfl"
+                ),
+            ),
+            # The compiler's other sources of code: an initializer's result, a csimp theorem's right
+            # side (declared here, scoped, or in an import), a hand-written `_unsafe_rec`.
+            Fixture(
+                "InitValue",
+                extra="def act : IO Nat := pure 41\n\n@[init act]\ndef offset : Nat := 3",
+                plan="def plan (args : List String) : Nat := args.length + offset",
+                statement="def statement : Prop := ∀ args : List String, plan args = args.length + 3",
+                proof="theorem proof : ∀ args : List String, plan args = args.length + 3 := by\n  intro args\n  rfl",
+            ),
+            Fixture("CsimpOwned", extra=CSIMP.format(kind=""), plan=CSIMP_PLAN),
+            Fixture("CsimpScoped", extra=CSIMP.format(kind="scoped "), plan=CSIMP_PLAN),
+            Fixture("CsimpImported", imports=[f"import {PREFIX}.CsimpOwned"]),
+            Fixture(
+                "UnsafeRecBeside",
+                extra=(
+                    "def step (n : Nat) : Nat := n\n\n"
+                    "unsafe def step._unsafe_rec (n : Nat) : Nat := n + 1"
+                ),
+                plan="def plan (args : List String) : Nat := step args.length",
             ),
             Fixture(
                 "ForgedUnusedImport",

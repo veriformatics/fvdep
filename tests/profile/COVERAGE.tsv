@@ -31,6 +31,8 @@ decl.attribute.implemented_by	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Ter
 decl.attribute.extern	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.attributes
 decl.attribute.export	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.attributes
 decl.attribute.csimp	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.attributes
+decl.attribute.init	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.attributes
+decl.attribute.builtin_init	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.attributes
 decl.attribute.simp	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.attributes
 decl.instance.scoped	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.scoped
 decl.instance.local	decl	R/K4	1; refused Impl 1:0 kind Lean.Parser.Term.local

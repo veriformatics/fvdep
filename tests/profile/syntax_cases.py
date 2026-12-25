@@ -64,7 +64,8 @@ for name, source, kind, line in (
 for word in ("noncomputable", "partial", "unsafe", "nonrec", "public", "meta"):
     finding(f"decl.modifier.{word}", "R/K4", f"{word} def f := 1\n", 1, 0, "kind " + COMMAND + word)
 
-for attr in ("inline", "implemented_by alternative", 'extern "trial_symbol"', "export trialSymbol", "csimp", "simp"):
+for attr in ("inline", "implemented_by alternative", 'extern "trial_symbol"', "export trialSymbol", "csimp", "init other",
+             "builtin_init other", "simp"):
     finding(f"decl.attribute.{attr.split()[0]}", "R/K4", f"@[{attr}] def f := 1\n", 1, 0,
             "kind " + TERM + "attributes")
 

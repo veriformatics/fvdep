@@ -29,6 +29,10 @@ C1.v3.partial	C3 V3 roots + transitive flags; C9	F1	named fixture
 C1.v3.partial.unchanged	C1 no write before decision	F1	named fixture
 C1.v3.unsafe	C3 V3 roots + transitive flags; C9	F1	named fixture
 C1.v3.unsafe.unchanged	C1 no write before decision	F1	named fixture
+C1.v3.init	C3 V3 roots + transitive flags; C9	F1	named fixture
+C1.v3.init.unchanged	C1 no write before decision	F1	named fixture
+C1.v3.csimp	C3 V3 roots + transitive flags; C9	F1	named fixture
+C1.v3.csimp.unchanged	C1 no write before decision	F1	named fixture
 C1.v3.implemented_by	C3 V3 roots + transitive flags; C9	F1	named fixture
 C1.v3.implemented_by.unchanged	C1 no write before decision	F1	named fixture
 C1.v3.extern	C3 V3 roots + transitive flags; C9	F1	named fixture

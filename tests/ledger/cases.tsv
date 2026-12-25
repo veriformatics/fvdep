@@ -91,3 +91,10 @@ T82	constructor-index implementation compiled from another declaration	Construct
 T75	a body edit behind a statement moves its claim side, one of the executed code nothing	ClaimSide	0	-	open	claim-side
 T76	a module reached through a partial definition's body alone	PartialReach	1	module	open	negative
 T83	a module whose private definition alone is reached	PrivateReach	1	module	open	negative
+T84	constructor-index implementation an initializer sets	ConstructorIndexInit	1	compiled	open	negative
+T85	a value an initializer sets	InitValue	1	compiled	open	negative
+T86	a definition compiled under an owned csimp theorem	CsimpOwned	1	compiled	open	negative
+T87	a definition compiled under a scoped csimp theorem	CsimpScoped	1	compiled	open	negative
+T88	a module importing an owned csimp theorem	CsimpImported	1	compiled	open	negative
+T90	what a shipped module's source may hold	CsimpImported	1	source	open	source
+T89	a hand-written _unsafe_rec beside an ordinary definition	UnsafeRecBeside	1	compiled	open	negative

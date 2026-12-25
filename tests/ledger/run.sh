@@ -21,6 +21,7 @@ printf 'PASS BUILD fixture/checker build\n'
 # once (`lake exe` per call = Lake startup + its build lock on every call).
 jobs="${FVDEP_LEDGER_JOBS:-$(nproc)}"
 lean_path="$(cd "$root/tool" && lake env printenv LEAN_PATH)"
+lean_src_path="$(cd "$root/tool" && lake env printenv LEAN_SRC_PATH)"
 bin="$root/tool/.lake/build/bin/fvdep-ledger"
 
 
@@ -197,6 +198,12 @@ while IFS=$'\t' read -r id label fixture want code spec action; do
             [[ $(wc -l <<<"$moved") -eq 1 && $moved == *"Claim side"* && $moved == *"$module.Spec"* &&
                 $moved == *"$module.size"* && $moved != *"$module.plan"* ]] || ok=0
         fi
+        ;;
+    source)
+        # L5's source rule: one text per case, + a root whose import holds the finding.
+        (cd "$root/tool" && LEAN_PATH="$lean_path" LEAN_SRC_PATH="$lean_src_path" \
+            python3 -I "$root/tests/ledger/source.py" "$bin") | sed 's/^/source: /'
+        [[ ${PIPESTATUS[0]} -eq 0 ]] && ok=1
         ;;
     usage-unknown)
         call usage --write "$doc" "${options[@]}" --unknown-ledger-option

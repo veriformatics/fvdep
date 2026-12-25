@@ -31,13 +31,13 @@ def moduleOf (env : Environment) (n : Name) : Name :=
   ((env.getModuleIdxFor? n).bind fun i => env.header.modules[i.toNat]?.map (·.module)).getD
     .anonymous
 
-/-- (a): a name's answer (`none` = absent). -/
-def nameAnswer (env : Environment) (n : Name) : Option NameAnswer :=
+/-- (a): a name's answer (`none` = absent; `reach` = `CompiledCode.csimpReach env`). -/
+def nameAnswer (env : Environment) (reach : NameMap Name) (n : Name) : Option NameAnswer :=
   (env.find? n).map fun ci =>
     { module := moduleOf env n
       kind := kindOf ci
       safety := safetyOf ci
-      implementedBy := CompiledCode.replaced env n
+      implementedBy := !(CompiledCode.swaps env reach n).isEmpty
       isExtern := isExtern env n
       isNoncomputable := isNoncomputable env n
       companion :=
@@ -85,7 +85,7 @@ def recordAnswer (env : Environment) (t : Name) : Option (List String) :=
 /-- Every answer to `q` over `env`, under request digest `d`. -/
 def answers (env : Environment) (q : Questions) (d : String) : Answers :=
   { request := d
-    names := q.names.map (nameAnswer env)
+    names := q.names.map (nameAnswer env (CompiledCode.csimpReach env))
     abi := q.abi.map (abiAnswer env)
     compat := q.compat.map (compatAnswer env)
     certificate := q.certificate.map (certAnswer env)

@@ -130,7 +130,7 @@ def Flag.all : List Flag := [.partial, .unsafe, .implementedBy, .extern, .opaque
 def Flag.text : Flag → String
   | .partial => "partial"
   | .unsafe => "unsafe"
-  | .implementedBy => "implemented_by"
+  | .implementedBy => "compiled from other code"
   | .extern => "extern"
   | .opaque => "opaque"
   | .noncomputable => "noncomputable"

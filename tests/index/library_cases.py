@@ -71,6 +71,13 @@ end {S}
                     "  | _ :: xs => helper xs\n"
                     "def encode (x : List UInt8) : List Char := helper x\n", "helper"),
         "unsafe": ("unsafe def encode (_ : List UInt8) : List Char := []\n", "encode"),
+        "init": ("def act : IO (List Char) := pure []\n"
+                 "@[init act] def helper : List Char := ['x']\n"
+                 "def encode (_ : List UInt8) : List Char := helper\n", "helper"),
+        "csimp": ("def slow (_ : List UInt8) : List Char := []\n"
+                  "def other (_ : List UInt8) : List Char := []\n"
+                  "@[csimp] theorem slow_eq : @slow = @other := rfl\n"
+                  "def encode (x : List UInt8) : List Char := slow x\n", "encode"),
         "implemented_by": ("def alternate (_ : List UInt8) : List Char := []\n"
                            "@[implemented_by alternate] def helper (_ : List UInt8) : List Char := []\n"
                            "def encode (x : List UInt8) : List Char := helper x\n", "helper"),
@@ -81,11 +88,12 @@ end {S}
         "noncomputable": ("noncomputable def encode (_ : List UInt8) : List Char :=\n"
                           "  Classical.choice (inferInstance : Nonempty (List Char))\n", "encode"),
     }
+    swapped = ("implemented_by", "init", "csimp")
     for flag, (body, offender) in flags.items():
         def mutate(lib: Any, body: str = body) -> None:
             lib.spec(f"namespace {S}\n" + body +
                      f"def bits : Prop := True\ndef length : Prop := True\nend {S}\n")
-        refusal("v3." + flag, "V3 roots + transitive flags", f"{S}.{offender} is {flag}", mutate)
+        refusal("v3." + flag, "V3 roots + transitive flags", f"{S}.{offender} is {'compiled from other code' if flag in swapped else flag}", mutate)
     def abi_flag(lib: Any) -> None:
         path = lib.root / "Fvdep/Abi/V1_0_0.lean"
         path.write_text(path.read_text() + '''\nnamespace Fvdep.Abi.V1_0_0
@@ -95,7 +103,7 @@ def alternate (_ : List UInt8 → List Char) (b : ByteArray) : ByteArray := b
 end Fvdep.Abi.V1_0_0
 ''')
         lib.entry(abi="Fvdep.Abi.V1_0_0.flagged")
-    refusal("v3.abi-root", "V3 ABI roots", "Fvdep.Abi.V1_0_0.flagged is implemented_by", abi_flag)
+    refusal("v3.abi-root", "V3 ABI roots", "Fvdep.Abi.V1_0_0.flagged is compiled from other code", abi_flag)
     refusal("v4.not-prop", "V4", f"the obligation {S}.encode is not a Prop definition in {S}",
             entry(obligations=[S + ".encode"]))
     def obligation_theorem(lib: Any) -> None:

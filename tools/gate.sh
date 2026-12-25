@@ -244,14 +244,21 @@ pinned() { bash tools/fetch-tools.sh "$1" >&2 && printf '%s' "$root/.tools/bin/$
 
 tools() { bash tools/fetch-tools.sh; }
 
+# U2 L5's source rule over every module the shipped programs import: nothing that changes compiled
+# code without a mark in the environment.
+source_rule() {
+    (cd tool && lake env .lake/build/bin/fvdep-ledger --source Main StepMain ParseMain GrowMain)
+}
+
 # Type-check + lint in one build: leanOptions carry autoImplicit off, warningAsError + the extra
 # core linters (probes plant one violation per option). Then the compiled C of the shipped modules:
-# no decimal literal parsed per evaluation (tools/check-literals.py).
+# no decimal literal parsed per evaluation (tools/check-literals.py), then `source_rule`.
 lean_build() {
     local rc=0
     lake build "${ROOT_TARGETS[@]}" || rc=1
     (cd tool && lake build "${TOOL_TARGETS[@]}") || rc=1
     [[ $rc -ne 0 ]] || python3 -I tools/check-literals.py || rc=1
+    [[ $rc -ne 0 ]] || source_rule || rc=1
     return $rc
 }
 

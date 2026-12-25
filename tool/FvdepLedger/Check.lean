@@ -278,10 +278,14 @@ def pathOk (env : Environment) (l : Ledger) (r : Row) : Bool :=
       | none =>
         (closure env [e.1]).contains e.2 && stmts.any fun s => mentions s e.1 && mentions s e.2
 
-def compiledFlags (env : Environment) (c : Name) : List String :=
+/-- L5: why `c`'s compiled code is not its checked term's (`reach` = `csimpReach env`; Lean's own
+`c._unsafe_rec`, a partial definition, is `c`'s recursion: any other is compiled in `c`'s place). -/
+def compiledFlags (env : Environment) (reach : NameMap Name) (c : Name) : List String :=
   let info := env.find? c
-  (if FvdepIO.CompiledCode.replaced env c then ["@[implemented_by]"] else []) ++
-    (if isExtern env c then ["@[extern]"] else []) ++
+  FvdepIO.CompiledCode.swaps env reach c ++ (if isExtern env c then ["@[extern]"] else []) ++
+    ((env.find? (c.str "_unsafe_rec")).toList.filter fun x =>
+          !(x matches .defnInfo _ && x.isPartial)).map
+      (fun x => s!"compiled from {x.name}") ++
     (if info.any ConstantInfo.isPartial then ["partial"] else []) ++
     (if info.any ConstantInfo.isUnsafe then ["unsafe"] else []) ++
     match info with
@@ -367,6 +371,7 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
       | _ =>
         out := out.push ⟨root, "root", s!"{rt.main} is not a definition"⟩
     let ⟨reach, stepReach, steps⟩ := x
+    let csimps := FvdepIO.CompiledCode.csimpReach env
     out := out ++ steps
     -- Coverage counts definitions (constructors + types are data shapes); auxiliary ones (matchers,
     -- `_proof_`, `_eq_`) sit in their parent's closure.
@@ -478,7 +483,7 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
         let stop (c : Name) : Bool := allowed.contains c && env.find? c matches some (.opaqueInfo _)
         for c in (closure env starts stop).toList do
           unless allowed.contains c do
-            let flags := compiledFlags env c
+            let flags := compiledFlags env csimps c
             unless flags.isEmpty do
               out := out.push ⟨place, "compiled", s!"{c} is {", ".intercalate flags}"⟩
     -- L3 rulings
@@ -727,7 +732,8 @@ def usage : String :=
     "[--freeze <record> | --freeze-write <record>] " ++
     "[--vfreeze <record> | --vfreeze-write <record>] " ++
     "[--cfreeze <record> | --cfreeze-write <record>] [--trust] | " ++
-    "(--freeze-print | --vfreeze-print | --cfreeze-print) [--module <M>]"
+    "(--freeze-print | --vfreeze-print | --cfreeze-print) [--module <M>] | " ++
+    "--source <root module>... | --source-files <file>..."
 
 def printing (fz : Frozen) : Args := { write := false, doc := "", print := some fz }
 

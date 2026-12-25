@@ -10247,17 +10247,23 @@ def observeRunRow : Row :=
     residue := []
     unproven := ["observe-driver"] }
 
-/-- U4 C2 + U7 B4a: the mark `implemented_by` (tested: `lake test`'s `observe:` case, the ledger's
-`ConstructorIndex*` fixtures: Lean's own pair + six hand-written ones). -/
+/-- U4 C2 + U7 B4a: the mark `implementedBy` (tested: `lake test`'s `observe:` cases, the ledger's
+`ConstructorIndex*`, `Init*` + `Csimp*` fixtures, the index suite's flag cases). -/
 def compiledCodeRow : Row :=
   { component := `FvdepIO.CompiledCode
     contract := "U4 C2 + C3 V3, U7 Part B B4a, U2 L5"
     claim :=
-      "`replaced`: a constant's compiled code is another constant's (`@[implemented_by]`), " ++
-        "Lean's own constructor index — `T.ctorIdx` by `T.ctorIdx._impl`, exactly the terms its " ++
-        "generator builds under the generator's own conditions — apart."
+      "`swaps`: why a constant's compiled code can be other than its term's — another " ++
+        "constant's " ++
+        "(`@[implemented_by]`; Lean's own constructor index — `T.ctorIdx` by `T.ctorIdx._impl`, " ++
+        "exactly the terms its generator builds under the generator's own conditions — apart), " ++
+        "an " ++
+        "initializer's (`@[init]`), or its module declares or imports a `@[csimp]` theorem from " ++
+        "outside the toolchain, `scoped` ones included (a `local` one leaves no entry: the " ++
+        "gate's " ++
+        "source rule)."
     claims := []
-    subject := ``FvdepIO.CompiledCode.replaced
+    subject := ``FvdepIO.CompiledCode.swaps
     path := []
     noCaller := "support"
     residue := []

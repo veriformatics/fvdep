@@ -215,6 +215,7 @@ def libModules (env : Environment) : List (Name × ModuleData) :=
 
 /-- Every declaration of a library module, in module order, then each module's order. -/
 def decls (env : Environment) : List Decl :=
+  let reach := CompiledCode.csimpReach env
   (libModules env).flatMap fun x =>
     x.2.constNames.toList.filterMap fun n =>
       (env.find? n).map fun ci =>
@@ -225,7 +226,7 @@ def decls (env : Environment) : List Decl :=
           type := ci.type
           levelParams := ci.levelParams
           safety := if ci.isUnsafe then .unsafe else if ci.isPartial then .partial else .safe
-          implementedBy := CompiledCode.replaced env n
+          implementedBy := !(CompiledCode.swaps env reach n).isEmpty
           isExtern := isExtern env n
           isNoncomputable := isNoncomputable env n }
 

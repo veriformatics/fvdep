@@ -4743,8 +4743,8 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.CompiledCode`
 
 - Contract: U4 C2 + C3 V3, U7 Part B B4a, U2 L5
-- Claim: `replaced`: a constant's compiled code is another constant's (`@[implemented_by]`), Lean's own constructor index — `T.ctorIdx` by `T.ctorIdx._impl`, exactly the terms its generator builds under the generator's own conditions — apart.
-- Subject: `FvdepIO.CompiledCode.replaced`
+- Claim: `swaps`: why a constant's compiled code can be other than its term's — another constant's (`@[implemented_by]`; Lean's own constructor index — `T.ctorIdx` by `T.ctorIdx._impl`, exactly the terms its generator builds under the generator's own conditions — apart), an initializer's (`@[init]`), or its module declares or imports a `@[csimp]` theorem from outside the toolchain, `scoped` ones included (a `local` one leaves no entry: the gate's source rule).
+- Subject: `FvdepIO.CompiledCode.swaps`
 - Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none
