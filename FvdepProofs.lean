@@ -6,6 +6,7 @@ import FvdepProofs.Registry.Base64.Encode.V1_0_0
 import FvdepProofs.Registry.Base64.EncodeUrl.V1_0_0
 import FvdepProofs.Registry.Profiles.Cpython.Base64.V1_0_0
 import FvdepProofs.Registry.Profiles.Crates.Base64.V1_0_0
+import FvdepProofs.Registry.Profiles.Crates.Semver.V1_0_0
 import FvdepProofs.Registry.Profiles.Npm.Base64Js.V1_0_0
 import FvdepProofs.Registry.Profiles.Npm.Base64Js.V1_2_0
 import FvdepProofs.Registry.Profiles.Npm.EscapeStringRegexp.V1_0_0
