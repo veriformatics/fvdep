@@ -1,6 +1,7 @@
 import Fvdep.Profiles.Cpython.Base64.V1_0_0
 import Fvdep.Profiles.Crates.Base64.V1_0_0
 import Fvdep.Profiles.Npm.Base64Js.V1_0_0
+import Fvdep.Profiles.Pypi.Pyjwt.V1_0_0
 
 /-! The launch profiles' size bounds: each = the largest input its runtime's deterministic size
 check passes (contract `docs/contracts/U10-profiles.md` L0). No proof registry imports this module:
@@ -45,6 +46,18 @@ open Fvdep.Profiles.Npm.Base64Js.V1_0_0
 theorem base64JsEncodeMax :
     4 * ((encodeMax + 2) / 3) ≤ v8MaxLength ∧ v8MaxLength < 4 * ((encodeMax + 1 + 2) / 3) := by
   decide
+
+end
+
+section
+
+open Fvdep.Profiles.Pypi.Pyjwt.V1_0_0
+
+/-- PyJWT: over an input of at most `decodeMax` bytes, completed to a multiple of four, CPython's
+`int` count of `=` signs + the group position (at most 3) stays within INT_MAX; four bytes more,
+not. -/
+theorem pyjwtDecodeMax :
+    decodeMax % 4 = 0 ∧ decodeMax + 3 ≤ 2147483647 ∧ 2147483647 < decodeMax + 4 := by decide
 
 end
 
