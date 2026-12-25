@@ -49,8 +49,8 @@ call = `tools/vflab-run tool/.lake/build/bin/fvdep-grow <command>`: the binary =
     `bash tools/update-index.sh` writes the index; that commit's gate (`.claude/rules/gate.md`), the push of `main`, then
     of `main` to the growth repository ("admitted, not published" until then).
 
-A key the session will not draft (no deterministic pure operation, or beyond reach now) → `finish <n> --decline
-<reason>`; a draft needing more time → `finish <n> --abandon <reason>` + a later attempt continues it. Qualification
+A key the session will not draft (no deterministic pure operation, behaviour that no public standard states, or beyond
+reach now) → `finish <n> --decline <reason>`; a draft needing more time → `finish <n> --abandon <reason>` + a later attempt continues it. Qualification
 (T5) needs a package the base library holds no profile of (a newer version of a profiled package does not count).
 
 ## Locators + excerpts (D2)
