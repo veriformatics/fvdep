@@ -25,6 +25,13 @@ def retirement(index: dict[str, Any], commit: str, *, profile: str = PROFILE, ve
     return row
 
 
+def relist(index: dict[str, Any]) -> None:
+    """PROFILE's entry back at its own place in the library's order."""
+    listed = base_index()
+    entry = from_index(listed, PROFILE, kind="profiles")
+    index["profiles"].insert(listed["profiles"].index(entry), entry)
+
+
 def decode(c: Context, value: dict[str, Any]):
     path = c.path("index.json")
     put_json(path, value)
@@ -81,7 +88,7 @@ bad_profile_doc("removed-bad-commit", lambda d: d["removed"][0].update(last_comm
 bad_profile_doc("removed-toolchain-empty", lambda d: d["removed"][0].update(toolchain=""), "/removed/0", removal=True)
 bad_profile_doc("removed-without-notice", lambda d: d.update(notices=[]), "/removed/0", removal=True)
 bad_profile_doc("removed-duplicate", lambda d: d["removed"].append(clone(d["removed"][0])), "/removed", removal=True)
-bad_profile_doc("removed-historical-listed", lambda d: d["profiles"].insert(2, from_index(base_index(), PROFILE, kind="profiles")), "/removed/0", removal=True)
+bad_profile_doc("removed-historical-listed", relist, "/removed/0", removal=True)
 
 
 @case("profile.index-notices", "A2 B1 B2 B4", "index reads actual profile notices, retains registry order and preview replacement", setup="index")
@@ -232,7 +239,7 @@ for kind in ("same-toolchain", "last-commit", "old-toolchain", "digest", "notice
                 c.commit(root, "second old-toolchain baseline")
                 row["version"] = "9.9.9"
                 now["notices"][0]["version"] = "9.9.9"
-                now["profiles"].insert(2, from_index(base_index(), PROFILE, kind="profiles"))
+                relist(now)
                 wanted = label + f"profile {PROFILE}@9.9.9: the removal names no listed entry"
             put_json(root / "index.json", now)
             r = c.call("index", "history", root, dev=True).code(1)

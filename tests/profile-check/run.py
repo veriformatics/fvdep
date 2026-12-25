@@ -42,6 +42,10 @@ LAUNCH = {
     "npm:semver@7.7.3": {"parse", "valid", "compare"},
     "npm:semver@7.8.6": {"parse", "valid", "compare"},
 }
+# Each measured crate's tree: its name, version, edition + default features.
+CRATES = {
+    "base64-crate": ("base64", "0.22.1", "2018", ("default", "std", "alloc")),
+}
 # Each id's measured archive: its tree + the digest its profile's artifact names.
 ARTIFACT = {
     "crates:base64@0.22.1": ("base64-crate", "sha256"),
@@ -104,14 +108,15 @@ def build_rust(bin_dir: Path) -> None:
     rustc = str(ROOT / ".tools/profile-rust/bin/rustc")
     meta = dict(line.split(": ", 1) for line in must([rustc, "-vV"], ROOT).splitlines() if ": " in line)
     bin_dir.mkdir(parents=True, exist_ok=True)
-    rlib = bin_dir.parent / "libbase64.rlib"
-    must([rustc, "--edition", "2018", "--crate-type", "rlib", "--crate-name", "base64", "-C", "opt-level=2",
-          "--cfg", 'feature="default"', "--cfg", 'feature="std"', "--cfg", 'feature="alloc"',
-          str(ROOT / ".tools/base64-crate/src/lib.rs"), "-o", str(rlib)], ROOT)
     env = dict(os.environ, FVDEP_RUSTC_VERSION=meta["release"], FVDEP_RUSTC_TARGET=meta["host"])
-    must([rustc, "--edition", "2021", "-C", "opt-level=2",
-          str(ROOT / "profiles/crates/base64/0.22.1/adapter.rs"), "--extern", f"base64={rlib}",
-          "-o", str(bin_dir / "fvdep-profile-crates-base64")], ROOT, env)
+    for tree, (name, version, edition, features) in CRATES.items():
+        rlib = bin_dir.parent / f"lib{name}.rlib"
+        must([rustc, "--edition", edition, "--crate-type", "rlib", "--crate-name", name, "-C", "opt-level=2",
+              *(x for f in features for x in ("--cfg", f'feature="{f}"')),
+              str(ROOT / ".tools" / tree / "src/lib.rs"), "-o", str(rlib)], ROOT)
+        must([rustc, "--edition", "2021", "-C", "opt-level=2",
+              str(ROOT / "profiles/crates" / name / version / "adapter.rs"), "--extern", f"{name}={rlib}",
+              "-o", str(bin_dir / f"fvdep-profile-crates-{name}")], ROOT, env)
 
 
 def library(base: Path) -> None:
