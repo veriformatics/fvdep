@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -616,9 +617,33 @@ def kept_verdicts(fvdep: str, _cache: str, show: bool) -> tuple[bool, str]:
     return True, "PASS admit.control.kept-verdicts"
 
 
+def run_footprint(fvdep: str, _cache: str, show: bool) -> tuple[bool, str]:
+    """U5 P0: at every step's start the run directory holds the inputs of that step or kernel phase
+    alone, none an earlier one staged (read by a `bwrap` first on PATH that lists it, then runs the
+    real one)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp)
+        root, own, listed, shim = top / "lib", top / "cache", top / "listed", top / "shim"
+        compat(fx.Library(root, REPO))
+        shim.mkdir()
+        (shim / "bwrap").write_text(f'#!/bin/sh\nls "{own}"/runs/*/ | tr "\\n" " " >>"{listed}"\necho >>"{listed}"\n'
+                                    f'exec "{shutil.which("bwrap")}" "$@"\n')
+        (shim / "bwrap").chmod(0o755)
+        r = subprocess.run([fvdep, "admit", str(root)], capture_output=True, text=True, timeout=1800, check=False,
+                           env=os.environ | {"FVDEP_CACHE": str(own), "PATH": f"{shim}:{os.environ['PATH']}"})
+        starts = [re.findall(r"\b(step|prior|e2|kernels)-(\d+)", line) for line in listed.read_text().splitlines()]
+    phases = {n for names in starts for kind, n in names if kind == "kernels"}
+    over = [names for names in starts if len({n for _, n in names}) > 1]
+    text = f"rc={r.returncode} steps={len(starts)} kernel phases={len(phases)} over={len(over)} {over[-1:]}"
+    if show:
+        return True, "SHOW run-footprint " + text
+    ok = r.returncode == 0 and len(phases) >= 2 and any(k == "step" for names in starts for k, _ in names) and not over
+    return ok, ("PASS" if ok else "FAIL") + " admit.control.run-footprint" + ("" if ok else " " + text)
+
+
 # id → a multi-step scenario over its own fixture repository (its verdict = its own checks).
 SCENARIOS: dict[str, Callable[[str, str, bool], tuple[bool, str]]] = {
-    "migration": migration, "kept-verdicts": kept_verdicts}
+    "migration": migration, "kept-verdicts": kept_verdicts, "run-footprint": run_footprint}
 
 
 def run_one(cid: str, fvdep: str, cache: str, show: bool) -> tuple[bool, str]:

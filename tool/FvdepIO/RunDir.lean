@@ -76,6 +76,17 @@ def claim (base : System.FilePath) : IO RunDir := do
           return { dir := base / name, lock, handle }
   throw (IO.userError s!"{base}: no run directory could be claimed")
 
+/-- A step's own inputs, gone once it has answered (P0): a command starts thousands of steps, and a
+kernel phase holds its export twice. What cannot go now goes with the run directory. -/
+def drop (paths : List System.FilePath) : IO Unit := do
+  for p in paths do
+    let gone : IO Unit := do
+      if ← p.isDir then
+        IO.FS.removeDirAll p
+      else
+        IO.FS.removeFile p
+    discard gone.toBaseIO
+
 /-- The command's end. -/
 def release (r : RunDir) : IO Unit := do
   remove r.dir r.lock

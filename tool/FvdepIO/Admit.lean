@@ -219,6 +219,7 @@ def step (s : State) (env : FvdepIO.Cache.Env) (run : System.FilePath) (view : S
         return .infra ⟨.io, "the phase deadline was exceeded"⟩
   let n ← env.counter.modifyGet fun k => (k, k + 1)
   let src := run / s!"step-{n}"
+  let own := run / s!"prior-{n}"
   IO.FS.createDirAll src
   let (lib, prior) ←
     match s.views.lookup view with
@@ -226,14 +227,16 @@ def step (s : State) (env : FvdepIO.Cache.Env) (run : System.FilePath) (view : S
       pure vp
     | none =>
       do
-        let p := run / s!"prior-{n}"
-        IO.FS.createDirAll p
-        pure ((view : System.FilePath), p)
+        IO.FS.createDirAll own
+        pure ((view : System.FilePath), own)
   write src
-  match
-    ←
+  let ran ←
+    try
       FvdepIO.Phase.stepRun ⟨env, env.recipe, lim, ""⟩ src lib.toString prior pre cmd extra lim
-          untilMs with
+          untilMs
+    finally
+      RunDir.drop [src, own]
+  match ran with
   | .error why =>
     return .infra ⟨.sandboxSetup, why⟩
   | .ok obs =>
@@ -327,7 +330,8 @@ def observe (st : IO.Ref State) (view digest : String) (request : ByteArray) (se
 
 /-- K4 + K1 + K5: e2 staged at `e2path` (re-hashed against `digest`), each kernel alone through U5's
 runner under `dir` in U2's order — every one run whatever another reported — unless the command's
-memo answers its key (`FvdepIO.Judge.runMemo`: a hit starts no process); `seen` gets each kernel's
+memo answers its key (`FvdepIO.Judge.runMemo`: a hit starts no process); `e2path` + `dir` go once
+the phase has answered (U5 P0: an admission runs two phases an entry); `seen` gets each kernel's
 own observation, its wall included (B·Q2's measurement seam, `fvdep-dev admit --measure`);
 `store` = K5b's (admission's alone). -/
 def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref State)
@@ -351,10 +355,13 @@ def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref Sta
     | none =>
       FvdepIO.Judge.toolsOf env.bwrap env.helper
   st.modify fun x => { x with launcher := some tools }
-  match
-    ←
+  let ran ←
+    try
       FvdepIO.Judge.runMemo env.bwrap tools sys env.helper dir s.fp FvdepCore.Judge.verification
-          e2path digest [] memo store with
+          e2path digest [] memo store
+    finally
+      RunDir.drop [e2path, dir]
+  match ran with
   | .error (c, d) =>
     return .error (c, d)
   | .ok ks =>

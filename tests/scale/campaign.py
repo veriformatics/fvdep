@@ -5,7 +5,8 @@
         [--changed <bin directory>] [--only index,admit,consumer]
 
 Over a synthetic library of at least --entries entries (`generate.py`), one run at a time, each
-line = one measured command: `MEASURE <group>.<step> rc=… wall=…s rss=…MiB files=…MiB steps=…`:
+line = one measured command: `MEASURE <group>.<step> rc=… wall=…s rss=…MiB files=…MiB temp=…MiB
+steps=…`:
 
 - index: `fvdep index` on a cold build, again unchanged (no-op), after one entry was added, with
   another verification profile;
@@ -16,7 +17,8 @@ line = one measured command: `MEASURE <group>.<step> rc=… wall=…s rss=…MiB
   verification profile.
 
 rss = the largest single process of the command's tree (wait4). files = the bytes the step added
-under its build + cache directories. steps = the sandboxed steps it launched per program, read from a
+under its build + cache directories. temp = the most its run directories held (read every 10 s).
+steps = the sandboxed steps it launched per program, read from a
 `bwrap` first on PATH that logs + runs the real one; for `index` = Lake's own built targets.
 --changed = a build of the same tree whose verification profile has another id (the forced change);
 without it that step is left out. Exit 0 = every command ended as expected."""
@@ -24,12 +26,14 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import contextlib
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 HERE = Path(__file__).resolve().parent
@@ -47,7 +51,8 @@ def size(*dirs: Path) -> int:
     for top in dirs:
         for here, _, names in os.walk(top):
             for name in names:
-                total += os.lstat(os.path.join(here, name)).st_blocks * 512
+                with contextlib.suppress(FileNotFoundError):  # a running command removes its own
+                    total += os.lstat(os.path.join(here, name)).st_blocks * 512
     return total
 
 
@@ -77,18 +82,27 @@ class Campaign:
             env: dict[str, str] | None = None) -> str:
         self.log.unlink(missing_ok=True)
         before, out = size(*dirs), self.work / f"{name}.out"
+        temp, ended = [0], threading.Event()
+
+        def watch() -> None:
+            while not ended.wait(10):
+                temp[0] = max(temp[0], size(*(d / "runs" for d in dirs)))
+
+        threading.Thread(target=watch, daemon=True).start()
         start = time.monotonic()
         with out.open("wb") as sink:
             child = subprocess.Popen(argv, cwd=cwd, env=self.env | (env or {}), stdout=sink, stderr=sink)
             _, status, used = os.wait4(child.pid, 0)
         child.returncode = os.waitstatus_to_exitcode(status)
         wall = time.monotonic() - start
+        ended.set()
         text = out.read_text(errors="replace")
         jobs = re.findall(r"\((\d+) jobs\)", text)
         built = len(re.findall(r"^✔ \[", text, re.M))
         extra = f" lake-jobs={jobs[-1]} built={built}" if jobs else ""
         print(f"MEASURE {name} rc={child.returncode} wall={wall:.1f}s rss={used.ru_maxrss / 1024:.0f}MiB "
-              f"files={(size(*dirs) - before) / 2**20:.1f}MiB steps={self.steps()}{extra}", flush=True)
+              f"files={(size(*dirs) - before) / 2**20:.1f}MiB temp={temp[0] / 2**20:.1f}MiB "
+              f"steps={self.steps()}{extra}", flush=True)
         if child.returncode != rc:
             self.ok = False
             print("\n".join("  " + line[:300] for line in text.splitlines()[-12:]), flush=True)
