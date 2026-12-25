@@ -205,6 +205,15 @@ while IFS=$'\t' read -r id label fixture want code spec action; do
             python3 -I "$root/tests/ledger/source.py" "$bin") | sed 's/^/source: /'
         [[ ${PIPESTATUS[0]} -eq 0 ]] && ok=1
         ;;
+    stale)
+        # L6: leanchecker takes every module of its search path below a target's name. Here the kernel
+        # rejects it (T8's forged theorem), + it stands where a removed module's build product stays.
+        mkdir -p "$ct/path/FvdepLedgerFixtures/Clean"
+        cp "$root/tool/.lake/build/lib/lean/FvdepLedgerFixtures/ForgedImport.olean" \
+            "$ct/path/FvdepLedgerFixtures/Clean/Removed.olean"
+        lean_path="$lean_path:$ct/path"
+        write_clean && ok=1
+        ;;
     usage-unknown)
         call usage --write "$doc" "${options[@]}" --unknown-ledger-option
         judge && ok=1

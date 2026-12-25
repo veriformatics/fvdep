@@ -97,4 +97,5 @@ T86	a definition compiled under an owned csimp theorem	CsimpOwned	1	compiled	ope
 T87	a definition compiled under a scoped csimp theorem	CsimpScoped	1	compiled	open	negative
 T88	a module importing an owned csimp theorem	CsimpImported	1	compiled	open	negative
 T90	what a shipped module's source may hold	CsimpImported	1	source	open	source
+T91	a removed module's .olean below an owned module's name	Clean	0	-	open	stale
 T89	a hand-written _unsafe_rec beside an ordinary definition	UnsafeRecBeside	1	compiled	open	negative

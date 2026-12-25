@@ -552,11 +552,36 @@ def axiomsOf (env : Environment) (l : Ledger) : IO (NameMap (Array Name)) := do
         m := m.insert th (← runCore env (collectAxioms (m := CoreM) th))
   return m
 
-/-- L6: the toolchain's `leanchecker` with every owned module of `env` as a target. -/
+/-- L6's search path: the files of `env`'s modules alone (the toolchain's stay in the sysroot),
+linked into `dir`. -/
+def linkModules (env : Environment) (sysroot dir : System.FilePath) : IO Unit := do
+  for m in env.header.moduleNames do
+    let olean ← findOLean m
+    unless olean.toString.startsWith (sysroot.toString ++ "/") do
+      let to := modToFilePath dir m "olean"
+      if let some parent := to.parent then
+        IO.FS.createDirAll parent
+      for part in ["olean", "olean.server", "olean.private", "ir"] do
+        if ← (olean.withExtension part).pathExists then
+          IO.FS.hardLink (olean.withExtension part) (to.withExtension part)
+
+/-- L6: the toolchain's `leanchecker` with every owned module of `env` as a target. It takes each
+module of its search path at or below a target's name, the `.olean` that a removed module left in a
+warm build included → its search path = `linkModules`'s. -/
 def replay (env : Environment) : IO (Array Finding) := do
   let mods := env.header.moduleNames.filter ownedModule |>.map toString
-  let bin := (← findSysroot) / "bin" / "leanchecker"
-  let r ← IO.Process.output { cmd := bin.toString, args := mods }
+  let sysroot ← findSysroot
+  let dir : System.FilePath := ".lake" / "build" / s!"replay.{← IO.Process.getPID}"
+  let r ←
+    try
+      linkModules env sysroot dir
+      IO.Process.output
+          { cmd := (sysroot / "bin" / "leanchecker").toString
+            args := mods
+            env := #[("LEAN_PATH", some dir.toString)] }
+    finally
+      if ← dir.pathExists then
+        IO.FS.removeDirAll dir
   if r.exitCode == 0 then
     return #[]
   let strip (l : String) : String :=
