@@ -241,14 +241,8 @@ def register(suite: Any) -> None:
                 ob["status"], ob["axioms"] = "open", []
         count = len(f.doc_bytes(doc))
         assert count > 1024*1024
-        # U7 B1 + B4a (MAIN, consultant-22 R13): the 1 MiB observation request cap precedes B5.
-        stopped = admit(ctx, lib)
-        stopped.expect(2, b"", "infra io: the observation request passes 1048576 bytes")
-        # The same plan + interpreter with T's request cap alone raised (dev seam) reaches I4.
-        before = tree(lib.root)
-        result = ctx.call(["admit", str(lib.root), "--limit", "requestBytes=4194304"], dev=True,
-                          heavy=True)
-        assert tree(lib.root) == before, "admit changed its source working copy"
+        # U7 B1 + B4a: its observation request stays within the request cap, so I4 answers.
+        result = admit(ctx, lib)
         result.expect(1, f"REFUSED library: the index would pass 1 MiB ({count} bytes)\n".encode())
     suite.add("admit.cap", "I4 B1", "oversize candidate index refused before any per-entry claim", cap)
 

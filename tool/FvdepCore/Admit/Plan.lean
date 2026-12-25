@@ -23,11 +23,11 @@ open FvdepCore.Oracle (Cause)
 open FvdepCore.Workflow (publicOf)
 
 /-- T's admission limits (B·Q2 measures them; the dev seam overrides): B4a's request cap =
-`requestBytes` (B·Q2: the launch library's 180,589 bytes). -/
+`requestBytes` (B·Q2: 437,576 bytes at 16 entries, 2,044,988 at 112). -/
 structure Limits where
   decodeNodes : Nat := 1000000
   observeSeconds : Nat := 300
-  requestBytes : Nat := 1048576
+  requestBytes : Nat := 33554432
   profile : FvdepCore.Profile.Limits := {}
   deriving DecidableEq, Repr
 

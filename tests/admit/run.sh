@@ -192,7 +192,7 @@ candidate() {
     return 1
 }
 # B4a: the observation's request past its cap (here 1,024 bytes through the dev seam's limit
-# override; T's default = 1 MiB, the launch library's request 180,589 bytes) = `infra io` before the
+# override; T's default = 32 MiB, the library's request 437,576 bytes at 16 entries) = `infra io` before the
 # step is staged, stdout empty, that one stderr line.
 request_cap() {
     local s rc want='infra io: the observation request passes 1024 bytes'
