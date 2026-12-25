@@ -1,14 +1,15 @@
 import FvdepAudit.Judge.Kernel.Spec
+import FvdepAudit.Judge.Kernel.Table
 import FvdepCore.Judge.Profile
 
-/-! Proofs: K2's status table (contract `docs/contracts/U7-judge.md` K2) — `kernelStatus` reports
+/-! Proofs: K2's status table (contract `docs/contracts/U7-judge.md` K2) — `tableStatus` reports
 accept, reject, decline, infrastructure + timeout exactly in the spec's cases (crash = the rest) —
 + V2's bridge (U2's challenge profile from `verification`). -/
 
 namespace FvdepAudit.Judge.Proof
 
 open FvdepCore.Evidence FvdepCore.Phase FvdepCore.Sandbox FvdepCore.Judge
-  FvdepAudit.Judge.Kernel.Spec
+  FvdepAudit.Judge.Kernel.Spec FvdepAudit.Judge.Kernel.Table
 
 theorem bytesAre_iff (s : String) (b : ByteArray) :
     bytesAre s b = true ↔ b.data.toList = utf8 s := by simp only [bytesAre, utf8, beq_iff_eq]
@@ -391,7 +392,7 @@ theorem shape_status (s : KernelStatus) :
 
 /-! ## K2 -/
 
-/-- The previous K2 infrastructure predicate (any code), for `kernelStatus_cases`. -/
+/-- The previous K2 infrastructure predicate (any code), for `tableStatus_cases`. -/
 def IsInfraAny (r : KernelRun) : Prop :=
   (∃ d, r.outcome = .setupFailed d) ∨
     r.outcome = .protocol ∨
@@ -406,24 +407,24 @@ def IsInfraAny (r : KernelRun) : Prop :=
 theorem helperCode_eq (c : Child) : helperCode c = c.helperExit := by cases c <;> rfl
 
 /-- K2's five categories (the infrastructure conjunct without its code). -/
-theorem kernelStatus_cases (k : Kernel) (r : KernelRun) :
-    ((kernelStatus k r).shape = .accept ↔
+theorem tableStatus_cases (k : Kernel) (r : KernelRun) :
+    ((tableStatus k r).shape = .accept ↔
         ∃ c, Exited r c ∧ r.whole = true ∧ Accepts k c r.stdout r.stderr) ∧
-      ((kernelStatus k r).shape = .reject ↔ ∃ c, Exited r c ∧ Rejects k c r.stdout r.stderr) ∧
-      ((kernelStatus k r).shape = .decline ↔ ∃ c, Exited r c ∧ Declines k c r.stderr) ∧
-      ((∃ code, (kernelStatus k r).shape = .infra code) ↔ IsInfraAny r) ∧
-      ∀ s, (kernelStatus k r).shape = .timeout s ↔ r.outcome = .timedOut ∧ s = r.deadline := by
+      ((tableStatus k r).shape = .reject ↔ ∃ c, Exited r c ∧ Rejects k c r.stdout r.stderr) ∧
+      ((tableStatus k r).shape = .decline ↔ ∃ c, Exited r c ∧ Declines k c r.stderr) ∧
+      ((∃ code, (tableStatus k r).shape = .infra code) ↔ IsInfraAny r) ∧
+      ∀ s, (tableStatus k r).shape = .timeout s ↔ r.outcome = .timedOut ∧ s = r.deadline := by
   rcases r with ⟨outcome, frame, out, err, whole, dl⟩
   cases outcome with
-  | setupFailed d => simp [kernelStatus, KResult.shape, Exited, IsInfraAny]
-  | protocol => simp [kernelStatus, KResult.shape, Exited, IsInfraAny]
+  | setupFailed d => simp [tableStatus, KResult.shape, Exited, IsInfraAny]
+  | protocol => simp [tableStatus, KResult.shape, Exited, IsInfraAny]
   | timedOut =>
-    simp [kernelStatus, KResult.shape, Exited, IsInfraAny]
+    simp [tableStatus, KResult.shape, Exited, IsInfraAny]
     exact fun _ => eq_comm
   | exited n =>
     cases frame with
-    | invalid => simp [kernelStatus, KResult.shape, Exited, IsInfraAny]
-    | overflow => simp [kernelStatus, KResult.shape, Exited, IsInfraAny]
+    | invalid => simp [tableStatus, KResult.shape, Exited, IsInfraAny]
+    | overflow => simp [tableStatus, KResult.shape, Exited, IsInfraAny]
     | ok child files full =>
       by_cases h1 : child.helperExit = n
       · by_cases h2 : files = 0
@@ -431,20 +432,20 @@ theorem kernelStatus_cases (k : Kernel) (r : KernelRun) :
           cases full
           · cases child with
             | notStarted w =>
-              simp [kernelStatus, KResult.shape, Exited, IsInfraAny, h1]
+              simp [tableStatus, KResult.shape, Exited, IsInfraAny, h1]
               exact ⟨_, _, ⟨rfl, rfl⟩, Or.inr (Or.inr ⟨w, rfl⟩)⟩
             | signaled sg =>
               simp only [Child.helperExit] at h1
               subst h1
-              simp [kernelStatus, KResult.shape, Exited, IsInfraAny, Child.helperExit]
+              simp [tableStatus, KResult.shape, Exited, IsInfraAny, Child.helperExit]
             | exited c =>
               simp only [Child.helperExit] at h1
               subst h1
               obtain ⟨sa, sr, sd, st, si⟩ := shape_status (kernelTable k c out err whole)
               have hk :
-                kernelStatus k ⟨.exited c, .ok (.exited c) 0 false, out, err, whole, dl⟩ =
+                tableStatus k ⟨.exited c, .ok (.exited c) 0 false, out, err, whole, dl⟩ =
                   .status (kernelTable k c out err whole) := by
-                simp [kernelStatus, Child.helperExit]
+                simp [tableStatus, Child.helperExit]
               rw [hk, sa, sr, sd, table_accept, table_reject, table_decline]
               refine ⟨?_, ?_, ?_, ?_, ?_⟩
               · simp [Exited]
@@ -455,31 +456,31 @@ theorem kernelStatus_cases (k : Kernel) (r : KernelRun) :
               · intro t
                 rw [st]
                 simp [table_ne_timeout]
-          · simp [kernelStatus, KResult.shape, Exited, IsInfraAny, h1]
-        · simp [kernelStatus, KResult.shape, Exited, IsInfraAny, h1, h2]
+          · simp [tableStatus, KResult.shape, Exited, IsInfraAny, h1]
+        · simp [tableStatus, KResult.shape, Exited, IsInfraAny, h1, h2]
           refine ⟨child, files, ?_⟩
           cases full <;> simp [h2]
       · have hne : child ≠ .exited n := fun hc =>
           h1
             (by
               rw [hc]; rfl)
-        simp [kernelStatus, KResult.shape, Exited, IsInfraAny, h1, hne]
+        simp [tableStatus, KResult.shape, Exited, IsInfraAny, h1, hne]
         refine ⟨child, files, ?_⟩
         cases full <;> simp [h1]
 
 /-- K2's infrastructure with its code: `sandboxSetup` for a setup or protocol failure, `io` for the
 step's frame faults. -/
-theorem kernelStatus_infra (k : Kernel) (r : KernelRun) (code : Infra) :
-    (kernelStatus k r).shape = .infra code ↔ IsInfra r code := by
+theorem tableStatus_infra (k : Kernel) (r : KernelRun) (code : Infra) :
+    (tableStatus k r).shape = .infra code ↔ IsInfra r code := by
   rcases r with ⟨outcome, frame, out, err, whole, dl⟩
   cases outcome with
-  | setupFailed d => simp [kernelStatus, KResult.shape, IsInfra, @eq_comm _ Infra.sandboxSetup]
-  | protocol => simp [kernelStatus, KResult.shape, IsInfra, @eq_comm _ Infra.sandboxSetup]
-  | timedOut => simp [kernelStatus, KResult.shape, IsInfra]
+  | setupFailed d => simp [tableStatus, KResult.shape, IsInfra, @eq_comm _ Infra.sandboxSetup]
+  | protocol => simp [tableStatus, KResult.shape, IsInfra, @eq_comm _ Infra.sandboxSetup]
+  | timedOut => simp [tableStatus, KResult.shape, IsInfra]
   | exited n =>
     cases frame with
-    | invalid => simp [kernelStatus, KResult.shape, IsInfra, @eq_comm _ Infra.io]
-    | overflow => simp [kernelStatus, KResult.shape, IsInfra, @eq_comm _ Infra.io]
+    | invalid => simp [tableStatus, KResult.shape, IsInfra, @eq_comm _ Infra.io]
+    | overflow => simp [tableStatus, KResult.shape, IsInfra, @eq_comm _ Infra.io]
     | ok child files
       full =>
       have hio :
@@ -510,31 +511,31 @@ theorem kernelStatus_infra (k : Kernel) (r : KernelRun) (code : Infra) :
         · subst h2
           cases full
           · cases child with
-            | notStarted w => simp [kernelStatus, KResult.shape, h1, @eq_comm _ Infra.io]
-            | signaled sg => simp [kernelStatus, KResult.shape, h1]
+            | notStarted w => simp [tableStatus, KResult.shape, h1, @eq_comm _ Infra.io]
+            | signaled sg => simp [tableStatus, KResult.shape, h1]
             | exited c =>
               simp only [Child.helperExit] at h1
               subst h1
               have hk :
-                kernelStatus k ⟨.exited c, .ok (.exited c) 0 false, out, err, whole, dl⟩ =
+                tableStatus k ⟨.exited c, .ok (.exited c) 0 false, out, err, whole, dl⟩ =
                   .status (kernelTable k c out err whole) := by
-                simp [kernelStatus, Child.helperExit]
+                simp [tableStatus, Child.helperExit]
               rw [hk]
               simp [(shape_status (kernelTable k c out err whole)).2.2.2.2 code, Child.helperExit]
-          · simp [kernelStatus, KResult.shape, h1, @eq_comm _ Infra.io]
-        · simp [kernelStatus, KResult.shape, h1, h2, @eq_comm _ Infra.io]
-      · simp [kernelStatus, KResult.shape, h1, @eq_comm _ Infra.io]
+          · simp [tableStatus, KResult.shape, h1, @eq_comm _ Infra.io]
+        · simp [tableStatus, KResult.shape, h1, h2, @eq_comm _ Infra.io]
+      · simp [tableStatus, KResult.shape, h1, @eq_comm _ Infra.io]
 
-/-- U7 K2 `kernelStatusExact`. -/
-theorem kernelStatus_exact (k : Kernel) (r : KernelRun) :
-    ((kernelStatus k r).shape = .accept ↔
+/-- U7 K2 `tableStatusExact`. -/
+theorem tableStatus_exact (k : Kernel) (r : KernelRun) :
+    ((tableStatus k r).shape = .accept ↔
         ∃ c, Exited r c ∧ r.whole = true ∧ Accepts k c r.stdout r.stderr) ∧
-      ((kernelStatus k r).shape = .reject ↔ ∃ c, Exited r c ∧ Rejects k c r.stdout r.stderr) ∧
-      ((kernelStatus k r).shape = .decline ↔ ∃ c, Exited r c ∧ Declines k c r.stderr) ∧
-      (∀ code, (kernelStatus k r).shape = .infra code ↔ IsInfra r code) ∧
-      ∀ s, (kernelStatus k r).shape = .timeout s ↔ r.outcome = .timedOut ∧ s = r.deadline := by
-  have h := kernelStatus_cases k r
-  exact ⟨h.1, h.2.1, h.2.2.1, fun code => kernelStatus_infra k r code, h.2.2.2.2⟩
+      ((tableStatus k r).shape = .reject ↔ ∃ c, Exited r c ∧ Rejects k c r.stdout r.stderr) ∧
+      ((tableStatus k r).shape = .decline ↔ ∃ c, Exited r c ∧ Declines k c r.stderr) ∧
+      (∀ code, (tableStatus k r).shape = .infra code ↔ IsInfra r code) ∧
+      ∀ s, (tableStatus k r).shape = .timeout s ↔ r.outcome = .timedOut ∧ s = r.deadline := by
+  have h := tableStatus_cases k r
+  exact ⟨h.1, h.2.1, h.2.2.1, fun code => tableStatus_infra k r code, h.2.2.2.2⟩
 
 /-! ## K4 -/
 
@@ -561,6 +562,6 @@ theorem pinCheck_exact (p : VProfile) (f : String) (d : Kernel → Option String
 /-- U7 V2 `profileBridge`. -/
 theorem profile_bridge :
     verification.evidence =
-      ⟨"fvdep/verification/4", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
+      ⟨"fvdep/verification/5", ["propext", "Classical.choice", "Quot.sound"]⟩ := rfl
 
 end FvdepAudit.Judge.Proof

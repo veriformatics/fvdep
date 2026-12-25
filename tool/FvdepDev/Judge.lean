@@ -155,10 +155,10 @@ def peakLines (ks : List FvdepIO.Judge.KernelOut) : IO (List String) :=
 def pins : IO UInt32 :=
   withTools fun _ sys _ fp => do
     match ← FvdepIO.Judge.pins sys fp verification [] with
-    | some why =>
+    | .error why =>
       say [s!"infra tool_missing: {why}"]
       return 2
-    | none =>
+    | .ok _ =>
       say ["pins hold"]
       return 0
 

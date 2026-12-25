@@ -51,7 +51,7 @@ import FvdepAudit.Index.Statuses.Proof.Files
 import FvdepAudit.Json.Proof.Access
 import FvdepAudit.Judge.Graph.Proof
 import FvdepAudit.Judge.Graph.Proof.Stop
-import FvdepAudit.Judge.Kernel.Proof
+import FvdepAudit.Judge.Kernel.Package
 import FvdepAudit.Judge.Plan.Proof
 import FvdepAudit.Judge.Proof
 import FvdepAudit.Judge.Reuse.Proof
@@ -6249,17 +6249,71 @@ namespace FvdepLedger.Rows.KernelClaims
 open FvdepCore.Evidence FvdepCore.Phase FvdepCore.Sandbox FvdepCore.Judge
   FvdepAudit.Judge.Kernel.Spec
 
-/-- U7 K2: the status of one kernel step = the table — accept exactly on a clean exit whose code +
-whole streams are the kernel's accept, reject + decline on theirs, infrastructure exactly on
-`IsInfra`, a timeout exactly at the deadline (crash = every other outcome). -/
+/-- U7 K2: the status of one kernel step = the table, whatever its two measures — accept exactly on
+a clean exit whose code + whole streams are the kernel's accept, reject + decline on theirs,
+infrastructure exactly on `IsInfra`, a timeout exactly at the deadline (crash = every other
+outcome). -/
 def kernelStatusExact : Prop :=
-  ∀ (k : Kernel) (r : KernelRun),
-    ((kernelStatus k r).shape = .accept ↔
-        ∃ c, Exited r c ∧ r.whole = true ∧ Accepts k c r.stdout r.stderr) ∧
-      ((kernelStatus k r).shape = .reject ↔ ∃ c, Exited r c ∧ Rejects k c r.stdout r.stderr) ∧
-      ((kernelStatus k r).shape = .decline ↔ ∃ c, Exited r c ∧ Declines k c r.stderr) ∧
-      (∀ code, (kernelStatus k r).shape = .infra code ↔ IsInfra r code) ∧
-      ∀ s, (kernelStatus k r).shape = .timeout s ↔ r.outcome = .timedOut ∧ s = r.deadline
+  ∀ (k : Kernel) (r : KernelRun) (ms kib : Nat),
+    let s := (kernelStatus k r.deadline (observationOf k r ms kib)).shape
+    (s = .accept ↔ ∃ c, Exited r c ∧ r.whole = true ∧ Accepts k c r.stdout r.stderr) ∧
+      (s = .reject ↔ ∃ c, Exited r c ∧ Rejects k c r.stdout r.stderr) ∧
+      (s = .decline ↔ ∃ c, Exited r c ∧ Declines k c r.stderr) ∧
+      (∀ code, s = .infra code ↔ IsInfra r code) ∧
+      ∀ t, s = .timeout t ↔ r.outcome = .timedOut ∧ t = r.deadline
+
+/-- U7 K2 `attemptExact`: under kernel `k`'s rules, what the package answers for an attempt over any
+observation = `kernelStatus` of it, which reads neither measure (K5's hit hands back a recorded
+observation with both zeroed: the recorded answer). -/
+def attemptExact : Prop :=
+  ∀ (k : Kernel) (inv : FvaRecheck.Invocation) (sha : String)
+    (pins : List (String × String × String)) (deadline : Nat) (o : FvaRecheck.Observation),
+    inv.kernel.rules = rulesOf k →
+      attemptResult deadline (FvaRecheck.toAttempt inv sha pins (.ok o)) =
+          some (kernelStatus k deadline o) ∧
+        ∀ (ms : Nat) (records : ByteArray),
+          kernelStatus k deadline
+              { o with
+                wallMs := ms, statusRecords := records } =
+            kernelStatus k deadline o
+
+/-- U7 K2: the package's classifier meets the package's own specification of it. -/
+def classifierExact : Prop :=
+  ∀ (re : FvaRecheck.Search) (rules : List FvaRecheck.Rule) (o : FvaRecheck.Obs),
+    FvaRecheck.Classify re rules o (FvaRecheck.classifyWhy re rules o).1
+
+/-- U7 K2: a rule matches exactly when its exit code + every test hold. -/
+def ruleExact : Prop :=
+  ∀ (re : FvaRecheck.Search) (o : FvaRecheck.Obs) (n : Nat) (r : FvaRecheck.Rule),
+    r.matches re o n = true ↔ r.Matches re o n
+
+/-- U7 K1 + K3 `requestExact`: one request = the export at its frozen digest, every kernel selected
+in U2's order; each kernel described with K2's rules, its arguments + config rendered over the
+package's guest paths = K1's command + K3's bytes, its executable under K4's pin (D3's stub:
+under its own digest); every selected kernel must accept (`Policy.fvdep`), nothing is answered from
+a canary cache, one kernel runs at a time. -/
+def requestExact : Prop :=
+  ∀ (p : VProfile) (sys work e2 digest : String) (stubs : List (Kernel × String × String))
+    (bin : String) (k : Kernel),
+    let q := request p sys work e2 digest stubs
+    q.exportFile = some ⟨e2, digest⟩ ∧
+      q.selected = kernels.map kernelId ∧
+      q.policy = .fvdep ∧
+      q.canaries = none ∧
+      q.profile.proofJobs = 1 ∧
+      q.mode = .full ∧
+      q.profile.kernels.map (·.id) = q.selected ∧
+      ∃ x ∈ q.profile.kernels,
+        x.id = kernelId k ∧
+          x.rules = rulesOf k ∧
+          bin :: x.argv.map (FvaRecheck.render e2Path nanodaPath) =
+            kernelArgvAt bin (p.kernel k).threads k ∧
+          (x.config.map fun c => (FvaRecheck.render e2Path nanodaPath c).toUTF8) =
+            (if k = .nanoda then some (nanodaConfig p.allowlist p.nanoda.threads) else none) ∧
+          x.pins = [(x.exe, (x.pins.head?.map (·.2)).getD "")] ∧
+          (stubs.lookup k = none →
+            x.pins = [(.sysroot ("bin/" ++ kernelBin k), (p.kernel k).sha256)]) ∧
+          ∀ path sha, stubs.lookup k = some (path, sha) → x.pins = [(.absolute path, sha)]
 
 /-- U7 K4: the pins hold exactly when T1's fingerprint is the profile's + every kernel binary hashed
 (a stub's `none` skipped) has the profile's SHA-256. -/
@@ -6271,7 +6325,7 @@ def pinCheckExact : Prop :=
 /-- U7 V2: the challenge profile U2 judges by (E1) = `verification`'s id + exactly the standard
 three axioms (A2's allowlisted strings). -/
 def profileBridge : Prop :=
-  verification.evidence = ⟨"fvdep/verification/4", ["propext", "Classical.choice", "Quot.sound"]⟩
+  verification.evidence = ⟨"fvdep/verification/5", ["propext", "Classical.choice", "Quot.sound"]⟩
 
 end FvdepLedger.Rows.KernelClaims
 
@@ -7736,6 +7790,18 @@ def residue : List Residue :=
           "test`'s `judge D3` stub kernels through the real runner + `judge K4` on the " ++
           "installed toolchain (vflab + CI)"
       ruling := "the IO interpreter's effect → primitive mapping (tested)"
+      boundary := [] },
+    { id := "recheck-runner"
+      what :=
+        "the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the " ++
+          "request's check, the pins' comparison, the export's staged copy + its digest check, " ++
+          "NanoDa's config file, the launches' order, an invocation's identity"
+      reason :=
+        "IO + helper code a shared package owns (its own suite in fva; compiled here from its " ++
+          "pinned commit, hashed by the profile's freeze); what a verdict reads of it is " ++
+          "claimed: `requestExact`, `attemptExact`, `classifierExact`, `ruleExact`; the rest " ++
+          "is tested by `lake test`'s `judge` cases through the package + the canaries"
+      ruling := "residue `recheck-runner`"
       boundary := [] },
     { id := "sandbox-spawn"
       what :=
@@ -9892,6 +9958,223 @@ def judgeKernelRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U7 K1 + K3 through the package: one kernel phase as its request. -/
+def judgeRecheckRow : Row :=
+  { component := `FvdepCore.Judge.Recheck
+    contract := "U7 K1, K3, K4"
+    claim :=
+      "`request`: the frozen export at its digest, U2's three kernels in U2's order, each one " ++
+        "described with K2's rules (`rulesOf`), K4's pin (D3's stub: its own digest), arguments " ++
+        "+ a config that render, over the package's guest paths, to K1's command + K3's bytes " ++
+        "(`requestExact`); every kernel must accept, no canary cache, one kernel at a time; its " ++
+        "limits + canary job count = tested data " ++
+        "(the package refuses an invalid request)."
+    claims := [(``KernelClaims.requestExact, ``FvdepAudit.Judge.Proof.request_exact)]
+    subject := ``FvdepCore.Judge.request
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- fvaRecheck: one re-check + its attempts. -/
+def recheckRunRow : Row :=
+  { component := `FvaRecheck.Run
+    contract := "U7 K1–K4"
+    claim :=
+      "`toAttempt`: an attempt's status over a step's observation = K2's `kernelStatus`, over " ++
+        "an " ++
+        "observation K5's memo hands back = its judgement again (`attemptExact`); `recheck`'s " ++
+        "order (request, pins, staging, each kernel alone) = residue `recheck-runner`."
+    claims := [(``KernelClaims.attemptExact, ``FvdepAudit.Judge.Proof.attempt_exact)]
+    subject := ``FvaRecheck.toAttempt
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: the classifier. -/
+def recheckRecordsRow : Row :=
+  { component := `FvaRecheck.Records
+    contract := "U7 K2"
+    claim :=
+      "`classifyWhy` gives an observation the status the package's own specification gives it: " ++
+        "no " ++
+        "status for a setup or protocol end, a timeout, a crash past exit code 128, else the " ++
+        "first matching rule's (`classifierExact`)."
+    claims := [(``KernelClaims.classifierExact, ``FvdepAudit.Judge.Proof.classifier_exact)]
+    subject := ``FvaRecheck.classifyWhy
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- fvaRecheck: a rule. -/
+def recheckRulesRow : Row :=
+  { component := `FvaRecheck.Rules
+    contract := "U7 K2"
+    claim :=
+      "`Rule.matches`: a rule matches exactly when it lists the exit code (or lists none) + " ++
+        "each of " ++
+        "its tests holds of the kept streams (`ruleExact`)."
+    claims := [(``KernelClaims.ruleExact, ``FvaRecheck.Rule.matches_iff)]
+    subject := ``FvaRecheck.Rule.matches
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
+/-- fvaRecheck: the names a launch uses. -/
+def recheckLaunchRow : Row :=
+  { component := `FvaRecheck.Launch
+    contract := "U7 K1"
+    claim :=
+      "`paths` + `render`: the guest paths a kernel's arguments + config name (rendered = " ++
+        "K1's: `requestExact`); its own launcher is never called (fvdep's `Phase.launch` " ++
+        "stands in)."
+    claims := []
+    subject := ``FvaRecheck.paths
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: an invocation's identity. -/
+def recheckIdentityRow : Row :=
+  { component := `FvaRecheck.Identity
+    contract := "U7 K5"
+    claim :=
+      "`Prepared.identity`: the SHA-256 of an invocation's canonical encoding, one part of " ++
+        "K5's key beside fvdep's own fields."
+    claims := []
+    subject := ``FvaRecheck.Prepared.identity
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: a request's check. -/
+def recheckProfileRow : Row :=
+  { component := `FvaRecheck.Profile
+    contract := "U7 K1"
+    claim :=
+      "`validate`: the problems of a request (ids, pins, limits, rules); any problem = " ++
+        "infrastructure before a step."
+    claims := []
+    subject := ``FvaRecheck.validate
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: its regular expressions. -/
+def recheckRegexRow : Row :=
+  { component := `FvaRecheck.Regex
+    contract := "U7 K2"
+    claim :=
+      "`searchBytes`: the matcher the classifier takes; K2's rules hold no regular " ++
+        "expression."
+    claims := []
+    subject := ``FvaRecheck.Regex.searchBytes
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: its SHA-256. -/
+def recheckShaRow : Row :=
+  { component := `FvaRecheck.Sha256
+    contract := "U7 K5"
+    claim :=
+      "`hexDigest`: the digest inside an identity + a config's record; no verdict reads it " ++
+        "alone."
+    claims := []
+    subject := ``FvaRecheck.Sha256.hexDigest
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: its sources' key. -/
+def recheckSourceKeyRow : Row :=
+  { component := `FvaRecheck.SourceKey
+    contract := "U7 K5, V3"
+    claim := "`sourceKey`: the package's digest of its sources, in every identity."
+    claims := []
+    subject := ``FvaRecheck.sourceKey
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: its policy. -/
+def recheckPolicyRow : Row :=
+  { component := `FvaRecheck.Policy
+    contract := "U7 K1"
+    claim :=
+      "`Policy.eval`: the package's own pass; fvdep never reads it (U2 judges the three " ++
+        "statuses)."
+    claims := []
+    subject := ``FvaRecheck.Policy.eval
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: its policies. -/
+def recheckSpecRow : Row :=
+  { component := `FvaRecheck.Spec
+    contract := "U7 K1"
+    claim := "`Policy.fvdep`: the three kernels required, no decline."
+    claims := []
+    subject := ``FvaRecheck.Policy.fvdep
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: its canary cache. -/
+def recheckCacheRow : Row :=
+  { component := `FvaRecheck.Cache
+    contract := "U7 K1"
+    claim :=
+      "The canary cache's codec: fvdep's requests hold no canary set, so no entry is read " ++
+        "or written."
+    claims := []
+    subject := ``FvaRecheck.Cache.decode
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: what a rule reads. -/
+def recheckSpecRulesRow : Row :=
+  { component := `FvaRecheck.Spec.Rules
+    contract := "U7 K2"
+    claim :=
+      "The classifier's data (an end, two kept streams, rules, tests) + its own specification " ++
+        "`Classify`, which `classifierExact` + `ruleExact` are stated by; `Obs.stream`: the " ++
+        "stream a test names."
+    claims := []
+    subject := ``FvaRecheck.Obs.stream
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
+/-- fvaRecheck: an attempt's record. -/
+def recheckOutcomeRow : Row :=
+  { component := `FvaRecheck.Outcome
+    contract := "U7 K6"
+    claim :=
+      "What a re-check returns: its attempts (kernel, end, streams, status, identity, digests), " ++
+        "its causes; fvdep reads an attempt through `attemptResult` (`attemptExact`)."
+    claims := []
+    subject := ``FvaRecheck.Attempt.status
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["recheck-runner"] }
+
 /-- U7 B4a: the observation step's program (its text). -/
 def observeDriverRow : Row :=
   { component := `FvdepIO.Admit.Driver
@@ -10336,14 +10619,16 @@ def judgeKernelStepRow : Row :=
       "`runMemo` (`fvdep admit`'s + `fvdep check`'s kernel phase, through " ++
         "`FvdepIO.Admit.kernelsAt`): K4's pins before any step, in K4's order while acquired " ++
         "(T1's fingerprint, then each kernel binary hashed + compared in turn: `pinCheck`, the " ++
-        "profile row's `pinCheckExact`); e2 + NanoDa's config staged into a fresh source " ++
-        "directory on every call (a second read of e2: the copy's SHA-256 = the frozen " ++
-        "export's, X8; a memo hit skips neither); then each kernel in U2's order: an answer " ++
-        "the command's memo holds for its K5 key (`reuseKey`) answers it with no process, a " ++
-        "miss runs alone through U5's runner (an exception = that kernel's infrastructure) + " ++
-        "is recorded (`Memo.record`: a completed status alone); each observation judged by " ++
-        "K2's `kernelStatus` (`kframeOf` + `kernelRunOf`: tested) + its own line kept for " ++
-        "J4. `judge` (the frozen exports read + J's `stages`, then `run`) = the dev seam's " ++
+        "profile row's `pinCheckExact`); then `FvaRecheck.recheck` over `request`: it compares " ++
+        "the pins again, stages e2 + NanoDa's config in a fresh directory on every call (a " ++
+        "second read of e2: the copy's SHA-256 = the frozen export's, X8; a memo hit skips " ++
+        "neither) + launches each kernel alone in U2's order; its launch (`Phase.launch`): an " ++
+        "answer the command's memo holds for its K5 key (`Phase.reuseKey`) hands back its " ++
+        "observation with no process, a miss runs K1's step through U5's runner (an exception " ++
+        "= that kernel's infrastructure) + is recorded (`Memo.record`: a completed status " ++
+        "alone); each attempt judged by K2's `kernelStatus` (`attemptExact`; `kframeOf` + " ++
+        "`kernelRunOf`: tested) + its own line kept for J4. `judge` (the frozen exports read + " ++
+        "J's `stages`, then `run`) = the dev seam's " ++
         "(`fvdep-dev judge`, `phase check --judge`)."
     claims := []
     subject := ``FvdepIO.Judge.runMemo
@@ -10352,7 +10637,7 @@ def judgeKernelStepRow : Row :=
     residue :=
       ["kernels", "export-parse", "toolchain-install", "sandbox-spawn", "step-helper", "sha",
         "bwrap", "os", "runtime"]
-    unproven := ["kernel-steps"] }
+    unproven := ["kernel-steps", "recheck-runner"] }
 
 /-- U7 V1–V2: the verification profile `verification`. -/
 def judgeProfileRow : Row :=
@@ -14092,6 +14377,9 @@ def ledger : Ledger :=
         phaseDriveRow, phaseStemRow, phaseSnapRow, phaseImportRow, phaseObserveRow, phaseStepsRow,
         phaseArgvRow, exportReadRow, exportTablesRow, judgeExprRow, judgeDeclRow, judgeViewRow,
         judgeStatementRow, judgeTemplateRow, judgeGraphRow, judgeAxiomsRow, judgeKernelRow,
+        judgeRecheckRow, recheckRunRow, recheckRecordsRow, recheckRulesRow, recheckLaunchRow,
+        recheckIdentityRow, recheckProfileRow, recheckRegexRow, recheckShaRow, recheckSourceKeyRow,
+        recheckPolicyRow, recheckSpecRow, recheckCacheRow, recheckSpecRulesRow, recheckOutcomeRow,
         judgePlanRow, judgeReuseRow, indexByNameRow, decodeBudgetRow, abiClassRow,
         observeQuestionsRow, observeLiteralRow, observeAnswersRow, observeIntakeRow, observeAskRow,
         observeJoinRow, observeDriverRow, observeRunRow, compiledCodeRow, admitPlanRow,

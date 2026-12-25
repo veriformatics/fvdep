@@ -64,6 +64,10 @@ def residues : List (String × String) :=
     ("kernel-steps",
       "The code that stages a proof export and runs the three checkers in the sandbox. Tests " ++
         "check it."),
+    ("recheck-runner",
+      "The code of fvaRecheck, a package that fvdep shares with fva. It stages the proof " ++
+        "export, compares the pinned digests and starts the three checkers in turn. Tests " ++
+        "check it; fvdep proves how it reads each checker's answer."),
     ("sandbox-spawn",
       "The C code that starts each sandbox process and closes inherited files, and fvdep's " ++
         "code that enforces the time limit. Tests check them."),
@@ -147,7 +151,8 @@ def text (p : VProfile) : String :=
     (([s!"Verification profile {p.id}",
             s!"toolchain {p.toolchain} {p.githash} fingerprint {p.fingerprint}"] ++
           kernels.map (kernelLine p) ++
-          [s!"axioms {" ".intercalate p.allowlist}", s!"export format {p.exportFormat}",
+          [s!"package fvaRecheck {p.recheck.tag} {p.recheck.commit}",
+            s!"axioms {" ".intercalate p.allowlist}", s!"export format {p.exportFormat}",
             s!"implementation profile {FvdepCore.Profile.profileId} {p.implementationFreeze}",
             s!"opaques {" ".intercalate (p.opaques.map toString)}", s!"canaries {p.canaries}",
             s!"work {p.work}", "Trusted residue:"] ++

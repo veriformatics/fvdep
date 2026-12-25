@@ -10,14 +10,16 @@ open FvdepCore.Evidence
 
 /-- One kernel run's complete invocation context: T1's installation fingerprint, the kernel's pinned
 binary digest, the step it runs (`kernelSpec`: mounts, environment, argv, tmpfs sizes), its step
-limits (the deadline among them) + the staged config's digest (NanoDa's; empty for none) — the
-profile's id alone is no key (an override or a re-ruling changes the context). -/
+limits (the deadline among them), the staged config's digest (NanoDa's; empty for none) + the
+package's identity of the invocation (its version + sources, pins, arguments, limits, rules,
+launcher) — the profile's id alone is no key (an override or a re-ruling changes the context). -/
 structure Invocation where
   fingerprint : String
   pin : String
   spec : FvdepCore.Sandbox.Spec
   limits : FvdepCore.Sandbox.Limits
   config : String
+  identity : String
   deriving DecidableEq
 
 /-- K5's key. -/
@@ -27,8 +29,9 @@ structure ReuseKey where
   e2 : String
   deriving DecidableEq
 
-/-- A kernel's answer: its result + its J4 line (never its elapsed time). -/
-abbrev Answer := KResult × String
+/-- A kernel's answer: its result + the observation it was read from (a hit hands the package that
+observation again: the same result). -/
+abbrev Answer := KResult × FvaRecheck.Observation
 
 /-- Completed statuses alone are recordable: infrastructure + a timeout are never reused. -/
 def recordable : KResult → Bool

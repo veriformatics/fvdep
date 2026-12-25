@@ -4,8 +4,8 @@
 #            modules alone, so a consumer's build of a pinned snapshot stays toolchain-only; the
 #            phase-2 proof tree (FvdepProofs) adds Lean + Lake (toolchain, never an outside
 #            package) and never reaches phase 1 (preview + `preview` below); tool
-#            shipped modules (tool/Main.lean, tool/FvdepCore + tool/FvdepIO trees) add Lean, Lake +
-#            the tool's own libraries. Test modules are free. The audit tree (tool/FvdepAudit:
+#            shipped modules (tool/Main.lean, tool/FvdepCore + tool/FvdepIO trees) add Lean, Lake,
+#            the tool's own libraries + the kernel phase's shared package (FvaRecheck). Test modules are free. The audit tree (tool/FvdepAudit:
 #            specs + proofs about shipped code, gate-only) is imported by tool/FvdepLedger/Rows.lean
 #            alone, so no shipped or test module depends on it.
 #   preview: no module under Fvdep imports the preview or proof trees (previews + phase-2 proofs
@@ -68,7 +68,7 @@ imports)
     check '^(Init|Std|Lean|Lake|Fvdep|FvdepPreview|FvdepProofs)([.]|$)' "${proofs[@]}" || rc=1
     mapfile -t tool < <(files tool/Main.lean tool/GrowMain.lean tool/FvdepCore.lean 'tool/FvdepCore/*.lean' \
         tool/FvdepIO.lean 'tool/FvdepIO/*.lean')
-    check '^(Init|Std|Lean|Lake|Fvdep|FvdepCore|FvdepIO)([.]|$)' "${tool[@]}" || rc=1
+    check '^(Init|Std|Lean|Lake|FvaRecheck|Fvdep|FvdepCore|FvdepIO)([.]|$)' "${tool[@]}" || rc=1
     mapfile -t others < <(files 'tool/*.lean' |
         grep -v -e '^tool/FvdepAudit[./]' -e '^tool/FvdepLedger/Rows[.]lean$')
     refuse '^FvdepAudit([.]|$)' "${others[@]}" || rc=1

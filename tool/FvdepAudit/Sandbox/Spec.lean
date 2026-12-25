@@ -68,7 +68,7 @@ def dest? : Op → Option String
 /-- The layout's destinations (contract R layout). -/
 def layout : List String :=
   ["/usr", "/lib", "/lib64", "/bin", "/fvdep/sysroot", "/fvdep/step", "/fvdep/src", "/fvdep/lib",
-    "/fvdep/phase1", "/fvdep/prior", "/fvdep/work", "/tmp", "/proc", "/dev", "/"]
+    "/fvdep/phase1", "/fvdep/prior", "/fvaRecheck/src", "/fvdep/work", "/tmp", "/proc", "/dev", "/"]
 
 /-- U5 T3 + U7 part B L1: a step's limits are usable, over the effective values (the per-file +
 export caps after their defaults): every bound ≥ 1, each tmpfs size within bwrap's cap, eight files

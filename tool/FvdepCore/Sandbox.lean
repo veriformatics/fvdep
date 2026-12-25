@@ -7,7 +7,8 @@ these arguments; G1 + the smoke test it against the real tool). -/
 
 namespace FvdepCore.Sandbox
 
-/-- The layout's read-only destinations below `/fvdep` (contract R layout). -/
+/-- The layout's read-only destinations (contract R layout): below `/fvdep`, + the stage of the
+shared package `fvaRecheck` at the path its arguments name. -/
 inductive Mount where
   | sysroot
   | step
@@ -15,6 +16,7 @@ inductive Mount where
   | lib
   | phase1
   | prior
+  | recheck
   deriving DecidableEq, Repr
 
 def Mount.path : Mount → String
@@ -24,6 +26,7 @@ def Mount.path : Mount → String
   | .lib => "/fvdep/lib"
   | .phase1 => "/fvdep/phase1"
   | .prior => "/fvdep/prior"
+  | .recheck => "/fvaRecheck/src"
 
 /-- One bwrap operation: the subset fvdep emits (bwrap ≥ 0.8.0). No constructor opens a writable
 host path, the network or an outside namespace. -/

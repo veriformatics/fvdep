@@ -3073,7 +3073,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
     o ∈ FvdepCore.Sandbox.ops s →
       ∀ (d : String), FvdepAudit.Sandbox.Spec.dest? o = some d → d ∈ FvdepAudit.Sandbox.Spec.layout
   ```
-  Claim side (hash 0xef5205fd03f98e48): `FvdepAudit.Sandbox.Spec.dest?`, `FvdepAudit.Sandbox.Spec.layout`, `FvdepCore.Sandbox.Op.ctorIdx`.
+  Claim side (hash 0x7a86b4c22968c63d): `FvdepAudit.Sandbox.Spec.dest?`, `FvdepAudit.Sandbox.Spec.layout`, `FvdepCore.Sandbox.Op.ctorIdx`.
 - Uninterpreted: none
 - Residue: `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3))
 - Unproven (residue): none
@@ -4086,33 +4086,256 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `kernelStatus`: U5's step observation first (setup + protocol failures, an unreadable or over-cap frame, a status the helper contradicts, a data file, a full tmpfs, a child that never started → infrastructure; the deadline → `timeout`), then each kernel's table over the child's exit code + the bytes it printed: accept exactly on the kernel's accept line(s) with both streams whole + stderr empty (con-leche's: past its leading notes, whole lines of its receipt or its statistics), reject + decline on their prefixes (con-leche's: past the same notes), every other outcome a crash (`kernelStatusExact`); the kernels' texts = the named constants (reviewed against K2's measurements); K1's step layout + argv + K3's config bytes = tested data; each kernel's own verdict = residue `kernels` (U7-D2).
 - Subject: `FvdepCore.Judge.kernelStatus`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.KernelClaims.kernelStatusExact` (hash 0x56f9bcfe), proved by `FvdepAudit.Judge.Proof.kernelStatus_exact`:
+- Statement `FvdepLedger.Rows.KernelClaims.kernelStatusExact` (hash 0x7b8557e7), proved by `FvdepAudit.Judge.Proof.kernelStatus_exact`:
 
   ```lean
-  ∀ (k : FvdepCore.Evidence.Kernel) (r : FvdepCore.Judge.KernelRun),
-    ((FvdepCore.Judge.kernelStatus k r).shape = FvdepCore.Judge.KShape.accept ↔
+  ∀ (k : FvdepCore.Evidence.Kernel) (r : FvdepCore.Judge.KernelRun) (ms kib : Nat),
+    have s :=
+      (FvdepCore.Judge.kernelStatus k r.deadline (FvdepCore.Judge.observationOf k r ms kib)).shape;
+    (s = FvdepCore.Judge.KShape.accept ↔
         ∃ c,
           FvdepAudit.Judge.Kernel.Spec.Exited r c ∧
             r.whole = true ∧ FvdepAudit.Judge.Kernel.Spec.Accepts k c r.stdout r.stderr) ∧
-      ((FvdepCore.Judge.kernelStatus k r).shape = FvdepCore.Judge.KShape.reject ↔
+      (s = FvdepCore.Judge.KShape.reject ↔
           ∃ c,
             FvdepAudit.Judge.Kernel.Spec.Exited r c ∧
               FvdepAudit.Judge.Kernel.Spec.Rejects k c r.stdout r.stderr) ∧
-        ((FvdepCore.Judge.kernelStatus k r).shape = FvdepCore.Judge.KShape.decline ↔
+        (s = FvdepCore.Judge.KShape.decline ↔
             ∃ c,
               FvdepAudit.Judge.Kernel.Spec.Exited r c ∧
                 FvdepAudit.Judge.Kernel.Spec.Declines k c r.stderr) ∧
           (∀ (code : FvdepCore.Evidence.Infra),
-              (FvdepCore.Judge.kernelStatus k r).shape = FvdepCore.Judge.KShape.infra code ↔
-                FvdepAudit.Judge.Kernel.Spec.IsInfra r code) ∧
-            ∀ (s : Nat),
-              (FvdepCore.Judge.kernelStatus k r).shape = FvdepCore.Judge.KShape.timeout s ↔
-                r.outcome = FvdepCore.Sandbox.Outcome.timedOut ∧ s = r.deadline
+              s = FvdepCore.Judge.KShape.infra code ↔ FvdepAudit.Judge.Kernel.Spec.IsInfra r code) ∧
+            ∀ (t : Nat),
+              s = FvdepCore.Judge.KShape.timeout t ↔
+                r.outcome = FvdepCore.Sandbox.Outcome.timedOut ∧ t = r.deadline
   ```
-  Claim side (hash 0x96e41e118bdba027): `FvdepAudit.Judge.Kernel.Spec.Accepts`, `FvdepAudit.Judge.Kernel.Spec.AfterNotes`, `FvdepAudit.Judge.Kernel.Spec.Declines`, `FvdepAudit.Judge.Kernel.Spec.Exited`, `FvdepAudit.Judge.Kernel.Spec.IsInfra`, `FvdepAudit.Judge.Kernel.Spec.NoteLines`, `FvdepAudit.Judge.Kernel.Spec.ReceiptLine`, `FvdepAudit.Judge.Kernel.Spec.Rejects`, `FvdepAudit.Judge.Kernel.Spec.helperCode`, `FvdepAudit.Judge.Kernel.Spec.utf8`, `FvdepCore.Judge.KResult.shape`, `FvdepCore.Judge.KShape`.
+  Claim side (hash 0xe3b10d9266b51534): `FvdepAudit.Judge.Kernel.Spec.Accepts`, `FvdepAudit.Judge.Kernel.Spec.AfterNotes`, `FvdepAudit.Judge.Kernel.Spec.Declines`, `FvdepAudit.Judge.Kernel.Spec.Exited`, `FvdepAudit.Judge.Kernel.Spec.IsInfra`, `FvdepAudit.Judge.Kernel.Spec.NoteLines`, `FvdepAudit.Judge.Kernel.Spec.ReceiptLine`, `FvdepAudit.Judge.Kernel.Spec.Rejects`, `FvdepAudit.Judge.Kernel.Spec.helperCode`, `FvdepAudit.Judge.Kernel.Spec.utf8`, `FvdepCore.Judge.KResult.shape`, `FvdepCore.Judge.KShape`, `FvdepCore.Judge.KernelRun.deadline`.
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): none
+
+## `FvdepCore.Judge.Recheck`
+
+- Contract: U7 K1, K3, K4
+- Claim: `request`: the frozen export at its digest, U2's three kernels in U2's order, each one described with K2's rules (`rulesOf`), K4's pin (D3's stub: its own digest), arguments + a config that render, over the package's guest paths, to K1's command + K3's bytes (`requestExact`); every kernel must accept, no canary cache, one kernel at a time; its limits + canary job count = tested data (the package refuses an invalid request).
+- Subject: `FvdepCore.Judge.request`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.KernelClaims.requestExact` (hash 0x83678b76), proved by `FvdepAudit.Judge.Proof.request_exact`:
+
+  ```lean
+  ∀ (p : FvdepCore.Judge.VProfile) (sys work e2 digest : String)
+    (stubs : List (FvdepCore.Evidence.Kernel × String × String)) (bin : String)
+    (k : FvdepCore.Evidence.Kernel),
+    have q := FvdepCore.Judge.request p sys work e2 digest stubs;
+    q.exportFile = some { path := e2, sha256 := digest } ∧
+      q.selected = List.map FvdepCore.Judge.kernelId FvdepCore.Evidence.kernels ∧
+        q.policy = FvaRecheck.Policy.fvdep ∧
+          q.canaries = none ∧
+            q.profile.proofJobs = 1 ∧
+              q.mode = FvaRecheck.Mode.full ∧
+                List.map (fun x => x.id) q.profile.kernels = q.selected ∧
+                  ∃ x,
+                    x ∈ q.profile.kernels ∧
+                      x.id = FvdepCore.Judge.kernelId k ∧
+                        x.rules = FvdepCore.Judge.rulesOf k ∧
+                          bin ::
+                                List.map
+                                  (FvaRecheck.render FvdepCore.Judge.e2Path
+                                    FvdepCore.Judge.nanodaPath)
+                                  x.argv =
+                              FvdepCore.Judge.kernelArgvAt bin (p.kernel k).threads k ∧
+                            (Option.map
+                                  (fun c =>
+                                    (FvaRecheck.render FvdepCore.Judge.e2Path
+                                        FvdepCore.Judge.nanodaPath c).toUTF8)
+                                  x.config =
+                                if k = FvdepCore.Evidence.Kernel.nanoda then
+                                  some (FvdepCore.Judge.nanodaConfig p.allowlist p.nanoda.threads)
+                                else none) ∧
+                              x.pins = [(x.exe, (Option.map (fun x => x.snd) x.pins.head?).getD "")] ∧
+                                (List.lookup k stubs = none →
+                                    x.pins =
+                                      [(FvaRecheck.Loc.sysroot
+                                            ("bin/" ++ FvdepCore.Judge.kernelBin k),
+                                          (p.kernel k).sha256)]) ∧
+                                  ∀ (path sha : String),
+                                    List.lookup k stubs = some (path, sha) →
+                                      x.pins = [(FvaRecheck.Loc.absolute path, sha)]
+  ```
+  Claim side: none.
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvaRecheck.Run`
+
+- Contract: U7 K1–K4
+- Claim: `toAttempt`: an attempt's status over a step's observation = K2's `kernelStatus`, over an observation K5's memo hands back = its judgement again (`attemptExact`); `recheck`'s order (request, pins, staging, each kernel alone) = residue `recheck-runner`.
+- Subject: `FvaRecheck.toAttempt`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.KernelClaims.attemptExact` (hash 0x7cdcf5e3), proved by `FvdepAudit.Judge.Proof.attempt_exact`:
+
+  ```lean
+  ∀ (k : FvdepCore.Evidence.Kernel) (inv : FvaRecheck.Invocation) (sha : String)
+    (pins : List (String × String × String)) (deadline : Nat) (o : FvaRecheck.Observation),
+    inv.kernel.rules = FvdepCore.Judge.rulesOf k →
+      FvdepCore.Judge.attemptResult deadline (FvaRecheck.toAttempt inv sha pins (Except.ok o)) =
+          some (FvdepCore.Judge.kernelStatus k deadline o) ∧
+        ∀ (ms : Nat) (records : ByteArray),
+          FvdepCore.Judge.kernelStatus k deadline
+              { «end» := o.end, out := o.out, err := o.err, wallMs := ms, statusRecords := records,
+                supRecords := o.supRecords } =
+            FvdepCore.Judge.kernelStatus k deadline o
+  ```
+  Claim side: none.
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Records`
+
+- Contract: U7 K2
+- Claim: `classifyWhy` gives an observation the status the package's own specification gives it: no status for a setup or protocol end, a timeout, a crash past exit code 128, else the first matching rule's (`classifierExact`).
+- Subject: `FvaRecheck.classifyWhy`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.KernelClaims.classifierExact` (hash 0xdf08be9c), proved by `FvdepAudit.Judge.Proof.classifier_exact`:
+
+  ```lean
+  ∀ (re : FvaRecheck.Search) (rules : List FvaRecheck.Rule) (o : FvaRecheck.Obs),
+    FvaRecheck.Classify re rules o (FvaRecheck.classifyWhy re rules o).fst
+  ```
+  Claim side (hash 0x965979976b65167): `FvaRecheck.Classify`, `FvaRecheck.Detail.text`, `FvaRecheck.Rule.Matches`, `FvaRecheck.Rule.status`, `FvaRecheck.Select.apply`, `FvaRecheck.Test.Holds`, `FvaRecheck.afterLast`, `FvaRecheck.beforeLast`, `FvaRecheck.lines`, `FvaRecheck.lines.go`.
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvaRecheck.Rules`
+
+- Contract: U7 K2
+- Claim: `Rule.matches`: a rule matches exactly when it lists the exit code (or lists none) + each of its tests holds of the kept streams (`ruleExact`).
+- Subject: `FvaRecheck.Rule.matches`
+- Path: none (a supporting component)
+- Statement `FvdepLedger.Rows.KernelClaims.ruleExact` (hash 0xf4f7fcd3), proved by `FvaRecheck.Rule.matches_iff`:
+
+  ```lean
+  ∀ (re : FvaRecheck.Search) (o : FvaRecheck.Obs) (n : Nat) (r : FvaRecheck.Rule),
+    FvaRecheck.Rule.matches re o n r = true ↔ FvaRecheck.Rule.Matches re o n r
+  ```
+  Claim side (hash 0xe0abda327a7a9234): `FvaRecheck.Rule.Matches`, `FvaRecheck.Select.apply`, `FvaRecheck.Test.Holds`, `FvaRecheck.afterLast`, `FvaRecheck.lines`, `FvaRecheck.lines.go`.
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvaRecheck.Launch`
+
+- Contract: U7 K1
+- Claim: `paths` + `render`: the guest paths a kernel's arguments + config name (rendered = K1's: `requestExact`); its own launcher is never called (fvdep's `Phase.launch` stands in).
+- Subject: `FvaRecheck.paths`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Identity`
+
+- Contract: U7 K5
+- Claim: `Prepared.identity`: the SHA-256 of an invocation's canonical encoding, one part of K5's key beside fvdep's own fields.
+- Subject: `FvaRecheck.Prepared.identity`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Profile`
+
+- Contract: U7 K1
+- Claim: `validate`: the problems of a request (ids, pins, limits, rules); any problem = infrastructure before a step.
+- Subject: `FvaRecheck.validate`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Regex`
+
+- Contract: U7 K2
+- Claim: `searchBytes`: the matcher the classifier takes; K2's rules hold no regular expression.
+- Subject: `FvaRecheck.Regex.searchBytes`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Sha256`
+
+- Contract: U7 K5
+- Claim: `hexDigest`: the digest inside an identity + a config's record; no verdict reads it alone.
+- Subject: `FvaRecheck.Sha256.hexDigest`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.SourceKey`
+
+- Contract: U7 K5, V3
+- Claim: `sourceKey`: the package's digest of its sources, in every identity.
+- Subject: `FvaRecheck.sourceKey`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Policy`
+
+- Contract: U7 K1
+- Claim: `Policy.eval`: the package's own pass; fvdep never reads it (U2 judges the three statuses).
+- Subject: `FvaRecheck.Policy.eval`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Spec`
+
+- Contract: U7 K1
+- Claim: `Policy.fvdep`: the three kernels required, no decline.
+- Subject: `FvaRecheck.Policy.fvdep`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Cache`
+
+- Contract: U7 K1
+- Claim: The canary cache's codec: fvdep's requests hold no canary set, so no entry is read or written.
+- Subject: `FvaRecheck.Cache.decode`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Spec.Rules`
+
+- Contract: U7 K2
+- Claim: The classifier's data (an end, two kept streams, rules, tests) + its own specification `Classify`, which `classifierExact` + `ruleExact` are stated by; `Obs.stream`: the stream a test names.
+- Subject: `FvaRecheck.Obs.stream`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
+
+## `FvaRecheck.Outcome`
+
+- Contract: U7 K6
+- Claim: What a re-check returns: its attempts (kernel, end, streams, status, identity, digests), its causes; fvdep reads an attempt through `attemptResult` (`attemptExact`).
+- Subject: `FvaRecheck.Attempt.status`
+- Path: none (a supporting component)
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
 
 ## `FvdepCore.Judge.Plan`
 
@@ -4189,7 +4412,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `Memo`: a lookup answers exactly with the first recordable answer (a completed status: accept, reject, crash, decline — never infrastructure or a timeout) the command's run events gave under that very key (the full invocation context, the kernel, the staged e2's digest) — sound (an earlier event of this key) + local (never another key's) (`reuseExact`); the live memo admission's kernel phase keeps (one `record` per miss) = `Memo.ofEvents` of its runs so far (`recordStep`).
 - Subject: `FvdepCore.Judge.Memo.record`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.JudgeReuseClaims.reuseExact` (hash 0x9a629d0e), proved by `FvdepAudit.Judge.Proof.reuse_exact`:
+- Statement `FvdepLedger.Rows.JudgeReuseClaims.reuseExact` (hash 0x5ae48c8), proved by `FvdepAudit.Judge.Proof.reuse_exact`:
 
   ```lean
   ∀ (es : List (FvdepCore.Judge.ReuseKey × FvdepCore.Judge.Answer)) (k : FvdepCore.Judge.ReuseKey),
@@ -4863,12 +5086,12 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 ## `FvdepIO.Judge`
 
 - Contract: U7 J1, K1, K4, K5
-- Claim: `runMemo` (`fvdep admit`'s + `fvdep check`'s kernel phase, through `FvdepIO.Admit.kernelsAt`): K4's pins before any step, in K4's order while acquired (T1's fingerprint, then each kernel binary hashed + compared in turn: `pinCheck`, the profile row's `pinCheckExact`); e2 + NanoDa's config staged into a fresh source directory on every call (a second read of e2: the copy's SHA-256 = the frozen export's, X8; a memo hit skips neither); then each kernel in U2's order: an answer the command's memo holds for its K5 key (`reuseKey`) answers it with no process, a miss runs alone through U5's runner (an exception = that kernel's infrastructure) + is recorded (`Memo.record`: a completed status alone); each observation judged by K2's `kernelStatus` (`kframeOf` + `kernelRunOf`: tested) + its own line kept for J4. `judge` (the frozen exports read + J's `stages`, then `run`) = the dev seam's (`fvdep-dev judge`, `phase check --judge`).
+- Claim: `runMemo` (`fvdep admit`'s + `fvdep check`'s kernel phase, through `FvdepIO.Admit.kernelsAt`): K4's pins before any step, in K4's order while acquired (T1's fingerprint, then each kernel binary hashed + compared in turn: `pinCheck`, the profile row's `pinCheckExact`); then `FvaRecheck.recheck` over `request`: it compares the pins again, stages e2 + NanoDa's config in a fresh directory on every call (a second read of e2: the copy's SHA-256 = the frozen export's, X8; a memo hit skips neither) + launches each kernel alone in U2's order; its launch (`Phase.launch`): an answer the command's memo holds for its K5 key (`Phase.reuseKey`) hands back its observation with no process, a miss runs K1's step through U5's runner (an exception = that kernel's infrastructure) + is recorded (`Memo.record`: a completed status alone); each attempt judged by K2's `kernelStatus` (`attemptExact`; `kframeOf` + `kernelRunOf`: tested) + its own line kept for J4. `judge` (the frozen exports read + J's `stages`, then `run`) = the dev seam's (`fvdep-dev judge`, `phase check --judge`).
 - Subject: `FvdepIO.Judge.runMemo`
 - Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Hash.Sha256.absorb`, `FvdepIO.Spawn.poll`, `FvdepIO.Spawn.bwrap`, `FvdepIO.Spawn.wait`, `FvdepIO.Hash.Sha256.squeeze`, `FvdepIO.Hash.sha256`, `FvdepIO.Hash.Sha256.initState`, `FvdepIO.Spawn.kill`
 - Residue: `kernels` (the three kernels as processes — leanchecker, con-leche `--verified`, NanoDa in strict axiom mode: each one's verdict on e2 + the bytes it prints), `export-parse` (each other kernel's own reading of the export file: con-leche's + NanoDa's parsers of e2 (fvdep's reader = Lean's `LeanExport.parseStream` on the accepted subset, X9)), `toolchain-install` (the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind), `sandbox-spawn` (the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`)), `step-helper` (`fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4), `sha` (SHA-256 + SHA-512: HACL*'s C (verified upstream in F*/Low*: memory safety + functional correctness vs FIPS 180-4) + fvdep's FFI shims, chunk + streaming orchestration (`c/fvdep_sha256*.c`, `c/fvdep_sha512*.c`, `FvdepIO.Hash`)), `bwrap` (bubblewrap (≥ 0.8.0): how it reads the arguments fvdep emits (`bwrapRead`: each option by its name + arity, `--` ends the options) + what each operation does (namespaces, read-only binds, sized tmpfs, read-only remounts, the status lines on descriptor 3)), `os` (OS, filesystem + process semantics), `runtime` (Lean compiler + runtime (compiled code = the kernel definition; string + IO primitives))
-- Unproven (residue): `kernel-steps` (`FvdepIO.Judge`'s IO: the three kernel binaries hashed, e2 + NanoDa's config + D3's stubs staged into a fresh directory (the copy re-hashed), each kernel step through `FvdepIO.Sandbox.run`)
+- Unproven (residue): `kernel-steps` (`FvdepIO.Judge`'s IO: the three kernel binaries hashed, e2 + NanoDa's config + D3's stubs staged into a fresh directory (the copy re-hashed), each kernel step through `FvdepIO.Sandbox.run`), `recheck-runner` (the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity)
 
 ## `FvdepCore.Judge.Profile`
 
@@ -4876,11 +5099,11 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - Claim: `verification`: the compiled-in profile (pins, deadlines, threads, the step limits, the allowlist, G5's opaque names, W, the implementation profile's freeze) — U2's challenge profile from it = its id + exactly the standard three axioms (`profileBridge`); its kernels = U2's `kernels`, one entry each by construction; the persisted form `docs/verification-profile.json` = `toJson`'s canonical text (tested data: `lake test` compares the bytes + the freeze record's digest); K4's `pinCheck`: the pins hold exactly when T1's fingerprint + every hashed kernel binary equal their pins, a digest given as `none` skipped (`pinCheckExact`: the pass iff; the first mismatch named + K4's order = tested, `judge K4` + `judge D3`: `pins` passes one binary's digest per call, `none` for the rest + D3's stubs).
 - Subject: `FvdepCore.Judge.verification`
 - Path: none (a supporting component)
-- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0x17ad0064), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
+- Statement `FvdepLedger.Rows.KernelClaims.profileBridge` (hash 0xb78349d9), proved by `FvdepAudit.Judge.Proof.profile_bridge`:
 
   ```lean
   FvdepCore.Judge.verification.evidence =
-    { id := "fvdep/verification/4", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
+    { id := "fvdep/verification/5", allowedAxioms := ["propext", "Classical.choice", "Quot.sound"] }
   ```
   Claim side: none.
 - Statement `FvdepLedger.Rows.KernelClaims.pinCheckExact` (hash 0xd860fb0a), proved by `FvdepAudit.Judge.Proof.pinCheck_exact`:
@@ -12591,6 +12814,7 @@ Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the
 - `export-parse` — each other kernel's own reading of the export file: con-leche's + NanoDa's parsers of e2 (fvdep's reader = Lean's `LeanExport.parseStream` on the accepted subset, X9): the other kernels' parsers are their own code, outside fvdep: X9 differential-tests fvdep's projection against Lean's reader alone (`lake test` over the `export-decode` corpus + the launch exports); C's canaries reach each kernel's parser on known-good + known-false inputs (ruling: "the other kernels' parsers assumed (residue `export-parse`)")
 - `toolchain-install` — the toolchain install the kernel steps bind read-only: the files T1 fingerprinted stay the bytes of its last full hash (T1 reuses its cache record while the tree's stat stamp holds: the stamp detects a change, it is no content identity) + the three binaries K4 hashes in this command stay those bytes through each step's bind: the user's own files + fvdep's own cache record (contract U7 K4: a modification of one's own toolchain or cache that keeps T1's stat stamp is outside the threat model); T1's stamp + K4's per-command rehash of the three binaries (ruling: "premise `toolchain-install`")
 - `kernel-steps` — `FvdepIO.Judge`'s IO: the three kernel binaries hashed, e2 + NanoDa's config + D3's stubs staged into a fresh directory (the copy re-hashed), each kernel step through `FvdepIO.Sandbox.run`: filesystem + process effects without a Lean model; the pin decision (`pinCheck`) + the status table (`kernelStatus`) are pure + claimed; the IO is tested by `lake test`'s `judge D3` stub kernels through the real runner + `judge K4` on the installed toolchain (vflab + CI) (ruling: "the IO interpreter's effect → primitive mapping (tested)")
+- `recheck-runner` — the pinned package `fvaRecheck` (veriformatics/fva) around its classifier: the request's check, the pins' comparison, the export's staged copy + its digest check, NanoDa's config file, the launches' order, an invocation's identity: IO + helper code a shared package owns (its own suite in fva; compiled here from its pinned commit, hashed by the profile's freeze); what a verdict reads of it is claimed: `requestExact`, `attemptExact`, `classifierExact`, `ruleExact`; the rest is tested by `lake test`'s `judge` cases through the package + the canaries (ruling: "residue `recheck-runner`")
 - `sandbox-spawn` — the sandbox runner's IO: `c/fvdep_spawn.c`'s supervisor exports (bwrap by `posix_spawn` with four pipes above descriptor 4, every descriptor ≥ 5 closed (`closefrom`, resolved at run time: absent → `ENOSYS`, never a spawn), an empty environment, every signal at its default + unmasked; poll, kill, waitpid) + `FvdepIO.Sandbox` (the pumps, the deadline's SIGKILL + a 5 s drain bound, the observation handed to the proven `classify` + `read`): C + the OS have no Lean semantics: each export is one reviewed call; the outcome + frame reading over the runner's observations are proven (rows `FvdepCore.Sandbox`, `FvdepCore.Step`); the IO is tested by tester-6's blind D2 cases (stage `sandbox-suite`) + the isolation cases (stage `isolation`, each killed by a mutant of `tests/isolation/mutants.py`) (ruling: "the sandbox spawn shim")
 - `step-helper` — `fvdep-step`, PID 2 of every step: its arguments, non-dumpable, descriptor 4 taken only as an inherited pipe, `RLIMIT_CORE` = 1 + `RLIMIT_FSIZE`, the output directories, its child (`posix_spawnp`), the kill-all (refused in C unless PID 2), the `statvfs` samples, the regular files under `/fvdep/work/out` read without following a link, the frame written on descriptor 4: C + the OS have no Lean semantics: the frame it writes reads back exactly (row `FvdepCore.Step`, `frameRead`); its IO is tested by the isolation cases (stage `isolation`: G1.helper, G1.grandchild, G1.core, G4.file-cap, R8.channel, G1.killall-guard, each killed by a mutant) + tester-6's D2 frame cases (ruling: "the step helper's IO")
 - `project-snapshot` — the project snapshot's reads: `c/fvdep_snapshot.c`'s `openat` of one plain path component (`O_NOFOLLOW`, `O_NONBLOCK`, `O_NOCTTY`, `O_CLOEXEC`; any other name → `EINVAL`) + `fstat` on its descriptor, the project directory's open, the reads under their caps, every descriptor closed on every path (`FvdepIO.Snapshot.walk`); admission's capture (U7 B2): a directory's names by `fdopendir` of a `dup` + `readdir`, each name opened as above, `fstat`'s `st_nlink` (`capture`): C + the OS have no Lean semantics: the export is one reviewed `openat` + `fstat` pair; each step's decision is pure (`snapNames`, `snapDecide`, `snapRead`); the IO is tested by `lake test`'s snapshot cases (a link at the file or on the way, a FIFO without a writer, a socket, a directory as the file, a file on the way, missing paths, names outside T3's grammar, both caps at n and n + 1, the shim's name guard, descriptors on every path) (ruling: "the project snapshot's reads")

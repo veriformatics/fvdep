@@ -881,6 +881,15 @@ probe ledger-freeze-claims plant_freeze_claims \
     'ledger: clib: freeze: claims FvdepLedger.Rows.CLibClaims.clibPinExactX name no constant' \
     bash -c 'cd tool && lake build -q FvdepLedger && lake exe fvdep-ledger --cfreeze-print'
 
+# V3 over the shared package (U7 K6): a body of `fvaRecheck` changed where Lake built it, its names,
+# tag + commit kept, every proof beside it green → the verification digest is no longer the record's.
+plant_recheck() {
+    sed -i 's|s!"fvaRecheck/|s!"fvaRecheck-probe/|' \
+        tool/.lake/packages/fvaRecheck/fvaRecheck/FvaRecheck/Run.lean
+}
+probe ledger-recheck-freeze plant_recheck '> fvdep/verification/' \
+    bash -c 'cd tool && lake build -q FvdepLedger && lake exe fvdep-ledger --vfreeze-print | diff ../docs/verification-freeze.txt -'
+
 # coverage, extra roots: a further executable's entry not shaped `fun a => interpreter (plan a)`
 # (one root per shipped executable, U2 L1 + L4; the helper's root bent to `Cli.plan`) → the `root`
 # finding naming it.

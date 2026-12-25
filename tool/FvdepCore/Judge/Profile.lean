@@ -18,6 +18,14 @@ structure VKernel where
   threads : Nat
   deriving DecidableEq, Repr
 
+/-- V1: the shared package the kernel phase runs through: its release tag, that tag's commit + the
+package's own digest of its runtime sources. -/
+structure VPackage where
+  tag : String
+  commit : String
+  sources : String
+  deriving DecidableEq, Repr
+
 /-- V1: the verification profile; its kernels = U2's `kernels`, one entry each by construction. -/
 structure VProfile where
   id : String
@@ -34,6 +42,7 @@ structure VProfile where
   opaques : List Lean.Name
   work : Nat
   sufficient : Nat
+  recheck : VPackage
   canaries : String
   deriving DecidableEq, Repr
 
@@ -47,13 +56,14 @@ def VProfile.limits (p : VProfile) (k : Kernel) : Limits :=
   { p.step with deadline := (p.kernel k).deadline }
 
 /-- V1's id (V3: the freeze record names it; a change of the frozen content = a new id). -/
-def verificationId : String := "fvdep/verification/4"
+def verificationId : String := "fvdep/verification/5"
 
 /-- V1: the deadlines + W = Q1's rule over Q1 + Q2's union (contract Q: the launch cases' +
 admission's measured maxima × 10, deadlines floored at 60 s); `sufficient` = the largest proven
-sufficient budget (X10) of those same runs' exports, a measure no judge reads; `canaries` = the
-SHA-256 of `tests/canaries/MANIFEST.tsv` (C1's inputs, their pins + expected vectors); the pins +
-the fingerprint = the release's (contract K4). -/
+sufficient budget (X10) of those same runs' exports, a measure no judge reads; `recheck` =
+the pinned `fvaRecheck` (`tool/lake-manifest.json`'s entry: `lake test`); `canaries` = the SHA-256
+of `tests/canaries/MANIFEST.tsv` (C1's inputs, their pins + expected vectors); the pins + the
+fingerprint = the release's (contract K4). -/
 def verification : VProfile :=
   { id := verificationId
     toolchain := "v4.37.1"
@@ -69,6 +79,9 @@ def verification : VProfile :=
     opaques := [`String.Internal.append]
     work := 22195480
     sufficient := 273005242976
+    recheck :=
+      ⟨"fvaRecheck-v0.1.0", "af4583eee2591adbda7794cf6c71b8ab7078f5de",
+        "00bd0ed6640964901b4404e1c27ff5c9a908d6acb25310b9fa1a6acbb56c7c6f"⟩
     canaries := "e63b13b0ad1803ae0456a0aeaf781be5907c05a66839e9b148125031b7e4b682" }
 
 /-- K4: the pins hold — T1's toolchain fingerprint, then each kernel binary's SHA-256 (hex; `none` =
@@ -109,8 +122,12 @@ def VProfile.toJson (p : VProfile) : Value :=
         .obj [("freeze", .str p.implementationFreeze), ("id", .str FvdepCore.Profile.profileId)]),
       ("kernels", .arr (kernels.map kernelJson)),
       ("nanoda", nanodaValue p.allowlist p.nanoda.threads),
-      ("opaques", strs (p.opaques.map toString)), ("roots", strs (mandatory.map toString)),
-      ("schema", .int 2),
+      ("opaques", strs (p.opaques.map toString)),
+      ("recheck",
+        .obj
+          [("commit", .str p.recheck.commit), ("sources", .str p.recheck.sources),
+            ("tag", .str p.recheck.tag)]),
+      ("roots", strs (mandatory.map toString)), ("schema", .int 2),
       ("step",
         .obj
           [("diagnosticBytes", .int p.step.diagnosticBytes), ("fileBytes", .int p.step.fileCap),

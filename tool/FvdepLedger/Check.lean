@@ -171,8 +171,10 @@ def roots (l : Ledger) : List Root :=
 
 /-! ## The environment's code graph -/
 
-/-- fvdep's own modules: `Main` + every module under a root starting with `Fvdep`. -/
-def ownedModule (m : Name) : Bool := m == `Main || m.getRoot.toString.startsWith "Fvdep"
+/-- The modules fvdep ships + answers for: `Main`, every module under a root starting with `Fvdep`,
+the pinned package `fvaRecheck` (its code runs inside the kernel phase). -/
+def ownedModule (m : Name) : Bool :=
+  m == `Main || m.getRoot == `FvaRecheck || m.getRoot.toString.startsWith "Fvdep"
 
 def owned (env : Environment) (n : Name) : Bool := (moduleOf env n).any ownedModule
 

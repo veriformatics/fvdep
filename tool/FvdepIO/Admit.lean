@@ -28,6 +28,8 @@ structure State where
   sys : Option System.FilePath := none
   fp : String := ""
   memo : FvdepCore.Judge.Memo := []
+  /-- The kernel phase's launcher (`FvdepIO.Judge.toolsOf`), hashed at the first phase. -/
+  launcher : Option FvaRecheck.Tools := none
   /-- Phase 2's view: its handle → (the library view, phase 2's frozen artifacts). -/
   views : List (String × System.FilePath × System.FilePath) := []
   /-- The parse child staged in `<run>/step` (once per command). -/
@@ -112,7 +114,7 @@ def toolsWith (st : IO.Ref State) (pins : Bool) : IO (Except Cause String) := do
     return .error ⟨.toolMissing, e⟩
   | .ok (sys, fp) =>
     if pins then
-      if let some why← FvdepIO.Judge.pins sys fp FvdepCore.Judge.verification [] then
+      if let .error why← FvdepIO.Judge.pins sys fp FvdepCore.Judge.verification [] then
         return .error ⟨.toolMissing, why⟩
     let env ← FvdepIO.Tools.env root run {} bwrap sys (run / "step") fp
     st.modify fun x =>
@@ -333,14 +335,23 @@ def kernelsAt (seen : List FvdepIO.Judge.KernelOut → IO Unit) (st : IO.Ref Sta
   let s ← st.get
   let (some env, some sys) := (s.env, s.sys) | return .error (.io, "the tools were not prepared")
   IO.FS.writeBinFile e2path e2
+  let memo ← IO.mkRef s.memo
+  let tools ←
+    match s.launcher with
+    | some t =>
+      pure t
+    | none =>
+      FvdepIO.Judge.toolsOf env.bwrap env.helper
+  st.modify fun x => { x with launcher := some tools }
   match
     ←
-      FvdepIO.Judge.runMemo env.bwrap sys env.helper dir s.fp FvdepCore.Judge.verification e2path
-          digest s.memo with
+      FvdepIO.Judge.runMemo env.bwrap tools sys env.helper dir s.fp FvdepCore.Judge.verification
+          e2path digest [] memo with
   | .error (c, d) =>
     return .error (c, d)
-  | .ok (ks, memo) =>
-    st.modify fun x => { x with memo }
+  | .ok ks =>
+    let kept ← memo.get
+    st.modify fun x => { x with memo := kept }
     seen ks
     return .ok
         (ks.map fun k =>

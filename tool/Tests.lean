@@ -331,13 +331,13 @@ def cases : List (String × (Unit → Bool)) :=
       fun _ =>
       let l := lockOf ["base64.decode", "base64.encode"]
       l.wellFormed && roundTrips l),
-    ("doc: a lock naming U7's verification profile `fvdep/verification/4` round-trips, " ++
+    ("doc: a lock naming U7's verification profile `fvdep/verification/5` round-trips, " ++
         "so does one naming `/1` (a stale receipt's lock) (U8 A1)",
       fun _ =>
       let ms := ["base64.decode", "base64.encode"]
       let l := profLock FvdepCore.Judge.verificationId ms
       let old := profLock "fvdep/verification/1" ms
-      FvdepCore.Judge.verificationId == "fvdep/verification/4" && l.wellFormed && roundTrips l &&
+      FvdepCore.Judge.verificationId == "fvdep/verification/5" && l.wellFormed && roundTrips l &&
         old.wellFormed &&
         roundTrips old),
     ("doc: an unsorted lock is refused at the second module id; normalize repairs it", fun _ =>
@@ -4490,7 +4490,11 @@ def kText (s : String) : ByteArray := s.toUTF8
 def kExit (c : Nat) (out err : String) (whole : Bool := true) : KernelRun :=
   ⟨.exited c, .ok (.exited c) 0 false, kText out, kText err, whole, 600⟩
 
-def kShape (k : FvdepCore.Evidence.Kernel) (r : KernelRun) : KShape := (kernelStatus k r).shape
+/-- One step's result as its caller reads it. -/
+def kStatus (k : FvdepCore.Evidence.Kernel) (r : KernelRun) : KResult :=
+  kernelStatus k r.deadline (observationOf k r 5 9)
+
+def kShape (k : FvdepCore.Evidence.Kernel) (r : KernelRun) : KShape := (kStatus k r).shape
 
 /-- D3: a stub kernel (a shell script) in `dir`. -/
 def kStub (dir : System.FilePath) (name body : String) : IO System.FilePath := do
@@ -4506,6 +4510,57 @@ def kSeam (args : Array String) : IO (UInt32 × List String) := do
   return (o.exitCode, (o.stdout.splitOn "\n").filter fun l => l != "" && !l.startsWith "peak ")
 
 def leanAcc : String := "Lean default kernel accepts the solution\n"
+
+/-- A kernel phase without a toolchain: three fixture binaries under `sys` + a profile pinning
+them (fingerprint `fp`), a helper + bwrap for the package's launcher, two exports. -/
+structure KFixture where
+  dir : System.FilePath
+  profile : VProfile
+  tools : FvaRecheck.Tools
+
+def KFixture.export (_ : KFixture) (which : String) : String := "{\"" ++ which ++ "\":1}\n"
+
+def kFixture : IO KFixture := do
+  let dir ← IO.FS.createTempDir
+  IO.FS.createDirAll (dir / "sys" / "bin")
+  IO.FS.createDirAll (dir / "step")
+  let write (path : System.FilePath) (text : String) : IO String := do
+    IO.FS.writeFile path text
+    return FvdepCore.Hash.hex (FvdepIO.Hash.sha256 text.toUTF8)
+  let pin (k : FvdepCore.Evidence.Kernel) : IO String :=
+    write (dir / "sys" / "bin" / kernelBin k) (kernelBin k)
+  let a ← pin .lean
+  let b ← pin .conLeche
+  let c ← pin .nanoda
+  discard <| write (dir / "step" / "fvdep-step") "helper"
+  discard <| write (dir / "bwrap") "bwrap"
+  let v := verification
+  return {
+      dir
+      profile :=
+        { v with
+          fingerprint := "fp"
+          lean := { v.lean with sha256 := a }
+          conLeche := { v.conLeche with sha256 := b }
+          nanoda := { v.nanoda with sha256 := c } }
+      tools := ← FvdepIO.Judge.toolsOf (dir / "bwrap").toString (dir / "step") }
+
+/-- One kernel phase over export `which`, its private directory = `work`. -/
+def KFixture.phase (f : KFixture) (step : FvdepIO.Judge.StepRunner) (work which : String)
+    (memo : IO.Ref FvdepCore.Judge.Memo) :
+    IO (Except (FvdepCore.Evidence.Infra × String) (List FvdepIO.Judge.KernelOut)) := do
+  let e2 := f.dir / s!"{which}.ndjson"
+  IO.FS.writeFile e2 (f.export which)
+  IO.FS.createDirAll (f.dir / work)
+  FvdepIO.Judge.runWith step f.tools (f.dir / "sys") (f.dir / "step") (f.dir / work) "fp" f.profile
+      e2 (FvdepCore.Hash.hex (FvdepIO.Hash.sha256 (f.export which).toUTF8)) [] memo
+
+/-- A step's observation: exit 0 + `out`. -/
+def kObserved (out : String) : FvdepIO.Sandbox.Observation :=
+  { outcome := .exited 0
+    stdout := { head := kText out, total := (kText out).size }
+    stderr := {}
+    frame := .ok ⟨⟨.exited 0, false, false, 7⟩, []⟩ }
 
 def kCases : List (String × (Unit → Bool)) :=
   [("judge K2: each kernel's exact accept → accept (leanchecker's line, con-leche's count line, " ++
@@ -4571,18 +4626,18 @@ def kCases : List (String × (Unit → Bool)) :=
       let head := "con-leche: not implemented yet: "
       let decl (e : String) : KernelRun := kExit 2 "" (head ++ e)
       let says (e : String) : KResult := .status (.decline (head ++ e))
-      kernelStatus .conLeche d1 ==
+      kStatus .conLeche d1 ==
           .status (.decline "con-leche: not implemented yet: nested inductives") &&
-        kernelStatus .conLeche d1 == kernelStatus .conLeche d2 &&
-        kernelStatus .conLeche (kExit 2 "" "con-leche: not implemented yet: a t=1 b t=2\n") ==
+        kStatus .conLeche d1 == kStatus .conLeche d2 &&
+        kStatus .conLeche (kExit 2 "" "con-leche: not implemented yet: a t=1 b t=2\n") ==
           .status (.decline "con-leche: not implemented yet: a t=1 b") &&
-        kernelStatus .conLeche (decl "x\nmore\n") == says "x" &&
-        kernelStatus .conLeche
+        kStatus .conLeche (decl "x\nmore\n") == says "x" &&
+        kStatus .conLeche
             ⟨.exited 2, .ok (.exited 2) 0 false, .empty,
               ((kText (head ++ "π t=0.1s\n")).push 0xff).push 0x0a, true, 600⟩ ==
           says "π" &&
-        kernelStatus .conLeche (decl "x t=1s\nsecond t=2s\n") == says "x" &&
-        kernelStatus .conLeche (decl (String.ofList (List.replicate 2000 'y'))) ==
+        kStatus .conLeche (decl "x t=1s\nsecond t=2s\n") == says "x" &&
+        kStatus .conLeche (decl (String.ofList (List.replicate 2000 'y'))) ==
           says (String.ofList (List.replicate 989 'y') ++ "...") &&
         kShape .conLeche (kExit 2 "" "") == .crash &&
         kShape .lean (kExit 2 "" "con-leche: not implemented yet: x\n") == .crash &&
@@ -4612,7 +4667,7 @@ def kCases : List (String × (Unit → Bool)) :=
         kShape .conLeche (kExit 1 "" (stats ++ bad)) == .reject &&
         kShape .conLeche (kExit 1 "" stats) == .crash &&
         kShape .conLeche (kExit 1 "" (stats ++ "x\n" ++ bad)) == .crash &&
-        kernelStatus .conLeche (kExit 2 "" (stats ++ part)) ==
+        kStatus .conLeche (kExit 2 "" (stats ++ part)) ==
           .status
             (.decline
               "con-leche: not implemented yet: non-standard axiom (C.x) (--verified)") &&
@@ -4638,7 +4693,7 @@ def kCases : List (String × (Unit → Bool)) :=
         kShape .conLeche (kExit 0 line ((receipt "2").dropEnd 1).copy) == .crash &&
         kShape .conLeche (kExit 1 "" (receipt "2" ++ stats ++ bad)) == .reject &&
         kShape .conLeche (kExit 1 "" (receipt "2")) == .crash &&
-        kernelStatus .conLeche (kExit 2 "" (receipt "2" ++ part)) ==
+        kStatus .conLeche (kExit 2 "" (receipt "2" ++ part)) ==
           .status (.decline "con-leche: declined: a mutual block of 3 types (--verified)") &&
         kShape .conLeche (kExit 0 line part) == .crash),
     ("judge K2/D3: the step's observation first — setup, protocol, a bad or over-cap frame, a " ++
@@ -4651,13 +4706,13 @@ def kCases : List (String × (Unit → Bool)) :=
       kShape .lean (run (.setupFailed "bwrap: x") (ok (.exited 0) 0 false)) ==
           .infra .sandboxSetup &&
         kShape .lean (run .protocol (ok (.exited 0) 0 false)) == .infra .sandboxSetup &&
-        kernelStatus .nanoda (run .timedOut .invalid) == .status (.timeout 600) &&
+        kStatus .nanoda (run .timedOut .invalid) == .status (.timeout 600) &&
         kShape .lean (run (.exited 0) .invalid) == .infra .io &&
         kShape .lean (run (.exited 0) .overflow) == .infra .io &&
         kShape .lean (run (.exited 0) (ok (.exited 1) 0 false)) == .infra .io &&
         kShape .lean (run (.exited 0) (ok (.exited 0) 1 false)) == .infra .io &&
         kShape .lean (run (.exited 0) (ok (.exited 0) 0 true)) == .infra .io &&
-        kernelStatus .lean (run (.exited 127) (ok (.notStarted "exec failed") 0 false)) ==
+        kStatus .lean (run (.exited 127) (ok (.notStarted "exec failed") 0 false)) ==
           .infra .io "the step did not start: exec failed" &&
         kShape .lean (run (.exited 137) (ok (.signaled 9) 0 false)) == .crash &&
         kShape .lean (run (.exited 0) (ok (.signaled 9) 0 false)) == .infra .io &&
@@ -4692,49 +4747,58 @@ def kCases : List (String × (Unit → Bool)) :=
             [(.lean, .status .accept), (.conLeche, .infra .io "x"), (.nanoda, .status .reject)] ==
           [.axioms "b" [], .kernel "b" .lean .accept, .infra .io "x", .kernel "b" .nanoda .reject]),
     ("judge K5: the memo answers a key with its first completed answer — one hit + two misses, " ++
-        "a distinct invocation (another deadline) misses, a timeout + infrastructure are never " ++
+        "a distinct invocation (another deadline or identity) misses, a timeout + " ++
+        "infrastructure are never " ++
         "kept (the retry runs), a later answer for a kept key changes nothing",
       fun _ =>
       let spec : FvdepCore.Sandbox.Spec := ⟨[], [], 1, 1, []⟩
-      let inv (d : Nat) : Invocation := ⟨"fp", "pin", spec, { deadline := d }, ""⟩
-      let key (d : Nat) (k : FvdepCore.Evidence.Kernel) (e : String) : ReuseKey := ⟨inv d, k, e⟩
-      let acc : Answer := (.status .accept, "ok")
-      let rej : Answer := (.status .reject, "no")
+      let inv (d : Nat) (id : String) : Invocation :=
+        ⟨"fp", "pin", spec, { deadline := d }, "", id⟩
+      let key (d : Nat) (k : FvdepCore.Evidence.Kernel) (e : String) (id : String := "i") :
+        ReuseKey := ⟨inv d id, k, e⟩
+      let seen (text : String) : FvaRecheck.Observation :=
+        observationOf .lean (kExit 0 text "") 1 1
+      let acc : Answer := (.status .accept, seen "ok")
+      let rej : Answer := (.status .reject, seen "no")
+      let read (m : Memo) (k : ReuseKey) : Option (KResult × String) :=
+        (m.lookup k).map fun a => (a.1, String.fromUTF8! a.2.out.bytes)
       let m := Memo.ofEvents [(key 60 .lean "e", acc), (key 60 .lean "e", rej)]
-      m.lookup (key 60 .lean "e") == some acc &&
-        m.lookup (key 60 .nanoda "e") == none &&
-        m.lookup (key 60 .lean "f") == none &&
-        m.lookup (key 61 .lean "e") == none &&
-        let timedOut : Answer := (.status (.timeout 60), "t")
-        (Memo.ofEvents [(key 60 .lean "e", timedOut)]).lookup (key 60 .lean "e") == none &&
-        (Memo.ofEvents [(key 60 .lean "e", (.infra .io "x", "x")), (key 60 .lean "e", acc)]).lookup
+      read m (key 60 .lean "e") == some (.status .accept, "ok") &&
+        read m (key 60 .nanoda "e") == none &&
+        read m (key 60 .lean "f") == none &&
+        read m (key 61 .lean "e") == none &&
+        read m (key 60 .lean "e" "j") == none &&
+        let timedOut : Answer := (.status (.timeout 60), seen "t")
+        read (Memo.ofEvents [(key 60 .lean "e", timedOut)]) (key 60 .lean "e") == none &&
+        read
+            (Memo.ofEvents
+              [(key 60 .lean "e", (.infra .io "x", seen "x")), (key 60 .lean "e", acc)])
             (key 60 .lean "e") ==
-          some acc),
+          some (.status .accept, "ok")),
     ("judge J4: a kernel's own line = the first nonblank line of stderr, else of stdout, cut in " ++
         "bytes before decoding (a later invalid byte never re-decodes it), capped",
       fun _ =>
-      let run (out err : ByteArray) : KernelRun :=
-        ⟨.exited 1, .ok (.exited 1) 0 false, out, err, true, 9⟩
+      let line (out err : String) : String := kernelLine (kText out) (kText err)
       let notes := "con-leche: stats: a\ncon-leche: stats: b\n"
-      kernelLine (kExit 1 "out line\n" "") == "out line" &&
-        kernelLine (kExit 1 "o\n" "\n  \nerr line\nmore") == "err line" &&
-        kernelLine (kExit 1 "" "") == "(no output)" &&
-        kernelLine
-            (kExit 1 "" (notes ++ "con-leche: invalid: c\n")) == "con-leche: invalid: c" &&
-        kernelLine (kExit 0 "o\n" "con-leche: stats: a\n") == "o" &&
-        kernelLine (run .empty ((kText "e π\n").push 0xff)) == "e π" &&
-        kernelLine (run ((kText "o π\n").push 0xff) .empty) == "o π" &&
-        kernelLine (kExit 1 "" (String.ofList (List.replicate 2000 'z'))) ==
+      line "out line\n" "" == "out line" &&
+        line "o\n" "\n  \nerr line\nmore" == "err line" &&
+        line "" "" == "(no output)" &&
+        line "" (notes ++ "con-leche: invalid: c\n") == "con-leche: invalid: c" &&
+        line "o\n" "con-leche: stats: a\n" == "o" &&
+        kernelLine .empty ((kText "e π\n").push 0xff) == "e π" &&
+        kernelLine ((kText "o π\n").push 0xff) .empty == "o π" &&
+        line "" (String.ofList (List.replicate 2000 'z')) ==
           String.ofList (List.replicate 1021 'z') ++ "..."),
     ("judge K1: each kernel's argv + the step's layout (toolchain, helper, staged e2 + config; " ++
         "`LEAN_ABORT_ON_PANIC=1` alone; the helper's per-file cap)",
       fun _ =>
-      let e2 := "/fvdep/src/e2.ndjson"
+      let e2 := "/fvaRecheck/src/export"
       kernelArgv 2 .lean == ["/fvdep/sysroot/bin/leanchecker", "--from-export", e2] &&
         kernelArgv 3 .conLeche == ["/fvdep/sysroot/bin/con-leche", "--verified", "--jobs=3", e2] &&
-        kernelArgv 2 .nanoda == ["/fvdep/sysroot/bin/nanoda_bin", "/fvdep/src/nanoda.json"] &&
+        kernelArgv 2 .nanoda ==
+          ["/fvdep/sysroot/bin/nanoda_bin", "/fvaRecheck/src/nanoda.config"] &&
         kernelSpec "/t" "/h" "/x" {} 1 .lean ==
-          { ro := [("/t", .sysroot), ("/h", .step), ("/x", .src)]
+          { ro := [("/t", .sysroot), ("/h", .step), ("/x", .src), ("/x", .recheck)]
             env := [("LEAN_ABORT_ON_PANIC", "1")]
             workBytes := 1073741824
             tmpBytes := 268435456
@@ -4745,7 +4809,7 @@ def kCases : List (String × (Unit → Bool)) :=
         "the threads, both extensions, no stdin",
       fun _ =>
       String.fromUTF8! (nanodaConfig ["propext", "Classical.choice", "Quot.sound"] 2) ==
-        "{\"export_file_path\":\"/fvdep/src/e2.ndjson\",\"nat_extension\":true," ++
+        "{\"export_file_path\":\"/fvaRecheck/src/export\",\"nat_extension\":true," ++
           "\"num_threads\":2,\"permitted_axioms\":[\"propext\",\"Classical.choice\"," ++
           "\"Quot.sound\"],\"string_extension\":true,\"unpermitted_axiom_hard_error\":true," ++
           "\"use_stdin\":false}"),
@@ -4833,66 +4897,73 @@ def ioCases : List (String × IO Bool) :=
       return file.data == verification.text.data &&
           freeze ==
             FvdepCore.Profile.profileId ++ " " ++ verification.implementationFreeze ++ "\n"),
+    ("judge V1: the profile's `fvaRecheck` = the package this binary holds (its sources' key) + " ++
+        "the manifest's entry (tag + commit)",
+      do
+      let manifest ← IO.FS.readFile "lake-manifest.json"
+      let r := verification.recheck
+      let has (s : String) : Bool := (manifest.splitOn s).length == 2
+      return r.sources == FvaRecheck.sourceKey && has s!"\"rev\": \"{r.commit}\"" &&
+          has s!"\"inputRev\": \"{r.tag}\""),
     ("judge K1: a kernel step's exception = that kernel's infrastructure; the next kernels " ++
         "still run (an injected runner: the first step throws, the others accept)",
       do
       let calls ← IO.mkRef 0
-      let ok (out : String) : FvdepIO.Sandbox.Observation :=
-        { outcome := .exited 0
-          stdout := { head := kText out, total := (kText out).size }
-          stderr := {}
-          frame := .ok ⟨⟨.exited 0, false, false, 0⟩, []⟩ }
       let step : FvdepIO.Judge.StepRunner := fun spec _ => do
         calls.modify (· + 1)
         if (← calls.get) == 1 then
           throw (IO.userError "poll: injected")
         if spec.argv.any (·.endsWith "con-leche") then
-          return .ok (ok "con-leche: accepted 1 declarations (--verified)\n")
-        return .ok (ok "")
-      let rs ←
-        tryCatch (some <$> FvdepIO.Judge.kernelPhaseWith step "/s" "/h" "/x" verification [])
-            fun _ => pure none
+          return .ok (kObserved "con-leche: accepted 1 declarations (--verified)\n")
+        return .ok (kObserved "")
+      let f ← kFixture
+      let rs ← tryCatch (some <$> (f.phase step "w" "a" (← IO.mkRef []))) fun _ => pure none
+      IO.FS.removeDirAll f.dir
       return (← calls.get) == 3 &&
-          let got : Option (List (FvdepCore.Evidence.Kernel × KResult)) :=
-            rs.map fun xs => xs.map fun x => (x.kernel, x.result)
-          match got with
-          |
-          some [(.lean, .infra .io _), (.conLeche, .status .accept), (.nanoda, .status .accept)] =>
-            true
+          match rs with
+          | some (.ok [a, b, c]) =>
+            a.kernel == .lean && a.result.shape == .infra .io && b.kernel == .conLeche &&
+              b.result == .status .accept &&
+              b.peakKiB == 7 &&
+              c.kernel == .nanoda &&
+              c.result == .status .accept
           | _ => false),
     ("judge K5: one command's memo — a second phase on the same e2 (other host directories) " ++
-        "starts no step for a recorded answer + reruns the unrecorded timeout; another e2 misses",
+        "starts no step for a recorded answer + reruns the unrecorded timeout; another e2 or " ++
+        "another deadline misses",
       do
       let calls ← IO.mkRef 0
-      let ok (out : String) : FvdepIO.Sandbox.Observation :=
-        { outcome := .exited 0
-          stdout := { head := kText out, total := (kText out).size }
-          stderr := {}
-          frame := .ok ⟨⟨.exited 0, false, false, 0⟩, []⟩ }
       let step : FvdepIO.Judge.StepRunner := fun spec _ => do
         calls.modify (· + 1)
         if spec.argv.any (·.endsWith "con-leche") then
-          return .ok (ok "con-leche: accepted 1 declarations (--verified)\n")
+          return .ok (kObserved "con-leche: accepted 1 declarations (--verified)\n")
         if spec.argv.any (·.endsWith "nanoda_bin") then
-          return .ok { ok "" with outcome := .timedOut }
-        return .ok (ok FvdepCore.Judge.leanAccept)
-      let (a, m1) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" verification "d1" []
-      let n1 ← calls.get
-      let (b, m2) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h2" "/x2" "fp" verification "d1" m1
-      let n2 ← calls.get
-      let (_, m3) ← FvdepIO.Judge.kernelPhaseMemo step "/s" "/h" "/x" "fp" verification "d2" m2
-      let n3 ← calls.get
-      let res (xs : List FvdepIO.Judge.KernelOut) : List (FvdepCore.Evidence.Kernel × KResult) :=
-        xs.map fun x => (x.kernel, x.result)
-      let shape (xs : List (FvdepCore.Evidence.Kernel × KResult)) : Bool :=
-        match xs with
-        |
-        [(.lean, .status .accept), (.conLeche, .status .accept), (.nanoda, .status (.timeout _))] =>
-          true
-        | _ => false
-      return n1 == 3 && n2 == 4 && n3 == 7 && m1.length == 2 && m2.length == 2 && m3.length == 4 &&
-          shape (res a) &&
-          shape (res b)),
+          return .ok { kObserved "" with outcome := .timedOut }
+        return .ok (kObserved FvdepCore.Judge.leanAccept)
+      let f ← kFixture
+      let memo ← IO.mkRef []
+      let go (g : KFixture) (work which : String) :
+        IO
+          (Except (FvdepCore.Evidence.Infra × String) (List FvdepIO.Judge.KernelOut) × Nat × Nat) :=
+        do
+        let r ← g.phase step work which memo
+        return (r, ← calls.get, (← memo.get).length)
+      let (a, n1, m1) ← go f "w" "a"
+      let (b, n2, m2) ← go f "w2" "a"
+      let (_, n3, m3) ← go f "w" "b"
+      let sooner := { f.profile with lean := { f.profile.lean with deadline := 61 } }
+      let (_, n4, m4) ← go { f with profile := sooner } "w" "a"
+      IO.FS.removeDirAll f.dir
+      let shape (r : Except (FvdepCore.Evidence.Infra × String) (List FvdepIO.Judge.KernelOut)) :
+        Bool :=
+        match r with
+        | .ok xs =>
+          xs.map (·.kernel) == FvdepCore.Evidence.kernels &&
+            xs.map (·.result.shape) == [.accept, .accept, .timeout f.profile.nanoda.deadline]
+        | .error _ => false
+      return (n1, m1) == (3, 2) && (n2, m2) == (4, 2) && (n3, m3) == (7, 4) && (n4, m4) == (9, 5) &&
+          shape a &&
+          shape b),
     ("judge K4: the pins in K4's order while acquired — T1's fingerprint first, then each " ++
         "kernel binary hashed + compared in turn (a mismatch named before a later missing binary)",
       do
@@ -4907,8 +4978,14 @@ def ioCases : List (String × IO Bool) :=
       let never : FvdepIO.Judge.StepRunner := fun _ _ => throw (IO.userError "no step")
       let e2 := dir / "e2"
       IO.FS.writeFile e2 "{}"
-      let r1 ← FvdepIO.Judge.runWith never dir (dir / "h") (dir / "src") "fp" p e2 "" []
-      let r2 ← FvdepIO.Judge.runWith never dir (dir / "h") (dir / "src") "other" p e2 "" []
+      let f ← kFixture
+      let go (fp : String) :
+        IO (Except (FvdepCore.Evidence.Infra × String) (List FvdepIO.Judge.KernelOut)) := do
+        FvdepIO.Judge.runWith never f.tools dir (dir / "h") (dir / "src") fp p e2 "" []
+            (← IO.mkRef [])
+      let r1 ← go "fp"
+      let r2 ← go "other"
+      IO.FS.removeDirAll f.dir
       IO.FS.removeDirAll dir
       let want1 :=
         "the kernel binary bin/leanchecker has SHA-256 " ++ ha ++
@@ -5041,13 +5118,15 @@ def ioCases : List (String × IO Bool) :=
         kStub dir "file"
             ("mkdir -p /fvdep/work/out && printf x > /fvdep/work/out/x; " ++
               "printf 'con-leche: accepted 1 declarations (--verified)\\n'")
-      let nd ← kStub dir "nd" "test \"$(cat /fvdep/src/e2.ndjson)\" = '{}' || exit 9"
+      let nd ← kStub dir "nd" "test \"$(cat /fvaRecheck/src/export)\" = '{}' || exit 9"
       let (rc, ls) ←
         kSeam
             #["kernels", e2.toString, "--kernel-binary", s!"lean={bad}", "--kernel-binary",
               s!"con-leche={file}", "--kernel-binary", s!"nanoda={nd}"]
       let (rc2, ls2) ←
-        kSeam #["kernels", e2.toString, "--kernel-binary", s!"nanoda={nd}", "--e2-digest", "00"]
+        kSeam
+            #["kernels", e2.toString, "--kernel-binary", s!"nanoda={nd}", "--e2-digest",
+              String.ofList (List.replicate 64 '0')]
       let (rc4, ls4) ←
         kSeam #["kernels", e2.toString, "--kernel-binary", s!"nanoda={nd}", "--pin", "con-leche=00"]
       let lc ← kStub dir "lc" "printf 'Lean default kernel accepts the solution\\n'"
@@ -5057,7 +5136,6 @@ def ioCases : List (String × IO Bool) :=
             #["kernels", e2.toString, "--kernel-binary", s!"lean={lc}", "--kernel-binary",
               s!"con-leche={cl}", "--kernel-binary", s!"nanoda={nd}", "--pin", "lean=00"]
       IO.FS.removeDirAll dir
-      let want := FvdepCore.Hash.hex (FvdepIO.Hash.sha256 "{}\n".toUTF8)
       return rc4 == 2 &&
           ls4 ==
             ["SIMULATION (overrides: --kernel-binary nanoda, --pin con-leche)",
@@ -5070,7 +5148,7 @@ def ioCases : List (String × IO Bool) :=
           rc2 == 2 &&
           ls2 ==
             ["SIMULATION (overrides: --kernel-binary nanoda)",
-              s!"infra io: the staged e2 has SHA-256 {want}; the frozen export's is 00"] &&
+              "infra io: the export could not be staged: the staged copy is off its sha256"] &&
           rc == 2 &&
           ls.length == 4 &&
           (ls.getD 1 "").startsWith "kernel lean infra io the step did not start: " &&
@@ -7190,28 +7268,28 @@ def moduleText (code detail : String) : String :=
 def pinQ : String := "\"" ++ CheckT.pin ++ "\""
 
 def cases : List (String × (Unit → Bool)) :=
-  [("status: the trusted base = the ledger's 33 residues in order but the differential arm's " ++
+  [("status: the trusted base = the ledger's 34 residues in order but the differential arm's " ++
         "(oracle-driver, adapter-step), the C arm's (c-shim, c-build, bindings) + growth's " ++
         "(growth-io, http), " ++
-        "lock-receipts last; check's + lock's = its first 25 " ++
+        "lock-receipts last; check's + lock's = its first 26 " ++
         "(U8 S2, S3, C8, J2)",
       fun _ =>
       let all :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "sha", "toml-parse",
           "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs", "kernels",
-          "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn", "step-helper",
-          "project-snapshot", "failure-bundle", "git", "library-store", "oracle-driver",
-          "observe-driver", "workflow-io", "lock-receipts", "adapter-step", "c-shim", "c-build",
-          "bindings", "growth-io", "http"]
+          "export-parse", "toolchain-install", "kernel-steps", "recheck-runner", "sandbox-spawn",
+          "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
+          "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step",
+          "c-shim", "c-build", "bindings", "growth-io", "http"]
       let delivery :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "sha", "toml-parse",
           "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs", "kernels",
-          "export-parse", "toolchain-install", "kernel-steps", "sandbox-spawn", "step-helper",
-          "project-snapshot", "failure-bundle", "git", "library-store", "observe-driver",
-          "workflow-io", "lock-receipts"]
+          "export-parse", "toolchain-install", "kernel-steps", "recheck-runner", "sandbox-spawn",
+          "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
+          "observe-driver", "workflow-io", "lock-receipts"]
       FvdepCore.Trust.residues.map (·.1) == all &&
         FvdepCore.Workflow.Status.trustedIds == delivery &&
-        FvdepCore.Workflow.Check.trustedIds == delivery.take 25),
+        FvdepCore.Workflow.Check.trustedIds == delivery.take 26),
     ("status: a reason's detail = D1's clip of its composed text — a 65,537-byte retraction " ++
         "text → its first 65,520 bytes + ` [truncated]` inside the report's own envelope " ++
         "(exit 0, no internal fallback); a 65,536-byte one kept byte for byte (U8 J2, U3 D1)",

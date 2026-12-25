@@ -18,7 +18,7 @@ Tiers: **kernel** = gate aggregation + selection, every check predicate that dec
   - `lean-style` = Lean sources: no tab, no trailing whitespace, no line over 100 characters, final LF; + lean-fmt (`tools/lean-fmt`, pinned `v4.37.0` commit) `format --check` + `check` in both packages report no drift + no finding (a file that does not compile = red). Qualified at U1: deterministic (a second format run leaves bytes identical) + idempotent (check after format = clean), build + tests green after formatting, planted misformat caught (P1).
   - `lean-test` = `lake test` in `tool/` (driver: per-case PASS/FAIL, slowest case, rc = failures; generators seeded, seed printed).
   - `cli` = the built `fvdep` binary through every K2 case (rc, stream used, other stream empty, `--version` = `Fvdep/Version.lean`).
-  - `imports` = library modules (`Fvdep*`, `FvdepPreview*`, later `FvdepProofs*`) import Init, Std + library modules alone; tool shipped modules (`tool/FvdepCore*`, `tool/FvdepIO*`, `tool/Main.lean`) import Init, Std, Lean, Lake, Fvdep*, FvdepCore*, FvdepIO* alone; test modules may import more; rejection names file + line.
+  - `imports` = library modules (`Fvdep*`, `FvdepPreview*`, later `FvdepProofs*`) import Init, Std + library modules alone; tool shipped modules (`tool/FvdepCore*`, `tool/FvdepIO*`, `tool/Main.lean`) import Init, Std, Lean, Lake, Fvdep*, FvdepCore*, FvdepIO* + the pinned package FvaRecheck* (U7 K) alone; test modules may import more; rejection names file + line.
   - `preview` = no module under `Fvdep` imports `FvdepPreview` or `FvdepProofs`.
   - `spec` = `.agent/spec-lint .agent/spec.md`.
   - `shell` = shellcheck (pinned) over every tracked or untracked-unignored shell file (`*.sh` + shebang sh/bash).

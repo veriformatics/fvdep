@@ -3,8 +3,8 @@ import Lake
 open Lake DSL System
 
 /-- The `fvdep` tool: proven pure core (`FvdepCore`) + thin IO interpreter (`FvdepIO`), requiring
-the library by path. Shipped modules import Init, Std, Lean, Lake + fvdep's own libraries alone
-(gate stage `imports`); tests may import more. -/
+the library by path. Shipped modules import Init, Std, Lean, Lake, fvdep's own libraries +
+`FvaRecheck` alone (gate stage `imports`); tests may import more. -/
 package fvdeptool where
   version := v!"0.1.0"
   description := "The fvdep command-line tool: checks Lean implementations against fvdep specs."
@@ -19,6 +19,10 @@ package fvdeptool where
     ⟨`linter.redundantVisibility, true⟩]
 
 require fvdep from ".."
+
+/-- The kernel phase's shared package (contract `docs/contracts/U7-judge.md` K6): the release's tag,
+its commit pinned in `lake-manifest.json` + in the verification profile's freeze. -/
+require fvaRecheck from git "https://github.com/veriformatics/fva"@"fvaRecheck-v0.1.0"/"fvaRecheck"
 
 /-! ## Native code: HACL*'s verified SHA-256 + fvdep's shim (`docs/contracts/U3-codecs.md` S2) -/
 

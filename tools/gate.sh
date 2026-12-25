@@ -292,13 +292,23 @@ closure_key() {
         sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64
 }
 
+# A pinned Lake package's checkout is untracked, so no KEY covers it: a verdict stands only over
+# unmodified ones (the manifest, in every KEY, pins their commits).
+packages_clean() {
+    local dir
+    for dir in tool/.lake/packages/*/; do
+        [[ ! -e "$dir.git" || -z "$(git -C "$dir" status --porcelain 2>&1)" ]] || return 1
+    done
+}
+
 # A blind suite with its input closure KEY: with FVDEP_REUSE=1 (the fast gate) a green verdict
 # stands while that closure stays byte-identical; the full gate always runs it. NARROW = the
 # caller's own narrowing value (one case or target): a narrowed run never vouches for the whole.
 suite() { # NAME KEY NARROW CMD…
     local name="$1" key="$2" narrow="$3" mark=".gate/$1.green"
     shift 3
-    if [[ "${FVDEP_REUSE:-0}" == 1 && -n "$key" && -f "$mark" && "$(cat "$mark")" == "$key" ]]; then
+    if [[ "${FVDEP_REUSE:-0}" == 1 && -n "$key" && -f "$mark" && "$(cat "$mark")" == "$key" ]] &&
+        packages_clean; then
         printf '%s: input closure %s = the last green run: verdict reused\n' "$name" "${key:0:12}"
         return 0
     fi

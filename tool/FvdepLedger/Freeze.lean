@@ -110,7 +110,10 @@ def profileSpec : Spec :=
 
 /-- U7 V3: the verification profile — the value (pins, deadlines, W, the allowlist, G5's list, the
 canary digest), K's table + texts + step layout (+ the per-file cap + the helper's exit rule it
-reads, + U2's kernel order K1 runs + V2 prints) + NanoDa's config, J's stages + J3's export roots,
+reads, + U2's kernel order K1 runs + V2 prints) + NanoDa's config, the request K hands the shared
+package (`Recheck`) + that package's code as far as its re-check reaches it (`FvaRecheck` = own:
+hashed by body as built, never by its names or its release tag alone) + the launch it is given
+(`FvdepIO.Judge`'s `Phase.*`, `toolsOf`, `runWith`, `outOf`), J's stages + J3's export roots,
 P4's export request (`stepCommand`'s argv, `exportRequestImports`' order, the export cap), the
 reader (X), S/G/A's code (the statement kinds included) + G1's inventory, K5's key + memo
 (`FvdepCore.Judge.Reuse`), admission's statement policy (Part B B·Q2: which statements an entry
@@ -121,14 +124,14 @@ admission plan's order (its own claims, `AdmitClaims`) outside it. -/
 def verificationSpec : Spec :=
   { idConst := `FvdepCore.Judge.verificationId
     own := fun m =>
-      [`FvdepCore.Judge, `FvdepAudit.Judge, `FvdepCore.Export, `FvdepAudit.Export,
-            `FvdepCore.Admit].any
+      [`FvdepCore.Judge, `FvdepAudit.Judge, `FvdepCore.Export, `FvdepAudit.Export, `FvdepCore.Admit,
+            `FvaRecheck].any
         fun p => p.isPrefixOf m
     rootMods :=
       [`FvdepCore.Judge.Profile, `FvdepCore.Judge.Kernel, `FvdepCore.Judge.Plan,
         `FvdepCore.Judge.Statement, `FvdepCore.Judge.Graph, `FvdepCore.Judge.Axioms,
         `FvdepCore.Judge.Compare, `FvdepCore.Judge.View, `FvdepCore.Judge.Template,
-        `FvdepCore.Judge.Reuse, `FvdepCore.Export, `FvdepAudit.Judge.Spec,
+        `FvdepCore.Judge.Reuse, `FvdepCore.Judge.Recheck, `FvdepCore.Export, `FvdepAudit.Judge.Spec,
         `FvdepAudit.Judge.Statement.Spec, `FvdepAudit.Judge.Graph.Spec,
         `FvdepAudit.Judge.Kernel.Spec, `FvdepAudit.Export.Spec]
     roots :=
@@ -138,7 +141,10 @@ def verificationSpec : Spec :=
         `FvdepIO.Phase.exportRequestImports, `FvdepCore.Evidence.kernels, `FvdepCore.Admit.Stmt,
         `FvdepCore.Admit.statementsOf, `FvdepCore.Admit.requestOf, `FvdepCore.Admit.templateOf,
         `FvdepCore.Admit.keyOf, `FvdepCore.Admit.candidateRoots, `FvdepCore.Admit.Plan.roots1,
-        `FvdepCore.Admit.Plan.roots2]
+        `FvdepCore.Admit.Plan.roots2, `FvaRecheck.recheck, `FvaRecheck.toAttempt,
+        `FvaRecheck.classifyWhy, `FvaRecheck.Regex.searchBytes, `FvdepIO.Judge.Phase.reuseKey,
+        `FvdepIO.Judge.Phase.run, `FvdepIO.Judge.Phase.launch, `FvdepIO.Judge.Phase.effects,
+        `FvdepIO.Judge.outOf, `FvdepIO.Judge.runWith, `FvdepIO.Judge.toolsOf]
     claims :=
       [`FvdepLedger.Rows.ExportClaims, `FvdepLedger.Rows.JudgeClaims,
         `FvdepLedger.Rows.StatementClaims, `FvdepLedger.Rows.GraphClaims,
