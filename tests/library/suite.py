@@ -354,7 +354,7 @@ class Suite:
             self.value(f"bytes.{i}", ["bytes", data.hex()])
         for label, text in (("empty", ""), ("ascii", "abcXYZ09"),
                             ("controls", "".join(chr(i) for i in range(33)) + "\x7f"),
-                            ("unicode", "é中😀  ﻿﷐￿\U0010ffff"),
+                            ("unicode", "é中😀\u2028\u2029\ufeff\ufdd0\uffff\U0010ffff"),
                             ("cap-ascii", "x" * 65536), ("cap-utf8", "é" * 32768),
                             ("cap-nonbmp", "😀" * 16384)):
             self.value(f"text.{label}", ["text", text])

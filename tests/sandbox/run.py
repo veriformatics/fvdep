@@ -508,7 +508,7 @@ for channel in ("stdout", "stderr"):
 
 @case("R.line-unicode", "D2", "D2/interface-1", "non-Cc Unicode/backslash text unchanged; LF separates relayed lines")
 def unicode_lines(c: Context) -> None:
-    s = "é λ 😀     ﻿ \\n"
+    s = "é λ 😀 \u2028 \u2029 \ufeff \\n"
     r = c.sandbox(f"print({s!r}); print('second')")
     sandbox_ok(r)
     r.line(re.escape("out: " + s))

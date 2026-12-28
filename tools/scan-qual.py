@@ -514,7 +514,7 @@ def y_doc(dl: Lines, last: tuple[int, bool]) -> YMap:
 
 def y_stream(data: bytes) -> list[YMap]:
     text = utf8(data)
-    if text.startswith('﻿'):
+    if text.startswith('\ufeff'):
         raise Refuse(f'{at(1, 1)}: a byte order mark')
     final_break = text.endswith('\n')
     raw = text.split('\n')
@@ -827,7 +827,7 @@ class MParser:
         return tb
 
     def parse(self) -> MTable:
-        if self.t.startswith('﻿'):
+        if self.t.startswith('\ufeff'):
             raise self.err('a byte order mark')
         root = MTable('root')
         cur, curdepth = root, 1
@@ -915,7 +915,7 @@ def j_decode(data: bytes) -> Any:
         return int(s)
     try:
         text = data.decode('utf-8')
-        if text.startswith('﻿'):
+        if text.startswith('\ufeff'):
             raise ValueError('a byte order mark')
         raw = json.loads(text, object_pairs_hook=JObj, parse_float=outside, parse_constant=outside, parse_int=integer)
     except ValueError:

@@ -429,6 +429,7 @@ def run (stmts : List Stmt) : Option Value :=
 whose statements stay within B2's depth + the table rules give `t`. -/
 def Doc (b : ByteArray) (t : Value) : Prop :=
   ∃ (cs : List Char) (stmts : List Stmt),
-    cs.utf8Encode = b ∧ cs.head? ≠ some '﻿' ∧ TomlP cs stmts ∧ DepthOK 0 stmts ∧ run stmts = some t
+    cs.utf8Encode = b ∧
+      cs.head? ≠ some '\ufeff' ∧ TomlP cs stmts ∧ DepthOK 0 stmts ∧ run stmts = some t
 
 end FvdepAudit.Scan.Toml.Spec

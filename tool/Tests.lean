@@ -13491,7 +13491,7 @@ def cases : List (String × (Unit → Bool)) :=
       refusalOf "a = 1\r" == some (1, 6, "a carriage return without a line feed") &&
         refusalOf "\rb = 1" == some (1, 1, "a carriage return without a line feed")),
     ("scan toml: a byte order mark = refused at 1:1 (M1)", fun _ =>
-      refusalOf "﻿a = 1" == some (1, 1, "a byte order mark")),
+      refusalOf "\ufeffa = 1" == some (1, 1, "a byte order mark")),
     ("scan toml: malformed UTF-8 = refused at its first bad byte (M1)", fun _ =>
       match Toml.read ("a = \"".toUTF8.push 0xFF) with
       | .error r => r.line == 1 && r.col == 6 && r.cause == "the bytes are not UTF-8"

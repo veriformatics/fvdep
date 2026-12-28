@@ -716,7 +716,7 @@ theorem tomlExact :
     simp only [hdec]
     split
     · rename_i x
-      exact absurd (by simp : (('﻿' : Char) :: x).head? = some '﻿') hbom
+      exact absurd (by simp : (('\ufeff' : Char) :: x).head? = some '\ufeff') hbom
     · rw [hl']
       simp only [build_eq, ← habs, abs_length]
 

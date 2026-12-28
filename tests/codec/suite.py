@@ -98,7 +98,7 @@ class Suite:
 
 def gen_string(rng: random.Random, cap: int = 20) -> str:
     alphabet = ["", "a", "Z", "0", " ", "/", "~", "\\", '"', "\x00", "\x08", "\t", "\n", "\x1f",
-                "\x7f", "é", "€", "中", " ", " ", "﻿", "﷐", "￾",
+                "\x7f", "é", "€", "中", "\u2028", "\u2029", "\ufeff", "\ufdd0", "\ufffe",
                 "￿", "😀", "𝄞", "\U00010000", "\U0010ffff", "é"]
     parts: list[str] = []
     for _ in range(rng.randrange(cap + 1)):
@@ -197,7 +197,7 @@ def add_json_examples(s: Suite) -> None:
     for cp in range(32):
         s.text(f"J.raw.control.{cp:02x}", b'"' + bytes([cp]) + b'"', ("J2-strings",), "malformed")
         s.value(f"J.print.control.{cp:02x}", o.string(chr(cp)), ("J2-strings", "J6-roundtrip"))
-    content = ["\x7f", "/", " ", " ", "﻿", "﷐", "￾", "￿", "😀", "\U0010ffff"]
+    content = ["\x7f", "/", "\u2028", "\u2029", "\ufeff", "\ufdd0", "\ufffe", "\uffff", "😀", "\U0010ffff"]
     for i, text in enumerate(content):
         s.text(f"J.content.{i}", b'"' + text.encode() + b'"', ("J2-strings",), o.string(text))
         s.value(f"J.content.value.{i}", o.string(text), ("J2-strings",))
@@ -287,7 +287,7 @@ def add_json_examples(s: Suite) -> None:
            ("J3-deep", "J3-precedence"), "malformed")
     s.text("J.deep.long-digits", b"9" * 1_000_000, ("J3-deep", "J2-integers"), "malformed")
     s.text("J.deep.flat-array", b"[" + b",".join([b"0"] * 4096) + b"]", ("J3-deep", "J2-structure"))
-    all_escapes = o.string('"\\/\b\f\n\r\t' + "".join(map(chr, range(32))) + "\x7fé  ﻿﷐￾￿😀")
+    all_escapes = o.string('"\\/\b\f\n\r\t' + "".join(map(chr, range(32))) + "\x7fé\u2028\u2029\ufeff\ufdd0\ufffe\uffff😀")
     s.value("J.print.all-escapes", all_escapes, ("J4-canonical",))
     s.value("J.print.key-byte-order", o.canonicalize(raw), ("J4-canonical", "J6-valid-unique"))
     for size in [65_535, 65_536]:
