@@ -2,7 +2,7 @@
 
 A specification opens with a statement that a person can read. The first program is the simplest
 one that follows it. Each next step adds one optimization idea, and every step has a proof against the
-same statement. The viewers show the steps from the simplest to the last optimization.
+same statement. The viewer shows the steps from the simplest to the last optimization.
 
 This directory is a prototype. Its programs are not library entries, and `fvdep` does not read them.
 `lake build` checked its proofs with the Lean kernel, and `Audit.lean` listed their axioms. The
@@ -14,7 +14,8 @@ library's own admission, which uses three proof checkers, did not run on them.
 python3 -m http.server 8700 --bind 127.0.0.1 -d prototype/steps/web
 ```
 
-Open <http://127.0.0.1:8700/>.
+Open <http://127.0.0.1:8700/>. The left and right arrow keys move from the statement through the steps.
+Escape shows the whole table.
 
 ## Files
 
@@ -25,6 +26,7 @@ Open <http://127.0.0.1:8700/>.
 | `Steps/Proof/` | one proof for each step, and the proofs that exactly one result is correct |
 | `content.json` | the texts about each step, written by hand |
 | `measured.tsv`, `audit.jsonl` | the last measurement, and the statement and axioms of each proof |
+| `web/ledger/` | the viewer |
 | `web/data.js` | everything above in one file, made by `build.py` |
 
 ## Make the data again
