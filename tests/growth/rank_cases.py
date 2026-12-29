@@ -137,7 +137,7 @@ def candidate_file(c: Context, data: bytes, *, line: int | None = None, node: st
         os.mkfifo(path)
     elif node != "missing":
         put(path, data)
-    r = c.call("rank", "--candidates", str(path), timeout=8).expect(2, out="")
+    r = c.call("rank", "--candidates", str(path)).expect(2, out="")
     if line is not None:
         r.has(f"line {line}", stderr=True)
     h.expect()

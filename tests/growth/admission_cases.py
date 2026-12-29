@@ -88,7 +88,7 @@ def successful(c: Context, *, preview: bool) -> None:
     tip = d.push()
     label = "drafted" if preview else "admitted"
     env, git_log, _ = watch_tool(c, "git", ["clone"])
-    result = c.call("admit", "1", now=NOW + 61, env=env, timeout=300).expect(0)
+    result = c.call("admit", "1", now=NOW + 61, env=env).expect(0)
     equal(result.out.splitlines()[-1], f"ATTEMPT 1 {FIXTURE_KEY} {label}")
     git_calls = log_rows(git_log)
     assert any({"clone", "--no-checkout", "--no-hardlinks", str(c.repo)} <= set(row["args"]) for row in git_calls), git_calls
@@ -140,7 +140,7 @@ def no_entry(c: Context, mode: str) -> None:
         profile(d.lib, area="preview", version="1.1.0", operations=[], proofs_mode="absent")
         d.lib.finish()
     tip = d.push(commit=mode == "empty-preview")
-    r = c.call("admit", "1", now=NOW + 61, timeout=300).expect(1)
+    r = c.call("admit", "1", now=NOW + 61).expect(1)
     detail = f"the draft adds no entry of {FIXTURE_KEY}"
     equal(r.out.splitlines()[-1], f"ATTEMPT 1 {FIXTURE_KEY} not admitted: {detail}")
     reference = compare_table(c, d, r, expected_cli=0)
@@ -166,7 +166,7 @@ def all_idle(c: Context) -> None:
     assert source.count(needle) == 1
     put(p, source.replace(needle, "obligations := []"))
     tip = d.push()
-    r = c.call("admit", "1", now=NOW + 61, timeout=300).expect(1)
+    r = c.call("admit", "1", now=NOW + 61).expect(1)
     reference = compare_table(c, d, r, expected_cli=1).has("REFUSED trial.step@1.0.0: no statement to prove\n")
     equal(c.read()["attempts"][0]["end"]["reason"], reference.out.splitlines()[0])
     ended_record(c, "refused", tip, reference)
@@ -191,7 +191,7 @@ def refused(c: Context, mode: str) -> None:
     if mode == "infra":
         env, log, _ = watch_tool(c, "bwrap", [KERNEL_ARG], nth=2, rc=1)
         env2, _, _ = watch_tool(c, "bwrap", [KERNEL_ARG], nth=2, rc=1, label="oracle-shim")
-        r = c.call("admit", "1", env=env, now=NOW + 61, timeout=300).expect(2)
+        r = c.call("admit", "1", env=env, now=NOW + 61).expect(2)
         reference = compare_table(c, d, r, expected_cli=2, env=env2)
         assert "not admitted:" in r.out.splitlines()[-1]
         reference.has("ADMITTED trial.step@1.0.0").has(f"REFUSED {other_id}@1.0.0:").has("infra ")
@@ -199,7 +199,7 @@ def refused(c: Context, mode: str) -> None:
         assert len([row for row in log_rows(log) if row["matches"]]) == 2
         stop_record(c, kind="infrastructure", tip=tip)
         return
-    result = c.call("admit", "1", now=NOW + 61, timeout=300).expect(1)
+    result = c.call("admit", "1", now=NOW + 61).expect(1)
     reference = compare_table(c, d, result, expected_cli=1)
     first = next(line for line in reference.out.splitlines() if line.startswith("REFUSED "))
     if mode == "mixed":
@@ -221,7 +221,7 @@ def mismatch(c: Context) -> None:
     profile(d.lib, version="1.1.0")
     d.lib.finish()
     tip = d.push()
-    r = c.call("admit", "1", now=NOW + 61, timeout=300).expect(1)
+    r = c.call("admit", "1", now=NOW + 61).expect(1)
     reference = compare_table(c, d, r, expected_cli=0)
     reference.has(f"ADMITTED {KEY_SUBJECT}\n").has(f"ADMITTED {FIXTURE_KEY}@1.1.0\n")
     reason = f"the profile measures {wrong}, the staged package is {ARTIFACT}"
@@ -311,7 +311,7 @@ def admit_cutoff(c: Context) -> None:
     put(c.at() / "drop" / "help.md", b"not recorded after cutoff")
     before = c.authoritative()
     env, log, _ = watch_tool(c, "bwrap", [KERNEL_ARG])
-    r = c.call("admit", "1", now=(NOW + 599, NOW + 600), env=env, timeout=300).expect(2)
+    r = c.call("admit", "1", now=(NOW + 599, NOW + 600), env=env).expect(2)
     r.has("attempt 1 is not live: expired at", stderr=True)
     assert any(row["matches"] for row in log_rows(log)), "never reached admission before fencing"
     equal(c.authoritative(), before, "cutoff during admission discards the staged result")
@@ -326,9 +326,9 @@ def admit_race(c: Context, *, finish: bool) -> None:
     pushed = tip
     with c.process("admit", "1", now=NOW + 20, env=env) as first:
         try:
-            gate.wait(first.process, 180)
+            gate.wait(first)
             before = c.authoritative()
-            c.call("admit", "1", now=NOW + 19, timeout=4).expect(2).has("busy", stderr=True)
+            c.call("admit", "1", now=NOW + 19).expect(2).has("busy", stderr=True)
             equal(c.authoritative(), before)
             if finish:
                 c.call("finish", "1", "--abandon", "ended while checking", now=NOW + 20).expect(0)
@@ -339,7 +339,7 @@ def admit_race(c: Context, *, finish: bool) -> None:
                 assert pushed != tip
         finally:
             gate.release()
-        r = first.result(300)
+        r = first.result()
     if finish:
         r.expect(2).has("attempt 1 is not live: ended abandoned", stderr=True)
         equal(c.authoritative(), after)

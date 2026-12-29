@@ -23,6 +23,9 @@ MIB = 2 ** 20
 MAX_ID = 2 ** 31 - 1
 MAX_TIME = 253402300799
 FIXTURE_KEY = "npm:fixture-grow@1.2.3"
+# Seconds past which a command hangs: no speed limit. An admission takes 40 s on an idle runner, past
+# 180 s on a loaded host.
+LIGHT, ADMISSION = 120, 1800
 
 
 def utc(t: int) -> str:
@@ -101,6 +104,10 @@ def tree(path: Path) -> dict[str, str]:
     return result
 
 
+def stuck_after(argv: list[str]) -> int:
+    return ADMISSION if "admit" in argv else LIGHT
+
+
 def system_env() -> dict[str, str]:
     # Do not pass the operator's service credentials or git configuration to test processes.
     env = {k: os.environ[k] for k in ("PATH", "HOME", "ELAN_HOME", "TMPDIR") if k in os.environ}
@@ -110,7 +117,7 @@ def system_env() -> dict[str, str]:
 
 def git(cwd: Path, *args: str, fail: bool = False) -> str:
     p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "maintenance.auto=false", "-C", str(cwd), *args],
-                       env=system_env(), capture_output=True, timeout=30, check=False)
+                       env=system_env(), capture_output=True, timeout=LIGHT, check=False)
     if not fail:
         assert p.returncode == 0, f"git {args}: rc={p.returncode}; {p.stderr.decode(errors='replace')}"
     return p.stdout.decode().rstrip("\n")
@@ -225,12 +232,12 @@ class Context:
                         os.killpg(p.pid, signal.SIGKILL)
                     except ProcessLookupError:
                         pass
-                    p.wait(timeout=5)
+                    p.wait(timeout=LIGHT)
 
     def call(self, *args: str, now: int | tuple[int, ...] | None = NOW, binary: str | None = None,
-             env: dict[str, str] | None = None, timeout: int = 90, full: bool = False) -> Result:
+             env: dict[str, str] | None = None, full: bool = False) -> Result:
         with self.process(*args, now=now, binary=binary, env=env, full=full) as child:
-            return child.result(timeout)
+            return child.result()
 
     def config(self, **keys: int) -> Path:
         values = {"schema": 1, "min_free_mib": 0, **keys}
@@ -275,8 +282,8 @@ class Child:
     err: BinaryIO
     full: bool
 
-    def result(self, timeout: int = 90) -> Result:
-        rc = self.process.wait(timeout=timeout)
+    def result(self) -> Result:
+        rc = self.process.wait(timeout=stuck_after(self.argv))
         if not self.full:
             self.out.seek(0)
         self.err.seek(0)

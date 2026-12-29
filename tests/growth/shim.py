@@ -20,7 +20,8 @@ def append(log: Path, row: dict[str, Any]) -> None:
 
 def block(gate: Path) -> None:
     gate.with_suffix(".ready").write_text(str(os.getpid()), encoding="ascii")
-    deadline = time.monotonic() + 120
+    # Ends a shim whose case died; a live one holds it for as long as its own commands take.
+    deadline = time.monotonic() + 1800
     while not gate.with_suffix(".release").exists() and not gate.with_suffix(".cancel").exists():
         if time.monotonic() >= deadline:
             raise TimeoutError(f"fixture rendezvous not released: {gate.name}")

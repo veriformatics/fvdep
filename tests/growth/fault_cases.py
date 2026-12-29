@@ -12,7 +12,7 @@ import subprocess
 from typing import Any
 
 from .fixture import PKG, STANDARD, Http, index_repo, registry, tarball, watch_tool
-from .harness import FIXTURE_KEY, HERE, MIB, NOW, ROOT, Case, Context, add, equal, git, put, queue, tree
+from .harness import FIXTURE_KEY, HERE, LIGHT, MIB, NOW, ROOT, Case, Context, add, equal, git, put, queue, tree
 from .scheduler_cases import started
 
 
@@ -21,7 +21,7 @@ def shared_so(c: Context, source: Path) -> Path:
     with c.suite.build_lock:
         if not out.exists():
             p = subprocess.run(["gcc", "-std=gnu11", "-O2", "-fPIC", "-shared", "-Wall", "-Wextra", "-Werror", "-pthread",
-                                str(source), "-o", str(out), "-ldl"], capture_output=True, timeout=30, check=False)
+                                str(source), "-o", str(out), "-ldl"], capture_output=True, timeout=LIGHT, check=False)
             assert p.returncode == 0, p.stderr.decode(errors="replace")
     return out
 
@@ -86,7 +86,7 @@ def floor_seam(c: Context) -> None:
     so = shared_so(c, HERE / "floor.c")
     scope = {"LD_PRELOAD": str(so), "GROWTH_TEST_VFS_PATH": str(c.work), "GROWTH_TEST_VFS_AFTER": "0"}
     probe = subprocess.run(["python3", "-I", "-c", "import os, sys; print(os.statvfs(sys.argv[1]).f_bavail)", str(c.work)],
-                           env=c.env | scope, capture_output=True, timeout=4, check=True)
+                           env=c.env | scope, capture_output=True, timeout=LIGHT, check=True)
     equal(probe.stdout, b"0\n", "positive control: statvfs parent's available blocks planted")
     h = Http(c)
     c.call("rank", env=scope | {"GROWTH_TEST_VFS_ALT": str(c.state)}).expect(2).has("0 MiB free, below the floor of 1024 MiB", stderr=True)
@@ -111,10 +111,10 @@ def cut_before(c: Context) -> None:
     before = c.authoritative()
     with c.process("start") as run:
         try:
-            gate.wait(run.process)
+            gate.wait(run)
             equal(c.authoritative(), before, "state and refs still unchanged during staging")
             run.process.kill()
-            run.result(5).expect(-signal.SIGKILL)
+            run.result().expect(-signal.SIGKILL)
         finally:
             gate.cancel()
     equal(c.authoritative(), before)
@@ -131,11 +131,11 @@ def cut_publish(c: Context) -> None:
     assert gate is not None
     with c.process("start", env=env) as run:
         try:
-            gate.wait(run.process)
+            gate.wait(run)
             assert (c.at() / "inputs" / "package.tgz").is_file(), "A2 publishes files before the ref write"
             equal(c.doc.read_bytes(), before)
             run.process.kill()
-            run.result(5).expect(-signal.SIGKILL)
+            run.result().expect(-signal.SIGKILL)
         finally:
             gate.cancel()
     equal(c.doc.read_bytes(), before, "publish prefix did not replace the state")
@@ -264,8 +264,8 @@ def two_starts(c: Context) -> None:
     two.package(archive_gate=g2)
     with c.process("start", env=one.env) as first, c.process("start", env=two.env) as second:
         try:
-            g1.wait(first.process)
-            g2.wait(second.process)
+            g1.wait(first)
+            g2.wait(second)
             locked = held_owners(c)
             assert len(locked) >= 2, locked
             g1.release()
@@ -288,13 +288,13 @@ def queue_during_start(c: Context, *, twice: bool) -> None:
     h.package("replacement", archive_gate=b if twice else None)
     with c.process("start") as run:
         try:
-            a.wait(run.process)
+            a.wait(run)
             if not twice:
                 c.call("queue", "add", "npm:added-while-staging").expect(0)
             c.call("queue", "remove", "npm:" + PKG).expect(0)
             a.release()
             if twice:
-                b.wait(run.process)
+                b.wait(run)
                 c.call("queue", "add", "npm:third").expect(0)
                 b.release()
             result = run.result()

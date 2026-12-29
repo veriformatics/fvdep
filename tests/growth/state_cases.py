@@ -158,7 +158,7 @@ def queue_while_locked(c: Context) -> None:
     with path.open("rb") as fd:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         c.call("queue", "list").expect(0, out=f"npm:a  queued {utc(NOW)}\n")
-        c.call("queue", "add", "npm:b", timeout=4).expect(2).has(f"busy: {path}", stderr=True)
+        c.call("queue", "add", "npm:b").expect(2).has(f"busy: {path}", stderr=True)
         equal(tree(c.state), before, "busy writer and lockless reader")
     c.call("queue", "add", "npm:b").expect(0, out="Queued npm:b\n")
 
@@ -211,7 +211,7 @@ def state_nonfile(c: Context, mode: str) -> None:
         os.mkfifo(c.doc)
     else:
         c.doc.mkdir()
-    c.call("queue", "list", timeout=5).expect(2, out="").has(f"{c.doc} is damaged", stderr=True)
+    c.call("queue", "list").expect(2, out="").has(f"{c.doc} is damaged", stderr=True)
     assert not (c.state / ".fvdep-grow.lock").exists()
     if mode == "link":
         equal(foreign.read_bytes(), json_bytes(empty_state()), "foreign document")
@@ -335,7 +335,7 @@ def capacity(c: Context, live: bool) -> None:
     before = json_bytes(full_state(size, live=live))
     equal(len(before), size, "capacity fixture bytes")
     put(c.doc, before)
-    result = c.call("queue", "add", "npm:edge", timeout=90).expect(2)
+    result = c.call("queue", "add", "npm:edge").expect(2)
     result.has("keeps 1 MiB for attempt 251's end" if live else "growth state would pass 16 MiB", stderr=True)
     equal(c.doc.read_bytes(), before, "state at capacity")
 

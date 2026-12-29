@@ -18,7 +18,7 @@ import tarfile
 import time
 from typing import Any
 
-from .harness import HERE, ROOT, NOW, Context, equal, git, json_bytes, put, sha
+from .harness import HERE, LIGHT, NOW, ROOT, Child, Context, equal, git, json_bytes, put, sha, stuck_after
 
 PKG = "fixture-grow"
 VERSION = "1.2.3"
@@ -96,12 +96,13 @@ def snapshot(ctx: Context, entries: list[tuple[str, int]], **fields: Any) -> str
 class Gate:
     path: Path
 
-    def wait(self, process: subprocess.Popen[bytes], timeout: int = 90) -> None:
-        deadline = time.monotonic() + timeout
+    def wait(self, child: Child) -> None:
+        bound = stuck_after(child.argv)
+        deadline = time.monotonic() + bound
         while not self.path.with_suffix(".ready").exists():
-            code = process.poll()
+            code = child.process.poll()
             assert code is None, f"process exited {code} before {self.path.name} rendezvous"
-            assert time.monotonic() < deadline, f"no {self.path.name} rendezvous in {timeout}s"
+            assert time.monotonic() < deadline, f"no {self.path.name} rendezvous in {bound}s"
             time.sleep(0.01)
 
     def release(self) -> None:
@@ -110,7 +111,7 @@ class Gate:
     def cancel(self) -> None:
         self.path.with_suffix(".cancel").touch()
         if self.path.with_suffix(".ready").exists():
-            deadline = time.monotonic() + 5
+            deadline = time.monotonic() + LIGHT
             while not self.path.with_suffix(".done").exists():
                 assert time.monotonic() < deadline, f"fixture did not leave {self.path.name}"
                 time.sleep(0.01)
@@ -256,4 +257,4 @@ def profile(lib: Any, *, id: str = "npm:fixture-grow@1.2.3", pname: str = "Npm.G
 
 
 def public_admit(ctx: Context, source: Path, base: str, *, env: dict[str, str] | None = None) -> Any:
-    return ctx.call("admit", str(source), "--base", base, binary="fvdep", env=env, timeout=300)
+    return ctx.call("admit", str(source), "--base", base, binary="fvdep", env=env)
