@@ -13,5 +13,8 @@ tools/vflab-run base64 -w0 "$here/.lake/build/bin/bench" >"$here/bench.b64"
 base64 -d "$here/bench.b64" >"$here/bench.bin"
 rm "$here/bench.b64"
 chmod +x "$here/bench.bin"
+# The pool host must run this build: offload leaves a gitignored file behind without a word.
+offload run -- bash -c '[[ "$(sha256sum <"$1")" == "$2" ]]' _ "$here/bench.bin" \
+    "$(sha256sum <"$here/bench.bin")" >&2
 offload run -- python3 -I "$here/measure.py" "$here/bench.bin" >"$here/measured.tsv"
 python3 "$here/build.py"

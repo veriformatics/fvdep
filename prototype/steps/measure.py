@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Speed + memory of every step, one process per step and size → measured.tsv on stdout.
 Usage: measure.py BENCH (the built binary). Best of several rounds: other work on the machine only ever
 makes a round slower."""

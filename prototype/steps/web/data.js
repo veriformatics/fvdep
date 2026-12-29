@@ -67,6 +67,11 @@ window.STEPS = {
      "status": "proven",
      "statement": "∀ (f : List UInt8 → List Char), Steps.Base64.CorrectEncoder f ↔ f = Steps.Base64.Encode.S1.encode"
     },
+    "bytes": {
+     "correct": "CorrectByteEncoder",
+     "says": "Steps on byte arrays follow the same statement. The bytes of the result must be a text, in UTF-8, that is the base64 text of the input.",
+     "lean": "def CorrectByteEncoder (encode : ByteArray → ByteArray) : Prop :=\n  ∀ input, ∃ text : String, encode input = text.toUTF8 ∧ IsBase64 text.toList input.data.toList"
+    },
     "lean": "/-- `text` is the base64 text of `bytes`. -/\ndef IsBase64 (text : List Char) (bytes : List UInt8) : Prop :=\n  ∃ (groups : List (Fin 64)) (zeros pads : Nat),\n    groups.flatMap groupBits = bytes.flatMap byteBits ++ List.replicate zeros false ∧\n    zeros < 6 ∧\n    text = groups.map (fun g => symbol g.val) ++ List.replicate pads '=' ∧\n    pads < 4 ∧ 4 ∣ text.length",
     "correctLean": "/-- A correct encoder: its result is the base64 text of its input. -/\ndef CorrectEncoder (encode : List UInt8 → List Char) : Prop :=\n  ∀ bytes, IsBase64 (encode bytes) bytes",
     "library": {
@@ -102,13 +107,13 @@ window.STEPS = {
      "change": null,
      "speed": {
       "1000": {
-       "megabytesPerSecond": 3.22,
-       "milliseconds": 0.311,
-       "memoryMiB": 14.2
+       "megabytesPerSecond": 3.15,
+       "milliseconds": 0.318,
+       "memoryMiB": 14.4
       },
       "1000000": {
        "megabytesPerSecond": 2.66,
-       "milliseconds": 375.333,
+       "milliseconds": 375.345,
        "memoryMiB": 509.3
       }
      },
@@ -230,14 +235,14 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 11.02,
-       "milliseconds": 0.091,
+       "megabytesPerSecond": 11.21,
+       "milliseconds": 0.089,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 10.22,
-       "milliseconds": 97.888,
-       "memoryMiB": 103.0
+       "megabytesPerSecond": 10.23,
+       "milliseconds": 97.787,
+       "memoryMiB": 102.7
       }
      },
      "timesFirst": 3.8,
@@ -352,13 +357,13 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 53.01,
+       "megabytesPerSecond": 53.16,
        "milliseconds": 0.019,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 37.17,
-       "milliseconds": 26.902,
+       "megabytesPerSecond": 37.22,
+       "milliseconds": 26.87,
        "memoryMiB": 113.2
       }
      },
@@ -543,22 +548,22 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 300.75,
+       "megabytesPerSecond": 299.67,
        "milliseconds": 0.003,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 313.2,
-       "milliseconds": 3.193,
-       "memoryMiB": 21.6
+       "megabytesPerSecond": 313.45,
+       "milliseconds": 3.19,
+       "memoryMiB": 21.7
       },
       "30000000": {
        "megabytesPerSecond": 288.38,
-       "milliseconds": 104.031,
-       "memoryMiB": 259.5
+       "milliseconds": 104.029,
+       "memoryMiB": 259.2
       }
      },
-     "timesFirst": 117.7,
+     "timesFirst": 117.8,
      "timesPrevious": 8.4
     },
     {
@@ -740,14 +745,14 @@ window.STEPS = {
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 334.17,
+       "megabytesPerSecond": 334.2,
        "milliseconds": 2.992,
        "memoryMiB": 14.4
       },
       "30000000": {
-       "megabytesPerSecond": 297.67,
-       "milliseconds": 100.781,
-       "memoryMiB": 119.6
+       "megabytesPerSecond": 297.72,
+       "milliseconds": 100.764,
+       "memoryMiB": 119.8
       }
      },
      "timesFirst": 125.6,
@@ -940,22 +945,22 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 355.49,
+       "megabytesPerSecond": 361.14,
        "milliseconds": 0.003,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 359.11,
-       "milliseconds": 2.785,
+       "megabytesPerSecond": 359.46,
+       "milliseconds": 2.782,
        "memoryMiB": 14.4
       },
       "30000000": {
-       "megabytesPerSecond": 323.57,
-       "milliseconds": 92.715,
+       "megabytesPerSecond": 323.69,
+       "milliseconds": 92.681,
        "memoryMiB": 119.5
       }
      },
-     "timesFirst": 135.0,
+     "timesFirst": 135.1,
      "timesPrevious": 1.1
     },
     {
@@ -1188,23 +1193,23 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 144.4,
+       "megabytesPerSecond": 148.92,
        "milliseconds": 0.007,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 926.15,
-       "milliseconds": 1.08,
+       "megabytesPerSecond": 861.37,
+       "milliseconds": 1.161,
        "memoryMiB": 43.9
       },
       "30000000": {
-       "megabytesPerSecond": 1238.3,
-       "milliseconds": 24.227,
-       "memoryMiB": 182.0
+       "megabytesPerSecond": 1228.86,
+       "milliseconds": 24.413,
+       "memoryMiB": 176.0
       }
      },
-     "timesFirst": 348.2,
-     "timesPrevious": 2.6
+     "timesFirst": 323.8,
+     "timesPrevious": 2.4
     }
    ]
   },
@@ -1231,16 +1236,8 @@ window.STEPS = {
     "says": "A decoder is correct when it returns some bytes exactly when the text is the base64 text of those bytes.",
     "clauses": [
      {
-      "plain": "The decoder returns these bytes",
-      "lean": "decode text = some bytes"
-     },
-     {
-      "plain": "exactly when",
-      "lean": "↔"
-     },
-     {
-      "plain": "the text is the base64 text of these bytes. This is the statement of base64.encode.",
-      "lean": "IsBase64 text bytes"
+      "plain": "The decoder returns some bytes exactly when the text is the base64 text of these bytes. For every other text it returns nothing. “Base64 text” has the meaning that the statement of base64.encode gives it.",
+      "lean": "decode text = some bytes ↔ IsBase64 text bytes"
      }
     ],
     "helpers": [
@@ -1274,6 +1271,11 @@ window.STEPS = {
      "plain": "There is exactly one correct decoder: a program is correct exactly when it always gives the result of step 1.",
      "status": "proven",
      "statement": "∀ (f : List Char → Option (List UInt8)), Steps.Base64.CorrectDecoder f ↔ f = Steps.Base64.Decode.S1.decode"
+    },
+    "bytes": {
+     "correct": "CorrectByteDecoder",
+     "says": "Steps on byte arrays follow the same statement. The program returns some bytes exactly when the input is a text, in UTF-8, that is the base64 text of those bytes.",
+     "lean": "def CorrectByteDecoder (decode : ByteArray → Option ByteArray) : Prop :=\n  ∀ input output, decode input = some output ↔\n    ∃ text : String, input = text.toUTF8 ∧ IsBase64 text.toList output.data.toList"
     },
     "lean": "/-- `text` is the base64 text of `bytes`. -/\ndef IsBase64 (text : List Char) (bytes : List UInt8) : Prop :=\n  ∃ (groups : List (Fin 64)) (zeros pads : Nat),\n    groups.flatMap groupBits = bytes.flatMap byteBits ++ List.replicate zeros false ∧\n    zeros < 6 ∧\n    text = groups.map (fun g => symbol g.val) ++ List.replicate pads '=' ∧\n    pads < 4 ∧ 4 ∣ text.length",
     "correctLean": "/-- A correct decoder: it returns `bytes` exactly when the text is the base64 text of `bytes`. -/\ndef CorrectDecoder (decode : List Char → Option (List UInt8)) : Prop :=\n  ∀ text bytes, decode text = some bytes ↔ IsBase64 text bytes",
@@ -1311,13 +1313,13 @@ window.STEPS = {
      "speed": {
       "1000": {
        "megabytesPerSecond": 1.56,
-       "milliseconds": 0.642,
+       "milliseconds": 0.643,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 1.35,
-       "milliseconds": 740.691,
-       "memoryMiB": 540.5
+       "megabytesPerSecond": 1.34,
+       "milliseconds": 747.119,
+       "memoryMiB": 540.6
       }
      },
      "timesFirst": 1.0,
@@ -1504,18 +1506,18 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 9.53,
+       "megabytesPerSecond": 9.52,
        "milliseconds": 0.105,
        "memoryMiB": 14.4
       },
       "1000000": {
        "megabytesPerSecond": 8.55,
-       "milliseconds": 116.941,
+       "milliseconds": 116.924,
        "memoryMiB": 85.0
       }
      },
-     "timesFirst": 6.3,
-     "timesPrevious": 6.3
+     "timesFirst": 6.4,
+     "timesPrevious": 6.4
     },
     {
      "title": "A table of numbers",
@@ -1680,13 +1682,13 @@ window.STEPS = {
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 20.51,
-       "milliseconds": 48.754,
+       "megabytesPerSecond": 19.48,
+       "milliseconds": 51.336,
        "memoryMiB": 85.0
       }
      },
-     "timesFirst": 15.2,
-     "timesPrevious": 2.4
+     "timesFirst": 14.5,
+     "timesPrevious": 2.3
     },
     {
      "title": "Byte arrays in place of lists",
@@ -2003,23 +2005,23 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 319.69,
+       "megabytesPerSecond": 314.27,
        "milliseconds": 0.003,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 319.23,
-       "milliseconds": 3.133,
+       "megabytesPerSecond": 318.82,
+       "milliseconds": 3.137,
        "memoryMiB": 14.4
       },
       "30000000": {
-       "megabytesPerSecond": 302.69,
-       "milliseconds": 99.112,
-       "memoryMiB": 109.6
+       "megabytesPerSecond": 302.84,
+       "milliseconds": 99.064,
+       "memoryMiB": 109.7
       }
      },
-     "timesFirst": 236.5,
-     "timesPrevious": 15.6
+     "timesFirst": 237.9,
+     "timesPrevious": 16.4
     },
     {
      "title": "No range checks",
@@ -2245,22 +2247,22 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 362.19,
+       "megabytesPerSecond": 362.06,
        "milliseconds": 0.003,
        "memoryMiB": 14.4
       },
       "1000000": {
-       "megabytesPerSecond": 360.56,
-       "milliseconds": 2.773,
+       "megabytesPerSecond": 353.97,
+       "milliseconds": 2.825,
        "memoryMiB": 14.4
       },
       "30000000": {
-       "megabytesPerSecond": 316.27,
-       "milliseconds": 94.855,
-       "memoryMiB": 109.3
+       "megabytesPerSecond": 316.62,
+       "milliseconds": 94.75,
+       "memoryMiB": 109.5
       }
      },
-     "timesFirst": 267.1,
+     "timesFirst": 264.2,
      "timesPrevious": 1.1
     }
    ]

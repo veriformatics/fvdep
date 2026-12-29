@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steps viewer: 15 designs</title>
+<style>
+:root { --ink: #1d2733; --soft: #566371; --line: #c9d1d8; --page: #f4f6f7; --go: #0b5cad; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.5 "Source Sans 3", "Noto Sans", system-ui, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 34px; line-height: 1.15; margin: 0 0 12px; }
+h2 { font-size: 24px; margin: 56px 0 4px; }
+h3 { font-size: 22px; margin: 0 0 4px; }
+p { margin: 0 0 12px; max-width: 70ch; }
+a { color: var(--go); }
+a:focus-visible { outline: 3px solid var(--go); outline-offset: 3px; }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.one { margin-top: 36px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.more { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 28px 24px; margin-top: 20px; }
+.more p { color: var(--soft); font-size: 16px; }
+@media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
+</style>
+<main>
+<h1>A specification and its steps: 15 designs for the viewer</h1>
+<p>All designs show the same three operations: the statement first, then the programs from the simplest to the fastest. This is a prototype. The programs, the proofs and the speeds are real. The programs are not in the library yet.</p>
+<h2>The short list</h2>
+<section class="one">
+<h3><a href="wall/index.html">Wall</a></h3>
+<p>All programs stand side by side at one scale, so you see each program grow. Select one, and it opens in its place while the others stay in view.</p>
+<p class="links"><a href="wall/index.html#base64.encode/0">Statement</a><a href="wall/index.html#base64.encode/6">Encode, step 6</a><a href="wall/index.html#base64.decode/2">Decode, step 2</a><a href="wall/index.html#semver.compare/1">An operation with one program</a></p>
+<div class="pair"><img src="shots/wall.webp" width="1440" height="900" alt="The statement in the design wall"><img src="shots/wall-6.webp" width="1440" height="900" alt="Step 6 of base64.encode in the design wall"></div>
+</section>
+<section class="one">
+<h3><a href="morph/index.html">Morph</a></h3>
+<p>One sheet of code and one slider. Drag it, and each program changes into the next one. The slider moves along the measured speed.</p>
+<p class="links"><a href="morph/index.html#base64.encode/0">Statement</a><a href="morph/index.html#base64.encode/6">Encode, step 6</a><a href="morph/index.html#base64.decode/2">Decode, step 2</a><a href="morph/index.html#semver.compare/1">An operation with one program</a></p>
+<div class="pair"><img src="shots/morph.webp" width="1440" height="900" alt="The statement in the design morph"><img src="shots/morph-6.webp" width="1440" height="900" alt="Step 6 of base64.encode in the design morph"></div>
+</section>
+<section class="one">
+<h3><a href="strata/index.html">Strata</a></h3>
+<p>Every line has the color of the step that wrote it. You see which lines stay, and which step replaced them.</p>
+<p class="links"><a href="strata/index.html#base64.encode/0">Statement</a><a href="strata/index.html#base64.encode/6">Encode, step 6</a><a href="strata/index.html#base64.decode/2">Decode, step 2</a><a href="strata/index.html#semver.compare/1">An operation with one program</a></p>
+<div class="pair"><img src="shots/strata.webp" width="1440" height="900" alt="The statement in the design strata"><img src="shots/strata-6.webp" width="1440" height="900" alt="Step 6 of base64.encode in the design strata"></div>
+</section>
+<section class="one">
+<h3><a href="essay/index.html">Essay</a></h3>
+<p>An illustrated article. You scroll through the steps, and the program and its chart change beside the text.</p>
+<p class="links"><a href="essay/index.html#base64.encode/0">Statement</a><a href="essay/index.html#base64.encode/6">Encode, step 6</a><a href="essay/index.html#base64.decode/2">Decode, step 2</a><a href="essay/index.html#semver.compare/1">An operation with one program</a></p>
+<div class="pair"><img src="shots/essay.webp" width="1440" height="900" alt="The statement in the design essay"><img src="shots/essay-6.webp" width="1440" height="900" alt="Step 6 of base64.encode in the design essay"></div>
+</section>
+<section class="one">
+<h3><a href="machine/index.html">Machine</a></h3>
+<p>The data in place of the text: change the input or turn single bits, and see what each program does with them.</p>
+<p class="links"><a href="machine/index.html#base64.encode/0">Statement</a><a href="machine/index.html#base64.encode/6">Encode, step 6</a><a href="machine/index.html#base64.decode/2">Decode, step 2</a><a href="machine/index.html#semver.compare/1">An operation with one program</a></p>
+<div class="pair"><img src="shots/machine.webp" width="1440" height="900" alt="The statement in the design machine"><img src="shots/machine-6.webp" width="1440" height="900" alt="Step 6 of base64.encode in the design machine"></div>
+</section>
+<h2>The other ten</h2>
+<p>These work too. A part of one can join your choice.</p>
+<div class="more">
+<section><a href="history/index.html"><img src="shots/history.webp" width="1440" height="900" alt=""></a><h3><a href="history/index.html">History</a></h3><p>The steps as a commit log, woven from the lines of the program.</p></section>
+<section><a href="lesson/index.html"><img src="shots/lesson.webp" width="1440" height="900" alt=""></a><h3><a href="lesson/index.html">Lesson</a></h3><p>A textbook page with notes beside the lines they explain.</p></section>
+<section><a href="rings/index.html"><img src="shots/rings.webp" width="1440" height="900" alt=""></a><h3><a href="rings/index.html">Rings</a></h3><p>The statement in the centre, each program a ring around it.</p></section>
+<section><a href="compare/index.html"><img src="shots/compare.webp" width="1440" height="900" alt=""></a><h3><a href="compare/index.html">Compare</a></h3><p>Any two programs side by side, with their common lines connected.</p></section>
+<section><a href="chart/index.html"><img src="shots/chart.webp" width="1440" height="900" alt=""></a><h3><a href="chart/index.html">Chart</a></h3><p>A chart of size and speed is the navigation.</p></section>
+<section><a href="table/index.html"><img src="shots/table.webp" width="1440" height="900" alt=""></a><h3><a href="table/index.html">Table</a></h3><p>One data sheet with a row for each step.</p></section>
+<section><a href="staircase/index.html"><img src="shots/staircase.webp" width="1440" height="900" alt=""></a><h3><a href="staircase/index.html">Staircase</a></h3><p>Each step is a stair: its height is code, its depth is speed.</p></section>
+<section><a href="deck/index.html"><img src="shots/deck.webp" width="1440" height="900" alt=""></a><h3><a href="deck/index.html">Deck</a></h3><p>Full-screen cards, one idea each, for a presentation.</p></section>
+<section><a href="race/index.html"><img src="shots/race.webp" width="1440" height="900" alt=""></a><h3><a href="race/index.html">Race</a></h3><p>The programs race in real time, or slowed down.</p></section>
+<section><a href="trail/index.html"><img src="shots/trail.webp" width="1440" height="900" alt=""></a><h3><a href="trail/index.html">Trail</a></h3><p>A mountain trail from hut to hut.</p></section>
+</div>
+</main>
+</html>

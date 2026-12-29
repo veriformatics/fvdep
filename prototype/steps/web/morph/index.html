@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fvdep steps</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="recursive-code.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="recursive-text.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <p class="brand">fvdep</p>
+  <nav id="operations" aria-label="Operations"></nav>
+  <label class="pick"><span class="sr">Operation</span><select id="operation-select"></select></label>
+</header>
+
+<main id="main">
+  <section id="head" aria-live="polite"></section>
+
+  <section id="sheet" aria-label="Program">
+    <div class="strip">
+      <p id="marks"></p>
+      <svg class="pegs" viewBox="0 0 220 14" aria-hidden="true"><rect x="0" y="2" width="44" height="10" rx="5"/><circle cx="110" cy="7" r="7"/><rect x="176" y="2" width="44" height="10" rx="5"/></svg>
+      <label id="gone-toggle"><input type="checkbox" id="gone"> Show removed lines</label>
+    </div>
+    <div id="scroller" tabindex="0" role="region" aria-label="Code">
+      <div id="rest"></div>
+      <div id="stage" aria-hidden="true" hidden></div>
+    </div>
+    <button id="below" type="button" hidden></button>
+  </section>
+
+  <section id="more"></section>
+
+  <section id="growth" aria-label="All steps" hidden></section>
+</main>
+
+<footer id="dock">
+  <div class="controls">
+    <div class="walk">
+      <button id="previous" type="button" class="button">Previous</button>
+      <button id="next" type="button" class="button strong">Next</button>
+    </div>
+    <p id="hint">Drag the marker, or press the arrow keys.</p>
+    <fieldset id="sizes"><legend>Input size</legend></fieldset>
+    <a id="compare" class="button" href="#">Compare all steps</a>
+  </div>
+  <div id="track">
+    <svg id="chart" aria-hidden="true"></svg>
+    <div id="stops"></div>
+    <div id="thumb" role="slider" tabindex="0" aria-label="Step" aria-orientation="horizontal"></div>
+    <p id="scale"></p>
+  </div>
+</footer>
+
+<script src="../data.js"></script>
+<script src="model.js"></script>
+<script src="stage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

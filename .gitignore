@@ -109,7 +109,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 coverage/
 *.lcov
 .nyc_output/
-# Prototype of the steps viewer: Lake's manifest (a path dependency alone) + the measured binary
+# Prototype of the steps viewer: Lake's manifest (a path dependency alone). Its transient bench.bin
+# stays unignored: offload ships the unignored files alone (measure.sh removes it at its end).
 prototype/steps/lake-manifest.json
-prototype/steps/bench.bin
-prototype/steps/bench.b64
+!prototype/steps/web/shots/*.webp

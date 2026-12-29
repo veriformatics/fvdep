@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>fvdep | Programs by speed and size</title>
+  <link rel="icon" href="data:,">
+  <link rel="preload" as="font" href="Sans.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <button class="skip" id="skip">Skip to the reader</button>
+  <main>
+    <section class="blueprint" aria-labelledby="statement">
+      <header class="bar">
+        <a id="home" class="brand" aria-label="fvdep home">
+          <svg width="30" height="30" viewBox="0 0 30 30" fill="currentColor" aria-hidden="true">
+            <path d="M2 22 8 7h5l-6 15Zm8 0L18 2h5l-8 20Z"/>
+            <circle cx="22.5" cy="18.5" r="4"/>
+          </svg>fvdep
+        </a>
+        <span class="slash" aria-hidden="true">/</span>
+        <div class="operation">
+          <label for="operations" id="chosen"></label>
+          <svg aria-hidden="true" class="icon" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5"/></svg>
+          <select aria-label="Choose operation" id="operations"></select>
+        </div>
+        <button class="view" id="view"></button>
+        <button class="view" id="expand"></button>
+      </header>
+      <h1 id="statement"></h1>
+      <div class="toolbar" id="toolbar">
+        <div class="axis"><b>Speed</b> in MB/s <span id="scale">(log scale)</span></div>
+        <div id="inputs" role="group" aria-label="Input size"></div>
+      </div>
+      <div id="stage"></div>
+      <div id="unmeasured"></div>
+      <div id="comparison" aria-live="polite"></div>
+    </section>
+    <section class="reader" aria-label="Statement and programs">
+      <nav class="bar" id="nav" aria-label="Visit steps"></nav>
+      <div id="page" tabindex="-1"></div>
+    </section>
+  </main>
+  <dialog id="notes" aria-label="Measurements">
+    <form method="dialog"><button aria-label="Close measurements" id="close"></button></form>
+    <div id="method"></div>
+  </dialog>
+  <script src="../data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

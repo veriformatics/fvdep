@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Assemble web/data.js for the viewers: Lean sources + content.json + the two records that
 measure.sh writes (measured.tsv: speed + memory; audit.jsonl: statements + axioms).
 Usage: python3 build.py   (from any directory; standard library alone)"""
@@ -93,6 +94,8 @@ def main() -> None:
         statement = operation["statement"]
         statement["lean"] = declaration(page, statement["relation"])
         statement["correctLean"] = declaration(page, statement["correct"])
+        if "bytes" in statement:
+            statement["bytes"]["lean"] = declaration(page, statement["bytes"]["correct"])
         statement["helpers"] = [
             {"name": n, "lean": declaration(page, n)} for n in statement["helpers"]
         ]

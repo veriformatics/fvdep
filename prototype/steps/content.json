@@ -49,6 +49,10 @@
     "only": {
      "theorem": "Steps.Proof.Encode.S1.only",
      "plain": "There is exactly one correct encoder: a program is correct exactly when it always gives the result of step 1."
+    },
+    "bytes": {
+     "correct": "CorrectByteEncoder",
+     "says": "Steps on byte arrays follow the same statement. The bytes of the result must be a text, in UTF-8, that is the base64 text of the input."
     }
    },
    "steps": [
@@ -119,16 +123,8 @@
     "says": "A decoder is correct when it returns some bytes exactly when the text is the base64 text of those bytes.",
     "clauses": [
      {
-      "plain": "The decoder returns these bytes",
-      "lean": "decode text = some bytes"
-     },
-     {
-      "plain": "exactly when",
-      "lean": "↔"
-     },
-     {
-      "plain": "the text is the base64 text of these bytes. This is the statement of base64.encode.",
-      "lean": "IsBase64 text bytes"
+      "plain": "The decoder returns some bytes exactly when the text is the base64 text of these bytes. For every other text it returns nothing. “Base64 text” has the meaning that the statement of base64.encode gives it.",
+      "lean": "decode text = some bytes ↔ IsBase64 text bytes"
      }
     ],
     "helpers": [
@@ -142,6 +138,10 @@
     "only": {
      "theorem": "Steps.Proof.Decode.S1.only",
      "plain": "There is exactly one correct decoder: a program is correct exactly when it always gives the result of step 1."
+    },
+    "bytes": {
+     "correct": "CorrectByteDecoder",
+     "says": "Steps on byte arrays follow the same statement. The program returns some bytes exactly when the input is a text, in UTF-8, that is the base64 text of those bytes."
     }
    },
    "steps": [
