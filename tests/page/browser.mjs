@@ -43,7 +43,7 @@ function serve(instead = {}) {
 async function launch(program) {
   const profile = await mkdtemp(join(tmpdir(), "page-"));
   const child = spawn(program, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check",
-    "--disable-background-networking", "--disable-component-update", "--force-color-profile=srgb", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+    "--disable-background-networking", "--disable-component-update", "--force-color-profile=srgb", "--disable-features=BackForwardCache", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   let told = "";
   const address = await new Promise((done, fail) => {
     child.stderr.on("data", (d) => { told += d; const m = told.match(/DevTools listening on (ws:\S+)/); if (m) done(m[1]); });
@@ -148,6 +148,11 @@ async function tab(chrome, base, { width = 1440, height = 900, still = false, sl
       const at = await run((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
     },
+    /** Another width of the window, drawn. */
+    async wide(width) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 });
+      await run(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    },
     text: (selector) => run((s) => [...document.querySelectorAll(s)].map((n) => n.innerText).join("\n"), selector),
     async close() {
       chrome.listeners.delete(listen);
@@ -189,6 +194,10 @@ const CASES = {
     check(await hash(t) === at(encode), "the short address is not replaced by the full one: " + await hash(t));
     check(await t.run(inWindow, ".says"), "the sentence that says when a program is correct is not on the first screen");
     check((await t.text(".says")).startsWith(encode.statement.blocks[0].rows[0].says), "another sentence comes first");
+    const proofs = [...new Set([...encode.statement.blocks, ...encode.statement.bytes].flatMap((b) => b.rows.flatMap((r) => r.needs.map((n) => n.file))))];
+    check(proofs.length && proofs.every((f) => f), "no proof behind the reasons");
+    check(await t.run((names) => names.every((name) => document.querySelector('.notes a[href$="/' + name + '"]')), proofs), "no way to the proofs that each part is needed: " + proofs);
+    check((await t.text(".covers")).includes("not proven"), "nothing says that the page's own scripts are not proven");
     for (const name of ["Sheet Sans", "Sheet Mono"]) check(await t.run((n) => [...document.fonts].some((f) => f.family.replaceAll('"', "") === n && f.status === "loaded"), name), name + " is not loaded");
   },
   async "step.deep-link"(t) {
@@ -277,6 +286,38 @@ const CASES = {
     await t.rest();
     check(await hash(t) === at(encode, 3), "Forward");
   },
+  async "places.inside-a-step"(t) {
+    // Back and Forward return to where the reader was, not to the head of the step.
+    const go = async (way) => { await t.run((w) => history[w](), way); await t.rest(); return t.run(() => scrollY); };
+    const down = async (by) => { await t.run((y) => scrollTo(0, scrollY + y), by); return t.run(() => scrollY); };
+    await t.open(at(encode, 3));
+    const third = await down(300);
+    await t.key("ArrowRight");
+    await t.rest();
+    const fourth = await down(120);
+    near(await go("back"), third, 2, "Back in a step");
+    const again = await down(40);
+    near(await go("forward"), fourth, 2, "Forward in a step");
+    near(await go("back"), again, 2, "Back in a step that the reader left twice");
+    await go("forward");
+    await down(60);
+    await t.key("Escape");
+    await t.rest();
+    near(await go("back"), fourth + 60, 2, "Back after the way to the statement");
+    const later = await down(30);
+    // To another document and back: the page is loaded anew.
+    await t.send("Page.navigate", { url: "about:blank" });
+    await pause(300);
+    await t.run(() => history.back());
+    for (let n = 0; n < 50 && !(await t.run(() => !!document.querySelector("tbody.open")).catch(() => false)); n++) await pause(100);
+    await t.rest();
+    check(await hash(t) === at(encode, 4), "Back from another page opens " + await hash(t));
+    near(await t.run(() => scrollY), later, 2, "Back from another page");
+    // An address that the reader types is a new place: the change of the step comes into view.
+    await t.run((h) => { location.hash = h; }, at(encode, 5));
+    await t.rest();
+    check(await t.run(inWindow, "tbody.open .rowlink") && await t.run(inWindow, "#rest .mark"), "a typed address does not show its step");
+  },
   async "places.unknown"(t) {
     for (const [address, word] of [["#base64.encode/nothing", "nothing"], ["#base64.encode@9.9.9", "9.9.9"], ["#base32.encode", "base32.encode"]]) {
       await t.open("");
@@ -284,6 +325,31 @@ const CASES = {
       const says = await t.text("#sheet");
       check(says.includes(word) && !(await t.run(() => document.querySelector("#statement"))), address + ": " + says.slice(0, 200));
       check(await t.run(() => document.querySelectorAll('#sheet a[href^="#"]').length > 0), address + ": no way on");
+    }
+  },
+  async "numbers.named"(t) {
+    // V4: a time says to which input it belongs. Where a sheet measures several kinds of input, it names the kind too:
+    // in what stays on the screen beside an open program, and in the short comparison.
+    const low = (text) => text[0].toLowerCase() + text.slice(1);
+    for (const s of DATA.sheets.filter((s) => s.measured.cases)) {
+      const kinds = [...new Set(s.measured.cases.map((c) => c.group))];
+      await t.open(at(s, s.steps.length));
+      for (const width of [1440, 1024, 390]) {
+        await t.wide(width);
+        const groups = await t.run(() => [...document.querySelectorAll("[data-group]")].map((b) => b.dataset.group));
+        for (const group of groups.length ? groups : [null]) {
+          if (group) await t.run((g) => document.querySelector('[data-group="' + CSS.escape(g) + '"]').click(), group);
+          const shown = s.measured.cases.filter((c) => !group || c.group === group), where = at(s, s.steps.length) + ", " + width + " pixels" + (group ? ", " + group : "") + ": ";
+          // The memory's own input stands beside it too: it answers for no time.
+          const names = (await t.run(() => [...document.querySelectorAll(".against dt")].map((n) => n.innerText))).filter((n) => !n.startsWith("Memory"));
+          check(new Set(names).size === names.length && names.length === shown.length, where + "two inputs under one name: " + names.join(" | "));
+          const held = await t.text(width < 500 ? "tbody.open .summary .time" : ".ledger > thead :is(.over:not(.memory), .time)"), short = await t.text(".against h3") + " | " + names.join(" | ");
+          const chosen = width > 1080 ? shown : [shown.find((c) => c.name === s.measured.memory.case) || shown[0]];
+          for (const c of chosen) check(held.includes(c.label) || held.includes(low(c.label)), where + "no input “" + c.label + "” beside the open program: " + held);
+          if (kinds.length > 1) for (const c of chosen) check(held.includes(c.group) || held.includes(low(c.group)), where + "no kind of input beside the open program: " + held);
+          if (kinds.length > 1) for (const c of shown) check(short.includes(low(c.group)), where + "no kind of input in the short comparison: " + short);
+        }
+      }
     }
   },
   async "size.320"(t) {
@@ -297,6 +363,20 @@ const CASES = {
     }
     await t.open("");
     check(await t.run(() => document.scrollingElement.scrollWidth) <= 320, "the list is too wide");
+  },
+  async "size.titles"(t) {
+    // V5: the title + the standard stay on the screen, whole, on each side of each change of the layout.
+    for (const s of DATA.sheets) {
+      await t.open(at(s));
+      for (const width of [1440, 1081, 1080, 761, 760, 390]) {
+        await t.wide(width);
+        const cut = await t.run(() => {
+          const band = document.querySelector("#mast").getBoundingClientRect(), place = document.querySelector("#mast .place"), box = place.getBoundingClientRect();
+          return [...place.querySelectorAll("*")].some((n) => n.scrollWidth > n.clientWidth + 1) || box.top < band.top || box.bottom > band.bottom;
+        });
+        check(!cut, at(s) + ", " + width + " pixels: the title or the standard is cut: " + await t.text("#mast .place"));
+      }
+    }
   },
   async "size.targets"(t) {
     await t.open(at(encode, 7));
@@ -317,6 +397,41 @@ const CASES = {
     await t.rest();
     check(await hash(t) === at(encode, 3) && await t.run(() => document.activeElement.dataset.key) === "next", "the focus leaves the control that the reader used");
     check((await t.text("#said")).includes("Step 3 of"), "the new step is not announced");
+  },
+  async "text.contrast"(t) {
+    // A1: 4.5 to 1, or 3 to 1 for large text, against the colour that lies behind the letters.
+    for (const [place, open] of [["", false], [at(encode), true], [at(encode, 7), true], [at(sheet("semver.compare"), 2), true], ["#nothing", false]]) {
+      await t.open(place);
+      if (open) await t.run(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+      await t.run(() => document.querySelector("#removed")?.click());
+      await t.rest();
+      const [seen, faint] = await t.run(() => {
+        const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
+        const light = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const over = (top, below) => [0, 1, 2].map((i) => top[i] * top[3] + below[i] * (1 - top[3]));
+        const faint = new Set(), walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let seen = 0;
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const box = n.parentElement, s = getComputedStyle(box), range = document.createRange();
+          range.selectNodeContents(n);
+          const at = range.getBoundingClientRect();
+          if (!n.data.trim() || at.width < 2 || at.height < 2 || s.visibility === "hidden" || box.closest(".sr, .skip, noscript")) continue;
+          const layers = [];
+          let opacity = 1;
+          for (let e = box; e; e = e.parentElement) { const c = getComputedStyle(e); layers.unshift(rgb(c.backgroundColor)); opacity *= Number(c.opacity); }
+          // The tint of a changed part lies behind its letters, in an element beside them.
+          const tint = box.closest(".line")?.querySelector(".tint");
+          if (tint) layers.push(rgb(getComputedStyle(tint).backgroundColor));
+          const back = layers.reduce((below, top) => over(top, below), [255, 255, 255]);
+          const [a, b] = [light(over([...rgb(s.color).slice(0, 3), rgb(s.color)[3] * opacity], back)), light(back)].sort((x, y) => y - x);
+          const size = parseFloat(s.fontSize), large = size >= 24 || (size >= 18.66 && Number(s.fontWeight) >= 700);
+          seen++;
+          if ((a + 0.05) / (b + 0.05) < (large ? 3 : 4.5)) faint.add(((a + 0.05) / (b + 0.05)).toFixed(2) + " " + box.tagName + "." + box.className + " “" + n.data.trim().slice(0, 24) + "”");
+        }
+        return [seen, [...faint].slice(0, 8)];
+      });
+      check(seen > 5 && !faint.length, (place || "the list") + ": of " + seen + " texts too faint: " + faint.join("; "));
+    }
   },
   async "copy.whole-file"(t) {
     await t.open(at(encode, 3));
@@ -392,6 +507,23 @@ async function retracted(t) {
   check((await t.text(".proof-of")).startsWith("Version retracted") && (await t.text(".proof-of summary")) === "Read the proof", "the open step says " + await t.text(".proof-of"));
 }
 
+// Two versions of one operation; the newer one has the library's own program alone (a new operation starts so).
+const versions = { ...DATA, sheets: [{ ...encode, current: "1.2.0" }, { ...encode, version: "1.2.0", current: "1.2.0", steps: encode.steps.slice(0, 1) }] };
+async function newer(t) {
+  await t.open("#base64.encode");
+  check(await hash(t) === "#base64.encode@1.2.0" && await t.run(() => !document.querySelector(".notice")), "the short address opens " + await hash(t));
+  const table = await t.text("#steps");
+  check(table.includes("The only program so far") && !table.includes("Press"), "one program alone: " + table.slice(0, 120));
+  await t.key("ArrowRight");
+  await t.rest();
+  check(await hash(t) === "#base64.encode@1.2.0/contract" && await t.run(() => !document.querySelector(".against, .key-ticks .before, #removed")), "one program alone is compared with another one");
+  check(!(await t.text(".program")).includes("Each later step"), "one program alone speaks of later ones");
+  await t.open("#base64.encode@1.1.0");
+  check((await t.text(".notice")).includes("newer version") && await t.run(() => document.querySelector(".notice a").getAttribute("href")) === "#base64.encode", "an older version does not name the newer one");
+  await t.click(".notice a");
+  check(await hash(t) === "#base64.encode@1.2.0", "the way to the newer version opens " + await hash(t));
+}
+
 const chrome = [process.env.FVDEP_CHROME, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => p && existsSync(p));
 if (!chrome) {
   console.log("SKIP page.browser: no Chrome on this host (FVDEP_CHROME)");
@@ -436,7 +568,7 @@ if (process.argv[2] === "--times") {
 
 const only = process.argv[2] || "";
 const server = await serve(), served = addressOf(server);
-const older = await serve({ "data.js": Buffer.from("window.STEPS = " + JSON.stringify(past) + ";\n") });
+const [older, two] = await Promise.all([past, versions].map((data) => serve({ "data.js": Buffer.from("window.STEPS = " + JSON.stringify(data) + ";\n") })));
 const browser = await launch(chrome);
 let failed = 0, ran = 0;
 const OPTIONS = { "motion.glide": { slow: 8 }, "motion.head-stays": { slow: 4 }, "motion.reduced": { still: true }, "size.320": { width: 320, height: 640 }, "size.targets": { width: 390, height: 844 } };
@@ -458,10 +590,11 @@ async function one(name, body, base) {
 try {
   for (const [name, body] of Object.entries(CASES)) await one(name, body, served);
   await one("history.retracted", retracted, addressOf(older));
+  await one("versions.newer", newer, addressOf(two));
   for (const name of ["statement.first-screen", "step.deep-link", "keys.arrows"]) await one("file." + name, CASES[name], pathToFileURL(PAGE).href);
 } finally {
   await browser.close();
-  [server, older].forEach(stop);
+  [server, older, two].forEach(stop);
 }
 console.log("page.browser: " + ran + " cases, " + failed + " failed");
 process.exit(failed || !ran ? 1 : 0);

@@ -163,7 +163,7 @@ class PageCopy:
         self.output = self.steps / "page/data.js"
         self.env = {"PATH": os.devnull, "LC_ALL": "C.UTF-8"}
         # P1: no build caches or binaries, only the public files of the input tree.
-        tracked = run("git", "ls-files", "-z", "--", *LIBRARY, "steps").decode().split("\0")
+        tracked = run("git", "ls-files", "-z", "--", *LIBRARY, "steps", "docs/verification-profile.json").decode().split("\0")
         for rel in filter(None, tracked):
             dst = self.root / rel
             dst.parent.mkdir(exist_ok=True, parents=True)

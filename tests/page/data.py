@@ -5,9 +5,12 @@ Usage: python3 -I tests/page/data.py"""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import sys
+import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -32,7 +35,7 @@ def case(f: Callable[[], None]) -> Callable[[], None]:
 def fails(f: Callable[[], Any], says: str) -> None:
     try:
         f()
-    except series.Bad as bad:
+    except (series.Bad, sentences.Bad) as bad:
         assert says in str(bad), bad
         return
     raise AssertionError(f"no finding: {says}")
@@ -99,14 +102,81 @@ def the_mark_of_a_proof() -> None:
         asked, sources, impl, shape = {"impl": "X.f"}, {"impl_sources": "1"}, "X.f", "fn"
 
     good: Any = Asked()
-    mark, why = page.proven(good, row, "p/1", contract)
+    mark, why = page.proven(good, row, "p/1", "p/1", contract)
     assert not why and mark["equation"] == "X.f = X.f" and mark["by"] == "oneResult", mark
     for wrong in (None, row | {"request": {"impl": "X.g"}}, row | {"digests": {"impl_sources": "9"}}, row | {"digests": {}}):
-        mark, why = page.proven(good, wrong, "p/1", contract)
+        mark, why = page.proven(good, wrong, "p/1", "p/1", contract)
         assert mark == {"why": page.UNPROVEN} and why, wrong
+    mark, why = page.proven(good, row, "p/1", "p/2", contract)  # the row of another verification profile (U15 R1b)
+    assert mark == {"why": page.UNPROVEN} and "p/1" in why and "p/2" in why, (mark, why)
     good.shape = "abi"  # a program over byte arrays: the shape around the contract's program, the theorem about bytes
-    mark, why = page.proven(good, row, "p/1", {"spec": "X.f", "abi": "A.encoder"})
+    mark, why = page.proven(good, row, "p/1", "p/1", {"spec": "X.f", "abi": "A.encoder"})
     assert (mark["equation"], mark["by"]) == ("X.f = A.encoder X.f", "oneResultBytes"), mark
+
+
+@case
+def the_sentences() -> None:
+    """What steps/sentences.py finds in the pieces of a statement, and which sentences hold each of its parts."""
+    stated = json.loads((page.record.RECORDS / "statements.json").read_text(encoding="utf-8"))
+    read, base, full = sentences.told, "Fvdep.Base64.Rfc4648.V1_1_0", "Fvdep.Base64.Rfc4648.V1_1_0.IsBase64"
+    lead, rows = read(base)["IsBase64"]
+
+    def found(table: dict[str, Any], record: dict[str, Any] = stated) -> list[str]:
+        def told(module: str) -> dict[str, Any]:
+            return table if module == base else read(module)
+
+        sentences.told = told
+        try:
+            return sentences.check(record)
+        finally:
+            sentences.told = read
+
+    assert found({"IsBase64": (lead, rows)}) == []
+    assert found({}) == [f"{full}: a statement without sentences"]
+    for pieces in (rows[:-1], (*rows[:-1], sentences.Sentence("pads < 5", "x"))):
+        [line] = found({"IsBase64": (lead, pieces)})
+        assert line.startswith(f"{full}: the pieces are not the definition"), line
+    assert found({"IsBase64": (lead, rows), "gone": (lead, rows)}) == [f"{base}.toml: no statement uses gone"]
+    fewer = stated | {"needs": [n for n in stated["needs"] if (n["statement"], n["part"]) != (full, 5)]}
+    assert found({"IsBase64": (lead, rows)}, fewer) == [f"{full}: 4 parts, 5 of them between its sentences"]
+
+    known = sentences.definitions(stated)
+    numbers = "[a.major, a.minor, a.patch] {} [b.major, b.minor, b.patch]"
+    assert sentences.parts(known["Fvdep.Semver.Compare.V1_1_0.Precedes"]) == [
+        (numbers.format("<"), 0, 0), (numbers.format("="), 1, 1), ("a.pre ≠ []", 1, 1), ("b.pre = []", 1, 1),
+        ("List.Lex LowerIdent a.pre b.pre", 2, 2)]
+    # An "exactly when" is one part: the "and" of its right side joins none.
+    assert sentences.parts(known["Fvdep.Base64.Decode.V1_1_0.CorrectBytes"]) == [
+        ("decode input = some output ↔ ∃ text : String, input = text.toUTF8 ∧ IsBase64 standard text.toList output.data.toList", 0, 0)]
+    assert [p for p, *_ in sentences.parts(known["Fvdep.Semver.Compare.V1_1_0.Correct"])] == [
+        "compare a b = .lt ↔ Precedes a b", "compare a b = .gt ↔ Precedes b a"]
+    assert sentences.joints("(a ↔ b ∧ c) ∧ d ∨ e") == [12, 16] and sentences.joints("a ∧ (b ∨ c) ↔ d") == []
+    assert sentences.split("/-- A\n  doc. -/\ndef f (n : Nat := 1) :\n    Nat :=\n  n") == ("A doc.", "def f (n : Nat := 1) :\n    Nat :=", "\n  n")
+    assert sentences.split("def f : Nat → Nat\n  | 0 => 1\n  | n => n") == ("", "def f : Nat → Nat\n  ", "| 0 => 1\n  | n => n")
+    assert sentences.split("structure X where\n  a : Nat")[1:] == ("structure X where", "\n  a : Nat")
+    fails(lambda: sentences.split("def f : Nat"), "without a body")
+
+
+@case
+def the_files_of_the_sentences() -> None:
+    good = 'schema = 1\n[A]\nlead = "l"\n[[A.sentence]]\nlean = "a"\nsays = "b"\n'
+    home = sentences.HERE
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "sentences").mkdir()
+        sentences.HERE = Path(tmp)
+        try:
+            def told(text: str) -> dict[str, Any]:
+                (Path(tmp) / "sentences/M.toml").write_text(text, encoding="utf-8")
+                return sentences.told("M")
+
+            assert told(good) == {"A": ("l", (sentences.Sentence("a", "b"),))} and sentences.told("N") == {}
+            for text in (good.replace("schema = 1", "schema = 2"), good.replace("schema = 1\n", "")):
+                fails(lambda text=text: told(text), "schema 1 is the only one")
+            for text in (good.replace('says = "b"\n', ""), good + 'more = "c"\n', good.replace('lead = "l"\n', 'lead = "l"\nmore = "c"\n'), good.replace('"b"', '" "'), good.replace('lead = "l"\n', ""),
+                         'schema = 1\n[A]\nlead = "l"\nsentence = []\n'):
+                fails(lambda text=text: told(text), "a lead + sentences")
+        finally:
+            sentences.HERE = home
 
 
 @case
@@ -157,6 +227,7 @@ def the_pictures() -> None:
     assert [p["to"] for p in told["pieces"]] == ["\\$", "a", "\\n"]
     assert [p["to"] for p in page.characters(["-a"], "\\x2da")["pieces"]] == ["\\x2d", "a"]
     fails(lambda: page.characters(["ab"], "a"), "does not become")
+    fails(lambda: page.characters(["a"], "ab"), "is left")
     drawn = page.figure("semver.parse", [{"args": ["1.0.0-beta.2+05"], "answer": V}, {"args": ["1.0.0"], "answer": V | {"pre": [], "build": []}},
                                          {"args": ["01.0.0-beta.2+05.06"], "refused": True}])
     assert drawn and len(drawn["pieces"]) == 11 and page.figure("a.b", []) is None, drawn
@@ -218,25 +289,53 @@ def the_theorems() -> None:
     fails(lambda: page.only(contract, still_open), "oneResult is not proven")
 
 
+def made_with(path: str, change: Callable[[Any], Any]) -> tuple[dict[str, Any], list[str], list[str]]:
+    """The page's data where one JSON file of the tree says something else."""
+    read, changed = page.text_of, path
+
+    def text_of(path: str) -> str:
+        return json.dumps(change(json.loads(read(path)))) if path == changed else read(path)
+
+    page.text_of = text_of
+    try:
+        return page.made()
+    finally:
+        page.text_of = read
+
+
+@case
+def another_verification_profile() -> None:
+    """This tree checks under a new profile, the record is made under the old one: no step has a mark."""
+    data, wrong, _ = made_with("docs/verification-profile.json", lambda p: p | {"id": "x/9"})
+    steps = [s for sheet in data["sheets"] for s in sheet["steps"]]
+    assert len(wrong) == len(steps) and all("x/9" in line for line in wrong), wrong[:2]
+    assert {s["proven"].get("why") for s in steps} == {page.UNPROVEN} and not any(s["use"] for s in steps)
+
+
+@case
+def a_missing_file() -> None:
+    """The finding names the file, not the fault alone."""
+    real, told = page.text_of, io.StringIO()
+
+    def gone(path: str) -> str:
+        return real("docs/nowhere.json" if path == "docs/verification-profile.json" else path)
+
+    page.text_of = gone
+    try:
+        with contextlib.redirect_stdout(told):
+            rc = page.main(["--check"])
+    finally:
+        page.text_of = real
+    assert rc == 1 and "docs/nowhere.json" in told.getvalue(), (rc, told.getvalue())
+
+
 @case
 def a_retracted_version() -> None:
     """Its sheet = history: no proof mark, no mark on a number, no way to use a program (V9), and never the current one."""
-    key, read = ("base64.encode", "1.1.0"), page.text_of
-
-    def with_notice(path: str) -> str:
-        text = read(path)
-        if path != "index.json":
-            return text
-        index = json.loads(text)
-        index["notices"].append({"id": key[0], "version": key[1], "reason": "r", "replacement": None})
-        return json.dumps(index)
-
+    key = ("base64.encode", "1.1.0")
+    notice = {"id": key[0], "version": key[1], "reason": "r", "replacement": None}
     before, *_ = page.made()
-    page.text_of = with_notice
-    try:
-        data, wrong, _ = page.made()
-    finally:
-        page.text_of = read
+    data, wrong, _ = made_with("index.json", lambda index: index | {"notices": [*index["notices"], notice]})
     assert not wrong, wrong
     [(old, new)] = [(a, b) for a, b in zip(before["sheets"], data["sheets"], strict=True) if a != b]
     assert (new["id"], new["version"], new["current"]) == (*key, None) and new["notice"]["reason"] == "r", new["current"]

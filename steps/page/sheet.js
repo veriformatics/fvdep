@@ -31,8 +31,9 @@ const outside = (href, ...text) => h("a", { href, rel: "noreferrer" }, ...text);
 const fileLink = ({ file, line }, text = file) => outside(repository + "/blob/main/" + file + (line ? "#L" + line : ""), text);
 const code = (...text) => h("code", {}, ...text);
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
+const low = (text) => text[0].toLowerCase() + text.slice(1);
 /** What the first call of a memory measurement takes, in a sentence: "400,004 bytes of correct text", "one text with long identifiers". */
-const amount = ({ label, of }) => label[0].toLowerCase() + label.slice(1) + (of ? (/^\d/.test(label) ? " of " : " with ") + of : "");
+const amount = ({ label, of }) => low(label) + (of ? (/^\d/.test(label) ? " of " : " with ") + of : "");
 /** The name of an input, with its number to the fore. */
 const label = (text) => { const m = text.match(/^([\d,]+) (.+)$/); return m ? [h("b", {}, m[1]), " " + m[2]] : h("b", {}, text); };
 
@@ -187,10 +188,16 @@ function clauses(s, block, { main = false, wide = false } = {}) {
       third ? h("td", { class: "needs", role: "cell" }, needs(row)) : null))));
 }
 
+/** Where the theorems stand behind "why each part is needed". */
+function reasons(s) {
+  const files = [...new Set([...s.statement.blocks, ...s.statement.bytes].flatMap((b) => b.rows.flatMap((row) => row.needs.map((n) => n.file))))];
+  return files.length ? [" Lean proves why each part is needed: ", files.map((file, i) => [i ? ", " : "", fileLink({ file })]), "."] : null;
+}
+
 const words = (s) => s.statement.words.length ? h("section", { class: "words" }, h("h3", {}, "Words in the statement"), s.statement.words.map((w) =>
   h("details", { id: "def-" + w.name }, h("summary", {}, code(w.name), h("span", {}, prose(w.doc))), h("pre", {}, h("code", {}, lean(w.lean, { link: wordLink(s) })))))) : null;
 
-const about = (s) => h("section", { class: "notes" }, h("h3", {}, "Notes in the contract"), h("p", {}, "The contract is the Lean file of this specification: ", fileLink(s), "."), h("div", { class: s.about.join("").length > 700 && "long" }, s.about.map((p) => h("p", {}, prose(p)))));
+const about = (s) => h("section", { class: "notes" }, h("h3", {}, "Notes in the contract"), h("p", {}, "The contract is the Lean file of this specification: ", fileLink(s), ".", reasons(s)), h("div", { class: s.about.join("").length > 700 && "long" }, s.about.map((p) => h("p", {}, prose(p)))));
 
 const exampleTable = (s) => h("section", { class: "examples" }, h("h2", {}, "Examples"), h("table", { role: "table" },
   h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, ["Input", "Result", "Why"].map((t) => h("th", { scope: "col", role: "columnheader" }, t)))),
@@ -218,6 +225,10 @@ function columns(s) {
   if (!cases.some((c) => c.name === chosen)) chosen = (cases.find((c) => c.name === s.measured.memory?.case) || cases[0])?.name;
   return cases.filter((c) => c.name === chosen);
 }
+
+const groupsOf = (cases) => [...new Set(cases.map((c) => c.group))];
+/** What kind of input these cases have in common ("correct text"), on a sheet that measures other kinds too. */
+const kindOf = (s, cases) => (groupsOf(cases).length === 1 && groupsOf(s.measured.cases).length > 1 ? low(cases[0].group) : "");
 
 /** Where a number stands on an axis that all columns of a table share: each has its largest number near the right
  * end, and the same width is the same factor everywhere. */
@@ -260,16 +271,17 @@ function steps(s) {
   const memory = memoryOf.map((c) => c?.kib);
   const timeSpan = spans(times), memorySpan = spans([memory]);
   const longest = Math.max(...s.steps.map((x) => x.program.lines));
-  const groups = [...new Set(shown.map((c) => c.group))];
+  const groups = groupsOf(shown);
   const small = narrow.matches; // a phone: the lines + the memory stand in the open row alone
   const deep = !shown.length ? 1 : groups.length > 1 ? 3 : 2;
+  const one = shown.length === 1, kind = kindOf(s, shown);
   const head = h("thead", {},
     h("tr", {}, h("th", { scope: "col", rowspan: deep, class: "step" }, "Step"), small ? null : h("th", { scope: "col", rowspan: deep, class: "lines" }, "Lines"),
-      shown.length ? [h("th", { scope: "colgroup", colspan: shown.length, class: "over" }, "Measured time", h("small", {}, " for " + s.measured.per)),
+      shown.length ? [h("th", { scope: "colgroup", colspan: shown.length, class: "over" }, "Measured time", h("small", {}, " for " + s.measured.per + (kind && !one ? ", " + kind : ""))),
         small ? null : h("th", { scope: "col", class: "over memory", rowspan: deep - 1 }, "Measured memory")] : null,
       h("th", { scope: "col", rowspan: deep, class: "proof" }, "Proof")),
     deep > 2 ? h("tr", {}, groups.map((g) => h("th", { scope: "colgroup", colspan: shown.filter((c) => c.group === g).length, class: "over" }, g))) : null,
-    shown.length ? h("tr", {}, shown.map((c) => h("th", { scope: "col", class: "time" }, h("span", { class: "case" }, h("span", {}, label(c.label)), h("small", {}, c.unit)))),
+    shown.length ? h("tr", {}, shown.map((c) => h("th", { scope: "col", class: "time" }, h("span", { class: "case" }, h("span", {}, label(c.label)), h("small", {}, [one && kind, c.unit].filter(Boolean).join(", "))))),
       small ? null : h("th", { scope: "col", class: "memory" }, h("span", { class: "case" }, h("span", {}, label(first.label)), h("small", {}, [first.of, known(memory).length && "MiB"].filter(Boolean).join(", "))))) : null);
   const body = s.steps.map((x, i) => {
     const open = x === current;
@@ -277,7 +289,8 @@ function steps(s) {
       h("th", { scope: "row" }, h("a", { class: "rowlink", "data-key": open ? "row" : "row" + i, href: linkOf(s, open ? null : x), "aria-expanded": String(open) },
         h("span", { class: "switch" }), sr("Step "), h("span", { class: "count" }, i + 1), h("span", {}, x.title))),
       small ? null : h("td", { class: "lines" }, h("div", {}, bar(x.program.lines / longest), h("span", {}, x.program.lines))),
-      shown.length ? [shown.map((c, k) => h("td", { class: "time" }, reading(times[k], i, timeSpan, timeOf[k][i], small && c.unit))),
+      shown.length ? [shown.map((c, k) => h("td", { class: "time" }, reading(times[k], i, timeSpan, timeOf[k][i], small && c.unit),
+          small && open ? h("small", { class: "of" }, [kind, low(c.label)].filter(Boolean).join(", ")) : null)),
         small ? null : h("td", { class: "memory" }, reading(memory, i, memorySpan, memoryOf[i]))] : null,
       h("td", { class: "proof" }, x.proven.why ? h("small", {}, x.proven.why) : proven())),
     open ? h("tr", { class: "expanded" }, h("td", { colspan: (small ? 2 : 3) + shown.length + (small || !shown.length ? 0 : 1) }, detail(s, x, i))) : null);
@@ -293,7 +306,7 @@ const whyUnmeasured = (s) => [s.measured.why, s.stepsOf ? [". ", h("a", { href: 
 
 /** Which numbers stand in the table: a group of inputs, and on a small screen one input. */
 function choice(s) {
-  const groups = [...new Set((s.measured.cases || []).map((c) => c.group))], cases = inView(s), one = new Set(cases.map((c) => c.group)).size < 2;
+  const groups = groupsOf(s.measured.cases || []), cases = inView(s), one = groupsOf(cases).length < 2;
   return [cases.length < (s.measured.cases || []).length ? h("div", { class: "choice", role: "group", "aria-label": "Time for" }, groups.map((g) =>
     h("button", { type: "button", "data-group": g, "aria-pressed": String(g === group) }, g))) : null,
   medium.matches && cases.length > 1 ? h("label", { class: "one-case" }, "Time for ", h("select", { "data-key": "case" }, cases.map((c) =>
@@ -310,7 +323,7 @@ function legend(s, shown) {
   return h("footer", { class: "legend" },
     h("p", {}, h("strong", {}, "Inputs. "), s.measured.inputs,
       lists.length ? " Step" + (lists.length > 1 ? "s " + lists[0] + (lists.length > 2 ? " to " : " and ") + lists.at(-1) + " work" : " " + lists[0] + " works") + " on lists: the numbers include the change from a byte array to a list and back." : null,
-      out.map((why) => [" “Not measured”: ", why[0].toLowerCase() + why.slice(1), " Another machine showed this before the run."])),
+      out.map((why) => [" “Not measured”: ", low(why), " Another machine showed this before the run."])),
     h("p", {}, h("strong", {}, "Dots. "), "Compare the dots inside one column. The largest value of the column is at its right. From one vertical line to the next one at its left, the value is ten times smaller. A horizontal line through a dot goes from the lowest to the highest time of 8 processes."),
     h("p", {}, h("strong", {}, "Numbers. "), "Each time is the median of 8 processes, one in each of 8 passes over all programs. “Unsteady” means that these 8 differ too much for a comparison. Memory is how much the first call raised the peak memory of its process, the median of 3 processes. Lines are lines of code, without comments and empty lines."),
     s.notice ? null : h("p", {}, h("strong", {}, "Marks. "), h("b", { class: "near" }, "Bold"), ": within 10% of the lowest time in its column. ", h("b", { class: "best" }, "Bold and underlined"), ": fastest measured here for this input. Every other measured program took over 10% longer in all 8 passes. A column with an unsteady time has no marks.",
@@ -345,13 +358,14 @@ const aloneFor = (t, c, i) => "no comparison: " + { this: "this time is unsteady
 function against(s, x, i) {
   const before = s.steps[i - 1]?.measured, now = x.measured;
   if (!before || before.why || now.why) return null;
-  const told = inView(s).map((c) => {
+  const cases = inView(s), kind = kindOf(s, cases);
+  const told = cases.map((c) => {
     const t = now.times[c.name], old = before.times[c.name];
-    return [label(c.label), t.why ? "not measured" : old.why ? "step " + i + " is not measured here" : t.change ? t.change.replace(/ (as|from) the step before$/, "") : alone(t, i)];
+    return [[label(c.label), !kind && kindOf(s, [c]) ? ", " + kindOf(s, [c]) : null], t.why ? "not measured" : old.why ? "step " + i + " is not measured here" : t.change ? t.change.replace(/ (as|from) the step before$/, "") : alone(t, i)];
   });
   const main = s.measured.memory.case, m = now.memory[main], old = before.memory[main], { of } = s.measured.memory.first[main];
   if (m?.text && old?.text) told.push([[h("b", {}, "Memory"), of ? ", " + of : null], old.text === m.text ? m.text + " MiB, as before" : old.text + " to " + m.text + " MiB"]);
-  return h("section", { class: "against" }, h("h3", {}, "Measured against step " + i), h("dl", {}, told.map(([what, text]) => [h("dt", {}, what), h("dd", {}, text)])));
+  return h("section", { class: "against" }, h("h3", {}, "Measured against step " + i, kind ? h("small", {}, ", " + kind) : null), h("dl", {}, told.map(([what, text]) => [h("dt", {}, what), h("dd", {}, text)])));
 }
 
 /** The 8 processes behind a time, as marks, above those of the step before. All strips of a step share one scale. */
@@ -370,7 +384,7 @@ function measured(s, x, i) {
   const before = s.steps[i - 1];
   // Wide enough for the widest pair of steps, and never less than a factor of 2.
   const span = Math.max(Math.log10(2), ...cases.map((c) => { const all = [timeOf(x, c), timeOf(before, c)].flatMap((t) => t?.each || []); return all.length ? Math.log10(Math.max(...all) / Math.min(...all)) : 0; }));
-  const many = new Set(cases.map((c) => c.group)).size > 1;
+  const many = groupsOf(cases).length > 1;
   let last = "";
   const items = cases.map((c) => {
     const t = x.measured.times[c.name], old = timeOf(before, c);
@@ -413,14 +427,14 @@ function proof(s, x) {
   return h("section", { class: "proof-of" }, h("h3", {}, proven("Proven for every input")),
     h("p", { class: "equation" }, h("code", {}, lean(p.equation.replace(" = ", "\n  = ")))),
     h("p", {}, own ? ["This is the contract’s own program. ", code("fvdep check"), " judged a program that only calls it. "] : [code("fvdep check"), " accepted a proof that the two sides give the same result for every input. "],
-      "The library’s theorem ", code(only.name), " says that " + only.says[0].toLowerCase(), prose(only.says.slice(1))),
+      "The library’s theorem ", code(only.name), " says that ", prose(low(only.says))),
     text, x.use ? use(s, x.use) : null,
     h("details", {}, h("summary", {}, "Details of this check"), h("dl", {}, [["Verification profile", p.profile], ...Object.entries(CHECKED).map(([k, name]) => [name, p.request[k] || p.digests[k]])].map(([name, v]) => [h("dt", {}, name), h("dd", {}, code(v))]))));
 }
 
 const covers = (s) => h("section", { class: "covers" }, h("h2", {}, "What is proven, measured and explained"),
-  h("div", {}, h("p", {}, h("strong", {}, "Proven. "), "A proof covers the result of a program for every input, refusals included. It does not cover the time, the memory, or a run that ends because the memory is full. Three proof checkers must accept each proof. The check also trusts Lean’s tools, the sandbox and the operating system. A program that runs also depends on the Lean compiler. ",
-    code("fvdep trust"), " prints the whole list."),
+  h("div", {}, h("p", {}, h("strong", {}, "Proven. "), "A proof covers the result of a program for every input, refusals included. It does not cover the time, the memory, or a run that ends because the memory is full. Three proof checkers must accept each proof. The check also trusts Lean’s tools, the sandbox and the operating system. A program that runs also depends on the Lean compiler and its runtime. ",
+    code("fvdep trust"), " prints the whole list. The scripts that make this page are tested, not proven. Your own ", code("fvdep check"), " does not use them."),
   run && s.measured.cases ? h("p", {}, h("strong", {}, "Measured. "), "All numbers come from ", outside(run.url, "one job"), " on " + run.date + " on a shared virtual machine: " + run.processor + ", " + run.processors + " virtual processors, " + run.memory + " of memory, " + run.system + ". ",
     run.void.length ? run.void.length + " earlier " + (run.void.length > 1 ? "attempts were" : "attempt was") + " discarded: the speed of the machine changed too much." : "It was the first attempt, and none was discarded.",
     " The times and their order can change when the same test runs again. They apply only to these Lean programs and these inputs.") : null,
@@ -570,6 +584,7 @@ function room(extra = 0) {
 }
 
 let open = null; // the address that is drawn
+/** first = the page was just loaded; back = what the reader left at this place earlier: {y, key}. */
 function show({ first = false, back = null } = {}) {
   if (!first && location.hash === open) return;
   finish();
@@ -598,7 +613,7 @@ function show({ first = false, back = null } = {}) {
     const end = camera(lines);
     room(Math.max(end, old?.at || 0));
     const base = frameTop();
-    scrollTo(0, base + end);
+    scrollTo(0, back?.y ?? base + end);
     if (!first && same && !back) {
       const begin = before.current ? base + clamp(old.at, 0, Math.max(end, old.at)) : topOf(page.querySelector("tbody.open")) - rowTop;
       play([old ? change(old, { rows: lines, tops: tops() }) : null, scrollPart(begin, base + end), readings(old)], () => { settle(); room(end); scrollTo(0, frameTop() + end); });
@@ -610,7 +625,7 @@ function show({ first = false, back = null } = {}) {
       // From a step back to the statement: the row closes, then the page goes up.
       const begin = topOf(page.querySelector('[data-step="' + before.current.slug + '"]')) - rowTop;
       play([scrollPart(begin, 0)], () => scrollTo(0, 0), 300);
-    } else scrollTo(0, back ? back.y : 0);
+    } else scrollTo(0, back?.y ?? 0);
     said.textContent = first ? "" : sheet ? "Statement: " + sheet.title : "";
   }
   if (first) return;
@@ -623,10 +638,28 @@ function show({ first = false, back = null } = {}) {
 const unknown = (found) => h("section", { class: "opening" }, h("h1", {}, "Not found"), h("p", { class: "short" }, found.says),
   h("p", {}, "Go to: ", found.near.map((n, i) => [i ? ", " : "", h("a", { href: n.href }, n.text)]), "."));
 
+/* What the reader left at each entry of the history: the place on the page, and the control with the focus. An entry
+ * holds this itself when the reader goes on from it. The browser's Back and Forward leave an entry without a word, so
+ * the page keeps it here too, by the entry's name. */
+const left = new Map();
+let visit = "", visits = 0;
+function leave() {
+  const now = { visit, y: scrollY, key: document.activeElement?.dataset?.key };
+  left.set(visit, now);
+  return now;
+}
+/** The entry that is open now, by its state → what the reader left there. */
+function enter(state) {
+  visit = state?.visit || performance.timeOrigin + "/" + ++visits; // no other document gives this name
+  if (!state?.visit) history.replaceState({ visit }, "");
+  return left.get(visit) || state || {};
+}
+
 function go(hash) {
   if (hash === location.hash) return;
-  history.replaceState({ y: scrollY, key: document.activeElement?.dataset?.key }, "");
+  history.replaceState(leave(), "");
   history.pushState(null, "", hash);
+  enter(null);
   show();
 }
 
@@ -735,14 +768,20 @@ addEventListener("beforeprint", () => {
 });
 addEventListener("afterprint", () => opened.forEach((d) => { d.open = false; }));
 history.scrollRestoration = "manual";
-addEventListener("popstate", (event) => show({ back: event.state || { y: 0 } }));
+addEventListener("popstate", (event) => {
+  leave();
+  show({ back: enter(event.state) });
+});
+addEventListener("pagehide", () => history.replaceState(leave(), "")); // to another page, and maybe back
 measure();
-show({ first: true });
+const start = enter(history.state);
+show({ first: true, back: start });
 document.fonts.ready.then(() => {
   measure();
-  if (!current) return;
-  fit();
-  const end = camera(linesOf(indexOf(current)));
-  room(end);
-  scrollTo(0, frameTop() + end);
+  if (current) {
+    fit();
+    const end = camera(linesOf(indexOf(current)));
+    room(end);
+    scrollTo(0, start.y ?? frameTop() + end);
+  } else if (start.y) scrollTo(0, start.y);
 });

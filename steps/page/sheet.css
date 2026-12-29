@@ -261,7 +261,7 @@ col.proof { width: 9%; }
 .inspector { display: grid; grid-template-columns: minmax(0, 1fr) 31.5%; }
 .program { min-width: 0; border-right: 1px solid var(--line); background: var(--light); display: flex; flex-direction: column; }
 .marks { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; min-height: 40px; padding-inline: 18px; font-size: 14px; color: var(--steel); background: var(--paper); border-bottom: 1px solid var(--line); }
-.tally { display: flex; gap: 4px 20px; flex-wrap: wrap; }
+.tally { display: flex; gap: 4px 20px; flex-wrap: wrap; align-items: center; align-content: center; min-height: 40px; padding-block: 6px; }
 .tally b { color: var(--ink); }
 .tools { display: flex; flex-wrap: wrap; gap: 0 22px; margin-left: auto; }
 .tools button { color: var(--blue); min-height: 40px; }
@@ -380,14 +380,25 @@ aside h3 small { font-size: 13px; }
 .many { color: var(--blue); font-weight: 600; font-size: 15px; white-space: nowrap; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 
 /* A small laptop or a tablet: one column of the table at a time, and the explanation around the program. */
+/* A narrower window: the way to the steps gets a row of its own, so that no title is cut. */
 @media screen and (max-width: 1080px) {
+  :root { --nav: 96px; }
+  #mast .paper { display: grid; grid-template: 46px 48px / auto minmax(0, 1fr); gap: 0 20px; }
+  #mast:not(:has(.rail)) .paper { grid-template-rows: 58px; height: 60px; }
+  .rail { grid-column: 1 / -1; margin: 0; border-top: 1px solid var(--line); }
+  .rail > * { min-width: 0; flex: 1; }
+  .rail > .arrow { flex: none; width: 44px; }
+  .rail a[href*="@"]:not([href*="/"]) { flex: none; }
+  .rail > .arrow:last-child { margin-left: auto; }
+  .rail .stage { padding-top: 5px; max-width: 84px; }
+  .stair { height: 18px; inset-inline: 2px; width: calc(100% - 4px); }
   .one-case { display: flex; align-items: center; gap: 8px; margin-left: auto; min-height: 44px; font-size: 14.5px; color: var(--steel); }
   .choice + .one-case { margin-left: 0; }
   .one-case select { min-height: 44px; padding: 0 8px; border: 1px solid var(--steel); border-radius: 3px; font-weight: 600; color: var(--ink); }
-  col.step { width: 38%; }
+  col.step { width: 36%; }
   col.time { width: 21%; }
   col:is(.lines, .memory) { width: 15%; }
-  col.proof { width: 11%; }
+  col.proof { width: 13%; }
   .inspector { display: flex; flex-direction: column; }
   aside, aside > div { display: contents; }
   .thought { order: -1; padding: 16px 18px; border-bottom: 1px solid var(--line); }
@@ -415,19 +426,13 @@ aside h3 small { font-size: 13px; }
   .what { grid-column: 1 / -1; }
   .many { grid-column: 1 / -1; justify-content: flex-start; }
 }
-/* A phone: the way to the steps gets a row of its own, and the code its whole width. */
+/* A phone: one column, and the code gets its whole width. */
 @media screen and (max-width: 760px) {
-  :root { --nav: 96px; --code: 12.5px; --lh: 20px; --gutter: 22px; scroll-padding-top: calc(var(--nav) + 12px); }
-  #mast .paper { display: grid; grid-template: 46px 48px / auto minmax(0, 1fr); gap: 0 14px; }
-  #mast:not(:has(.rail)) .paper { grid-template-rows: 58px; height: 60px; }
+  :root { --code: 12.5px; --lh: 20px; --gutter: 22px; scroll-padding-top: calc(var(--nav) + 12px); }
+  #mast .paper { gap: 0 14px; }
   .brand { font-size: 0; gap: 0; }
   .place { padding-left: 14px; }
-  .rail { grid-column: 1 / -1; margin: 0; border-top: 1px solid var(--line); }
-  .rail > * { min-width: 0; flex: 1; }
-  .rail > .arrow { flex: none; width: 44px; }
-  .rail a[href*="@"]:not([href*="/"]) { flex: none; padding-inline: 10px; }
-  .stair { height: 18px; inset-inline: 2px; width: calc(100% - 4px); }
-  .rail .stage { padding-top: 5px; }
+  .rail a[href*="@"]:not([href*="/"]) { padding-inline: 10px; }
   .intro { padding-block: 26px 24px; }
   .bits { grid-template-columns: minmax(0, 1fr); font-size: 17px; }
   .bits > small { display: none; }
@@ -458,6 +463,9 @@ aside h3 small { font-size: 13px; }
   col.proof { width: 12%; }
   .number small { display: inline; }
   .trace { width: calc(100% - 9ch - 12px); }
+  /* Beside an open program the other dots are out of sight: the name of the input takes the place of the dot. */
+  .open > .summary .trace { display: none; }
+  .time .of { display: block; padding: 0 12px 3px 0; font-size: 12px; line-height: 1.2; text-align: right; color: var(--steel); }
   .trend { flex-direction: column; align-items: flex-start; gap: 6px; }
   .summary .proven { font-size: 0; gap: 0; }
   .rowlink { padding-inline: 8px 4px; }

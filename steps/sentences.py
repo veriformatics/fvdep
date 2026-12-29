@@ -221,7 +221,7 @@ def main(argv: list[str]) -> int:
         RECORD.write_text(made, encoding="utf-8")
     findings = []
     if not RECORD.is_file() or RECORD.read_text(encoding="utf-8") != made:
-        findings.append("records/statements.json is not the export of this tree: run bash tools/update-steps.sh")
+        findings.append("records/statements.json is not the export of this tree: run bash tools/update-steps.sh statements")
     record = json.loads(made)
     try:
         findings += check(record)

@@ -167,9 +167,12 @@ def read(files: dict[str, str], where: str = "") -> tuple[list[Series], list[str
 def load(past: bool = False) -> list[Series]:
     """The series of this tree: one per contract version with a statement, over the programs that are there. With
     `past`, also against the last commits."""
-    paths = sorted((HERE / "series").glob("*/*.toml"), key=lambda p: (p.parent.name, number(p.stem)))
+    found = {p: p.relative_to(HERE / "series").as_posix() for p in (HERE / "series").rglob("*") if p.is_file()}
+    strange = sorted(at for at in found.values() if not re.fullmatch(r"[^/]+/\d+\.\d+\.\d+\.toml", at))
+    paths = sorted((p for p, at in found.items() if at not in strange), key=lambda p: (p.parent.name, number(p.stem)))
     files = {f"{p.parent.name}@{p.stem}": p.read_text(encoding="utf-8") for p in paths}
     out, wrong = read(files)
+    wrong += [f"series/{at}: no <operation>/<version>.toml" for at in strange]
     record = json.loads((HERE / "records/statements.json").read_text(encoding="utf-8"))
     wanted = {f"{o['id']}@{o['version']}" for o in record["operations"]}
     wrong += [f"{key}: a contract version without a series" for key in sorted(wanted - files.keys())]

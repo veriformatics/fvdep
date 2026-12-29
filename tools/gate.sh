@@ -264,7 +264,9 @@ source_rule() {
 lean_build() {
     local rc=0
     lake build "${ROOT_TARGETS[@]}" || rc=1
-    (cd tool && lake build "${TOOL_TARGETS[@]}") || rc=1
+    # No backtraces: the ledger fixture UnsafeRecBeside plants a definition that makes Lean's C emitter panic 2,152
+    # times (by design, the build goes on), each with 23 frames looked up by name.
+    (cd tool && LEAN_BACKTRACE=0 lake build "${TOOL_TARGETS[@]}") || rc=1
     (cd steps && lake build "${STEPS_TARGETS[@]}") || rc=1
     [[ $rc -ne 0 ]] || python3 -I tools/check-literals.py || rc=1
     [[ $rc -ne 0 ]] || source_rule || rc=1
@@ -605,7 +607,7 @@ acceptance_library_2() { acceptance_library_half 2; }
 # What a project at 1.0.0 sees (contract U14 C1; tester-17's characterization, tests/unchanged): the first seven
 # operation entries + every profile entry of the index + the feed, `show`, `brief`, `oracle`, `scan`, `profile
 # --check` + one seven-module project through `lock`, `check`, `status`, `build-lib` over the whole library of the
-# tree = the bytes recorded before any 1.1.0 (tests/unchanged/expected.sha256). Its steps run fvdep-step ⇒ it
+# tree = the bytes recorded before any 1.1.0 (tests/unchanged/expected.sha256). Its steps run fvdep-step → it
 # refuses outside a PID namespace of the job's own.
 unchanged() {
     suite unchanged "$(stage_key unchanged)" "${FVDEP_UNCHANGED_CASE:-}" python3 -I tests/unchanged/run.py
@@ -613,7 +615,7 @@ unchanged() {
 
 # The blind acceptance suite of the contract form, the steps, the measurement + the page (tester-18;
 # tests/statements: Intent + Decisions + contracts U14–U17): its cases merged so far (MANIFEST status `merged`)
-# through the built `fvdep` + `steps/`'s programs. Its steps run fvdep-step ⇒ a PID namespace of the job's own.
+# through the built `fvdep` + `steps/`'s programs. Its steps run fvdep-step → a PID namespace of the job's own.
 statements_suite() {
     suite statements-suite "$(stage_key statements-suite)" "${FVDEP_STATEMENTS_CASE:-}" \
         python3 -I tests/statements/run.py --merged ${FVDEP_STATEMENTS_CASE:+-k "$FVDEP_STATEMENTS_CASE"}
@@ -671,8 +673,8 @@ stage_key() { # NAME
         ;;
     unchanged) sandbox_closure tests/unchanged index.json tool/Main.lean tool/ParseMain.lean ;;
     statements-suite)
-        sandbox_closure tests/statements steps index.json docs/growth.md examples/launch tool/Main.lean \
-            tool/ParseMain.lean
+        sandbox_closure tests/statements steps index.json docs/growth.md docs/verification-profile.json \
+            examples/launch tool/Main.lean tool/ParseMain.lean
         ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
@@ -754,7 +756,7 @@ statements() { (cd steps && lake env leanchecker Statements) && python3 -I steps
 # shipped `fvdep check` + each example answered by the contract itself, over a library repository made from this tree
 # = steps/records/proven.json + examples.json. A change of a program, its proof, a series or the library → make them
 # again: bash tools/update-steps.sh (desktop). FVDEP_STEPS_ONLY = one `<operation>@<version>/<slug>` (no mark). Its
-# steps run fvdep-step ⇒ it refuses outside a PID namespace of the job's own.
+# steps run fvdep-step → it refuses outside a PID namespace of the job's own.
 steps() {
     suite steps "$(stage_key steps)" "${FVDEP_STEPS_ONLY:-}" \
         python3 -I steps/record.py ${FVDEP_STEPS_ONLY:+--only "$FVDEP_STEPS_ONLY"}

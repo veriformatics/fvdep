@@ -344,6 +344,8 @@ def characters(given: Any, answer: Any) -> dict[str, Any]:
             raise series.Bad(f"{given[0]!r}: {c!r} does not become {rest!r}")
         out.append({"from": c, "to": told[0]})
         rest = rest[told.end():]
+    if rest:
+        raise series.Bad(f"{given[0]!r}: {rest!r} is left of the answer")
     return {"kind": "characters", "pieces": out}
 
 
@@ -378,10 +380,13 @@ def programs(one: series.Series, step: series.Step, contract: dict[str, Any]) ->
     return {"file": path, "text": text_of(path), "code": code, "lines": size(code)}
 
 
-def proven(asked: record.Request, row: dict[str, Any] | None, profile: str, contract: dict[str, Any]) -> tuple[dict[str, Any], str]:
-    """The proof mark of a step: its row of proven.json, when it is a row for the files of this tree; else why not."""
+def proven(asked: record.Request, row: dict[str, Any] | None, profile: str, checks: str, contract: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """The proof mark of a step: its row of proven.json, when it is a row for the files of this tree, made under the
+    verification profile that this tree checks under; else why not."""
     if row is None:
         return {"why": UNPROVEN}, "no proven row"
+    if profile != checks:
+        return {"why": UNPROVEN}, f"its proven row is made under {profile}, this tree checks under {checks}"
     if row["request"] != asked.asked or any(row["digests"].get(k) != v for k, v in asked.sources.items()):
         return {"why": UNPROVEN}, "its proven row is not for the files of this tree"
     spec = contract["spec"] if asked.shape == "fn" else f"{contract['abi']} {contract['spec']}"
@@ -500,6 +505,7 @@ def made() -> tuple[dict[str, Any], list[str], list[str]]:
     entries = {f"{e['id']}@{e['version']}": e for e in index["operations"]}
     notices = {(n["id"], n["version"]): n for n in index["notices"]}
     receipts, answers = record.recorded("proven"), record.recorded("examples").get("examples", {})
+    checks = json.loads(text_of("docs/verification-profile.json"))["id"]
     rec = speed.load() if speed.RECORD.is_file() else None
     table = measure.programs()
     now = newest(list(every.values()), set(notices))
@@ -513,7 +519,7 @@ def made() -> tuple[dict[str, Any], list[str], list[str]]:
         hidden += [f"{one.key}/{slug}: {why}" for slug, why in without.items() if why != speed.ALPHABET]
         rows = []
         for step, asked in zip(one.steps, [record.request(one, s, contract["spec"]) for s in one.steps], strict=True):
-            mark, why = proven(asked, receipts.get("steps", {}).get(asked.key), receipts.get("profile", ""), contract)
+            mark, why = proven(asked, receipts.get("steps", {}).get(asked.key), receipts.get("profile", ""), checks, contract)
             wrong += [f"{asked.key}: {why}"] if why else []
             mark = {"why": RETRACTED} if notice else mark
             proof = file_of("StepsProof." + step.module.removeprefix("Steps.")) if step.module else None
@@ -551,7 +557,7 @@ def main(argv: Sequence[str]) -> int:
         elif not DATA.is_file() or DATA.read_text(encoding="utf-8") != text:
             wrong.append("page/data.js is not made from the files of this tree: run python3 -I steps/page.py --write")
     except (series.Bad, sentences.Bad, LookupError, TypeError, ValueError, OSError) as bad:
-        print("\n".join(f"FAIL page: {line}" for line in (str(bad) if isinstance(bad, series.Bad | sentences.Bad) else repr(bad)).splitlines()))
+        print("\n".join(f"FAIL page: {line}" for line in (str(bad) if isinstance(bad, series.Bad | sentences.Bad | OSError) else repr(bad)).splitlines()))
         return 1
     print("".join([*(f"hidden: {line}\n" for line in hidden), *(f"FAIL page: {line}\n" for line in wrong)]), end="")
     if wrong and argv == ["--check"]:

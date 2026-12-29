@@ -1672,8 +1672,9 @@ probe index-registry plant_index_form \
 
 # statements (contract U14 G1), one run: an obligation that says less than "exactly when" (its proof changed with
 # it: the build stays green), the heading of the program above a definition of the statement, the heading below a
-# definition of the program, a part of a statement without its proof → each named. Then the record + the sentences:
-# a word of the committed record, a piece of a sentence.
+# definition of the program, a part of a statement without its proof; then made versions + needs with every other
+# fault that the check knows (tests/statements/planted/) → each named. Then the record + the sentences: a word of the
+# committed record, a piece of a sentence.
 statements_stage() {
     bash -c 'source tools/gate.sh; (cd steps && lake build -q Statements statements) && statements'
 }
@@ -1687,12 +1688,28 @@ plant_statements() {
     sed -i -e '/^\/-! ## The simplest program -\/$/d' \
         -e 's#^def pre : #/-! \#\# The simplest program -/\n\n&#' Fvdep/Semver/Compare/V1_1_0.lean
     sed -i '/^theorem build_identifiers/,/:= by decide$/d' steps/Statements/Semver.lean
+    cp tests/statements/planted/Library.lean Fvdep/Planted.lean
+    cp tests/statements/planted/Needs.lean steps/Statements/Planted.lean
+    printf 'import Statements.Planted\n' >>steps/Statements.lean
+    sed -i -e '1i import Fvdep.Planted' -e 's/Fvdep\.Registry\.Regexp\.Escape\.V1_1_0\.entry\]$/& ++ Fvdep.Planted.entries/' \
+        Fvdep/Registry.lean
 }
 probe statements plant_statements \
     "base64.encode_url@1.1.0: Fvdep.Base64.EncodeUrl.V1_1_0.oneResult is not: a program is correct exactly when
 regexp.escape@1.1.0: the statement uses Fvdep.Regexp.Escape.V1_1_0.written, which stands below the heading
 semver.compare@1.1.0: Fvdep.Semver.Compare.V1_1_0.ident stands above the heading of the program
-Fvdep.Semver.Parse.V1_1_0.IsVersion: no proof that it needs part 3 (weaker)" statements_stage
+Fvdep.Semver.Parse.V1_1_0.IsVersion: no proof that it needs part 3 (weaker)
+planted.no-statement@1.0.0: no statement Fvdep.Planted.NoStatement.Correct
+planted.no-statement@1.0.0: Fvdep.Planted has no heading
+planted.no-predicate@1.0.0: Fvdep.Planted.NoPredicate.Correct is no statement about one program
+planted.another-type@1.0.0: Fvdep.Planted.AnotherType.Correct is about another type than
+planted.no-obligation@1.0.0: no obligation Fvdep.Planted.NoObligation.oneResult
+planted.no-obligation@1.0.0: Fvdep.Planted.NoObligation.oneResult is not among the obligations
+planted.uses-program@1.0.0: the statement uses Fvdep.Planted.UsesProgram.f, the simplest program
+planted.uses-program@1.0.0: Fvdep.Planted.UsesProgram.CorrectBytes is there, but the entry has no ABI shape
+Statements.Planted.first: no way to show
+Statements.Planted.second: an axiom outside the standard three
+Fvdep.Planted.UsesProgram.Correct: no proof that it needs part 2 (weaker)" statements_stage
 plant_sentences() {
     sed -i 's/"change": "weaker"/"change": "weaken"/' steps/records/statements.json
     sed -i 's/^lean = "| .num a, .num b => a < b"$/lean = "| .num a, .num b => a ≤ b"/' \
@@ -1703,8 +1720,9 @@ Fvdep.Semver.Compare.V1_1_0.LowerIdent: the pieces are not the definition" state
 
 # steps (contract U15 G3), one step each (FVDEP_STEPS_ONLY): a program that no longer gives the contract's result (the
 # URL-safe encoder with the standard alphabet; its proof stays) → the judge refuses it, named; one digit of a digest
-# in the committed record → that row, named. Then the form of the series, all at once + without Lean: a program that no
-# series names, a contract version whose series file is gone, a slug that names another program.
+# in the committed record → that row, named. Then the form of the series, all at once + without Lean: a file beside
+# the places of the series, a program that no series names, a contract version whose series file is gone, a slug that
+# names another program.
 plant_steps_swap() {
     sed -i '/^def encodeUrl : /s/ url$/ standard/' steps/Steps/Base64/Encode/Groups.lean
 }
@@ -1725,11 +1743,14 @@ probe steps-record plant_steps_record \
     "FAIL proven.json semver.compare@1.1.0/fields: another digests.solution_export" \
     env FVDEP_STEPS_ONLY=semver.compare@1.1.0/fields bash -c 'source tools/gate.sh; steps'
 plant_steps_series() {
+    touch steps/series/stray.toml steps/series/semver.compare/draft.toml
     cp steps/Steps/Semver/Compare/Fields.lean steps/Steps/Semver/Compare/Planted.lean
     rm steps/series/base64.encode_url/1.1.0.toml
     sed -i 's/^module = "Steps.Semver.Parse.OnePass"$/module = "Steps.Semver.Parse.Fused"/' steps/series/semver.parse/1.1.0.toml
 }
-with_build=0 probe steps-series plant_steps_series "Steps.Semver.Compare.Planted: a program that no series names
+with_build=0 probe steps-series plant_steps_series "series/stray.toml: no <operation>/<version>.toml
+series/semver.compare/draft.toml: no <operation>/<version>.toml
+Steps.Semver.Compare.Planted: a program that no series names
 base64.encode_url@1.1.0: a contract version without a series
 semver.parse@1.1.0 step 3: onepass names a program" python3 -I steps/series.py
 
