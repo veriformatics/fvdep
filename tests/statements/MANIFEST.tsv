@@ -27,8 +27,8 @@ copy.semver.parse	U15	merged
 copy.semver.compare	U15	merged
 copy.regexp.escape	U15	merged
 copy.wrong-program	U15	merged
-measure.run	U16	unmerged
-measure.cells	U16	unmerged
+measure.run	U16	merged
+measure.cells	U16	merged
 page.statements	U17	unmerged
 page.programs	U17	unmerged
 page.link-targets	U17	unmerged

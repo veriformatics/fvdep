@@ -1726,6 +1726,31 @@ with_build=0 probe steps-series plant_steps_series "Steps.Semver.Compare.Planted
 base64.encode_url@1.1.0: a contract version without a series
 semver.parse@1.1.0 step 3: onepass names a program" python3 -I steps/series.py
 
+# page (contract U16 G2): two programs changed places in the measuring program's table → it is no longer the series';
+# one pass gone from a cell of the record → that cell, named.
+page_stage() { bash -c 'source tools/gate.sh; page'; }
+plant_steps_arms() {
+    sed -i -e 's/^\(.*encode@1\.1\.0\/table", \)Steps\.Base64\.Encode\.Table\./\1Steps.Base64.Encode.PLANTED./' \
+        -e 's/^\(.*encode@1\.1\.0\/tasks", \)Steps\.Base64\.Encode\.Tasks\./\1Steps.Base64.Encode.Table./' \
+        -e 's/PLANTED/Tasks/' steps/Bench/Arms.lean
+}
+with_build=0 probe steps-arms plant_steps_arms "FAIL Bench/Arms.lean: not the programs of the series files" page_stage
+plant_steps_times() {
+    python3 -I - <<'EOF'
+import sys
+
+sys.path.insert(0, "steps")
+import measure
+import speed
+
+record = speed.load()
+record["times"]["regexp.escape@1.1.0/onepass prose-300000"].pop()
+speed.RECORD.write_text(measure.rendered(record), encoding="utf-8")
+EOF
+}
+with_build=0 probe steps-times plant_steps_times \
+    "FAIL measured: regexp.escape@1.1.0/onepass prose-300000: 7 passes, not 8" page_stage
+
 # index-history (C7 + C9 `history`): each history breach fails the stage, named; every control run
 # is the copy's root commit (no committed index.json, or an unchanged one) and passes.
 history_stage() { bash -c 'source tools/gate.sh; index_history'; }

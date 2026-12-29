@@ -180,6 +180,7 @@ vendor-upstream checks
 deps        checks
 renovate    checks
 meta        checks
+page        checks
 probe-harness checks
 probes      probes
 tree-clean  lean suites accept library-1 library-2 proof oracle steps probes checks bindings
@@ -193,13 +194,13 @@ GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-lib
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements steps'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements steps'
 
 # Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
 TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO FvdepEmbed «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
     FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
-STEPS_TARGETS=(Steps StepsProof Statements statements)
+STEPS_TARGETS=(Steps StepsProof Statements statements BenchArms bench)
 
 # Every shard STAGES names, once each, in first-use order.
 shard_names() { awk 'NF { for (i = 2; i <= NF; i++) if (!seen[$i]++) print $i }' <<<"$STAGES"; }
@@ -1018,6 +1019,12 @@ meta() {
     done
     return $rc
 }
+
+# What the page of the steps says about speed + memory (contract U16 G1; no Lean, a second): the committed record
+# of one complete run (steps/records/measured.json) against its own roster, the table of the measuring program =
+# the programs of the series files, the statistics over small records worked out by hand. A number whose program,
+# harness or Lean version changed since the run is hidden on the page: listed here (`hidden: …`), never red.
+page() { python3 -I steps/speed.py --check && python3 -I tests/page/measured.py; }
 
 # The run leaves the graded file set as it found it (a stage writing outside ignored paths fails).
 tree_clean() {

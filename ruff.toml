@@ -4,3 +4,8 @@ include = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py", "steps/*.
 [lint]
 # Correctness rules; compact statements + layout follow the surrounding agent-read code.
 select = ["E4", "E9", "E711", "E712", "E713", "E714", "E721", "E722", "F", "B"]
+
+[lint.per-file-ignores]
+# `check` assigns one name that it never reads. The bytes of this file are in the harness digest: an edit makes every
+# measured number stale (docs/contracts/U16-measurement.md R1), so that name leaves with the next run.
+"steps/measure.py" = ["F841"]

@@ -3,8 +3,9 @@ import Lake
 open Lake DSL
 
 /-- For each contract version the programs from the simplest one to the last one (`Steps`, in the
-order of `series/`), a proof of each (`StepsProof`), and the proofs that each statement needs all
-its parts (`Statements`). Nothing here is a library entry: the library never imports it. -/
+order of `series/`), a proof of each (`StepsProof`), the proofs that each statement needs all its
+parts (`Statements`), and the program that measures the steps (`bench`). Nothing here is a library
+entry: the library never imports it. -/
 package steps where
   -- The options of the library's own lakefile.
   leanOptions :=
@@ -25,3 +26,9 @@ require fvdep from ".."
 @[default_target] lean_exe statements where
   root := `StatementsMain
   supportInterpreter := true
+
+/-- The table of the programs that `bench` holds. -/
+@[default_target] lean_lib BenchArms where globs := #[.submodules `Bench]
+
+/-- One process of a measurement: `measure.py` starts them. -/
+@[default_target] lean_exe bench where root := `Bench
