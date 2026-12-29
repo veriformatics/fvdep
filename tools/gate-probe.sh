@@ -833,6 +833,11 @@ with_build=0 probe meta-targets plant_target "FvdepPlanted" meta_stage
 plant_options() { sed -i 's/, ("warningAsError", "true")//' tool/FvdepCore/Build.lean; }
 with_build=0 probe meta-options plant_options "!= FvdepCore.Build.libraryOptions" meta_stage
 
+# unchanged: a recorded digest of one 1.0.0 surface planted → that case fails, named (one case, no step).
+plant_unchanged() { sed -i '/ show\.semver\.parse\/json$/s/^......../00000000/' tests/unchanged/expected.sha256; }
+probe unchanged plant_unchanged "FAIL show.semver.parse" \
+    env FVDEP_UNCHANGED_CASE=show.semver.parse bash -c 'source tools/gate.sh; unchanged'
+
 # lean-test: the committed verification profile differs by one byte → the case reading it fails,
 # named (one case: no rebuild).
 plant_lean_test() { printf ' ' >>docs/verification-profile.json; }

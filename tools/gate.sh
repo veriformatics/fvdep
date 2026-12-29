@@ -147,6 +147,7 @@ growth-suite accept
 acceptance  accept
 acceptance-library-1 library-1
 acceptance-library-2 library-2
+unchanged   library-1
 judge-suite suites
 workflow-suite oracle
 clib-suite  lean
@@ -188,7 +189,7 @@ GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-lib
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
 
 # Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -593,6 +594,15 @@ acceptance_library_half() { # 1|2
 acceptance_library_1() { acceptance_library_half 1; }
 acceptance_library_2() { acceptance_library_half 2; }
 
+# What a project at 1.0.0 sees (contract U14 C1; tester-17's characterization, tests/unchanged): the first seven
+# operation entries + every profile entry of the index + the feed, `show`, `brief`, `oracle`, `scan`, `profile
+# --check` + one seven-module project through `lock`, `check`, `status`, `build-lib` over the whole library of the
+# tree = the bytes recorded before any 1.1.0 (tests/unchanged/expected.sha256). Its steps run fvdep-step ⇒ it
+# refuses outside a PID namespace of the job's own.
+unchanged() {
+    suite unchanged "$(stage_key unchanged)" "${FVDEP_UNCHANGED_CASE:-}" python3 -I tests/unchanged/run.py
+}
+
 # C7 + U11 A3: the committed index.json + lifecycle-v1.json = the bytes `fvdep index` makes of the
 # library sources (a fresh snapshot build, its observations + the kernel replay; `--check` never
 # writes); verdict reused like the suites'. Drift after a library change → regenerate:
@@ -601,7 +611,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
     lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
@@ -638,6 +648,7 @@ stage_key() { # NAME
         shipped_closure tests/acceptance tool/Main.lean tool/StepMain.lean tool/ParseMain.lean \
             tool/GrowMain.lean index.json docs/verification-profile.json
         ;;
+    unchanged) sandbox_closure tests/unchanged index.json tool/Main.lean tool/ParseMain.lean ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
         sandbox_closure tests/workflow examples/launch tests/judge/r tools/clib-root.sh tool/Main.lean \
