@@ -22,6 +22,9 @@ statement: a theorem of the library then gives the equation.
 You choose the algorithm and the data structures. fvdep does not look at how the implementation
 works. It looks only at the proof of the equation.
 
+The repository already holds proven programs for each operation. To use one of them, see
+[Start from a proven program](#start-from-a-proven-program).
+
 ## Start from the specification
 
 Run `fvdep brief <id>`. The output holds what you need for one operation:
@@ -147,14 +150,61 @@ byte arrays, and its theorem is `oneResultBytes`.
 The versions 1.0.0 of the library's first seven operations are older than this form. They have no
 statement `Correct`. Version 1.1.0 of each of them gives the same results.
 
+## Start from a proven program
+
+The page `steps/page/index.html` of the repository shows programs for each operation. The first
+program is the simplest. Each later program adds one idea. Each program has a proof that
+`fvdep check` accepts for the version of the operation that the page shows. You can use such a
+program as it is, or change it together with its proof.
+
+1. On the page, open a program after step 1. Below its proof, open "Use this program in your
+   project". This part lists the files and the entry for `fvdep.toml`. The files are the program, its
+   proof, and each file that the proof needs. Step 1 is the specification's own program: for that
+   one, see [Start from the specification](#start-from-the-specification).
+2. Copy the files into your project. `cp --parents` keeps their paths. For example, this command
+   copies the last program of `semver.parse`. Run it in the directory `steps` of your clone, with
+   your own project directory at the end:
+
+   ```sh
+   cp --parents Steps/Semver/Parse/Fused.lean Steps/Semver/Parse/OnePass.lean \
+     StepsProof/Semver/Parse/OnePass.lean StepsProof/Semver/Parse/Fused.lean ~/my-project
+   ```
+
+3. Add the entry to `fvdep.toml`. When your project has no such file, `fvdep init` makes it:
+
+   ```toml
+   [modules."semver.parse"]
+   version = "1.1.0"
+   shape = "fn"
+   impl_modules = ["Steps.Semver.Parse.Fused"]
+   proof_modules = [
+     "Steps.Semver.Parse.OnePass",
+     "StepsProof.Semver.Parse.OnePass",
+     "StepsProof.Semver.Parse.Fused",
+   ]
+   impl = "Steps.Semver.Parse.Fused.parse"
+   proof = "StepsProof.Semver.Parse.Fused.parse"
+   ```
+
+   `Steps.Semver.Parse.OnePass` is an earlier program. Only the proof uses it, so it is a proof
+   module here.
+4. In your project directory, run `fvdep check semver.parse`. It prints `PROVEN`. Then record the
+   result with `fvdep lock`, as for every module.
+
+These programs are files in the repository, not versions of the library. When the repository changes
+a program, `fvdep outdated` does not tell you. Your copy and its proof stay as they are.
+
+To change a program in an editor, list `Steps` and `StepsProof` as libraries in `lakefile.toml`: see
+[Find the proof](#find-the-proof).
+
 ## Complete examples
 
 The directory [`examples/launch`](../examples/launch) holds complete examples for version 1.0.0: the
 four base64 operations and the two semver operations. They show the method. They are not fast: in our
 measurements each of them is slower than its specification. The directory
 [`examples/arrays`](../examples/arrays) holds the four base64 operations again, written for speed:
-they read and write byte arrays, and they build no list. Start from them when speed or memory is
-important.
+they read and write byte arrays, and they build no list. When speed or memory is important, start from
+them. For version 1.1.0, choose a program on the page, which shows measured times and memory.
 
 ## Rules for the implementation
 

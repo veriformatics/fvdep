@@ -504,24 +504,28 @@ def guide_blocks(guide: str) -> dict[str, list[str]]:
 
 def case_guide(ctx: Ctx) -> None:
     """The guide for implementers as a reader follows it: its first program + proof + entry PROVEN; its second one,
-    whose proof is of the contract's statement alone (U14 C4: `oneResult` turns it into the equation), PROVEN; then its
-    Python adapter + entry = MISMATCH, exit 1 (the text beside each says so)."""
+    whose proof is of the contract's statement alone (U14 C4: `oneResult` turns it into the equation), PROVEN; the
+    program that it takes over from steps/ (tests/page/data.py: its files + entry = the ones the page gives), PROVEN;
+    then its Python adapter + entry = MISMATCH, exit 1 (the text beside each says so)."""
     found = guide_blocks("implementing.md")
-    encode, escape, adapter = (next(x for x in found["toml"] if f'[modules."{op}"]' in x)
-                               for op in ("base64.encode", "regexp.escape", "base64.decode"))
-    proj = ctx.base / "guide"
+    encode, escape, parse, adapter = (next(x for x in found["toml"] if f'[modules."{op}"]' in x)
+                                      for op in ("base64.encode", "regexp.escape", "semver.parse", "base64.decode"))
+    [copy] = found["sh"]
+    proj = ctx.base / "my-project"  # the name in the guide's command
     proj.mkdir()
+    res = run(["bash", "-euo", "pipefail", "-c", copy], ROOT / "steps", ctx.env | {"HOME": str(ctx.base)})
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
     res = run([str(BIN), "init"], proj, ctx.env)
     assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
     for name, text in zip(("Impl", "Proof", "Escape", "EscapeProof"), found["lean"], strict=True):
         (proj / f"{name}.lean").write_text(text)
     (proj / "decode.py").write_text(found["python"][0])
     with (proj / "fvdep.toml").open("a") as f:
-        f.write("\n" + encode + "\n" + escape + "\n" + adapter)
-    res = ctx.check(proj, "base64.encode", "regexp.escape")
+        f.write("\n" + encode + "\n" + escape + "\n" + parse + "\n" + adapter)
+    res = ctx.check(proj, "base64.encode", "regexp.escape", "semver.parse")
     assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
-    assert blocks(res.stdout) == ["PROVEN base64.encode@1.1.0 Impl.encode", "PROVEN regexp.escape@1.1.0 Escape.escape"], \
-        res.stdout
+    assert blocks(res.stdout) == ["PROVEN base64.encode@1.1.0 Impl.encode", "PROVEN regexp.escape@1.1.0 Escape.escape",
+                                  "PROVEN semver.parse@1.1.0 Steps.Semver.Parse.Fused.parse"], res.stdout
     res = ctx.check(proj, "base64.decode")
     assert res.returncode == 1, (res.returncode, res.stdout, res.stderr)
     assert res.stdout.startswith("MISMATCH base64.decode@1.1.0 "), res.stdout

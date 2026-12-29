@@ -5,7 +5,10 @@ Usage: python3 -I tests/page/data.py"""
 
 from __future__ import annotations
 
+import json
+import re
 import sys
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -213,6 +216,70 @@ def the_theorems() -> None:
     assert [o["name"] for o in page.only(contract, entry)] == ["oneResult", "oneResultBytes"]
     still_open = entry | {"obligations": [o | {"status": "open"} for o in entry["obligations"]]}
     fails(lambda: page.only(contract, still_open), "oneResult is not proven")
+
+
+@case
+def a_retracted_version() -> None:
+    """Its sheet = history: no proof mark, no mark on a number, no way to use a program (V9), and never the current one."""
+    key, read = ("base64.encode", "1.1.0"), page.text_of
+
+    def with_notice(path: str) -> str:
+        text = read(path)
+        if path != "index.json":
+            return text
+        index = json.loads(text)
+        index["notices"].append({"id": key[0], "version": key[1], "reason": "r", "replacement": None})
+        return json.dumps(index)
+
+    before, *_ = page.made()
+    page.text_of = with_notice
+    try:
+        data, wrong, _ = page.made()
+    finally:
+        page.text_of = read
+    assert not wrong, wrong
+    [(old, new)] = [(a, b) for a, b in zip(before["sheets"], data["sheets"], strict=True) if a != b]
+    assert (new["id"], new["version"], new["current"]) == (*key, None) and new["notice"]["reason"] == "r", new["current"]
+    marks = [cell.keys() & {"near", "best"} for sheet in (old, new) for s in sheet["steps"] for cell in s["measured"]["times"].values()]
+    assert any(marks[:len(marks) // 2]) and not any(marks[len(marks) // 2:]), marks
+    assert {s["proven"]["why"] for s in new["steps"]} == {page.RETRACTED} and not any(s["use"] for s in new["steps"])
+    assert all(o["proven"] for o in old["only"]) and not any(o["proven"] for o in new["only"])
+    assert [s["program"] for s in new["steps"]] == [s["program"] for s in old["steps"]]
+
+
+@case
+def the_use_of_a_program() -> None:
+    """A step's files + entry = all that a project needs: each import that is not the library's is a file of the list,
+    each file is a module of the entry, in one of its two lists. The program comes first, its own proof last."""
+    data, *_ = page.made()
+    used = [(sheet, step) for sheet in data["sheets"] for step in sheet["steps"]]
+    for sheet, step in used:
+        told = step["use"]
+        assert (told is None) == (step["proof"] is None), step["slug"]  # step 1 = the library's own program
+        if not told:
+            continue
+        [(name, entry)] = tomllib.loads(told["text"])["modules"].items()
+        files = {f.removesuffix(".lean").replace("/", "."): (ROOT / "steps" / f).read_text(encoding="utf-8") for f in told["files"]}
+        assert name == sheet["id"] and {k: entry[k] for k in ("version", "shape", "impl", "proof")} == \
+            {k: v for k, v in step["proven"]["request"].items() if k != "module"}, told
+        assert sorted(entry["impl_modules"] + entry["proof_modules"]) == sorted(files), told
+        assert ("steps/" + told["files"][0], "steps/" + told["files"][-1]) == (step["program"]["file"], step["proof"]["file"]), told
+        seen: set[str] = set()
+        for name, text in files.items():  # each file after the ones that it imports
+            for module in re.findall(r"^import (\S+)", text, re.MULTILINE):
+                assert module in seen or module.split(".")[0] in ("Fvdep", "FvdepProofs"), (step["slug"], name, module)
+            seen.add(name)
+
+
+@case
+def the_guide() -> None:
+    """The example of docs/implementing.md = a program with the files + the entry that the page gives for it."""
+    text = page.text_of("docs/implementing.md").split("## Start from a proven program\n")[1].split("\n## ")[0]
+    blocks = {kind: re.sub("^   ", "", body, flags=re.MULTILINE) for kind, body in re.findall(r"^   ```(\w+)\n(.*?)^   ```$", text, re.DOTALL | re.MULTILINE)}
+    assert blocks.keys() == {"sh", "toml"}, blocks
+    data, *_ = page.made()
+    [use] = [step["use"] for sheet in data["sheets"] for step in sheet["steps"] if step["use"] and step["use"]["text"] == blocks["toml"]]
+    assert use["files"] == re.findall(r"\S+\.lean", blocks["sh"]), (use, blocks)
 
 
 @case

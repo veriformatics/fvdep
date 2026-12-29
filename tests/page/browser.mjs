@@ -290,6 +290,7 @@ const CASES = {
     for (const s of DATA.sheets) {
       for (const n of [0, s.steps.length]) {
         await t.open(at(s, n));
+        await t.run(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
         const wide = await t.run(() => document.scrollingElement.scrollWidth);
         check(wide <= 320, at(s, n) + ": the page is " + wide + " pixels wide");
       }
@@ -341,6 +342,20 @@ const CASES = {
       check((await t.run(() => String(getSelection()))).trimEnd() === (await readFile(join(ROOT, file), "utf8")).trimEnd(), what + ": the selected text is not the file");
     }
   },
+  async "use.files-and-entry"(t) {
+    const step = encode.steps.at(-1);
+    await t.open(at(encode, encode.steps.length));
+    check(await t.run(() => document.querySelector(".use").closest(".proof-of") && !document.querySelector(".use").open), "the way to use a program stands open, or not beside its proof");
+    await t.run(() => { navigator.clipboard.writeText = async (text) => { window.copied = text; }; document.querySelector(".use > summary").scrollIntoView({ block: "center" }); });
+    await t.click(".use > summary");
+    const links = await t.run(() => [...document.querySelectorAll(".use li li a")].map((a) => [a.textContent, a.getAttribute("href")]));
+    check(JSON.stringify(links) === JSON.stringify(step.use.files.map((f) => [f, DATA.repository + "/blob/main/steps/" + f])), "other files: " + links);
+    await t.click('[data-copy="use"]');
+    await pause(200);
+    check(await t.run(() => window.copied) === step.use.text && (await t.text(".use pre")).trimEnd() === step.use.text.trimEnd(), "the copy is not the entry");
+    await t.open(at(encode, 1));
+    check(await t.run(() => !document.querySelector(".use")), "the library's own program has files to copy");
+  },
   async "paper.nothing-cut"(t) {
     await t.open(at(encode, 7));
     const { data } = await t.send("Page.printToPDF", { printBackground: false });
@@ -360,6 +375,22 @@ const CASES = {
     check(await t.run(() => ![...document.querySelectorAll(".words details")].some((d) => d.open)), "the words stay open after the print");
   },
 };
+
+// What page.py makes of a version that the library retracted (tests/page/data.py a_retracted_version).
+const past = { ...DATA, sheets: DATA.sheets.map((s) => (s !== encode ? s : { ...s, current: null, notice: { reason: "A made reason.", replacement: null },
+  only: s.only.map((o) => ({ ...o, proven: false })), steps: s.steps.map((x) => ({ ...x, proven: { why: "Version retracted" }, use: null })) })) };
+async function retracted(t) {
+  await t.open("");
+  check(!(await t.text("#sheet")).includes(encode.title), "the list offers a retracted version");
+  for (const n of [0, 3]) {
+    await t.open(at(encode, n));
+    const says = await t.text(".notice");
+    check(says.includes("retracted") && says.includes("A made reason."), "the sheet does not say it first: " + says);
+    check(await t.run(() => !document.querySelector("#sheet .proven, .use")), at(encode, n) + ": a mark of a proof, or a way to use the program");
+  }
+  check(!(await t.text(".legend")).includes("Marks."), "the notes explain marks that no number has");
+  check((await t.text(".proof-of")).startsWith("Version retracted") && (await t.text(".proof-of summary")) === "Read the proof", "the open step says " + await t.text(".proof-of"));
+}
 
 const chrome = [process.env.FVDEP_CHROME, "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => p && existsSync(p));
 if (!chrome) {
@@ -405,6 +436,7 @@ if (process.argv[2] === "--times") {
 
 const only = process.argv[2] || "";
 const server = await serve(), served = addressOf(server);
+const older = await serve({ "data.js": Buffer.from("window.STEPS = " + JSON.stringify(past) + ";\n") });
 const browser = await launch(chrome);
 let failed = 0, ran = 0;
 const OPTIONS = { "motion.glide": { slow: 8 }, "motion.head-stays": { slow: 4 }, "motion.reduced": { still: true }, "size.320": { width: 320, height: 640 }, "size.targets": { width: 390, height: 844 } };
@@ -425,10 +457,11 @@ async function one(name, body, base) {
 }
 try {
   for (const [name, body] of Object.entries(CASES)) await one(name, body, served);
+  await one("history.retracted", retracted, addressOf(older));
   for (const name of ["statement.first-screen", "step.deep-link", "keys.arrows"]) await one("file." + name, CASES[name], pathToFileURL(PAGE).href);
 } finally {
   await browser.close();
-  stop(server);
+  [server, older].forEach(stop);
 }
 console.log("page.browser: " + ran + " cases, " + failed + " failed");
 process.exit(failed || !ran ? 1 : 0);

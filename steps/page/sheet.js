@@ -190,7 +190,7 @@ function clauses(s, block, { main = false, wide = false } = {}) {
 const words = (s) => s.statement.words.length ? h("section", { class: "words" }, h("h3", {}, "Words in the statement"), s.statement.words.map((w) =>
   h("details", { id: "def-" + w.name }, h("summary", {}, code(w.name), h("span", {}, prose(w.doc))), h("pre", {}, h("code", {}, lean(w.lean, { link: wordLink(s) })))))) : null;
 
-const about = (s) => h("section", { class: "notes" }, h("h3", {}, "Notes in the contract"), h("p", {}, "The contract is the file ", fileLink(s), "."), h("div", { class: s.about.join("").length > 700 && "long" }, s.about.map((p) => h("p", {}, prose(p)))));
+const about = (s) => h("section", { class: "notes" }, h("h3", {}, "Notes in the contract"), h("p", {}, "The contract is the Lean file of this specification: ", fileLink(s), "."), h("div", { class: s.about.join("").length > 700 && "long" }, s.about.map((p) => h("p", {}, prose(p)))));
 
 const exampleTable = (s) => h("section", { class: "examples" }, h("h2", {}, "Examples"), h("table", { role: "table" },
   h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, ["Input", "Result", "Why"].map((t) => h("th", { scope: "col", role: "columnheader" }, t)))),
@@ -200,7 +200,7 @@ const exampleTable = (s) => h("section", { class: "examples" }, h("h2", {}, "Exa
 const proven = (text = "Proven") => h("span", { class: "proven" }, icon(CHECK), text);
 
 const onlyOne = (s) => h("section", { class: "only" }, h("h2", {}, "One correct result"), s.only.map((o) => h("div", {}, h("p", {}, prose(o.says)),
-  h("p", {}, h("code", {}, lean(o.lean))), h("p", { class: "with-proof" }, proven(), fileLink(o.proof, "Read the proof")))));
+  h("p", {}, h("code", {}, lean(o.lean))), h("p", { class: "with-proof" }, o.proven ? proven() : null, fileLink(o.proof, "Read the proof")))));
 
 /* ---------- the table of steps ---------- */
 
@@ -313,7 +313,7 @@ function legend(s, shown) {
       out.map((why) => [" “Not measured”: ", why[0].toLowerCase() + why.slice(1), " Another machine showed this before the run."])),
     h("p", {}, h("strong", {}, "Dots. "), "Compare the dots inside one column. The largest value of the column is at its right. From one vertical line to the next one at its left, the value is ten times smaller. A horizontal line through a dot goes from the lowest to the highest time of 8 processes."),
     h("p", {}, h("strong", {}, "Numbers. "), "Each time is the median of 8 processes, one in each of 8 passes over all programs. “Unsteady” means that these 8 differ too much for a comparison. Memory is how much the first call raised the peak memory of its process, the median of 3 processes. Lines are lines of code, without comments and empty lines."),
-    h("p", {}, h("strong", {}, "Marks. "), h("b", { class: "near" }, "Bold"), ": within 10% of the lowest time in its column. ", h("b", { class: "best" }, "Bold and underlined"), ": fastest measured here for this input. Every other measured program took over 10% longer in all 8 passes. A column with an unsteady time has no marks.",
+    s.notice ? null : h("p", {}, h("strong", {}, "Marks. "), h("b", { class: "near" }, "Bold"), ": within 10% of the lowest time in its column. ", h("b", { class: "best" }, "Bold and underlined"), ": fastest measured here for this input. Every other measured program took over 10% longer in all 8 passes. A column with an unsteady time has no marks.",
       loops.length ? [" A column also has no marks when a program that does nothing takes over 20% of the lowest time: ", loops.map((c, i) => [i ? ", " : "", c.loop + " " + c.unit + " for “" + c.label + "”"]), "."] : null));
 }
 
@@ -397,16 +397,24 @@ function measured(s, x, i) {
 const CHECKED = { module: "Operation", version: "Version", shape: "Shape", impl: "Program", proof: "Proof", spec_closure: "SHA-256 of the contract’s files", impl_sources: "SHA-256 of the program’s files",
   proof_sources: "SHA-256 of the proof’s files", phase1_export: "SHA-256 of the program as Lean exports it", solution_export: "SHA-256 of program and proof as Lean exports them" };
 
+/** What a project takes over to use a program: its files, its entry, the command. */
+const use = (s, { files, text }) => h("details", { class: "use" }, h("summary", {}, "Use this program in your project"), h("ol", {},
+  h("li", {}, "Copy these files from the directory ", code("steps"), " of the repository into your project. Keep their paths.", h("ul", {}, files.map((f) => h("li", {}, fileLink({ file: "steps/" + f }, code(f)))))),
+  h("li", {}, h("p", { class: "file" }, h("span", {}, "Add this entry to ", code("fvdep.toml"), ". ", code("fvdep init"), " makes this file."), h("button", { type: "button", "data-copy": "use" }, "Copy the entry")), h("pre", { tabindex: "0" }, h("code", {}, text))),
+  h("li", {}, "In your project, run ", code("fvdep check " + s.id), ". It prints ", code("PROVEN"), ".")),
+h("p", {}, "Read more in the guide: ", outside(repository + "/blob/main/docs/implementing.md#start-from-a-proven-program", "Start from a proven program"), "."));
+
 function proof(s, x) {
   const p = x.proven;
-  if (p.why) return h("section", { class: "proof-of" }, h("h3", {}, p.why));
+  const text = x.proof ? h("details", {}, h("summary", {}, "Read the proof"), h("p", { class: "file" }, fileLink(x.proof), h("button", { type: "button", "data-copy": "proof" }, "Copy the whole file")), h("pre", { tabindex: "0" }, h("code", {}, lean(x.proof.text)))) : null;
+  if (p.why) return h("section", { class: "proof-of" }, h("h3", {}, p.why), text);
   const only = s.only.find((o) => o.name === p.by);
   const own = !x.proof;
   return h("section", { class: "proof-of" }, h("h3", {}, proven("Proven for every input")),
     h("p", { class: "equation" }, h("code", {}, lean(p.equation.replace(" = ", "\n  = ")))),
     h("p", {}, own ? ["This is the contract’s own program. ", code("fvdep check"), " judged a program that only calls it. "] : [code("fvdep check"), " accepted a proof that the two sides give the same result for every input. "],
       "The library’s theorem ", code(only.name), " says that " + only.says[0].toLowerCase(), prose(only.says.slice(1))),
-    x.proof ? h("details", {}, h("summary", {}, "Read the proof"), h("p", { class: "file" }, fileLink(x.proof), h("button", { type: "button", "data-copy": "proof" }, "Copy the whole file")), h("pre", { tabindex: "0" }, h("code", {}, lean(x.proof.text)))) : null,
+    text, x.use ? use(s, x.use) : null,
     h("details", {}, h("summary", {}, "Details of this check"), h("dl", {}, [["Verification profile", p.profile], ...Object.entries(CHECKED).map(([k, name]) => [name, p.request[k] || p.digests[k]])].map(([name, v]) => [h("dt", {}, name), h("dd", {}, code(v))]))));
 }
 

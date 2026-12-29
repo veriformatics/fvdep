@@ -29,6 +29,7 @@ import speed
 DATA = series.HERE / "page/data.js"
 REPOSITORY = "https://github.com/veriformatics/fvdep"
 UNPROVEN = "Not checked for this revision"
+RETRACTED = "Version retracted"  # its proofs are history
 UNMEASURED = "Not measured for this revision"  # more than one reason: each step gives its own
 
 # What a person calls the cases of the measurement (docs/contracts/U16-measurement.md C): operation → what one call
@@ -267,7 +268,7 @@ def about(contract: dict[str, Any]) -> list[str]:
     return out
 
 
-def only(contract: dict[str, Any], entry: dict[str, Any]) -> list[dict[str, Any]]:
+def only(contract: dict[str, Any], entry: dict[str, Any], retracted: bool = False) -> list[dict[str, Any]]:
     """The theorems that the simplest program gives the only correct result."""
     module = contract["spec"].rsplit(".", 1)[0]
     stated = {d.name: d for d in declarations(text_of(file_of(module)))}
@@ -279,7 +280,7 @@ def only(contract: dict[str, Any], entry: dict[str, Any]) -> list[dict[str, Any]
             raise series.Bad(f"{entry['id']}@{entry['version']}: {name} is not proven")
         doc, _, body = sentences.split(stated[name].text)
         out.append({"name": name, "says": doc, "lean": sentences.flat(body), "file": file_of(module), "line": stated[name].line,
-                    "proof": {"file": file_of(proofs), "line": proven[name].line}})
+                    "proven": not retracted, "proof": {"file": file_of(proofs), "line": proven[name].line}})
     return out
 
 
@@ -388,6 +389,12 @@ def proven(asked: record.Request, row: dict[str, Any] | None, profile: str, cont
             "by": "oneResult" if asked.shape == "fn" else "oneResultBytes"}, ""
 
 
+def use(asked: record.Request) -> dict[str, Any]:
+    """What a project takes over to use this program: the files, by their paths in the project, + the entry that
+    "fvdep check" judged. The program comes first, its proof last, each file after the ones that it needs."""
+    return {"files": list(asked.files), "text": record.entry(asked)}
+
+
 # The measured numbers, as speed.py tells them
 
 UNITS = (("s", 10**9), ("ms", 10**6), ("µs", 1000), ("ns", 1))
@@ -452,6 +459,15 @@ def numbers(rec: dict[str, Any] | None, one: series.Series, table: dict[str, dic
                       for slug in reasons}}, {k: v for k, v in reasons.items() if v}
 
 
+def history(told: dict[str, Any]) -> dict[str, Any]:
+    """The numbers of a version that the library retracted: they stay, and no mark ranks them."""
+    def bare(row: dict[str, Any]) -> dict[str, Any]:
+        cells = {case: {k: v for k, v in t.items() if k not in ("near", "best")} for case, t in row.get("times", {}).items()}
+        return row | ({"times": cells} if cells else {})
+
+    return told | {"steps": {slug: bare(row) for slug, row in told["steps"].items()}}
+
+
 def run(rec: dict[str, Any]) -> dict[str, Any]:
     """The one job behind the numbers."""
     m = rec["machine"]
@@ -491,17 +507,20 @@ def made() -> tuple[dict[str, Any], list[str], list[str]]:
     sheets = []
     for contract in stated["operations"]:
         one = every[f"{contract['id']}@{contract['version']}"]
+        notice = notices.get((one.id, one.version))
         told, without = numbers(rec, one, table)
+        told = history(told) if notice else told
         hidden += [f"{one.key}/{slug}: {why}" for slug, why in without.items() if why != speed.ALPHABET]
         rows = []
         for step, asked in zip(one.steps, [record.request(one, s, contract["spec"]) for s in one.steps], strict=True):
             mark, why = proven(asked, receipts.get("steps", {}).get(asked.key), receipts.get("profile", ""), contract)
             wrong += [f"{asked.key}: {why}"] if why else []
+            mark = {"why": RETRACTED} if notice else mark
             proof = file_of("StepsProof." + step.module.removeprefix("Steps.")) if step.module else None
             rows.append({"slug": step.slug, "shape": step.shape, "title": step.title, "idea": step.idea, "why": step.why, "learn": step.learn,
                          "program": programs(one, step, contract), "proof": {"file": proof, "text": text_of(proof)} if proof else None,
-                         "proven": mark, "measured": told.get("steps", {}).get(step.slug)})
-        notice = notices.get((one.id, one.version))
+                         "proven": mark, "use": use(asked) if step.module and "why" not in mark else None,
+                         "measured": told["steps"].get(step.slug)})
         module = contract["spec"].rsplit(".", 1)[0]
         sheets.append({
             "id": one.id, "version": one.version, "current": now.get(one.id),
@@ -510,7 +529,7 @@ def made() -> tuple[dict[str, Any], list[str], list[str]]:
             "module": module, "file": file_of(module), "bytesForm": contract["abi"],
             "notice": {"reason": notice["reason"], "replacement": notice["replacement"]} if notice else None,
             "statement": statement(contract, known, stated["needs"]), "about": about(contract),
-            "only": only(contract, entries[one.key]), "examples": examples(one, contract, answers[one.key]),
+            "only": only(contract, entries[one.key], bool(notice)), "examples": examples(one, contract, answers[one.key]),
             "figure": figure(one.id, answers[one.key]), "stepsOf": one.steps_of,
             "measured": {k: v for k, v in told.items() if k != "steps"}, "steps": rows, "retired": list(one.retired)})
     return {"schema": 1, "repository": REPOSITORY, "run": run(rec) if rec else None, "sheets": sheets}, wrong, hidden

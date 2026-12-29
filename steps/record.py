@@ -121,13 +121,20 @@ def library(at: Path) -> None:
           "-qm", "library"], at)
 
 
+def entry(r: Request) -> str:
+    """What this module adds to the fvdep.toml of a project. The page shows the same text (steps/page.py)."""
+    def names(modules: tuple[str, ...]) -> str:
+        return json.dumps(modules) if len(modules) < 2 else "[\n" + "".join(f"  {json.dumps(m)},\n" for m in modules) + "]"
+
+    return "\n".join([f'[modules."{r.id}"]', f'version = "{r.version}"', f'shape = "{r.shape}"',
+                      f"impl_modules = {names(r.impl_modules)}", f"proof_modules = {names(r.proof_modules)}",
+                      f'impl = "{r.impl}"', f'proof = "{r.proof}"', ""])
+
+
 def project(at: Path, head: str, r: Request) -> None:
     """The project of a consumer with this one module."""
-    lines = [head, f'[modules."{r.id}"]', f'version = "{r.version}"', f'shape = "{r.shape}"',
-             f"impl_modules = {json.dumps(r.impl_modules)}", f"proof_modules = {json.dumps(r.proof_modules)}",
-             f'impl = "{r.impl}"', f'proof = "{r.proof}"']
     at.mkdir()
-    (at / "fvdep.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (at / "fvdep.toml").write_text(f"{head}\n{entry(r)}", encoding="utf-8")
     for name, data in r.files.items():
         (at / name).parent.mkdir(parents=True, exist_ok=True)
         (at / name).write_bytes(data)

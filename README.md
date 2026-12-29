@@ -33,6 +33,26 @@ The last command prints `fvdep 0.1.0`. The build puts `fvdep` and its two helper
 run `fvdep` from anywhere, add that directory to your `PATH`. The build also makes `fvdep-grow`,
 which adds packages to the library: see [`docs/growth.md`](docs/growth.md).
 
+## Look at the specifications
+
+Open the file `steps/page/index.html` of your clone in a browser. The page needs no server and no
+network. For each operation, it shows:
+
+- The statement: what a correct result is. Each sentence stands beside the Lean text that it
+  explains.
+- Examples: inputs with their results.
+- Programs: the first program is the simplest. Each later program adds one idea.
+
+Open an operation. Then press the right arrow key to see how one program becomes the next.
+
+Each program has a proof that `fvdep check` accepted: for every input, the program gives the result
+that the statement describes. The proof does not cover time or memory. For measured programs, the
+page also shows time and memory. The numbers come from one test on one machine. Another machine
+gives other numbers.
+
+You can use these programs in your own project: see
+[Start from a proven program](docs/implementing.md#start-from-a-proven-program).
+
 ## Check an implementation
 
 1. In your project directory, create the manifest `fvdep.toml`:
@@ -54,6 +74,7 @@ which adds packages to the library: see [`docs/growth.md`](docs/growth.md).
    [`Fvdep/Base64/Encode/V1_1_0.lean`](Fvdep/Base64/Encode/V1_1_0.lean). The file opens with a
    statement that says what a correct result is. Below it stands the simplest program that follows
    the statement. The library proves that every correct program gives the same results as this one.
+   The page `steps/page/index.html` shows the same statement in sentences, with examples.
 
    `fvdep list` also lists the package profiles. A package profile describes one version of a real
    package, for example an npm package, and the places where it differs from the specification. To

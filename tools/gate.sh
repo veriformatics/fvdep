@@ -676,8 +676,8 @@ stage_key() { # NAME
         ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
-        sandbox_closure tests/workflow examples/launch tests/judge/r tools/clib-root.sh tool/Main.lean \
-            tool/ParseMain.lean
+        sandbox_closure tests/workflow examples/launch tests/judge/r tools/clib-root.sh docs/implementing.md \
+            docs/adopting.md steps/Steps steps/StepsProof tool/Main.lean tool/ParseMain.lean
         ;;
     clib-suite)
         sandbox_closure tests/clib tests/acceptance/fixtures/consumers/honest-abi examples/launch \

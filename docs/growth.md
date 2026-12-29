@@ -26,14 +26,25 @@ call = `tools/vflab-run tool/.lake/build/bin/fvdep-grow <command>`: the binary =
    the profile model ported from the measured source, its harness + pins, `docs/library.md` +
    `docs/dependencies.md` rows, the index), then the enumerating checks' rows (M2) the dry runs need. A new contract =
    `docs/library.md` `Contract form`: the statement first, from the standard, in the fewest words a person can check;
-   then the simplest program + the proof of `oneResult`; its needs, sentences + record under `steps/` = rows of the
-   second commit. Dry runs
-   through `tools/vflab-run`, cheapest first: `lake build Fvdep FvdepPreview FvdepProofs`; the contract form
-   (`docs/library.md`'s check); the layout
-   (`.claude/rules/lean.md`); `fvdep-dev profile check --role library . <every Fvdep + FvdepPreview module>`;
+   then the simplest program + the proof of `oneResult`. Its files under `steps/` = rows of the second commit, once the
+   library builds + `bash tools/update-index.sh` (from the desktop) wrote the index that they read; in this order, each
+   green before the next one:
+   - `Statements/<Dep>.lean`: a theorem per part, the statement needs it (none for a definition that joins nothing
+     with ∧ or ∨: it has no part to leave out) → `(cd steps && lake build Statements
+     statements && .lake/build/bin/statements check)`;
+   - `sentences/<Lean module>.toml`: a sentence per piece of the statement, read against the Lean text by someone other
+     than its author → `bash tools/update-steps.sh statements`;
+   - `series/<operation>/<version>.toml`: title, short line, standard, the page's examples (accepted + refused), the
+     first step `contract` = enough → `python3 -I steps/series.py`, then `bash tools/update-steps.sh
+     <operation>@<version>/contract`;
+   - the page → `python3 -I steps/page.py --write`, then `--check` + the new sheet looked at
+     (`steps/page/index.html`).
+
+   Dry runs through `tools/vflab-run`, cheapest first: `lake build Fvdep FvdepPreview FvdepProofs`; the index; the
+   four checks above; the layout (`.claude/rules/lean.md`); `fvdep-dev profile check --role library . <every Fvdep + FvdepPreview module>`;
    each new theorem on the three kernels alone (seconds each: a proof that builds can still crash or exhaust one:
    `lake env leanexport <module> -- <theorem> > /tmp/x`, then `FVDEP_CACHE=/tmp/kc fvdep-dev judge kernels /tmp/x`);
-   `bash tools/update-index.sh` (from the desktop); `bash tests/profile-check/run.sh --entry <profile>@<version>`;
+   `bash tests/profile-check/run.sh --entry <profile>@<version>`;
    `FVDEP_CACHE=/tmp/fc fvdep admit . --base <base>` = the whole admission.
 8. Push the first commit alone to `attempt/<n>` (G3 refuses a deletion, a link, an executable, a gitlink or a path
    outside M1). It enters the public history as it is, message included → the repository's commit + privacy rules

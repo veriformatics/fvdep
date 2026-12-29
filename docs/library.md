@@ -50,9 +50,11 @@ One spec module, in this order:
 
 Beside the library, in package `steps/` (no entry's identity covers it):
 
-- `steps/Statements/<Dep>.lean`: for each part of each statement a theorem that the statement needs it (`changed% <change> <part> <definition> <arguments>`: the statement with that part weaker, cut or free disagrees with the statement at these arguments); `steps/Statements.lean` imports the file.
+- `steps/Statements/<Dep>.lean`: for each part of each statement a theorem that the statement needs it (`changed% <change> <part> <definition> <arguments>`: the statement with that part weaker, cut or free disagrees with the statement at these arguments); `steps/Statements.lean` imports the file. A definition that joins nothing with ∧ or ∨ has no part to leave out: no theorem.
 - `steps/sentences/<Lean module>.toml`: the Lean text of each Prop-valued definition in pieces, each with the sentence that says the same; the pieces together = the whole definition.
-- Check: `(cd steps && lake build Statements statements) && python3 -I steps/sentences.py` (its record `steps/records/statements.json`: `bash tools/update-steps.sh statements`).
+- `steps/series/<operation>/<version>.toml`: the sheet's title, short line, standard + link, its examples (accepted + refused) + the steps in order; the first step = the contract's own program, slug `contract`: enough to publish.
+- `steps/page/data.js` = the page of all these files: `python3 -I steps/page.py --write`.
+- Check: `(cd steps && lake build Statements statements) && python3 -I steps/sentences.py` (its record `steps/records/statements.json`: `bash tools/update-steps.sh statements`), `python3 -I steps/series.py` (the steps' proofs + the examples' answers: `bash tools/update-steps.sh <operation>@<version>/contract`), `python3 -I steps/page.py --check`.
 
 ## C ABI shapes (shape `abi` statement: `@<impl> = Fvdep.Abi.V1_0_0.<shape> @<spec constant>`)
 
