@@ -109,3 +109,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 coverage/
 *.lcov
 .nyc_output/
+# Prototype of the steps viewer: Lake's manifest (a path dependency alone) + the measured binary
+prototype/steps/lake-manifest.json
+prototype/steps/bench.bin
+prototype/steps/bench.b64

@@ -1,0 +1,230 @@
+{
+ "operations": [
+  {
+   "id": "base64.encode",
+   "module": "Base64/Encode",
+   "dependency": "base64",
+   "title": "Encode bytes as base64 text",
+   "standard": "RFC 4648, section 4",
+   "type": "List UInt8 → List Char",
+   "example": {
+    "input": "Man",
+    "bytes": [
+     77,
+     97,
+     110
+    ],
+    "result": "TWFu"
+   },
+   "statement": {
+    "short": "The text is the bits of the bytes, read six at a time.",
+    "correct": "CorrectEncoder",
+    "relation": "IsBase64",
+    "says": "An encoder is correct when, for every list of bytes, its result is the base64 text of those bytes.",
+    "clauses": [
+     {
+      "plain": "Write the bytes as one row of bits. Add zeros at the end, and read the row in groups of six bits.",
+      "lean": "groups.flatMap groupBits = bytes.flatMap byteBits ++ List.replicate zeros false"
+     },
+     {
+      "plain": "Add fewer than six zeros: only as many as the last group needs.",
+      "lean": "zeros < 6"
+     },
+     {
+      "plain": "Each group is a number from 0 to 63. Write the symbol with that number. Then write = signs.",
+      "lean": "text = groups.map (fun g => symbol g.val) ++ List.replicate pads '='"
+     },
+     {
+      "plain": "Write fewer than four = signs, so that the length is a multiple of four.",
+      "lean": "pads < 4 ∧ 4 ∣ text.length"
+     }
+    ],
+    "helpers": [
+     "alphabet",
+     "symbol",
+     "bits",
+     "byteBits",
+     "groupBits"
+    ],
+    "only": {
+     "theorem": "Steps.Proof.Encode.S1.only",
+     "plain": "There is exactly one correct encoder: a program is correct exactly when it always gives the result of step 1."
+    }
+   },
+   "steps": [
+    {
+     "title": "Follow the statement",
+     "idea": "Write all bits in one list, cut the list into groups of six, and look up a symbol for each group.",
+     "why": "This is the statement as a program. It is not made for speed.",
+     "learn": "Lists of bits"
+    },
+    {
+     "title": "Three bytes at a time",
+     "idea": "Three bytes are 24 bits, which are four symbols. Join the three bytes into one number and take the four groups out of it by division.",
+     "why": "The program no longer makes a list with one entry for each bit.",
+     "learn": "Arithmetic in place of bits, and a separate case for the last one or two bytes"
+    },
+    {
+     "title": "A table of symbols",
+     "idea": "Put the 64 symbols into an array, so that symbol number n is at position n.",
+     "why": "Before this step, the program walked along the alphabet for each symbol, up to 63 places.",
+     "learn": "A lookup table"
+    },
+    {
+     "title": "Byte arrays in place of lists",
+     "idea": "Read the input from an array and add the result to the end of another array. The table of symbols becomes an array of bytes too.",
+     "why": "A list uses a separate memory cell for each byte. An array keeps the bytes side by side.",
+     "learn": "A position that moves through the input, and a proof that it ends"
+    },
+    {
+     "title": "Arithmetic on single bytes",
+     "idea": "Compute each group from the one or two bytes that hold its bits. Reserve the memory for the whole result at the start.",
+     "why": "Numbers of one byte need no check for a large value, and the result array never has to grow.",
+     "learn": "Which bits of which byte each group takes"
+    },
+    {
+     "title": "No range checks",
+     "idea": "Repeat the alphabet four times to get a table of 256 symbols. Every byte is then a position in the table.",
+     "why": "The program can read the table without a check that the position is inside it. The proof shows that it always is.",
+     "learn": "Numbers that wrap at 256, and a proof inside the program"
+    },
+    {
+     "title": "All processor cores",
+     "idea": "Cut the input into pieces of 196,608 bytes, encode the pieces at the same time, and join the results.",
+     "why": "Several cores work at the same time. Only inputs longer than one piece become faster.",
+     "learn": "Tasks that run at the same time, and why the pieces join without a seam"
+    }
+   ]
+  },
+  {
+   "id": "base64.decode",
+   "module": "Base64/Decode",
+   "dependency": "base64",
+   "title": "Decode base64 text to bytes",
+   "standard": "RFC 4648, section 4",
+   "type": "List Char → Option (List UInt8)",
+   "example": {
+    "input": "TWFu",
+    "bytes": [
+     77,
+     97,
+     110
+    ],
+    "result": "Man"
+   },
+   "statement": {
+    "short": "The decoder gives back the bytes that have this text, and nothing for any other text.",
+    "correct": "CorrectDecoder",
+    "relation": "IsBase64",
+    "says": "A decoder is correct when it returns some bytes exactly when the text is the base64 text of those bytes.",
+    "clauses": [
+     {
+      "plain": "The decoder returns these bytes",
+      "lean": "decode text = some bytes"
+     },
+     {
+      "plain": "exactly when",
+      "lean": "↔"
+     },
+     {
+      "plain": "the text is the base64 text of these bytes. This is the statement of base64.encode.",
+      "lean": "IsBase64 text bytes"
+     }
+    ],
+    "helpers": [
+     "IsBase64",
+     "alphabet",
+     "symbol",
+     "bits",
+     "byteBits",
+     "groupBits"
+    ],
+    "only": {
+     "theorem": "Steps.Proof.Decode.S1.only",
+     "plain": "There is exactly one correct decoder: a program is correct exactly when it always gives the result of step 1."
+    }
+   },
+   "steps": [
+    {
+     "title": "Read back, then check",
+     "idea": "Turn the symbols into bits and the bits into bytes. Then encode the bytes, and accept them only when the same text comes out.",
+     "why": "The check at the end refuses every wrong text, so the program needs no rules of its own. It is not made for speed.",
+     "learn": "Lists of bits"
+    },
+    {
+     "title": "Four symbols at a time",
+     "idea": "Four symbols are three bytes. Compute the bytes by division, and refuse a wrong symbol, a wrong = sign or an unused bit at once.",
+     "why": "The program makes no list of bits and does not encode the result again.",
+     "learn": "The rules for the last group"
+    },
+    {
+     "title": "A table of numbers",
+     "idea": "For each of the first 128 characters, store the number of its symbol, or nothing when it is no symbol.",
+     "why": "Before this step, the program searched the alphabet for each symbol.",
+     "learn": "A lookup table"
+    },
+    {
+     "title": "Byte arrays in place of lists",
+     "idea": "Read the text from an array and add the bytes to the end of another array. Join the four numbers with \"or\", so that one test finds a wrong symbol in any of them.",
+     "why": "An array keeps the bytes side by side in memory.",
+     "learn": "A position that moves through the text, and a test that covers four numbers"
+    },
+    {
+     "title": "No range checks",
+     "idea": "Read the table without a check that the position is inside it.",
+     "why": "The table has 256 entries and a byte is always below 256. The proof shows this, so the check is not necessary.",
+     "learn": "A proof inside the program"
+    }
+   ]
+  },
+  {
+   "id": "semver.compare",
+   "module": "Semver/Compare",
+   "dependency": "semver",
+   "title": "Compare two version numbers",
+   "standard": "Semantic Versioning 2.0.0, section 11",
+   "type": "Version → Version → Ordering",
+   "example": {
+    "input": "1.0.0-beta.2 and 1.0.0-beta.11",
+    "result": "lt"
+   },
+   "statement": {
+    "short": "The first difference decides.",
+    "correct": "CorrectCompare",
+    "relation": "Precedes",
+    "says": "A comparison is correct when it answers \"lower\" exactly when the first version precedes the second, and \"higher\" exactly when the second precedes the first.",
+    "clauses": [
+     {
+      "plain": "Compare major, minor and patch. At the first difference, the lower number comes first.",
+      "lean": "Before (· < ·) [a.major, a.minor, a.patch] [b.major, b.minor, b.patch] ∨"
+     },
+     {
+      "plain": "When the three numbers are the same, a pre-release comes before its release.",
+      "lean": "[a.major, a.minor, a.patch] = [b.major, b.minor, b.patch] ∧\n  a.pre ≠ [] ∧ (b.pre = [] ∨"
+     },
+     {
+      "plain": "Two pre-releases follow the first difference in their identifiers. Build metadata does not count.",
+      "lean": "Before LowerIdent a.pre b.pre)"
+     }
+    ],
+    "helpers": [
+     "Before",
+     "LowerIdent"
+    ],
+    "only": {
+     "theorem": "Steps.Proof.Compare.S1.only",
+     "plain": "There is exactly one correct comparison: a program is correct exactly when it always gives the result of step 1."
+    }
+   },
+   "steps": [
+    {
+     "title": "Follow the statement",
+     "idea": "Compare the parts from left to right and stop at the first difference.",
+     "why": "This is the statement as a program.",
+     "learn": "Nothing new"
+    }
+   ],
+   "note": "This operation has only its simplest program. Nobody has made a faster step yet."
+  }
+ ]
+}
