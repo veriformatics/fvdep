@@ -284,4 +284,3 @@ document.addEventListener('click',e=>{
 const start=location.hash;
 locate(start);
 document.fonts.ready.then(()=>{if(location.hash===start)locate(start)});
-

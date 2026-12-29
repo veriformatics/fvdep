@@ -101,7 +101,7 @@ def main() -> None:
         ]
         statement["library"] = {
             "id": f"{operation['id']}@1.0.0",
-            "plain": "Step 1 gives the same result as the published specification for every input.",
+            "plain": f"Step 1 gives the same result as the library's {operation['id']}@1.0.0 for every input.",
             **proof(f"Steps.Proof.Library.{name.lower()}"),
         }
         statement["only"].update(proof(statement["only"]["theorem"]))

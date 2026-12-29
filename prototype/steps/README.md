@@ -1,8 +1,8 @@
 # Prototype: a specification and its steps
 
 A specification opens with a statement that a person can read. The first program is the simplest
-one that follows it. Each next step adds one optimization, and every step has a proof against the
-same statement. The viewers show the steps from the simplest to the fastest.
+one that follows it. Each next step adds one optimization idea, and every step has a proof against the
+same statement. The viewers show the steps from the simplest to the last optimization.
 
 This directory is a prototype. Its programs are not library entries, and `fvdep` does not read them.
 `lake build` checked its proofs with the Lean kernel, and `Audit.lean` listed their axioms. The

@@ -40,9 +40,11 @@ def steps : List (String × (ByteArray → ByteArray)) :=
 def main (args : List String) : IO UInt32 := do
   let [name, bytes, rounds] := args | IO.eprintln "usage: bench STEP BYTES ROUNDS"; return 2
   let some f := steps.lookup name | IO.eprintln s!"no step {name}"; return 2
-  let raw := input bytes.toNat!
-  let data := if name.startsWith "decode" then Encode.S5.encode raw else raw
-  let want := if name.startsWith "decode" then raw else Encode.S5.encode raw
+  -- BYTES = the size of what the step reads: four characters of text for three bytes.
+  let decode := name.startsWith "decode"
+  let raw := input (if decode then bytes.toNat! / 4 * 3 else bytes.toNat!)
+  let data := if decode then Encode.S5.encode raw else raw
+  let want := if decode then raw else Encode.S5.encode raw
   let mut best := 0
   for round in [0:rounds.toNat!] do
     let start ← IO.monoNanosNow

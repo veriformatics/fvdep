@@ -164,7 +164,7 @@ const Growth = (() => {
         sizes.length ? sizes.map((z) => h('td', { class: 'n' + (s.speed[z] ? '' : ' none') }, s.speed[z] ? Format.three(s.speed[z].megabytesPerSecond) : 'Not measured'))
           : h('td', { class: 'none' }, 'Not measured'),
         memory && h('td', { class: 'n' }, s.speed[memory] ? s.speed[memory].memoryMiB.toFixed(1) + ' MiB' : 'Not measured'),
-        h('td', {}, proofMark(s.proof.status)))))))]; 
+        h('td', {}, proofMark(s.proof.status)))))))];
   };
 
   const build = (operation) => {

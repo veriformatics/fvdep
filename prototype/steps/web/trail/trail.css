@@ -292,4 +292,3 @@ dialog pre{background:var(--pale);padding:18px;margin-bottom:16px}
 @media (max-width:460px){
   .signs:not(:has(.back)) .mini{display:inline}
 }
-

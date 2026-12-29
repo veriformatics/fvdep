@@ -17,25 +17,25 @@ window.STEPS = {
     "result": "TWFu"
    },
    "statement": {
-    "short": "The text is the bits of the bytes, read six at a time.",
+    "short": "Every six bits of the input become one symbol of the text.",
     "correct": "CorrectEncoder",
     "relation": "IsBase64",
     "says": "An encoder is correct when, for every list of bytes, its result is the base64 text of those bytes.",
     "clauses": [
      {
-      "plain": "Write the bytes as one row of bits. Add zeros at the end, and read the row in groups of six bits.",
+      "plain": "Write each byte as eight bits, highest bit first, in the order of the input. Add zeros at the end when the last group needs them. Read this row in groups of six bits.",
       "lean": "groups.flatMap groupBits = bytes.flatMap byteBits ++ List.replicate zeros false"
      },
      {
-      "plain": "Add fewer than six zeros: only as many as the last group needs.",
+      "plain": "Add only as many zeros as the last group needs: fewer than six.",
       "lean": "zeros < 6"
      },
      {
-      "plain": "Each group is a number from 0 to 63. Write the symbol with that number. Then write = signs.",
+      "plain": "Each group is a number from 0 to 63. Write the symbol at that place in the alphabet: A to Z, a to z, 0 to 9, + and /. The = signs come after the symbols.",
       "lean": "text = groups.map (fun g => symbol g.val) ++ List.replicate pads '='"
      },
      {
-      "plain": "Write fewer than four = signs, so that the length is a multiple of four.",
+      "plain": "Add only as many = signs as make the length a multiple of four: fewer than four.",
       "lean": "pads < 4 ∧ 4 ∣ text.length"
      }
     ],
@@ -63,7 +63,7 @@ window.STEPS = {
     ],
     "only": {
      "theorem": "Steps.Proof.Encode.S1.only",
-     "plain": "There is exactly one correct encoder: a program is correct exactly when it always gives the result of step 1.",
+     "plain": "For every input there is exactly one correct result. A program is correct exactly when it always gives the result of step 1.",
      "status": "proven",
      "statement": "∀ (f : List UInt8 → List Char), Steps.Base64.CorrectEncoder f ↔ f = Steps.Base64.Encode.S1.encode"
     },
@@ -76,7 +76,7 @@ window.STEPS = {
     "correctLean": "/-- A correct encoder: its result is the base64 text of its input. -/\ndef CorrectEncoder (encode : List UInt8 → List Char) : Prop :=\n  ∀ bytes, IsBase64 (encode bytes) bytes",
     "library": {
      "id": "base64.encode@1.0.0",
-     "plain": "Step 1 gives the same result as the published specification for every input.",
+     "plain": "Step 1 gives the same result as the library's base64.encode@1.0.0 for every input.",
      "status": "proven",
      "theorem": "Steps.Proof.Library.encode",
      "statement": "Steps.Base64.Encode.S1.encode = Fvdep.Base64.Encode.V1_0_0.encode"
@@ -85,7 +85,7 @@ window.STEPS = {
    "steps": [
     {
      "title": "Follow the statement",
-     "idea": "Write all bits in one list, cut the list into groups of six, and look up a symbol for each group.",
+     "idea": "Write all bits in one list, cut the list into groups of six, fill the last group with zeros, and look up a symbol for each group. Then add the = signs.",
      "why": "This is the statement as a program. It is not made for speed.",
      "learn": "Lists of bits",
      "number": 1,
@@ -109,12 +109,12 @@ window.STEPS = {
       "1000": {
        "megabytesPerSecond": 3.15,
        "milliseconds": 0.318,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 2.66,
-       "milliseconds": 375.345,
-       "memoryMiB": 509.3
+       "megabytesPerSecond": 2.65,
+       "milliseconds": 377.107,
+       "memoryMiB": 509.2
       }
      },
      "timesFirst": 1.0,
@@ -235,23 +235,23 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 11.21,
+       "megabytesPerSecond": 11.26,
        "milliseconds": 0.089,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 10.23,
-       "milliseconds": 97.787,
-       "memoryMiB": 102.7
+       "megabytesPerSecond": 10.29,
+       "milliseconds": 97.201,
+       "memoryMiB": 102.9
       }
      },
-     "timesFirst": 3.8,
-     "timesPrevious": 3.8
+     "timesFirst": 3.9,
+     "timesPrevious": 3.9
     },
     {
      "title": "A table of symbols",
      "idea": "Put the 64 symbols into an array, so that symbol number n is at position n.",
-     "why": "Before this step, the program walked along the alphabet for each symbol, up to 63 places.",
+     "why": "Before this step, the program walked along the alphabet for each symbol, past up to 63 others.",
      "learn": "A lookup table",
      "number": 3,
      "code": "/-- The 64 symbols in an array: symbol number `n` is at position `n`. -/\ndef symbols : Array Char := alphabet.toArray\n\ndef symbolAt (n : Nat) : Char := symbols.getD n '='\n\ndef encode : List UInt8 → List Char\n  | a :: b :: c :: rest =>\n    let n := a.toNat * 65536 + b.toNat * 256 + c.toNat\n    symbolAt (n / 262144) :: symbolAt (n / 4096 % 64) :: symbolAt (n / 64 % 64) ::\n      symbolAt (n % 64) :: encode rest\n  | [a, b] =>\n    let n := a.toNat * 65536 + b.toNat * 256\n    [symbolAt (n / 262144), symbolAt (n / 4096 % 64), symbolAt (n / 64 % 64), '=']\n  | [a] =>\n    let n := a.toNat * 65536\n    [symbolAt (n / 262144), symbolAt (n / 4096 % 64), '=', '=']\n  | [] => []",
@@ -357,23 +357,23 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 53.16,
+       "megabytesPerSecond": 53.34,
        "milliseconds": 0.019,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 37.22,
-       "milliseconds": 26.87,
+       "megabytesPerSecond": 37.32,
+       "milliseconds": 26.794,
        "memoryMiB": 113.2
       }
      },
-     "timesFirst": 14.0,
+     "timesFirst": 14.1,
      "timesPrevious": 3.6
     },
     {
      "title": "Byte arrays in place of lists",
      "idea": "Read the input from an array and add the result to the end of another array. The table of symbols becomes an array of bytes too.",
-     "why": "A list uses a separate memory cell for each byte. An array keeps the bytes side by side.",
+     "why": "In Lean, a list uses a separate memory cell for each element. An array of bytes keeps them side by side.",
      "learn": "A position that moves through the input, and a proof that it ends",
      "number": 4,
      "code": "/-- The 64 symbols, one byte each, side by side in memory. -/\ndef letters : ByteArray := ⟨(alphabet.map fun c => c.toNat.toUInt8).toArray⟩\n\ndef letter (n : Nat) : UInt8 := letters.get! n\n\n/-- The text of the input from byte `i` on, written after `out`. The byte 61 is `=`. -/\ndef encodeFrom (input : ByteArray) (i : Nat) (out : ByteArray) : ByteArray :=\n  if h : i + 2 < input.size then\n    let n := input[i].toNat * 65536 + input[i + 1].toNat * 256 + input[i + 2].toNat\n    encodeFrom input (i + 3)\n      ((((out.push (letter (n / 262144))).push (letter (n / 4096 % 64))).push\n        (letter (n / 64 % 64))).push (letter (n % 64)))\n  else if h : i + 1 < input.size then\n    let n := input[i].toNat * 65536 + input[i + 1].toNat * 256\n    (((out.push (letter (n / 262144))).push (letter (n / 4096 % 64))).push\n      (letter (n / 64 % 64))).push 61\n  else if h : i < input.size then\n    let n := input[i].toNat * 65536\n    (((out.push (letter (n / 262144))).push (letter (n / 4096 % 64))).push 61).push 61\n  else out\ntermination_by input.size - i\n\ndef encode (input : ByteArray) : ByteArray := encodeFrom input 0 ByteArray.empty",
@@ -548,28 +548,28 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 299.67,
+       "megabytesPerSecond": 299.94,
        "milliseconds": 0.003,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 313.45,
-       "milliseconds": 3.19,
-       "memoryMiB": 21.7
+       "megabytesPerSecond": 313.05,
+       "milliseconds": 3.194,
+       "memoryMiB": 21.8
       },
       "30000000": {
-       "megabytesPerSecond": 288.38,
-       "milliseconds": 104.029,
-       "memoryMiB": 259.2
+       "megabytesPerSecond": 288.12,
+       "milliseconds": 104.124,
+       "memoryMiB": 259.5
       }
      },
-     "timesFirst": 117.8,
+     "timesFirst": 118.1,
      "timesPrevious": 8.4
     },
     {
      "title": "Arithmetic on single bytes",
      "idea": "Compute each group from the one or two bytes that hold its bits. Reserve the memory for the whole result at the start.",
-     "why": "Numbers of one byte need no check for a large value, and the result array never has to grow.",
+     "why": "A number of one byte needs no check for a large value. The reserved memory holds the whole result, so the array does not move while it grows.",
      "learn": "Which bits of which byte each group takes",
      "number": 5,
      "code": "/-- The 64 symbols, one byte each, side by side in memory. -/\ndef letters : ByteArray := ⟨(alphabet.map fun c => c.toNat.toUInt8).toArray⟩\n\ndef letter (n : UInt8) : UInt8 := letters.get! n.toNat\n\n/-- The text of the input from byte `i` on, written after `out`. The byte 61 is `=`. -/\ndef encodeFrom (input : ByteArray) (i : Nat) (out : ByteArray) : ByteArray :=\n  if h : i + 2 < input.size then\n    let a := input[i]\n    let b := input[i + 1]\n    let c := input[i + 2]\n    encodeFrom input (i + 3)\n      ((((out.push (letter (a / 4))).push (letter (a % 4 * 16 + b / 16))).push\n        (letter (b % 16 * 4 + c / 64))).push (letter (c % 64)))\n  else if h : i + 1 < input.size then\n    let a := input[i]\n    let b := input[i + 1]\n    (((out.push (letter (a / 4))).push (letter (a % 4 * 16 + b / 16))).push\n      (letter (b % 16 * 4))).push 61\n  else if h : i < input.size then\n    let a := input[i]\n    (((out.push (letter (a / 4))).push (letter (a % 4 * 16))).push 61).push 61\n  else out\ntermination_by input.size - i\n\ndef encode (input : ByteArray) : ByteArray :=\n  encodeFrom input 0 (ByteArray.emptyWithCapacity ((input.size + 2) / 3 * 4))",
@@ -740,28 +740,28 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 337.38,
+       "megabytesPerSecond": 337.27,
        "milliseconds": 0.003,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 334.2,
-       "milliseconds": 2.992,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 334.38,
+       "milliseconds": 2.991,
+       "memoryMiB": 14.3
       },
       "30000000": {
-       "megabytesPerSecond": 297.72,
-       "milliseconds": 100.764,
-       "memoryMiB": 119.8
+       "megabytesPerSecond": 297.69,
+       "milliseconds": 100.776,
+       "memoryMiB": 119.7
       }
      },
-     "timesFirst": 125.6,
+     "timesFirst": 126.2,
      "timesPrevious": 1.1
     },
     {
-     "title": "No range checks",
+     "title": "No range check on the table",
      "idea": "Repeat the alphabet four times to get a table of 256 symbols. Every byte is then a position in the table.",
-     "why": "The program can read the table without a check that the position is inside it. The proof shows that it always is.",
+     "why": "The program reads the table without a check that the position is inside it. The proof shows that it always is.",
      "learn": "Numbers that wrap at 256, and a proof inside the program",
      "number": 6,
      "code": "/-- The 64 symbols four times over: 256 bytes, so every byte is a position in this table. -/\ndef letters : ByteArray :=\n  ⟨((alphabet ++ alphabet ++ alphabet ++ alphabet).map fun c => c.toNat.toUInt8).toArray⟩\n\ntheorem letters_size : letters.size = 256 := by\n  simp [letters, ByteArray.size, show alphabet.length = 64 by decide]\n\n/-- The symbol of the last six bits of `n`. The read needs no range check. -/\ndef letter (n : UInt8) : UInt8 :=\n  letters.uget n.toUSize (by simpa [letters_size] using n.toNat_lt)\n\n/-- The text of the input from byte `i` on, written after `out`. The byte 61 is `=`. -/\ndef encodeFrom (input : ByteArray) (i : Nat) (out : ByteArray) : ByteArray :=\n  if h : i + 2 < input.size then\n    let a := input[i]\n    let b := input[i + 1]\n    let c := input[i + 2]\n    encodeFrom input (i + 3)\n      ((((out.push (letter (a / 4))).push (letter (a * 16 + b / 16))).push\n        (letter (b * 4 + c / 64))).push (letter c))\n  else if h : i + 1 < input.size then\n    let a := input[i]\n    let b := input[i + 1]\n    (((out.push (letter (a / 4))).push (letter (a * 16 + b / 16))).push (letter (b * 4))).push 61\n  else if h : i < input.size then\n    let a := input[i]\n    (((out.push (letter (a / 4))).push (letter (a * 16))).push 61).push 61\n  else out\ntermination_by input.size - i\n\ndef encode (input : ByteArray) : ByteArray :=\n  encodeFrom input 0 (ByteArray.emptyWithCapacity ((input.size + 2) / 3 * 4))",
@@ -945,28 +945,28 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 361.14,
+       "megabytesPerSecond": 362.19,
        "milliseconds": 0.003,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 359.46,
-       "milliseconds": 2.782,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 359.06,
+       "milliseconds": 2.785,
+       "memoryMiB": 14.3
       },
       "30000000": {
-       "megabytesPerSecond": 323.69,
-       "milliseconds": 92.681,
+       "megabytesPerSecond": 324.05,
+       "milliseconds": 92.579,
        "memoryMiB": 119.5
       }
      },
-     "timesFirst": 135.1,
+     "timesFirst": 135.5,
      "timesPrevious": 1.1
     },
     {
-     "title": "All processor cores",
-     "idea": "Cut the input into pieces of 196,608 bytes, encode the pieces at the same time, and join the results.",
-     "why": "Several cores work at the same time. Only inputs longer than one piece become faster.",
+     "title": "Pieces in parallel",
+     "idea": "Cut the input into pieces of at most 196,608 bytes, encode each piece in its own task, and join the results.",
+     "why": "The tasks can run on several processor cores at the same time. To start a task costs time, so this step is slower on a small input.",
      "learn": "Tasks that run at the same time, and why the pieces join without a seam",
      "number": 7,
      "code": "/-- The 64 symbols four times over: 256 bytes, so every byte is a position in this table. -/\ndef letters : ByteArray :=\n  ⟨((alphabet ++ alphabet ++ alphabet ++ alphabet).map fun c => c.toNat.toUInt8).toArray⟩\n\ntheorem letters_size : letters.size = 256 := by\n  simp [letters, ByteArray.size, show alphabet.length = 64 by decide]\n\n/-- The symbol of the last six bits of `n`. The read needs no range check. -/\ndef letter (n : UInt8) : UInt8 :=\n  letters.uget n.toUSize (by simpa [letters_size] using n.toNat_lt)\n\n/-- The text of the input from byte `i` on, written after `out`. The byte 61 is `=`. -/\ndef encodeFrom (input : ByteArray) (i : Nat) (out : ByteArray) : ByteArray :=\n  if h : i + 2 < input.size then\n    let a := input[i]\n    let b := input[i + 1]\n    let c := input[i + 2]\n    encodeFrom input (i + 3)\n      ((((out.push (letter (a / 4))).push (letter (a * 16 + b / 16))).push\n        (letter (b * 4 + c / 64))).push (letter c))\n  else if h : i + 1 < input.size then\n    let a := input[i]\n    let b := input[i + 1]\n    (((out.push (letter (a / 4))).push (letter (a * 16 + b / 16))).push (letter (b * 4))).push 61\n  else if h : i < input.size then\n    let a := input[i]\n    (((out.push (letter (a / 4))).push (letter (a * 16))).push 61).push 61\n  else out\ntermination_by input.size - i\n\ndef encodePiece (input : ByteArray) : ByteArray :=\n  encodeFrom input 0 (ByteArray.emptyWithCapacity ((input.size + 2) / 3 * 4))\n\n/-- The size of a piece in groups of three bytes. -/\ndef groups : Nat := 65536\n\n/-- One task for each piece. Every piece but the last holds whole groups of three bytes, so the\ntexts of the pieces join without a seam. -/\ndef pieces (input : ByteArray) (start : Nat) : List (Task ByteArray) :=\n  if start < input.size then\n    Task.spawn (fun _ => encodePiece (input.extract start (start + 3 * groups))) ::\n      pieces input (start + 3 * groups)\n  else []\ntermination_by input.size - start\ndecreasing_by simp only [groups]; omega\n\ndef encode (input : ByteArray) : ByteArray :=\n  (pieces input 0).foldl (fun out piece => out ++ piece.get)\n    (ByteArray.emptyWithCapacity ((input.size + 2) / 3 * 4))",
@@ -1193,22 +1193,22 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 148.92,
+       "megabytesPerSecond": 146.84,
        "milliseconds": 0.007,
-       "memoryMiB": 14.4
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 861.37,
-       "milliseconds": 1.161,
+       "megabytesPerSecond": 845.99,
+       "milliseconds": 1.182,
        "memoryMiB": 43.9
       },
       "30000000": {
-       "megabytesPerSecond": 1228.86,
-       "milliseconds": 24.413,
-       "memoryMiB": 176.0
+       "megabytesPerSecond": 1249.63,
+       "milliseconds": 24.007,
+       "memoryMiB": 181.8
       }
      },
-     "timesFirst": 323.8,
+     "timesFirst": 319.2,
      "timesPrevious": 2.4
     }
    ]
@@ -1230,13 +1230,13 @@ window.STEPS = {
     "result": "Man"
    },
    "statement": {
-    "short": "The decoder gives back the bytes that have this text, and nothing for any other text.",
+    "short": "The decoder gives back the bytes that were encoded, and refuses every other text.",
     "correct": "CorrectDecoder",
     "relation": "IsBase64",
-    "says": "A decoder is correct when it returns some bytes exactly when the text is the base64 text of those bytes.",
+    "says": "A decoder is correct when it returns a list of bytes exactly when the text is the base64 text of that list.",
     "clauses": [
      {
-      "plain": "The decoder returns some bytes exactly when the text is the base64 text of these bytes. For every other text it returns nothing. “Base64 text” has the meaning that the statement of base64.encode gives it.",
+      "plain": "The decoder returns a list of bytes exactly when the text is the base64 text of that list. When the text is not the base64 text of any list, the decoder gives no result. “Base64 text” means the same as in base64.encode.",
       "lean": "decode text = some bytes ↔ IsBase64 text bytes"
      }
     ],
@@ -1268,20 +1268,20 @@ window.STEPS = {
     ],
     "only": {
      "theorem": "Steps.Proof.Decode.S1.only",
-     "plain": "There is exactly one correct decoder: a program is correct exactly when it always gives the result of step 1.",
+     "plain": "For every text there is exactly one correct answer. A program is correct exactly when it always gives the result of step 1.",
      "status": "proven",
      "statement": "∀ (f : List Char → Option (List UInt8)), Steps.Base64.CorrectDecoder f ↔ f = Steps.Base64.Decode.S1.decode"
     },
     "bytes": {
      "correct": "CorrectByteDecoder",
-     "says": "Steps on byte arrays follow the same statement. The program returns some bytes exactly when the input is a text, in UTF-8, that is the base64 text of those bytes.",
+     "says": "Steps on byte arrays follow the same statement. The program returns an array of bytes exactly when the input is a text, in UTF-8, that is the base64 text of those bytes.",
      "lean": "def CorrectByteDecoder (decode : ByteArray → Option ByteArray) : Prop :=\n  ∀ input output, decode input = some output ↔\n    ∃ text : String, input = text.toUTF8 ∧ IsBase64 text.toList output.data.toList"
     },
     "lean": "/-- `text` is the base64 text of `bytes`. -/\ndef IsBase64 (text : List Char) (bytes : List UInt8) : Prop :=\n  ∃ (groups : List (Fin 64)) (zeros pads : Nat),\n    groups.flatMap groupBits = bytes.flatMap byteBits ++ List.replicate zeros false ∧\n    zeros < 6 ∧\n    text = groups.map (fun g => symbol g.val) ++ List.replicate pads '=' ∧\n    pads < 4 ∧ 4 ∣ text.length",
     "correctLean": "/-- A correct decoder: it returns `bytes` exactly when the text is the base64 text of `bytes`. -/\ndef CorrectDecoder (decode : List Char → Option (List UInt8)) : Prop :=\n  ∀ text bytes, decode text = some bytes ↔ IsBase64 text bytes",
     "library": {
      "id": "base64.decode@1.0.0",
-     "plain": "Step 1 gives the same result as the published specification for every input.",
+     "plain": "Step 1 gives the same result as the library's base64.decode@1.0.0 for every input.",
      "status": "proven",
      "theorem": "Steps.Proof.Library.decode",
      "statement": "Steps.Base64.Decode.S1.decode = Fvdep.Base64.Decode.V1_0_0.decode"
@@ -1291,7 +1291,7 @@ window.STEPS = {
     {
      "title": "Read back, then check",
      "idea": "Turn the symbols into bits and the bits into bytes. Then encode the bytes, and accept them only when the same text comes out.",
-     "why": "The check at the end refuses every wrong text, so the program needs no rules of its own. It is not made for speed.",
+     "why": "The check at the end refuses every wrong text, so the program does not have to test the symbols and the = signs one by one. It is not made for speed.",
      "learn": "Lists of bits",
      "number": 1,
      "code": "/-- The number that a list of binary digits writes. -/\ndef number (digits : List Bool) : Nat := digits.foldl (fun n digit => 2 * n + digit.toNat) 0\n\n/-- Whole groups of eight digits, one byte each. An incomplete last group is dropped. -/\ndef eights : List Bool → List UInt8\n  | a :: b :: c :: d :: e :: f :: g :: h :: rest =>\n    (number [a, b, c, d, e, f, g, h]).toUInt8 :: eights rest\n  | _ => []\n\ndef decode (text : List Char) : Option (List UInt8) :=\n  let symbols := text.takeWhile (· ≠ '=')\n  let bytes := eights (symbols.flatMap fun c => bits 6 (alphabet.idxOf c))\n  if Encode.S1.encode bytes = text then some bytes else none",
@@ -1312,14 +1312,14 @@ window.STEPS = {
      "change": null,
      "speed": {
       "1000": {
-       "megabytesPerSecond": 1.56,
-       "milliseconds": 0.643,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 2.15,
+       "milliseconds": 0.465,
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 1.34,
-       "milliseconds": 747.119,
-       "memoryMiB": 540.6
+       "megabytesPerSecond": 1.82,
+       "milliseconds": 548.507,
+       "memoryMiB": 436.1
       }
      },
      "timesFirst": 1.0,
@@ -1327,7 +1327,7 @@ window.STEPS = {
     },
     {
      "title": "Four symbols at a time",
-     "idea": "Four symbols are three bytes. Compute the bytes by division, and refuse a wrong symbol, a wrong = sign or an unused bit at once.",
+     "idea": "Four symbols give three bytes, and the last four can give two bytes or one. Compute the bytes by division. Refuse a wrong symbol, a wrong = sign, or an unused bit that is not zero.",
      "why": "The program makes no list of bits and does not encode the result again.",
      "learn": "The rules for the last group",
      "number": 2,
@@ -1506,22 +1506,22 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 9.52,
-       "milliseconds": 0.105,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 12.66,
+       "milliseconds": 0.079,
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 8.55,
-       "milliseconds": 116.924,
-       "memoryMiB": 85.0
+       "megabytesPerSecond": 11.33,
+       "milliseconds": 88.26,
+       "memoryMiB": 81.2
       }
      },
-     "timesFirst": 6.4,
-     "timesPrevious": 6.4
+     "timesFirst": 6.2,
+     "timesPrevious": 6.2
     },
     {
      "title": "A table of numbers",
-     "idea": "For each of the first 128 characters, store the number of its symbol, or nothing when it is no symbol.",
+     "idea": "For each of the 128 ASCII characters, store the number of its symbol, or nothing when it is no symbol.",
      "why": "Before this step, the program searched the alphabet for each symbol.",
      "learn": "A lookup table",
      "number": 3,
@@ -1677,23 +1677,23 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 25.08,
-       "milliseconds": 0.04,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 33.64,
+       "milliseconds": 0.03,
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 19.48,
-       "milliseconds": 51.336,
-       "memoryMiB": 85.0
+       "megabytesPerSecond": 27.41,
+       "milliseconds": 36.477,
+       "memoryMiB": 81.2
       }
      },
-     "timesFirst": 14.5,
-     "timesPrevious": 2.3
+     "timesFirst": 15.1,
+     "timesPrevious": 2.4
     },
     {
      "title": "Byte arrays in place of lists",
-     "idea": "Read the text from an array and add the bytes to the end of another array. Join the four numbers with \"or\", so that one test finds a wrong symbol in any of them.",
-     "why": "An array keeps the bytes side by side in memory.",
+     "idea": "Read the text from an array and add the bytes to the end of another array. Join the four numbers with the bitwise “or”, so that one test finds a wrong symbol in any of them.",
+     "why": "In Lean, a list uses a separate memory cell for each element. An array of bytes keeps them side by side.",
      "learn": "A position that moves through the text, and a test that covers four numbers",
      "number": 4,
      "code": "/-- For each of the 256 bytes the number of its symbol, 64 for a byte that is no symbol. -/\ndef values : ByteArray :=\n  ⟨((List.range 256).map fun c => (alphabet.idxOf (Char.ofNat c)).toUInt8).toArray⟩\n\ndef value (c : UInt8) : UInt8 := values.get! c.toNat\n\n/-- The bytes of the last four symbols, after `out`. The byte 61 is `=`. -/\ndef last (c0 c1 c2 c3 : UInt8) (out : ByteArray) : Option ByteArray :=\n  let x := value c0\n  let y := value c1\n  if c3 = 61 then\n    if c2 = 61 then\n      if x ||| y < 64 && y % 16 = 0 then some (out.push (x * 4 + y / 16)) else none\n    else\n      let z := value c2\n      if x ||| y ||| z < 64 && z % 4 = 0 then\n        some ((out.push (x * 4 + y / 16)).push (y % 16 * 16 + z / 4))\n      else none\n  else\n    let z := value c2\n    let w := value c3\n    if x ||| y ||| z ||| w < 64 then\n      some (((out.push (x * 4 + y / 16)).push (y % 16 * 16 + z / 4)).push (z % 4 * 64 + w))\n    else none\n\n/-- The bytes of the text from position `i` on, after `out`. -/\ndef decodeFrom (text : ByteArray) (i : Nat) (out : ByteArray) : Option ByteArray :=\n  if h : i + 4 < text.size then\n    let x := value text[i]\n    let y := value text[i + 1]\n    let z := value text[i + 2]\n    let w := value text[i + 3]\n    if x ||| y ||| z ||| w < 64 then\n      decodeFrom text (i + 4)\n        (((out.push (x * 4 + y / 16)).push (y % 16 * 16 + z / 4)).push (z % 4 * 64 + w))\n    else none\n  else if h : i + 4 = text.size then\n    last text[i] text[i + 1] text[i + 2] text[i + 3] out\n  else if i = text.size then some out\n  else none\ntermination_by text.size - i\n\ndef decode (text : ByteArray) : Option ByteArray :=\n  decodeFrom text 0 (ByteArray.emptyWithCapacity (text.size / 4 * 3))",
@@ -2005,26 +2005,26 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 314.27,
-       "milliseconds": 0.003,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 431.59,
+       "milliseconds": 0.002,
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 318.82,
-       "milliseconds": 3.137,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 425.65,
+       "milliseconds": 2.349,
+       "memoryMiB": 14.3
       },
       "30000000": {
-       "megabytesPerSecond": 302.84,
-       "milliseconds": 99.064,
-       "memoryMiB": 109.7
+       "megabytesPerSecond": 402.97,
+       "milliseconds": 74.446,
+       "memoryMiB": 83.5
       }
      },
-     "timesFirst": 237.9,
-     "timesPrevious": 16.4
+     "timesFirst": 233.9,
+     "timesPrevious": 15.5
     },
     {
-     "title": "No range checks",
+     "title": "No range check on the table",
      "idea": "Read the table without a check that the position is inside it.",
      "why": "The table has 256 entries and a byte is always below 256. The proof shows this, so the check is not necessary.",
      "learn": "A proof inside the program",
@@ -2247,22 +2247,22 @@ window.STEPS = {
      ],
      "speed": {
       "1000": {
-       "megabytesPerSecond": 362.06,
-       "milliseconds": 0.003,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 490.92,
+       "milliseconds": 0.002,
+       "memoryMiB": 14.3
       },
       "1000000": {
-       "megabytesPerSecond": 353.97,
-       "milliseconds": 2.825,
-       "memoryMiB": 14.4
+       "megabytesPerSecond": 481.02,
+       "milliseconds": 2.079,
+       "memoryMiB": 14.3
       },
       "30000000": {
-       "megabytesPerSecond": 316.62,
-       "milliseconds": 94.75,
-       "memoryMiB": 109.5
+       "megabytesPerSecond": 422.01,
+       "milliseconds": 71.088,
+       "memoryMiB": 83.7
       }
      },
-     "timesFirst": 264.2,
+     "timesFirst": 264.3,
      "timesPrevious": 1.1
     }
    ]
@@ -2271,7 +2271,7 @@ window.STEPS = {
    "id": "semver.compare",
    "module": "Semver/Compare",
    "dependency": "semver",
-   "title": "Compare two version numbers",
+   "title": "Compare two versions",
    "standard": "Semantic Versioning 2.0.0, section 11",
    "type": "Version → Version → Ordering",
    "example": {
@@ -2282,18 +2282,18 @@ window.STEPS = {
     "short": "The first difference decides.",
     "correct": "CorrectCompare",
     "relation": "Precedes",
-    "says": "A comparison is correct when it answers \"lower\" exactly when the first version precedes the second, and \"higher\" exactly when the second precedes the first.",
+    "says": "A comparison is correct when it answers “lower” exactly when the first version comes before the second, “higher” exactly when the second comes before the first, and “equal” in every other case.",
     "clauses": [
      {
-      "plain": "Compare major, minor and patch. At the first difference, the lower number comes first.",
+      "plain": "Compare major, then minor, then patch. At the first difference, the lower number comes first.",
       "lean": "Before (· < ·) [a.major, a.minor, a.patch] [b.major, b.minor, b.patch] ∨"
      },
      {
-      "plain": "When the three numbers are the same, a pre-release comes before its release.",
+      "plain": "When these three are the same, a pre-release comes before its release.",
       "lean": "[a.major, a.minor, a.patch] = [b.major, b.minor, b.patch] ∧\n  a.pre ≠ [] ∧ (b.pre = [] ∨"
      },
      {
-      "plain": "Two pre-releases follow the first difference in their identifiers. Build metadata does not count.",
+      "plain": "For two pre-releases, compare the identifiers from left to right. Numbers compare by value, words by character code, and a number comes before a word. A list that ends first comes first. Build metadata does not count.",
       "lean": "Before LowerIdent a.pre b.pre)"
      }
     ],
@@ -2309,7 +2309,7 @@ window.STEPS = {
     ],
     "only": {
      "theorem": "Steps.Proof.Compare.S1.only",
-     "plain": "There is exactly one correct comparison: a program is correct exactly when it always gives the result of step 1.",
+     "plain": "For every two versions there is exactly one correct answer. A program is correct exactly when it always gives the result of step 1.",
      "status": "proven",
      "statement": "∀ (f : Fvdep.Semver.Version.V1_0_0.Version → Fvdep.Semver.Version.V1_0_0.Version → Ordering),\n  Steps.Semver.CorrectCompare f ↔ f = Steps.Semver.Compare.S1.compare"
     },
@@ -2317,7 +2317,7 @@ window.STEPS = {
     "correctLean": "/-- A correct comparison: `lt` exactly when `a` precedes `b`, `gt` exactly when `b` precedes `a`. -/\ndef CorrectCompare (compare : Version → Version → Ordering) : Prop :=\n  ∀ a b, (compare a b = .lt ↔ Precedes a b) ∧ (compare a b = .gt ↔ Precedes b a)",
     "library": {
      "id": "semver.compare@1.0.0",
-     "plain": "Step 1 gives the same result as the published specification for every input.",
+     "plain": "Step 1 gives the same result as the library's semver.compare@1.0.0 for every input.",
      "status": "proven",
      "theorem": "Steps.Proof.Library.compare",
      "statement": "Steps.Semver.Compare.S1.compare = Fvdep.Semver.Compare.V1_0_0.compare"
@@ -2326,9 +2326,9 @@ window.STEPS = {
    "steps": [
     {
      "title": "Follow the statement",
-     "idea": "Compare the parts from left to right and stop at the first difference.",
+     "idea": "Compare the parts from left to right. The first difference gives the answer.",
      "why": "This is the statement as a program.",
-     "learn": "Nothing new",
+     "learn": "How two lists of identifiers compare",
      "number": 1,
      "code": "def number (a b : Nat) : Ordering := if a < b then .lt else if a = b then .eq else .gt\n\n/-- The first difference decides. A list that ends first comes first. -/\ndef lists {α : Type} (compare : α → α → Ordering) : List α → List α → Ordering\n  | x :: xs, y :: ys => (compare x y).then (lists compare xs ys)\n  | [], _ :: _ => .lt\n  | _ :: _, [] => .gt\n  | [], [] => .eq\n\ndef ident : Ident → Ident → Ordering\n  | .num a, .num b => number a b\n  | .num _, .alnum _ => .lt\n  | .alnum _, .num _ => .gt\n  | .alnum a, .alnum b => lists (fun x y : Char => number x.toNat y.toNat) a b\n\ndef pre : List Ident → List Ident → Ordering\n  | [], [] => .eq\n  | [], _ :: _ => .gt\n  | _ :: _, [] => .lt\n  | a, b => lists ident a b\n\ndef compare (a b : Version) : Ordering :=\n  (number a.major b.major).then <|\n    (number a.minor b.minor).then <| (number a.patch b.patch).then (pre a.pre b.pre)",
      "lines": 19,
@@ -2351,7 +2351,7 @@ window.STEPS = {
      "speed": {}
     }
    ],
-   "note": "This operation has only its simplest program. Nobody has made a faster step yet."
+   "note": "This operation has only its simplest program so far."
   }
  ],
  "measured": {

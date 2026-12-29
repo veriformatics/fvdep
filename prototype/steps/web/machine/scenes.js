@@ -274,7 +274,7 @@
       s.h += walk(s, s.h, G.nums.map((v, j) => ({ links: v, label: syms[j], unit: x => plural(x, 'link') })));
     } else {
       s.zone('look', 'Look up.', wide
-        ? 'The table holds the alphabet four times: 256 places. Every byte is a place in it, so the program checks nothing.'
+        ? 'The table holds the alphabet four times: 256 places. Every byte is a place in it, so this read needs no range check.'
         : 'The alphabet is a table now. Each read goes to its place at once, after a check that the place exists.',
         /letters|symbols|def letter |def symbolAt/, 'Look up');
       s.h += table(s, s.h, wide ? 256 : 64, items.map((t, j) => ({
@@ -311,7 +311,7 @@
   // Pieces of a large input on the threads of the measured computer.
   function cores(s, F, ctx) {
     const pieces = Math.ceil(ctx.size / F.piece), T = ctx.threads || 8, used = Math.min(pieces, T);
-    s.zone('share', 'Share.', nf.format(ctx.size) + ' bytes make ' + (pieces === 1 ? 'one piece. One core works and the others wait' : nf.format(pieces) + ' pieces of at most ' + nf.format(F.piece) + ' bytes. ' + Word(used) + ' tasks run at the same time')
+    s.zone('share', 'Share.', nf.format(ctx.size) + ' bytes make ' + (pieces === 1 ? 'one piece, so there is one task' : nf.format(pieces) + ' pieces of at most ' + nf.format(F.piece) + ' bytes. ' + Word(used) + ' tasks can run at the same time')
       + '. The small block at the left of a piece is the start of its task (not to scale).', /Task\.spawn|encodePiece|groups|pieces/, 'Share');
     const h = s.small ? 11 : 13, start = 5, per = Math.ceil(pieces / T), room = (s.W - per * (start + 2)) / Math.max(per, 1);
     for (let t = 0; t < T; t++) {
@@ -402,7 +402,7 @@
       s.h += walk(s, s.h, idx.map((t, i) => ({ links: steps[i], label: v[i] < 0 ? '✗' : t, miss: v[i] < 0, unit: x => plural(x, 'comparison') })));
     } else {
       s.zone('look', 'Look up.', 'A table holds the number of each character. ' + (F.places === 256
-        ? 'It has 256 places' + (F.check ? '. Each read first checks that the place exists.' : ', one for each byte, so the program checks nothing.')
+        ? 'It has 256 places' + (F.check ? '. Each read first checks that the place exists.' : ', one for each byte, so this read needs no range check.')
         : 'It has ' + F.places + ' places. Each read first checks that the place exists.'), /def value|List\.range|values/, 'Look up');
       s.h += table(s, s.h, F.places, idx.map((t, i) => ({
         x0: 6 * i * c, x1: 6 * (i + 1) * c, at: t.charCodeAt(0), check: F.check, miss: v[i] < 0, label: v[i] < 0 ? '✗' : t,
@@ -558,7 +558,7 @@
       return s.close();
     }
     const R = compareVersions(a, b), n = R.cols.length, gap = s.small ? 4 : 10, w = Math.min(s.small ? 72 : 118, (s.W - gap * (n - 1)) / n), h = 38;
-    s.zone('numbers', 'Compare from left to right.', R.at < 0 ? 'Every part is the same.' : 'Stop at the first difference. ' + (R.at + 1 < n ? 'The program does not read the parts after it.' : ''), /number a\.|\.then|lists compare|def pre|def lists/, 'Compare', /number a\.major/);
+    s.zone('numbers', 'Compare from left to right.', R.at < 0 ? 'Every part that counts is the same.' : 'Stop at the first difference. ' + (R.at + 1 < n ? 'The parts after it do not count.' : ''), /number a\.|\.then|lists compare|def pre|def lists/, 'Compare', /number a\.major/);
     R.cols.forEach((t, i) => {
       const x = i * (w + gap), read = R.at < 0 || i <= R.at, y = s.h, dim = read ? '' : ' unread';
       s.box('part-name' + i, x, y, w, 18, 'partname' + dim, s.small ? t.name.replace('pre-release', 'pre') : t.name);

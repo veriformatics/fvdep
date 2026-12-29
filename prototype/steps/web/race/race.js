@@ -340,7 +340,7 @@ const Race = (() => {
       ui.root = h('section', { class: 'course full', id: 'race', 'aria-labelledby': 'race-title' }, h('div', { class: 'inner' },
         h('div', { class: 'course-head' },
           h('div', {}, h('h2', { id: 'race-title' }, 'Race the ' + n + ' programs'),
-            h('p', {}, 'A replay of measured times.' + (proven ? ' A machine checked that every program always gives the one correct result, so only the time is different.' : ''))),
+            h('p', {}, 'A replay of measured times.' + (proven ? ' A machine checked that every program always gives the one correct result, so the programs differ in speed and memory, not in the result.' : ''))),
           sizeChoice),
         marks, list,
         h('div', { class: 'controls' }, ui.go, ui.next, speed, ui.clock),
