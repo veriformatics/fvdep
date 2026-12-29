@@ -41,6 +41,7 @@ jobs:
           path: |
             .lake
             tool/.lake
+            steps/.lake
             tools/lean-fmt/.lake
           key: hosted-${{ github.run_id }}
           restore-keys: hosted-
@@ -60,5 +61,6 @@ jobs:
           path: |
             .lake
             tool/.lake
+            steps/.lake
             tools/lean-fmt/.lake
           key: hosted-${{ github.run_id }}

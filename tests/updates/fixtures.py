@@ -9,6 +9,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from baseline import first_versions
+
 from .harness import ROOT, Context, canon, clone, put_json, read_json
 
 OP = "base64.encode"
@@ -102,6 +104,7 @@ def copy_library(path: Path) -> None:
         shutil.copytree(ROOT / name, path / name)
     for name in ("Fvdep.lean", "FvdepProofs.lean", "FvdepPreview.lean", "lean-toolchain", "lakefile.lean", "index.json"):
         shutil.copy2(ROOT / name, path / name)
+    first_versions(path)
 
 
 def library(ctx: Context, *, feed: bool = True, versions: bool = False) -> tuple[Path, str]:

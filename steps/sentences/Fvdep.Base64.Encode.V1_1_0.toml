@@ -1,0 +1,15 @@
+schema = 1
+
+[Correct]
+lead = "When is an encoder correct?"
+
+[[Correct.sentence]]
+lean = "∀ bytes, IsBase64 standard (encode bytes) bytes"
+says = "An encoder is correct when, for every list of bytes, its result is the base64 text of these bytes. The alphabet is the standard one: A to Z, a to z, 0 to 9, + and /."
+
+[CorrectBytes]
+lead = "When is an encoder over byte arrays correct?"
+
+[[CorrectBytes.sentence]]
+lean = "∀ input, ∃ text : String, encode input = text.toUTF8 ∧ IsBase64 standard text.toList input.data.toList"
+says = "A program over byte arrays is correct when, for every input, the bytes of its result are a text in UTF-8, and this text is the base64 text of the input."

@@ -12,6 +12,8 @@ import shutil
 import subprocess
 from typing import Any
 
+from tests.baseline import first_versions
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 LOCK = dict(pnpm="pnpm-lock.yaml", npm="package-lock.json", cargo="Cargo.lock",
@@ -53,6 +55,7 @@ def seed_library(root: Path) -> str:
     for name in ("Fvdep.lean", "FvdepPreview.lean", "FvdepProofs.lean", "lakefile.lean",
                  "lean-toolchain", "index.json", FEED):
         shutil.copyfile(ROOT / name, root / name)
+    first_versions(root)
     git(root, "init", "--quiet", "--template=", "--initial-branch=main")
     return commit(root, "launch library")
 

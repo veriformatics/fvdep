@@ -1,5 +1,5 @@
 target-version = "py314"
-include = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py"]
+include = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py", "steps/*.py"]
 
 [lint]
 # Correctness rules; compact statements + layout follow the surrounding agent-read code.

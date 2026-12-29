@@ -65,7 +65,7 @@ taken() {
     local d
     for d in .tools/bin .tools/cache; do [[ -d "$root/$d" ]] && printf '%s\n' "$d"; done
     [[ "${with_build:-1}" == 1 ]] || return 0
-    for d in .lake tool/.lake; do [[ -d "$root/$d" ]] && printf '%s\n' "$d"; done
+    for d in .lake tool/.lake steps/.lake; do [[ -d "$root/$d" ]] && printf '%s\n' "$d"; done
     [[ "${with_suites:-0}" == 1 ]] || return 0
     for d in tests/codec/.lake tests/manifest/.lake tests/library/.lake tests/library/conformance/.lake \
         tests/sha256/.build tests/sys/.lake tests/sys/.build; do
@@ -828,8 +828,12 @@ plant_glob() {
     printf -- '---\npaths:\n  - "Fvdep/Planted/**"\n---\n\n# planted\n' >.claude/rules/planted.md
 }
 with_build=0 probe meta-globs plant_glob 'paths entry "Fvdep/Planted/**" matches no file' meta_stage
-plant_target() { printf '\nlean_lib FvdepPlanted\n' >>lakefile.lean; }
-with_build=0 probe meta-targets plant_target "FvdepPlanted" meta_stage
+plant_target() {
+    printf '\nlean_lib FvdepPlanted\n' >>lakefile.lean
+    printf '\nlean_lib StepsPlanted\n' >>steps/lakefile.lean
+}
+with_build=0 probe meta-targets plant_target "FvdepPlanted
+StepsPlanted" meta_stage
 plant_options() { sed -i 's/, ("warningAsError", "true")//' tool/FvdepCore/Build.lean; }
 with_build=0 probe meta-options plant_options "!= FvdepCore.Build.libraryOptions" meta_stage
 
@@ -837,6 +841,11 @@ with_build=0 probe meta-options plant_options "!= FvdepCore.Build.libraryOptions
 plant_unchanged() { sed -i '/ show\.semver\.parse\/json$/s/^......../00000000/' tests/unchanged/expected.sha256; }
 probe unchanged plant_unchanged "FAIL show.semver.parse" \
     env FVDEP_UNCHANGED_CASE=show.semver.parse bash -c 'source tools/gate.sh; unchanged'
+
+# statements-suite: a case that wants another obligation fails, named (one case, no build).
+plant_statements_case() { sed -i 's/"oneResult"/"oneResults"/' tests/statements/contracts.py; }
+probe statements-suite plant_statements_case "FAIL form.versions" \
+    env FVDEP_STATEMENTS_CASE=form.versions bash -c 'source tools/gate.sh; statements_suite'
 
 # lean-test: the committed verification profile differs by one byte → the case reading it fails,
 # named (one case: no rebuild).
@@ -1653,6 +1662,37 @@ plant_index_form() {
 }
 probe index-registry plant_index_form \
     "The registry uses a form fvdep cannot read: Fvdep.Registry.profiles." index_stage
+
+# statements (contract U14 G1), one run: an obligation that says less than "exactly when" (its proof changed with
+# it: the build stays green), the heading of the program above a definition of the statement, the heading below a
+# definition of the program, a part of a statement without its proof → each named. Then the record + the sentences:
+# a word of the committed record, a piece of a sentence.
+statements_stage() {
+    bash -c 'source tools/gate.sh; (cd steps && lake build -q "${STEPS_TARGETS[@]}") && statements'
+}
+plant_statements() {
+    sed -i 's/Correct f ↔ f = encodeUrl$/f = encodeUrl → Correct f/' Fvdep/Base64/EncodeUrl/V1_1_0.lean
+    sed -i 's/oneResult := fun _ => encoder_iff$/oneResult := fun _ => encoder_iff.mpr/' \
+        FvdepProofs/Base64/EncodeUrl/V1_1_0.lean
+    sed -i -e '/^\/-! ## The simplest program -\/$/d' \
+        -e 's#^/-- §22.2.5.1.1: how a character is written#/-! \#\# The simplest program -/\n\n&#' \
+        Fvdep/Regexp/Escape/V1_1_0.lean
+    sed -i -e '/^\/-! ## The simplest program -\/$/d' \
+        -e 's#^def pre : #/-! \#\# The simplest program -/\n\n&#' Fvdep/Semver/Compare/V1_1_0.lean
+    sed -i '/^theorem build_identifiers/,/:= by decide$/d' steps/Statements/Semver.lean
+}
+probe statements plant_statements \
+    "base64.encode_url@1.1.0: Fvdep.Base64.EncodeUrl.V1_1_0.oneResult is not: a program is correct exactly when
+regexp.escape@1.1.0: the statement uses Fvdep.Regexp.Escape.V1_1_0.written, which stands below the heading
+semver.compare@1.1.0: Fvdep.Semver.Compare.V1_1_0.ident stands above the heading of the program
+Fvdep.Semver.Parse.V1_1_0.IsVersion: no proof that it needs part 3 (weaker)" statements_stage
+plant_sentences() {
+    sed -i 's/"change": "weaker"/"change": "weaken"/' steps/records/statements.json
+    sed -i 's/^lean = "| .num a, .num b => a < b"$/lean = "| .num a, .num b => a ≤ b"/' \
+        steps/sentences/Fvdep.Semver.Compare.V1_1_0.toml
+}
+probe statements-sentences plant_sentences "records/statements.json is not the export of this tree
+Fvdep.Semver.Compare.V1_1_0.LowerIdent: the pieces are not the definition" statements_stage
 
 # index-history (C7 + C9 `history`): each history breach fails the stage, named; every control run
 # is the copy's root commit (no committed index.json, or an unchanged one) and passes.

@@ -1,0 +1,31 @@
+schema = 1
+
+[Correct]
+lead = "When is a parser correct?"
+
+[[Correct.sentence]]
+lean = "∀ text v, parse text = some v ↔ IsVersion text v"
+says = "A parser is correct when it returns a version exactly when the whole text is the text of that version. It refuses every other text."
+
+[IsVersion]
+lead = "What is the text of a version?"
+
+[[IsVersion.sentence]]
+lean = "text = dotted ([v.major, v.minor, v.patch].map (Nat.toDigits 10)) ++"
+says = "First come major, minor and patch, with a dot between them. Each one is a number in the digits 0 to 9, without leading zeros."
+
+[[IsVersion.sentence]]
+lean = "part '-' (v.pre.map identText) ++"
+says = "When the version has pre-release identifiers, a hyphen comes next, then these identifiers with a dot between them. When it has none, there is no hyphen."
+
+[[IsVersion.sentence]]
+lean = "part '+' v.build ∧"
+says = "When the version has build identifiers, a plus sign comes next, then these identifiers with a dot between them. When it has none, there is no plus sign. Nothing else is in the text."
+
+[[IsVersion.sentence]]
+lean = "v.pre.all isIdent ∧"
+says = "Each pre-release identifier is a number or a word. A number is in the digits 0 to 9, without leading zeros. A word has one or more characters, each an ASCII letter, an ASCII digit or a hyphen. A word is not digits alone."
+
+[[IsVersion.sentence]]
+lean = "v.build.all isWord"
+says = "Each build identifier has one or more characters, each an ASCII letter, an ASCII digit or a hyphen. It can be digits alone, even with leading zeros."

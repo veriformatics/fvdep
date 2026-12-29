@@ -21,10 +21,38 @@ Binding source = `.agent/spec.md` `Decisions` (Spec modularity, Domains + deviat
 | `semver.compare@1.0.0` | `Fvdep.Semver.Compare.V1_0_0` | `compare : Version → Version → Ordering` | SemVer 2.0.0 §11 precedence, extended to the whole type (below) |
 | `regexp.escape@1.0.0` | `Fvdep.Regexp.Escape.V1_0_0` | `escape : List Char → List Char` | ECMA-262 §22.2.5.1 `RegExp.escape` over text (no lone surrogate) |
 
+1.1.0 of each operation = the same function, type + ABI shape (`compat` 1.0.0 proven) in the contract form below: module `…V1_1_0`, same constant name; statement:
+
+| id@version | `Correct` says | the word it uses |
+|---|---|---|
+| `base64.encode@1.1.0`, `base64.encode_url@1.1.0` | the result is the base64 text of the bytes, for every list of bytes | `IsBase64` (shared module `Fvdep.Base64.Rfc4648.V1_1_0`) |
+| `base64.decode@1.1.0`, `base64.decode_url@1.1.0` | a list of bytes comes back exactly when the text is its base64 text | `IsBase64` |
+| `semver.parse@1.1.0` | a version comes back exactly when the text is that version's text | `IsVersion` |
+| `semver.compare@1.1.0` | `.lt` ↔ the first version comes before the second, `.gt` ↔ the second before the first | `Precedes` |
+| `regexp.escape@1.1.0` | the empty text stays empty; else the first character by its own rule, each other one by `written` | `written` |
+
+Obligations of 1.1.0 = `oneResult` (+ `oneResultBytes` with an ABI shape) alone: 1.0.0's laws hold of the same function (`fvdep show <id>@1.0.0`).
+
 Shared type module `Fvdep.Semver.Version.V1_0_0`: `inductive Ident | num (n : Nat) | alnum (s : List Char)`; `structure Version where major minor patch : Nat; pre : List Ident; build : List (List Char)` (deriving `DecidableEq`, `Repr`).
 
 - `parse` returns only valid values: `num n` for an identifier of digits alone (no leading zero unless `0`), `alnum s` for one holding a non-digit (`[0-9A-Za-z-]+`), build identifiers nonempty over `[0-9A-Za-z-]`.
 - `compare` is total over the whole type, valid or not: `major`, `minor`, `patch` numerically, in that order; then `pre`: empty > nonempty; two nonempty lists element by element (`num` vs `num` numerically, `alnum` vs `alnum` lexicographically by code point, `num` < `alnum`), a list that is a proper prefix of the other is lower; `build` ignored. Obligations: `compare a b = (compare b a).swap`; transitivity; `compare a b = .eq ↔ {a with build := []} = {b with build := []}` (a total preorder; versions differing in build metadata alone compare `.eq`); `compare a b = .lt ↔ Precedes a b`, `Precedes` = §11 written apart as a first-difference relation (pins the direction: a reversed comparator meets the three laws).
+
+## Contract form (every version but the seven 1.0.0 ones above; contract U14 F; gate stage `statements`)
+
+One spec module, in this order:
+
+1. Module doc: `<id>@<version>`, the standard with sections + edition, which definition is the statement, each choice the contract makes where the standard leaves one open.
+2. The words the statement uses (shared ones = their own versioned module), each with a docstring in plain words.
+3. `def Correct : <type of the spec constant> → Prop` = when a program is correct, in the fewest words a person can check; with an ABI shape also `def CorrectBytes : <type of the ABI form> → Prop` = the same relation over byte arrays.
+4. Heading `/-! ## The simplest program -/`, its helpers, the spec constant = the most direct program that follows the statement (speed plays no part).
+5. `def oneResult : Prop := ∀ f, Correct f ↔ f = <spec constant>` (+ `def oneResultBytes : Prop := ∀ f, CorrectBytes f ↔ f = <shape> <spec constant>`): a correct program exists, + each one gives this one result, refusals included. Both = obligations of the entry.
+
+Beside the library, in package `steps/` (no entry's identity covers it):
+
+- `steps/Statements/<Dep>.lean`: for each part of each statement a theorem that the statement needs it (`changed% <change> <part> <definition> <arguments>`: the statement with that part weaker, cut or free disagrees with the statement at these arguments); `steps/Statements.lean` imports the file.
+- `steps/sentences/<Lean module>.toml`: the Lean text of each Prop-valued definition in pieces, each with the sentence that says the same; the pieces together = the whole definition.
+- Check: `(cd steps && lake build Statements statements) && python3 -I steps/sentences.py` (its record `steps/records/statements.json`: `bash tools/update-steps.sh statements`).
 
 ## C ABI shapes (shape `abi` statement: `@<impl> = Fvdep.Abi.V1_0_0.<shape> @<spec constant>`)
 
@@ -38,7 +66,7 @@ Module `Fvdep.Abi.V1_0_0`; whole domain, lossless (Decisions C ABI):
 Phase-aware: everything an entry's identity covers builds in phase 1 under the implementation profile; proofs are phase 2 (any Lean) and never part of the identity.
 
 - Registry types module `Fvdep.Registry.Types.V1` = `Module`, `Proofs`, `Notice`, `Kind`, `Removed` (versioned; immutable once a published entry imports it; a change = `V2` beside it). The profile record = `Fvdep.Registry.ProfileTypes.V1.Profile` (imported by the root registry alone, so in no entry identity; fields = U10's).
-- Spec module `Fvdep/<Dep>/<Op>/V<x>_<y>_<z>.lean` (phase 1): imports Init/Std + versioned library modules only (shared modules, older operation specs it is defined or stated against); defines the spec constant + each obligation as a named proposition `def <name> : Prop := …`.
+- Spec module `Fvdep/<Dep>/<Op>/V<x>_<y>_<z>.lean` (phase 1): imports Init/Std + versioned library modules only (shared modules, older operation specs it is defined or stated against); defines the spec constant + each obligation as a named proposition `def <name> : Prop := …`, in the contract form above.
 - Entry module `Fvdep/Registry/<Dep>/<Op>/V<x>_<y>_<z>.lean` (phase 1): imports its spec module + `Fvdep.Registry.Types.V1`; `def entry : Fvdep.Registry.Types.V1.Module := { id := "base64.encode", version := "1.0.0", spec := ``Fvdep.Base64.Encode.V1_0_0.encode, obligations := [``…], abi := some ``Fvdep.Abi.V1_0_0.encoder, compat := none }`; `compat := some "1.0.0"` declares the new spec equal to that older version (fvdep builds the statement `new spec = old spec`). Double-backtick names fail the library build when they dangle; typed validation checks role + type + unique id@version.
 - Proof registry module `FvdepProofs/Registry/<Dep>/<Op>/V<x>_<y>_<z>.lean` (phase 2, lean_lib `FvdepProofs`: imports Init, Std, Lean, Lake + the library, never an outside package; never imported by `Fvdep` or `FvdepPreview`): `def proofs : Fvdep.Registry.Types.V1.Proofs := { obligations := [(``<obligation>, ``<theorem>)…], compat := none | some ``<theorem> }`; each theorem's type must equal the statement fvdep builds (the obligation constant itself; for compat `new spec = old spec`), judged under the verification profile. Obligation status = derived from the judged proofs (`#print axioms`), never written.
 - Identity of a published entry = SHA-256 of the framed source closure of its entry module inside the library (entry module + spec module + shared versioned modules + registry types), proofs + proof registry excluded. Adding an unrelated entry changes no identity; changing any byte in the closure does.
@@ -48,7 +76,7 @@ Phase-aware: everything an entry's identity covers builds in phase 1 under the i
 - Root `Fvdep/Registry.lean` (namespace `Fvdep.Registry`, like `notices` + `removed`): `def modules : List Fvdep.Registry.Types.V1.Module` + `def profiles : List Fvdep.Registry.ProfileTypes.V1.Profile` listing every entry once (gate: each entry module listed exactly once). Profiles: same pattern under `Fvdep/Registry/Profiles/…` + `FvdepProofs/Registry/Profiles/…` (fields: profile id, entry version, identity facts (artifact, runtime, options), operations each with package operation name + contract id@version + model + domain + adapters + ordered deviations (name, guard, behaviour, witness), uncovered package API names) — field-level schema = U10 contract.
 - `index.json` = a pure function of the library tree (registry + notices + removed): per entry id, version, kind (operation | profile), area (published | preview; profiles), digest, toolchain, obligations + status, compat edges, notices; a removed entry = id, version, kind, digest, toolchain, `lastCommit` alone. Gate: the committed bytes = regenerated; every identity listed by the index at HEAD and at each of HEAD's parents stays listed with an equal digest (a shallow clone fails the check).
 - Lifecycle feed `lifecycle-v1.json` (library root, committed, written by `fvdep index` beside `index.json`; contract U11 A) = the index's versions, compat edges (each with its proof status + the theorem proving it when that name is plain: the locator `upgrade` uses to carry a proof), notices, profile areas + removed records, toolchain; schema 1 frozen; kept forever, ≤ 1 MiB at every commit (older clients read it under that cap); a later schema = an added `lifecycle-v<N>.json`. Clients record every notice a fetch observes (an observed retraction never disappears locally); a pinned commit's own notices count whenever that pin is judged.
-- Launch library = one version per operation, no compat edge, no notice ⇒ tests of `upgrade`, `outdated`, `diff` + retraction build a fixture library: a git copy of the library with added versions/notices per this section, served through `FVDEP_LIBRARY_URL`.
+- Tests of `upgrade`, `outdated`, `diff` + retraction build a fixture library: a git copy of the library, reduced to the first version of each operation (`tests/baseline.py` `first_versions`), with added versions/notices per this section, served through `FVDEP_LIBRARY_URL`.
 
 ## Profiles
 

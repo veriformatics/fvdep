@@ -1,7 +1,7 @@
 preset = "default"
 untyped-def-behavior = "check-and-infer-return-type"
 python-version = "3.14"
-project-includes = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py"]
-# The acceptance suite + the Python binding import their sibling modules (each program puts its
-# directory on sys.path).
-search-path = ["tests/acceptance", "examples/bindings/python"]
+project-includes = ["tools/*.py", "tests/**/*.py", "examples/bindings/**/*.py", "steps/*.py"]
+# The acceptance suite, the Python binding + the programs of steps/ import their sibling modules, and three
+# suites import tests/baseline.py (each program puts the directory on sys.path).
+search-path = ["tests/acceptance", "examples/bindings/python", "tests", "steps"]

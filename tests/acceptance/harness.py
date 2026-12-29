@@ -7,12 +7,16 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(1, str(ROOT / "tests"))
+from baseline import first_versions  # noqa: E402 — the shared fixture lies outside this suite's directory
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SEED = 0xF4DE_2026
 SEED_ENV = "FVDEP_ACCEPTANCE_SEED"  # run.py: the per-run seed cache
@@ -220,6 +224,7 @@ class Context:
                     dst.symlink_to(os.readlink(src))
                 elif src.is_file():
                     shutil.copy2(src, dst)
+            first_versions(target)
             self.git(target, "init", "--quiet", "--initial-branch=main")
             self.commit(target)
         self._library = target

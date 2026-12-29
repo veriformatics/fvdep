@@ -7,32 +7,44 @@ create a project.
 ## The idea
 
 A module of the library is one operation, for example `base64.encode`. Its specification is a Lean
-function. Your implementation is another Lean function of the same type. Your proof shows that the
-two functions are equal, so they give the same result for every input.
+file with two parts:
+
+1. The statement, `Correct`, says what a correct result is. The words that it uses stand above it,
+   each with a sentence that explains it. Read this part first.
+2. The simplest program follows the statement. It is written to be read, not to be fast. The
+   library proves that a program is correct exactly when it gives the same result as this one for
+   every input.
+
+Your implementation is another Lean function of the same type. fvdep accepts it when your proof
+shows that it equals the simplest program. You can prove this equation, or you can prove the
+statement: a theorem of the library then gives the equation.
 
 You choose the algorithm and the data structures. fvdep does not look at how the implementation
 works. It looks only at the proof of the equation.
 
 ## Start from the specification
 
-Run `fvdep brief <id>`. The output holds everything that you need for one operation:
+Run `fvdep brief <id>`. The output holds what you need for one operation:
 
-- the specification and its type;
+- the name of the specification and its type;
 - the rules for the implementation;
 - a template for the proof file, for each shape;
 - the entry for `fvdep.toml`, for each shape.
 
-A specification is a function that runs, so the shortest implementation uses the specification
-itself. This is a good first step, because it shows that your setup works.
+The name leads to the text. For example, `Fvdep.Base64.Encode.V1_1_0.encode` stands in the file
+[`Fvdep/Base64/Encode/V1_1_0.lean`](../Fvdep/Base64/Encode/V1_1_0.lean) of the library.
+
+The simplest program is a function that runs, so the shortest implementation uses it. This is a good
+first step, because it shows that your setup works.
 
 `Impl.lean`:
 
 ```lean
-import Fvdep.Base64.Encode.V1_0_0
+import Fvdep.Base64.Encode.V1_1_0
 
 namespace Impl
 
-def encode : List UInt8 → List Char := Fvdep.Base64.Encode.V1_0_0.encode
+def encode : List UInt8 → List Char := Fvdep.Base64.Encode.V1_1_0.encode
 
 end Impl
 ```
@@ -41,11 +53,11 @@ end Impl
 
 ```lean
 import Impl
-import Fvdep.Base64.Encode.V1_0_0
+import Fvdep.Base64.Encode.V1_1_0
 
 theorem Proof.encode_eq :
-    @Eq (type_of% @Fvdep.Base64.Encode.V1_0_0.encode) @Impl.encode
-      @Fvdep.Base64.Encode.V1_0_0.encode := by
+    @Eq (type_of% @Fvdep.Base64.Encode.V1_1_0.encode) @Impl.encode
+      @Fvdep.Base64.Encode.V1_1_0.encode := by
   rfl
 ```
 
@@ -53,7 +65,7 @@ theorem Proof.encode_eq :
 
 ```toml
 [modules."base64.encode"]
-version = "1.0.0"
+version = "1.1.0"
 shape = "fn"
 impl_modules = ["Impl"]
 proof_modules = ["Proof"]
@@ -64,8 +76,81 @@ proof = "Proof.encode_eq"
 `fvdep check base64.encode` then prints `PROVEN`. Now replace the body of `Impl.encode` with your
 own algorithm, and replace `rfl` with a proof.
 
-The directory [`examples/launch`](../examples/launch) holds complete examples: the four base64
-operations and the two semver operations. They show the method. They are not fast: in our
+## Prove the statement
+
+A proof of the statement does not mention the simplest program. It is often shorter, because the
+statement says only what must be true of the result. This example is `regexp.escape`, whose
+statement is in [`Fvdep/Regexp/Escape/V1_1_0.lean`](../Fvdep/Regexp/Escape/V1_1_0.lean).
+
+`Escape.lean` goes through the text from its end:
+
+```lean
+import Fvdep.Regexp.Escape.V1_1_0
+
+namespace Escape
+
+open Fvdep.Regexp.Escape.V1_1_0
+
+def escape : List Char → List Char
+  | [] => []
+  | first :: rest =>
+    (if first.isAlphanum then code first else written first) ++
+      rest.foldr (fun c done => written c ++ done) []
+
+end Escape
+```
+
+In `EscapeProof.lean`, `correct` proves the two parts of the statement: the empty text, and every
+other text. The library's theorem `oneResult` then gives the equation that `fvdep check` asks for:
+
+```lean
+import Escape
+import FvdepProofs.Regexp.Escape.V1_1_0
+
+namespace EscapeProof
+
+open Fvdep.Regexp.Escape.V1_1_0
+
+theorem fromEnd (text : List Char) :
+    text.foldr (fun c done => written c ++ done) [] = text.flatMap written := by
+  induction text with
+  | nil => rfl
+  | cons c rest ih => rw [List.foldr_cons, ih, List.flatMap_cons]
+
+theorem correct : Correct Escape.escape :=
+  ⟨rfl, fun first rest => by rw [Escape.escape, fromEnd]⟩
+
+theorem escape_eq :
+    @Eq (type_of% @Fvdep.Regexp.Escape.V1_1_0.escape) @Escape.escape
+      @Fvdep.Regexp.Escape.V1_1_0.escape :=
+  (FvdepProofs.Regexp.Escape.V1_1_0.oneResult _).mp correct
+
+end EscapeProof
+```
+
+The entry for `fvdep.toml`:
+
+```toml
+[modules."regexp.escape"]
+version = "1.1.0"
+shape = "fn"
+impl_modules = ["Escape"]
+proof_modules = ["EscapeProof"]
+impl = "Escape.escape"
+proof = "EscapeProof.escape_eq"
+```
+
+A proof file can import the library's proofs, in the modules `FvdepProofs`. An implementation file
+cannot. An operation that has shape `abi` has a second statement, `CorrectBytes`, for a program over
+byte arrays, and its theorem is `oneResultBytes`.
+
+The versions 1.0.0 of the library's first seven operations are older than this form. They have no
+statement `Correct`. Version 1.1.0 of each of them gives the same results.
+
+## Complete examples
+
+The directory [`examples/launch`](../examples/launch) holds complete examples for version 1.0.0: the
+four base64 operations and the two semver operations. They show the method. They are not fast: in our
 measurements each of them is slower than its specification. The directory
 [`examples/arrays`](../examples/arrays) holds the four base64 operations again, written for speed:
 they read and write byte arrays, and they build no list. Start from them when speed or memory is
@@ -91,18 +176,20 @@ proof module.
 
 ## Find the proof
 
-The equation is between two functions. `funext x` changes the goal to one input `x`. After that,
-three steps solve many cases:
+An equation between two functions is an equation for every input: `funext x` changes the goal to one
+input `x`. A statement starts with "for all" in most cases: `intro x` does the same. After that, three
+steps solve many cases:
 
 1. State what each helper function does for every value of its arguments. When a helper collects its
-   result in an extra argument, the statement must hold for every value of that argument.
+   result in an extra argument, this must hold for every value of that argument.
    `encodeAcc_eq` in [`examples/launch/Launch/Proof/Base64.lean`](../examples/launch/Launch/Proof/Base64.lean)
    is an example.
-2. Prove that statement by recursion in the same pattern as the helper function.
-3. Use the statement to change the implementation into the specification.
+2. Prove it by recursion in the same pattern as the helper function.
+3. Use the result to change the implementation into the specification.
 
-The library also proves facts about each specification, for example that `decode` returns the input
-of `encode`. `fvdep show <id>` lists them.
+The library also holds proofs about each specification that your own proof can use. For example, the
+file [`FvdepProofs/Base64/Rfc4648/V1_1_0.lean`](../FvdepProofs/Base64/Rfc4648/V1_1_0.lean) proves
+which text is the base64 text of a list of bytes.
 
 To work in an editor, make the project a Lake package that uses the library at the commit of
 `fvdep.toml`. For example, `lakefile.toml`:
@@ -131,7 +218,7 @@ the two commits differ, `fvdep check` prints a warning.
 `fvdep check` builds the implementation and the proof in a sandbox without a network. Then three
 independent proof checkers examine the proof. The first line for a module gives the result:
 
-- `PROVEN`: the implementation equals the specification.
+- `PROVEN`: the implementation gives the result of the specification for every input.
 - `NOT PROVEN`: a step failed. The line names the first reason, and the lines below it give the
   others.
 
@@ -142,7 +229,7 @@ Frequent reasons and what to do:
 | `implementation uses … (Impl.lean:12)` | The implementation uses a construct that the rules do not allow. Change that line. |
 | `the proof depends on axiom «sorryAx»` | The proof still contains `sorry`. Complete it. |
 | `the proof depends on axiom …` | The proof uses something that Lean does not check, for example `native_decide`. Prove that part in another way. |
-| `the proof does not prove the required statement` | The theorem has another statement. Copy the statement from `fvdep brief`. |
+| `the proof does not prove the required statement` | The theorem does not state the equation. Copy the equation from `fvdep brief`. |
 | `proof build failed (Proof.lean:7: …)` | Lean reports an error in the proof. The text is Lean's first error. |
 | `kernel … rejected the proof` | A proof checker does not accept the proof. Look for code that changes Lean's checks. |
 | `kernel … timed out after … s` | The proof is too large for the time limit. Divide it into smaller lemmas. |
@@ -207,7 +294,7 @@ errors early, but it is not a proof: fvdep prints `MATCHED` and never calls the 
 
    ```toml
    [modules."base64.decode"]
-   version = "1.0.0"
+   version = "1.1.0"
    evidence = "differential"
    adapter = ["python3", "decode.py"]
    ```

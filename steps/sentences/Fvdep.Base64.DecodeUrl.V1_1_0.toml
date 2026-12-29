@@ -1,0 +1,15 @@
+schema = 1
+
+[Correct]
+lead = "When is a decoder correct?"
+
+[[Correct.sentence]]
+lean = "∀ text bytes, decode text = some bytes ↔ IsBase64 url text bytes"
+says = "A decoder is correct when it returns a list of bytes exactly when the text is the base64 text of that list. It refuses every other text. The alphabet is the one for URLs and file names: A to Z, a to z, 0 to 9, - and _."
+
+[CorrectBytes]
+lead = "When is a decoder over byte arrays correct?"
+
+[[CorrectBytes.sentence]]
+lean = "∀ input output, decode input = some output ↔ ∃ text : String, input = text.toUTF8 ∧ IsBase64 url text.toList output.data.toList"
+says = "A program over byte arrays is correct when it returns an array of bytes exactly when the input is a text in UTF-8 and this text is the base64 text of that array. It refuses every other input."

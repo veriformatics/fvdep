@@ -885,14 +885,18 @@ def register_cli_schema(ctx: Any) -> None:
                "root keys")
         ctx.eq(value["schema"], 2, "schema")
         ctx.eq(value["toolchain"], TC, "toolchain")
-        ctx.eq([x["id"] for x in value["operations"]], ctx.fx.LAUNCH, "operation id byte order")
+        ctx.eq([(x["id"], x["version"]) for x in value["operations"]],
+               [(id_, v) for id_ in ctx.fx.LAUNCH for v in ("1.0.0", "1.1.0")], "(id, version) order")
         for item in value["operations"]:
             ctx.eq(set(item), {"compat", "digest", "id", "obligations", "version"}, "operation fields")
-            ctx.eq(item["version"], "1.0.0", "launch version")
             ctx.eq(bool(re.fullmatch(r"[0-9a-f]{64}", item["digest"])), True, "digest shape")
-            ctx.eq(item["compat"], None, "launch compat")
-            ctx.eq(item["obligations"], [{"name": n, "status": "proven", "axioms": []}
-                                        for n in ctx.fx.OBLIGATIONS[item["id"]]],
+            # 1.1.0 (contract U14): the same behaviour as 1.0.0 (proven), one obligation, two with an ABI shape.
+            names, compat = ctx.fx.OBLIGATIONS[item["id"]], None
+            if item["version"] == "1.1.0":
+                names = ["oneResult", "oneResultBytes"][:2 if item["id"].startswith("base64.") else 1]
+                compat = {"axioms": [], "status": "proven", "version": "1.0.0"}
+            ctx.eq(item["compat"], compat, "compat")
+            ctx.eq(item["obligations"], [{"name": n, "status": "proven", "axioms": []} for n in names],
                    "obligation last names + registry order")
         # Contract U10 L1–L4 + R3's entry modules: (id, version) order, each operation's contract +
         # ordered deviations; every claim proven (I2 = U4 C5's rule); base64-js's last preview empty (P5).
@@ -942,7 +946,7 @@ def register_cli_schema(ctx: Any) -> None:
                   for o in x["operations"]]) for x in value["profiles"]],
                launch, "launch profile entries")
         # Contract U10 C3: n = operations + profile rows.
-        ctx.eq(obs.proc.stdout, f"Wrote index.json ({len(ctx.fx.LAUNCH) + len(launch)} entries)\n".encode(),
+        ctx.eq(obs.proc.stdout, f"Wrote index.json ({2 * len(ctx.fx.LAUNCH) + len(launch)} entries)\n".encode(),
                "one stdout line + count")
         for row in value["profiles"]:
             ctx.eq(set(row), {"area", "artifact", "digest", "id", "module", "notes", "operations",

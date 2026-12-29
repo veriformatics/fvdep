@@ -1,0 +1,31 @@
+# What the page says beside each part of these definitions. A person checks that a sentence says the
+# same as its Lean text; "steps/page.py" checks that the Lean parts together are the whole
+# definition.
+schema = 1
+
+[IsBase64]
+lead = "A text is the base64 text of a list of bytes when all of this is true."
+
+[[IsBase64.sentence]]
+lean = "∃ (groups : List (BitVec 6)) (zeros pads : Nat),"
+says = "There is a list of groups of six bits, a number of zeros and a number of = signs, as follows. The list can be empty, and both numbers can be 0."
+
+[[IsBase64.sentence]]
+lean = "groups.flatMap bits = bytes.flatMap (fun b => bits b.toBitVec) ++ List.replicate zeros false ∧"
+says = "Write each byte as eight bits, the highest bit first, in the order of the input. Add the zeros at the end. Read this row of bits in groups of six, the highest bit first."
+
+[[IsBase64.sentence]]
+lean = "zeros < 6 ∧"
+says = "Add no more zeros than the last group needs: fewer than six."
+
+[[IsBase64.sentence]]
+lean = "text = groups.map (fun g => alphabet.get g.toFin) ++ List.replicate pads '=' ∧"
+says = "Each group is a number from 0 to 63. Write the symbol at that place in the alphabet. The text is these symbols, then the = signs, and nothing else."
+
+[[IsBase64.sentence]]
+lean = "text.length % 4 = 0 ∧"
+says = "The number of characters in the text is a multiple of four."
+
+[[IsBase64.sentence]]
+lean = "pads < 4"
+says = "Add no more = signs than this needs: fewer than four."

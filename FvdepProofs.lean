@@ -1,9 +1,13 @@
 import FvdepProofs.Preview.Registry.Profiles.Npm.Base64Js.V1_1_0
 import FvdepProofs.Profiles.Bounds
 import FvdepProofs.Registry.Base64.Decode.V1_0_0
+import FvdepProofs.Registry.Base64.Decode.V1_1_0
 import FvdepProofs.Registry.Base64.DecodeUrl.V1_0_0
+import FvdepProofs.Registry.Base64.DecodeUrl.V1_1_0
 import FvdepProofs.Registry.Base64.Encode.V1_0_0
+import FvdepProofs.Registry.Base64.Encode.V1_1_0
 import FvdepProofs.Registry.Base64.EncodeUrl.V1_0_0
+import FvdepProofs.Registry.Base64.EncodeUrl.V1_1_0
 import FvdepProofs.Registry.Profiles.Cpython.Base64.V1_0_0
 import FvdepProofs.Registry.Profiles.Crates.Base64.V1_0_0
 import FvdepProofs.Registry.Profiles.Crates.Semver.V1_0_0
@@ -14,5 +18,8 @@ import FvdepProofs.Registry.Profiles.Npm.Semver.At7x8x6.V1_0_0
 import FvdepProofs.Registry.Profiles.Npm.Semver.V1_0_0
 import FvdepProofs.Registry.Profiles.Pypi.Pyjwt.V1_0_0
 import FvdepProofs.Registry.Regexp.Escape.V1_0_0
+import FvdepProofs.Registry.Regexp.Escape.V1_1_0
 import FvdepProofs.Registry.Semver.Compare.V1_0_0
+import FvdepProofs.Registry.Semver.Compare.V1_1_0
 import FvdepProofs.Registry.Semver.Parse.V1_0_0
+import FvdepProofs.Registry.Semver.Parse.V1_1_0

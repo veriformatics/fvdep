@@ -1,0 +1,46 @@
+schema = 1
+
+[Correct]
+lead = "When is a program correct?"
+
+[[Correct.sentence]]
+lean = "escape [] = [] ∧"
+says = "The result for the empty text is the empty text."
+
+[[Correct.sentence]]
+lean = "∀ first rest, escape (first :: rest) = (if first.isAlphanum then code first else written first) ++"
+says = "For any other text, when the first character is an ASCII letter or an ASCII digit, write it as its code. When it is another character, write it by the rules below."
+
+[[Correct.sentence]]
+lean = "rest.flatMap written"
+says = "Then write all the other characters in the same order, by the rules below."
+
+[written]
+lead = "How is a character written? The first rule that fits decides."
+
+[[written.sentence]]
+lean = "if syntaxSigns.contains c then ['\\\\', c]"
+says = "One of the signs ^ $ \\ . * + ? ( ) [ ] { } | and /: a backslash, then the sign."
+
+[[written.sentence]]
+lean = "else match controls.lookup c with | some letter => ['\\\\', letter]"
+says = "A tab, a line feed, a vertical tab, a form feed or a carriage return: a backslash, then its letter (t, n, v, f or r)."
+
+[[written.sentence]]
+lean = "| none => if otherSigns.contains c || spaces.contains c.toNat then code c"
+says = "One of the signs , - = < > # & ! % : ; @ ~ ' ` and \", or one of the 20 white spaces and line ends in the list: the code of the character."
+
+[[written.sentence]]
+lean = "else [c]"
+says = "Every other character stays as it is."
+
+[code]
+lead = "What is the code of a character?"
+
+[[code.sentence]]
+lean = "(if c.toNat < 256 then \"\\\\x\" else \"\\\\u\").toList ++"
+says = "A backslash and an x when the code point is below 256, or a backslash and a u when it is 256 or more."
+
+[[code.sentence]]
+lean = "Nat.toDigits 16 c.toNat"
+says = "Then the code point in lowercase hexadecimal digits. The characters that this contract writes as codes have two digits after x and four after u."

@@ -2,7 +2,7 @@
 # Lean layout (gate stage `lean-style`): tracked Lean sources keep no tab, no
 # trailing whitespace, lines ≤ 100 characters + a final newline; then the pinned lean-fmt
 # (tools/lean-fmt: a Lake package pinned by commit) reports no format drift (`format --check`) +
-# no lint finding (`check`) in both packages. lean-fmt elaborates each file, so the packages must
+# no lint finding (`check`) in the three packages. lean-fmt elaborates each file, so the packages must
 # be built first (stage `lean-build`); a file that does not compile is red. Prints `file:line: rule`
 # per layout finding.
 set -uo pipefail
@@ -47,7 +47,7 @@ fi
 # 600 s under the full gate's load ⇒ 1,800 s; the bound still stops a hung child.
 export LEAN_FMT_CHILD_TIMEOUT_MS=1800000
 # Both passes run whatever the first returns: a format drift never hides a lint finding.
-for pkg in . tool; do
+for pkg in . tool steps; do
     (cd "$pkg" && "$fmt" format --check) || rc=1
     (cd "$pkg" && "$fmt" check) || rc=1
 done

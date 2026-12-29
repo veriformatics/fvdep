@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # U7 Part B G (contract docs/contracts/U7-judge.md, stage `admit`): `fvdep admit` end to end —
 # `admit.launch` = the repo root admits exactly the library (stdout = each operation's
-# `ADMITTED <id>@1.0.0` line in registry order, then the profiles' lines — contract U10 B2: each
+# `ADMITTED <id>@<version>` line in registry order, then the profiles' lines — contract U10 B2: each
 # published entry's `ADMITTED`, each preview's `PREVIEW` + what is left open (every claim proven, or no
 # operation left) —, nothing else, exit 0;
 # stderr holds the scope line);
@@ -31,7 +31,13 @@ trap 'rm -rf "$cache" "$logs"' EXIT
 scope='^Admitted scope: library snapshot [0-9a-f]{64}, verification profile fvdep/verification/[0-9]+; '
 scope+='checked = each entry'"'"'s statement closure; not published, not delivered; trusted base: '
 scope+='fvdep trust$'
-admitted() { printf 'ADMITTED %s@1.0.0\n' "$@"; }
+ops=(base64.encode base64.decode base64.encode_url base64.decode_url semver.parse semver.compare
+    regexp.escape)
+admitted() { # VERSION OP…: the lines, as EREs
+    local version=$1
+    shift
+    printf "ADMITTED %s@$version\n" "$@" | sed 's/\./\\./g'
+}
 # The profiles' lines (U10 B2: the published entries, then the previews, registry order each).
 profiles() {
     printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
@@ -64,8 +70,7 @@ launch() {
     s=$(date +%s)
     FVDEP_CACHE=$cache "$bin" admit . >"$logs/launch.out" 2>"$logs/launch.err"
     echo $? >"$logs/launch.rc"
-    judge launch 0 "$(admitted base64.encode base64.decode base64.encode_url base64.decode_url \
-        semver.parse semver.compare regexp.escape | sed 's/\./\\./g'; profiles)" "$s"
+    judge launch 0 "$(admitted 1.0.0 "${ops[@]}"; admitted 1.1.0 "${ops[@]}"; profiles)" "$s"
 }
 proof_failures() {
     local s lib=$logs/lib bad
@@ -87,12 +92,9 @@ proof_failures() {
     sed -i '1a import FvdepProofs.Bad.Compile' "$lib/FvdepProofs/Registry/Semver/Parse/V1_0_0.lean"
     FVDEP_CACHE=$cache "$bin" admit "$lib" >"$logs/proof-failures.out" 2>"$logs/proof-failures.err"
     echo $? >"$logs/proof-failures.rc"
-    judge proof-failures 1 "$(admitted base64.encode base64.decode base64.encode_url \
-        base64.decode_url | sed 's/\./\\./g')
+    judge proof-failures 1 "$(admitted 1.0.0 "${ops[@]:0:4}")
 REFUSED semver\.parse@1\.0\.0: proof build failed \(FvdepProofs/Bad/Compile\.lean:[0-9]+: .+\)
-ADMITTED semver\.compare@1\.0\.0
-ADMITTED regexp\.escape@1\.0\.0
-$(profiles)" "$s"
+$(admitted 1.0.0 "${ops[@]:5}"; admitted 1.1.0 "${ops[@]}"; profiles)" "$s"
 }
 # B10: a relative FVDEP_CACHE resolving inside `<dir>` (here `<dir>` = the working directory) →
 # exit 2 + the overlap line alone, nothing created (refused before any effect).

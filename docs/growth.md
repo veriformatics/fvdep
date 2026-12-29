@@ -24,8 +24,12 @@ call = `tools/vflab-run tool/.lake/build/bin/fvdep-grow <command>`: the binary =
    attempt = its commits taken onto this attempt's base: the base stays an ancestor of the tip).
 7. Draft in two local commits: the growth file set (contract M1: contracts from the standard + upstream tests, proofs,
    the profile model ported from the measured source, its harness + pins, `docs/library.md` +
-   `docs/dependencies.md` rows, the index), then the enumerating checks' rows (M2) the dry runs need. Dry runs
-   through `tools/vflab-run`, cheapest first: `lake build Fvdep FvdepPreview FvdepProofs`; the layout
+   `docs/dependencies.md` rows, the index), then the enumerating checks' rows (M2) the dry runs need. A new contract =
+   `docs/library.md` `Contract form`: the statement first, from the standard, in the fewest words a person can check;
+   then the simplest program + the proof of `oneResult`; its needs, sentences + record under `steps/` = rows of the
+   second commit. Dry runs
+   through `tools/vflab-run`, cheapest first: `lake build Fvdep FvdepPreview FvdepProofs`; the contract form
+   (`docs/library.md`'s check); the layout
    (`.claude/rules/lean.md`); `fvdep-dev profile check --role library . <every Fvdep + FvdepPreview module>`;
    each new theorem on the three kernels alone (seconds each: a proof that builds can still crash or exhaust one:
    `lake env leanexport <module> -- <theorem> > /tmp/x`, then `FVDEP_CACHE=/tmp/kc fvdep-dev judge kernels /tmp/x`);

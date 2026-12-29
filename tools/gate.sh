@@ -148,6 +148,7 @@ acceptance  accept
 acceptance-library-1 library-1
 acceptance-library-2 library-2
 unchanged   library-1
+statements-suite library-1
 judge-suite suites
 workflow-suite oracle
 clib-suite  lean
@@ -160,6 +161,7 @@ verification-canaries lean
 admit       proof
 index       proof
 index-history lean
+statements  library-1
 imports     checks
 preview     checks
 spec        checks
@@ -184,17 +186,18 @@ tree-clean  lean suites accept library-1 library-2 proof oracle probes checks bi
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='acceptance-library-2 acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit clib-suite coverage sandbox-suite profiles-suite clib oracle-suite judge-suite sys-suite profile-suite'
-GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2'
+GATE_FIRST='acceptance-library-2 acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit clib-suite coverage sandbox-suite profiles-suite unchanged clib oracle-suite statements-suite judge-suite sys-suite profile-suite'
+GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=3 statements-suite=3'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements'
 
-# Every Lake target of both packages (stage `meta` holds this list = the lakefiles' declarations).
+# Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
 TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO FvdepEmbed «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
     FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
+STEPS_TARGETS=(Statements statements)
 
 # Every shard STAGES names, once each, in first-use order.
 shard_names() { awk 'NF { for (i = 2; i <= NF; i++) if (!seen[$i]++) print $i }' <<<"$STAGES"; }
@@ -258,12 +261,13 @@ lean_build() {
     local rc=0
     lake build "${ROOT_TARGETS[@]}" || rc=1
     (cd tool && lake build "${TOOL_TARGETS[@]}") || rc=1
+    (cd steps && lake build "${STEPS_TARGETS[@]}") || rc=1
     [[ $rc -ne 0 ]] || python3 -I tools/check-literals.py || rc=1
     [[ $rc -ne 0 ]] || source_rule || rc=1
     return $rc
 }
 
-# Layout rules + the pinned lean-fmt (format drift + lint findings) over both packages; verdict
+# Layout rules + the pinned lean-fmt (format drift + lint findings) over the three packages; verdict
 # reused like a suite's in the fast gate (input closure = every Lean source, the formatter's
 # configs + pin, the script).
 lean_style() {
@@ -603,6 +607,14 @@ unchanged() {
     suite unchanged "$(stage_key unchanged)" "${FVDEP_UNCHANGED_CASE:-}" python3 -I tests/unchanged/run.py
 }
 
+# The blind acceptance suite of the contract form, the steps, the measurement + the page (tester-18;
+# tests/statements: Intent + Decisions + contracts U14–U17): its cases merged so far (MANIFEST status `merged`)
+# through the built `fvdep` + `steps/`'s programs. Its steps run fvdep-step ⇒ a PID namespace of the job's own.
+statements_suite() {
+    suite statements-suite "$(stage_key statements-suite)" "${FVDEP_STATEMENTS_CASE:-}" \
+        python3 -I tests/statements/run.py --merged ${FVDEP_STATEMENTS_CASE:+-k "$FVDEP_STATEMENTS_CASE"}
+}
+
 # C7 + U11 A3: the committed index.json + lifecycle-v1.json = the bytes `fvdep index` makes of the
 # library sources (a fresh snapshot build, its observations + the kernel replay; `--check` never
 # writes); verdict reused like the suites'. Drift after a library change → regenerate:
@@ -611,10 +623,13 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
 stage_key() { # NAME
     case "$1" in
-    lean-style) closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml tools/lean-style.sh tools/lean-fmt ;;
+    lean-style)
+        closure_key '*.lean' .lean-fmt.toml tool/.lean-fmt.toml steps/.lean-fmt.toml tools/lean-style.sh \
+            tools/lean-fmt
+        ;;
     coverage)
         shipped_closure tool docs/verification.md docs/profile-freeze.txt docs/verification-freeze.txt \
             docs/clib-freeze.txt .agent/spec.md
@@ -638,17 +653,23 @@ stage_key() { # NAME
     oracle-suite) sandbox_closure tests/oracle tool/Main.lean ;;
     profile-suite | profile-witness) sandbox_closure tests/profile tool/Main.lean tool/ParseMain.lean ;;
     profiles-suite) sandbox_closure tests/profiles tool/Main.lean tool/ParseMain.lean ;;
-    updates-suite) sandbox_closure tests/updates tool/Main.lean tool/ParseMain.lean ;;
-    scan-suite) shipped_closure tests/scan tool/Main.lean index.json ;;
+    updates-suite)
+        sandbox_closure tests/updates tests/baseline.py tool/Main.lean tool/ParseMain.lean
+        ;;
+    scan-suite) shipped_closure tests/scan tests/baseline.py tool/Main.lean index.json ;;
     growth-suite)
         sandbox_closure tests/growth tests/profiles/fixtures.py tests/sys/fault.c tool/Main.lean \
             tool/ParseMain.lean tool/GrowMain.lean
         ;;
     acceptance | acceptance-library-1 | acceptance-library-2)
-        shipped_closure tests/acceptance tool/Main.lean tool/StepMain.lean tool/ParseMain.lean \
-            tool/GrowMain.lean index.json docs/verification-profile.json
+        shipped_closure tests/acceptance tests/baseline.py tool/Main.lean tool/StepMain.lean \
+            tool/ParseMain.lean tool/GrowMain.lean index.json docs/verification-profile.json
         ;;
     unchanged) sandbox_closure tests/unchanged index.json tool/Main.lean tool/ParseMain.lean ;;
+    statements-suite)
+        sandbox_closure tests/statements steps index.json docs/growth.md examples/launch tool/Main.lean \
+            tool/ParseMain.lean
+        ;;
     judge-suite) sandbox_closure tests/judge examples/launch tool/Main.lean tool/ParseMain.lean ;;
     workflow-suite)
         sandbox_closure tests/workflow examples/launch tests/judge/r tools/clib-root.sh tool/Main.lean \
@@ -713,6 +734,13 @@ index() {
 # C7 + C9 `history`: the working tree's index.json against HEAD's + each of HEAD's parents' committed
 # ones (no index.json in any of them ⇒ nothing to check); shallow → exit 2.
 index_history() { "$root/tool/.lake/build/bin/fvdep-dev" index history "$root"; }
+
+# The contract form (contract U14 G1; seconds): each contract version opens with its statement + proves that a
+# program is correct exactly when it equals the simplest one, each part of a statement has a proof that the
+# statement needs it (`statements export`: a finding = rc 1; the proofs replayed by `leanchecker`), that export =
+# steps/records/statements.json byte for byte + the sentences beside a statement hold its whole definition. A
+# changed statement → regenerate the record: bash tools/update-steps.sh statements (desktop).
+statements() { (cd steps && lake env leanchecker Statements) && python3 -I steps/sentences.py; }
 
 # Each purpose-built check passes on a clean copy, fails on its planted input, passes restored.
 # The full stage runs every probe: an inherited FVDEP_PROBE (a narrowing rehearsal's) is cleared;
@@ -925,8 +953,8 @@ deps() { python3 -I tools/check-deps.py; }
 # Lake manifest, every vendor lock), and the lock file keeps one coherent version per tool.
 renovate() { python3 -I tools/check-renovate.py; }
 
-# One version in Fvdep/Version.lean + both lakefiles; the target lists above = every lean_lib +
-# lean_exe the lakefiles declare; every rule file's frontmatter keeps the quoted `paths:` list.
+# One version in Fvdep/Version.lean + both versioned lakefiles; the target lists above = every lean_lib +
+# lean_exe the three lakefiles declare; every rule file's frontmatter keeps the quoted `paths:` list.
 meta() {
     local rc=0 lean root_v tool_v f glob declared listed lake_opts core_opts
     lean="$(sed -n 's/^def version : String := "\(.*\)"$/\1/p' Fvdep/Version.lean)"
@@ -938,8 +966,8 @@ meta() {
         rc=1
     fi
     declared="$(sed -n 's/^\(@\[default_target\] \)\{0,1\}lean_\(lib\|exe\) \([^ ]*\).*/\3/p' \
-        lakefile.lean tool/lakefile.lean | sort)"
-    listed="$(printf '%s\n' "${ROOT_TARGETS[@]}" "${TOOL_TARGETS[@]}" | sort)"
+        lakefile.lean tool/lakefile.lean steps/lakefile.lean | sort)"
+    listed="$(printf '%s\n' "${ROOT_TARGETS[@]}" "${TOOL_TARGETS[@]}" "${STEPS_TARGETS[@]}" | sort)"
     if [[ "$declared" != "$listed" ]]; then
         printf 'meta: lakefile targets [%s] != tools/gate.sh target lists [%s]\n' \
             "$(paste -sd' ' - <<<"$declared")" "$(paste -sd' ' - <<<"$listed")" >&2

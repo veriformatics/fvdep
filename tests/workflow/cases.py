@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -384,11 +385,12 @@ def case_status(ctx: Ctx) -> None:
 SHOW_ENCODE = ["base64.encode@1.0.0",
                "spec: Fvdep.Base64.Encode.V1_0_0.encode : List UInt8 → List Char",
                "abi: Fvdep.Abi.V1_0_0.encoder : (List UInt8 → List Char) → ByteArray → ByteArray",
-               "versions: 1.0.0", "obligation bits: proven", "obligation length: proven"]
-SHOW_COMPARE = ["semver.compare@1.0.0",
-                "spec: Fvdep.Semver.Compare.V1_0_0.compare : Fvdep.Semver.Version.V1_0_0.Version → "
+               "versions: 1.0.0, 1.1.0", "obligation bits: proven", "obligation length: proven"]
+SHOW_COMPARE = ["semver.compare@1.1.0",
+                "spec: Fvdep.Semver.Compare.V1_1_0.compare : Fvdep.Semver.Version.V1_0_0.Version → "
                 "Fvdep.Semver.Version.V1_0_0.Version → Ordering",
-                "versions: 1.0.0"] + [f"obligation {o}: proven" for o in ("swap", "trans", "eqIff", "precedence")]
+                "versions: 1.0.0, 1.1.0", "obligation oneResult: proven",
+                "compat: equals 1.0.0 (proven)"]
 
 
 def case_show(ctx: Ctx) -> None:
@@ -471,7 +473,11 @@ def brief_trip(ctx: Ctx, name: str, op: str, shape: str, impl: str, example: str
 
 def case_brief(ctx: Ctx) -> None:
     """R4 end to end: semver.compare (no ABI shape: fn alone) + base64.encode in shape abi, each from
-    brief's own template + entry, proved with examples/launch's proofs over a renamed implementation."""
+    brief's own template + entry, proved with examples/launch's proofs over a renamed implementation; without a
+    version = the latest one's (U14 C3)."""
+    latest, named = (run([str(BIN), "brief", target], ctx.base, ctx.env) for target in ("semver.compare", "semver.compare@1.1.0"))
+    assert latest.returncode == 0 and "Fvdep.Semver.Compare.V1_1_0.compare" in latest.stdout, (latest.stdout, latest.stderr)
+    assert latest.stdout == named.stdout, (latest.stdout, named.stdout)
     sem = (EXAMPLES / "Semver.lean").read_text().replace("Launch.Semver", "Impl")
     sem_proof = (EXAMPLES / "Proof/Semver.lean").read_text().replace("Launch.Semver", "Impl")
     brief_trip(ctx, "semver", "semver.compare", "fn", sem, sem_proof, "exact Launch.Proof.Semver.compare_eq")
@@ -497,27 +503,55 @@ def guide_blocks(guide: str) -> dict[str, list[str]]:
 
 
 def case_guide(ctx: Ctx) -> None:
-    """The guide for implementers as a reader follows it: its Impl.lean + Proof.lean + entry PROVEN,
-    then its Python adapter + entry = MISMATCH, exit 1 (the text beside each says so)."""
+    """The guide for implementers as a reader follows it: its first program + proof + entry PROVEN; its second one,
+    whose proof is of the contract's statement alone (U14 C4: `oneResult` turns it into the equation), PROVEN; then its
+    Python adapter + entry = MISMATCH, exit 1 (the text beside each says so)."""
     found = guide_blocks("implementing.md")
-    impl, proof = found["lean"]
-    entry = next(x for x in found["toml"] if "proof_modules" in x)
-    adapter = next(x for x in found["toml"] if "adapter" in x)
+    encode, escape, adapter = (next(x for x in found["toml"] if f'[modules."{op}"]' in x)
+                               for op in ("base64.encode", "regexp.escape", "base64.decode"))
     proj = ctx.base / "guide"
     proj.mkdir()
     res = run([str(BIN), "init"], proj, ctx.env)
     assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
-    (proj / "Impl.lean").write_text(impl)
-    (proj / "Proof.lean").write_text(proof)
+    for name, text in zip(("Impl", "Proof", "Escape", "EscapeProof"), found["lean"], strict=True):
+        (proj / f"{name}.lean").write_text(text)
     (proj / "decode.py").write_text(found["python"][0])
     with (proj / "fvdep.toml").open("a") as f:
-        f.write("\n" + entry + "\n" + adapter)
-    res = ctx.check(proj, "base64.encode")
+        f.write("\n" + encode + "\n" + escape + "\n" + adapter)
+    res = ctx.check(proj, "base64.encode", "regexp.escape")
     assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
-    assert blocks(res.stdout) == ["PROVEN base64.encode@1.0.0 Impl.encode"], res.stdout
+    assert blocks(res.stdout) == ["PROVEN base64.encode@1.1.0 Impl.encode", "PROVEN regexp.escape@1.1.0 Escape.escape"], \
+        res.stdout
     res = ctx.check(proj, "base64.decode")
     assert res.returncode == 1, (res.returncode, res.stdout, res.stderr)
-    assert res.stdout.startswith("MISMATCH base64.decode@1.0.0 "), res.stdout
+    assert res.stdout.startswith("MISMATCH base64.decode@1.1.0 "), res.stdout
+
+
+def case_upgrade_form(ctx: Ctx) -> None:
+    """U14 C1 + C2: a project at 1.0.0 (semver.compare in shape fn, base64.encode in shape abi) → `outdated` names 1.1.0
+    with the same behaviour proven; `upgrade` proves both at 1.1.0 from the proofs of 1.0.0: the sources keep their
+    bytes, the manifest + the lock take the new version, `status` = delivered."""
+    proj = project(ctx.base, "upgrade-form", ctx.pin)
+    kept = {}
+    for manifest, module in (("fvdep.toml", "semver.compare"), ("fvdep-abi.toml", "base64.encode")):
+        head, *entries = (ROOT / "examples/launch" / manifest).read_text().split("\n[modules.")
+        kept[module] = next(e for e in entries if e.startswith(f'"{module}"]'))
+    pinned = (proj / "fvdep.toml").read_text().split("\n[modules.")[0]
+    (proj / "fvdep.toml").write_text(pinned + "".join("\n[modules." + e for e in kept.values()))
+    sources = {k: v for k, v in snapshot(proj).items() if k.endswith(".lean")}
+    res = run([str(BIN), "outdated"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    assert res.stdout.splitlines()[:2] == [f"{m}  1.0.0 → 1.1.0  same behaviour (proven)" for m in sorted(kept)], res.stdout
+    res = run([str(BIN), "upgrade", *kept], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    proven = ["PROVEN base64.encode@1.1.0 Launch.Base64Abi.encode", "PROVEN semver.compare@1.1.0 Launch.Semver.compare"]
+    assert blocks(res.stdout)[:2] == proven, res.stdout
+    assert {k: v for k, v in snapshot(proj).items() if k.endswith(".lean")} == sources, "upgrade changed a source"
+    modules_ = tomllib.loads((proj / "fvdep.toml").read_text())["modules"]
+    assert {m: (e["version"], e["proof_for"]) for m, e in modules_.items()} == {m: ("1.1.0", "1.0.0") for m in kept}, modules_
+    res = run([str(BIN), "status"], proj, ctx.env)
+    assert res.returncode == 0, (res.returncode, res.stdout, res.stderr)
+    assert blocks(res.stdout) == [p.replace("PROVEN", "DELIVERED") for p in proven], res.stdout
 
 
 def case_adopt(ctx: Ctx) -> None:
@@ -1173,21 +1207,24 @@ OLD_TOOLCHAIN = "leanprover/lean4:v4.34.0"
 
 
 def abi_modules(ctx: Ctx, name: str, pin: str, ids: list[str]) -> Path:
-    """A project holding examples/launch's abi entries of `ids` alone, pinned to `pin`."""
+    """A project holding examples/launch's abi entries of `ids` alone, pinned to `pin`; base64.decode at 1.1.0, its
+    latest version (its proof is of 1.0.0's: for the commands that check nothing)."""
     proj = project(ctx.base, name, pin, "fvdep-abi.toml")
     head, *entries = (proj / "fvdep.toml").read_text().split("\n[modules.")
-    keep = [e for e in entries if e.split("]", 1)[0].strip('"') in ids]
+    keep = [e.replace('"1.0.0"', '"1.1.0"') if e.startswith('"base64.decode"') else e
+            for e in entries if e.split("]", 1)[0].strip('"') in ids]
     (proj / "fvdep.toml").write_text(head + "".join("\n[modules." + e for e in keep))
     return proj
 
 
 def old_client_head(lib: Path, reason: str) -> str:
     """M1's newer head on `lib`: index.json outside this fvdep's schemas ("schema":3), another
-    toolchain release, no Fvdep/Registry.lean (L4's root policy broken) + a valid feed retracting
-    base64.encode@1.0.0 (the feed's toolchain the other release too)."""
+    toolchain release, no Fvdep/Registry.lean (L4's root policy broken) + a valid feed retracting every
+    version of base64.encode (the feed's toolchain the other release too)."""
     feed = json.loads((lib / "lifecycle-v1.json").read_text())
     feed["notices"] = feed["notices"] + [{"id": "base64.encode", "reason": reason, "replacement": None,
-                                          "version": "1.0.0"}]
+                                          "version": row["version"]}
+                                         for row in feed["operations"] if row["id"] == "base64.encode"]
     feed["toolchain"] = OLD_TOOLCHAIN
     (lib / "lifecycle-v1.json").write_bytes(canon(feed))
     (lib / "index.json").write_bytes(canon({"schema": 3}))
@@ -1228,13 +1265,13 @@ def case_fetch(ctx: Ctx) -> None:
 
 
 def outdated_lines(decode: str, want: str, status: str) -> list[str]:
-    return [f"base64.decode  1.0.0  {decode}", "base64.encode  1.0.0  no unretracted version",
+    return [f"base64.decode  1.1.0  {decode}", "base64.encode  1.0.0  no unretracted version",
             f"  not delivered: {want}", status]
 
 
 def case_outdated(ctx: Ctx) -> None:
     """M1 (U11 O1-O6, S1): a module locked at the old pin; a newer head another client wrote + a valid
-    feed retracting base64.encode@1.0.0 → `fetch` 0; `outdated` (no step launched): base64.decode up
+    feed retracting every base64.encode → `fetch` 0; `outdated` (no step launched): base64.decode up
     to date, base64.encode no unretracted version + its retraction line, the refresh's head; `status`
     + `check` at the old pin report the retraction; the source unreachable → `outdated` keeps the
     recorded time + the retraction, base64.decode `cached_equal` (never up to date), exit 2, the
@@ -1259,7 +1296,7 @@ def case_outdated(ctx: Ctx) -> None:
     js = run([str(BIN), "outdated", "--json"], proj, env | benv)
     doc = json.loads(js.stdout)
     rec = record_of(env, head)
-    rows = [{"compat": "up_to_date", "latest": "1.0.0", "module": "base64.decode", "pinned": "1.0.0", "retracted": None},
+    rows = [{"compat": "up_to_date", "latest": "1.1.0", "module": "base64.decode", "pinned": "1.1.0", "retracted": None},
             {"compat": "none", "latest": None, "module": "base64.encode", "pinned": "1.0.0",
              "retracted": {"reason": reason, "replacement": None}}]
     assert js.returncode == 0 and doc["exit"] == 0 and doc["error"] is None, doc
@@ -1314,12 +1351,12 @@ def case_outdated_legacy(ctx: Ctx) -> None:
     doc = json.loads(js.stdout)
     assert js.returncode == 2 and doc["exit"] == 2 and doc["error"]["code"] == "fetch_failed", (js.stderr, doc)
     assert doc["status"]["commit"] == pin and doc["status"]["fetched"] is None and doc["status"]["fetch_error"], doc
-    row = {"compat": "cached_equal", "latest": "1.0.0", "module": "base64.decode", "pinned": "1.0.0", "retracted": None}
+    row = {"compat": "cached_equal", "latest": "1.1.0", "module": "base64.decode", "pinned": "1.1.0", "retracted": None}
     assert doc["result"] == {"modules": [row]}, doc
     text = run([str(BIN), "outdated"], proj, env)
     assert text.returncode == 2 and text.stderr.endswith("Last successful fetch: never.\n"), text.stderr
     assert text.stdout.splitlines() == [
-        "base64.decode  1.0.0  no newer version in the last recorded status (fetch failed)",
+        "base64.decode  1.1.0  no newer version in the last recorded status (fetch failed)",
         f"Status as of library commit {pin} (never fetched)"], text.stdout
 
 
@@ -1370,7 +1407,8 @@ CASES = {"W.fn": case_fn, "W.abi": case_abi, "W.subset": case_subset, "W.absent"
          "W.clib.hooks": case_clib_hooks, "W.clib.out": case_clib_out,
          "W.retract.pin": case_retract_pin, "W.retract.fetched": case_retract_fetched,
          "W.fetch": case_fetch, "W.outdated": case_outdated, "W.outdated.legacy": case_outdated_legacy,
-         "W.schema3": case_schema3, "W.oracle.long": case_oracle_long, "W.pin.main": case_pin_main}
+         "W.schema3": case_schema3, "W.oracle.long": case_oracle_long, "W.pin.main": case_pin_main,
+         "W.upgrade.form": case_upgrade_form}
 
 
 def main() -> int:

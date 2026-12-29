@@ -49,6 +49,12 @@ which adds packages to the library: see [`docs/growth.md`](docs/growth.md).
    fvdep show base64.encode
    ```
 
+   `fvdep show` prints the name of the specification, and the name leads to its text. For example,
+   `Fvdep.Base64.Encode.V1_1_0` is the file
+   [`Fvdep/Base64/Encode/V1_1_0.lean`](Fvdep/Base64/Encode/V1_1_0.lean). The file opens with a
+   statement that says what a correct result is. Below it stands the simplest program that follows
+   the statement. The library proves that every correct program gives the same results as this one.
+
    `fvdep list` also lists the package profiles. A package profile describes one version of a real
    package, for example an npm package, and the places where it differs from the specification. To
    read one, run `fvdep show` with a profile id from the list.
@@ -106,8 +112,8 @@ a version with a defect gets a retraction notice. Your project stays on the libr
    same. Your proof then carries over to the new version. For each other result, you must prove your
    implementation again. The last line gives the time of the status. When the download fails, fvdep
    says so, and it never reports an old status as up to date.
-2. See what changed between two versions. For example, when the library has version 1.1.0 of
-   `base64.encode`:
+2. See what changed between two versions. Run this command outside your project, because inside it
+   fvdep reads only the library commit that the project pins:
 
    ```sh
    fvdep diff base64.encode 1.0.0 1.1.0

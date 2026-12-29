@@ -1,0 +1,46 @@
+schema = 1
+
+[Correct]
+lead = "When is a comparison correct?"
+
+[[Correct.sentence]]
+lean = "∀ a b, (compare a b = .lt ↔ Precedes a b) ∧"
+says = "A comparison is correct when it answers “lower” exactly when the first version comes before the second one,"
+
+[[Correct.sentence]]
+lean = "(compare a b = .gt ↔ Precedes b a)"
+says = "and “higher” exactly when the second version comes before the first one. In every other case it answers “equal”."
+
+[Precedes]
+lead = "When does version a come before version b? Build metadata does not count."
+
+[[Precedes.sentence]]
+lean = "[a.major, a.minor, a.patch] < [b.major, b.minor, b.patch] ∨"
+says = "Compare major, then minor, then patch. The first difference decides: the lower number comes first."
+
+[[Precedes.sentence]]
+lean = "[a.major, a.minor, a.patch] = [b.major, b.minor, b.patch] ∧ a.pre ≠ [] ∧ (b.pre = [] ∨"
+says = "When these three numbers are the same, a pre-release comes before its release."
+
+[[Precedes.sentence]]
+lean = "List.Lex LowerIdent a.pre b.pre)"
+says = "Between two pre-releases, compare the identifiers from left to right. The first difference decides. When one list ends before a difference, the shorter list comes first."
+
+[LowerIdent]
+lead = "When does one identifier come before another one?"
+
+[[LowerIdent.sentence]]
+lean = "| .num a, .num b => a < b"
+says = "Two numbers: the lower number comes first."
+
+[[LowerIdent.sentence]]
+lean = "| .num _, .alnum _ => True"
+says = "A number and a word: the number comes first."
+
+[[LowerIdent.sentence]]
+lean = "| .alnum _, .num _ => False"
+says = "A word never comes before a number."
+
+[[LowerIdent.sentence]]
+lean = "| .alnum a, .alnum b => a < b"
+says = "Two words: compare them character by character, in code point order (for ASCII characters, the ASCII order). When one word ends before a difference, the shorter word comes first."
