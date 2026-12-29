@@ -282,7 +282,7 @@ Frequent reasons and what to do:
 | `the proof does not prove the required statement` | The theorem does not state the equation. Copy the equation from `fvdep brief`. |
 | `proof build failed (Proof.lean:7: …)` | Lean reports an error in the proof. The text is Lean's first error. |
 | `kernel … rejected the proof` | A proof checker does not accept the proof. Look for code that changes Lean's checks. |
-| `kernel … timed out after … s` | The proof is too large for the time limit. Divide it into smaller lemmas. |
+| `kernel … timed out after … s` | A proof checker did not finish in time. Run the check again when the computer is less busy. If the result is the same, the proof is too large: divide it into smaller lemmas. |
 
 A line that starts with `infra` is different. It means that fvdep could not finish the check, for
 example because a tool is missing. It says nothing about your proof.

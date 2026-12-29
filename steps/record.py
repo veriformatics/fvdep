@@ -140,20 +140,28 @@ def project(at: Path, head: str, r: Request) -> None:
         (at / name).write_bytes(data)
 
 
+def check(at: Path, env: dict[str, str], *form: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([str(FVDEP), "check", *form], cwd=at, env=env, capture_output=True, text=True, timeout=3600,
+                          check=False)
+
+
 def judge(at: Path, r: Request, env: dict[str, str], retracted: bool) -> tuple[str, dict[str, Any]] | str:
     """The verification profile + the lasting part of the receipt, or why there is none. A version that the library
-    retracted fails the policy of a project for that reason alone: its proof still stands, as history."""
-    p = subprocess.run([str(FVDEP), "check", "--json"], cwd=at, env=env, capture_output=True, text=True, timeout=3600,
-                       check=False)
+    retracted fails the policy of a project for that reason alone: its proof still stands, as history. A kernel past its
+    time limit says nothing about the proof (a loaded host runs it ten times slower): one more check decides."""
+    p = check(at, env, "--json")
+    if '"kernel_timeout"' in p.stdout:  # a reason's code (docs/interface.md §6); inside a text its quotes are escaped
+        print(f"AGAIN {r.key}: a kernel passed its time limit", flush=True)
+        p = check(at, env, "--json")
     try:
         module = json.loads(p.stdout)["result"]["modules"][0]
         receipt = module["receipt"]
         wanted = (1, False, True) if retracted else (0, True, False)
         fine = (p.returncode, module["policy_met"], module["retracted"] is not None) == wanted
         if module["verdict"] != "proven" or receipt is None or not fine:
-            text = subprocess.run([str(FVDEP), "check"], cwd=at, env=env, capture_output=True, text=True, timeout=3600,
-                                  check=False)  # the text output names the judge's cause (`detail:`), the JSON does not
-            return f"exit {p.returncode}, {module['verdict']}; a second run says:\n{text.stdout}{text.stderr}"
+            why = "; ".join(reason["detail"] for reason in module["reasons"])
+            text = check(at, env)  # the text output names the judge's own cause (`detail:`), the JSON does not
+            return f"exit {p.returncode}, {module['verdict']} ({why}); another run says:\n{text.stdout}{text.stderr}"
         digests = {k: v for k, v in receipt["digests"].items() if k != "adapter"}
         if {k: receipt["request"][k] for k in r.asked} != r.asked or receipt["evidence"] != "proof" or \
                 receipt["policy"] != "required" or r.sources.items() != {k: digests[k] for k in r.sources}.items():

@@ -1037,7 +1037,7 @@ with_node() {
 # Last the page's scripts in Node: the lines of every program, every link, the rules the files keep (S1–S3).
 page() {
     python3 -I steps/speed.py --check && python3 -I tests/page/measured.py && python3 -I steps/page.py --check &&
-        python3 -I tests/page/data.py && with_node tests/page/model.mjs
+        python3 -I tests/page/data.py && python3 -I tests/page/judged.py && with_node tests/page/model.mjs
 }
 
 # The page in a browser (contract U17 G2): headless Chrome, driven by the pinned Node, over the page served with the
