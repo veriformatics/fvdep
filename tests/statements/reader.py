@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlsplit
 from tests.statements import reference
 from tests.statements.contracts import normalized, sentences
 from tests.statements.measure import measurement
-from tests.statements.series import Step, steps
+from tests.statements.series import Step, receipts, steps
 from tests.statements.support import (
     LIBRARY, NEW, OPS, RECORDS, ROOT, STEPS, Context, case, current, document, must, read, run,
 )
@@ -23,6 +23,7 @@ from tests.statements.support import (
 PAGE = STEPS / "page"
 PROGRAM = "The program changed after the measurement"
 HARNESS = "The measuring program changed"
+TOOLCHAIN = "The Lean version changed"
 
 
 def data(root: Path = ROOT) -> Any:
@@ -106,7 +107,7 @@ def statements(ctx: Context) -> None:
 @case("page.programs")
 def programs(ctx: Context) -> None:
     tree = data()
-    proven = document(RECORDS / "proven.json")
+    proven = receipts()
     for items in steps().values():
         for step in items:
             values = list(strings(row(tree, step)))
@@ -175,10 +176,11 @@ class PageCopy:
         run(sys.executable, "-I", self.script, "--write", cwd=self.root, env=self.env)
         return data(self.root)
 
-    def refuses(self, subject: str) -> None:
+    def refuses(self, subject: str) -> str:
         proc = subprocess.run([sys.executable, "-I", self.script, "--check"], cwd=self.root, env=self.env,
                               capture_output=True)
         assert proc.returncode > 0 and b"Traceback" not in proc.stderr, f"{subject}: expected finding, got {proc}"
+        return proc.stdout.decode()
 
 
 @case("page.rebuild")
@@ -203,7 +205,7 @@ def piece_drift(ctx: Context) -> None:
         edited, count = re.subn(r'''(\blean\s*=\s*(?:"""|'{3}|"|'))''', r"\1False ∧ ", read(path), count=1)
         if count:
             path.write_text(edited)
-            page.refuses("changed Lean piece")
+            assert "the pieces are not the definition" in page.refuses("changed Lean piece")
             return
     raise AssertionError("no sentence piece to change")
 
@@ -215,10 +217,10 @@ def missing_proof(ctx: Context) -> None:
     path = page.steps / "records/proven.json"
     rows = document(path)
     target = ctx.rng.choice(steps()[f"semver.parse@{NEW}"][1:])
-    receipt = rows.pop(target.key)
+    receipt = rows["steps"].pop(target.key)
     assert receipt["digests"]["solution_export"] in set(strings(row(data(), target))), target.key
     path.write_text(json.dumps(rows))
-    page.refuses(target.key)
+    assert target.key in page.refuses(target.key), f"{target.key}: the finding does not name it"
     updated = page.write()
     assert receipt["digests"]["solution_export"] not in set(strings(row(updated, target))), target.key
 
@@ -251,7 +253,6 @@ def stale(ctx: Context) -> None:
     path.write_bytes(scaled)
     after = row(page.write(), target)
     assert before != after, f"{target.key}: fresh numbers do not depend on batch times"
-    reasons = (PROGRAM, HARNESS, "Not measured yet")
     if ctx.tmp.name == "page.stale-program":
         reasons = (PROGRAM,)
         source = page.root / target.program.relative_to(ROOT)
@@ -268,6 +269,7 @@ def stale(ctx: Context) -> None:
         source.write_bytes(source.read_bytes() + b"\n# revision\n")
     else:
         field = ctx.tmp.name.removeprefix("page.stale-")
+        reasons = ({"constant": PROGRAM, "protocol": HARNESS, "toolchain": TOOLCHAIN}[field],)
         original = json.loads(saved)
         if field == "constant":
             for rec in (original, record):
@@ -286,7 +288,11 @@ def stale(ctx: Context) -> None:
     if ctx.tmp.name in {"page.stale-program", "page.stale-entry", "page.stale-constant"}:
         unaffected = steps()[f"base64.encode@{NEW}"][1]
         assert row(stale_page, unaffected) == row(original_page, unaffected), "unrelated numbers changed"
-    page.check()  # U16 G1: a hidden number with its reason is not drift.
+    if ctx.tmp.name == "page.stale-program":
+        # U15 R1b + U17 G1: the proven row is for the old bytes too, and a row of another tree is a finding.
+        assert target.key in page.refuses(target.key), f"{target.key}: the finding does not name it"
+    else:
+        page.check()  # U16 G1: a hidden number with its reason is not drift.
 
 
 def local(path: Path, address: str) -> Path:

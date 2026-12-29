@@ -161,6 +161,7 @@ structure Need where
   statement : Name
   part : Nat
   change : Change
+  becomes : String
   proof : Name
   args : Array Expr
 
@@ -189,7 +190,7 @@ def needs (statements : Array Name) : M (Array Need) := do
           if disagree s side.getAppArgs f == info.type then
             let axioms ← collectAxioms n
             if axioms.all allowed.contains then
-              out := out.push ⟨s, f.part, f.change, n, side.getAppArgs⟩
+              out := out.push ⟨s, f.part, f.change, f.becomes, n, side.getAppArgs⟩
             else
               modify (·.push s!"{n}: an axiom outside the standard three")
   return out
@@ -251,7 +252,7 @@ def needJson (n : Need) : M Json := do
         return .null
   return .mkObj
       [("statement", n.statement.toString), ("part", n.part), ("change", n.change.name),
-        ("proof", n.proof.toString), ("at", .arr args)]
+        ("becomes", n.becomes), ("proof", n.proof.toString), ("at", .arr args)]
 
 def sheetJson (s : Sheet) : MetaM Json := do
   let type ← ppExpr (← getConstInfo s.entry.spec).type

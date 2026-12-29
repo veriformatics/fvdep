@@ -1,5 +1,6 @@
-# Code scanning: CodeQL `security-extended` over these workflows, fvdep's own C (`c/`) + the C
-# library's example bindings (`examples/bindings/{node,python,rust}`); build mode `none` = no build,
+# Code scanning: CodeQL `security-extended` over these workflows, fvdep's own C (`c/`), the C
+# library's example bindings (`examples/bindings/{node,python,rust}`) + the page of the steps
+# (`steps/page`); build mode `none` = no build,
 # and each matrix entry's `paths` bounds what it extracts, so vendored HACL* + the test
 # harnesses stay out. Lean has no CodeQL extractor (the gate's proofs + tests cover it). ci/**
 # pushes run too: tools/ci-gate.sh holds a unit red while its ref has an open alert.
@@ -34,19 +35,19 @@ jobs:
         include:
           - language: actions
             build-mode: none
-            paths: .github
+            paths: [.github]
           - language: c-cpp
             build-mode: none
-            paths: c
+            paths: [c]
           - language: javascript-typescript
             build-mode: none
-            paths: examples/bindings/node
+            paths: [examples/bindings/node, steps/page]
           - language: python
             build-mode: none
-            paths: examples/bindings/python
+            paths: [examples/bindings/python]
           - language: rust
             build-mode: none
-            paths: examples/bindings/rust
+            paths: [examples/bindings/rust]
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,8 +61,7 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
           config: |
-            paths:
-              - ${{ matrix.paths }}
+            paths: ["${{ join(matrix.paths, '", "') }}"]
 
       - name: Analyze
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

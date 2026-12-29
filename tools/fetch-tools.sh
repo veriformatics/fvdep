@@ -134,8 +134,12 @@ for name in "$@"; do
         wanted+=("$name")
     fi
 done
+# One installer of a tree at a time (stages run at once): a second one waits, then finds its stamp.
 for name in "${named_trees[@]}"; do
-    install_tree "$name"
+    (
+        ! command -v flock >/dev/null 2>&1 || flock 9
+        install_tree "$name"
+    ) 9>"$root/.tools/.$name.lock"
 done
 [[ $# -gt 0 && ${#wanted[@]} -eq 0 ]] && exit 0
 

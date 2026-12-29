@@ -3,8 +3,9 @@
 
 Pins: the Lean toolchain of every `lean-toolchain`, each tools/tools.lock tool + tools/trees.lock
 tree, each workflow action (`uses: owner/repo[/path]@…`), each git package of every tracked
-`lake-manifest.json`, each vendored upstream (`vendor/*/lock.json`) + the fuzz engine
-(tools/afl.lock), the last three by GitHub `owner/repo`, + each package an example binding declares
+`lake-manifest.json`, each vendored upstream (`vendor/*/lock.json`), the fuzz engine
+(tools/afl.lock) + the originals of the page's fonts (tools/page-fonts.sh), the last four by GitHub
+`owner/repo`, the tools that cut these fonts, + each package an example binding declares
 (`package.json` dependencies, `Cargo.toml` dependencies; `tests/` aside). A row = the name in
 backticks somewhere in the table. Prints each missing name (+ an afl.lock without its pin line). Usage: python3 -I tools/check-deps.py
 """
@@ -60,6 +61,9 @@ def pins() -> set[str]:
     afl = re.findall(r"^\S+ \S+ source [0-9a-f]{64} https://github\.com/([^/\s]+/[^/\s]+)/",
                      (ROOT / "tools/afl.lock").read_text(encoding="utf-8"), re.M)
     names.update(afl or ["tools/afl.lock pin line"])
+    fonts = (ROOT / "tools/page-fonts.sh").read_text(encoding="utf-8")
+    names.update(re.findall(r"https://raw\.githubusercontent\.com/([^/\s]+/[^/\s]+)/", fonts))
+    names.update(re.findall(r"--(?:from|with) (\w+)==", fonts))
     return names
 
 

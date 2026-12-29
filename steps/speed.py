@@ -51,6 +51,7 @@ class Time:
     near: bool = False  # within 10% of the lowest time of a panel that counts
     best: bool = False  # the only one there
     change: str = ""  # against the step before it
+    apart: str = ""  # why there is no such comparison: "this" | "before" = that time is unsteady, "null" = the null program's
 
 
 @dataclass(frozen=True)
@@ -108,9 +109,7 @@ def significant(value: Fraction, digits: int) -> str:
 
 
 def change(before: Time, this: Time) -> str:
-    """S4: this step against the one before it."""
-    if not (before.steady and this.steady):
-        return ""
+    """S4: this step against the one before it, both steady."""
     if clear(before, this):
         return f"about {significant(before.middle / this.middle, 2)} times as fast as the step before"
     if clear(this, before):
@@ -129,9 +128,12 @@ def panel(times: Sequence[Time | None], null: Time | None) -> list[Time | None]:
             continue
         near = counts and this.middle <= NEAR * min(t.middle for t in shown)
         best = counts and all(t is this or clear(t, this) for t in shown)
-        before = times[n - 1] if n else None
-        fair = before is not None and null is not None and null.steady and null.middle <= NULL * min(before.middle, this.middle)
-        out[n] = replace(this, near=near, best=best, change=change(before, this) if fair and before is not None else "")
+        before, told, apart = times[n - 1] if n else None, "", ""
+        if before is not None:
+            apart = "this" if not this.steady else "before" if not before.steady else \
+                "null" if null is None or not null.steady or null.middle > NULL * min(before.middle, this.middle) else ""
+            told = "" if apart else change(before, this)
+        out[n] = replace(this, near=near, best=best, change=told, apart=apart)
     return out
 
 

@@ -315,6 +315,7 @@
    "proof": "Statements.Base64.encode_result",
    "part": 1,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Base64.nothing",
      "module": "Statements.Base64",
@@ -323,6 +324,7 @@
    "proof": "Statements.Base64.encode_text",
    "part": 2,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Base64.nothing",
      "module": "Statements.Base64",
@@ -331,6 +333,7 @@
    "proof": "Statements.Base64.encodeUrl_result",
    "part": 1,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Base64.nothing",
      "module": "Statements.Base64",
@@ -339,6 +342,7 @@
    "proof": "Statements.Base64.encodeUrl_text",
    "part": 2,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Base64.nothing",
      "module": "Statements.Base64",
@@ -347,6 +351,7 @@
    "proof": "Statements.Base64.bits",
    "part": 1,
    "change": "weaker",
+   "becomes": "length",
    "at":
    [{"name": "Fvdep.Base64.Rfc4648.V1_1_0.standard",
      "module": "Fvdep.Base64.Rfc4648.V1_1_0",
@@ -357,6 +362,7 @@
    "proof": "Statements.Base64.length",
    "part": 4,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Fvdep.Base64.Rfc4648.V1_1_0.standard",
      "module": "Fvdep.Base64.Rfc4648.V1_1_0",
@@ -367,6 +373,7 @@
    "proof": "Statements.Base64.pads",
    "part": 5,
    "change": "weaker",
+   "becomes": "le",
    "at":
    [{"name": "Fvdep.Base64.Rfc4648.V1_1_0.standard",
      "module": "Fvdep.Base64.Rfc4648.V1_1_0",
@@ -377,6 +384,7 @@
    "proof": "Statements.Base64.text",
    "part": 3,
    "change": "weaker",
+   "becomes": "length",
    "at":
    [{"name": "Fvdep.Base64.Rfc4648.V1_1_0.standard",
      "module": "Fvdep.Base64.Rfc4648.V1_1_0",
@@ -387,6 +395,7 @@
    "proof": "Statements.Base64.zeros",
    "part": 2,
    "change": "weaker",
+   "becomes": "le",
    "at":
    [{"name": "Fvdep.Base64.Rfc4648.V1_1_0.standard",
      "module": "Fvdep.Base64.Rfc4648.V1_1_0",
@@ -397,6 +406,7 @@
    "proof": "Statements.Regexp.characters",
    "part": 2,
    "change": "weaker",
+   "becomes": "length",
    "at":
    [{"name": "Statements.Regexp.allX",
      "module": "Statements.Regexp",
@@ -405,6 +415,7 @@
    "proof": "Statements.Regexp.empty",
    "part": 1,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Regexp.emptyWrong",
      "module": "Statements.Regexp",
@@ -413,6 +424,7 @@
    "proof": "Statements.Semver.answer_gt",
    "part": 2,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Semver.neverGt",
      "module": "Statements.Semver",
@@ -421,6 +433,7 @@
    "proof": "Statements.Semver.answer_lt",
    "part": 1,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"name": "Statements.Semver.neverLt",
      "module": "Statements.Semver",
@@ -429,6 +442,7 @@
    "proof": "Statements.Semver.identifiers_cut",
    "part": 5,
    "change": "cut",
+   "becomes": "false",
    "at":
    [{"pre": [{"alnum": "a"}], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [{"alnum": "b"}],
@@ -440,6 +454,7 @@
    "proof": "Statements.Semver.identifiers_free",
    "part": 5,
    "change": "free",
+   "becomes": "true",
    "at":
    [{"pre": [{"alnum": "b"}], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [{"alnum": "a"}],
@@ -451,6 +466,7 @@
    "proof": "Statements.Semver.number_cut",
    "part": 1,
    "change": "cut",
+   "becomes": "false",
    "at":
    [{"pre": [], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [], "patch": 0, "minor": 0, "major": 2, "build": []}]},
@@ -458,6 +474,7 @@
    "proof": "Statements.Semver.number_free",
    "part": 1,
    "change": "free",
+   "becomes": "true",
    "at":
    [{"pre": [], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [], "patch": 0, "minor": 0, "major": 1, "build": []}]},
@@ -465,6 +482,7 @@
    "proof": "Statements.Semver.pre_release",
    "part": 3,
    "change": "weaker",
+   "becomes": "true",
    "at":
    [{"pre": [], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [{"alnum": "a"}],
@@ -476,6 +494,7 @@
    "proof": "Statements.Semver.release_cut",
    "part": 4,
    "change": "cut",
+   "becomes": "false",
    "at":
    [{"pre": [{"alnum": "a"}], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [], "patch": 0, "minor": 0, "major": 1, "build": []}]},
@@ -483,6 +502,7 @@
    "proof": "Statements.Semver.release_free",
    "part": 4,
    "change": "free",
+   "becomes": "true",
    "at":
    [{"pre": [{"alnum": "b"}], "patch": 0, "minor": 0, "major": 1, "build": []},
     {"pre": [{"alnum": "a"}],
@@ -494,6 +514,7 @@
    "proof": "Statements.Semver.same_number",
    "part": 2,
    "change": "weaker",
+   "becomes": "length",
    "at":
    [{"pre": [{"alnum": "a"}], "patch": 0, "minor": 1, "major": 1, "build": []},
     {"pre": [], "patch": 0, "minor": 0, "major": 1, "build": []}]},
@@ -501,6 +522,7 @@
    "proof": "Statements.Semver.build_identifiers",
    "part": 3,
    "change": "weaker",
+   "becomes": "true",
    "at":
    ["1.0.0+a_b",
     {"pre": [], "patch": 0, "minor": 0, "major": 1, "build": ["a_b"]}]},
@@ -508,6 +530,7 @@
    "proof": "Statements.Semver.pre_identifiers",
    "part": 2,
    "change": "weaker",
+   "becomes": "true",
    "at":
    ["1.0.0-01",
     {"pre": [{"alnum": "01"}],
@@ -519,5 +542,6 @@
    "proof": "Statements.Semver.text",
    "part": 1,
    "change": "weaker",
+   "becomes": "length",
    "at":
    ["1.2.4", {"pre": [], "patch": 3, "minor": 2, "major": 1, "build": []}]}]}

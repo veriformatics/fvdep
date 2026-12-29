@@ -49,6 +49,13 @@ export FVDEP_REUSE=1
 }
 export FVDEP_LEAN_FMT="$root/tools/lean-fmt/.lake/packages/lean-fmt/.lake/build/bin/lean-fmt"
 
+# The page's probes run the gate tree's pinned Node (tools/gate.sh `with_node`).
+[[ -n $list || -n $selftest ]] || bash tools/fetch-tools.sh node >/dev/null || {
+    printf 'gate-probe: the pinned Node does not install\n' >&2
+    exit 1
+}
+export FVDEP_NODE="$root/.tools/node/bin/node"
+
 # Scratch copies live beside the tree (ignored .gate/), on its filesystem: the tool downloads are
 # hardlinked into them, which fails across filesystems.
 scratch="$(mktemp -d -p "$root/.gate" probe.XXXXXX 2>/dev/null || { mkdir -p "$root/.gate" && mktemp -d -p "$root/.gate" probe.XXXXXX; })"
@@ -1750,6 +1757,31 @@ EOF
 }
 with_build=0 probe steps-times plant_steps_times \
     "FAIL measured: regexp.escape@1.1.0/onepass prose-300000: 7 passes, not 8" page_stage
+
+# page + page-browser (contract U17 G3): a sentence changed without its data → the drift; a step's proven row gone, a
+# program changed under its row → both keys; an inline style → the rule it breaks; the motion without the frames in
+# which a line glides → that case. The last one where a Chrome must be (CI): elsewhere stage page-browser may skip.
+plant_page_data() { sed -i '0,/^says = "/s//says = "Planted: /' steps/sentences/Fvdep.Base64.Encode.V1_1_0.toml; }
+with_build=0 probe page-data plant_page_data "FAIL page: page/data.js is not made from the files of this tree" page_stage
+plant_page_proof() {
+    python3 -I - <<'EOF'
+import json
+from pathlib import Path
+
+path = Path("steps/records/proven.json")
+record = json.loads(path.read_text(encoding="utf-8"))
+del record["steps"]["base64.encode@1.1.0/groups"]
+path.write_text(json.dumps(record), encoding="utf-8")
+EOF
+    printf '\n-- planted\n' >>steps/Steps/Semver/Compare/Fields.lean
+}
+with_build=0 probe page-proof plant_page_proof "FAIL page: base64.encode@1.1.0/groups: no proven row
+FAIL page: semver.compare@1.1.0/fields: its proven row is not for the files of this tree" page_stage
+plant_page_inline() { sed -i 's/<main /<main style="color: red" /' steps/page/index.html; }
+with_build=0 probe page-inline plant_page_inline "FAIL page.files.policy: index.html holds a style attribute" page_stage
+page_motion_stage() { bash -c 'source tools/gate.sh; FVDEP_PAGE_CASE=motion.glide page_browser'; }
+plant_page_motion() { sed -i 's/const gliding = (p) => .*/const gliding = (p) => (p < 1 ? 0 : 1);/' steps/page/stage.js; }
+[[ -z "${CI:-}" ]] || with_build=0 probe page-motion plant_page_motion "FAIL page.motion.glide: no line glides" page_motion_stage
 
 # index-history (C7 + C9 `history`): each history breach fails the stage, named; every control run
 # is the copy's root commit (no committed index.json, or an unchanged one) and passes.

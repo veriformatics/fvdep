@@ -181,6 +181,7 @@ deps        checks
 renovate    checks
 meta        checks
 page        checks
+page-browser checks
 probe-harness checks
 probes      probes
 tree-clean  lean suites accept library-1 library-2 proof oracle steps probes checks bindings
@@ -194,7 +195,7 @@ GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-lib
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements steps'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page page-browser probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements steps'
 
 # Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -1020,11 +1021,27 @@ meta() {
     return $rc
 }
 
-# What the page of the steps says about speed + memory (contract U16 G1; no Lean, a second): the committed record
-# of one complete run (steps/records/measured.json) against its own roster, the table of the measuring program =
-# the programs of the series files, the statistics over small records worked out by hand. A number whose program,
-# harness or Lean version changed since the run is hidden on the page: listed here (`hidden: …`), never red.
-page() { python3 -I steps/speed.py --check && python3 -I tests/page/measured.py; }
+# Node, pinned (tools/trees.lock `node`); FVDEP_NODE = one already installed (a probe copy takes the tree's).
+with_node() {
+    [[ -n "${FVDEP_NODE:-}" ]] || bash tools/fetch-tools.sh node >&2 || return 1
+    "${FVDEP_NODE:-$root/.tools/node/bin/node}" "$@"
+}
+
+# What the page of the steps says (contracts U16 G1 + U17 G1; no Lean, seconds): the committed record of one complete
+# run (steps/records/measured.json) against its own roster, the table of the measuring program = the programs of the
+# series files, the statistics over small records worked out by hand; then steps/page/data.js = what steps/page.py makes
+# of this tree's files: every sentence + need in its place, every step with a proven row for these files. A number whose
+# program, harness or Lean version changed since the run is hidden on the page: listed here (`hidden: …`), never red.
+# Last the page's scripts in Node: the lines of every program, every link, the rules the files keep (S1–S3).
+page() {
+    python3 -I steps/speed.py --check && python3 -I tests/page/measured.py && python3 -I steps/page.py --check &&
+        python3 -I tests/page/data.py && with_node tests/page/model.mjs
+}
+
+# The page in a browser (contract U17 G2): headless Chrome, driven by the pinned Node, over the page served with the
+# policy it must work under + opened as a file: keys, links, the motion, 320 pixels, paper. FVDEP_PAGE_CASE = a part of
+# a case's name. A host without Chrome (vflab) → SKIP by name; a CI runner has one: its absence there = red.
+page_browser() { with_node tests/page/browser.mjs ${FVDEP_PAGE_CASE:+"$FVDEP_PAGE_CASE"}; }
 
 # The run leaves the graded file set as it found it (a stage writing outside ignored paths fails).
 tree_clean() {

@@ -141,9 +141,29 @@ def joints(text: str) -> list[int]:
     return [] if whole[0] else out
 
 
-def spans(definition: Definition) -> list[tuple[int, int]]:
-    """For each part of a statement (the pieces between its joints, in the order of the text) the first and the last
-    sentence that hold it."""
+def bare(part: str) -> str:
+    """A part without the "for all" and "there is" before it, and without brackets that enclose it or more than it."""
+    part = re.sub(r"^(?:[∀∃][^,]*,\s*)+", "", part.strip())
+    while part.startswith("(") and (part.count("(") > part.count(")") or closes(part) == len(part) - 1):
+        part = part[1:-1].strip() if closes(part) == len(part) - 1 else part[1:].strip()
+    while part.endswith(")") and part.count(")") > part.count("("):
+        part = part[:-1].strip()
+    return part
+
+
+def closes(text: str) -> int:
+    """The place of the bracket that closes the first one."""
+    depth = 0
+    for i, c in enumerate(text):
+        depth += (c in OPEN) - (c in CLOSE)
+        if depth == 0:
+            return i
+    return -1
+
+
+def parts(definition: Definition) -> list[tuple[str, int, int]]:
+    """The parts of a statement (its pieces between the joints, in the order of the text), each with the first and the
+    last sentence that hold it."""
     text, ends = "", []  # the pieces one after the other, and where each one ends
     for s in definition.sentences:
         text += s.lean.rstrip()
@@ -151,10 +171,12 @@ def spans(definition: Definition) -> list[tuple[int, int]]:
         text += " "
     cuts = joints(text)
     begins = [0, *(c + 1 for c in cuts)]
-    out: list[tuple[int, int]] = []
-    for first, last in zip(begins, [*cuts, len(text.rstrip()) - 1], strict=True):
-        first += len(text[first:]) - len(text[first:].lstrip())
-        out.append((next(i for i, end in enumerate(ends) if first < end), next(i for i, end in enumerate(ends) if last < end)))
+    out: list[tuple[str, int, int]] = []
+    for first, last in zip(begins, [*cuts, len(text.rstrip())], strict=True):
+        part = text[first:last]
+        first += len(part) - len(part.lstrip())
+        out.append((bare(part), next(i for i, end in enumerate(ends) if first < end),
+                    next(i for i, end in enumerate(ends) if min(last, len(text.rstrip()) - 1) < end)))
     return out
 
 
@@ -163,9 +185,9 @@ def check(record: dict[str, Any]) -> list[str]:
     holds, a sentence for a definition that no statement uses."""
     out: list[str] = []
     known = definitions(record)
-    parts: dict[str, int] = {}
+    counted: dict[str, int] = {}
     for need in record["needs"]:
-        parts[need["statement"]] = max(parts.get(need["statement"], 1), need["part"])
+        counted[need["statement"]] = max(counted.get(need["statement"], 1), need["part"])
     for d in known.values():
         if not d.sentences:
             if d.prop:
@@ -174,8 +196,8 @@ def check(record: dict[str, Any]) -> list[str]:
         pieces = flat(" ".join(s.lean for s in d.sentences))
         if pieces != flat(d.body):
             out.append(f"{d.name}: the pieces are not the definition\n  pieces:     {pieces}\n  definition: {flat(d.body)}")
-        elif d.prop and len(spans(d)) != parts.get(d.name, 1):
-            out.append(f"{d.name}: {parts.get(d.name, 1)} parts, {len(spans(d))} of them between its sentences")
+        elif d.prop and len(parts(d)) != counted.get(d.name, 1):
+            out.append(f"{d.name}: {counted.get(d.name, 1)} parts, {len(parts(d))} of them between its sentences")
     used = {(d.module, d.short) for d in known.values()}
     for path in sorted((HERE / "sentences").glob("*.toml")):
         out += [f"{path.name}: no statement uses {name}" for name in told(path.stem) if (path.stem, name) not in used]

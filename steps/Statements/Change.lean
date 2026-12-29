@@ -34,24 +34,27 @@ inductive Joint where
   | and
   | or
 
-/-- One changed form: the number of the part, its place in the text, and the whole changed body. -/
+/-- One changed form: the number of the part in the text, what the part becomes (`le`: `<` allows
+equal numbers too; `length`: two equal lists need the same length alone; `true`; `false`), and the
+whole changed body. -/
 structure Form where
   part : Nat
   change : Change
+  becomes : String
   body : Expr
 
-/-- A part under "and" with less to ask for. -/
-def weaker (part : Expr) : MetaM Expr := do
+/-- A part under "and" with less to ask for, and what it becomes. -/
+def weaker (part : Expr) : MetaM (String × Expr) := do
   match part.getAppFnArgs with
   | (``LT.lt, #[.const ``Nat [], _, a, b]) =>
-    mkAppM ``LE.le #[a, b]
+    return ("le", ← mkAppM ``LE.le #[a, b])
   | (``Eq, #[.app (.const ``List _) _, a, b]) =>
     if b.isAppOf ``List.nil then
-      return .const ``True []
+      return ("true", .const ``True [])
     else
-      mkEq (← mkAppM ``List.length #[a]) (← mkAppM ``List.length #[b])
+      return ("length", ← mkEq (← mkAppM ``List.length #[a]) (← mkAppM ``List.length #[b]))
   | _ =>
-    return .const ``True []
+    return ("true", .const ``True [])
 
 /-- The changed forms of `e`, its first part numbered `next`, and the number after its last part. -/
 partial def forms (e : Expr) (joint : Option Joint) (next : Nat) : MetaM (Array Form × Nat) := do
@@ -84,9 +87,11 @@ partial def forms (e : Expr) (joint : Option Joint) (next : Nat) : MetaM (Array 
     | none =>
       return (#[], next + 1)
     | some .and =>
-      return (#[⟨next, .weaker, ← weaker e⟩], next + 1)
+      let (becomes, body) ← weaker e
+      return (#[⟨next, .weaker, becomes, body⟩], next + 1)
     | some .or =>
-      return (#[⟨next, .cut, .const ``False []⟩, ⟨next, .free, .const ``True []⟩], next + 1)
+      return (#[⟨next, .cut, "false", .const ``False []⟩, ⟨next, .free, "true", .const ``True []⟩],
+          next + 1)
 
 /-- Every changed form of the statement `name`, as functions of its arguments. -/
 def changedForms (name : Name) : MetaM (Array Form) := do

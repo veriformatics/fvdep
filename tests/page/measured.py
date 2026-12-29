@@ -69,7 +69,7 @@ def groups_and_marks() -> None:
     first, second = times(cell(111), cell(100))
     assert (first.near, second.near, second.best) == (False, True, True)
     [alone] = times(cell(100))
-    assert not (alone.near or alone.best) and alone.change == ""
+    assert not (alone.near or alone.best) and alone.change == alone.apart == ""
 
 
 @case
@@ -85,21 +85,27 @@ def the_null_program() -> None:
     first, second, third = times(cell(1000), cell(500), cell(100), null=20)
     assert third.best and third.change == "about 5.0 times as fast as the step before"
     first, second, third = times(cell(1000), cell(500), cell(100), null=21)
-    assert not (third.near or third.best) and third.change == ""  # 21 of 100: both numbers, no comparison
-    assert second.change == "about 2.0 times as fast as the step before"
-    assert times(cell(200), cell(100), null=cell(1, 1, 1, 1, 2, 2, 2, 2))[1].change == ""
+    assert not (third.near or third.best) and (third.change, third.apart) == ("", "null")  # 21 of 100: no comparison
+    assert (second.change, second.apart) == ("about 2.0 times as fast as the step before", "")
+    # The step before was the faster one: 21 of its 100 stop the comparison too, though 21 is little of 1000.
+    assert times(cell(100), cell(1000), null=21)[1].apart == "null"
+    second = times(cell(200), cell(100), null=cell(1, 1, 1, 1, 2, 2, 2, 2))[1]
+    assert (second.change, second.apart) == ("", "null")
 
 
 @case
 def an_unsteady_step() -> None:
     first, second, third = times(cell(400), cell(100, 100, 100, 100, 200), cell(50))
     assert not second.steady and second.change == third.change == "" and not third.best
+    assert (first.apart, second.apart, third.apart) == ("", "this", "before")
+    shaky = cell(100, 100, 100, 100, 200)
+    assert times(cell(400), shaky, null=99)[1].apart == times(shaky, shaky)[1].apart == "this"  # its own times say it first
 
 
 @case
 def a_hidden_step() -> None:
     first, second, third = times(cell(400), None, cell(50))
-    assert second is None and third.change == "" and not (third.near or third.best)
+    assert second is None and third.change == third.apart == "" and not (third.near or third.best)
 
 
 @case
