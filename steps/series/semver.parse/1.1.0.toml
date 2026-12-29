@@ -1,0 +1,48 @@
+schema = 1
+title = "Read the text of a version"
+short = "The parser gives back the version that the text stands for, and refuses every other text."
+standard = "Semantic Versioning 2.0.0, sections 2, 9 and 10"
+link = "https://semver.org/spec/v2.0.0.html#spec-item-2"
+constant = "parse"
+examples = [
+    { text = "1.0.0-rc.1+build.05", note = "A build identifier can have leading zeros." },
+    { text = "1.0", note = "One of the three numbers is missing." },
+    { text = "01.0.0", note = "A number has no leading zeros." },
+    { text = "1.0.0-01", note = "This is also true for a number in a pre-release." },
+    { text = "v1.0.0", note = "A version starts with a digit." },
+    { text = "1.0.0-", note = "No identifier follows the hyphen." },
+]
+
+[[steps]]
+slug = "contract"
+title = "Read, then check the statement"
+idea = "Cut the text at the plus sign, the hyphen and the dots, and read the parts into a version. Then accept it only when the statement holds: its identifiers have the right form, and the version written as a text is the input again."
+why = "The check at the end refuses every wrong text. So the program does not test the parts while it reads them. It is made to be read, not to be fast."
+learn = "How to cut a text at a sign"
+
+[[steps]]
+slug = "rules"
+module = "Steps.Semver.Parse.Rules"
+shape = "fn"
+title = "A rule for each part"
+idea = "Check each part by a rule of its own. A number has no leading zeros. A word has at least one character, and only ASCII letters, digits and hyphens."
+why = "The program no longer writes the version as a text to compare it with the input."
+learn = "What can be wrong in each part"
+
+[[steps]]
+slug = "onepass"
+module = "Steps.Semver.Parse.OnePass"
+shape = "fn"
+title = "Once from left to right"
+idea = "Read one character after the other. A dot, a hyphen or a plus sign ends a part and says what comes next."
+why = "The program no longer cuts the text into parts before it reads them."
+learn = "Functions that give back what they have read, and the text that is left"
+
+[[steps]]
+slug = "fused"
+module = "Steps.Semver.Parse.Fused"
+shape = "fn"
+title = "Pass each result to the next function"
+idea = "Each function gets the parts that the program has read so far, and gives them to the next function. The function that reaches the end of the text makes the version."
+why = "The program no longer puts each result and the rest of the text into a pair, only to take the pair apart again."
+learn = "Functions that end by calling the next function"

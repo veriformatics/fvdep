@@ -1668,7 +1668,7 @@ probe index-registry plant_index_form \
 # definition of the program, a part of a statement without its proof → each named. Then the record + the sentences:
 # a word of the committed record, a piece of a sentence.
 statements_stage() {
-    bash -c 'source tools/gate.sh; (cd steps && lake build -q "${STEPS_TARGETS[@]}") && statements'
+    bash -c 'source tools/gate.sh; (cd steps && lake build -q Statements statements) && statements'
 }
 plant_statements() {
     sed -i 's/Correct f ↔ f = encodeUrl$/f = encodeUrl → Correct f/' Fvdep/Base64/EncodeUrl/V1_1_0.lean
@@ -1693,6 +1693,38 @@ plant_sentences() {
 }
 probe statements-sentences plant_sentences "records/statements.json is not the export of this tree
 Fvdep.Semver.Compare.V1_1_0.LowerIdent: the pieces are not the definition" statements_stage
+
+# steps (contract U15 G3), one step each (FVDEP_STEPS_ONLY): a program that no longer gives the contract's result (the
+# URL-safe encoder with the standard alphabet; its proof stays) → the judge refuses it, named; one digit of a digest
+# in the committed record → that row, named. Then the form of the series, all at once + without Lean: a program that no
+# series names, a contract version whose series file is gone, a slug that names another program.
+plant_steps_swap() {
+    sed -i '/^def encodeUrl : /s/ url$/ standard/' steps/Steps/Base64/Encode/Groups.lean
+}
+probe steps-swap plant_steps_swap "FAIL base64.encode_url@1.1.0/groups: exit 1, not_proven" \
+    env FVDEP_STEPS_ONLY=base64.encode_url@1.1.0/groups bash -c 'source tools/gate.sh; steps'
+plant_steps_record() {
+    python3 -I - <<'EOF'
+import json
+import pathlib
+
+p = pathlib.Path("steps/records/proven.json")
+text = p.read_text()
+old = json.loads(text)["steps"]["semver.compare@1.1.0/fields"]["digests"]["solution_export"]
+p.write_text(text.replace(old, ("1" if old[0] == "0" else "0") + old[1:]))
+EOF
+}
+probe steps-record plant_steps_record \
+    "FAIL proven.json semver.compare@1.1.0/fields: another digests.solution_export" \
+    env FVDEP_STEPS_ONLY=semver.compare@1.1.0/fields bash -c 'source tools/gate.sh; steps'
+plant_steps_series() {
+    cp steps/Steps/Semver/Compare/Fields.lean steps/Steps/Semver/Compare/Planted.lean
+    rm steps/series/base64.encode_url/1.1.0.toml
+    sed -i 's/^module = "Steps.Semver.Parse.OnePass"$/module = "Steps.Semver.Parse.Fused"/' steps/series/semver.parse/1.1.0.toml
+}
+with_build=0 probe steps-series plant_steps_series "Steps.Semver.Compare.Planted: a program that no series names
+base64.encode_url@1.1.0: a contract version without a series
+semver.parse@1.1.0 step 3: onepass names a program" python3 -I steps/series.py
 
 # index-history (C7 + C9 `history`): each history breach fails the stage, named; every control run
 # is the copy's root commit (no committed index.json, or an unchanged one) and passes.

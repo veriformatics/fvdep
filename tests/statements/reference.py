@@ -91,13 +91,19 @@ def answer(op: str, args: list[Any]) -> str | Version | None:
 
 
 def example_args(example: dict) -> list[Any]:
-    if "bytes" in example:
-        return [bytes.fromhex(example["bytes"]).hex()]
-    if "text" in example:
-        return [example["text"]]
-    pair = [example["a"], example["b"]]
-    result = [parse(v) if isinstance(v, str) else v for v in pair]
-    assert all(isinstance(v, dict) for v in result), f"invalid version pair: {pair}"
+    """The operation's arguments behind one example: its one input, read by the form that its member names (U15 S8)."""
+    [(form, given)] = ((k, v) for k, v in example.items() if k != "note")
+    if form == "bytes":
+        return [bytes.fromhex(given).hex()]
+    if form == "utf8":
+        return [given.encode().hex()]
+    if form == "text":
+        return [given]
+    if form == "args":
+        return given
+    assert form == "versions" and len(given) == 2, f"no input: {example}"
+    result = [parse(v) for v in given]
+    assert None not in result, f"invalid version pair: {given}"
     return result
 
 

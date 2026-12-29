@@ -1,0 +1,94 @@
+schema = 1
+title = "Decode base64 text to bytes"
+short = "The decoder turns base64 text back into bytes, and refuses every other text."
+standard = "RFC 4648, section 4"
+link = "https://www.rfc-editor.org/rfc/rfc4648.html#section-4"
+constant = "decode"
+examples = [
+    { text = "", note = "The empty text gives no bytes." },
+    { text = "TWFu", note = "Four symbols give three bytes." },
+    { text = "TQ==", note = "Two symbols and two = signs give one byte." },
+    { text = "TQ", note = "The = signs are missing." },
+    { text = "TR==", note = "The last symbol has bits that hold no data, and they are not zeros." },
+    { text = "TWFu\n", note = "A line end is not a symbol." },
+    { text = "TQ=A", note = "A symbol follows an = sign." },
+]
+
+[[steps]]
+slug = "contract"
+title = "Decode, then encode to check"
+idea = "Turn the symbols into bits and the bits into bytes. Then encode these bytes, and accept them only when the same text comes out."
+why = "The check at the end refuses every wrong text. So the program does not test the symbols, the = signs and the unused bits one by one. It is made to be read, not to be fast."
+learn = "A result can be checked by going the other way"
+
+[[steps]]
+slug = "groups"
+module = "Steps.Base64.Decode.Groups"
+shape = "fn"
+title = "Four characters at a time"
+idea = "Read four characters at a time and compute up to three bytes from them. Refuse a wrong length, a character that is no symbol, a wrong = sign, and unused bits that are not zero."
+why = "The program no longer makes a list of bits, and no longer encodes the result to check the text."
+learn = "The rules for the last group"
+
+[[steps]]
+slug = "table"
+module = "Steps.Base64.Decode.Table"
+shape = "fn"
+title = "A table of numbers"
+idea = "Make a table for the 128 ASCII characters. Each place holds the number of the symbol, or nothing for a character that is no symbol."
+why = "The program no longer searches the alphabet for each character."
+learn = "A table that is made once and read many times"
+
+[[steps]]
+slug = "arrays"
+module = "Steps.Base64.Decode.Arrays"
+shape = "abi"
+title = "Byte arrays instead of lists"
+idea = "Read the text from one byte array, and add the bytes of the result to the end of another one. The table is a byte array too, with 64 for every byte that is no symbol."
+why = "In Lean, a list stores each item in a memory cell of its own. A byte array keeps all its bytes side by side."
+learn = "One test for four bytes: the bitwise “or” of their numbers is below 64 only when each number is"
+
+[[steps]]
+slug = "reserve"
+module = "Steps.Base64.Decode.Reserve"
+shape = "abi"
+title = "Ask for the memory once"
+idea = "The size of the text gives the largest size of the result: three bytes for every four characters. Ask for this memory at the start."
+why = "An array that grows moves to a larger block of memory each time it is full. During the copy, both blocks are in use. An array with reserved memory never moves."
+learn = "The largest size of the result, before there is a result"
+
+[[steps]]
+slug = "unchecked"
+module = "Steps.Base64.Decode.Unchecked"
+shape = "abi"
+title = "Every byte is a place in the table"
+idea = "Read the table without a check that the place is inside it."
+why = "The table has 256 places, and every byte is below 256. A proof inside the program shows this, so the program no longer checks the place."
+learn = "A proof inside a program"
+
+[[steps]]
+slug = "words"
+module = "Steps.Base64.Decode.Words"
+shape = "abi"
+title = "Small pieces, small places"
+idea = "Read the text in pieces of at most 65,536 bytes. Each place in a piece then fits in 32 bits, and the program computes it with the processor's own arithmetic."
+why = "A natural number in Lean can have any size, so the program checks its size before each calculation. A 32-bit number needs no such check. The next step builds on these places."
+learn = "The last group stays outside the pieces, because only it can have = signs"
+
+[[steps]]
+slug = "inplace"
+module = "Steps.Base64.Decode.InPlace"
+shape = "abi"
+title = "Write into an array of the final size"
+idea = "For each piece, first make an array of the final size. Then write each byte to its place."
+why = "To add a byte at the end of an array, the program looks for free space and changes the size of the array. To write to a place that is there already, it does neither."
+learn = "A second place that moves through the result"
+
+[[steps]]
+slug = "tasks"
+module = "Steps.Base64.Decode.Tasks"
+shape = "abi"
+title = "Pieces at the same time"
+idea = "Decode each full piece in a task of its own, and the last piece in the program itself. Join the results in their order."
+why = "The tasks can run on several processor cores at the same time. To start a task is extra work, so a text of at most one piece starts none."
+learn = "One wrong piece makes the program refuse the whole text"

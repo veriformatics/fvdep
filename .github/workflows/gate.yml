@@ -21,17 +21,18 @@ concurrency:
 
 jobs:
   # Shards run in parallel, each on a fresh checkout (tools/gate.sh STAGES; its `fanout` stage holds
-  # this matrix + job `probes` equal to the shards there): seven run shards split the run phase by
+  # this matrix + job `probes` equal to the shards there): eight run shards split the run phase by
   # measured CI time (each job within 40 min; `library-1` + `library-2` = the two halves of the
-  # library-building acceptance cases); `checks` = the scanners; `bindings` = the C library's
-  # stages `clib` (the example bindings), `clib-sanitize` + `clib-native` + the launch profiles'
-  # `profile-check` (the pinned runtime trees): one shard of their own keeps the rest within 40 min.
+  # library-building acceptance cases; `steps` = every program of steps/ judged); `checks` = the
+  # scanners; `bindings` = the C library's stages `clib` (the example bindings), `clib-sanitize` +
+  # `clib-native` + the launch profiles' `profile-check` (the pinned runtime trees): one shard of
+  # their own keeps the rest within 40 min.
   gate:
     name: gate (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, suites, accept, library-1, library-2, proof, oracle, checks, bindings]
+        shard: [lean, suites, accept, library-1, library-2, proof, oracle, steps, checks, bindings]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:

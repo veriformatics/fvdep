@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Acceptance: python3 -I tests/statements/run.py [--merged] [--unit U14] [-k substring]."""
+"""Acceptance: python3 -I tests/statements/run.py [--merged] [--unit U14] [-k substring].
+
+MANIFEST status: `unmerged` = its unit is still ahead; `merged` = the gate's stage `statements-suite` runs it
+(`--merged`); `stage:<name>` = merged too, but its command is the whole of that gate stage (every step judged: ten
+minutes), which runs it once for both."""
 
 import argparse
 import csv
@@ -24,8 +28,8 @@ def main() -> int:
     with (HERE / "MANIFEST.tsv").open(newline="") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     assert rows and len(rows) == len(CASES) and {r["id"] for r in rows} == CASES.keys(), "MANIFEST vs cases"
-    assert all(r["unit"] in {"U14", "U15", "U16", "U17", "U18"} and r["status"] in {"merged", "unmerged"}
-               for r in rows), "bad unit or status"
+    assert all(r["unit"] in {"U14", "U15", "U16", "U17", "U18"} and
+               r["status"] in {"merged", "unmerged", "stage:steps"} for r in rows), "bad unit or status"
     selected = [r["id"] for r in rows if (not args.merged or r["status"] == "merged")
                 and (not args.unit or r["unit"] in args.unit)
                 and (not args.k or any(s in r["id"] for s in args.k))]

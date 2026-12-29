@@ -1,0 +1,14 @@
+schema = 1
+title = "Decode base64 from URLs and file names"
+short = "The same as base64.decode, with - and _ instead of + and /."
+standard = "RFC 4648, section 5"
+link = "https://www.rfc-editor.org/rfc/rfc4648.html#section-5"
+constant = "decodeUrl"
+steps_of = "base64.decode@1.1.0"
+examples = [
+    { text = "", note = "The empty text gives no bytes." },
+    { text = "TWFu", note = "Four symbols give three bytes." },
+    { text = "-_8=", note = "The symbols - and _ stand for the numbers 62 and 63." },
+    { text = "+/8=", note = "The signs + and / are not in this alphabet." },
+    { text = "-_8", note = "The = sign is missing." },
+]

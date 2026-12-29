@@ -1,0 +1,361 @@
+{
+ "examples": {
+  "base64.decode@1.1.0": [
+   {
+    "answer": "",
+    "args": [
+     ""
+    ]
+   },
+   {
+    "answer": "4d616e",
+    "args": [
+     "TWFu"
+    ]
+   },
+   {
+    "answer": "4d",
+    "args": [
+     "TQ=="
+    ]
+   },
+   {
+    "args": [
+     "TQ"
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "TR=="
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "TWFu\n"
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "TQ=A"
+    ],
+    "refused": true
+   }
+  ],
+  "base64.decode_url@1.1.0": [
+   {
+    "answer": "",
+    "args": [
+     ""
+    ]
+   },
+   {
+    "answer": "4d616e",
+    "args": [
+     "TWFu"
+    ]
+   },
+   {
+    "answer": "fbff",
+    "args": [
+     "-_8="
+    ]
+   },
+   {
+    "args": [
+     "+/8="
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "-_8"
+    ],
+    "refused": true
+   }
+  ],
+  "base64.encode@1.1.0": [
+   {
+    "answer": "",
+    "args": [
+     ""
+    ]
+   },
+   {
+    "answer": "TQ==",
+    "args": [
+     "4d"
+    ]
+   },
+   {
+    "answer": "TWE=",
+    "args": [
+     "4d61"
+    ]
+   },
+   {
+    "answer": "TWFu",
+    "args": [
+     "4d616e"
+    ]
+   },
+   {
+    "answer": "+/8=",
+    "args": [
+     "fbff"
+    ]
+   }
+  ],
+  "base64.encode_url@1.1.0": [
+   {
+    "answer": "",
+    "args": [
+     ""
+    ]
+   },
+   {
+    "answer": "TQ==",
+    "args": [
+     "4d"
+    ]
+   },
+   {
+    "answer": "TWFu",
+    "args": [
+     "4d616e"
+    ]
+   },
+   {
+    "answer": "-_8=",
+    "args": [
+     "fbff"
+    ]
+   }
+  ],
+  "regexp.escape@1.1.0": [
+   {
+    "answer": "",
+    "args": [
+     ""
+    ]
+   },
+   {
+    "answer": "\\$5\\.00",
+    "args": [
+     "$5.00"
+    ]
+   },
+   {
+    "answer": "\\x61\\+b",
+    "args": [
+     "a+b"
+    ]
+   },
+   {
+    "answer": "\\(a\\x20b\\)",
+    "args": [
+     "(a b)"
+    ]
+   },
+   {
+    "answer": "\\n",
+    "args": [
+     "\n"
+    ]
+   },
+   {
+    "answer": "é",
+    "args": [
+     "é"
+    ]
+   }
+  ],
+  "semver.compare@1.1.0": [
+   {
+    "answer": "gt",
+    "args": [
+     {
+      "build": [],
+      "major": 1,
+      "minor": 10,
+      "patch": 0,
+      "pre": []
+     },
+     {
+      "build": [],
+      "major": 1,
+      "minor": 9,
+      "patch": 0,
+      "pre": []
+     }
+    ]
+   },
+   {
+    "answer": "lt",
+    "args": [
+     {
+      "build": [],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": [
+       {
+        "alnum": "rc"
+       },
+       {
+        "num": 1
+       }
+      ]
+     },
+     {
+      "build": [],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": []
+     }
+    ]
+   },
+   {
+    "answer": "lt",
+    "args": [
+     {
+      "build": [],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": [
+       {
+        "alnum": "beta"
+       },
+       {
+        "num": 2
+       }
+      ]
+     },
+     {
+      "build": [],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": [
+       {
+        "alnum": "beta"
+       },
+       {
+        "num": 11
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "answer": "lt",
+    "args": [
+     {
+      "build": [],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": [
+       {
+        "num": 1
+       }
+      ]
+     },
+     {
+      "build": [],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": [
+       {
+        "alnum": "alpha"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "answer": "eq",
+    "args": [
+     {
+      "build": [
+       "first"
+      ],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": []
+     },
+     {
+      "build": [
+       "second"
+      ],
+      "major": 1,
+      "minor": 0,
+      "patch": 0,
+      "pre": []
+     }
+    ]
+   }
+  ],
+  "semver.parse@1.1.0": [
+   {
+    "answer": {
+     "build": [
+      "build",
+      "05"
+     ],
+     "major": 1,
+     "minor": 0,
+     "patch": 0,
+     "pre": [
+      {
+       "alnum": "rc"
+      },
+      {
+       "num": 1
+      }
+     ]
+    },
+    "args": [
+     "1.0.0-rc.1+build.05"
+    ]
+   },
+   {
+    "args": [
+     "1.0"
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "01.0.0"
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "1.0.0-01"
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "v1.0.0"
+    ],
+    "refused": true
+   },
+   {
+    "args": [
+     "1.0.0-"
+    ],
+    "refused": true
+   }
+  ]
+ },
+ "schema": 1
+}

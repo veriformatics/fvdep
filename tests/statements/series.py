@@ -26,7 +26,16 @@ REQUEST = {"module", "version", "shape", "impl", "proof"}
 def all_series() -> dict[str, dict]:
     files = sorted((STEPS / "series").glob("*/*.toml"))
     assert files, "no steps/series/<id>/<version>.toml"
-    return {f"{p.parent.name}@{p.stem}": tomllib.loads(read(p)) for p in files}
+    tables = {f"{p.parent.name}@{p.stem}": tomllib.loads(read(p)) for p in files}
+    assert all(t.pop("schema") == 1 for t in tables.values()), "a series of another schema"
+    return tables
+
+
+def receipts() -> dict[str, dict]:
+    """R1's rows, the record's one verification profile beside each."""
+    record = document(RECORDS / "proven.json")
+    assert record.keys() == {"schema", "profile", "steps"} and record["schema"] == 1, record.keys()
+    return {key: {**row, "verification_profile": record["profile"]} for key, row in record["steps"].items()}
 
 
 @dataclass(frozen=True)
@@ -95,7 +104,7 @@ def path(ctx: Context) -> None:
         first, *others = items
         meta = first.series
         common = {"title", "short", "standard", "link", "constant", "examples"}
-        assert set(meta) - common in ({"steps"}, {"steps_of"}) and common <= meta.keys(), ref
+        assert set(meta) - common - {"retired"} in ({"steps"}, {"steps_of"}) and common <= meta.keys(), ref
         assert all(meta[k].strip() for k in common - {"examples"}), f"{ref}: empty text"
         assert first.slug == "contract" and "module" not in first.info, ref
         assert first.program == must(lean(module(first.op, first.version))), ref
@@ -148,7 +157,7 @@ def examples(ctx: Context) -> None:
         examples = meta["examples"]
         assert examples, f"{ref}: no examples"
         for ex in examples:
-            assert set(ex) - {"note"} in ({"bytes"}, {"text"}, {"a", "b"}) and ex["note"].strip(), ref
+            assert len(set(ex) - {"note"}) == 1 and ex["note"].strip(), ref  # S8: one input, its member = its form
         if op in OPS:
             inputs = [reference.example_args(e) for e in examples]
             results = [reference.answer(op, args) for args in inputs]
@@ -164,7 +173,7 @@ def digest(s: str) -> bool:
 
 @case("records.proven")
 def records(ctx: Context) -> None:
-    rows = document(RECORDS / "proven.json")
+    rows = receipts()
     items = {step.key: step for group in steps().values() for step in group}
     assert rows.keys() == items.keys(), f"proven vs series: {rows.keys() ^ items.keys()}"
     closures: dict[str, str] = {}
@@ -221,7 +230,7 @@ def sample_case(op: str) -> None:
         ref = f"{op}@{NEW}"
         items = steps()[ref]
         step = ctx.rng.choice(items[1:])
-        row = document(RECORDS / "proven.json")[step.key]
+        row = receipts()[step.key]
         project = copy_program(ctx, step, row)
         result = ctx.client.result("check", cwd=project)
         assert len(result["modules"]) == 1 and not result["wrote"], step.key
@@ -239,7 +248,7 @@ for operation in OPS:
 @case("copy.wrong-program")
 def wrong_program(ctx: Context) -> None:
     step = ctx.rng.choice(steps()[f"base64.encode@{NEW}"][1:])
-    row = document(RECORDS / "proven.json")[step.key]
+    row = receipts()[step.key]
     project = copy_program(ctx, step, row)
     # The replacement compiles to the right type, but ignores its input. Use a closed proof
     # attempt that has no dependencies on helpers private to the original program.

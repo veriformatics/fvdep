@@ -1,0 +1,83 @@
+schema = 1
+title = "Encode bytes as base64 text"
+short = "Every six bits of the input become one symbol of the text."
+standard = "RFC 4648, section 4"
+link = "https://www.rfc-editor.org/rfc/rfc4648.html#section-4"
+constant = "encode"
+examples = [
+    { utf8 = "", note = "No bytes give the empty text." },
+    { utf8 = "M", note = "One byte gives two symbols and two = signs." },
+    { utf8 = "Ma", note = "Two bytes give three symbols and one = sign." },
+    { utf8 = "Man", note = "Three bytes give four symbols." },
+    { bytes = "fbff", note = "These two bytes use the symbols + and /." },
+]
+
+[[steps]]
+slug = "contract"
+title = "Follow the statement"
+idea = "Put all the bits in one list. Cut it into groups of six. Fill a short last group with zeros. Write the symbol of each group, then add the = signs that are needed."
+why = "This is the statement as a program. It is made to be read, not to be fast."
+learn = "Bytes and symbols are two ways to cut the same list of bits"
+
+[[steps]]
+slug = "groups"
+module = "Steps.Base64.Encode.Groups"
+shape = "fn"
+title = "Three bytes at a time"
+idea = "Three bytes hold 24 bits: four groups of six. Join the bytes into one number. Take each group out of it with a division and a remainder."
+why = "The program no longer makes a list with one entry for each bit."
+learn = "Arithmetic instead of bits, and separate cases for the last one or two bytes"
+
+[[steps]]
+slug = "arrays"
+module = "Steps.Base64.Encode.Arrays"
+shape = "abi"
+title = "Byte arrays instead of lists"
+idea = "Read the input from one byte array, and add each symbol and each = sign to the end of another one."
+why = "In Lean, a list stores each item in a memory cell of its own. A byte array keeps all its bytes side by side."
+learn = "A place that moves through the input, and a proof that it reaches the end"
+
+[[steps]]
+slug = "reserve"
+module = "Steps.Base64.Encode.Reserve"
+shape = "abi"
+title = "Ask for the memory once"
+idea = "The size of the input gives the size of the text: four characters for every three bytes, rounded up. Ask for this memory at the start."
+why = "An array that grows moves to a larger block of memory each time it is full. During the copy, both blocks are in use. An array with reserved memory never moves."
+learn = "The size of the result, before there is a result"
+
+[[steps]]
+slug = "words"
+module = "Steps.Base64.Encode.Words"
+shape = "abi"
+title = "Small pieces, small places"
+idea = "Read the input in pieces of at most 49,152 bytes. Each place in a piece then fits in 32 bits, and the program computes it with the processor's own arithmetic."
+why = "A natural number in Lean can have any size, so the program checks its size before each calculation. A 32-bit number needs no such check. The next step builds on these places."
+learn = "Pieces of whole three-byte groups: their texts join without a gap"
+
+[[steps]]
+slug = "inplace"
+module = "Steps.Base64.Encode.InPlace"
+shape = "abi"
+title = "Write into an array of the final size"
+idea = "For each piece, first make an array of the final size. Then write each symbol to its place."
+why = "To add a byte at the end of an array, the program looks for free space and changes the size of the array. To write to a place that is there already, it does neither."
+learn = "A second place that moves through the result"
+
+[[steps]]
+slug = "table"
+module = "Steps.Base64.Encode.Table"
+shape = "abi"
+title = "A table with a place for every byte"
+idea = "Repeat the 64 symbols four times in a table of 256 places, one for each byte. Then compute with single bytes: a number past 255 starts again at zero, and its place still has the right symbol."
+why = "The program no longer joins three bytes into one number, and no longer takes a remainder for each symbol. A symbol needs one or two bytes and one look into the table."
+learn = "Bytes that start again at zero after 255, and a proof that every byte is a place in the table"
+
+[[steps]]
+slug = "tasks"
+module = "Steps.Base64.Encode.Tasks"
+shape = "abi"
+title = "Pieces at the same time"
+idea = "Encode each full piece in a task of its own, and the last piece in the program itself. Join the results in their order."
+why = "The tasks can run on several processor cores at the same time. To start a task is extra work, so an input smaller than one piece starts none."
+learn = "Tasks that run at the same time and still give one fixed result"

@@ -112,18 +112,19 @@ stage() {
 # Stage · CI shards. A full run takes every stage in this order, each running the function of its
 # name (`-` → `_`). CI runs one job per shard (gate.yml: the matrix + job `probes`), each on a fresh
 # checkout, so a shard whose stages read the build lists lean-build too; `fanout` holds the jobs =
-# these shards. Seven run shards split the run phase by measured CI time, each holding one
-# memory-heavy stage beside light ones (a 16 GB runner's budget = 12 GiB: index-suite 9, admit 9,
-# acceptance-library-1 9 + -2 8, coverage 8; two of them in one shard run one after the other) + a
-# keyed stage (its marks upload); the library-building acceptance cases = two halves, one shard each
-# (`library-1`, `library-2`: one shard held both past gate.yml's 60-min job bound);
+# these shards. Eight run shards split the run phase by measured CI time: `steps` = that stage alone
+# (every program judged); each other holds one memory-heavy stage beside light ones (a 16 GB runner's
+# budget = 12 GiB: index-suite 9, admit 9, acceptance-library-1 9 + -2 8, coverage 8; two of them in
+# one shard run one after the other) + a keyed stage (its marks upload); the library-building
+# acceptance cases = two halves, one shard each (`library-1`, `library-2`: one shard held both past
+# gate.yml's 60-min job bound);
 # `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` + the launch profiles'
 # `profile-check` (their own runner, the pinned trees: no run shard passes 40 min); `probes` runs after
 # them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split into
 # PROBE_PARTS jobs.
 STAGES='
-tools       lean suites accept library-1 library-2 proof oracle probes checks bindings
-lean-build  lean suites accept library-1 library-2 proof oracle probes bindings
+tools       lean suites accept library-1 library-2 proof oracle steps probes checks bindings
+lean-build  lean suites accept library-1 library-2 proof oracle steps probes bindings
 lean-style  oracle
 lean-test   lean
 cli         lean
@@ -162,6 +163,7 @@ admit       proof
 index       proof
 index-history lean
 statements  library-1
+steps       steps
 imports     checks
 preview     checks
 spec        checks
@@ -180,24 +182,24 @@ renovate    checks
 meta        checks
 probe-harness checks
 probes      probes
-tree-clean  lean suites accept library-1 library-2 proof oracle probes checks bindings
+tree-clean  lean suites accept library-1 library-2 proof oracle steps probes checks bindings
 '
 
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='acceptance-library-2 acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit clib-suite coverage sandbox-suite profiles-suite unchanged clib oracle-suite statements-suite judge-suite sys-suite profile-suite'
-GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=3 statements-suite=3'
+GATE_FIRST='acceptance-library-2 steps acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit clib-suite coverage sandbox-suite statements-suite profiles-suite unchanged clib oracle-suite judge-suite sys-suite profile-suite'
+GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=2 statements=3 statements-suite=2 steps=3'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check clib-abi verification-canaries admit index index-history statements steps'
 
 # Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
 TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO FvdepEmbed «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepDev «fvdep-dev» FvdepFuzz
     FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
-STEPS_TARGETS=(Statements statements)
+STEPS_TARGETS=(Steps StepsProof Statements statements)
 
 # Every shard STAGES names, once each, in first-use order.
 shard_names() { awk 'NF { for (i = 2; i <= NF; i++) if (!seen[$i]++) print $i }' <<<"$STAGES"; }
@@ -623,7 +625,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native profile-check verification-canaries admit index steps'
 stage_key() { # NAME
     case "$1" in
     lean-style)
@@ -702,6 +704,10 @@ stage_key() { # NAME
             tool/Main.lean tool/ParseMain.lean
         ;;
     index) index_key ;;
+    steps)
+        sandbox_closure steps/Steps steps/StepsProof steps/series steps/series.py steps/record.py \
+            steps/records/{statements,proven,examples}.json index.json tool/Main.lean tool/ParseMain.lean
+        ;;
     *)
         printf 'stage_key: %s is no keyed stage\n' "$1" >&2
         return 1
@@ -741,6 +747,16 @@ index_history() { "$root/tool/.lake/build/bin/fvdep-dev" index history "$root"; 
 # steps/records/statements.json byte for byte + the sentences beside a statement hold its whole definition. A
 # changed statement → regenerate the record: bash tools/update-steps.sh statements (desktop).
 statements() { (cd steps && lake env leanchecker Statements) && python3 -I steps/sentences.py; }
+
+# The steps (contract U15 G1): the form of every series file, then each step of each contract version judged by the
+# shipped `fvdep check` + each example answered by the contract itself, over a library repository made from this tree
+# = steps/records/proven.json + examples.json. A change of a program, its proof, a series or the library → make them
+# again: bash tools/update-steps.sh (desktop). FVDEP_STEPS_ONLY = one `<operation>@<version>/<slug>` (no mark). Its
+# steps run fvdep-step ⇒ it refuses outside a PID namespace of the job's own.
+steps() {
+    suite steps "$(stage_key steps)" "${FVDEP_STEPS_ONLY:-}" \
+        python3 -I steps/record.py ${FVDEP_STEPS_ONLY:+--only "$FVDEP_STEPS_ONLY"}
+}
 
 # Each purpose-built check passes on a clean copy, fails on its planted input, passes restored.
 # The full stage runs every probe: an inherited FVDEP_PROBE (a narrowing rehearsal's) is cleared;

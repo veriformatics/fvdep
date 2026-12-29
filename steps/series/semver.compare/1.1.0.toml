@@ -1,0 +1,29 @@
+schema = 1
+title = "Compare two versions"
+short = "The first difference decides."
+standard = "Semantic Versioning 2.0.0, section 11"
+link = "https://semver.org/spec/v2.0.0.html#spec-item-11"
+constant = "compare"
+examples = [
+    { versions = ["1.10.0", "1.9.0"], note = "The value of a number decides: 10 comes after 9." },
+    { versions = ["1.0.0-rc.1", "1.0.0"], note = "A pre-release comes before its release." },
+    { versions = ["1.0.0-beta.2", "1.0.0-beta.11"], note = "The value decides here too: 2 comes before 11." },
+    { versions = ["1.0.0-1", "1.0.0-alpha"], note = "A number comes before every word." },
+    { versions = ["1.0.0+first", "1.0.0+second"], note = "Build metadata does not count." },
+]
+
+[[steps]]
+slug = "contract"
+title = "Follow the statement"
+idea = "Put major, minor and patch in a list and compare the two lists. When they are the same, compare the pre-release identifiers."
+why = "This is the statement as a program. It is made to be read, not to be fast."
+learn = "How two lists of identifiers compare"
+
+[[steps]]
+slug = "fields"
+module = "Steps.Semver.Compare.Fields"
+shape = "fn"
+title = "No lists for the three numbers"
+idea = "Compare major, then minor, then patch, and go on only while the two numbers are the same."
+why = "The program no longer makes two lists for each comparison."
+learn = "One case inside another, instead of a list"

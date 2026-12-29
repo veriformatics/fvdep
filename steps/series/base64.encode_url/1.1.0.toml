@@ -1,0 +1,13 @@
+schema = 1
+title = "Encode base64 for URLs and file names"
+short = "The same as base64.encode, with - and _ instead of + and /."
+standard = "RFC 4648, section 5"
+link = "https://www.rfc-editor.org/rfc/rfc4648.html#section-5"
+constant = "encodeUrl"
+steps_of = "base64.encode@1.1.0"
+examples = [
+    { utf8 = "", note = "No bytes give the empty text." },
+    { utf8 = "M", note = "One byte gives two symbols and two = signs." },
+    { utf8 = "Man", note = "Three bytes give four symbols." },
+    { bytes = "fbff", note = "These two bytes use the symbols - and _." },
+]

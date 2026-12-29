@@ -51,19 +51,34 @@ Leads from before the published run, never the page's numbers: I = instructions 
 
 ## D Ideas tried + left out
 
+Measured on programs of the exploration, before the ladders were fixed: "ns", "ms" = the lowest of one run on a shared 8-CPU host, both programs in that run (30 MB unless named); "I" = instructions per byte (`perf stat`); % of the runners = L's five runs. "Not kept" = tried, no gain seen, number not recorded.
+
 | operation | idea | measured |
 |---|---|---|
-| encode | arithmetic on single bytes as a step of its own | no faster alone → part of `table` |
-| encode | the list loop with an accumulator (tail recursion) | a detour: `arrays` replaces the lists anyway |
-| encode | one 32-bit number for the group | no gain |
+| encode | arithmetic on single bytes as a step of its own | no gain alone (not kept) → part of `table` |
+| encode | the list loop with an accumulator (tail recursion) | saves the call stack alone; `arrays` replaces the lists anyway |
+| encode | one 32-bit number for the group | no gain (not kept) |
+| encode | tables of 4,096 pairs of symbols (three layouts) | 1,371 → 1,916 to 2,034 ns at 1,000 bytes; 65.5 → 71.6 to 142.8 ms |
+| encode | two groups per round of the loop | 1,371 → 1,722 ns; 65.5 → 75.4 ms |
+| decode | two groups per round of the loop | 1,119 → 1,179 ns; 37.1 → 40.1 ms |
 | decode | four tables of shifted 32-bit entries | 0% on the runners |
 | decode | one 32-bit number for the group | 6% fewer instructions, no fewer cycles |
-| both | places of the machine's own word size (`USize`) | as fast as `UInt32`; the judge refuses it (P3) |
-| both | `UInt64` \| `Nat` places in the loop | 34.7 \| 39.3 instructions per byte against 13.0 |
-| both | pieces of 1,024 to 65,536 groups | 16,384 best or equal |
-| `semver.compare` | own loops in place of the core's list comparison; `<` before `==` | within noise |
-| `semver.parse` | sharing the tail of the text; 64-bit digits; a fast path for one digit | within noise, more cases to read |
-| `regexp.escape` | cases without the table; sharing or borrowing the input list | slower, or within noise |
+| both | places of the machine's own word size (`USize`) | I 12.7 against 13.0 with `UInt32`: as fast; the judge refuses it (P3) |
+| both | `UInt64` \| `Nat` places in the loop | I 34.7 \| 39.3 against 13.0 |
+| both | pieces of 1,024 to 65,536 groups | 16,384 best or equal at 1 MB |
+| both | eight tasks, whatever the size | encode 63.2 (no task) → 88.1 ms; decode 24.3 to 27.9 (pieces) → 32.7 to 40.2 ms |
+| both | at most eight tasks at a time | encode 52.2 → 62.2 ms; decode 24.5 → 50.8 ms |
+| `semver.compare` | own loops in place of the core's list comparison | I 0 to 8% fewer; time −4% to +3% |
+| `semver.compare` | `<` before `==` for the numbers | 771 → 744 µs for 10,000 pairs (3.5%, most of it the loop around) |
+| `semver.parse` | sharing the tail of the text for the last word | 8.01 → 8.07 ms for 10,000 texts, more cases to read |
+| `semver.parse` | digits in a 64-bit number | 8.07 → 7.32 ms (9%), a second path for longer numbers |
+| `semver.parse` | a path of its own for one-digit numbers | 5.40 → 5.45 ms; 5.13 → 4.73 ms in another run |
+| `semver.parse` | a table of character classes | 7.39 → 7.46 ms |
+| `semver.parse` | arrays \| strings for the words | 5.16 → 7.58 ms \| 4.65 → 7.02 ms |
+| `regexp.escape` | cases without the table; borrowing the input list | slower, or within noise (not kept) |
+| `regexp.escape` | the result in an array \| a string | 39.4 → 41.6 µs \| 36.4 → 71.1 µs at 1,000 characters |
+| `regexp.escape` | sharing runs of the input that need no escape | 39.4 → 43.8 µs |
+| `regexp.escape` | pieces of 256 characters | under 2% at 1 MB |
 
 ## O The prototype's 13 steps
 
@@ -87,10 +102,11 @@ Judged by `lake build` + an axiom audit alone then. Each idea = a step here that
 
 ## G Gate
 
-- G1 Stage `steps` (keyed; a CI shard of its own) = `python3 -I steps/record.py`: the series files' form (S), the examples (R4), then every step of every series judged; the two records remade, then compared byte for byte with the committed ones. Red: a finding of S, a step without a row (its verdict + the judge's cause printed), a row that differs (its changed members named), is missing or is extra (named). A second run for the cause is labelled so.
+- G1 Stage `steps` (keyed; a CI shard of its own; refuses a job without a PID namespace of its own) = `python3 -I steps/record.py`: the series files' form (S), the examples (R4), then every step of every series judged; the two records remade, then compared byte for byte with the committed ones. Red: a finding of S, a step without a row (its verdict + the judge's cause printed), a row that differs (its changed members named), is missing or is extra (named). A second run for the cause is labelled so.
 - G2 `lean-build` builds every target of `steps/` (stage `meta` holds the list); `lean-style` covers the package; `python` covers `steps/*.py`.
-- G3 Probes, narrowed (`record.py --only <key>`: that key alone resolved, judged, compared; never the stage's mark): `steps-swap` (the URL constant's body made the standard alphabet's → that step refused, named), `steps-record` (one digit of a committed digest changed → that row named), `steps-series` (a program that no series names; the URL series' file gone; a slug moved to another module → each named, no Lean).
+- G3 Probes, narrowed (`record.py --only <key>`: that key alone resolved, judged, compared; never the stage's mark): `steps-swap` (the URL constant's body made the standard alphabet's → that step refused, named), `steps-record` (one digit of a committed digest changed → that row named), `steps-series` (`steps/series.py` alone, no Lean: a program that no series names; the URL series' file gone; a slug moved to another module → all three named in one run).
 - G4 Growth of the stage: its wall-clock stands in the step ledger; a CI job near 2,000 s → the keys split into shards (their union = every key, checked), before a job reaches 2,400 s.
+- G5 The blind case `records.remake` runs G1's own command → MANIFEST status `stage:steps`: stage `steps` runs it once for both.
 
 ## X Amendments
 

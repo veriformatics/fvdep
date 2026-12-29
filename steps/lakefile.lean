@@ -2,8 +2,9 @@ import Lake
 
 open Lake DSL
 
-/-- The proofs that each statement of a contract needs all its parts (`Statements`), and the check
-of the contract form. Nothing here is a library entry: the library never imports it. -/
+/-- For each contract version the programs from the simplest one to the last one (`Steps`, in the
+order of `series/`), a proof of each (`StepsProof`), and the proofs that each statement needs all
+its parts (`Statements`). Nothing here is a library entry: the library never imports it. -/
 package steps where
   -- The options of the library's own lakefile.
   leanOptions :=
@@ -13,6 +14,10 @@ package steps where
     ⟨`linter.redundantVisibility, true⟩]
 
 require fvdep from ".."
+
+@[default_target] lean_lib Steps where globs := #[.submodules `Steps]
+
+@[default_target] lean_lib StepsProof where globs := #[.submodules `StepsProof]
 
 @[default_target] lean_lib Statements where globs := #[.andSubmodules `Statements]
 
