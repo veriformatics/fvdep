@@ -149,3 +149,12 @@ Teammate branches (their merged suites rerun by every full gate): `wt/builder-1`
 - `wip/u13close-review` (157acd6b = 07d644b5 + P6: U13 close round 1's snapshot), `wip/u13close-review2` (10e29b72 = + the fixes: round 2's)
 - `wip/u13x-dev` (U13-X's development branch), `wip/deps` (the dependency refresh's pins), `wip/u15-dev` (U15's gate + rule wiring): retired as each lands
 - `wip/u13p4-pause` (f2e3a1f4 = 86fe7b32 + P4a's new files as left untracked in the main checkout)
+
+# Evidence branches of the scope "statement first, steps, page" (never pushed)
+
+Heads of `steps.bundle` beside the first one; it rests on commits of `main`:
+
+- `wt/tester-17` 0b3fd1f4 (a project at 1.0.0 → stage `unchanged`), `wt/tester-18` 553e642f (the blind suite → stage `statements-suite`); both start at 943c2ea2 = the decisions + contracts U14–U17 without an implementation: every case of tester-18 red there
+- `wt/builder-1` 677eba9a, `wip/perf` 7a540fb0 (tried programs + orders behind the dropped ideas of contract U15)
+- `wip/steps` 2c590359 (U15's tree before its commit)
+- `wip/measured-tree` 44b0680b (a commit over tree 47d0cbd4, the one the measured run took: U16-R)

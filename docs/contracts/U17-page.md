@@ -1,6 +1,6 @@
 # U17 Page — contract (agent-read; P data, V view, K keys + links, T motion, S static files, A access, W words, G gate)
 
-Sources: `.agent/spec.md` Decisions (Viewer, Viewer's place, Sentences, Steps, Speed + memory), `.agent/law/design.md`; contracts U14 (N, G1), U15 (S, R), U16 (S, W). The approved look = the prototype's `web/ledger/` page (a sheet, a table of steps, one open row).
+Sources: `.agent/spec.md` Decisions (Viewer, Viewer's place, Sentences, Steps, Speed + memory), `.agent/law/design.md`; contracts U14 (N, G1), U15 (S, R), U16 (S, W). The approved look = the prototype's `web/ledger/` page (`prototype/steps/` at tag `prototype-steps`: a sheet, a table of steps, one open row).
 
 Tiers: kernel = `steps/page.py` + `steps/sentences.py` (what the page claims: which text is a statement, which row is proven for which statement, which number shows). data = `model.js` (line identities, links; tested alone), `sheet.js` + `stage.js` + `sheet.css` (drawing). docs = the page's own words.
 

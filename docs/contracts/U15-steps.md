@@ -80,7 +80,7 @@ Measured on programs of the exploration, before the ladders were fixed: "ns", "m
 | `regexp.escape` | sharing runs of the input that need no escape | 39.4 → 43.8 µs |
 | `regexp.escape` | pieces of 256 characters | under 2% at 1 MB |
 
-## O The prototype's 13 steps
+## O The prototype's 13 steps (`prototype/steps/` at tag `prototype-steps`)
 
 Judged by `lake build` + an axiom audit alone then. Each idea = a step here that `fvdep check` proved, or its ruling below.
 
