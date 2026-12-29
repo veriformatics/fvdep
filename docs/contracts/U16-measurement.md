@@ -1,0 +1,74 @@
+# U16 Measurement — contract (agent-read; C cases, M protocol, H harness, R record, S statistics, W words, G gate)
+
+Sources: `.agent/spec.md` Decisions (Speed + memory, Steps, Viewer); scientist-3's design before the runs (M1–M12) + scientist-4's appraisal of it as adapted here (A1–A10); consultants 37 + 38; contracts U1 (C5 `tools/hosted-run.sh`), U15 (P2, S, R1).
+
+Tiers: kernel = `steps/speed.py` (which number shows, which one is hidden, group + badge: what a reader believes). data = the harness + its inputs (every result compared with the expected one before a time counts), the record (one run, raw). A measurement proves nothing about a program: Decisions' line between proven + measured holds in every word (W).
+
+The question it answers: what happened in one named job on one shared virtual machine. Not: the speed on a type of machine, a cause, another input, a package.
+
+## C Cases
+
+One case = one input class + size of one operation; a panel = one case with every step of the series that C measures there.
+
+| operation | case | input | not measured |
+|---|---|---|---|
+| `base64.encode` | `32`, `3000`, `300001`, `12000000` | that many bytes: a prefix of one xorshift64 stream (start 88172645463325252, shifts 13, 7, 17; byte = bits 24–31) | list steps at `12000000` |
+| `base64.decode` | `valid-44`, `valid-4000`, `valid-400004`, `valid-16000000` | the base64 text of these bytes (that many bytes of text) | list steps at `16000000` |
+| `base64.decode` | `last-44`, `last-4000`, `last-400004`, `last-16000000`; `first-4000`, `first-131072` | the same text, its last symbol before the `=` signs, or its first one, replaced with `!` → refused | list steps at `16000000` |
+| `semver.parse` | `releases` (8 texts), `identifiers` (12), `long` (4), `refused` (8) | fixed texts in the harness | |
+| `semver.compare` | `releases` (64 pairs), `identifiers` (144), `long` (16) | every ordered pair of the texts above, both sides parsed beforehand | |
+| `regexp.escape` | `prose-32`, `prose-3000`, `prose-300000`; `letters-3000`; `signs-3000` | characters: a prefix of one repeated sentence of 90; small letters alone; six signs + spaces in turn | |
+
+- C1 The URL-safe operations are not measured: each time + memory place of their pages says `Not measured for this alphabet` + links to the standard alphabet's sheet; no number, rank or ratio crosses over.
+- C2 Expected answers: base64 = Python's `base64` (strict); the others = the contract's own program.
+- C3 A base64 list step runs behind the contract's byte-array form (`Fvdep.Abi.V1_0_0`): its time holds the conversion; the page says so.
+- C4 Units on the page: base64 = one call on that many bytes (of input | of text); parse = one text of the case, its mean over a sweep; compare = one ordered pair, likewise; escape = one call on that many characters. A refused case says `refused` + where the wrong symbol stands.
+- C5 An operation outside this table = `Not measured yet`; it changes no cell of the others.
+
+## M Protocol `steps-bench/1` (fixed before the run)
+
+- M1 Time = elapsed nanoseconds (monotonic clock) + processor nanoseconds of the process (all its threads), per finished call: input in memory + kept, the call through one indirect call for every program, the result looked at in constant time (empty or not | its kind) + released inside the batch. Never inside: input, start, checks, printing.
+- M2 8 passes. A pass runs every cell once, each in a fresh process, one process at a time; panels in shuffled order; the programs of a panel shuffled in each odd pass, in the reverse order in the next even one. The order follows from the seed `steps-bench/1`; the record holds the order that ran.
+- M3 In a process: one sweep with every result checked, then batches of 1, 2, 4, … sweeps until one takes 12 ms or longer; that size stays for 3 batches (1 batch where one sweep takes 50 ms or longer). The checked sweep + the search count for nothing.
+- M4 Each panel holds a null program too (it returns a ready answer): its time stands in the record, is never subtracted, never a competitor.
+- M5 Memory = a run of its own: 3 fresh processes per cell at one case (encode `300001`, decode `valid-400004`, escape `prose-300000`, parse the last `long` text, compare the first `long` text with the last one), + `arrays` + `reserve` at encode `12000000` + decode `valid-16000000` (where a step that only asks for its memory once can show it). In a process: the input written + kept, no expected answer in memory, the reading of `/proc/self/status` done once, peak reset (`5` → `/proc/self/clear_refs`), H0 = `VmHWM` + the resident size (apart by at most 128 KiB, else unresolved), the first call, H1 = `VmHWM` with input + result alive; then the answer is checked. Beside them in each panel, 3 visits each: a call that does nothing + one that maps + writes 8 MiB.
+- M6 Machine: one job on a GitHub-hosted runner (`tools/hosted-run.sh`), `LEAN_NUM_THREADS=4`. The job runs one benchmark at a time; other load of the host is out of its control. The record names what the machine shows of itself (processor model, processors, memory, image, kernel).
+- M7 Screen for drift, no proof of a quiet host: `semver.compare`'s contract program on `releases`, a sweep count fixed once (a batch of at least 100 ms), the median of three batches before + after each pass = 16 values; largest / smallest past 1.20 → the attempt is void. At most three attempts per protocol + tree; the first complete one that passes is the record; three void ones → the protocol is ruled again. The record lists every attempt (run, reason). Never another attempt for another processor, a badge or an effect.
+- M8 Before the first attempt, unscored: every program once on every case C measures it at (stack, time, answer), a program that counts its calls, one with a wrong answer → refused. In an attempt a wrong answer, a crash or 60 s in one process → no record, the cell named: a cause to find, never a retry of that cell.
+
+## H Harness
+
+- H1 `steps/Bench.lean` + `steps/Bench/Arms.lean` = exe `bench` (`bench time <arm> <case> <dir>` | `bench memory <arm> <case> <dir>` | `bench list`): the program table `Arms` = `measure.py`'s rendering of the series files (constants + shapes, in the order of their keys: a text or an order of steps never changes it), committed (G1); `bench list` = that table, compared before the first pass.
+- H2 `steps/measure.py run <dir>` = inputs → passes → the record; `bash tools/measure-steps.sh` (desktop) = the attempts on a runner of a committed tree → `steps/records/measured.json`.
+
+## R Record `steps/records/measured.json`
+
+- R1 `schema` 1. One document of one complete run, raw: `protocol`, `harness` (SHA-256 over the framed files `Bench.lean`, `measure.py`, `lakefile.lean`; `Arms.lean` stays out: `programs` binds each arm), `toolchain`, `binary` (SHA-256 of `bench`), `run` {id, url, start, end}, `attempts`, `machine`, `cases` (case → calls of a sweep, SHA-256 of input + expected answers), `programs` (key `<id>@<version>/<slug>` → constant, shape, `source`), `order`, `times` (cell → pass 1–8 → [sweeps, wall ns…, processor ns…]), `memory`, `controls`, `left_out` (cell → reason: C's alone).
+- R2 `source` = SHA-256 over the framed set: the program's own module, its constant + shape, the contract entry's digest in `index.json` (U15 P2: nothing else reaches the program).
+- R3 Complete against its own roster (`programs` × C): counts, positive wall times, 8 passes, planned batches; a missing, double or foreign cell = a finding. Raw values are never edited; a new run replaces the whole document.
+- R4 No name of a person, a path of a home directory or a host name.
+
+## S Statistics (`steps/speed.py`, from the record alone; exact values, rounded once for display)
+
+- S1 A process' value = the median of its batches / (sweeps × calls of a sweep). The number shown = the median of the 8 process values (mean of the two middle ones); the middle half = their quartiles (medians of the lower + the upper four).
+- S2 A cell is unsteady when upper / lower quartile passes 1.20, or the larger / smaller of the medians of passes 1–4 + 5–8 passes 1.10. The page shows its number with that word.
+- S3 A panel counts when every step that C measures there is fresh (S6) + steady, two at least, + its null is steady, its median <= 20% of the smallest one. Then: "within 10% of the lowest time" = median <= 1.10 × the lowest one; "fastest measured here for this input" = one step alone, every other step past 1.10 × its value in the medians + in all 8 passes. Else no group, no badge.
+- S4 Against the step before it, same panel, both fresh + steady: R = its median / this one's; past 1.10 in the medians + in all 8 passes → "about <R> times as fast as the step before"; below 1 / 1.10 in both → "about <1/R> times as slow …"; else "no clear difference from the step before". Two significant digits. No step before it in the panel → nothing.
+- S5 Memory: rise = H1 − H0, per cell the median of 3; floor = the largest of 128 KiB, 4 × the largest rise of the empty call, 4 × the largest error of the 8 MiB one. A rise below the floor in one visit → "no rise that this measurement can show"; a control out of its range (empty past 1 MiB, the other outside 7–9 MiB) or an unresolved reading → no memory number in that panel. "Needs less memory than the step before" = its largest rise + the floor <= the other's smallest.
+- S6 Fresh: a cell shows iff the record's program (constant, shape, `source`) = this tree's, + `harness`, `toolchain`, `protocol` = this tree's. Else the page shows no number + says why: `The program changed after the measurement` | `The measuring program changed` | `The Lean version changed` | `Not measured yet` | `Not measured for this alphabet` | the reason in `left_out`. No group, badge or ratio uses a hidden number.
+
+## W Words
+
+- W1 Allowed: "on this machine", "for this input", "median of 8 processes", "the middle half", "within 10% of the lowest time", "fastest measured here for this input", S4's three texts, "the process used about <n> processors on average" (processor time / elapsed time; the machine shows four), "the first call raised the peak memory of the process by about <n>", "no rise that this measurement can show".
+- W2 Never: "the fastest", "equally fast", "zero memory", "constant time", "faster for larger inputs", "uses four cores", a number of allocated bytes, a speed of a package, a browser or another machine; a proof as a reason for speed or memory, a time as a reason for correctness.
+- W3 The machine, the date, the run's public log + the number of void attempts stand beside the numbers.
+
+## G Gate
+
+- G1 Stage `page` (shard `checks`: no Lean; U17 extends it): `python3 -I steps/speed.py --check` = the record's form (R1, R3), the arms file = the rendering of the series, S over fixed small records (thresholds met exactly, one reversed pass, a missing predecessor, a single step, a changed program). A stale number is no red: it is hidden (S6) + listed by `--check`; a close leaves none stale but C1's + `left_out`'s.
+- G2 `lean-build` builds `bench`. Probes `steps-arms` (two arms swapped → named), `steps-times` (a pass removed from a cell → named).
+
+## X After the run
+
+- A `scientist` reads the record before the page shows it (design ↔ run, claims ↔ numbers).
+- U15 S6 again, for each step after the first: kept = S4's "times as fast" with the median at most 0.90 × the one before in some panel, or S5's "less memory", or the next step rests on it; any other → ruled in `docs/rulings/U15.md` (its text must fit what the page shows).
