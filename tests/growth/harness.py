@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
@@ -160,24 +160,21 @@ class Suite:
         self.build_lock = Lock()
 
     def run(self, i: int, case: Case) -> dict[str, Any]:
-        start = time.monotonic()
-        error = ""
-        ctx = Context(self, self.work / f"c{i}")
-        acquired = False
-        try:
-            if self.missing:
-                raise FileNotFoundError("not executable: " + ", ".join(self.missing))
-            if case.admission:
-                acquired = self.admissions.acquire(timeout=1200)
-                assert acquired, "admission worker unavailable within 1200 s"
-            case.check(ctx)
-        except Exception as exc:
-            error = f"{type(exc).__name__}: {exc}".replace("\n", "\\n").replace("\r", "\\r")
-        finally:
-            if acquired:
-                self.admissions.release()
-        return {"id": case.id, "verdict": "FAIL" if error else "PASS", "error": ctx.scrub(error),
-                "seconds": round(time.monotonic() - start, 3), "calls": ctx.calls}
+        # A wait for a permit measures the cases ahead + the host's load, not this case: it has no
+        # deadline + no part in the case's seconds. A case that hangs is ended, and named, by the
+        # deadline of the command it waits for.
+        with self.admissions if case.admission else nullcontext():
+            start = time.monotonic()
+            error = ""
+            ctx = Context(self, self.work / f"c{i}")
+            try:
+                if self.missing:
+                    raise FileNotFoundError("not executable: " + ", ".join(self.missing))
+                case.check(ctx)
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}".replace("\n", "\\n").replace("\r", "\\r")
+            return {"id": case.id, "verdict": "FAIL" if error else "PASS", "error": ctx.scrub(error),
+                    "seconds": round(time.monotonic() - start, 3), "calls": ctx.calls}
 
 
 class Context:
