@@ -319,9 +319,10 @@ packages_clean() {
     done
 }
 
-# A blind suite with its input closure KEY: with FVDEP_REUSE=1 (the fast gate) a green verdict
-# stands while that closure stays byte-identical; the full gate always runs it. NARROW = the
-# caller's own narrowing value (one case or target): a narrowed run never vouches for the whole.
+# A blind suite with its input closure KEY: with FVDEP_REUSE=1 (the fast gate; a close's repeated
+# whole gate: contract U1 G8) a green verdict stands while that closure stays byte-identical; a gate
+# without it always runs the suite. NARROW = the caller's own narrowing value (one case or target): a
+# narrowed run never vouches for the whole.
 suite() { # NAME KEY NARROW CMD…
     local name="$1" key="$2" narrow="$3" mark=".gate/$1.green"
     shift 3
