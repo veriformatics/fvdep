@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Steps viewer: 15 designs</title>
+<title>Steps viewer: 16 designs</title>
 <style>
 :root { --ink: #1d2733; --soft: #566371; --line: #c9d1d8; --page: #f4f6f7; --go: #0b5cad; }
 * { box-sizing: border-box; }
@@ -23,9 +23,16 @@ img { display: block; width: 100%; height: auto; border: 1px solid var(--line); 
 @media (max-width: 700px) { .pair { grid-template-columns: 1fr; } }
 </style>
 <main>
-<h1>A specification and its steps: 15 designs for the viewer</h1>
+<h1>A specification and its steps: 16 designs for the viewer</h1>
 <p>All designs show the same three operations: the statement first, then the programs from the simplest to the fastest. This is a prototype. The programs and the speeds are real. “Proven” means that the Lean proof checker accepted the proof. The programs are not in the library yet, and its full check, with three proof checkers, did not run on them.</p>
-<h2>The short list</h2>
+<h2>Your combination</h2>
+<section class="one">
+<h3><a href="ledger/index.html">Ledger</a></h3>
+<p>The look of Table with the moving code of Morph. The open row stays in one place. Press the left or right arrow key, and the program in it changes into the next one.</p>
+<p class="links"><a href="ledger/index.html#base64.encode/0">Statement</a><a href="ledger/index.html#base64.encode/6">Encode, step 6</a><a href="ledger/index.html#base64.decode/2">Decode, step 2</a><a href="ledger/index.html#semver.compare/1">An operation with one program</a></p>
+<div class="pair"><img src="shots/ledger.webp" width="1440" height="900" alt="The statement in the design ledger"><img src="shots/ledger-6.webp" width="1440" height="900" alt="Step 6 of base64.encode in the design ledger"></div>
+</section>
+<h2>The short list before it</h2>
 <section class="one">
 <h3><a href="wall/index.html">Wall</a></h3>
 <p>All programs stand side by side at one scale, so you see each program grow. Select one, and it opens in its place while the others stay in view.</p>
