@@ -28,8 +28,8 @@ cd -- "$root"
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
     lifecycle-decode lifecycle-record scan-cargo scan-uv scan-lake scan-npm scan-pnpm growth-delta
-    growth-refs growth-state growth-ranking growth-registry sha256 sha512 sys-actions c-shim
-    wasm-runtime)
+    growth-refs growth-state growth-ranking growth-registry wasm-text wasm-module sha256 sha512
+    sys-actions c-shim wasm-runtime)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -74,6 +74,8 @@ lean_target() {
     growth-state) echo "FvdepFuzz.Grow fvdep_fuzz_growth_state 0" ;;
     growth-ranking) echo "FvdepFuzz.Grow fvdep_fuzz_growth_ranking 0" ;;
     growth-registry) echo "FvdepFuzz.Grow fvdep_fuzz_growth_registry 0" ;;
+    wasm-text) echo "FvdepFuzz.Wasm fvdep_fuzz_wasm_text 0" ;;
+    wasm-module) echo "FvdepFuzz.Wasm fvdep_fuzz_wasm_module 0" ;;
     *) return 1 ;;
     esac
 }

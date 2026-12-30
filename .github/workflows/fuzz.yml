@@ -52,6 +52,8 @@ jobs:
           - growth-state
           - growth-ranking
           - growth-registry
+          - wasm-text
+          - wasm-module
           - sha256
           - sha512
           - sys-actions

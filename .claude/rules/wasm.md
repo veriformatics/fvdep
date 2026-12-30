@@ -4,7 +4,21 @@ paths:
   - "tests/wasm-runtime/**"
   - "tests/fuzz/wasm_runtime.c"
   - "tools/wasm_names.py"
+  - "tests/wasm/**"
+  - "tool/FvdepCore/Wasm.lean"
+  - "tool/FvdepCore/Wasm/**"
+  - "tool/FvdepAudit/Wasm/**"
+  - "tool/FvdepDev/Wasm.lean"
+  - "tool/FvdepFuzz/Wasm.lean"
+  - "tool/Tests/Wasm.lean"
 ---
+
+# From emitted C to one text (contract `docs/contracts/U21-wasm.md` S, T1, M; rulings `docs/rulings/U21.md` U21-X)
+
+- `FvdepCore.Wasm.Slice.cut` = every decision between the C files + the C text, in S6's order; `Slice.request` = the names that step T is asked for; `Module.stop` = the last look at the linked bytes. A stop = data (`Slice.Stop`, a text), its line = the command's.
+- By hand (`fvdep-dev`, built in `tool/`): `wasm slice --table c/wasm/functions.tsv --row <id>=<name>=<symbol>=<0|1>… <C file>…` → the text, then the `FV_PROGRAM` lines; `wasm module <file> <export>…` → `ok`, or the stop. C files of a real closure: `fvdep-dev phase check`'s, Lean's own library by T1's line.
+- The reader keeps the emitter's alphabet strict: a new Lean release that writes another byte, another first or last line, another initializer = a refusal on every program, never a wrong slice → read `Lean/Compiler/LCNF/EmitC.lean`'s difference, then widen reader + spec together.
+- A name stands in every maximal run of word bytes, string literals + field names included → a slice holds too much rather than too little.
 
 # The WebAssembly runtime (contract `docs/contracts/U21-wasm.md` W; rulings `docs/rulings/U21.md` U21-R)
 

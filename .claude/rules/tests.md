@@ -2,6 +2,7 @@
 paths:
   - "tests/**"
   - "tool/Tests.lean"
+  - "tool/Tests/**"
   - "docs/contracts/**"
 ---
 

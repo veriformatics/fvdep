@@ -13,6 +13,7 @@ import FvdepDev.Resources
 import FvdepDev.Sandbox
 import FvdepDev.Scan
 import FvdepDev.Sys
+import FvdepDev.Wasm
 
 /-- `fvdep-dev sys run OP…` (contract U3 F6): the persistence API's dev driver; `fvdep-dev json
 measure FAMILY N TASKS` (J5 resources: `tools/json-resources.sh`); `fvdep-dev spec <id>@<ver>`
@@ -23,7 +24,8 @@ D3); `fvdep-dev phase check …` (contract U5 D1); `fvdep-dev export read …` (
 `fvdep-dev library tree|plan|batch|fetch …` (contract U5b L2–L7); `fvdep-dev profile kinds …`
 (contract U6 Q); `fvdep-dev judge profile` (contract U7 V2); `fvdep-dev admit <dir> --candidate`
 (contract U7 Part B G: B5's candidate index); `fvdep-dev grow --now <t>[,<t>…] …` (contract
-U13 B6 + T2: the shipped growth plans + interpreter under a listed clock); never shipped. -/
+U13 B6 + T2: the shipped growth plans + interpreter under a listed clock); `fvdep-dev wasm
+slice|module …` (contract U21 N1); never shipped. -/
 def main (args : List String) : IO UInt32 :=
   match args with
   | "sys" :: "run" :: ops => FvdepDev.Sys.run ops
@@ -42,6 +44,7 @@ def main (args : List String) : IO UInt32 :=
   | "clib" :: rest => FvdepDev.CLib.run rest
   | "scan" :: rest => FvdepDev.Scan.run rest
   | "grow" :: rest => FvdepDev.Grow.run rest
+  | "wasm" :: rest => FvdepDev.Wasm.run rest
   | _ => do
     IO.eprint
         (FvdepDev.Sys.usage ++ FvdepDev.Resources.usage ++ FvdepDev.Oracle.usage ++
@@ -55,5 +58,6 @@ def main (args : List String) : IO UInt32 :=
           FvdepDev.Judge.usage ++
           FvdepDev.Admit.usage ++
           FvdepDev.Scan.usage ++
-          FvdepDev.Grow.usage)
+          FvdepDev.Grow.usage ++
+          FvdepDev.Wasm.usage)
     return 2

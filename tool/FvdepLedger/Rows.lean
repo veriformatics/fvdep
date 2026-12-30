@@ -98,6 +98,9 @@ import FvdepAudit.Step.Proof
 import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Sys.Proof.LockAt
 import FvdepAudit.Trust.Json
+import FvdepAudit.Wasm.Module.Proof
+import FvdepAudit.Wasm.Proof
+import FvdepAudit.Wasm.Slice.Proof.Cut
 import FvdepAudit.Workflow.Adapter.Proof
 import FvdepAudit.Workflow.BuildLib.Proof.Cli
 import FvdepAudit.Workflow.BuildLib.Proof.Trace
@@ -7210,6 +7213,97 @@ def clibPinExact : Prop :=
 
 end FvdepLedger.Rows.CLibClaims
 
+namespace FvdepLedger.Rows.WasmClaims
+
+open Lean FvdepCore.Ids FvdepCore.Wasm FvdepAudit.Wasm.Spec
+
+/-- U21 B1, B2, Q2: a build's name = the contract's rule; its ids stand in the order of their texts,
+whatever order they came in; the ABI constants with a WebAssembly form = the contract's three. -/
+def wasmNamesExact : Prop :=
+  (∀ s : String, nameOk s = true ↔ NameS s) ∧
+    (∀ (asked : Option String) (ids : List ModuleId) (n : String),
+      buildName asked ids = some n ↔ BuildNameS asked ids n) ∧
+    (∀ ids : List ModuleId,
+      (sorted ids).Perm ids ∧ (sorted ids).Pairwise fun a b => toString a ≤ toString b) ∧
+    (∀ ids other : List ModuleId, ids.Perm other → sorted ids = sorted other) ∧
+    ∀ (n : Name) (s : Shape), shapeOf n = some s ↔ (n, s) ∈ shapesS
+
+/-- U21 H1: `<name>.wasm.json`'s bytes = the canonical J text of interface §6's object + LF; those
+bytes decode back to the object when every field is within J's string cap. -/
+def wasmRecordExact : Prop :=
+  (∀ r : Record,
+      (encodeRecord r).data.toList = FvdepAudit.Json.Spec.canonical (recordLayout r) ++ [10]) ∧
+    ∀ r : Record, RecordFitsS r → FvdepCore.Json.decode (encodeRecord r) = .ok (recordLayout r)
+
+end FvdepLedger.Rows.WasmClaims
+
+namespace FvdepLedger.Rows.WasmTextClaims
+
+open FvdepCore.Wasm.CText FvdepAudit.Wasm.CText.Spec
+
+/-- U21 S1, S2 c + e: a file that the reader accepts = the emitter's fixed lines around its items,
+each whole; the names found in a text = the words that stand in it; an initializer that is read does
+nothing but the listed lines. -/
+def itemsExact : Prop :=
+  (∀ (file : ByteArray) (is : List Item), FvdepCore.Wasm.CText.read file = .ok is → FileS file is) ∧
+    (∀ n l : Bytes, n ∈ runs l ↔ OccursS n l) ∧
+    ∀ (text : Bytes) (i : Init), readInit text = some i → InitS text i.constants
+
+end FvdepLedger.Rows.WasmTextClaims
+
+namespace FvdepLedger.Rows.SliceClaims
+
+open FvdepCore.Wasm.CText (Bytes)
+open FvdepCore.Wasm.Slice FvdepAudit.Wasm.Slice.Spec
+
+/-- U21 S1, S2, S5, T3: an accepted slice holds, for each program, what it reaches in its own files,
+each name with one definition, its bytes unchanged + nothing else; every kept constant has its
+value; every other function that a file declares for it is one that fvdep's runtime has. -/
+def sliceExact : Prop :=
+  ∀ (table : Table) (found : List Bytes) (files : List File) (rows : List FvdepCore.Wasm.Slice.Row)
+    (s : Cut),
+    cut table found files rows = .ok s →
+      ∃ sources,
+        SourcesS files sources ∧ SliceS table found sources rows s ∧ DeclarationsS sources rows s
+
+/-- U21 S2 f: in the start each constant stands after every other one of the start that the code of
+its initializer reaches. -/
+def sliceOrder : Prop :=
+  ∀ (table : Table) (found : List Bytes) (files : List File) (rows : List FvdepCore.Wasm.Slice.Row)
+    (s : Cut), cut table found files rows = .ok s → OrderS s
+
+/-- U21 S6: what each refusal says is so, all that comes before it in the contract's order holds, +
+it is the first of its kind; one of the C's form makes no claim. -/
+def sliceStops : Prop :=
+  ∀ (table : Table) (found : List Bytes) (files : List File) (rows : List FvdepCore.Wasm.Slice.Row)
+    (e : Stop),
+    cut table found files rows = .error e →
+      (∃ p w, e = .form p w) ∨ ∃ sources, SourcesS files sources ∧ StopS table found sources rows e
+
+/-- U21 S1, W: the C text of a slice + the entry's lines = the contract's layout. -/
+def sliceText : Prop := ∀ s : Cut, s.text = textS s ∧ s.entries = entriesS s
+
+/-- U21 T1: the names asked of the toolchain = those that a program's files declare + none defines.
+-/
+def requestExact : Prop :=
+  ∀ (files : List File) (rows : List FvdepCore.Wasm.Slice.Row) (ns : List Bytes),
+    request files rows = .ok ns → ∃ sources, SourcesS files sources ∧ RequestS sources rows ns
+
+end FvdepLedger.Rows.SliceClaims
+
+namespace FvdepLedger.Rows.WasmModuleClaims
+
+open FvdepCore.Wasm.Module FvdepAudit.Wasm.Module.Spec
+
+/-- U21 M1: bytes that the module reader accepts have the contract's form in the binary format of
+the WebAssembly specification: whole sections without an import among them, one bounded memory,
+exactly the contract's exports, each once. What the table, global, element, data + code sections
+hold = the engine's to read. -/
+def moduleExact : Prop :=
+  ∀ (calls : List String) (file : Bytes), stop calls file = none → ModuleS calls file
+
+end FvdepLedger.Rows.WasmModuleClaims
+
 namespace FvdepLedger.Rows.ScanTomlClaims
 
 open FvdepCore.Scan.Toml FvdepAudit.Scan.Toml FvdepAudit.Scan.Toml.Spec
@@ -13045,6 +13139,117 @@ def buildRecordRow : Row :=
     residue := []
     unproven := [] }
 
+/-- U21 B1, B2, Q2: the names of a WebAssembly build. -/
+def wasmNamesRow : Row :=
+  { component := `FvdepCore.Wasm
+    contract := "U21 B1, B2, Q2"
+    claim :=
+      "`buildName`: a build's name = `--name`'s where it follows the rule " ++
+        "(`[a-z][a-z0-9_-]*`, at most 64 characters), for one id without it `fvdep_` + the " ++
+        "id with `_` for each `.` under the same rule, else none; `sorted`: the ids in the " ++
+        "order of their texts, the same list whatever order they came in; `shapeOf`: the three " ++
+        "ABI constants that have a WebAssembly form (`wasmNamesExact`)."
+    claims := [(``WasmClaims.wasmNamesExact, ``FvdepAudit.Wasm.Proof.names_claim)]
+    subject := ``FvdepCore.Wasm.buildName
+    path := []
+    noCaller := "U25"
+    residue := []
+    unproven := [] }
+
+/-- U21 H1: the build record's bytes. -/
+def wasmRecordRow : Row :=
+  { component := `FvdepCore.Wasm
+    contract := "U21 H1"
+    claim :=
+      "`encodeRecord`: `<name>.wasm.json` = the canonical J text of interface §6's object + " ++
+        "LF; with every field within J's string cap, those bytes decode back to the object " ++
+        "(`wasmRecordExact`)."
+    claims := [(``WasmClaims.wasmRecordExact, ``FvdepAudit.Wasm.Proof.record_claim)]
+    subject := ``FvdepCore.Wasm.encodeRecord
+    path := []
+    noCaller := "U25"
+    residue := []
+    unproven := [] }
+
+/-- U21 S1, S2 c + e: the reader of the emitted C. -/
+def wasmTextRow : Row :=
+  { component := `FvdepCore.Wasm.CText
+    contract := "U21 S1, S2 c, e"
+    claim :=
+      "`read`: an accepted file = the emitter's fixed lines around its items, one after the " ++
+        "other to the last byte, each in one of the emitter's forms: a whole function, " ++
+        "declaration, constant, variable or declared variable of a listed type, one name each, " ++
+        "whose blocks + string literals close, over the emitter's alphabet alone; `runs` = " ++
+        "exactly the words that stand in a text, those inside string literals included; an " ++
+        "initializer that `readInit` accepts holds the listed lines + nothing else " ++
+        "(`itemsExact`). A refusal makes no claim."
+    claims := [(``WasmTextClaims.itemsExact, ``FvdepAudit.Wasm.CText.Proof.text_claim)]
+    subject := ``FvdepCore.Wasm.CText.read
+    path := []
+    noCaller := "U25"
+    residue := []
+    unproven := [] }
+
+/-- U21 R5, S, T3: the slicer. -/
+def sliceRow : Row :=
+  { component := `FvdepCore.Wasm.Slice
+    contract := "U21 R5, S1, S2, S5, T3, W"
+    claim :=
+      "`cut`: an accepted slice holds, for each program, every definition that it reaches from " ++
+        "its symbol in its own files + nothing else, each name with one definition, its bytes " ++
+        "unchanged; every kept constant has its value: from the start, which sets exactly the " ++
+        "initializers' constants, each once, or on first use with its cell + its maker; every " ++
+        "function that a file declares, the program uses + the slice does not hold is one that " ++
+        "fvdep's runtime has (`sliceExact`); in the start each constant stands after those of " ++
+        "the start that its maker's code reaches (`sliceOrder`); a refusal for a name with two " ++
+        "definitions, a function that the runtime lacks or a name that no file defines is " ++
+        "right, comes after what the contract puts before it + is the first of its kind " ++
+        "(`sliceStops`); the C text + the entry's lines = the contract's layout (`sliceText`). " ++
+        "That such a slice computes what the whole files compute = the premise S3."
+    claims :=
+      [(``SliceClaims.sliceExact, ``FvdepAudit.Wasm.Slice.Proof.slice_exact),
+        (``SliceClaims.sliceOrder, ``FvdepAudit.Wasm.Slice.Proof.slice_order),
+        (``SliceClaims.sliceStops, ``FvdepAudit.Wasm.Slice.Proof.slice_stops),
+        (``SliceClaims.sliceText, ``FvdepAudit.Wasm.Slice.Proof.slice_text)]
+    subject := ``FvdepCore.Wasm.Slice.cut
+    path := []
+    noCaller := "U25"
+    residue := []
+    unproven := [] }
+
+/-- U21 T1: the names asked of the toolchain. -/
+def sliceRequestRow : Row :=
+  { component := `FvdepCore.Wasm.Slice
+    contract := "U21 T1"
+    claim :=
+      "`request`: the names that the programs' files declare + the files of that program do " ++
+        "not define, each once (`requestExact`)."
+    claims := [(``SliceClaims.requestExact, ``FvdepAudit.Wasm.Slice.Proof.request_exact)]
+    subject := ``FvdepCore.Wasm.Slice.request
+    path := []
+    noCaller := "U25"
+    residue := []
+    unproven := [] }
+
+/-- U21 M1: the module reader. -/
+def wasmModuleRow : Row :=
+  { component := `FvdepCore.Wasm.Module
+    contract := "U21 M1"
+    claim :=
+      "`stop`: accepted bytes start as a WebAssembly module of version 1; whole sections follow " ++
+        "to the last byte, in the format's order, each at most once, none of them an import, a " ++
+        "start, a custom, a tag or an unknown one; one 32-bit memory that is not shared, with a " ++
+        "maximum of at most 32,768 pages; the exports = the memory, `fvdep_alloc` + the " ++
+        "programs' calls, each once, of the contract's kinds + types (`moduleExact`). Read " ++
+        "whole = types, functions, memory, exports; what the other sections hold (tables, " ++
+        "globals, data, code) = the engine's to read + validate; a refusal makes no claim."
+    claims := [(``WasmModuleClaims.moduleExact, ``FvdepAudit.Wasm.Module.Proof.module_exact)]
+    subject := ``FvdepCore.Wasm.Module.stop
+    path := []
+    noCaller := "U25"
+    residue := []
+    unproven := [] }
+
 /-- U9 P1 + P2: the toolchain pins of the C build. -/
 def clibPinRow : Row :=
   { component := `FvdepCore.CLib
@@ -14502,7 +14707,8 @@ def ledger : Ledger :=
         profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
         profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
         clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow, buildLibPlanRow, scanTextRow, scanTomlRow, scanRegexRow,
+        clibShimRow, clibBuildRow, buildLibPlanRow, wasmNamesRow, wasmRecordRow, wasmTextRow,
+        sliceRow, sliceRequestRow, wasmModuleRow, scanTextRow, scanTomlRow, scanRegexRow,
         scanYamlRow, scanModelRow, scanGraphRow, scanSriRow, scanClassifyRow, scanCandsRow,
         scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow, scanUvRow, scanLakeRow, scanNpmRow,
         scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow, growStateRow, growRankingRow,

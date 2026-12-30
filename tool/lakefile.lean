@@ -172,6 +172,9 @@ lean_lib FvdepEmbed where
 
 lean_exe «fvdep-tests» where root := `Tests
 
+/-- The driver's case modules (`Tests` itself = one module too large to grow). -/
+lean_lib FvdepTests where globs := #[.submodules `Tests]
+
 /-- The persistence API's dev driver (contract U3 F6: `fvdep-dev sys run OP…`): tests drive the
 real syscalls through it; never shipped (`Main` imports none of it; gate stage `imports`). -/
 lean_lib FvdepDev where roots := #[`FvdepDev, `DevMain]
