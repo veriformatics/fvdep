@@ -258,7 +258,9 @@ col.proof { width: 9%; }
 .open > .summary > th { box-shadow: inset 4px 0 var(--blue); }
 .open .rowlink { color: var(--blue); }
 .expanded > td { border-bottom: 2px solid var(--blue); }
-.inspector { display: grid; grid-template-columns: minmax(0, 1fr) 31.5%; }
+/* The explanation gives way, down to 320 pixels, until a line of 100 columns stands whole: 60 = 100 columns of 0.6, 57 = the
+   line numbers, two borders and some air. */
+.inspector { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 100% - 57px - var(--gutter) - 60 * var(--code), 31.5%); }
 .program { min-width: 0; border-right: 1px solid var(--line); background: var(--light); display: flex; flex-direction: column; }
 .marks { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; min-height: 40px; padding-inline: 18px; font-size: 14px; color: var(--steel); background: var(--paper); border-bottom: 1px solid var(--line); }
 .tally { display: flex; gap: 4px 20px; flex-wrap: wrap; align-items: center; align-content: center; min-height: 40px; padding-block: 6px; }

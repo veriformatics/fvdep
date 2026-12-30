@@ -378,6 +378,24 @@ const CASES = {
       }
     }
   },
+  async "size.code"(t) {
+    // A2: in a window of 1,366 pixels each line of each program stands whole in its frame, and a wider window has no narrower frame.
+    const frame = () => t.run(() => { const pane = document.querySelector("tbody.open .pane"); return [pane.clientWidth, pane.scrollWidth]; });
+    let least = 0;
+    for (const s of DATA.sheets) {
+      for (let n = 1; n <= s.steps.length; n++) {
+        await t.open(at(s, n));
+        const [room, line] = await frame();
+        check(line <= room, at(s, n) + ": a line ends " + (line - room) + " pixels outside its frame");
+        least = room;
+      }
+    }
+    for (const width of [1440, 1512, 1920]) {
+      await t.wide(width);
+      const [room] = await frame();
+      check(room >= least, width + " pixels: the frame of a program is " + room + " pixels wide, " + least + " in a window of 1,366");
+    }
+  },
   async "size.targets"(t) {
     await t.open(at(encode, 7));
     const small = await t.run(() => [...document.querySelectorAll("#mast .arrow, .rowlink, .tools button, .tools label, select, .choice button")].filter((n) => n.getBoundingClientRect().height < 44 || n.getBoundingClientRect().width < 44).map((n) => n.outerHTML.slice(0, 80)));
@@ -571,7 +589,7 @@ const server = await serve(), served = addressOf(server);
 const [older, two] = await Promise.all([past, versions].map((data) => serve({ "data.js": Buffer.from("window.STEPS = " + JSON.stringify(data) + ";\n") })));
 const browser = await launch(chrome);
 let failed = 0, ran = 0;
-const OPTIONS = { "motion.glide": { slow: 8 }, "motion.head-stays": { slow: 4 }, "motion.reduced": { still: true }, "size.320": { width: 320, height: 640 }, "size.targets": { width: 390, height: 844 } };
+const OPTIONS = { "motion.glide": { slow: 8 }, "motion.head-stays": { slow: 4 }, "motion.reduced": { still: true }, "size.320": { width: 320, height: 640 }, "size.targets": { width: 390, height: 844 }, "size.code": { width: 1366, height: 768 } };
 /** One case on a page of its own. */
 async function one(name, body, base) {
   if (!name.includes(only)) return;
