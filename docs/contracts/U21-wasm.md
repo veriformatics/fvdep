@@ -90,7 +90,7 @@ Tiers: kernel = the plan + its claims (B, D, R, O, E), the slicer (S), the modul
 
 ## E Exit codes
 
-- 0 = built; 1 = a `NOT BUILT` line of D1, D2, R (the barrier + phase 1's own failures included: `check`'s texts + `  detail:` lines), R5, Q2 or S5, on stdout; 2 = usage, `no_project`, `schema`, `fetch_failed`, `toolchain`, `sandbox_setup`, `tool_missing`, `io`, `busy`, `internal` (U9 E's list, + R4, Q1, T3, S4, M1), on stderr: `infra <code>: <detail>`, or the plain line of usage, of a missing project, of `busy`.
+- 0 = built; 1 = a `NOT BUILT` line of D1, D2, R (the barrier + phase 1's own failures included: `check`'s texts + `  detail:` lines), R5, Q2 or S5, on stdout; 2 = usage, `no_project`, `schema`, `fetch_failed`, `toolchain`, `sandbox_setup`, `tool_missing`, `io`, `busy`, `internal` (U9 E's list, + R4, Q1, T3, S4, M1), on stderr, each as `build-lib` prints it (U9 E, interface §1): `infra <code>: <detail>`, or the plain line of usage, of a missing project, of a malformed `fvdep.toml` or `fvdep.lock`, of a failed fetch, of a library commit on another toolchain, of `busy`.
 
 ## J Ledger + trust
 

@@ -1,0 +1,51 @@
+case	fault	red_line
+B1.project	ignore-project	FAIL B1.project: --project -project build-wasm --out relative space output base64.encode_url --name p base64.encode exit 2, expected 0: No fvdep.toml found. Run "fvdep init" in your project directory.
+O1.cache	overlap	FAIL O1.cache: build-wasm base64.encode --name test --out <tmp>/O1.cache/cache stderr line 1: got 'infra io: cache overlaps\n', expected 'infra io: the output directory <tmp>/O1.cache/cache overlaps the cache directory <tmp>/O1.cache/cache\n'
+O2.clib	clobber-c	FAIL O2.clib: sibling build or foreign file keys: missing ['fvdep-build.json'], extra []
+B1.ids	repeat-option	FAIL B1.ids: --project a build-wasm base64.encode --project b stderr line 1: got 'No fvdep.toml found. Run "fvdep init" in your project directory.\n', expected 'Usage: fvdep build-wasm <id>… [--name <name>] [--out <dir>] [--project <dir>]\n'
+B1.repeat	repeat-id	FAIL B1.repeat: build-wasm base64.encode --name x base64.encode stderr line 1: got 'No fvdep.toml found. Run "fvdep init" in your project directory.\n', expected 'Usage: fvdep build-wasm <id>… [--name <name>] [--out <dir>] [--project <dir>]\n'
+B1.name	name-65	FAIL B1.name: build-wasm a.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb stderr line 1: got 'No fvdep.toml found. Run "fvdep init" in your project directory.\n', expected 'Usage: fvdep build-wasm <id>… [--name <name>] [--out <dir>] [--project <dir>]\n'
+B1.default	bad-default	FAIL B1.default: published files: missing ['fvdep_regexp_escape.d.mts', 'fvdep_regexp_escape.mjs', 'fvdep_regexp_escape.wasm', 'fvdep_regexp_escape.wasm.json'], extra ['different.d.mts', 'different.mjs', 'different.wasm', 'different.wasm.json']
+B1.bound	name-64	FAIL B1.bound: build-wasm --name a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_-a0_- base64.encode --project <tmp>/locked-reverse base64.encode_url --out out exit 2, expected 0: Usage: fvdep build-wasm <id>… [--name <name>] [--out <dir>] [--project <dir>]
+B1.out	dash-out	FAIL B1.out: build-wasm --out -x base64.encode stderr line 1: got 'No fvdep.toml found. Run "fvdep init" in your project directory.\n', expected 'Usage: fvdep build-wasm <id>… [--name <name>] [--out <dir>] [--project <dir>]\n'
+B1.help	help-exit	FAIL B1.help: build-wasm --help exit 2, expected 0: Usage: fvdep build-wasm <id>… [--name <name>] [--out <dir>] [--project <dir>]
+B4.member	sort-membership	FAIL B4.member: build-wasm z.x base64.encode a.x --name test --out <tmp>/B4.member/absent stderr line 1: got 'a.x is not a module of fvdep.toml\n', expected 'z.x is not a module of fvdep.toml\n'
+B2.order	order-dependent	FAIL B2.order: changed bytes: .wasm
+B4.shape	shape-exit	FAIL B4.shape: build-wasm base64.encode --name test --out <tmp>/B4.shape/absent exit 2, expected 1: NOT BUILT base64.encode@1.0.0: build-wasm builds a proof module of shape abi; fvdep.toml gives base64.encode shape fn
+B4.sorted	argv-first	FAIL B4.sorted: build-wasm base64.encode_url base64.encode --name test --out <tmp>/B4.sorted/absent stdout line 1: got 'NOT BUILT base64.encode_url@1.0.0: build-wasm builds a proof module of shape abi; fvdep.toml gives base64.encode_url shape fn\n', expected 'NOT BUILT base64.encode@1.0.0: build-wasm builds a proof module of shape abi; fvdep.toml gives base64.encode shape fn\n'
+D1.test	test-as-fn	FAIL D1.test: build-wasm base64.encode --name test --out <tmp>/D1.test/absent stdout line 1: got 'NOT BUILT base64.encode@1.0.0: build-wasm builds a proof module of shape abi; fvdep.toml gives base64.encode shape fn\n', expected 'NOT BUILT base64.encode@1.0.0: build-wasm builds a proof module of shape abi; fvdep.toml gives base64.encode test evidence\n'
+R5.apart	SWAP	FAIL R5.apart: Error: separate base64.encode byte 0: 45 != 43
+W2.answers	BAD_ANSWER	FAIL W2.answers: Error: base64.encode n=1 byte 0: 121 != 120
+H1.form	receipt-lf	FAIL H1.form: base64.decode record.receipt line 1: got '441ff37fc328d6de5bcf50e206076fb5752537dc3699d78a67380557b3921d70', expected '528194127a447b3784c23d7615a173edcd99ae762ec452abb0c22437414b27fa'
+H1.digests	loader-digest	FAIL H1.digests: loader digest line 1: got 'a2cbb360665437c2a78b1bc57ea0eef32faf64f185dc91274720f36524f6add0', expected '353aa4838507ee165da288a1b6b2e63cfec4458889bba0b730f02f21b9347fe0'
+H2.distinct	same-program	FAIL H2.distinct: record accepted the other program with the same ids
+O1.node	out-link	FAIL O1.node: build-wasm base64.encode --name test --out <tmp>/O1.node/link stderr line 1: got 'infra io: bad path\n', expected 'infra io: the output directory <tmp>/O1.node/link is a link (never followed)\n'
+O1.parent	make-parents	FAIL O1.parent: dir changed: ['.', '.fvdep-wasm.lock', 'test.d.mts', 'test.mjs', 'test.wasm', 'test.wasm.json']
+O2.busy	busy-line	FAIL O2.busy: build-wasm base64.encode --name test --out <tmp>/O2.busy/locked stderr line 1: got 'busy\n', expected 'Another fvdep build-wasm is writing <tmp>/O2.busy/locked. Wait for it to finish, then run the command again.\n'
+O2.guard	guard-link	FAIL O2.guard: build-wasm base64.encode --name test --out <tmp>/O2.guard/link stderr line 1: got 'infra io: guard invalid\n', expected 'infra io: <tmp>/O2.guard/link/.fvdep-wasm.lock is a link (never followed)\n'
+O2.files	stale-record	FAIL O2.files: .wasm: old record survived partial publication
+O2.beside	other-file	FAIL O2.beside: sibling build or foreign file.keep: got "(33152, 'd67e2e944994496c8d8ec76eed0cf9f09679448d584b532bebf941852a37f5ed')", expected "(33152, 'd59c2a5f721ce135ce54628b1ad8ad8b8eb26c8bbe2e2abe1cdca97e2d6ab446')"
+O5.lines	trust-line	FAIL O5.lines: build-wasm base64.encode --name pack base64.decode_url base64.encode_url base64.decode --out <tmp>/build-launch-pack-base64.encode-base64.decode_url-base64.encode_url-base64.decode stdout line 3: got 'trust omitted\n', expected "WebAssembly delivery also trusts: wasm-build (fvdep/wasm-build/1: Lean's compiler, clang, wasm-ld), wasm-runtime (fvdep/wasm-runtime/1: tested, not proven), wasm-loader (tested, not proven), the engin"
+O5.pipe	pipe-exit	FAIL O5.pipe: build-wasm base64.encode --name probe --out <tmp>/O5.pipe/out exit 0, expected 2:
+M1.module	custom-section	FAIL M1.module: illegal, duplicate or out-of-order section 0
+E.project	no-project	FAIL E.project: build-wasm base64.encode stderr line 1: got 'missing project\n', expected 'No fvdep.toml found. Run "fvdep init" in your project directory.\n'
+W2.refusal	FAKE_REFUSAL	FAIL W2.refusal: Error: refusal triple 1,1048672,0
+W2.place	FAIL_EMPTY	FAIL W2.place: Error: bad place for 0
+W2.traps	ALLOW_REUSE	FAIL W2.traps: Error: same place across ids: expected RuntimeError, got no exception
+W2.names	SWAP	FAIL W2.names: Error: base64.encode 0xFB byte 0: 45 != 43
+W3	FORGET_TRAP	FAIL W3: Error: alloc after in-program trap: expected RuntimeError, got no exception
+W4	LEAK_CALL	FAIL W4: Error: retained memory after warmup: got 63569920, expected 4587520
+W5	REFUSE_ON_OOM	FAIL W5: Error: W5 memory ends inside program: expected RuntimeError, got no exception
+L1.source	broken-view	FAIL L1.source: CompileError: WebAssembly.Module(): expected magic word 00 61 73 6d, found ff ff ff ff @+0
+L1.answer	thawed	FAIL L1.answer: Error: answer is not frozen
+L1.text	licence	FAIL L1.text: loader head missing Apache-2.0 WITH LLVM-exception
+L2.encoder	truncate	FAIL L2.encoder: Error: base64.encode(bytes 15 length 1): got "AA==" length 4, expected "Dw==" length 4
+L2.decoder	wrong-null	FAIL L2.decoder: Error: base64.decode("A" length 1): got undefined, expected null
+L2.utf16le	code-units	FAIL L2.utf16le: Error: regexp.escape("Ā" length 1): got "\u0000" length 1, expected "Ā" length 1
+L2.arguments	subclass	FAIL L2.arguments: Error: Liar: Error: base64.encode: failed
+L2.fresh	borrowed	FAIL L2.fresh: Error: shared result storage
+L3	host-endian	FAIL L3: host-endian typed array: Uint32Array
+L4.size	size-id	FAIL L4.size: Error: large-input error omits id
+L4.exhausted	no-cause	FAIL L4.exhausted: Error: lost trap cause
+L4.large	keep-large	FAIL L4.large: Error: retained >64 MiB instance
+L5	mutable	FAIL L5: readonly ids: got "['base64.decode_url', 'base64.encode', 'base64.encode_url']", expected "['base64.decode', 'base64.decode_url', 'base64.encode', 'base64.encode_url']"

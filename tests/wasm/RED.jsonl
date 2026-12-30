@@ -1,0 +1,70 @@
+{"case":"B1.project","line":"FAIL B1.project: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O1.cache","line":"FAIL O1.cache: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O2.clib","line":"FAIL O2.clib: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.ids","line":"FAIL B1.ids: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.repeat","line":"FAIL B1.repeat: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.name","line":"FAIL B1.name: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.default","line":"FAIL B1.default: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.bound","line":"FAIL B1.bound: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.out","line":"FAIL B1.out: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B1.help","line":"FAIL B1.help: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B4.member","line":"FAIL B4.member: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B2.order","line":"FAIL B2.order: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B4.shape","line":"FAIL B4.shape: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B4.lock","line":"FAIL B4.lock: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B4.sorted","line":"FAIL B4.sorted: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B4.changed","line":"FAIL B4.changed: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B4.missing","line":"FAIL B4.missing: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D1.test","line":"FAIL D1.test: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.none","line":"FAIL D2.none: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.disagree","line":"FAIL D2.disagree: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.profile","line":"FAIL D2.profile: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.stale","line":"FAIL D2.stale: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.proof","line":"FAIL D2.proof: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.retracted","line":"FAIL D2.retracted: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"D2.scope","line":"FAIL D2.scope: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"R2.digest","line":"FAIL R2.digest: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"R5.clash","line":"FAIL R5.clash: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"R5.apart","line":"FAIL R5.apart: collision files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"Q2.other","line":"FAIL Q2.other: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W2.answers","line":"FAIL W2.answers: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"H1.form","line":"FAIL H1.form: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"H1.digests","line":"FAIL H1.digests: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"H2.distinct","line":"FAIL H2.distinct: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O1.node","line":"FAIL O1.node: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O1.parent","line":"FAIL O1.parent: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O2.busy","line":"FAIL O2.busy: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O2.guard","line":"FAIL O2.guard: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O2.files","line":"FAIL O2.files: reverse files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O2.beside","line":"FAIL O2.beside: reverse files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O5.lines","line":"FAIL O5.lines: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"O5.pipe","line":"FAIL O5.pipe: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"A3.trust","line":"FAIL A3.trust: reverse files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"M1.module","line":"FAIL M1.module: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"E.sandbox","line":"FAIL E.sandbox: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"E.project","line":"FAIL E.project: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"E.manifest","line":"FAIL E.manifest: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"E.fetch","line":"FAIL E.fetch: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"E.toolchain","line":"FAIL E.toolchain: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"E.missing","line":"FAIL E.missing: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W2.refusal","line":"FAIL W2.refusal: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W2.place","line":"FAIL W2.place: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W2.traps","line":"FAIL W2.traps: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W2.names","line":"FAIL W2.names: reverse files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W3","line":"FAIL W3: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W4","line":"FAIL W4: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"W5","line":"FAIL W5: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L1.source","line":"FAIL L1.source: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L1.answer","line":"FAIL L1.answer: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L1.text","line":"FAIL L1.text: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L2.encoder","line":"FAIL L2.encoder: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L2.decoder","line":"FAIL L2.decoder: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L2.utf16le","line":"FAIL L2.utf16le: runs files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L2.arguments","line":"FAIL L2.arguments: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L2.fresh","line":"FAIL L2.fresh: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L3","line":"FAIL L3: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L4.size","line":"FAIL L4.size: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L4.exhausted","line":"FAIL L4.exhausted: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L4.large","line":"FAIL L4.large: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"L5","line":"FAIL L5: launch files unavailable: build-wasm unavailable: exit 2, general fvdep usage on stderr"}
+{"case":"B3.cache","line":"FAIL B3.cache: build-wasm unavailable: exit 2, general fvdep usage on stderr"}

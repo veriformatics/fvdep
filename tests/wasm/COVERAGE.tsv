@@ -1,0 +1,57 @@
+clause	what its cases show	case_ids	status
+A1	the usage + `--project` placement; a cache at or below `--out` or holding it	B1.project O1.cache	case
+A2	`build-lib` + `build-wasm` into one `--out`: neither touches a file or lock of the other	O2.clib	case
+B1.ids	no id; an id with `@ver`; a repeated id; an unrecognized option; each option twice	B1.ids B1.repeat	case
+B1.name	one id without `--name` → `fvdep_<m>`; two ids without it; empty, upper case, a digit first, `.`; 64 characters pass, 65 do not	B1.name B1.default B1.bound	case
+B1.out	`--out` empty, with a leading `-`, without a value	B1.out	case
+B1.help	the three help lines: same text on stdout, exit 0; every other line: that text on stderr, exit 2, no file made	B1.help B1.ids B1.repeat B1.name B1.out	case
+B2	the first unlisted id of the command line is named; two orders of ids → the same bytes of every file, `built` aside	B4.member B2.order	case
+B3.cache	FVDEP_CACHE inside the project → refusal before a cache write	B3.cache	case
+B4.repeat	a repeated id outside any project	B1.repeat	case
+B4.member	an unlisted id + an id of shape fn + a malformed lock	B4.member	case
+B4.shape	an id of shape fn + a malformed lock	B4.shape	case
+B4.lock	a malformed lock + a cache inside `--out`	B4.lock	case
+B4.two-fn	two ids of shape fn, in both orders of the command line	B4.sorted	case
+B4.changed-then-missing	the first id by text changed since the lock, the second one's source missing	B4.changed	case
+B4.missing-first	the missing source under the first id by text	B4.missing	case
+D1	shape fn; a differential entry	B4.shape B4.sorted D1.test	case
+D2	changed sources; no lock; a lock that disagrees; the reasons of interface §3	D2.none D2.disagree D2.profile D2.stale D2.proof D2.retracted D2.scope B4.changed	case
+R1	a module that phase 1 or its barrier refuses (as far as a public run reaches it)	D2.stale R2.digest E.sandbox	unreachable: an honest delivered receipt already passed the same barrier and phase 1; an edit first fails D2. Exercise the stop on both sides + a setup failure.
+R2	a receipt with another phase-1 export → the implementation changed	R2.digest	case
+R5	two delivered modules whose implementation files define one C name differently; + the control: the same two built apart	R5.clash R5.apart	case
+Q2	an abi constant this command has no form for; + utf16le, decoder, encoder accepted	Q2.other W2.answers	case
+H1.form	canonical text + LF, the exact keys, every value from its source (receipt digest of `fvdep.lock`, commit of `fvdep.toml`, profile, version)	H1.form	case
+H1.digests	`wasm`, `loader`, `types` = the files beside it; `built` = UTC of the run	H1.digests	case
+H2	two builds with the same ids from different implementations: each set fits its own record alone	H2.distinct	case
+O1.place	default directory; relative + absolute; made where absent; a missing parent; a link; a file; a directory that cannot be searched	B1.default B1.project O1.node O1.parent	case
+O2.busy	another holder of `.fvdep-wasm.lock` → its line, exit 2, nothing changed; the holder of `.fvdep-build.lock` does not matter	O2.busy O2.clib	case
+O2.guard	the lock name = a link, a directory	O2.guard	case
+O2.files	a directory in the place of each of the four files: the line, which files are old, gone, new	O2.files	case
+O2.beside	other builds (another name; `build-lib`'s) + foreign files in the directory stay byte for byte	O2.beside O2.clib	case
+O2.none	every refusal of B, D, R, Q leaves `--out` + the project byte for byte (absent = still absent)	B1.ids B4.member B4.changed D2.none D2.stale R2.digest R5.clash Q2.other	case
+O5	the lines, their order, the ids sorted, `status`'s trusted list; stdout closed early → exit 2, the files complete	O5.lines O5.pipe D2.scope	case
+E	each exit of the table that a public run reaches: code, stream, one line	E.project E.manifest E.fetch E.toolchain E.sandbox E.missing B4.lock B4.missing D1.test D2.none R2.digest R5.clash Q2.other O2.busy O5.pipe	partial: internal compiler, tool and evidence faults need the N1 seams, not a public input
+A3	`check`, `lock`, `status`, `upgrade`, `build-lib` name none of the three residues; `fvdep trust` explains them	A3.trust	case
+C4	another `--out`, another project directory, another order of ids → the same bytes of `<name>.wasm`	B2.order	case
+M1	the shipped bytes read by a reader of your own: header, sections, no import, no start, no custom, one memory with its maximum, the exports + their types	M1.module	case
+W2.answers	all four base64 programs + escape by a host without the loader, against references of your own	W2.answers	case
+W2.refusal	a refusal = 1, 0, 0; an empty answer = 0 with size 0	W2.refusal	case
+W2.place	never 0; `size` 0; a size that does not fit → 0 + the instance usable; a shorter size than asked for	W2.place	case
+W2.traps	a call before any `fvdep_alloc`; twice with one place; place 0; a longer size; another place	W2.traps	case
+W2.names	both alphabets in one module, C names in the other order than the ids (the byte FB)	W2.names	case
+W3	after a trap every later call traps	W3	case
+W4	a constant made by one call serves the later ones; many calls take no more memory	W4	partial: memory after warmup + later answers, not internal once-cell membership or start counts
+W5	the declared maximum; memory that ends inside a program = a trap	W5 M1.module	partial: declared maximum + exhaustion under a smaller engine limit; the private stack layout is not exported
+L1.source	a module, an ArrayBuffer, a Uint8Array (a part of a larger buffer), another realm's; every other value → TypeError; broken bytes → CompileError; a foreign module → Error	L1.source	case
+L1.answer	frozen, exactly the ids, sorted; two instances do not share state	L1.answer	case
+L1.text	no import; the head names contracts, record, licences	L1.text	case
+L2.encoder	every length mod 3, 0, 1 MiB; a string back	L2.encoder	partial: the two launch encoders cannot output invalid UTF-8 or a leading U+FEFF
+L2.decoder	null for a refusal, for a lone half; empty string; characters past ASCII	L2.decoder	case
+L2.utf16le	every single code unit, pairs, lone halves in both orders, each as it is	L2.utf16le	case
+L2.arguments	Buffer, a subclass, a subclass that lies about its length, another realm's Uint8Array; other views, ArrayBuffer, array, boxed string, none, detached → TypeError, the next call works	L2.arguments	case
+L2.fresh	an answer is the caller's own: writing into it changes nothing later; the input is not changed	L2.fresh	case
+L3	no typed array wider than a byte over the memory (read from the code, comments apart)	L3	case
+L4.size	an input past 2^31 - 1 bytes → an Error that names the id, no wrong answer, the next call works	L4.size	case
+L4.exhausted	memory or stack that ends → Error with `cause`; the next call gets a right answer	L4.exhausted	case
+L4.large	a large call's memory is not held by later ones (seen from outside as far as Node shows it)	L4.large	partial: replacement observed via the host constructor, not when the engine reclaims storage
+L5	the types name exactly the ids with L2's types, `readonly`, comments with id, version, shape	L5	partial: declarations read as text; actual tsc compilation belongs to N4
