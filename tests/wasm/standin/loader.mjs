@@ -45,7 +45,7 @@ export function instantiate(source) {
     names.delete(name);
   }
   if (names.size) throw new Error('missing export');
-  let instance = new WebAssembly.Instance(mod);
+  let instance = new WebAssembly.Instance(mod), large;
   function run(id, x) {
     const a = forms[id];
     let size, input;
@@ -65,7 +65,7 @@ export function instantiate(source) {
     }
     try {
       if (size > 0x7fffffff) throw new Error('size limit');
-      instance ??= new WebAssembly.Instance(mod);
+      instance ??= large?.deref() ?? new WebAssembly.Instance(mod);
       const ex = instance.exports;
       const p = ex.fvdep_alloc(size);
       if (!p) throw new Error('no space');
@@ -77,7 +77,10 @@ export function instantiate(source) {
       }
       const r = ex[symbol(id)](p, size);
       const buffer = ex.memory.buffer;
-      if (buffer.byteLength > 64 * 1024 * 1024) instance = null;
+      if (buffer.byteLength > 64 * 1024 * 1024) {
+        large = new WeakRef(instance);
+        instance = null;
+      }
       const result = new DataView(buffer, r, 12);
       if (result.getUint32(0, true)) return null;
       const n = result.getUint32(8, true);
@@ -86,7 +89,7 @@ export function instantiate(source) {
       if (a === 'decoder') return data.slice();
       return fromUnits(data);
     } catch (cause) {
-      instance = null;
+      instance = large = null;
       throw new Error(id + ': failed', { cause });
     }
   }

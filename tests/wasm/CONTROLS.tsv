@@ -47,5 +47,5 @@ L2.fresh	borrowed	FAIL L2.fresh: Error: shared result storage
 L3	host-endian	FAIL L3: host-endian typed array: Uint32Array
 L4.size	size-id	FAIL L4.size: Error: large-input error omits id
 L4.exhausted	no-cause	FAIL L4.exhausted: Error: lost trap cause
-L4.large	keep-large	FAIL L4.large: Error: retained >64 MiB instance
+L4.large	keep-large	FAIL L4.large: Error: an instance of 79364096 bytes that nothing takes back
 L5	mutable	FAIL L5: readonly ids: got "['base64.decode_url', 'base64.encode', 'base64.encode_url']", expected "['base64.decode', 'base64.decode_url', 'base64.encode', 'base64.encode_url']"

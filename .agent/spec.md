@@ -82,9 +82,9 @@ Historical machine-specific identity/path labels are redacted; scientific source
 - [x] e5df24e7 U22 the runtime `c/wasm/` + its lanes (stage `wasm-runtime`, CI shard `wasm`, fuzz target).
 - [x] 4b851168 U23 pure core in Lean: slicer, module reader, names + record, their theorems.
 - [x] 967b1300 U24 steps: the driver that lists toolchain modules + makes their C, compile + link, the embedded runtime, dev seams.
-- [ ] U25 the command: plan + trace proofs, record, loader + types, trust list, README; the shipped files run in Node, Chrome + Firefox (a missing browser in CI = red); a CI shard of its own.
+- [x] 595e9475 U25 the command: plan + trace proofs, record, loader + types, trust list, README; the shipped files run in Node, Chrome + Firefox (a missing browser in CI = red); a CI shard of its own.
 - [x] 211a40c7 U26 the fast programs of `regexp.escape@2.0.0` over byte arrays (steps of its series, measured).
-- [ ] U27 big numbers of the runtime written + proven in Lean (digits in a ByteArray; division = an unproven proposal, a proven check, a proven slow way); the C version stays as a test oracle; the modules' growth bounded.
+- [ ] U27 big numbers of the runtime: written + proven in Lean, compiled like a program (contract `docs/contracts/U27-numbers.md`): the functions + their claims, `c/wasm/digits.c` made from Lean's C, the thin C layer, the ledger's entry for compiled code.
 - [ ] U28 `packages/`: the escape + the base64 package (programs without tasks), built by `build-wasm`, tested as installed packages (Node oldest supported + newest, browsers, a bundler, a strict content policy); a probe per package that no valid input reaches an unproven part unnamed.
 - [ ] U29 release workflow (trusted + staged publishing, the user approves), procedure for a bad version, upkeep; without the account's settings on npmjs.com the row closes as "ready, not published".
 - [ ] Close: review with the build in context (`.agent/review.md`), security lens, clause check of the instruction files, README + guides, a visual pass, the whole gate on vflab + CI, `Phase`.
