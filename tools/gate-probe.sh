@@ -1383,7 +1383,7 @@ plant_source() { sed -i "0,/^def /s//$1\ndef /" tool/FvdepCore/Cli.lean; }
 plant_source_attribute() { plant_source '@[local csimp]\ntheorem planted : @id = @id := rfl\n'; }
 plant_source_command() { plant_source 'open Nat in initialize planted : Nat ← pure 1\n'; }
 plant_source_name() { plant_source 'def planted (n : Nat) : Nat := n\nwhere\n  _unsafe_rec (n : Nat) : Nat := 0\n'; }
-probe source-attribute plant_source_attribute 'source: line 33: attribute local csimp' bash -c 'source tools/gate.sh; source_rule'
+probe source-attribute plant_source_attribute 'attribute local csimp' bash -c 'source tools/gate.sh; source_rule'
 probe source-command plant_source_command 'command initialize' bash -c 'source tools/gate.sh; source_rule'
 probe source-name plant_source_name 'name _unsafe_rec' bash -c 'source tools/gate.sh; source_rule'
 
