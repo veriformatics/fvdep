@@ -32,7 +32,7 @@ UNPROVEN = "Not checked for this revision"
 RETRACTED = "Version retracted"  # its proofs are history
 UNMEASURED = "Not measured for this revision"  # more than one reason: each step gives its own
 
-# What a person calls the cases of the measurement (docs/contracts/U16-measurement.md C): operation → what one call
+# What a person calls the cases of the measurement (docs/contracts/U16-measurement.md C): kind (measure.py) → what one call
 # takes, then group → case → its label.
 CASES: dict[str, tuple[str, dict[str, dict[str, str]]]] = {
     "base64.encode": ("one call", {"Input": {
@@ -51,6 +51,9 @@ CASES: dict[str, tuple[str, dict[str, dict[str, str]]]] = {
         "Mixed text": {"prose-32": "32 characters", "prose-3000": "3,000 characters", "prose-300000": "300,000 characters"},
         "Letters": {"letters-3000": "3,000 characters"}, "Signs": {"signs-3000": "3,000 characters"}}),
 }
+CASES["regexp.escape@2"] = ("one call", {  # the same characters, and the ones of a language without spaces
+    "Mixed text": CASES["regexp.escape"][1]["Mixed text"], "Letters": {"letters-3000": "3,000 characters"},
+    "Japanese": {"japanese-3000": "3,000 characters"}, "Signs": {"signs-3000": "3,000 characters"}})
 # What these inputs are.
 INPUTS = {
     "base64.encode": "Each call encodes one input of this size. Its bytes follow no pattern.",
@@ -63,6 +66,7 @@ INPUTS = {
     "regexp.escape": "Mixed text: one sentence, repeated, with a price, a web address, brackets, a line end and an emoji. "
                      "Letters: a to z, repeated. Signs: six characters, repeated; each of them needs an escape.",
 }
+INPUTS["regexp.escape@2"] = INPUTS["regexp.escape"] + " Japanese: two short sentences, repeated; none of their characters needs an escape."
 # What the first call of a memory measurement takes: how much, and of which kind.
 FIRST: dict[str, dict[str, tuple[str, str]]] = {
     "base64.encode": {"300001": ("300,001 bytes", ""), "12000000": ("12,000,000 bytes", "")},
@@ -71,6 +75,7 @@ FIRST: dict[str, dict[str, tuple[str, str]]] = {
     "semver.compare": {"long": ("One pair", "long identifiers")},
     "regexp.escape": {"prose-300000": ("300,000 characters", "mixed text")},
 }
+FIRST["regexp.escape@2"] = FIRST["regexp.escape"]
 
 
 # Lean text
@@ -159,13 +164,28 @@ def octets(data: bytes) -> dict[str, str]:
     return {"kind": "bytes", "hex": data.hex(" ").upper(), **more}
 
 
-def shown(type_: str, value: Any) -> dict[str, str]:
+def units(value: list[int]) -> str:
+    """A JavaScript string from its 16-bit code units. Each surrogate without its partner stays one character of the text."""
+    return b"".join(u.to_bytes(2, "little") for u in value).decode("utf-16-le", "surrogatepass")
+
+
+def lone(text: str) -> bool:
+    return any("\ud800" <= c <= "\udfff" for c in text)
+
+
+def shown(type_: str, value: Any) -> dict[str, Any]:
     """A value of the oracle (docs/interface.md §8), by its Lean type."""
     match type_.strip("()").rsplit(".", 1)[-1]:
         case "List UInt8":
             return octets(bytes.fromhex(value))
         case "List Char":
             return {"kind": "text", "text": value}
+        case "List UInt16":
+            text = units(value)
+            if not lone(text):
+                return {"kind": "text", "text": text}
+            return {"kind": "units", "parts": [{"unit": f"{ord(part):04X}"} if lone(part) else {"text": part}
+                                               for part in re.split("([\ud800-\udfff])", text) if part]}
         case "Version":
             return {"kind": "text", "text": version(value)}
         case "Ordering":
@@ -352,16 +372,18 @@ def characters(given: Any, answer: Any) -> dict[str, Any]:
 FIGURES = {
     "base64.encode": lambda g, a: bits(g, a, back=False, url=False), "base64.encode_url": lambda g, a: bits(g, a, back=False, url=True),
     "base64.decode": lambda g, a: bits(g, a, back=True, url=False), "base64.decode_url": lambda g, a: bits(g, a, back=True, url=True),
-    "semver.parse": anatomy, "semver.compare": order, "regexp.escape": characters,
+    "semver.parse": anatomy, "semver.compare": order, "regexp.escape": characters, "regexp.escape@2": characters,
 }
 
 
-def figure(op: str, answers: list[dict[str, Any]]) -> dict[str, Any] | None:
+def figure(kind: str, answers: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The picture of the longest input that the contract accepts."""
-    if op not in FIGURES:
+    if kind not in FIGURES:
         return None
-    row = max((r for r in answers if "answer" in r), key=lambda r: len(json.dumps(r["args"], ensure_ascii=False)))
-    return FIGURES[op](row["args"], row["answer"])
+    rows = [(r["args"], r["answer"]) for r in answers if "answer" in r]
+    if kind == "regexp.escape@2":  # as the texts that they are
+        rows = [([units(a) for a in args], units(answer)) for args, answer in rows if not any(lone(units(a)) for a in args)]
+    return FIGURES[kind](*max(rows, key=lambda row: len(json.dumps(row[0], ensure_ascii=False))))
 
 
 # The steps
@@ -438,11 +460,12 @@ def numbers(rec: dict[str, Any] | None, one: series.Series, table: dict[str, dic
     """What the sheet shows of the measurement: the cases, each step's number in each one or why it has none. Beside it
     the steps without a number, with the reason."""
     reasons = {s.slug: speed.hidden(rec, table, f"{one.key}/{s.slug}") if rec else speed.NEW for s in one.steps}
-    if one.id not in CASES or rec is None or all(reasons.values()):
+    kind = measure.kind(one.key)
+    if kind not in CASES or rec is None or all(reasons.values()):
         reasons = {slug: why or speed.NEW for slug, why in reasons.items()}
         whys = set(reasons.values())
         return {"why": whys.pop() if len(whys) == 1 else UNMEASURED, "steps": {slug: {"why": why} for slug, why in reasons.items()}}, reasons
-    per, groups = CASES[one.id]
+    per, groups = CASES[kind]
     times: dict[str, dict[str, Any]] = {slug: {} for slug in reasons}
     cases = []
     for group, names in groups.items():
@@ -454,12 +477,12 @@ def numbers(rec: dict[str, Any] | None, one: series.Series, table: dict[str, dic
                           **({"loop": speed.significant(loop.middle / ns, 3)} if loop else {})})
             for slug, t in told.items():
                 times[slug][name] = time_cell(t, ns) | ({"left": True} if t == rec["left_out"].get(f"{one.key}/{slug} {name}") else {})
-    main, room = measure.MEMORY[one.id], {}
-    for name in dict.fromkeys([main, *(n for (op, _), n in measure.MORE_MEMORY.items() if op == one.id)]):
+    main, room = measure.MEMORY[kind], {}
+    for name in dict.fromkeys([main, *(n for (of, _), n in measure.MORE_MEMORY.items() if of == kind)]):
         for slug, r in speed.memory(rec, one, name, reasons).items():
             room.setdefault(slug, {})[name] = memory_cell(r)
-    first = {name: {"label": FIRST[one.id][name][0], "of": FIRST[one.id][name][1]} for m in room.values() for name in m}
-    return {"per": per, "inputs": INPUTS[one.id], "cases": cases, "memory": {"case": main, "first": first},
+    first = {name: {"label": FIRST[kind][name][0], "of": FIRST[kind][name][1]} for m in room.values() for name in m}
+    return {"per": per, "inputs": INPUTS[kind], "cases": cases, "memory": {"case": main, "first": first},
             "steps": {slug: {"times": times[slug], "memory": room.get(slug, {}), **({"why": why} if (why := reasons[slug]) else {})}
                       for slug in reasons}}, {k: v for k, v in reasons.items() if v}
 
@@ -536,7 +559,7 @@ def made() -> tuple[dict[str, Any], list[str], list[str]]:
             "notice": {"reason": notice["reason"], "replacement": notice["replacement"]} if notice else None,
             "statement": statement(contract, known, stated["needs"]), "about": about(contract),
             "only": only(contract, entries[one.key], bool(notice)), "examples": examples(one, contract, answers[one.key]),
-            "figure": figure(one.id, answers[one.key]), "stepsOf": one.steps_of,
+            "figure": figure(measure.kind(one.key), answers[one.key]), "stepsOf": one.steps_of,
             "measured": {k: v for k, v in told.items() if k != "steps"}, "steps": rows, "retired": list(one.retired)})
     return {"schema": 1, "repository": REPOSITORY, "run": run(rec) if rec else None, "sheets": sheets}, wrong, hidden
 

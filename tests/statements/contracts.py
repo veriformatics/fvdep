@@ -291,6 +291,12 @@ for operation in OPS:
     oracle_case(operation)
 
 
+@case("consumer.oracle.regexp.escape-units")
+def escape_units(ctx: Context) -> None:
+    """2.0.0 is about strings of code units: every arrangement of halves, and every text of the cases above."""
+    differential(ctx, "regexp.escape", "2.0.0", reference.generated("regexp.escape units", ctx.rng))
+
+
 @case("growth.instructions")
 def growth(ctx: Context) -> None:
     text = read(ROOT / "docs/growth.md")

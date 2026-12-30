@@ -333,6 +333,7 @@ const CASES = {
     const low = (text) => text[0].toLowerCase() + text.slice(1);
     for (const s of DATA.sheets.filter((s) => s.measured.cases)) {
       const kinds = [...new Set(s.measured.cases.map((c) => c.group))];
+      const alone = s.steps.length === 1; // no step before it, so no comparison
       await t.open(at(s, s.steps.length));
       for (const width of [1440, 1024, 390]) {
         await t.wide(width);
@@ -342,12 +343,12 @@ const CASES = {
           const shown = s.measured.cases.filter((c) => !group || c.group === group), where = at(s, s.steps.length) + ", " + width + " pixels" + (group ? ", " + group : "") + ": ";
           // The memory's own input stands beside it too: it answers for no time.
           const names = (await t.run(() => [...document.querySelectorAll(".against dt")].map((n) => n.innerText))).filter((n) => !n.startsWith("Memory"));
-          check(new Set(names).size === names.length && names.length === shown.length, where + "two inputs under one name: " + names.join(" | "));
+          check(new Set(names).size === names.length && names.length === (alone ? 0 : shown.length), where + "two inputs under one name: " + names.join(" | "));
           const held = await t.text(width < 500 ? "tbody.open .summary .time" : ".ledger > thead :is(.over:not(.memory), .time)"), short = await t.text(".against h3") + " | " + names.join(" | ");
           const chosen = width > 1080 ? shown : [shown.find((c) => c.name === s.measured.memory.case) || shown[0]];
           for (const c of chosen) check(held.includes(c.label) || held.includes(low(c.label)), where + "no input “" + c.label + "” beside the open program: " + held);
           if (kinds.length > 1) for (const c of chosen) check(held.includes(c.group) || held.includes(low(c.group)), where + "no kind of input beside the open program: " + held);
-          if (kinds.length > 1) for (const c of shown) check(short.includes(low(c.group)), where + "no kind of input in the short comparison: " + short);
+          if (kinds.length > 1 && !alone) for (const c of shown) check(short.includes(low(c.group)), where + "no kind of input in the short comparison: " + short);
         }
       }
     }
@@ -364,11 +365,22 @@ const CASES = {
     await t.open("");
     check(await t.run(() => document.scrollingElement.scrollWidth) <= 320, "the list is too wide");
   },
+  async "size.words"(t) {
+    // The names of the words have a column of their own: a long name goes on in the next line.
+    for (const s of DATA.sheets) {
+      await t.open(at(s, 0));
+      for (const width of [1440, 820, 390]) {
+        await t.wide(width);
+        const cut = await t.run(() => [...document.querySelectorAll(".words summary > code")].filter((n) => n.scrollWidth > n.clientWidth + 1).map((n) => n.innerText));
+        check(!cut.length, at(s, 0) + ", " + width + " pixels: " + cut.join(", ") + " runs into the text beside it");
+      }
+    }
+  },
   async "size.titles"(t) {
     // V5: the title + the standard stay on the screen, whole, on each side of each change of the layout.
     for (const s of DATA.sheets) {
       await t.open(at(s));
-      for (const width of [1440, 1081, 1080, 761, 760, 390]) {
+      for (const width of [1440, 1081, 1080, 761, 760, 390, 320]) {
         await t.wide(width);
         const cut = await t.run(() => {
           const band = document.querySelector("#mast").getBoundingClientRect(), place = document.querySelector("#mast .place"), box = place.getBoundingClientRect();

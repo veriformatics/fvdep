@@ -610,6 +610,86 @@
     "version": "1.1.0"
    }
   },
+  "regexp.escape@2.0.0/arrays": {
+   "digests": {
+    "impl_sources": "133e39b4a9a5b03d786fe3b03aa56a7bed7c152c77db7d69fc012168be4c5910",
+    "phase1_export": "25494380960dfd6920a5fe641909214e468994049d775da388a9754069315449",
+    "proof_sources": "9198303ac26506af7041df6acb09407ce4e84f606e94844f26298a66077a59d0",
+    "solution_export": "b89174ba547b355b91db101e2dcfe4c3edf8ddf8db9256d155dff3e5d8baaf5f",
+    "spec_closure": "0ca53991220f472ec173b80658e0cba5d49794f713e0c16f596fb171b3cc61fb"
+   },
+   "request": {
+    "impl": "Steps.Regexp.Escape.V2_0_0.Arrays.escape",
+    "module": "regexp.escape",
+    "proof": "StepsProof.Regexp.Escape.V2_0_0.Arrays.escape",
+    "shape": "abi",
+    "version": "2.0.0"
+   }
+  },
+  "regexp.escape@2.0.0/contract": {
+   "digests": {
+    "impl_sources": "7d38b1ba90d93e7343d5dda1ec577c41c2a8569afa00af2c3cd2de04c414718e",
+    "phase1_export": "634f3227492dcdb9f05849f6e94dc5212c0ce5122363ef793ffbf512d049ae98",
+    "proof_sources": "aabcc3e38e2760a3db4454452651ddc9d3f8562ccfbfc483f6f4fe0519021828",
+    "solution_export": "9ef17fc5cdb007d9255cd348515465e01389651a5971b4d8369d412f140b0ce1",
+    "spec_closure": "0ca53991220f472ec173b80658e0cba5d49794f713e0c16f596fb171b3cc61fb"
+   },
+   "request": {
+    "impl": "Simplest.Regexp.Escape.escape",
+    "module": "regexp.escape",
+    "proof": "Simplest.Regexp.EscapeProof.escape",
+    "shape": "fn",
+    "version": "2.0.0"
+   }
+  },
+  "regexp.escape@2.0.0/reserve": {
+   "digests": {
+    "impl_sources": "a9aade61714d5a5babbd2346244dc630acd430a531ddc6ef7ea0dbd53e29497b",
+    "phase1_export": "bf056a78c6980b89b01deaf7bbf67aa045126f58a47668ad7087ae813146a4a9",
+    "proof_sources": "9981e842c87902d4299aa61189f07aaddcb1c49e96ae5ab4793122ecccda6d87",
+    "solution_export": "46ac679982862ac16f4dd4974b3a723891be928c68542d092e9e559baee68885",
+    "spec_closure": "0ca53991220f472ec173b80658e0cba5d49794f713e0c16f596fb171b3cc61fb"
+   },
+   "request": {
+    "impl": "Steps.Regexp.Escape.V2_0_0.Reserve.escape",
+    "module": "regexp.escape",
+    "proof": "StepsProof.Regexp.Escape.V2_0_0.Reserve.escape",
+    "shape": "abi",
+    "version": "2.0.0"
+   }
+  },
+  "regexp.escape@2.0.0/runs": {
+   "digests": {
+    "impl_sources": "1bdb9566a2b8d6c12303f76a3e3a7a73a82c1c5095eeb58a2a13223fcb73097a",
+    "phase1_export": "4aef0b0d8b129341da46648925be5b9646e341aed44c25103bffe9eb5b0b61d8",
+    "proof_sources": "516b361b592c5447ecad1eba3ebe5546c531e4ae6718161961ae48683e3f53e4",
+    "solution_export": "d2daff0df58e1aec1732a6fd6b1b5b098f6747485c22e68d8fd85a2b7005ddee",
+    "spec_closure": "0ca53991220f472ec173b80658e0cba5d49794f713e0c16f596fb171b3cc61fb"
+   },
+   "request": {
+    "impl": "Steps.Regexp.Escape.V2_0_0.Runs.escape",
+    "module": "regexp.escape",
+    "proof": "StepsProof.Regexp.Escape.V2_0_0.Runs.escape",
+    "shape": "abi",
+    "version": "2.0.0"
+   }
+  },
+  "regexp.escape@2.0.0/table": {
+   "digests": {
+    "impl_sources": "eeed96ba1d7e683d17529e40db187bff8eeff70fa30a68b9c8bc1d6afbabfb73",
+    "phase1_export": "ae413f4b2ff22e24d8a03d2a9bc8ec89ed51d74a28fd8c67697c8b3aa6aba676",
+    "proof_sources": "f65ae458cfd1b831142e1a7f10b5f24d8c2eee64b99eb0b759ec6935860dc7f0",
+    "solution_export": "0105638480881096ba4f1e9bf1b95b88a2625360ec22cbd853c214df2bfc4b9d",
+    "spec_closure": "0ca53991220f472ec173b80658e0cba5d49794f713e0c16f596fb171b3cc61fb"
+   },
+   "request": {
+    "impl": "Steps.Regexp.Escape.V2_0_0.Table.escape",
+    "module": "regexp.escape",
+    "proof": "StepsProof.Regexp.Escape.V2_0_0.Table.escape",
+    "shape": "abi",
+    "version": "2.0.0"
+   }
+  },
   "semver.compare@1.1.0/contract": {
    "digests": {
     "impl_sources": "bc0cdd4d8ca113f12b4b0f7d00f43198a9b48d60d9e2c0a04c5dede3bd20b959",

@@ -38,6 +38,11 @@ admitted() { # VERSION OP…: the lines, as EREs
     shift
     printf "ADMITTED %s@$version\n" "$@" | sed 's/\./\\./g'
 }
+# The later versions of the operations, registry order.
+later() {
+    admitted 1.1.0 "${ops[@]}"
+    admitted 2.0.0 regexp.escape
+}
 # The profiles' lines (U10 B2: the published entries, then the previews, registry order each).
 profiles() {
     printf '%s\n' 'ADMITTED crates:base64@0\.22\.1@1\.0\.0' 'ADMITTED cpython:base64@3\.14@1\.0\.0' \
@@ -70,7 +75,7 @@ launch() {
     s=$(date +%s)
     FVDEP_CACHE=$cache "$bin" admit . >"$logs/launch.out" 2>"$logs/launch.err"
     echo $? >"$logs/launch.rc"
-    judge launch 0 "$(admitted 1.0.0 "${ops[@]}"; admitted 1.1.0 "${ops[@]}"; profiles)" "$s"
+    judge launch 0 "$(admitted 1.0.0 "${ops[@]}"; later; profiles)" "$s"
 }
 proof_failures() {
     local s lib=$logs/lib bad
@@ -94,7 +99,7 @@ proof_failures() {
     echo $? >"$logs/proof-failures.rc"
     judge proof-failures 1 "$(admitted 1.0.0 "${ops[@]:0:4}")
 REFUSED semver\.parse@1\.0\.0: proof build failed \(FvdepProofs/Bad/Compile\.lean:[0-9]+: .+\)
-$(admitted 1.0.0 "${ops[@]:5}"; admitted 1.1.0 "${ops[@]}"; profiles)" "$s"
+$(admitted 1.0.0 "${ops[@]:5}"; later; profiles)" "$s"
 }
 # B10: a relative FVDEP_CACHE resolving inside `<dir>` (here `<dir>` = the working directory) →
 # exit 2 + the overlap line alone, nothing created (refused before any effect).

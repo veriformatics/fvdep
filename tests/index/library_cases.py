@@ -885,15 +885,19 @@ def register_cli_schema(ctx: Any) -> None:
                "root keys")
         ctx.eq(value["schema"], 2, "schema")
         ctx.eq(value["toolchain"], TC, "toolchain")
-        ctx.eq([(x["id"], x["version"]) for x in value["operations"]],
-               [(id_, v) for id_ in ctx.fx.LAUNCH for v in ("1.0.0", "1.1.0")], "(id, version) order")
+        versions = [(id_, v) for id_ in ctx.fx.LAUNCH for v in ("1.0.0", "1.1.0", "2.0.0")
+                    if v != "2.0.0" or id_ == "regexp.escape"]
+        ctx.eq([(x["id"], x["version"]) for x in value["operations"]], versions, "(id, version) order")
         for item in value["operations"]:
             ctx.eq(set(item), {"compat", "digest", "id", "obligations", "version"}, "operation fields")
             ctx.eq(bool(re.fullmatch(r"[0-9a-f]{64}", item["digest"])), True, "digest shape")
-            # 1.1.0 (contract U14): the same behaviour as 1.0.0 (proven), one obligation, two with an ABI shape.
+            # From 1.1.0 on (contract U14): one obligation, two with an ABI shape. 1.1.0 = the same behaviour as
+            # 1.0.0 (proven); regexp.escape@2.0.0 = another type, no compat (contract U20 V2 + V3).
             names, compat = ctx.fx.OBLIGATIONS[item["id"]], None
+            if item["version"] != "1.0.0":
+                shaped = item["id"].startswith("base64.") or item["version"] == "2.0.0"
+                names = ["oneResult", "oneResultBytes"][:2 if shaped else 1]
             if item["version"] == "1.1.0":
-                names = ["oneResult", "oneResultBytes"][:2 if item["id"].startswith("base64.") else 1]
                 compat = {"axioms": [], "status": "proven", "version": "1.0.0"}
             ctx.eq(item["compat"], compat, "compat")
             ctx.eq(item["obligations"], [{"name": n, "status": "proven", "axioms": []} for n in names],
@@ -946,7 +950,7 @@ def register_cli_schema(ctx: Any) -> None:
                   for o in x["operations"]]) for x in value["profiles"]],
                launch, "launch profile entries")
         # Contract U10 C3: n = operations + profile rows.
-        ctx.eq(obs.proc.stdout, f"Wrote index.json ({2 * len(ctx.fx.LAUNCH) + len(launch)} entries)\n".encode(),
+        ctx.eq(obs.proc.stdout, f"Wrote index.json ({len(versions) + len(launch)} entries)\n".encode(),
                "one stdout line + count")
         for row in value["profiles"]:
             ctx.eq(set(row), {"area", "artifact", "digest", "id", "module", "notes", "operations",

@@ -28,7 +28,7 @@ def main() -> int:
     with (HERE / "MANIFEST.tsv").open(newline="") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     assert rows and len(rows) == len(CASES) and {r["id"] for r in rows} == CASES.keys(), "MANIFEST vs cases"
-    assert all(r["unit"] in {"U14", "U15", "U16", "U17", "U18"} and
+    assert all(r["unit"] in {"U14", "U15", "U16", "U17", "U18", "U20"} and
                r["status"] in {"merged", "unmerged", "stage:steps"} for r in rows), "bad unit or status"
     selected = [r["id"] for r in rows if (not args.merged or r["status"] == "merged")
                 and (not args.unit or r["unit"] in args.unit)

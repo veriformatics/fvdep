@@ -1691,7 +1691,8 @@ plant_statements() {
     cp tests/statements/planted/Library.lean Fvdep/Planted.lean
     cp tests/statements/planted/Needs.lean steps/Statements/Planted.lean
     printf 'import Statements.Planted\n' >>steps/Statements.lean
-    sed -i -e '1i import Fvdep.Planted' -e 's/Fvdep\.Registry\.Regexp\.Escape\.V1_1_0\.entry\]$/& ++ Fvdep.Planted.entries/' \
+    # The last entry of the operations list, whichever it is.
+    sed -i -e '1i import Fvdep.Planted' -e '/^def modules /,/\]$/s/\.entry\]$/& ++ Fvdep.Planted.entries/' \
         Fvdep/Registry.lean
 }
 probe statements plant_statements \

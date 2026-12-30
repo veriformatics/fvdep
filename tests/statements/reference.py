@@ -72,11 +72,23 @@ def escape(text: str) -> str:
             return f"\\x{ord(c):02x}"
         if c in "\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" or "\u2000" <= c <= "\u200a":
             return f"\\u{ord(c):04x}"
+        if "\ud800" <= c <= "\udfff":  # half of a pair, without its other half
+            return f"\\u{ord(c):04x}"
         return c
     return "".join(char(i, c) for i, c in enumerate(text))
 
 
-def answer(op: str, args: list[Any]) -> str | Version | None:
+def units(text: str) -> list[int]:
+    """The UTF-16 code units of a text, or of a string with a lone surrogate."""
+    raw = text.encode("utf-16-le", "surrogatepass")
+    return [raw[i] | raw[i + 1] << 8 for i in range(0, len(raw), 2)]
+
+
+def string(code_units: list[int]) -> str:
+    return b"".join(u.to_bytes(2, "little") for u in code_units).decode("utf-16-le", "surrogatepass")
+
+
+def answer(op: str, args: list[Any]) -> str | Version | list[int] | None:
     if op.startswith("base64.encode"):
         return encode(bytes.fromhex(args[0]), op.endswith("_url"))
     if op.startswith("base64.decode"):
@@ -87,7 +99,8 @@ def answer(op: str, args: list[Any]) -> str | Version | None:
         a, b = map(precedence, args)
         return "lt" if a < b else "gt" if a > b else "eq"
     assert op == "regexp.escape", op
-    return escape(args[0])
+    # From 2.0.0 on, a string is its code units.
+    return units(escape(string(args[0]))) if isinstance(args[0], list) else escape(args[0])
 
 
 def example_args(example: dict) -> list[Any]:
@@ -99,6 +112,8 @@ def example_args(example: dict) -> list[Any]:
         return [given.encode().hex()]
     if form == "text":
         return [given]
+    if form == "utf16":
+        return [units(given)]
     if form == "args":
         return given
     assert form == "versions" and len(given) == 2, f"no input: {example}"
@@ -124,6 +139,14 @@ def generated(op: str, rng: random.Random) -> list[list[Any]]:
         edges = "\x85\xa0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000\ufeff雪🦋\U0010ffff"
         chars = "".join(map(chr, range(128))) + edges
         return [[s] for s in ["", chars, *chars, *("".join(rng.choices(chars, k=k)) for k in range(64))]]
+
+    if op == "regexp.escape units":
+        halves = ["\ud800", "\udbff", "\udc00", "\udfff", "\ud83d", "\ude00"]
+        pairs = [[ord(a), ord(b)] for a in halves for b in halves]
+        near = [0x24, 0x30, 0x61, 0x5F, 0x0A, 0x20, 0xA0, 0x2028, 0xD7FF, 0xE000, 0xFEFF, 0xFFFF]
+        rows = [[u] for u in [*near, *map(ord, halves)]] + pairs + [[n, *p, m] for p in pairs for n in near for m in near]
+        rows += [[rng.choice([*near, *map(ord, halves), rng.randrange(65536)]) for _ in range(k)] for k in range(200)]
+        return [[row] for row in rows] + [[units(text)] for [text] in generated("regexp.escape", rng)]
 
     versions = ["0.0.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
                 "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.0+001", "1.0.0--",

@@ -231,6 +231,28 @@ def the_pictures() -> None:
     drawn = page.figure("semver.parse", [{"args": ["1.0.0-beta.2+05"], "answer": V}, {"args": ["1.0.0"], "answer": V | {"pre": [], "build": []}},
                                          {"args": ["01.0.0-beta.2+05.06"], "refused": True}])
     assert drawn and len(drawn["pieces"]) == 11 and page.figure("a.b", []) is None, drawn
+    # A string of code units: the longest one that is a text, whatever longer one is not.
+    drawn = page.figure("regexp.escape@2", [{"args": [[0x24, 0xD83D, 0xDE00]], "answer": [0x5C, 0x24, 0xD83D, 0xDE00]}, {"args": [[0x24]], "answer": [0x5C, 0x24]},
+                                            {"args": [[0x24, 0x24, 0x24, 0xD83D]], "answer": [*[0x5C, 0x24] * 3, *b"\\ud83d"]}])
+    assert drawn == {"kind": "characters", "pieces": [{"from": "$", "to": "\\$"}, {"from": "\U0001f600", "to": "\U0001f600"}]}, drawn
+
+
+@case
+def a_string_of_code_units() -> None:
+    assert page.shown("List UInt16", [0x61, 0xD83D, 0xDE00, 0x0A]) == {"kind": "text", "text": "a\U0001f600\n"}
+    assert page.shown("(List UInt16)", []) == {"kind": "text", "text": ""}
+    # A half without its other half: at the end, before another first half, in the wrong order.
+    assert page.shown("List UInt16", [0x61, 0x62, 0xD83D]) == {"kind": "units", "parts": [{"text": "ab"}, {"unit": "D83D"}]}
+    assert page.shown("List UInt16", [0xD83D, 0xD83D, 0xDE00])["parts"] == [{"unit": "D83D"}, {"text": "\U0001f600"}]
+    assert page.shown("List UInt16", [0xDE00, 0xD83D])["parts"] == [{"unit": "DE00"}, {"unit": "D83D"}]
+
+
+@case
+def the_kind_of_a_program() -> None:
+    kinds = {"regexp.escape@1.1.0/table": "regexp.escape", "regexp.escape@2.0.0": "regexp.escape@2", "regexp.escape@2.10.3/x": "regexp.escape@2",
+             "regexp.escape@20.0.0": "regexp.escape", "base64.encode_url@2.0.0": "base64.encode_url"}
+    assert {key: measure.kind(key) for key in kinds} == kinds
+    assert measure.CASES.keys() == measure.KINDS.keys() == measure.MEMORY.keys() == page.CASES.keys() == page.INPUTS.keys() == page.FIRST.keys()
 
 
 @case
@@ -386,6 +408,8 @@ def every_sheet() -> None:
     data, wrong, hidden = page.made()
     assert not wrong and not [line for line in hidden if speed.ALPHABET in line], (wrong, hidden)
     for sheet in data["sheets"]:
+        linked = sorted(set(re.findall(r'"file": "([^"]+)"', json.dumps(sheet))))  # each one a link of the page
+        assert not (gone := [path for path in linked if not (ROOT / path).is_file()]), gone
         names = [o["name"] for o in sheet["only"]]
         assert names == ["oneResult", "oneResultBytes"][:2 if sheet["bytesForm"] else 1], names
         blocks = sheet["statement"]["blocks"] + sheet["statement"]["bytes"]

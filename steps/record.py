@@ -188,7 +188,12 @@ def examples(one: series.Series, spec: dict[str, dict[str, Any]], at: Path, env:
         if form == "versions":
             parser = f"semver.parse@{one.version}"
             return [r["answer"] for r in answers(parser, spec[parser]["spec"], [[t] for t in given], at, env)]
-        return given if form == "args" else [given.encode().hex() if form == "utf8" else given]
+        if form == "args":
+            return given
+        if form == "utf16":
+            units = given.encode("utf-16-le")
+            return [[int.from_bytes(units[i:i + 2], "little") for i in range(0, len(units), 2)]]
+        return [given.encode().hex() if form == "utf8" else given]
 
     rows = answers(one.key, spec[one.key]["spec"], [args(e) for e in one.examples], at, env)
     refuses = spec[one.key]["type"].rsplit("→ ", 1)[-1].startswith("Option ")

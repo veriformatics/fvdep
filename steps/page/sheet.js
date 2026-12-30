@@ -40,6 +40,8 @@ const label = (text) => { const m = text.match(/^([\d,]+) (.+)$/); return m ? [h
 /** A value that goes into a program or comes out of it. */
 function value(v) {
   if (v.kind === "word") return v.text === "refused" ? h("span", { class: "refused" }, icon(CROSS, 13), "refused") : v.text;
+  // A string with a code unit that is no character: half of one, without its other half.
+  if (v.kind === "units") return code(v.parts.map((p) => p.unit ? h("span", { class: "half", title: "one half of a character" }, sr("(code unit "), p.unit, sr(")")) : visible(p.text)));
   if (v.kind === "bytes") {
     return v.hex ? [code(v.hex), v.text ? h("small", {}, " “" + v.text + "”") : null] : h("span", { class: "nothing" }, "no bytes");
   }
@@ -194,8 +196,11 @@ function reasons(s) {
   return files.length ? [" Lean proves why each part is needed: ", files.map((file, i) => [i ? ", " : "", fileLink({ file })]), "."] : null;
 }
 
+/** A name that can go on in the next line before a capital letter. */
+const broken = (name) => name.split(/(?=[A-Z])/).map((part, i) => [i ? h("wbr") : null, part]);
+
 const words = (s) => s.statement.words.length ? h("section", { class: "words" }, h("h3", {}, "Words in the statement"), s.statement.words.map((w) =>
-  h("details", { id: "def-" + w.name }, h("summary", {}, code(w.name), h("span", {}, prose(w.doc))), h("pre", {}, h("code", {}, lean(w.lean, { link: wordLink(s) })))))) : null;
+  h("details", { id: "def-" + w.name }, h("summary", {}, code(broken(w.name)), h("span", {}, prose(w.doc))), h("pre", {}, h("code", {}, lean(w.lean, { link: wordLink(s) })))))) : null;
 
 const about = (s) => h("section", { class: "notes" }, h("h3", {}, "Notes in the contract"), h("p", {}, "The contract is the Lean file of this specification: ", fileLink(s), ".", reasons(s)), h("div", { class: s.about.join("").length > 700 && "long" }, s.about.map((p) => h("p", {}, prose(p)))));
 

@@ -1,0 +1,84 @@
+schema = 1
+
+[Correct]
+lead = "When is a program correct?"
+
+[[Correct.sentence]]
+lean = "escape [] = [] ∧"
+says = "The result for the empty string is the empty string."
+
+[[Correct.sentence]]
+lean = "∀ first rest, escape (first :: rest) = if isAsciiLetterOrDigit first then code first ++ (characters rest).flatMap written"
+says = "For any other string, when the first code unit is an ASCII letter or an ASCII digit, write it as its code. Then write all the other characters in the same order, by the rules below."
+
+[[Correct.sentence]]
+lean = "else (characters (first :: rest)).flatMap written"
+says = "Otherwise, write all the characters in the same order, by the rules below."
+
+[CorrectBytes]
+lead = "When is a program over byte arrays correct?"
+
+[[CorrectBytes.sentence]]
+lean = "(∃ program, Correct program ∧"
+says = "There is a correct program over strings, and the next sentence compares the two programs."
+
+[[CorrectBytes.sentence]]
+lean = "∀ string, escape (Fvdep.Abi.V1_1_0.bytesOf string) = some (Fvdep.Abi.V1_1_0.bytesOf (program string))) ∧"
+says = "For the bytes of each string, the program over byte arrays gives the bytes of the string that the correct program gives. The bytes of a string are two for each code unit, the low byte first."
+
+[[CorrectBytes.sentence]]
+lean = "∀ input, input.size % 2 = 1 → escape input = none"
+says = "It refuses each input with an odd number of bytes."
+
+[characters]
+lead = "What are the characters of a string?"
+
+[[characters.sentence]]
+lean = "| first :: second :: rest => if isLeading first && isTrailing second then [first, second] :: characters rest"
+says = "When the first code unit is a leading surrogate and the second one is a trailing surrogate, the two are one character. The characters of the rest come next."
+
+[[characters.sentence]]
+lean = "else [first] :: characters (second :: rest)"
+says = "Otherwise, the first code unit is a character by itself. The characters of all the code units after it come next."
+
+[[characters.sentence]]
+lean = "| [last] => [[last]]"
+says = "A single code unit is a character by itself."
+
+[[characters.sentence]]
+lean = "| [] => []"
+says = "The empty string has no characters."
+
+[written]
+lead = "How is a character written? The first rule that fits decides."
+
+[[written.sentence]]
+lean = "| [unit] => if syntaxSigns.contains unit then ascii ['\\\\'] ++ [unit]"
+says = "One of the signs ^ $ \\ . * + ? ( ) [ ] { } | and /: a backslash, then the sign."
+
+[[written.sentence]]
+lean = "else match controls.lookup unit with | some letter => ascii ['\\\\', letter]"
+says = "A tab, a line feed, a vertical tab, a form feed or a carriage return: a backslash, then its letter (t, n, v, f or r)."
+
+[[written.sentence]]
+lean = "| none => if otherSigns.contains unit || spaces.contains unit || isSurrogate unit then code unit"
+says = "One of the signs , - = < > # & ! % : ; @ ~ ' ` and \", a space or a line end (U+0020, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 or U+FEFF), or a surrogate without its partner: the code of the code unit."
+
+[[written.sentence]]
+lean = "else [unit]"
+says = "Every other character of one code unit stays as it is."
+
+[[written.sentence]]
+lean = "| pair => pair"
+says = "A character of two code units stays as it is."
+
+[code]
+lead = "What is the code of a code unit?"
+
+[[code.sentence]]
+lean = "ascii ((if unit < 256 then \"\\\\x\" else \"\\\\u\").toList ++"
+says = "A backslash and an x when the value is below 256, or a backslash and a u when it is 256 or more."
+
+[[code.sentence]]
+lean = "Nat.toDigits 16 unit.toNat)"
+says = "Then the value in lowercase hexadecimal digits. The code units that this contract writes as codes have two digits after x and four after u."

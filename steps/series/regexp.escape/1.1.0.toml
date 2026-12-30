@@ -9,7 +9,7 @@ examples = [
     { text = "$5.00", note = "A backslash comes before $ and before the dot." },
     { text = "a+b", note = "At the start, an ASCII letter or digit becomes its code." },
     { text = "(a b)", note = "A space becomes its code." },
-    { text = "\n", note = "A line end becomes a backslash and the letter n." },
+    { text = "\n", note = "A line feed becomes a backslash and the letter n." },
     { text = "é", note = "This character is not special, and it stays as it is." },
 ]
 

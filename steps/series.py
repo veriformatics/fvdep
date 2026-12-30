@@ -24,7 +24,7 @@ ROOT = HERE.parent
 SERIES = {"schema", "title", "short", "standard", "link", "constant", "examples"}
 STEP = {"slug", "module", "shape", "title", "idea", "why", "learn"}
 RETIRED = {"slug", "reason", "commit"}
-FORMS = {"text": str, "utf8": str, "bytes": str, "versions": list, "args": list}
+FORMS = {"text": str, "utf8": str, "utf16": str, "bytes": str, "versions": list, "args": list}
 
 
 class Bad(Exception):

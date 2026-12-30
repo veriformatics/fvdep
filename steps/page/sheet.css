@@ -56,6 +56,7 @@ th, td, caption { padding: 0; text-align: inherit; vertical-align: top; }
 .line { display: block; min-height: 1em; }
 .nothing { color: var(--steel); }
 .unseen { color: var(--blue); opacity: .75; }
+.half { padding: 0 .3em; margin: 0 .1em; border: 1px dashed var(--blue); border-radius: 3px; font-size: .85em; }
 .refused { color: var(--literal); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .proven { color: var(--signal); display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
 
@@ -308,7 +309,7 @@ aside { padding: 18px 0 24px 26px; }
 aside > div { position: sticky; top: calc(var(--nav) + var(--head) + 64px); }
 .thought + .more { margin-top: 15px; }
 .against { margin-top: 15px; }
-.against dl { display: grid; grid-template-columns: max-content 1fr; margin-top: 4px; font-size: 14px; border-top: 1px solid var(--line); }
+.against dl { display: grid; grid-template-columns: fit-content(58%) minmax(0, 1fr); margin-top: 4px; font-size: 14px; border-top: 1px solid var(--line); }
 .against :is(dt, dd) { padding-block: 4px; border-bottom: 1px solid var(--line); line-height: 1.4; }
 .against dd { text-align: right; padding-left: 18px; color: var(--steel); }
 aside h3 + p { margin-top: 2px; }
@@ -430,10 +431,11 @@ aside h3 small { font-size: 13px; }
 }
 /* A phone: one column, and the code gets its whole width. */
 @media screen and (max-width: 760px) {
-  :root { --code: 12.5px; --lh: 20px; --gutter: 22px; scroll-padding-top: calc(var(--nav) + 12px); }
-  #mast .paper { gap: 0 14px; }
+  :root { --nav: 106px; --code: 12.5px; --lh: 20px; --gutter: 22px; scroll-padding-top: calc(var(--nav) + 12px); }
+  #mast .paper { grid-template-rows: 56px 48px; gap: 0 14px; }
   .brand { font-size: 0; gap: 0; }
-  .place { padding-left: 14px; }
+  .place { padding-left: 14px; font-size: clamp(11.5px, 3.7vw, 13px); }
+  .place strong { white-space: normal; line-height: 1.15; text-wrap: balance; }
   .rail a[href*="@"]:not([href*="/"]) { padding-inline: 10px; }
   .intro { padding-block: 26px 24px; }
   .bits { grid-template-columns: minmax(0, 1fr); font-size: 17px; }

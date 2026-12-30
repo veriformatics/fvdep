@@ -1,7 +1,9 @@
 import Fvdep.Abi.V1_0_0
+import Fvdep.Abi.V1_1_0
 import Fvdep.Base64.Decode.V1_1_0
 import Fvdep.Base64.Encode.V1_1_0
 import Fvdep.Regexp.Escape.V1_1_0
+import Fvdep.Regexp.Escape.V2_0_0
 import Fvdep.Semver.Compare.V1_1_0
 import Fvdep.Semver.Parse.V1_1_0
 import Steps.Base64.Decode.Arrays
@@ -22,6 +24,10 @@ import Steps.Base64.Encode.Words
 import Steps.Regexp.Escape.Common
 import Steps.Regexp.Escape.OnePass
 import Steps.Regexp.Escape.Table
+import Steps.Regexp.Escape.V2_0_0.Arrays
+import Steps.Regexp.Escape.V2_0_0.Reserve
+import Steps.Regexp.Escape.V2_0_0.Runs
+import Steps.Regexp.Escape.V2_0_0.Table
 import Steps.Semver.Compare.Fields
 import Steps.Semver.Parse.Fused
 import Steps.Semver.Parse.OnePass
@@ -70,5 +76,12 @@ def escape : List (String × (List Char → List Char)) :=
     ("regexp.escape@1.1.0/contract", Fvdep.Regexp.Escape.V1_1_0.escape),
     ("regexp.escape@1.1.0/onepass", Steps.Regexp.Escape.OnePass.escape),
     ("regexp.escape@1.1.0/table", Steps.Regexp.Escape.Table.escape)]
+
+def escapeUnits : List (String × (ByteArray → Option ByteArray)) :=
+  [("regexp.escape@2.0.0/arrays", Steps.Regexp.Escape.V2_0_0.Arrays.escape),
+    ("regexp.escape@2.0.0/contract", Fvdep.Abi.V1_1_0.utf16le Fvdep.Regexp.Escape.V2_0_0.escape),
+    ("regexp.escape@2.0.0/reserve", Steps.Regexp.Escape.V2_0_0.Reserve.escape),
+    ("regexp.escape@2.0.0/runs", Steps.Regexp.Escape.V2_0_0.Runs.escape),
+    ("regexp.escape@2.0.0/table", Steps.Regexp.Escape.V2_0_0.Table.escape)]
 
 end Bench.Arms

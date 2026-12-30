@@ -183,8 +183,8 @@ def form(record: dict[str, Any]) -> list[str]:
     wanted = {}
     for one, keys in programs.items():
         for case in record["cases"]:
-            op, name = case.rsplit("/", 1)
-            if op == measure.operation(one):
+            kind, name = case.rsplit("/", 1)
+            if kind == measure.kind(one):
                 wanted |= {f"{key} {name}": case for key in (*keys, f"{one}/null")}
     times, left = record["times"], record["left_out"]
     out += [f"{cell}: measured and left out" for cell in sorted(times.keys() & left.keys())]
@@ -221,8 +221,7 @@ def form(record: dict[str, Any]) -> list[str]:
 
 def hidden(record: dict[str, Any], table: dict[str, dict[str, str]], key: str) -> str | None:
     """S6: why the numbers of this step do not show (None: they do)."""
-    op = measure.operation(key)
-    if op in OTHER_ALPHABET:
+    if measure.kind(key) in OTHER_ALPHABET:
         return ALPHABET
     if key not in record["programs"] or key not in table:
         return NEW
@@ -243,7 +242,7 @@ def load() -> dict[str, Any]:
 
 
 def cell(record: dict[str, Any], one: series.Series, slug: str, name: str) -> Time:
-    return time(record["times"][f"{one.key}/{slug} {name}"], record["cases"][f"{one.id}/{name}"]["calls"])
+    return time(record["times"][f"{one.key}/{slug} {name}"], record["cases"][f"{measure.kind(one.key)}/{name}"]["calls"])
 
 
 def times(record: dict[str, Any], one: series.Series, name: str, reasons: dict[str, str | None]) -> dict[str, Time | str]:

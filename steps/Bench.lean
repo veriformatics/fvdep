@@ -9,7 +9,7 @@ than one process: the inputs, the order, the record.
 - `bench time <program> <case> <dir> [<sweeps>]`: the times of one process.
 - `bench memory <program> <case> <dir>`: the peak memory before and after one first call.
 
-A case is `<operation>/<name>`: its inputs are in `<dir>/<case>.in`, the expected answers in
+A case is `<kind>/<name>`: its inputs are in `<dir>/<case>.in`, the expected answers in
 `<dir>/<case>.out`. Beside the keys of `list`, a program can be `null` (it returns a ready answer),
 `count` (it counts its calls), `wrong` (its answers are wrong) and, for `memory`, `empty` (no
 call) or `block-<bytes>` (so many bytes, written). -/
@@ -147,6 +147,9 @@ def escape : Kind (List Char) (List Char) where
   say text := (String.ofList text).toUTF8
   other text := 'x' :: text
   one inputs := inputs[0]?
+
+/-- `regexp.escape` from 2.0.0 on: a string as the bytes of its 16-bit code units. -/
+def escapeUnits : Kind ByteArray (Option ByteArray) := { decode with programs := Arms.escapeUnits }
 
 /-! ## One process -/
 
@@ -318,11 +321,12 @@ def main (mode name case : String) (dir : FilePath) (fixed : Option Nat) : IO Un
   | "semver.parse" => process parse mode name case dir fixed
   | "semver.compare" => process compare mode name case dir fixed
   | "regexp.escape" => process escape mode name case dir fixed
-  | operation => throw (.userError s!"no operation {operation}")
+  | "regexp.escape@2" => process escapeUnits mode name case dir fixed
+  | kind => throw (.userError s!"no programs of the kind {kind}")
 
 def names : List String :=
   [Arms.encode.map (·.1), Arms.decode.map (·.1), Arms.parse.map (·.1), Arms.compare.map (·.1),
-      Arms.escape.map (·.1)].flatten
+      Arms.escape.map (·.1), Arms.escapeUnits.map (·.1)].flatten
 
 def usage : String :=
   "bench list | answers <case> <dir> | time <program> <case> <dir> [<sweeps>] | " ++

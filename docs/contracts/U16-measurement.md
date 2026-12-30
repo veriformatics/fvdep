@@ -18,10 +18,11 @@ One case = one input class + size of one operation; a panel = one case with ever
 | `semver.parse` | `releases` (8 texts), `identifiers` (12), `long` (4), `refused` (8) | fixed texts in the harness | |
 | `semver.compare` | `releases` (64 pairs), `identifiers` (144), `long` (16) | every ordered pair of the texts above, both sides parsed beforehand | |
 | `regexp.escape` | `prose-32`, `prose-3000`, `prose-300000`; `letters-3000`; `signs-3000` | characters: a prefix of one repeated sentence of 90; small letters alone; six signs + spaces in turn | |
+| `regexp.escape` from 2.0.0 on (kind `regexp.escape@2`) | the same | the same characters as the bytes of their UTF-16 code units, the low byte first | |
 
 - C1 The URL-safe operations are not measured: each time + memory place of their pages says `Not measured for this alphabet` + links to the standard alphabet's sheet; no number, rank or ratio crosses over.
 - C2 Expected answers: base64 = Python's `base64` (strict); the others = the contract's own program.
-- C3 A base64 list step runs behind the contract's byte-array form (`Fvdep.Abi.V1_0_0`): its time holds the conversion; the page says so.
+- C3 A list step of an operation measured over byte arrays (base64, `regexp.escape@2`) runs behind the contract's byte-array form (its ABI shape): its time holds the conversion; the page says so.
 - C4 Units on the page: base64 = one call on that many bytes (of input | of text); parse = one text of the case, its mean over a sweep; compare = one ordered pair, likewise; escape = one call on that many characters. A refused case says `refused` + where the wrong symbol stands.
 - C5 An operation outside this table = `Not measured yet`; it changes no cell of the others.
 

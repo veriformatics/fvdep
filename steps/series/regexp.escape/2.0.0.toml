@@ -1,0 +1,58 @@
+schema = 1
+title = "Escape a JavaScript string for a regular expression"
+short = "An escape sequence replaces each character that can be special in a regular expression."
+standard = "ECMA-262, 17th edition, section 22.2.5.1"
+link = "https://262.ecma-international.org/17.0/#sec-regexp.escape"
+constant = "escape"
+examples = [
+    { utf16 = "", note = "The empty string stays empty." },
+    { utf16 = "$5.00", note = "A backslash comes before $ and before the dot." },
+    { utf16 = "a+b", note = "At the start, an ASCII letter or digit becomes its code." },
+    { utf16 = "(a b)", note = "A space becomes its code." },
+    { utf16 = "\n", note = "A line feed becomes a backslash and the letter n." },
+    { utf16 = "😀", note = "A character of two code units is not special, and it stays as it is." },
+    { args = [[0x2B, 0xD83D]], note = "After the plus sign comes the first half of such a character, without its second half. It becomes its code." },
+]
+
+[[steps]]
+slug = "contract"
+title = "Follow the statement"
+idea = "Split the string into its characters. Write each character by the first rule that fits."
+why = "This is the statement as a program. It is made to be read, not to be fast."
+learn = "Rules in a fixed order"
+
+[[steps]]
+slug = "arrays"
+module = "Steps.Regexp.Escape.V2_0_0.Arrays"
+shape = "abi"
+title = "Byte arrays instead of lists"
+idea = "Read the code units from one byte array, and add the bytes of each written character to the end of another one. The rules are still the ones of the contract."
+why = "The program no longer makes lists of the whole string, of its characters and of the result. In Lean, a list stores each item in a memory cell of its own. A byte array keeps all its bytes side by side."
+learn = "A place that moves through the input, and a proof that it reaches the end"
+
+[[steps]]
+slug = "table"
+module = "Steps.Regexp.Escape.V2_0_0.Table"
+shape = "abi"
+title = "Tables for the ASCII characters"
+idea = "Compute once what each of the 128 ASCII characters becomes, and what its code is. Then look it up. For every other character, a few comparisons show if it becomes its code."
+why = "The program no longer searches the lists of the rules for each character."
+learn = "Work that is done once and used many times"
+
+[[steps]]
+slug = "reserve"
+module = "Steps.Regexp.Escape.V2_0_0.Reserve"
+shape = "abi"
+title = "Ask for memory at the start"
+idea = "Before the first character, ask for twice as much memory as the input has."
+why = "An array that grows moves to a larger block of memory each time it is full. During the copy, both blocks are in use. A result that is at most twice as large as the input never moves."
+learn = "A good guess for the size of the result, before there is a result"
+
+[[steps]]
+slug = "runs"
+module = "Steps.Regexp.Escape.V2_0_0.Runs"
+shape = "abi"
+title = "Copy what stays in one piece"
+idea = "Go past each run of characters that stay as they are, and remember where it started. Before a character that changes, and at the end, copy the whole run at once."
+why = "The program no longer adds these characters one by one. A table says which ASCII characters stay as they are."
+learn = "A second place that waits at the start of what is still to be copied"

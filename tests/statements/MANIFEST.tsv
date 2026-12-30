@@ -14,6 +14,7 @@ consumer.oracle.base64.decode_url	U14	merged
 consumer.oracle.semver.parse	U14	merged
 consumer.oracle.semver.compare	U14	merged
 consumer.oracle.regexp.escape	U14	merged
+consumer.oracle.regexp.escape-units	U20	merged
 series.path	U15	merged
 series.self-contained	U15	merged
 series.examples	U15	merged

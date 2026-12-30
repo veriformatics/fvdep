@@ -20,6 +20,7 @@ Binding source = `.agent/spec.md` `Decisions` (Spec modularity, Domains + deviat
 | `semver.parse@1.0.0` | `Fvdep.Semver.Parse.V1_0_0` | `parse : List Char → Option Fvdep.Semver.Version.V1_0_0.Version` | SemVer 2.0.0 §2, §9, §10 grammar; no `v` prefix, no whitespace |
 | `semver.compare@1.0.0` | `Fvdep.Semver.Compare.V1_0_0` | `compare : Version → Version → Ordering` | SemVer 2.0.0 §11 precedence, extended to the whole type (below) |
 | `regexp.escape@1.0.0` | `Fvdep.Regexp.Escape.V1_0_0` | `escape : List Char → List Char` | ECMA-262 §22.2.5.1 `RegExp.escape` over text (no lone surrogate) |
+| `regexp.escape@2.0.0` | `Fvdep.Regexp.Escape.V2_0_0` | `escape : List UInt16 → List UInt16` | the same over every JavaScript string = 16-bit code units (a lone surrogate = its code `\uHHHH`); white space of Unicode 18.0 |
 
 1.1.0 of each operation = the same function, type + ABI shape (`compat` 1.0.0 proven) in the contract form below: module `…V1_1_0`, same constant name; statement:
 
@@ -30,8 +31,9 @@ Binding source = `.agent/spec.md` `Decisions` (Spec modularity, Domains + deviat
 | `semver.parse@1.1.0` | a version comes back exactly when the text is that version's text | `IsVersion` |
 | `semver.compare@1.1.0` | `.lt` ↔ the first version comes before the second, `.gt` ↔ the second before the first | `Precedes` |
 | `regexp.escape@1.1.0` | the empty text stays empty; else the first character by its own rule, each other one by `written` | `written` |
+| `regexp.escape@2.0.0` | the empty string stays empty; else a letter or digit at the start as its code, each other character by `written` | `characters`, `written` |
 
-Obligations of 1.1.0 = `oneResult` (+ `oneResultBytes` with an ABI shape) alone: 1.0.0's laws hold of the same function (`fvdep show <id>@1.0.0`).
+Obligations of 1.1.0 = `oneResult` (+ `oneResultBytes` with an ABI shape) alone: 1.0.0's laws hold of the same function (`fvdep show <id>@1.0.0`). `regexp.escape@2.0.0` = another type → `compat` none; on every text its result = 1.1.0's (`FvdepProofs.Regexp.Escape.V2_0_0.onText`). A project over texts keeps 1.x; one over JavaScript strings pins 2.0.0.
 
 Shared type module `Fvdep.Semver.Version.V1_0_0`: `inductive Ident | num (n : Nat) | alnum (s : List Char)`; `structure Version where major minor patch : Nat; pre : List Ident; build : List (List Char)` (deriving `DecidableEq`, `Repr`).
 
@@ -56,12 +58,15 @@ Beside the library, in package `steps/` (no entry's identity covers it):
 - `steps/page/data.js` = the page of all these files: `python3 -I steps/page.py --write`.
 - Check: `(cd steps && lake build Statements statements) && python3 -I steps/sentences.py` (its record `steps/records/statements.json`: `bash tools/update-steps.sh statements`), `python3 -I steps/series.py` (the steps' proofs + the examples' answers: `bash tools/update-steps.sh <operation>@<version>/contract`), `python3 -I steps/page.py --check`.
 
-## C ABI shapes (shape `abi` statement: `@<impl> = Fvdep.Abi.V1_0_0.<shape> @<spec constant>`)
+## C ABI shapes (shape `abi` statement: `@<impl> = <the entry's shape, Fvdep.Abi.V<x>_<y>_<z>.<shape>> @<spec constant>`)
 
 Module `Fvdep.Abi.V1_0_0`; whole domain, lossless (Decisions C ABI):
 - `encoder : (List UInt8 → List Char) → ByteArray → ByteArray` = `fun f b => (String.ofList (f b.toList)).toUTF8` (base64 encode ops).
 - `decoder : (List Char → Option (List UInt8)) → ByteArray → Option ByteArray` = `fun f b => (String.fromUTF8? b).bind fun s => (f s.toList).map fun l => ⟨l.toArray⟩` (base64 decode ops; bytes that are not UTF-8 = rejected, inside the statement).
 - C side = bytes in, bytes out: (pointer, length) buffers, no other conversion outside the statement. Launch C library = base64 (encode + decode at least) with Rust, Python + Node bindings.
+
+Module `Fvdep.Abi.V1_1_0` (strings of 16-bit code units; `build-lib` does not take it yet):
+- `utf16le : (List UInt16 → List UInt16) → ByteArray → Option ByteArray` = `fun f b => (stringOf b.data.toList).map fun string => bytesOf (f string)` (`regexp.escape@2.0.0`): two bytes per code unit, the low byte first; an odd number of bytes = rejected; a lone surrogate, 0 + 0xFEFF = code units like all others (no byte order mark, no end mark).
 
 ## Registry (how the library declares entries; fixture libraries follow it)
 

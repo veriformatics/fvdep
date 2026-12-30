@@ -36,7 +36,8 @@ DRIFT = 1.20  # the control program's largest / smallest median past it: the mac
 BLOCK = 8 << 20
 LIMIT = 60  # seconds for one process
 
-# Operation → its cases. A case = <operation>/<name>; its sweep = every input once.
+# Kind → its cases. A kind = an operation, or a major version of one whose programs take other values (`kind`). A case =
+# <kind>/<name>; its sweep = every input once.
 CASES = {
     "base64.encode": ("32", "3000", "300001", "12000000"),
     "base64.decode": ("valid-44", "valid-4000", "valid-400004", "valid-16000000", "last-44", "last-4000", "last-400004",
@@ -44,9 +45,10 @@ CASES = {
     "semver.parse": ("releases", "identifiers", "long", "refused"),
     "semver.compare": ("releases", "identifiers", "long"),
     "regexp.escape": ("prose-32", "prose-3000", "prose-300000", "letters-3000", "signs-3000"),
+    "regexp.escape@2": ("prose-32", "prose-3000", "prose-300000", "letters-3000", "japanese-3000", "signs-3000"),
 }
 MEMORY = {"base64.encode": "300001", "base64.decode": "valid-400004", "semver.parse": "long", "semver.compare": "long",
-          "regexp.escape": "prose-300000"}
+          "regexp.escape": "prose-300000", "regexp.escape@2": "prose-300000"}
 # Where a step that only asks for its memory once can show it (M5).
 MORE_MEMORY = {("base64.encode", "arrays"): "12000000", ("base64.encode", "reserve"): "12000000",
                ("base64.decode", "arrays"): "valid-16000000", ("base64.decode", "reserve"): "valid-16000000"}
@@ -64,6 +66,7 @@ TEXTS = {
 CHARACTERS = {
     "prose": "The price is $5.00 (or 4,50 €) - see https://example.com/a?b=c#d [note 1]: *new*, + tax\n\u00a0\U0001f600",
     "letters": "abcdefghijklmnopqrstuvwxyz",
+    "japanese": "吾輩は猫である。名前はまだ無い。",
     "signs": "$[\n- \u2028",
 }
 
@@ -84,7 +87,7 @@ def programs() -> dict[str, dict[str, str]]:
                json.loads((series.ROOT / "index.json").read_text(encoding="utf-8"))["operations"]}
     out = {}
     for one in series.load():
-        for step in one.steps if one.id in CASES else ():
+        for step in one.steps if kind(one.key) in CASES else ():
             constant = f"{step.module}.{one.constant}" if step.module else spec[one.key]
             files = {"constant": constant.encode(), "shape": step.shape.encode(), "contract": entries[one.key].encode()}
             if step.module:
@@ -98,36 +101,41 @@ def harness() -> str:
     return series.digest("fvdep/steps-harness/1", {name: (series.HERE / name).read_bytes() for name in HARNESS})
 
 
-def operation(key: str) -> str:
-    return key.split("@")[0]
+def kind(key: str) -> str:
+    """The kind of a series or a program, by its key: regexp.escape@1.1.0/table → regexp.escape, the same operation from
+    2.0.0 on → regexp.escape@2."""
+    op, version = key.split("/")[0].split("@")
+    own = f"{op}@{version.split('.')[0]}"
+    return own if own in KINDS else op
 
 
-KINDS = {  # operation → its table in Bench/Arms.lean: name, type of a program, the program as this type
+KINDS = {  # kind → its table in Bench/Arms.lean: name, type of a program, the program as this type
     "base64.encode": ("encode", "ByteArray → ByteArray", "Fvdep.Abi.V1_0_0.encoder {}"),
     "base64.decode": ("decode", "ByteArray → Option ByteArray", "Fvdep.Abi.V1_0_0.decoder {}"),
     "semver.parse": ("parse", "List Char → Option Version", "{}"),
     "semver.compare": ("compare", "Version × Version → Ordering", "fun pair => {} pair.1 pair.2"),
     "regexp.escape": ("escape", "List Char → List Char", "{}"),
+    "regexp.escape@2": ("escapeUnits", "ByteArray → Option ByteArray", "Fvdep.Abi.V1_1_0.utf16le {}"),
 }
 
 
 def arms(table: dict[str, dict[str, str]]) -> str:
     """Bench/Arms.lean: a pure function of the keys, constants + shapes."""
-    def body(op: str, row: dict[str, str]) -> str:
-        return row["constant"] if row["shape"] == "abi" else KINDS[op][2].format(row["constant"])
+    def body(of: str, row: dict[str, str]) -> str:
+        return row["constant"] if row["shape"] == "abi" else KINDS[of][2].format(row["constant"])
 
-    imports = {row["constant"].rsplit(".", 1)[0] for row in table.values()} | {"Fvdep.Abi.V1_0_0"}
+    imports = {row["constant"].rsplit(".", 1)[0] for row in table.values()} | {"Fvdep.Abi.V1_0_0", "Fvdep.Abi.V1_1_0"}
     out = [f"import {module}\n" for module in sorted(imports)]
     out.append("\n/-! The programs that the measuring program holds, by their keys. This file comes from the series\n"
                "files: `python3 -I steps/measure.py arms --write`. -/\n\nnamespace Bench.Arms\n\n"
                "open Fvdep.Semver.Version.V1_0_0\n")
-    for op, (name, kind, _) in KINDS.items():
+    for of, (name, type_, _) in KINDS.items():
         rows: list[str] = []
         for key, row in table.items():
-            if operation(key) == op:
-                line = f'{"    " if rows else "  ["}("{key}", {body(op, row)})'
+            if kind(key) == of:
+                line = f'{"    " if rows else "  ["}("{key}", {body(of, row)})'
                 rows.append(line if len(line) < 100 else line.replace(", ", ",\n      ", 1))
-        out.append(f"\ndef {name} : List (String × ({kind})) :=\n" + ",\n".join(rows) + "]\n")
+        out.append(f"\ndef {name} : List (String × ({type_})) :=\n" + ",\n".join(rows) + "]\n")
     return "".join(out) + "\nend Bench.Arms\n"
 
 
@@ -168,28 +176,28 @@ def inputs(at: Path) -> dict[str, dict[str, Any]]:
     if base64.b64encode(data[:32]) != b"+64nQycYS9jEQsX43oIEecSoSYH7+nG2f6PLfaCoLIA=":
         raise Stop("another stream of bytes")
     out = {}
-    for op, names in CASES.items():
-        (at / op).mkdir(parents=True, exist_ok=True)
+    for of, names in CASES.items():
+        (at / of).mkdir(parents=True, exist_ok=True)
         for name in names:
             calls, answer = 1, None
-            if op == "base64.encode":
+            if of == "base64.encode":
                 given = data[:int(name)]
                 answer = base64.b64encode(given)
-            elif op == "base64.decode":
+            elif of == "base64.decode":
                 given, answer = encoded(name, data)
-            elif op == "regexp.escape":
-                kind, size = name.split("-")
-                part = CHARACTERS[kind]
-                given = (part * (int(size) // len(part) + 1))[:int(size)].encode()
+            elif of in ("regexp.escape", "regexp.escape@2"):  # the same characters in UTF-8 | in UTF-16, low byte first
+                text, size = name.split("-")
+                part = CHARACTERS[text]
+                given = (part * (int(size) // len(part) + 1))[:int(size)].encode("utf-8" if of == "regexp.escape" else "utf-16-le")
             else:
                 given = "\n".join(TEXTS[name]).encode()
-                calls = len(TEXTS[name]) ** (2 if op == "semver.compare" else 1)
-            (at / op / f"{name}.in").write_bytes(given)
-            told = bench("answers", f"{op}/{name}", str(at)) if answer is None else answer + b"\n"
-            if op == "semver.parse" and told.splitlines().count(b"none") != (calls if name == "refused" else 0):
-                raise Stop(f"{op}/{name}: texts of another kind")
-            (at / op / f"{name}.out").write_bytes(told)
-            out[f"{op}/{name}"] = {"calls": calls, "input": hashlib.sha256(given).hexdigest(),
+                calls = len(TEXTS[name]) ** (2 if of == "semver.compare" else 1)
+            (at / of / f"{name}.in").write_bytes(given)
+            told = bench("answers", f"{of}/{name}", str(at)) if answer is None else answer + b"\n"
+            if of == "semver.parse" and told.splitlines().count(b"none") != (calls if name == "refused" else 0):
+                raise Stop(f"{of}/{name}: texts of another kind")
+            (at / of / f"{name}.out").write_bytes(told)
+            out[f"{of}/{name}"] = {"calls": calls, "input": hashlib.sha256(given).hexdigest(),
                                    "answers": hashlib.sha256(told).hexdigest()}
     return out
 
@@ -228,7 +236,7 @@ def panels(table: dict[str, dict[str, str]]) -> dict[str, list[str]]:
     """Panel (<operation>@<version> <name>) → its programs, `null` among them."""
     out: dict[str, list[str]] = {}
     for key, row in table.items():
-        for name in CASES[operation(key)]:
+        for name in CASES[kind(key)]:
             mine = out.setdefault(f"{key.split('/')[0]} {name}", ["null"])
             if row["shape"] == "abi" or name not in LONG:
                 mine.append(key.split("/")[1])
@@ -239,16 +247,16 @@ def first_calls(table: dict[str, dict[str, str]]) -> dict[str, tuple[str, str]]:
     """M5: cell → program + case; in each panel also no call at all + one that writes 8 MiB."""
     out = {}
     for key in table:
-        op, slug = operation(key), key.split("/")[1]
-        for name in filter(None, (MEMORY[op], MORE_MEMORY.get((op, slug)))):
-            out[f"{key} {name}"] = key, f"{op}/{name}"
+        of, slug = kind(key), key.split("/")[1]
+        for name in filter(None, (MEMORY[of], MORE_MEMORY.get((of, slug)))):
+            out[f"{key} {name}"] = key, f"{of}/{name}"
             for extra in ("empty", f"block-{BLOCK}"):
-                out[f"{key.split('/')[0]}/{extra} {name}"] = extra, f"{op}/{name}"
+                out[f"{key.split('/')[0]}/{extra} {name}"] = extra, f"{of}/{name}"
     return out
 
 
 def left_out(table: dict[str, dict[str, str]]) -> dict[str, str]:
-    return {f"{key} {name}": LEFT_OUT for key, row in table.items() for name in CASES[operation(key)]
+    return {f"{key} {name}": LEFT_OUT for key, row in table.items() for name in CASES[kind(key)]
             if row["shape"] == "fn" and name in LONG}
 
 
@@ -269,7 +277,7 @@ def order(of: dict[str, list[str]], n: int) -> list[tuple[str, list[str]]]:
 def split(panel: str) -> tuple[str, str]:
     """Panel → its series + its case."""
     key, name = panel.split(" ")
-    return key, f"{operation(key)}/{name}"
+    return key, f"{kind(key)}/{name}"
 
 
 def program(key: str, slug: str) -> str:
@@ -304,10 +312,10 @@ def now() -> str:
 def attempt(at: Path) -> tuple[dict[str, Any], str]:
     """The raw record of one attempt + why it is void (nothing: it counts)."""
     table = programs()
-    if bench("list").decode().split() != [key for op in KINDS for key in table if operation(key) == op]:
+    if bench("list").decode().split() != [key for of in KINDS for key in table if kind(key) == of]:
         raise Stop("bench holds other programs than the series files name")
     started, cases, of = now(), inputs(at), panels(table)
-    control = (next(key for key in table if operation(key) == CONTROL[0] and key.endswith("/contract")), "/".join(CONTROL))
+    control = (next(key for key in table if kind(key) == CONTROL[0] and key.endswith("/contract")), "/".join(CONTROL))
 
     sweeps = 1
     while min(numbers("time", *control, at, cases, str(sweeps))[1:4]) < 100_000_000:  # M7: a batch of 100 ms

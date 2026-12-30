@@ -28,7 +28,7 @@ says = "A tab, a line feed, a vertical tab, a form feed or a carriage return: a 
 
 [[written.sentence]]
 lean = "| none => if otherSigns.contains c || spaces.contains c.toNat then code c"
-says = "One of the signs , - = < > # & ! % : ; @ ~ ' ` and \", or one of the 20 white spaces and line ends in the list: the code of the character."
+says = "One of the signs , - = < > # & ! % : ; @ ~ ' ` and \", or a space or a line end (U+0020, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 or U+FEFF): the code of the character."
 
 [[written.sentence]]
 lean = "else [c]"

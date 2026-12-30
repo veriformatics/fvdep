@@ -19,6 +19,7 @@ import FvdepProofs.Registry.Profiles.Npm.Semver.V1_0_0
 import FvdepProofs.Registry.Profiles.Pypi.Pyjwt.V1_0_0
 import FvdepProofs.Registry.Regexp.Escape.V1_0_0
 import FvdepProofs.Registry.Regexp.Escape.V1_1_0
+import FvdepProofs.Registry.Regexp.Escape.V2_0_0
 import FvdepProofs.Registry.Semver.Compare.V1_0_0
 import FvdepProofs.Registry.Semver.Compare.V1_1_0
 import FvdepProofs.Registry.Semver.Parse.V1_0_0
