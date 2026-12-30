@@ -37,12 +37,14 @@ def readAnswer (b : ByteArray) : Option Answer :=
   | some ("fvdep/wasm-c/1", files) =>
     match files.partition (·.1 == "found") with
     | ([(_, found)], rest) =>
-      if rest.all fun f => f.1.startsWith "c/" then
-        some
-          (.made
-            (((String.fromUTF8? found).getD "").splitOn "\n" |>.filter (· != "") |>.map bytesOf)
-            (rest.map fun f => ((f.1.drop 2).toString, f.2)))
-      else none
+      match String.fromUTF8? found with
+      | some names =>
+        if rest.all fun f => f.1.startsWith "c/" then
+          some
+            (.made (names.splitOn "\n" |>.filter (· != "") |>.map bytesOf)
+              (rest.map fun f => ((f.1.drop 2).toString, f.2)))
+        else none
+      | none => none
     | _ => none
   | _ => none
 

@@ -1,8 +1,10 @@
 """Consumer projects, with isolated local library and cache. Lock a template once, copy to mutate."""
 
+import fcntl
 import hashlib
 import json
 import os
+import pickle
 import shutil
 import stat
 import subprocess
@@ -30,6 +32,10 @@ GUARD = '.fvdep-wasm.lock'
 C_GUARD = '.fvdep-build.lock'
 LOCK, MANIFEST = 'fvdep.lock', 'fvdep.toml'
 FVDEP_HANG, HOST_HANG = 3600, 300
+
+
+class Skip(Exception):
+    """A case that this host cannot run: named, never counted as passed."""
 
 
 def canon(value: object) -> bytes:
@@ -254,20 +260,36 @@ class Project:
 
 
 class Lab:
-    def __init__(self, root: Path, cli: Path | None, node: str, seed: int, fault: str = ''):
+    def __init__(self, root: Path, cli: Path | None, node: str, seed: int, fault: str = '', oldest: str = '', tsc: str = ''):
         self.root, self.cli, self.node, self.seed, self.fault = root, cli, node, seed, fault
+        self.oldest, self.tsc = oldest or node, tsc
         self.repo, self.cache = root / 'library', root / 'cache'
-        self.projects: dict[str, Project] = {}
         self.u9 = False
-        self.builds: dict[tuple, object] = {}
-        self.failed: dict[tuple, str] = {}
-        self.pin: str = '7' * 40
         self.env = {'PATH': os.environ['PATH'], 'HOME': os.environ['HOME'], 'LC_ALL': 'C',
                     'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_TERMINAL_PROMPT': '0',
                     'FVDEP_CACHE': str(self.cache), 'FVDEP_LIBRARY_URL': str(self.repo)}
         if not cli:
             self.env.update(PLANT=fault, CONTROL_ROOT=str(root))
             self.env['WASM_TOOLS'] = execute(['lean', '--print-prefix'], ROOT, self.env).code(0).out.strip()
+
+    def once(self, key: tuple, make: Callable):
+        """A value that cases share (a locked project, a build): made by the first one that asks, in whatever process."""
+        (self.root / 'shared').mkdir(exist_ok=True)
+        place = self.root / 'shared' / digest(repr(key).encode())[:16]
+        with place.with_suffix('.lock').open('w') as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            if not place.exists():
+                try:
+                    value = 'made', make()
+                except Exception as exc:
+                    value = 'failed', f"{' '.join(map(str, key))}: {str(exc) or type(exc).__name__}"
+                part = place.with_suffix('.part')
+                part.write_bytes(pickle.dumps(value))
+                part.rename(place)
+        state, value = pickle.loads(place.read_bytes())
+        if state == 'failed':
+            raise AssertionError(value)
+        return value
 
     def directory(self, name: str) -> Path:
         path = self.root / name
@@ -288,32 +310,25 @@ class Lab:
         return res
 
     def library(self) -> str:
-        if self.cli and not self.repo.exists():
-            self.repo.mkdir()
-            for name in LIB:
-                src = ROOT / name
-                if src.is_dir():
-                    shutil.copytree(src, self.repo / name)
-                elif name != 'FvdepPreview' or src.exists():
-                    shutil.copyfile(src, self.repo / name)
-            git(self.repo, 'init', '-q', '--template=', '--initial-branch=main')
-            self.pin = commit(self.repo)
-        return self.pin
+        self.repo.mkdir()
+        for name in LIB:
+            src = ROOT / name
+            if src.is_dir():
+                shutil.copytree(src, self.repo / name)
+            elif name != 'FvdepPreview' or src.exists():
+                shutil.copyfile(src, self.repo / name)
+        git(self.repo, 'init', '-q', '--template=', '--initial-branch=main')
+        return commit(self.repo)
+
+    @property
+    def pin(self) -> str:
+        return self.once(('library',), self.library) if self.cli else '7' * 40
 
     def project(self, kind: str) -> Project:
-        key = ('lock', kind)
-        if key in self.failed:
-            raise AssertionError(self.failed[key])
-        if kind not in self.projects:
-            try:
-                self.projects[kind] = self.lock_project(kind)
-            except Exception as exc:
-                self.failed[key] = f'{kind} fixture: {exc}'
-                raise AssertionError(self.failed[key]) from exc
-        return self.projects[kind]
+        return self.once(('project', kind), lambda: self.lock_project(kind))
 
     def lock_project(self, kind: str) -> Project:
-        pin, repo = self.library(), self.repo
+        pin, repo = self.pin, self.repo
         if kind == 'other' and self.cli:
             repo = self.root / 'third-library'
             shutil.copytree(self.repo, repo)

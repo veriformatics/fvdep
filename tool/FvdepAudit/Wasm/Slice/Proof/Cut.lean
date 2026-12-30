@@ -455,9 +455,27 @@ theorem wanted_exact {sources : List Source} {r : Row} {l : List Bytes}
     · rintro ⟨d, ⟨hd, hx⟩, hu⟩
       exact ⟨d, List.mem_filter.mpr ⟨hd, (hr _).mpr hx⟩, hu⟩
 
-theorem request_exact (files : List File) (rows : List Row) (ns : List Bytes)
+theorem read_form {f : File} {e : Stop} (h : readSource f = .error e) :
+    ∃ path what, e = .form path what := by
+  unfold readSource at h
+  split at h
+  · simp only [Except.error.injEq] at h
+    exact ⟨_, _, h.symm⟩
+  · simp at h
+
+theorem wanted_form {sources : List Source} {r : Row} {e : Stop} (h : wanted sources r = .error e) :
+    ∃ path what, e = .form path what := by
+  unfold wanted at h
+  simp only at h
+  split at h
+  · simp only [Except.error.injEq] at h
+    exact ⟨_, _, h.symm⟩
+  · simp at h
+
+theorem request_ok {files : List File} {rows : List Row} {ns : List Bytes}
     (h : request files rows = .ok ns) :
-    ∃ sources, SourcesS files sources ∧ RequestS sources rows ns := by
+    ∃ sources,
+      files.mapM readSource = .ok sources ∧ SourcesS files sources ∧ RequestS sources rows ns := by
   unfold request at h
   split at h
   · simp at h
@@ -468,7 +486,7 @@ theorem request_exact (files : List File) (rows : List Row) (ns : List Bytes)
       simp only [Except.ok.injEq] at h
       subst h
       have hm := mapM_ok hn
-      refine ⟨sources, sources_exact hs, ?_, fun n => ?_⟩
+      refine ⟨sources, hs, sources_exact hs, ?_, fun n => ?_⟩
       · simpa using firsts_nodup id _
       · rw [mem_firsts_id, List.mem_flatten]
         constructor
@@ -484,5 +502,29 @@ theorem request_exact (files : List File) (rows : List Row) (ns : List Bytes)
             exact List.mem_map.mpr ⟨r, hr, rfl⟩
           obtain ⟨l, hl, he⟩ := List.mem_map.mp there
           exact ⟨l, hl, (wanted_exact he.symm n).mpr hx⟩
+
+theorem request_exact (files : List File) (rows : List Row) :
+    (∀ ns,
+        request files rows = .ok ns →
+          ∃ sources,
+            files.mapM readSource = .ok sources ∧
+              SourcesS files sources ∧ RequestS sources rows ns) ∧
+      ∀ e, request files rows = .error e → ∃ path what, e = .form path what := by
+  refine ⟨fun ns h => request_ok h, fun e h => ?_⟩
+  unfold request at h
+  split at h
+  next hs =>
+    simp only [Except.error.injEq] at h
+    subst h
+    obtain ⟨-, _, -, -, -, hf⟩ := mapM_error hs
+    exact read_form hf
+  next =>
+    split at h
+    next hn =>
+      simp only [Except.error.injEq] at h
+      subst h
+      obtain ⟨-, _, -, -, -, hf⟩ := mapM_error hn
+      exact wanted_form hf
+    next => simp at h
 
 end FvdepAudit.Wasm.Slice.Proof

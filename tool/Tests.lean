@@ -34,6 +34,8 @@ import FvdepIO.Toolchain
 import FvdepIO.Workflow
 import Tests.Wasm
 import Tests.WasmBuild
+import Tests.WasmLoader
+import Tests.WasmPlan
 
 /-! `lake test` driver (contract U1 K3): PASS/FAIL per case, the slowest case, exit = failures.
 Generated cases use a fixed seed (printed; `FVDEP_TEST_SEED` overrides it for exploration), so a
@@ -7469,7 +7471,8 @@ def cases : List (String × (Unit → Bool)) :=
           "export-parse", "toolchain-install", "kernel-steps", "recheck-runner", "sandbox-spawn",
           "step-helper", "project-snapshot", "failure-bundle", "git", "library-store",
           "oracle-driver", "observe-driver", "workflow-io", "lock-receipts", "adapter-step",
-          "c-shim", "c-build", "bindings", "growth-io", "http", "verdict-store"]
+          "c-shim", "c-build", "bindings", "growth-io", "http", "verdict-store", "wasm-build",
+          "wasm-runtime", "wasm-loader"]
       let delivery :=
         ["interpreter", "profile-table", "lean-parser", "runtime", "os", "sha", "toml-parse",
           "sys-shim", "lean-env", "literal", "bwrap", "lean-toolchain", "cache-fs", "kernels",
@@ -11910,8 +11913,8 @@ def trace (answer : FvdepCore.Eff → FvdepCore.Response) :
       | .workflow .clock => ["clock"]
       | .workflow (.outDir ..) => ["outdir"]
       | .workflow (.outMake o) => ["mkdir:" ++ o]
-      | .workflow (.outGuard o) => ["guard:" ++ o]
-      | .workflow (.outRemove o) => ["remove:" ++ o]
+      | .workflow (.outGuard o _) => ["guard:" ++ o]
+      | .workflow (.outRemove o _) => ["remove:" ++ o]
       | .workflow (.outPut o n _) => [s!"put:{o}/{n}"]
       | .snapshot .. => ["snapshot"]
       | _ => []
@@ -11928,14 +11931,13 @@ def entry : FvdepCore.Manifest.Entry :=
       shape := some .abi },
     ["Impl"], ["Proof"], none⟩
 
-/-- A delivered job: its receipt's phase-1 export = `hexOf 'd'`; `--out` = `/o`. -/
-def job : FvdepCore.Workflow.BuildLib.Job :=
+/-- A delivered module: its receipt's phase-1 export = `hexOf 'd'`. -/
+def job : FvdepCore.Workflow.Deliver.Delivered :=
   let c := CheckT.ctxOf .required none
   { c :=
       { c with
         mf := { c.mf with modules := [entry] }
         entries := [entry] }
-    out := "/o"
     e := entry
     receipt :=
       .proof
@@ -11982,15 +11984,18 @@ def answer (cb : FvdepCore.Response) (t : String := "2026-12-04T00:00:00Z") (g :
   | .workflow (.cbuild ..) => cb
   | .workflow .clock => .workflow (.clock t)
   | .workflow (.outMake _) => .workflow (.written (.ok ()))
-  | .workflow (.outGuard _) => .workflow (.guard g)
-  | .workflow (.outRemove _) => .workflow (.written rm)
+  | .workflow (.outGuard ..) => .workflow (.guard g)
+  | .workflow (.outRemove ..) => .workflow (.written rm)
   | .workflow (.outPut _ n _) => .workflow (.written (put n))
   | _ => .done
 
-/-- `afterPhase1` over phase 1's answer `r` (ABI shape `abi`), every later effect by `ans`. -/
+/-- `afterPhase1` over phase 1's answer `r` (ABI shape `abi`), then `build-lib`'s C step into `/o`,
+every later effect by `ans`. -/
 def after (r : Except Oracle.Cause Phase1Out) (ans : FvdepCore.Eff → FvdepCore.Response)
     (abi : Lean.Name := `Fvdep.Abi.V1_0_0.encoder) : List String × Option UInt32 :=
-  trace ans 40 (FvdepCore.Workflow.BuildLib.afterPhase1 h job "Impl.encode" abi "/sys" "/view" r)
+  trace ans 40
+    (Deliver.afterPhase1 h BuildLib.forms job "Impl.encode" abi
+      (BuildLib.cStep h job "/o" ⟨"", "/sys", "/view"⟩) r)
 
 def nb (reason : String) : String := s!"out:NOT BUILT base64.encode@1.0.0: {reason}\n"
 
@@ -20328,6 +20333,8 @@ def main : IO UInt32 := do
                   CLibT.cases ++
                   WasmT.cases ++
                   WasmBuildT.cases ++
+                  WasmLoaderT.cases ++
+                  WasmPlanT.cases ++
                   BuildLibT.cases ++
                   ProfileAlgT.cases ++
                   LifecycleT.cases ++
@@ -20382,6 +20389,7 @@ def main : IO UInt32 := do
               GrowIOT.ioCases ++ GrowIOT.startIoCases ++
               ObserveDriverT.ioCases ++
               WasmBuildT.ioCases ++
+              WasmLoaderT.ioCases ++
               Rules.ioCases ++
               AxiomWalkT.ioCases ++
               JudgeX.ioCases ++

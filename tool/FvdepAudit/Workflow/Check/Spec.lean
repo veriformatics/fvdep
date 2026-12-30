@@ -1115,7 +1115,10 @@ def envelopeS (r : Report) : FvdepCore.Doc.Envelope :=
             x != "bindings" &&
             x != "growth-io" &&
             x != "http" &&
-            x != "verdict-store"
+            x != "verdict-store" &&
+            x != "wasm-build" &&
+            x != "wasm-runtime" &&
+            x != "wasm-loader"
       else [] }
 
 /-- J1 + J2: a stop's envelope — exit 2, the stop's code + detail, the default `result`, the status

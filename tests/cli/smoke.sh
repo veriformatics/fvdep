@@ -187,6 +187,14 @@ case_ "build-lib two --project options" 2 stderr "$build_lib_line" \
     --project a build-lib base64.encode --project b
 here="$tmp/empty" case_ "build-lib outside a project" 2 stderr "$no_project" build-lib base64.encode
 
+# `fvdep build-wasm` (contract U21 B1): its help, a line outside its grammar, no project (tests/wasm: the rest).
+build_wasm_line='Usage: fvdep build-wasm <id>... [--name <name>] [--out <dir>] [--project <dir>]'
+case_ "build-wasm --help" 0 stdout "$build_wasm_line" build-wasm --help
+case_ "help build-wasm" 0 stdout "$build_wasm_line" help build-wasm
+case_ "build-wasm two ids without a name" 2 stderr "$build_wasm_line" \
+    build-wasm base64.encode base64.decode
+here="$tmp/empty" case_ "build-wasm outside a project" 2 stderr "$no_project" build-wasm base64.encode
+
 # `fvdep init` (contract U8 I1 + A3): its help + the usage refusals of a line outside the grammar
 # (a well-formed `init` fetches the library source's head: no such case here)
 init_line='Usage: fvdep init [--development] [--project <dir>]'

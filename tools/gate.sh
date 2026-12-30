@@ -125,7 +125,7 @@ stage() {
 # PROBE_PARTS jobs.
 STAGES='
 tools       lean suites accept library-1 library-2 proof oracle steps probes checks bindings wasm
-lean-build  lean suites accept library-1 library-2 proof oracle steps probes bindings
+lean-build  lean suites accept library-1 library-2 proof oracle steps probes bindings wasm
 lean-style  oracle
 lean-test   lean
 cli         lean
@@ -158,6 +158,7 @@ clib        bindings
 clib-sanitize bindings
 clib-native bindings
 wasm-runtime wasm
+wasm-suite  wasm
 profile-check bindings
 clib-abi    checks
 verification-canaries lean
@@ -192,12 +193,12 @@ tree-clean  lean suites accept library-1 library-2 proof oracle steps probes che
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='acceptance-library-2 steps acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit clib-suite coverage sandbox-suite statements-suite profiles-suite unchanged clib oracle-suite judge-suite sys-suite profile-suite wasm-runtime'
-GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=2 statements=3 statements-suite=2 steps=3'
+GATE_FIRST='acceptance-library-2 steps acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit wasm-suite clib-suite coverage sandbox-suite statements-suite profiles-suite unchanged clib oracle-suite judge-suite sys-suite profile-suite wasm-runtime'
+GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=2 statements=3 statements-suite=2 steps=3 wasm-suite=5'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page page-browser probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime profile-check clib-abi verification-canaries admit index index-history statements steps'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page page-browser probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime wasm-suite profile-check clib-abi verification-canaries admit index index-history statements steps'
 
 # Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -294,14 +295,16 @@ cli() { bash tests/cli/smoke.sh "$root/tool/.lake/build/bin/fvdep"; }
 # The checker loads `FvdepLedger.Rows` at run time (`lake exe` builds its own imports alone) ⇒ the
 # rows' build first: a row edit or plant is checked as written, never a stale `.olean`. + the three
 # freezes: docs/profile-freeze.txt (U6 Q2), docs/verification-freeze.txt (U7 V3) +
-# docs/clib-freeze.txt (U9 S9: the C shim) = `<id> <digest>` of each identity's content. + `--trust`
+# docs/clib-freeze.txt (U9 S9: the C shim) + docs/wasm-freeze.txt (U21 W6: the WebAssembly runtime)
+# = `<id> <digest>` of each identity's content. + `--trust`
 # (U7 B·T T2): `fvdep trust`'s reasons (`FvdepCore.Trust.residues`) = the ledger's residue ids in
 # order, one line of printable ASCII each.
 coverage() {
     suite coverage "$(stage_key coverage)" "" \
         bash -c 'cd tool && lake build -q FvdepLedger &&
             lake exe fvdep-ledger --check ../docs/verification.md --freeze ../docs/profile-freeze.txt \
-                --vfreeze ../docs/verification-freeze.txt --cfreeze ../docs/clib-freeze.txt --trust'
+                --vfreeze ../docs/verification-freeze.txt --cfreeze ../docs/clib-freeze.txt \
+                --wfreeze ../docs/wasm-freeze.txt --trust'
 }
 
 # SHA-256 over the tracked + untracked-unignored files under PATH…, both Lake configs + toolchain
@@ -516,6 +519,17 @@ wasm_runtime() {
     suite wasm-runtime "$(stage_key wasm-runtime)" "${FVDEP_TEST_SEED:-}" python3 -I tests/wasm-runtime/run.py
 }
 
+# `fvdep build-wasm` + the files that it writes (contract U21 N2 to N4, C4; tests/wasm/suite.sh → run.py): tester-20's
+# blind cases over the shipped command + MAIN's: the written files in the newest Node, the oldest one that is supported,
+# headless Chrome + Firefox against `fvdep oracle` + an independent reference, the loader's planted faults, its names +
+# types under a pinned TypeScript, the pinned digests of the modules. A host without a browser (vflab) → SKIP by name; a
+# CI runner has both: an absent one = red. FVDEP_WASM_CASE = one case id (a narrowed run writes no mark); FVDEP_WASM_JOBS =
+# cases at once. Its commands run fvdep-step ⇒ tests/wasm/suite.sh refuses outside a PID namespace of the job's own.
+wasm_suite() {
+    suite wasm-suite "$(stage_key wasm-suite)" "${FVDEP_WASM_CASE:-}" \
+        bash tests/wasm/suite.sh --merged ${FVDEP_WASM_CASE:+--case "$FVDEP_WASM_CASE"}
+}
+
 # clib-abi (contract docs/contracts/U9-clib.md S8): c/clib/fvdep_glibc.h's hand-written glibc ABI vs
 # the system headers under the host gcc (tests/clib-abi/check.c): a storage size or alignment, a
 # prototype or a constant that differs fails the compile naming its row; the static initializers the
@@ -640,7 +654,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime profile-check verification-canaries admit index steps'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime wasm-suite profile-check verification-canaries admit index steps'
 stage_key() { # NAME
     case "$1" in
     lean-style)
@@ -649,7 +663,7 @@ stage_key() { # NAME
         ;;
     coverage)
         shipped_closure tool docs/verification.md docs/profile-freeze.txt docs/verification-freeze.txt \
-            docs/clib-freeze.txt .agent/spec.md
+            docs/clib-freeze.txt docs/wasm-freeze.txt .agent/spec.md
         ;;
     ledger-suite) ledger_suite_key ;;
     codec-suite)
@@ -712,6 +726,11 @@ stage_key() { # NAME
     wasm-runtime)
         closure_key c/wasm tool/FvdepCore/Wasm/Build.lean tests/wasm-runtime tests/fuzz/wasm-runtime \
             tools/wasm_names.py tools/trees.lock tools/fetch-tools.sh
+        ;;
+    wasm-suite)
+        sandbox_closure tests/wasm tests/statements/reference.py steps/series steps/Steps/Regexp steps/StepsProof/Regexp \
+            examples/launch docs/webassembly.md README.md index.json tools/trees.lock tools/fetch-tools.sh tool/Main.lean \
+            tool/ParseMain.lean
         ;;
     profile-check)
         sandbox_closure tests/profile-check profiles tools/trees.lock tools/fetch-tools.sh index.json \

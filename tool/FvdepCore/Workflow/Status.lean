@@ -245,7 +245,10 @@ def trustedIds : List String :=
       x != "bindings" &&
       x != "growth-io" &&
       x != "http" &&
-      x != "verdict-store"
+      x != "verdict-store" &&
+      x != "wasm-build" &&
+      x != "wasm-runtime" &&
+      x != "wasm-loader"
 
 /-- S2 as text: stdout = each module's line (an empty manifest's disagreement: its one line), then
 `Trusted base: …` (a delivered module) + the status line; stderr = each exit-2 cause's line; the

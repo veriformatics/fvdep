@@ -888,9 +888,12 @@ plant_freeze() {
     # where Lake rebuilds `FvdepCore.CLib.Shim` from `c/clib/` (`FvdepShim`'s `needs`) + the
     # coverage key holds `c/clib/`
     printf '/* probe */\n' >>c/clib/fvdep_stub.c
+    # U21 W6 (the same coverage run): the same for the WebAssembly runtime's `c/wasm/`
+    # (`FvdepWasm`'s `needs`)
+    printf '/* probe */\n' >>c/wasm/memory.c
 }
 probe coverage-freeze plant_freeze \
-    $'ledger: profile: freeze:\nledger: verification: freeze:\nledger: trust: ids:\nledger: clib: freeze: ../docs/clib-freeze.txt records' \
+    $'ledger: profile: freeze:\nledger: verification: freeze:\nledger: trust: ids:\nledger: clib: freeze: ../docs/clib-freeze.txt records\nledger: wasm: freeze: ../docs/wasm-freeze.txt records' \
     bash -c 'source tools/gate.sh; coverage'
 
 # fvdep-ledger, a frozen identity's claim entry naming no constant (a claim renamed away would drop
@@ -1228,6 +1231,12 @@ FAIL functions: FAIL int8_of_int in cover.wasm" bash -c 'source tools/gate.sh; w
 plant_wasm_functions() { sed -i '/^lean_nat_gcd\t/d' c/wasm/functions.tsv; }
 with_build=0 probe wasm-functions plant_wasm_functions "FAIL functions: functions.tsv is not what the lanes ran" \
     python3 -I tests/wasm-runtime/run.py --only functions
+
+# wasm-suite: the no-project case expecting another line fails, named (one case, no project, no build). That its cases
+# find a faulty loader = its own case `N3.faults`, in each run.
+plant_wasm_case() { sed -i 's/No fvdep.toml found/No manifest found/' tests/wasm/suite.py; }
+probe wasm-suite plant_wasm_case "FAIL E.project" \
+    env FVDEP_WASM_CASE=E.project bash -c 'source tools/gate.sh; wasm_suite'
 
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {

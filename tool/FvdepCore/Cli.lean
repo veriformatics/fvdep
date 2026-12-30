@@ -4,6 +4,7 @@ import FvdepCore.Index.Command
 import FvdepCore.Oracle.Command
 import FvdepCore.Trust
 import FvdepCore.Workflow.BuildLib
+import FvdepCore.Workflow.BuildWasm
 import FvdepCore.Workflow.Check
 import FvdepCore.Workflow.Fetch
 import FvdepCore.Workflow.Init
@@ -37,6 +38,8 @@ def usage : String :=
     "  admit <dir>       Check a library working copy for admission.\n" ++
     "  brief <id>        Print how to implement one library operation and check it.\n" ++
     "  build-lib <id>    Build the C library of one module of the project.\n" ++
+    "  build-wasm <id>...\n" ++
+    "                    Build one WebAssembly module from modules of the project.\n" ++
     "  check [<id>...]   Check the project's modules against the pinned library.\n" ++
     "  diff <id> <from> <to>\n" ++
     "                    Compare two versions of one library operation.\n" ++
@@ -98,6 +101,7 @@ def commandUsage : String → Option (String × Bool)
   | "show" => some (Workflow.Report.showUsage, true)
   | "brief" => some (Workflow.Report.briefUsage, true)
   | "build-lib" => some (Workflow.BuildLib.usage, true)
+  | "build-wasm" => some (Workflow.BuildWasm.usage, true)
   | "profile" => some (Workflow.ProfileCheck.usage, true)
   | "outdated" => some (Workflow.Outdated.usage, true)
   | "diff" => some (Workflow.Report.diffUsage, false)
@@ -412,6 +416,47 @@ def buildLibArgs : List String → Option Workflow.BuildLib.Args
     | _ => none
   | _ => none
 
+/-- B1's tokens after `build-wasm` (contract U21), read into (the ids so far, `--name`, `--out`,
+`--project`): each option once, `<dir>` as `build-lib`'s, any other token a module id that did not
+stand before. -/
+def buildWasmToks :
+    List String →
+      List Ids.ModuleId × Option String × Option String × Option String →
+      Option (List Ids.ModuleId × Option String × Option String × Option String)
+  | [], s => some s
+  | "--name" :: n :: rest, (ids, name, o, p) =>
+    if name.isSome then none else buildWasmToks rest (ids, some n, o, p)
+  | "--out" :: d :: rest, (ids, name, o, p) =>
+    if o.isSome || d.isEmpty || d.startsWith "-" then none
+    else buildWasmToks rest (ids, name, some d, p)
+  | "--project" :: d :: rest, (ids, name, o, p) =>
+    if p.isSome then none else buildWasmToks rest (ids, name, o, some d)
+  | ["--name"], _ => none
+  | ["--out"], _ => none
+  | ["--project"], _ => none
+  | s :: rest, (ids, name, o, p) =>
+    (Ids.ModuleId.parse s).bind fun m =>
+      if ids.contains m then none else buildWasmToks rest (ids ++ [m], name, o, p)
+
+/-- B1: at least one id + the build's name (`Wasm.buildName`), else no line. -/
+def buildWasmNamed (asked : Option String) (ids : List Ids.ModuleId) (out project : Option String) :
+    Option Workflow.BuildWasm.Args :=
+  if ids.isEmpty then none
+  else (FvdepCore.Wasm.buildName asked ids).map fun name => ⟨ids, name, out, project⟩
+
+/-- A well-formed `fvdep build-wasm` line (contract U21 B1): `build-wasm` + its tokens, or a leading
+`--project <dir>` + `build-wasm` + tokens without one of their own. -/
+def buildWasmArgs : List String → Option Workflow.BuildWasm.Args
+  | "build-wasm" :: rest =>
+    match buildWasmToks rest ([], none, none, none) with
+    | some (ids, name, o, p) => buildWasmNamed name ids o p
+    | none => none
+  | "--project" :: d :: "build-wasm" :: rest =>
+    match buildWasmToks rest ([], none, none, none) with
+    | some (ids, name, o, none) => buildWasmNamed name ids o (some d)
+    | _ => none
+  | _ => none
+
 /-- U10 C5's tokens after the command: before `--` (or the line's end) one target (no leading
 `--`), one `--check`, at most one command-local `--project <dir>` (`<dir>` ≠ `--`: the first
 standalone `--` = the separator), any order; `--` + ≥ 1 token = the adapter's argv, verbatim. -/
@@ -543,7 +588,8 @@ T's default limits), a well-formed `fvdep brief` (contract U8 R4, T's default li
 --check` (contract U10 C5, SHA-256, T's default limits), a well-formed `fvdep outdated` (contract
 U11 O1, T's default limits), a well-formed `fvdep diff` (contract U11 D1, SHA-256, T's default
 limits), a well-formed `fvdep upgrade` (contract U11 U1, SHA-256, T's default limits), a
-well-formed `fvdep scan` (contract U12 A1, T's default limits), `fvdep fetch` (contract U11 F) +
+well-formed `fvdep scan` (contract U12 A1, T's default limits), a well-formed `fvdep build-wasm`
+(contract U21 B1, SHA-256, T's default limits), `fvdep fetch` (contract U11 F) +
 `fvdep trust --json` (interface §6) = their own plans, every other command line = its outcome. -/
 def plan (args : List String) : Plan UInt32 :=
   match args with
@@ -596,15 +642,19 @@ def plan (args : List String) : Plan UInt32 :=
                                 match scanArgs args with
                                 | some a => Workflow.Scan.plan {} a
                                 | none =>
-                                  if args = ["fetch"] then Workflow.Fetch.plan {}
-                                  else emit (run args)
+                                  match buildWasmArgs args with
+                                  | some a => Workflow.BuildWasm.plan sha {} a
+                                  | none =>
+                                    if args = ["fetch"] then Workflow.Fetch.plan {}
+                                    else emit (run args)
 
 /-- The command lines `plan` runs as its own plans: `fvdep index [--check]`, a well-formed `fvdep
 oracle`, a well-formed `fvdep admit`, a well-formed `fvdep check`, a well-formed `fvdep lock`, a
 well-formed `fvdep status`, a well-formed `fvdep init`, a well-formed `fvdep list`, a well-formed
 `fvdep show`, a well-formed `fvdep brief`, a well-formed `fvdep build-lib`, a well-formed `fvdep
 profile … --check`, a well-formed `fvdep outdated`, a well-formed `fvdep diff`, a well-formed
-`fvdep upgrade`, a well-formed `fvdep scan`, `fvdep fetch` + `fvdep trust --json`. -/
+`fvdep upgrade`, a well-formed `fvdep scan`, a well-formed `fvdep build-wasm`, `fvdep fetch` +
+`fvdep trust --json`. -/
 def PlanArgs (args : List String) : Prop :=
   args = ["index"] ∨
     args = ["index", "--check"] ∨
@@ -621,7 +671,9 @@ def PlanArgs (args : List String) : Prop :=
     (buildLibArgs args).isSome ∨
     (profileArgs args).isSome ∨
     (outdatedArgs args).isSome ∨
-    (diffArgs args).isSome ∨ (upgradeArgs args).isSome ∨ (scanArgs args).isSome ∨ args = ["fetch"]
+    (diffArgs args).isSome ∨
+    (upgradeArgs args).isSome ∨
+    (scanArgs args).isSome ∨ (buildWasmArgs args).isSome ∨ args = ["fetch"]
 
 /-- `fvdep index [--check]` runs the index plan with SHA-256 hex digests. -/
 theorem plan_index :
@@ -1278,8 +1330,9 @@ theorem plan_fetch : plan ["fetch"] = Workflow.Fetch.plan {} := by
   have hdf : diffArgs ["fetch"] = none := by simp [diffArgs]
   have hup : upgradeArgs ["fetch"] = none := by simp [upgradeArgs]
   have hsc : scanArgs ["fetch"] = none := by simp [scanArgs]
+  have hbw : buildWasmArgs ["fetch"] = none := by simp [buildWasmArgs]
   unfold plan
-  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup, hsc]
+  simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup, hsc, hbw]
 
 /-- A `fetch` line other than `fetch` + `fetch --help`: exit 2, `fetch`'s usage on stderr, stdout
 empty (contract U11 F: no option; its plan performs that outcome: `plan_complete`). -/
@@ -1602,6 +1655,92 @@ theorem run_scan_help :
       ∀ d : String, run ["--project", d, "scan", "--help"] = ⟨Workflow.Scan.usage, "", 0⟩ :=
   ⟨rfl, rfl, fun _ => rfl⟩
 
+/-- A well-formed `fvdep build-wasm` line runs the build-wasm plan with SHA-256 hex digests + T's
+default limits. -/
+theorem plan_buildWasm (args : List String) (a : Workflow.BuildWasm.Args)
+    (h : buildWasmArgs args = some a) : plan args = Workflow.BuildWasm.plan sha {} a := by
+  have ho : oracleArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [oracleArgs]
+  have ha : admitArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [admitArgs]
+  have hc : checkArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [checkArgs]
+  have hl : lockArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [lockArgs]
+  have hs : statusArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [statusArgs]
+  have hi : initArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [initArgs]
+  have hli : listArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [listArgs]
+  have hsh : showArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [showArgs]
+  have hb : briefArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [briefArgs]
+  have hbl : buildLibArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [buildLibArgs]
+  have hp : profileArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [profileArgs]
+  have hod : outdatedArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [outdatedArgs]
+  have hdf : diffArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [diffArgs]
+  have hup : upgradeArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [upgradeArgs]
+  have hsc : scanArgs args = none := by
+    unfold buildWasmArgs at h
+    split at h <;> simp_all [scanArgs]
+  unfold plan
+  split
+  · simp [buildWasmArgs] at h
+  · simp [buildWasmArgs] at h
+  · simp [buildWasmArgs] at h
+  · simp [ho, ha, hc, hl, hs, hi, hli, hsh, hb, hbl, hp, hod, hdf, hup, hsc, h]
+
+/-- A `build-wasm` line outside the grammar (`buildWasmArgs`), `build-wasm --help` aside: exit 2,
+`build-wasm`'s usage on stderr, stdout empty. -/
+theorem run_buildWasm_malformed (rest : List String) (help : rest ≠ ["--help"])
+    (_ : buildWasmArgs ("build-wasm" :: rest) = none) :
+    (run ("build-wasm" :: rest)).exit = 2 ∧
+      (run ("build-wasm" :: rest)).stdout = "" ∧
+      (run ("build-wasm" :: rest)).stderr = Workflow.BuildWasm.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U21 B1 + U8 A3: a leading-`--project` `build-wasm` line outside the grammar, `--help` aside:
+exit 2, `build-wasm`'s usage on stderr, stdout empty. -/
+theorem run_buildWasm_malformed_leading (d : String) (rest : List String) (help : rest ≠ ["--help"])
+    (_ : buildWasmArgs ("--project" :: d :: "build-wasm" :: rest) = none) :
+    (run ("--project" :: d :: "build-wasm" :: rest)).exit = 2 ∧
+      (run ("--project" :: d :: "build-wasm" :: rest)).stdout = "" ∧
+      (run ("--project" :: d :: "build-wasm" :: rest)).stderr = Workflow.BuildWasm.usage := by
+  unfold run
+  split <;> simp_all [dispatch, lineCommand, commandUsage, helpOr]
+
+/-- U21 B1 + interface §1: `build-wasm`'s help (`build-wasm --help`, `help build-wasm`, a leading
+`--project <dir>` before `build-wasm --help`) = exit 0, `build-wasm`'s usage on stdout, stderr
+empty. -/
+theorem run_buildWasm_help :
+    run ["build-wasm", "--help"] = ⟨Workflow.BuildWasm.usage, "", 0⟩ ∧
+      run ["help", "build-wasm"] = ⟨Workflow.BuildWasm.usage, "", 0⟩ ∧
+      ∀ d : String,
+        run ["--project", d, "build-wasm", "--help"] = ⟨Workflow.BuildWasm.usage, "", 0⟩ :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
 theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = emit (run args) := by
   unfold plan
   split
@@ -1652,10 +1791,13 @@ theorem plan_outcome (args : List String) (h : ¬PlanArgs args) : plan args = em
                               | none =>
                                 match hsc : scanArgs args with
                                 | some _ => exact absurd (by simp [PlanArgs, hsc]) h
-                                |
-                                none =>
-                                  have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
-                                  simp [hf]
+                                | none =>
+                                  match hbw : buildWasmArgs args with
+                                  | some _ => exact absurd (by simp [PlanArgs, hbw]) h
+                                  |
+                                  none =>
+                                    have hf : args ≠ ["fetch"] := fun e => h (by simp [PlanArgs, e])
+                                    simp [hf]
 
 /-- Outside `fvdep index [--check]` + the well-formed `fvdep oracle`, `fvdep admit`, `fvdep check`,
 `fvdep lock`, `fvdep status`, `fvdep init`, `fvdep list`, `fvdep show` + `fvdep brief` lines

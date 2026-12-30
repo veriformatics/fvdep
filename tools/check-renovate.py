@@ -3,8 +3,9 @@
 
 Each customManager's regex is applied to its files the way Renovate's regex manager does (every
 matchString over the whole file); the result must equal an independent parse of the same file:
-every `lean-toolchain`, tools/tools.lock, every `lake-manifest.json` (git packages; path packages
-carry no pin), every vendor/*/lock.json (upstream + commit) + tools/afl.lock (the fuzz engine's
+every `lean-toolchain`, tools/tools.lock, the trees of tools/trees.lock that a new release may move
+(BUMPED; the others stay by their own ruling), every `lake-manifest.json` (git packages; path
+packages carry no pin), every vendor/*/lock.json (upstream + commit) + tools/afl.lock (the fuzz engine's
 version), plus a synthetic two-package Lake
 manifest (tests/renovate/lake-manifest.json), so a manager that matches only one package or none
 still fails. Each tools.lock + afl.lock line's URL must name its own version (a half-applied
@@ -21,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = "tests/renovate/lake-manifest.json"
+BUMPED = {"node", "pnpm", "rust", "typescript"}
 
 
 def py_pattern(js: str) -> str:
@@ -85,6 +87,13 @@ def main() -> int:
     got = extract(ROOT / "tools/tools.lock", "tools/tools.lock")
     if got != want:
         errors.append(f"tools/tools.lock: extracted {got}, want {want}")
+
+    trees = [line.split() for line in (ROOT / "tools/trees.lock").read_text(encoding="utf-8").splitlines()
+             if line and not line.startswith("#")]
+    rows = {(name, version) for name, version, *_ in trees if name in BUMPED}
+    found = {(dep["depName"], dep["currentValue"]) for dep in extract(ROOT / "tools/trees.lock", "tools/trees.lock")}
+    if found != rows or {name for name, _ in rows} != BUMPED:
+        errors.append(f"tools/trees.lock: extracted {sorted(found)}, want {sorted(rows)}")
 
     # `fixture <path>` lines of tools/lockfiles.txt = test inputs (scan fixtures), never pins.
     fixtures = {line.removeprefix("fixture ").strip()

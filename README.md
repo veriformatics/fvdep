@@ -229,6 +229,34 @@ A binding is glue code. The proof covers the Lean implementation. fvdep trusts t
 build and the binding without a proof. fvdep's own tests compare each binding with an independent
 base64 reference and with the specification.
 
+## Build a WebAssembly module
+
+Delivered modules of shape `abi` can also become one WebAssembly module. It runs in browsers and in
+Node.js, and it needs no Lean runtime.
+
+1. Make sure that `fvdep status` shows each module as `DELIVERED`.
+2. Build the module. Give the build a name when it holds more than one operation:
+
+   ```sh
+   fvdep build-wasm base64.encode base64.decode --name base64 --out web
+   ```
+
+The directory `web` then holds the module `base64.wasm`, the JavaScript loader `base64.mjs`, its
+types `base64.d.mts` and the build record `base64.wasm.json`. In Node.js:
+
+```js
+import { readFileSync } from "node:fs";
+import { instantiate } from "./web/base64.mjs";
+
+const programs = instantiate(readFileSync("web/base64.wasm"));
+console.log(programs["base64.encode"](new Uint8Array([77, 97, 110]))); // TWFu
+```
+
+The module imports nothing, so it reaches no file, no network and no clock. The proof covers the Lean
+implementation. fvdep trusts the compilers, its own WebAssembly runtime, the loader and the engine
+without a proof. The guide [`docs/webassembly.md`](docs/webassembly.md) shows the use in a browser,
+the limits and the trusted parts.
+
 ## Settings
 
 - `FVDEP_LIBRARY_URL`: the library repository. The default is
@@ -254,6 +282,7 @@ base64 reference and with the specification.
 
 - [`docs/implementing.md`](docs/implementing.md): how to write an implementation and its proof.
 - [`docs/adopting.md`](docs/adopting.md): how to use fvdep in the checks of your own repository.
+- [`docs/webassembly.md`](docs/webassembly.md): how to use a proven implementation in JavaScript.
 - [`docs/library.md`](docs/library.md): the names, types and versions in the library.
 - [`docs/interface.md`](docs/interface.md): the exact behaviour of every command, the `--json` output
   and the file formats.

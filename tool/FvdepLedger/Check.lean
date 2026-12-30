@@ -740,6 +740,9 @@ def verificationFrozen : Frozen :=
 
 def clibFrozen : Frozen := ⟨"clib", "C shim", Freeze.clibSpec, "contract U9 S9", "--cfreeze-write"⟩
 
+def wasmFrozen : Frozen :=
+  ⟨"wasm", "WebAssembly runtime", Freeze.wasmSpec, "contract U21 W6", "--wfreeze-write"⟩
+
 structure Args where
   write : Bool
   doc : System.FilePath
@@ -756,8 +759,9 @@ def usage : String :=
   "usage: fvdep-ledger (--check|--write) <doc> [--module <M>] [--ledger <decl>] [--spec <file>] " ++
     "[--freeze <record> | --freeze-write <record>] " ++
     "[--vfreeze <record> | --vfreeze-write <record>] " ++
-    "[--cfreeze <record> | --cfreeze-write <record>] [--trust] | " ++
-    "(--freeze-print | --vfreeze-print | --cfreeze-print) [--module <M>] | " ++
+    "[--cfreeze <record> | --cfreeze-write <record>] " ++
+    "[--wfreeze <record> | --wfreeze-write <record>] [--trust] | " ++
+    "(--freeze-print | --vfreeze-print | --cfreeze-print | --wfreeze-print) [--module <M>] | " ++
     "--source <root module>... | --source-files <file>..."
 
 def printing (fz : Frozen) : Args := { write := false, doc := "", print := some fz }
@@ -773,6 +777,7 @@ def parse : List String → Option Args → Option Args
   | "--freeze-print" :: rest, none => parse rest (some (printing profileFrozen))
   | "--vfreeze-print" :: rest, none => parse rest (some (printing verificationFrozen))
   | "--cfreeze-print" :: rest, none => parse rest (some (printing clibFrozen))
+  | "--wfreeze-print" :: rest, none => parse rest (some (printing wasmFrozen))
   | "--module" :: m :: rest, some a => parse rest (some { a with module := m.toName })
   | "--ledger" :: n :: rest, some a => parse rest (some { a with ledger := n.toName })
   | "--spec" :: f :: rest, some a => parse rest (some { a with spec := f })
@@ -782,6 +787,8 @@ def parse : List String → Option Args → Option Args
   | "--vfreeze-write" :: f :: rest, some a => parse rest (some (a.record verificationFrozen f true))
   | "--cfreeze" :: f :: rest, some a => parse rest (some (a.record clibFrozen f false))
   | "--cfreeze-write" :: f :: rest, some a => parse rest (some (a.record clibFrozen f true))
+  | "--wfreeze" :: f :: rest, some a => parse rest (some (a.record wasmFrozen f false))
+  | "--wfreeze-write" :: f :: rest, some a => parse rest (some (a.record wasmFrozen f true))
   | "--trust" :: rest, some a => parse rest (some { a with trust := true })
   | _, _ => none
 

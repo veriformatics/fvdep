@@ -8,11 +8,23 @@ paths:
   - "tool/FvdepCore/Wasm.lean"
   - "tool/FvdepCore/Wasm/**"
   - "tool/FvdepAudit/Wasm/**"
+  - "tool/FvdepCore/Workflow/BuildWasm.lean"
+  - "tool/FvdepAudit/Workflow/BuildWasm/**"
+  - "docs/webassembly.md"
+  - "docs/wasm-freeze.txt"
   - "tool/FvdepIO/Wasm/**"
   - "tool/FvdepDev/Wasm.lean"
   - "tool/FvdepFuzz/Wasm.lean"
   - "tool/Tests/Wasm*.lean"
 ---
+
+# The command + its files (contract `docs/contracts/U21-wasm.md` B, H, L, O; rulings U21-D, U21-F)
+
+- `fvdep build-wasm` = the pure plan `FvdepCore.Workflow.BuildWasm` over the stages that it shares with `build-lib` (`FvdepCore.Workflow.Deliver`: preflight, D2, pins, barrier → C5 → phase 1 → form + binding, clock, O2) → a change there = both commands' relations + proofs (`FvdepAudit.Workflow.{Deliver,BuildLib,BuildWasm}`), + the suites of both.
+- The loader = `tool/FvdepCore/Wasm/loader.mjs`, embedded; its first line = the empty list that a build replaces (`Wasm.Loader.loaderText`). An edit → `python3 -I tests/wasm/run.py --packs <dir>` (below) in Node + both browsers, a row in `FAULTS` (`tests/wasm/engines.py`) for the line that is new.
+- The suite `tests/wasm/` (stage `wasm-suite`): tester-20's cases (`suite.py`, `artifacts.py`, `probes.mjs`: what the files must do in any engine) + MAIN's (`engines.py`). Every case = a process of its own over one state directory (`Lab.once`: a locked project or a build is made by the first case that asks). By hand: `FVDEP_VFLAB_MEMORY=14G tools/vflab-run bash tests/wasm/suite.sh --merged --keep .gate/wasm-kept`, then the browsers here: `rsync -a vflab:gate/ws/<workspace>/.gate/wasm-kept/ <dir>/` + `FVDEP_CHROME=<program> FVDEP_FIREFOX=<program> python3 -I tests/wasm/run.py --packs <dir>` (no fvdep build on the desktop).
+- `tests/wasm/PINNED.tsv` = the SHA-256 of four modules, equal on every host (C4): a change of the runtime, the recipe, the slicer, the toolchain or the programs = new digests in the same commit, its cause in the body; a difference without such a change = a build that depends on its host.
+- The runtime's identity = `docs/wasm-freeze.txt` (stage `coverage`, `FvdepLedger.Freeze.wasmSpec`; W6): `tools/vflab-run bash -c 'cd tool && lake build -q FvdepLedger && lake exe fvdep-ledger --wfreeze-print'` → the line into the file. Under `/1` it moves freely until a package that carries it is released; then a change = `/2`.
 
 # From emitted C to one text (contract `docs/contracts/U21-wasm.md` S, T1, M; rulings `docs/rulings/U21.md` U21-X)
 

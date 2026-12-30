@@ -618,7 +618,10 @@ def envelopeUS (r : Report) (k : Outcome) (moved : Option (Commit × Commit)) :
             x != "bindings" &&
             x != "growth-io" &&
             x != "http" &&
-            x != "verdict-store"
+            x != "verdict-store" &&
+            x != "wasm-build" &&
+            x != "wasm-runtime" &&
+            x != "wasm-loader"
       else [] }
 
 /-- J1 under `upgrade`: a stop's envelope, apart — exit 2, the stop's code + detail, the default

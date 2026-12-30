@@ -104,6 +104,9 @@ import FvdepAudit.Wasm.Slice.Proof.Cut
 import FvdepAudit.Workflow.Adapter.Proof
 import FvdepAudit.Workflow.BuildLib.Proof.Cli
 import FvdepAudit.Workflow.BuildLib.Proof.Trace
+import FvdepAudit.Workflow.BuildWasm.Proof.Cli
+import FvdepAudit.Workflow.BuildWasm.Proof.Trace
+import FvdepAudit.Workflow.BuildWasm.Proof.Union
 import FvdepAudit.Workflow.Check.Proof.Cli
 import FvdepAudit.Workflow.Check.Proof.Lineage
 import FvdepAudit.Workflow.Check.Proof.Report
@@ -140,6 +143,7 @@ import FvdepIO.Judge
 import FvdepIO.Library
 import FvdepIO.Profile
 import FvdepIO.Project
+import FvdepIO.Wasm.Emit
 import FvdepLedger.Types
 import Main
 
@@ -428,6 +432,51 @@ def cliBuildLibHelp : Prop :=
   Cli.run ["build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
     Cli.run ["help", "build-lib"] = ⟨Workflow.BuildLib.usage, "", 0⟩ ∧
     ∀ d : String, Cli.run ["--project", d, "build-lib", "--help"] = ⟨Workflow.BuildLib.usage, "", 0⟩
+
+/-- U21 B1: a well-formed `build-wasm` line = the grammar written apart (`BuildWasmLine`:
+`build-wasm` + its tokens — at least one module id, none twice, `--name <name>`, `--out <dir>`
+(`<dir>` nonempty, not starting with `-`) + one command-local `--project <dir>`, each at most once,
+any order — or a leading `--project <dir>` + `build-wasm` + tokens without a second one; the build's
+name by B1's rule, needed for two or more ids). -/
+def cliBuildWasmArgs : Prop :=
+  ∀ (args : List String) (a : Workflow.BuildWasm.Args),
+    Cli.buildWasmArgs args = some a ↔ FvdepAudit.Workflow.BuildWasm.Spec.BuildWasmLine args a
+
+/-- U21 B1: a well-formed `fvdep build-wasm` line runs the build-wasm plan with SHA-256 hex digests
++ T's default limits. -/
+def cliBuildWasm : Prop :=
+  ∀ (args : List String) (a : Workflow.BuildWasm.Args),
+    Cli.buildWasmArgs args = some a → Cli.plan args = Workflow.BuildWasm.plan Cli.sha {} a
+
+/-- U21 B1: a `build-wasm` line outside the grammar (`cliBuildWasmArgs`), `build-wasm --help` aside
+= exit 2, `build-wasm`'s usage on stderr, stdout empty (its plan performs that outcome:
+`cliPlanComplete`). -/
+def cliBuildWasmUsage : Prop :=
+  ∀ rest : List String,
+    rest ≠ ["--help"] →
+      Cli.buildWasmArgs ("build-wasm" :: rest) = none →
+      (Cli.run ("build-wasm" :: rest)).exit = 2 ∧
+        (Cli.run ("build-wasm" :: rest)).stdout = "" ∧
+        (Cli.run ("build-wasm" :: rest)).stderr = Workflow.BuildWasm.usage
+
+/-- U21 B1: a leading-`--project` `build-wasm` line outside the grammar, `--help` aside: exit 2,
+`build-wasm`'s usage on stderr, stdout empty. -/
+def cliBuildWasmUsageLeading : Prop :=
+  ∀ (d : String) (rest : List String),
+    rest ≠ ["--help"] →
+      Cli.buildWasmArgs ("--project" :: d :: "build-wasm" :: rest) = none →
+      (Cli.run ("--project" :: d :: "build-wasm" :: rest)).exit = 2 ∧
+        (Cli.run ("--project" :: d :: "build-wasm" :: rest)).stdout = "" ∧
+        (Cli.run ("--project" :: d :: "build-wasm" :: rest)).stderr = Workflow.BuildWasm.usage
+
+/-- U21 B1 + interface §1: `build-wasm`'s help (`build-wasm --help`, `help build-wasm`, a leading
+`--project <dir>` before `build-wasm --help`) = exit 0, `build-wasm`'s usage on stdout, stderr empty
+(the plan performs that outcome: `cliPlanComplete`). -/
+def cliBuildWasmHelp : Prop :=
+  Cli.run ["build-wasm", "--help"] = ⟨Workflow.BuildWasm.usage, "", 0⟩ ∧
+    Cli.run ["help", "build-wasm"] = ⟨Workflow.BuildWasm.usage, "", 0⟩ ∧
+    ∀ d : String,
+      Cli.run ["--project", d, "build-wasm", "--help"] = ⟨Workflow.BuildWasm.usage, "", 0⟩
 
 /-- U10 C5 + A3: a well-formed `profile` line = the grammar written apart (`ProfileLine`:
 `profile` + its tokens — one target read by C1's `ProfileRef`, one `--check`, at most one
@@ -4674,6 +4723,7 @@ end FvdepLedger.Rows.DiffPlanClaims
 namespace FvdepLedger.Rows.BuildLibPlanClaims
 
 open Lean FvdepCore FvdepCore.Status FvdepCore.Workflow FvdepAudit.Workflow.BuildLib.Spec
+open FvdepAudit.Workflow.Deliver.Spec
 open FvdepCore.Workflow.Check (Limits)
 open FvdepAudit.Workflow.Check.Spec (Evs)
 open FvdepAudit.Index.Command.Spec (Out)
@@ -4759,6 +4809,122 @@ def buildLibExit : Prop :=
           ∃ pre l ls, evs = pre ++ [(.out (Out (l :: ls)), .done)]
 
 end FvdepLedger.Rows.BuildLibPlanClaims
+
+namespace FvdepLedger.Rows.BuildWasmPlanClaims
+
+open Lean FvdepCore FvdepCore.Ids FvdepCore.Status FvdepCore.Workflow
+open FvdepCore.Workflow.BuildWasm (Held union)
+open FvdepCore.Workflow.Deliver (byId)
+open FvdepAudit.Workflow.Deliver.Spec FvdepAudit.Workflow.BuildWasm.Spec
+open FvdepCore.Workflow.Check (Limits)
+open FvdepAudit.Workflow.Check.Spec (Evs)
+open FvdepAudit.Index.Command.Spec (Out)
+
+/-- U21 B3 `buildWasmOrder`: a completed run of `fvdep build-wasm` = exactly a run written apart
+(`BuildWasmRun`): Q1's project, Q3's manifest + the ids' membership in the line's order, D1 of each
+entry (a proof entry of shape `abi`, else `NOT BUILT`, exit 1), the entries by their ids' texts from
+here on (`byIdExact`), Q4's lock, W1's cache, O1's `--out`, Q5's snapshot + Q6's Lake pin, D2 =
+`status`'s judgment of each module alone, one after the other (its place = its effects' namespace),
+P1's fingerprint + P2's pins + the closed view once, then of each module U6's barrier, C5, phase 1
+alone + its export against the receipt, Q2's form of its shape, R3's lineage, Q1's binding; then
+over the modules' parts (one per module: the slice + the exports read by M take their row `rowS`
+from it, the loader + the record their fields) R4 (`unionExact`), `requestExact`'s names (a file of
+another form ends the run here), step T asked for them, S6's one decision (`sliceExact`,
+`sliceStops`) over every C file, the C step + C3's verdict, M1 over the module's bytes for exactly
+the modules' exports, the clock, H1's record (each field from its source, each digest over the bytes
+written), O2 in `--out` as requested (else `<project>/fvdep-build`) — the module, the loader, the
+types, the record last — + O5's lines, exit 0; every stop = its line + exit code. -/
+def buildWasmOrder : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildWasm.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildWasm.plan h lim a) evs (some code) ↔
+      BuildWasmRun h lim a evs code
+
+/-- U21 B3 `buildWasmPrefix`: an interrupted run of `fvdep build-wasm` = a prefix of a complete one.
+-/
+def buildWasmPrefix : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildWasm.Args) (evs : Evs)
+    (_hr : Plan.Runs (FvdepCore.Workflow.BuildWasm.plan h lim a) evs none),
+    ∃ rest code, BuildWasmRun h lim a (evs ++ rest) code
+
+/-- U21 B3 `buildWasmAllowed`: every effect of every run of `fvdep build-wasm`, completed or
+interrupted, is of a kind `BuildWasmAllowed` names (a whitelist of effect constructors: their
+destinations + arguments are `buildWasmOrder`'s) — the stages shared with `build-lib`, step T, the C
+step, the clock, O2's effects, an output: no phase 2, kernel, adapter, `replace` of a project file
+or writer lock. -/
+def buildWasmAllowed : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildWasm.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildWasm.plan h lim a) evs r → ∀ x ∈ evs, BuildWasmAllowed x.1
+
+/-- U21 B3 + O2 `buildWasmNoWriteBeforeBuilt`: in every run of `fvdep build-wasm` for at least one
+id (B1), completed or interrupted, the events before an O2 effect hold the C step answered built
+(C3's verdict passes: the module file framed alone), its bytes read by M1 as a module that imports
+nothing + exports the calls of the line's ids alone (`moduleExact`), + the clock answered in UTC ⇒
+every refusal, stop or interruption before them issues no O2 effect (`--out` keeps its files under
+U9 B2's premises). -/
+def buildWasmNoWriteBeforeBuilt : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildWasm.Args) (evs : Evs)
+    (r : Option UInt32),
+    a.ids ≠ [] →
+      Plan.Runs (FvdepCore.Workflow.BuildWasm.plan h lim a) evs r →
+      ∀ pre x post, evs = pre ++ x :: post → OutWrite x.1 → BuiltBefore a.name a.ids pre
+
+/-- Interface §1's line rule for `fvdep build-wasm`: every text write of every run (`out` + `err`) =
+lines, each ending in LF, with no Unicode `Cc` character inside a line. -/
+def buildWasmLines : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildWasm.Args) (evs : Evs)
+    (r : Option UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildWasm.plan h lim a) evs r →
+      ∀ x ∈ evs,
+        ∀ s,
+          (x.1 = .out s ∨ x.1 = .err s) →
+            ∃ ls : List String,
+              s = String.join (ls.map (· ++ "\n")) ∧
+                ∀ l ∈ ls, ∀ c ∈ l.toList, ¬(c.toNat < 32 ∨ 127 ≤ c.toNat ∧ c.toNat ≤ 159)
+
+/-- U21 E `buildWasmExit`: a completed run of `fvdep build-wasm` exits 0, 1 or 2 — 0 = the record's
+replace answered + a nonempty stdout write last (its lines = O5's: `buildWasmOrder`); 1 = the
+`NOT BUILT` line last + no O2 effect; 2 = a nonempty stderr write last. -/
+def buildWasmExit : Prop :=
+  ∀ (h : ByteArray → String) (lim : Limits) (a : FvdepCore.Workflow.BuildWasm.Args) (evs : Evs)
+    (code : UInt32),
+    Plan.Runs (FvdepCore.Workflow.BuildWasm.plan h lim a) evs (some code) →
+      (code = 2 ∧ ∃ pre l ls, evs = pre ++ [(.err (Out (l :: ls)), .done)]) ∨
+        (code = 1 ∧
+          (∀ x ∈ evs, ¬OutWrite x.1) ∧
+          ∃ pre,
+            ∃ s r : String,
+              ∃ ds, evs = pre ++ [(.out (Out (s!"NOT BUILT {s}: {r}" :: ds)), .done)]) ∨
+        code = 0 ∧
+          (∃ o b,
+            (.workflow (.outPut o (a.name ++ ".wasm.json") b), .workflow (.written (.ok ()))) ∈
+              evs) ∧
+          ∃ pre l ls, evs = pre ++ [(.out (Out (l :: ls)), .done)]
+
+/-- U21 R4 `unionExact`: the files of all modules together = every path once, in the order of the
+paths' texts, with the one content that every module holding it has; else the first such path with
+two contents, the first id that holds it + the first after it whose bytes differ. -/
+def unionExact : Prop :=
+  ∀ fs : List Held,
+    (∀ files, union fs = .ok files → UnionS fs files) ∧
+      ∀ path one two, union fs = .error (path, one, two) → DiffersS fs path one two
+
+/-- U21 B2 `byIdExact`: the entries that every stage after the membership walks = the requested
+ones, none lost, none added, by their ids' texts; which ones are requested depends on the ids alone,
+never on their order in the line. -/
+def byIdExact : Prop :=
+  (∀ es : List FvdepCore.Manifest.Entry,
+      (byId es).Perm es ∧
+        (byId es).Pairwise fun a b => toString a.decl.module ≤ toString b.decl.module) ∧
+    ∀ (mf : FvdepCore.Manifest.ManifestFile) (ids other : List ModuleId)
+      (es : List FvdepCore.Manifest.Entry),
+      ids ≠ [] →
+        (∀ m, m ∈ other ↔ m ∈ ids) →
+        FvdepCore.Workflow.Check.requested mf ids = .ok es →
+        FvdepCore.Workflow.Check.requested mf other = .ok es
+
+end FvdepLedger.Rows.BuildWasmPlanClaims
 
 namespace FvdepLedger.Rows.PhaseResultClaims
 
@@ -7217,15 +7383,12 @@ namespace FvdepLedger.Rows.WasmClaims
 
 open Lean FvdepCore.Ids FvdepCore.Wasm FvdepAudit.Wasm.Spec
 
-/-- U21 B1, B2, Q2: a build's name = the contract's rule; its ids stand in the order of their texts,
-whatever order they came in; the ABI constants with a WebAssembly form = the contract's three. -/
+/-- U21 B1, Q2: a build's name = the contract's rule; the ABI constants with a WebAssembly form =
+the contract's three. -/
 def wasmNamesExact : Prop :=
   (∀ s : String, nameOk s = true ↔ NameS s) ∧
     (∀ (asked : Option String) (ids : List ModuleId) (n : String),
       buildName asked ids = some n ↔ BuildNameS asked ids n) ∧
-    (∀ ids : List ModuleId,
-      (sorted ids).Perm ids ∧ (sorted ids).Pairwise fun a b => toString a ≤ toString b) ∧
-    (∀ ids other : List ModuleId, ids.Perm other → sorted ids = sorted other) ∧
     ∀ (n : Name) (s : Shape), shapeOf n = some s ↔ (n, s) ∈ shapesS
 
 /-- U21 H1: `<name>.wasm.json`'s bytes = the canonical J text of interface §6's object + LF; those
@@ -7283,11 +7446,17 @@ def sliceStops : Prop :=
 /-- U21 S1, W: the C text of a slice + the entry's lines = the contract's layout. -/
 def sliceText : Prop := ∀ s : Cut, s.text = textS s ∧ s.entries = entriesS s
 
-/-- U21 T1: the names asked of the toolchain = those that a program uses, its files declare + none
-of them defines. -/
+/-- U21 T1 `requestExact`: the names that step T is asked for = exactly those that a program uses,
+that its files declare + that none of them defines, each once, read from the same reading of the
+files (`readSource`) that the slice is cut from; its one stop = a file's form (S4). -/
 def requestExact : Prop :=
-  ∀ (files : List File) (rows : List FvdepCore.Wasm.Slice.Row) (ns : List Bytes),
-    request files rows = .ok ns → ∃ sources, SourcesS files sources ∧ RequestS sources rows ns
+  ∀ (files : List File) (rows : List FvdepCore.Wasm.Slice.Row),
+    (∀ ns,
+        request files rows = .ok ns →
+          ∃ sources,
+            files.mapM readSource = .ok sources ∧
+              SourcesS files sources ∧ RequestS sources rows ns) ∧
+      ∀ e, request files rows = .error e → ∃ path what, e = .form path what
 
 end FvdepLedger.Rows.SliceClaims
 
@@ -8080,7 +8249,7 @@ def residue : List Residue :=
       what :=
         "the project commands' workflow effects (`FvdepIO.Workflow`: `fvdep init`, `check`, " ++
           "`lock`, `status`, `upgrade`, `outdated`, `fetch`, `list`, `show`, `brief`, `diff`, " ++
-          "`build-lib`, `profile --check` + `scan`): each " ++
+          "`build-lib`, `build-wasm`, `profile --check` + `scan`): each " ++
           "effect → its IO — E1's place (U12: `realpath` — a failure's cause from the " ++
           "operand's own `stat` when that fails, else a generic fault —, `stat` of `<dir>/.` " ++
           "+ the cache root resolved, nothing " ++
@@ -8088,7 +8257,8 @@ def residue : List Residue :=
           "rows, K2's discovery, K3's fills + views, the export, parse, phase + kernel steps, " ++
           "the clock, the writer lock's guard, the replace in the guarded directory, a " ++
           "differential module's view, exports + the oracle's evaluation step (C7), " ++
-          "`build-lib`'s output directory (U9 O; its C step = residue `c-build`), `profile " ++
+          "`build-lib`'s + `build-wasm`'s output directory (U9 O, U21 O; their build steps = " ++
+          "residues `c-build`, `wasm-build`), step T's run (U21 T), `profile " ++
           "--check`'s sample step (U10 C6) — under per-module run namespaces; the adapter step " ++
           "+ its frame = residue `adapter-step`; the library store's lock release (U11 L5: " ++
           "`storeUnlock` — the interpreter forgets the held handle before its `unlock`, so the " ++
@@ -8108,7 +8278,8 @@ def residue : List Residue :=
       boundary := [] },
     { id := "lock-receipts"
       what :=
-        "`fvdep status`'s judgment over `fvdep.lock`'s receipts (+ U9's `build-lib`): a " ++
+        "`fvdep status`'s judgment over `fvdep.lock`'s receipts (+ `build-lib`'s, " ++
+          "`build-wasm`'s): a " ++
           "receipt it reads — D4 validates its shape + its digests' form — was written by " ++
           "`fvdep lock` or `fvdep upgrade` (U11 U2) after a passing check"
       reason :=
@@ -8181,7 +8352,8 @@ def residue : List Residue :=
           "proof covers it; the examples are tested by stage `clib` (G3: each binding's " ++
           "boundary program vs `tests/library/reference.py`, its adapter's differential run " ++
           "vs the spec oracle, the swapped-library control) + their hand mutants (U9-E); stays " ++
-          "out of every `check`, `lock`, `status`, `upgrade` + `build-lib` `Trusted base:` " ++
+          "out of every `check`, `lock`, `status`, `upgrade`, `build-lib` + `build-wasm` " ++
+          "`Trusted base:` " ++
           "list (contract U9 L); `build-lib`'s `C-ABI delivery also trusts` line names it " ++
           "(\"your binding glue\")"
       ruling := "residue `bindings`"
@@ -8252,6 +8424,52 @@ def residue : List Residue :=
           "`fvdep admit` + `fvdep-grow admit` alone, which say so on stderr: consumer " ++
           "checks + the gate's admission (a fresh cache) run every kernel"
       ruling := "residue `verdict-store`"
+      boundary := [] },
+    { id := "wasm-build"
+      what :=
+        "recipe `fvdep/wasm-build/1` (U21 T, S3, C): step T's program (`FvdepIO.Wasm.Emit`: " ++
+          "which " ++
+          "modules of Init + Std the programs' code reaches, their C made anew by the " ++
+          "toolchain's compiler), the premise that a set of C definitions closed under its " ++
+          "references computes what it computes in the whole files (S3), the toolchain's clang " ++
+          "+ " ++
+          "wasm-ld over the one C text in one sandbox step over P2's closed view " ++
+          "(`FvdepCore.Wasm.Build`)"
+      reason :=
+        "the Lean compiler's assumption extended to its C toolchain: no proof covers compiled " ++
+          "code; the files of clang + wasm-ld are pinned by SHA-256 (P2's manifest), the " ++
+          "compiled form of every module made anew = the installed one (T2); what the slice " ++
+          "holds is proven (`sliceExact`), what the linked bytes may reach is read (M1: " ++
+          "`moduleExact`); tested by `lake test`'s `wasm build:` cases, the built modules " ++
+          "against the spec oracle in Node + browsers (stage `wasm-suite`) + C4's " ++
+          "repeatability; stays out of every other command's trusted base (contract U21 A3); " ++
+          "`build-wasm`'s `WebAssembly delivery also trusts` line names it"
+      ruling := "residue `wasm-build`"
+      boundary := [] },
+    { id := "wasm-runtime"
+      what :=
+        "`fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the " ++
+          "module — memory, reference counts, closures, strings, arrays, numbers, the entry — " ++
+          "with `lean.h`'s inline functions in their 32-bit form"
+      reason :=
+        "C outside fvdep's Lean: no proof covers it (a proof over the compiled file is possible " ++
+          "with fva: `.agent/deferred.md`); tested by stage `wasm-runtime` (every function that " ++
+          "a program may call against Lean's own runtime, sanitizers, the 32-bit form in Node, " ++
+          "one-line faults each found) + a weekly fuzz campaign; a function that no lane runs " ++
+          "is refused by name (S5: `sliceStops`)"
+      ruling := "residue `wasm-runtime`"
+      boundary := [] },
+    { id := "wasm-loader"
+      what :=
+        "`<name>.mjs` (U21 L: `FvdepCore.Wasm.Loader`, `loader.mjs`): the JavaScript that turns " ++
+          "strings + bytes into the module's memory + back, + the engine that runs both files " ++
+          "(its WebAssembly, its JavaScript)"
+      reason :=
+        "code outside fvdep's Lean: no proof covers it; tested as written by stage `wasm-suite` " ++
+          "(the built files in the oldest supported Node + the newest, Chrome + Firefox: each " ++
+          "function against the spec oracle + an independent reference, L1 to L4's rules, a " ++
+          "planted fault red)"
+      ruling := "residue `wasm-loader`"
       boundary := [] }]
 
 def cliRow : Row :=
@@ -13142,17 +13360,16 @@ def buildRecordRow : Row :=
 /-- U21 B1, B2, Q2: the names of a WebAssembly build. -/
 def wasmNamesRow : Row :=
   { component := `FvdepCore.Wasm
-    contract := "U21 B1, B2, Q2"
+    contract := "U21 B1, Q2"
     claim :=
       "`buildName`: a build's name = `--name`'s where it follows the rule " ++
         "(`[a-z][a-z0-9_-]*`, at most 64 characters), for one id without it `fvdep_` + the " ++
-        "id with `_` for each `.` under the same rule, else none; `sorted`: the ids in the " ++
-        "order of their texts, the same list whatever order they came in; `shapeOf`: the three " ++
-        "ABI constants that have a WebAssembly form (`wasmNamesExact`)."
+        "id with `_` for each `.` under the same rule, else none; `shapeOf`: the three ABI " ++
+        "constants that have a WebAssembly form (`wasmNamesExact`)."
     claims := [(``WasmClaims.wasmNamesExact, ``FvdepAudit.Wasm.Proof.names_claim)]
     subject := ``FvdepCore.Wasm.buildName
     path := []
-    noCaller := "U25"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -13167,7 +13384,7 @@ def wasmRecordRow : Row :=
     claims := [(``WasmClaims.wasmRecordExact, ``FvdepAudit.Wasm.Proof.record_claim)]
     subject := ``FvdepCore.Wasm.encodeRecord
     path := []
-    noCaller := "U25"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -13186,7 +13403,7 @@ def wasmTextRow : Row :=
     claims := [(``WasmTextClaims.itemsExact, ``FvdepAudit.Wasm.CText.Proof.text_claim)]
     subject := ``FvdepCore.Wasm.CText.read
     path := []
-    noCaller := "U25"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -13213,7 +13430,7 @@ def sliceRow : Row :=
         (``SliceClaims.sliceText, ``FvdepAudit.Wasm.Slice.Proof.slice_text)]
     subject := ``FvdepCore.Wasm.Slice.cut
     path := []
-    noCaller := "U25"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -13223,11 +13440,12 @@ def sliceRequestRow : Row :=
     contract := "U21 T1"
     claim :=
       "`request`: the names that a program uses, its files declare + none of them defines, " ++
-        "each once (`requestExact`)."
+        "each once, over the reading of the files that the slice is cut from; its one stop = " ++
+        "a file's form (`requestExact`)."
     claims := [(``SliceClaims.requestExact, ``FvdepAudit.Wasm.Slice.Proof.request_exact)]
     subject := ``FvdepCore.Wasm.Slice.request
     path := []
-    noCaller := "U25"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -13246,7 +13464,7 @@ def wasmModuleRow : Row :=
     claims := [(``WasmModuleClaims.moduleExact, ``FvdepAudit.Wasm.Module.Proof.module_exact)]
     subject := ``FvdepCore.Wasm.Module.stop
     path := []
-    noCaller := "U25"
+    noCaller := "support"
     residue := []
     unproven := [] }
 
@@ -13324,6 +13542,25 @@ def clibBuildRow : Row :=
     residue := ["os", "runtime"]
     unproven := ["c-build"] }
 
+/-- U9 B, D, P, R, Q, O + U21 B, D, R, Q, O: the stages that `build-lib` + `build-wasm` share. -/
+def deliverRow : Row :=
+  { component := `FvdepCore.Workflow.Deliver
+    contract := "U9 B2, D1, D2, P1, P2, R1–R3, Q, O1, O2; U21 B2, B3, D, R, Q, O"
+    claim :=
+      "The stages from the project to a module's binding + O2's writes, each a function of what " ++
+        "follows it: `front`, `delivery`, `pins`, `barrier` (→ C5, phase 1, R3, Q), `clocked`, " ++
+        "`publish`. Their claims = the two plans' (`buildLibOrder`, `buildWasmOrder` + the " ++
+        "trace " ++
+        "claims beside them); `byId`: the entries that every stage after the membership walks = " ++
+        "the requested ones by their ids' texts; which ones are requested depends on the ids " ++
+        "alone, never on their order in the line (`byIdExact`)."
+    claims := [(``BuildWasmPlanClaims.byIdExact, ``FvdepAudit.Workflow.Deliver.Proof.byId_claim)]
+    subject := ``FvdepCore.Workflow.Deliver.byId
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := [] }
+
 /-- U9 B, D, R, Q4, C3, O, H2, E: `fvdep build-lib` as a pure effect plan. -/
 def buildLibPlanRow : Row :=
   { component := `FvdepCore.Workflow.BuildLib
@@ -13382,7 +13619,148 @@ def buildLibPlanRow : Row :=
         "runtime", "os"]
     unproven := [] }
 
-/-- U9 O2: the lock on any lock file (`build-lib`'s `.fvdep-build.lock`). -/
+/-- U21 B, D, R, Q, T, C, M, H, O, E: `fvdep build-wasm` as a pure effect plan. -/
+def buildWasmPlanRow : Row :=
+  { component := `FvdepCore.Workflow.BuildWasm
+    contract := "U21 B1–B4, D1, D2, R1–R5, Q1, Q2, T1–T3, S6, C1, C3, M1, H1, O1, O2, O5, E"
+    claim :=
+      "`fvdep build-wasm` as a pure effect plan: B3's order exact (`buildWasmOrder`: the stages " ++
+        "shared with `build-lib` — Q1, Q3 + the ids' membership, D1 of each entry, Q4's lock, " ++
+        "W1, O1's `--out`, Q5 + Q6, D2 of each module by its id's text, P1 + P2 once, then of " ++
+        "each module U6's barrier, C5, phase 1 alone + its export against the receipt, Q2, R3, " ++
+        "Q1 —, then over one part per module (the slice, the exports that M reads for, the " ++
+        "loader + the record take their data from it alone) R4, the names of `requestExact` " ++
+        "(a file of another form ends the run here), step T asked for them, S6's one decision " ++
+        "over every C file, the C step + C3's verdict, M1 " ++
+        "over the module's bytes, the clock, the record's fields from their sources with the " ++
+        "digests of the bytes written, O2 in `--out` as requested, the record last, O5's " ++
+        "lines), an interrupted run a prefix of one (`buildWasmPrefix`); the modules by their " ++
+        "ids' texts (`byIdExact`: `Deliver`); one content of a path, else " ++
+        "the first path with two, its first holder + the first later one with other bytes " ++
+        "(`unionExact`); every effect's kind = " ++
+        "one B3 allows (`buildWasmAllowed`: a constructor whitelist; the destinations + " ++
+        "arguments = `buildWasmOrder`'s); every O2 effect after the C step answered built, its " ++
+        "module read for the calls of the line's ids alone, + the clock in UTC " ++
+        "(`buildWasmNoWriteBeforeBuilt`); every text write = whole LF-ended lines with no raw " ++
+        "Cc (`buildWasmLines`); exit 0 = the record's replace answered + a nonempty stdout " ++
+        "write last, 1 = the `NOT BUILT` line last + no O2 effect, 2 = a nonempty stderr write " ++
+        "last (`buildWasmExit`); the `build-wasm` grammar exact (`cliBuildWasmArgs`) + a " ++
+        "well-formed line routed to this plan with SHA-256 + T's default limits " ++
+        "(`cliBuildWasm`); its help = exit 0 + its usage on stdout (`cliBuildWasmHelp`); a line " ++
+        "outside the grammar = exit 2 + its usage alone (`cliBuildWasmUsage`, " ++
+        "`cliBuildWasmUsageLeading`). D2's delivery rests on the lock's receipts (residue " ++
+        "`lock-receipts`); the module rests on its build + its runtime, its JavaScript form on " ++
+        "the loader + the engine (residues `wasm-build`, `wasm-runtime`, `wasm-loader`)."
+    claims :=
+      [(``BuildWasmPlanClaims.buildWasmOrder,
+          ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_exact),
+        (``BuildWasmPlanClaims.buildWasmPrefix,
+          ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_prefix),
+        (``BuildWasmPlanClaims.buildWasmAllowed,
+          ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_allowed),
+        (``BuildWasmPlanClaims.buildWasmNoWriteBeforeBuilt,
+          ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_noWriteBeforeBuilt),
+        (``BuildWasmPlanClaims.buildWasmLines,
+          ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_lines),
+        (``BuildWasmPlanClaims.buildWasmExit, ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_exit),
+        (``BuildWasmPlanClaims.unionExact, ``FvdepAudit.Workflow.BuildWasm.Proof.union_exact),
+        (``cliBuildWasm, ``Cli.plan_buildWasm),
+        (``cliBuildWasmArgs, ``FvdepAudit.Workflow.BuildWasm.Proof.buildWasm_args_eq),
+        (``cliBuildWasmUsage, ``Cli.run_buildWasm_malformed),
+        (``cliBuildWasmUsageLeading, ``Cli.run_buildWasm_malformed_leading),
+        (``cliBuildWasmHelp, ``Cli.run_buildWasm_help)]
+    subject := ``FvdepCore.Workflow.BuildWasm.plan
+    path := [``main, ``Cli.plan, ``FvdepCore.Workflow.BuildWasm.plan]
+    noCaller := ""
+    residue :=
+      ["interpreter", "workflow-io", "sys-shim", "lock-receipts", "library-store", "git",
+        "cache-fs", "sandbox-spawn", "step-helper", "bwrap", "lean-toolchain", "lean-parser",
+        "toolchain-install", "project-snapshot", "sha", "toml-parse", "c-build", "wasm-build",
+        "wasm-runtime", "wasm-loader", "runtime", "os"]
+    unproven := [] }
+
+/-- U21 T, S5, C: what step T is asked + answers, the runtime's table, the one C text, the recipe.
+-/
+def wasmRecipeRow : Row :=
+  { component := `FvdepCore.Wasm.Build
+    contract := "U21 T1–T3, S5, C1–C3"
+    claim :=
+      "`requestText` + `readAnswer`: step T's request + its frame; `table`: `functions.tsv`; " ++
+        "`text`: the one C text (the runtime, the slice under its own warnings, the entry, a " ++
+        "line per program); `commands` + `verdict`: the recipe's two commands + the step's " ++
+        "verdict (tested: `lake test`'s `wasm build:` cases; the runtime's lanes read the same " ++
+        "flags)."
+    claims := []
+    subject := ``FvdepCore.Wasm.Build.commands
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["wasm-build"] }
+
+/-- U21 T1: the program of step T. -/
+def wasmDriverRow : Row :=
+  { component := `FvdepCore.Wasm.Driver
+    contract := "U21 T1"
+    claim :=
+      "The program = `import Lean` alone, then `FvdepCore.Hash.Frame` + `FvdepIO.Wasm.Emit` " ++
+        "after their import lines as fvdep was built (embedded; `lake test` checks the bytes), " ++
+        "then a `main` = `FvdepIO.Wasm.Emit.run`."
+    claims := []
+    subject := ``FvdepCore.Wasm.Driver.driverText
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["wasm-build"] }
+
+/-- U21 T1 to T3: step T's run (inside the step). -/
+def wasmEmitRow : Row :=
+  { component := `FvdepIO.Wasm.Emit
+    contract := "U21 T1–T3"
+    claim :=
+      "`run`: the declarations of Init + Std behind the asked C names, every one that their " ++
+        "compiled code reaches (an `@[extern]` name followed to its `@[export]`), the C of each " ++
+        "module that holds one, made anew from the toolchain's source, its compiled form equal " ++
+        "to the installed one (tested: `lake test`'s `wasm build: T` cases + the runs of the " ++
+        "built modules); the step = `Ledger.steps`' entry of the driver `driverText`."
+    claims := []
+    subject := ``FvdepIO.Wasm.Emit.run
+    path := []
+    noCaller := "step"
+    residue := []
+    unproven := ["wasm-build"] }
+
+/-- U21 W: the runtime's embedded sources. -/
+def wasmRuntimeRow : Row :=
+  { component := `FvdepCore.Wasm.Runtime
+    contract := "U21 W1–W7, S5"
+    claim :=
+      "`before`, `entry`, `functions`: the runtime's C sources + its table, embedded byte for " ++
+        "byte (`lake test`: each text = its `c/wasm/` file, none left out)."
+    claims := []
+    subject := ``FvdepCore.Wasm.Runtime.before
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["wasm-runtime"] }
+
+/-- U21 L: the loader + its types. -/
+def wasmLoaderRow : Row :=
+  { component := `FvdepCore.Wasm.Loader
+    contract := "U21 L1–L5"
+    claim :=
+      "`loaderText` + `typesText`: the JavaScript module over the embedded `loader.mjs` with " ++
+        "one " ++
+        "line per program + its types (tested: `lake test`'s `wasm loader:` cases, the built " ++
+        "files in Node + browsers against the spec oracle)."
+    claims := []
+    subject := ``FvdepCore.Wasm.Loader.loaderText
+    path := []
+    noCaller := "support"
+    residue := []
+    unproven := ["wasm-loader"] }
+
+/-- U9 O2 + U21 O2: the lock on any lock file (`build-lib`'s `.fvdep-build.lock`, `build-wasm`'s
+`.fvdep-wasm.lock`). -/
 def sysLockAtRow : Row :=
   { component := `FvdepIO.Sys.Policy
     contract := "U9 O2; U3 F2 + F4"
@@ -14707,12 +15085,13 @@ def ledger : Ledger :=
         profileGrammarRow, profileDetailRow, profileWalkRow, profileBodyRow, profileHeaderRow,
         profileConcludeRow, profileJudgeRow, parseExecuteRow, parsePlanRow, profileStepRow,
         clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
-        clibShimRow, clibBuildRow, buildLibPlanRow, wasmNamesRow, wasmRecordRow, wasmTextRow,
-        sliceRow, sliceRequestRow, wasmModuleRow, scanTextRow, scanTomlRow, scanRegexRow,
-        scanYamlRow, scanModelRow, scanGraphRow, scanSriRow, scanClassifyRow, scanCandsRow,
-        scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow, scanUvRow, scanLakeRow, scanNpmRow,
-        scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow, growStateRow, growRankingRow,
-        growConfigRow, growBudgetRow, growMoveRow, growSelectRow, growAdmissionRow,
+        clibShimRow, clibBuildRow, deliverRow, buildLibPlanRow, buildWasmPlanRow, wasmNamesRow,
+        wasmRecordRow, wasmTextRow, sliceRow, sliceRequestRow, wasmModuleRow, wasmRecipeRow,
+        wasmDriverRow, wasmEmitRow, wasmRuntimeRow, wasmLoaderRow, scanTextRow, scanTomlRow,
+        scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow, scanClassifyRow,
+        scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow, scanUvRow,
+        scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow, growStateRow,
+        growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow, growAdmissionRow,
         growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow, growCliRow,
         growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
         growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growInputRow,
@@ -14745,6 +15124,10 @@ def ledger : Ledger :=
         { driver := ``FvdepIO.Admit.Driver.driverText
           embedded := ``FvdepIO.Admit.Driver.embedded
           call := ``FvdepIO.Admit.Driver.call
+          classes := [] },
+        { driver := ``FvdepCore.Wasm.Driver.driverText
+          embedded := ``FvdepCore.Wasm.Driver.embedded
+          call := ``FvdepCore.Wasm.Driver.call
           classes := [] }] }
 
 end FvdepLedger.Rows

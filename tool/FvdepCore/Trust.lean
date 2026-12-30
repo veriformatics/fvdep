@@ -100,15 +100,17 @@ def residues : List (String × String) :=
         "sandbox during admission. fvdep trusts the facts that Lean reports."),
     ("workflow-io",
       "The layer that turns each planned step of the project commands (fvdep init, check, " ++
-        "lock, status, upgrade, outdated, fetch, list, show, brief, diff, build-lib, profile " ++
-        "--check and scan) into real file, sandbox and process operations, the writer lock " ++
-        "included. The proofs cover the plan; tests check these operations. fvdep trusts " ++
+        "lock, status, upgrade, outdated, fetch, list, show, brief, diff, build-lib, " ++
+        "build-wasm, " ++
+        "profile --check and scan) into real file, sandbox and process operations, the writer " ++
+        "lock included. The proofs cover the plan; tests check these operations. fvdep trusts " ++
         "that the operating system releases the library store's lock when fvdep closes the " ++
         "lock file."),
     ("lock-receipts",
-      "The receipts in fvdep.lock. fvdep status and fvdep build-lib trust that fvdep lock or " ++
-        "fvdep upgrade wrote them after a passing check. The file format does not show where a " ++
-        "receipt came from. fvdep check checks the modules again."),
+      "The receipts in fvdep.lock. fvdep status, fvdep build-lib and fvdep build-wasm trust " ++
+        "that " ++
+        "fvdep lock or fvdep upgrade wrote them after a passing check. The file format does " ++
+        "not show where a receipt came from. fvdep check checks the modules again."),
     ("adapter-step",
       "The sandbox that runs your adapter program for differential evidence (fvdep check, fvdep " ++
         "lock, fvdep upgrade and fvdep profile --check). fvdep trusts that the project files do " ++
@@ -142,7 +144,24 @@ def residues : List (String × String) :=
       "The files in which fvdep admit keeps the accepted answers of the three checkers for " ++
         "later runs on this machine. fvdep proves that a file answers only for the same proof " ++
         "export, checker and settings; it trusts that nobody else wrote the file. fvdep check " ++
-        "and fvdep lock do not read these files. Tests check it.")]
+        "and fvdep lock do not read these files. Tests check it."),
+    ("wasm-build",
+      "The step in fvdep build-wasm from the proven code to a WebAssembly file. fvdep makes the " ++
+        "C code of the parts of Lean's library that your programs use, takes from all the C " ++
+        "code the definitions that your programs name, directly or through others, and " ++
+        "compiles them with clang and wasm-ld of the Lean " ++
+        "toolchain. fvdep checks the files of clang and wasm-ld against pinned digests. It " ++
+        "trusts that the WebAssembly file behaves as the C code says. Proofs cover which code " ++
+        "fvdep takes; tests check the built files."),
+    ("wasm-runtime",
+      "The small runtime that fvdep build-wasm puts in each WebAssembly file: memory, numbers, " ++
+        "strings and arrays for compiled Lean code. It is fvdep's own C code. Tests compare " ++
+        "each function that your programs can call with Lean's own runtime; no proof covers it."),
+    ("wasm-loader",
+      "The JavaScript file that fvdep build-wasm writes beside each WebAssembly file, and the " ++
+        "browser or other engine that runs both files. The JavaScript file turns strings and " ++
+        "bytes into the memory of the WebAssembly file and back. Tests check it in Node.js and " ++
+        "in browsers; no proof covers it.")]
 
 /-- T1: one kernel's line — its name, its command, its pinned SHA-256, deadline + threads. -/
 def kernelLine (p : VProfile) (k : Kernel) : String :=

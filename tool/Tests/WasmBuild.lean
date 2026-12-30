@@ -44,6 +44,7 @@ def answers : List (String × (Unit → Bool)) :=
           answer [("found", "l_a"), ("d/Init/A.c", "one")],
           answer [("found", "l_a"), ("stop", "differs Init.A")],
           answer [("found", "l_a")] (tag := "fvdep/wasm-c/2"), readAnswer ByteArray.empty,
+          readAnswer (FvdepCore.Hash.frame "fvdep/wasm-c/1" [("found", ⟨#[255]⟩)]),
           readAnswer
             (FvdepCore.Hash.frame "fvdep/wasm-c/1" [("found", ByteArray.empty)] |>.push 0)] |>.all
         fun a => stopped a == "none"),

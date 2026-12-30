@@ -997,7 +997,10 @@ def trustedIds : List String :=
       x != "bindings" &&
       x != "growth-io" &&
       x != "http" &&
-      x != "verdict-store"
+      x != "verdict-store" &&
+      x != "wasm-build" &&
+      x != "wasm-runtime" &&
+      x != "wasm-loader"
 
 /-- C8 + C11 as text: stdout = each block in manifest order, then `Trusted base: …` (a PROVEN
 block) + the status line; stderr = each exit-2 cause's line, then P5's disagreement; the exit. -/

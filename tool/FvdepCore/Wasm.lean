@@ -1,6 +1,6 @@
 import FvdepCore.CLib
 
-/-! The names of a WebAssembly build + its record (contract `docs/contracts/U21-wasm.md` B1, B2, Q2,
+/-! The names of a WebAssembly build + its record (contract `docs/contracts/U21-wasm.md` B1, Q2,
 W2, H1). -/
 
 namespace FvdepCore.Wasm
@@ -32,10 +32,6 @@ def buildName (asked : Option String) (ids : List ModuleId) : Option String :=
   | some n, _ => if nameOk n then some n else none
   | none, [m] => if nameOk (defaultName m) then some (defaultName m) else none
   | none, _ => none
-
-/-- B2: the order of every stage after the membership: by the ids' texts. -/
-def sorted (ids : List ModuleId) : List ModuleId :=
-  ids.mergeSort fun a b => decide (toString a ≤ toString b)
 
 /-- O2's files + the lock. -/
 def moduleFile (n : String) : String := n ++ ".wasm"

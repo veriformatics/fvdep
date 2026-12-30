@@ -238,10 +238,10 @@ def host_probe(label: str, plant: str, targets: tuple[str, ...]):
     def probe(lab: Lab, base: Path):
         from tests.wasm.fixtures import HERE, URL, execute
 
-        opts = ['--wasm-max-mem-pages=256'] if label in ('W3', 'W5', 'L4.exhausted') else []
+        opts = ['--wasm-max-mem-pages=256'] if label in ('W3', 'W5', 'L4.exhausted') else ['--expose-gc']
         builds = ([sample(lab, 'collision', (op,)) for op in (ENC, URL)] if label == 'R5.apart' else
                   [sample(lab, kind) for kind in targets])
-        args = [lab.node, *opts, HERE / 'host.mjs', label, str(lab.seed), *(b.out / b.name for b in builds)]
+        args = [lab.node, *opts, HERE / 'host.mjs', label, str(lab.seed), '-', *(b.out / b.name for b in builds)]
         res = execute(args, base, lab.env)
         if res.rc:
             raise AssertionError(res.err.strip() or f'Node exit {res.rc}')

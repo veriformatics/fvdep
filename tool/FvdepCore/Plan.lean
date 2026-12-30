@@ -417,11 +417,11 @@ inductive Eff where
   | cbuild (i : Nat) (view : String) (files : List (String × ByteArray)) (cmds : List (List String))
   /-- U9 O2: `out` created when absent (one `mkdir`; its parent must exist). -/
   | outMake (out : String)
-  /-- U9 O2: `<out>/.fvdep-build.lock` held from its answer to the run's end (the interpreter runs
-  the rest of the plan inside its scope); `out` re-checked a directory under it. -/
-  | outGuard (out : String)
-  /-- U9 O2 (1): `<out>/fvdep-build.json` removed (absent: nothing) + `out` synced. -/
-  | outRemove (out : String)
+  /-- U9 O2: `<out>/<lock>` held from its answer to the run's end (the interpreter runs the rest of
+  the plan inside its scope); `out` re-checked a directory under it. -/
+  | outGuard (out lock : String)
+  /-- U9 O2 (1): `<out>/<record>` removed (absent: nothing) + `out` synced. -/
+  | outRemove (out record : String)
   /-- U9 O2 (2) + (3): `<out>/<name>` replaced by `bytes` (U3 F2) in the guarded `out`. -/
   | outPut (out name : String) (bytes : ByteArray)
   /-- U11 L1: the library source's store (`FVDEP_LIBRARY_URL` anchored at the working directory;
@@ -501,8 +501,8 @@ def Fits : Eff → Response → Prop
   | .phase1 _ _, .phase1 _ => True
   | .cbuild _ _ _ _, .cbuild _ => True
   | .outMake _, .written _ => True
-  | .outGuard _, .guard _ => True
-  | .outRemove _, .written _ => True
+  | .outGuard .., .guard _ => True
+  | .outRemove .., .written _ => True
   | .outPut _ _ _, .written _ => True
   | .store, .store _ => True
   | .storeLock _ _, .storeLock _ => True

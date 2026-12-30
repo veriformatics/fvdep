@@ -2,23 +2,39 @@
 # Re-pins one tool tree in tools/trees.lock to a release (U9 G5): its linux-x86_64 archives + each
 # one's sha256 from the publisher's own record — node: nodejs.org's SHASUMS256.txt; pnpm: the digest
 # GitHub records for the release asset; rust: the release's channel manifest (rustc, cargo + rust-std
-# for x86_64-unknown-linux-gnu, `.tar.xz`). Every record is read over HTTPS; no signature is checked
-# (as tools/pin-tool.sh). A Renovate PR bumps the version column alone; this rewrites the tree's lines.
-# Usage: tools/pin-tree.sh <node|pnpm|rust> <version>
+# for x86_64-unknown-linux-gnu, `.tar.xz`); typescript: npm's SHA-512 of the package that holds the
+# compiler's binary. Every record is read over HTTPS; no signature is checked (as tools/pin-tool.sh).
+# A Renovate PR bumps the version column alone; this rewrites the tree's lines. node-oldest = the
+# lowest Node that fvdep's WebAssembly packages say they run in: no PR moves it.
+# Usage: tools/pin-tree.sh <node|node-oldest|pnpm|rust|typescript> <version>
 set -euo pipefail
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 lock="$root/tools/trees.lock"
-usage='usage: pin-tree.sh <node|pnpm|rust> <version>'
+usage='usage: pin-tree.sh <node|node-oldest|pnpm|rust|typescript> <version>'
 name="${1:?$usage}"
 version="${2:?$usage}"
 
 case "$name" in
-    node)
+    node | node-oldest)
         file="node-v$version-linux-x64.tar.xz"
         sum="$(curl -fsSL "https://nodejs.org/dist/v$version/SHASUMS256.txt" |
             awk -v f="$file" '$2 == f { print $1 }')"
-        lines="node $version linux-x86_64 $sum https://nodejs.org/dist/v$version/$file"
+        lines="$name $version linux-x86_64 $sum https://nodejs.org/dist/v$version/$file"
+        want=1
+        ;;
+    typescript)
+        package='@typescript/typescript-linux-x64'
+        url="https://registry.npmjs.org/$package/-/typescript-linux-x64-$version.tgz"
+        archive="$(mktemp)"
+        trap 'rm -f "$archive"' EXIT
+        curl -fsSL -o "$archive" "$url"
+        record="$(curl -fsSL "https://registry.npmjs.org/${package/\//%2f}/$version" | jq -r .dist.integrity)"
+        if [[ "$record" != "sha512-$(openssl dgst -sha512 -binary "$archive" | base64 -w0)" ]]; then
+            printf 'pin-tree: the archive of %s %s is not the one that npm records\n' "$name" "$version" >&2
+            exit 1
+        fi
+        lines="typescript $version linux-x86_64 $(sha256sum "$archive" | cut -d' ' -f1) $url"
         want=1
         ;;
     pnpm)

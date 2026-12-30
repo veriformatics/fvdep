@@ -175,6 +175,21 @@ def clibSpec : Spec :=
       [`FvdepLedger.Rows.CLibClaims.stemExact, `FvdepLedger.Rows.CLibClaims.qualifyExact,
         `FvdepLedger.Rows.CLibClaims.clibPinExact] }
 
+/-- U21 W6: the WebAssembly runtime's identity — `c/wasm/**` (embedded), the text around a slice +
+the entry's line per program, the recipe's commands, the pins of the toolchain's files (every header
+that the C step can open, clang + wasm-ld: `FvdepCore.CLib.Native`). What a slice holds = the
+slicer's claims, not this record. -/
+def wasmSpec : Spec :=
+  { idConst := `FvdepCore.Wasm.runtimeId
+    own := fun m => [`FvdepCore.Wasm.Runtime, `FvdepCore.Wasm.Build].contains m
+    rootMods := [`FvdepCore.Wasm.Runtime, `FvdepCore.CLib.Native]
+    roots :=
+      [`FvdepCore.Wasm.runtimeId, `FvdepCore.Wasm.recipeId, `FvdepCore.Wasm.Build.quiet,
+        `FvdepCore.Wasm.Build.text, `FvdepCore.Wasm.Build.table, `FvdepCore.Wasm.Build.unit,
+        `FvdepCore.Wasm.Build.compile, `FvdepCore.Wasm.Build.link,
+        `FvdepCore.Wasm.Slice.Cut.entries]
+    claims := [] }
+
 /-- A profile's id (its id constant's string literal) + its digest, or why they cannot be read. -/
 def currentOf (env : Environment) (sp : Spec) : Except String (String × String) := do
   let some (.defnInfo d) := env.find? sp.idConst

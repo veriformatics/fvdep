@@ -144,17 +144,8 @@ def fresh(lab: Lab, project: Project, ids: tuple[str, ...], out: Path, name: str
 
 def sample(lab: Lab, kind='launch', ids=None, name='pack') -> Build:
     ops = ids or KINDS[kind]
-    key = (kind, ops, name)
-    if key in lab.failed:
-        raise AssertionError(lab.failed[key])
-    if key not in lab.builds:
-        out = lab.root / '-'.join(('build', kind, name, *ops))
-        try:
-            lab.builds[key] = fresh(lab, lab.project(kind), ops, out, name)
-        except Exception as exc:
-            lab.failed[key] = f'{kind} files unavailable: {exc}'
-            raise AssertionError(lab.failed[key]) from exc
-    value = lab.builds[key]
+    out = lab.root / '-'.join(('build', kind, name, *ops))
+    value = lab.once(('build', kind, name, *ops), lambda: fresh(lab, lab.project(kind), ops, out, name))
     assert isinstance(value, Build)
     return value
 
@@ -390,7 +381,8 @@ def digest_mismatch(lab: Lab, base: Path):
 @case('R5.clash')
 def conflict(lab: Lab, base: Path):
     proj = lab.project('collision')
-    reason = f'its compiled code and that of {ENC} both define l_clash; build the two as two modules'
+    # The function reads the same in both files; the constant that it goes through is the first name that differs.
+    reason = f'its compiled code and that of {ENC} both define l_clash___closed__0_value; build the two as two modules'
     stop(lab, base, proj, *PAIR).exact(1, no_build(URL, reason))
 
 

@@ -2,7 +2,7 @@ import FvdepAudit.CLib.Proof
 import FvdepAudit.Wasm.Spec
 
 /-! The names of a WebAssembly build + its record against their spec (contract
-`docs/contracts/U21-wasm.md` B1, B2, Q2, H1). -/
+`docs/contracts/U21-wasm.md` B1, Q2, H1). -/
 
 namespace FvdepAudit.Wasm.Proof
 
@@ -52,31 +52,6 @@ theorem buildName_exact (asked : Option String) (ids : List ModuleId) (n : Strin
     rintro ⟨-, h2 | ⟨-, m, rfl, -⟩⟩
     · simp at h2
     · exact (h m rfl).elim
-
-/-! ## B2 -/
-
-theorem text_injective {a b : ModuleId} (h : toString a = toString b) : a = b :=
-  FvdepAudit.CLib.Proof.stem_injective a b
-    (by
-      rw [FvdepAudit.CLib.Proof.stem_exact, FvdepAudit.CLib.Proof.stem_exact,
-        FvdepAudit.CLib.Spec.stemS, FvdepAudit.CLib.Spec.stemS, h])
-
-theorem sorted_perm (ids : List ModuleId) : (sorted ids).Perm ids := List.mergeSort_perm _ _
-
-theorem sorted_pairwise (ids : List ModuleId) :
-    (sorted ids).Pairwise fun a b => toString a ≤ toString b := by
-  have :=
-    List.pairwise_mergeSort (le := fun a b : ModuleId => decide (toString a ≤ toString b))
-      (fun a b c h1 h2 => by
-        simp only [decide_eq_true_eq] at *
-        exact Std.le_trans h1 h2)
-      (fun a b => by simpa using Std.le_total (a := toString a) (b := toString b)) ids
-  simpa [sorted] using this
-
-theorem sorted_same {ids other : List ModuleId} (h : ids.Perm other) : sorted ids = sorted other :=
-  List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => text_injective (Std.le_antisymm h1 h2))
-    (sorted_pairwise ids) (sorted_pairwise other)
-    ((sorted_perm ids).trans (h.trans (sorted_perm other).symm))
 
 /-! ## Q2 -/
 
@@ -194,12 +169,8 @@ theorem names_claim :
     (∀ s : String, nameOk s = true ↔ NameS s) ∧
       (∀ (asked : Option String) (ids : List ModuleId) (n : String),
         buildName asked ids = some n ↔ BuildNameS asked ids n) ∧
-      (∀ ids : List ModuleId,
-        (sorted ids).Perm ids ∧ (sorted ids).Pairwise fun a b => toString a ≤ toString b) ∧
-      (∀ ids other : List ModuleId, ids.Perm other → sorted ids = sorted other) ∧
       ∀ (n : Name) (s : Shape), shapeOf n = some s ↔ (n, s) ∈ shapesS :=
-  ⟨nameOk_iff, buildName_exact, fun ids => ⟨sorted_perm ids, sorted_pairwise ids⟩, fun _ _ h =>
-    sorted_same h, shapeOf_exact⟩
+  ⟨nameOk_iff, buildName_exact, shapeOf_exact⟩
 
 theorem record_claim :
     (∀ r : Record,

@@ -362,7 +362,10 @@ def statusEnvelopeS (r : Report) : FvdepCore.Doc.Envelope :=
             x != "bindings" &&
             x != "growth-io" &&
             x != "http" &&
-            x != "verdict-store"
+            x != "verdict-store" &&
+            x != "wasm-build" &&
+            x != "wasm-runtime" &&
+            x != "wasm-loader"
       else [] }
 
 /-- J1 + J2: a stop's status envelope written apart (no status reported). -/

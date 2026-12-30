@@ -3,13 +3,13 @@ import FvdepAudit.Json.Spec
 import FvdepCore.Wasm
 
 /-! The names of a WebAssembly build + its record, stated apart (contract
-`docs/contracts/U21-wasm.md` B1, B2, Q2, H1). -/
+`docs/contracts/U21-wasm.md` B1, Q2, H1). -/
 
 namespace FvdepAudit.Wasm.Spec
 
 open Lean FvdepCore.Ids FvdepCore.Wasm
 
-/-! ## B1, B2 -/
+/-! ## B1 -/
 
 /-- B1: `[a-z][a-z0-9_-]*`, at most 64 characters. -/
 def NameS (s : String) : Prop :=

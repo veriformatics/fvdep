@@ -456,8 +456,8 @@ def guardedOut (ws : IO.Ref State) (out : String) : IO (Except String FvdepIO.Sy
     return .error "no output directory is guarded"
 
 /-- U9 O2 (1): the old record removed + `out` synced (U3 F's policy; absent = nothing). -/
-def outRemove (ws : IO.Ref State) (out : String) : IO Response := do
-  match ← guardedOut ws out, FvdepIO.Sys.Name.ofString? FvdepCore.CLib.recordFile with
+def outRemove (ws : IO.Ref State) (out record : String) : IO Response := do
+  match ← guardedOut ws out, FvdepIO.Sys.Name.ofString? record with
   | .ok d, some n =>
     return .written
         ((← FvdepIO.Sys.remove d n).map (fun _ => ()) |>.mapError FvdepIO.Sys.SysError.reason)
@@ -593,8 +593,8 @@ def failure : Eff → String → Response
   | .phase1 _ _, why => .phase1 (.error ⟨.io, why⟩)
   | .cbuild _ _ _ _, why => .cbuild (.error ⟨.io, why⟩)
   | .outMake _, why => .written (.error why)
-  | .outGuard _, why => .guard (.fault why)
-  | .outRemove _, why => .written (.error why)
+  | .outGuard .., why => .guard (.fault why)
+  | .outRemove .., why => .written (.error why)
   | .outPut _ _ _, why => .written (.error why)
   | .store, why => .store (.error why)
   | .storeLock _ _, why => .storeLock (.fault why)
@@ -640,8 +640,8 @@ where go : Eff → IO Response
     | .phase1 i req => phase1 as i req
     | .cbuild i view files cmds => cbuild as i view files cmds
     | .outMake out => outMake out
-    | .outGuard _ => pure (.guard (.fault "the output lock is the interpreter's scope"))
-    | .outRemove out => outRemove ws out
+    | .outGuard .. => pure (.guard (.fault "the output lock is the interpreter's scope"))
+    | .outRemove out record => outRemove ws out record
     | .outPut out name b => outPut ws out name b
     | .store => store
     | .storeLock dir secs => storeLock ws dir secs

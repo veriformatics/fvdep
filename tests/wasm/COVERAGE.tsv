@@ -53,5 +53,12 @@ L2.fresh	an answer is the caller's own: writing into it changes nothing later; t
 L3	no typed array wider than a byte over the memory (read from the code, comments apart)	L3	case
 L4.size	an input past 2^31 - 1 bytes → an Error that names the id, no wrong answer, the next call works	L4.size	case
 L4.exhausted	memory or stack that ends → Error with `cause`; the next call gets a right answer	L4.exhausted	case
-L4.large	a large call's memory is not held by later ones (seen from outside as far as Node shows it)	L4.large	partial: replacement observed via the host constructor, not when the engine reclaims storage
-L5	the types name exactly the ids with L2's types, `readonly`, comments with id, version, shape	L5	partial: declarations read as text; actual tsc compilation belongs to N4
+L4.large	after a large call: calls in a row use its instance, a collection takes its memory back (Node's --expose-gc), a failed call drops it	L4.large	case
+L5	the types name exactly the ids with L2's types, `readonly`, comments with id, version, shape	L5	case
+N3.engines	every probe of W2, L1, L2, L4 in the newest Node, the oldest one that is supported, Chrome + Firefox (a page under a strict policy); the oracle's answers = an independent reference's, every code unit alone among them; 1 MiB; two builds of the same ids at once, one's module behind the other's loader; the end of the engine's stack; a compiled response; a faulty loader is red in each browser; a policy without WebAssembly gives the engine's own error	N3.node N3.node-oldest N3.chrome N3.firefox	case
+N3.head	the lines of the loader's head, run as they stand	N3.head	case
+N3.control	one line of the loader wrong at a time: a named probe finds each	N3.faults	case
+N4	the loader names the language, WebAssembly + the UTF-8 codecs alone (a compiler finds every other name); no name that compiles text, reads a clock or chance or holds the host's byte order	N4.lint L1.text L3	case
+L5.tsc	the types under a compiler without the DOM's: right uses pass, each wrong one is an error	L5.tsc	case
+C4.pinned	the bytes of three builds = the digests written down: the same on every host	C4.pinned	case
+docs	the command + the programs for Node of `docs/webassembly.md` + the README, run as they stand	DOCS.guide	case

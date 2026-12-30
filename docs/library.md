@@ -65,7 +65,7 @@ Module `Fvdep.Abi.V1_0_0`; whole domain, lossless (Decisions C ABI):
 - `decoder : (List Char → Option (List UInt8)) → ByteArray → Option ByteArray` = `fun f b => (String.fromUTF8? b).bind fun s => (f s.toList).map fun l => ⟨l.toArray⟩` (base64 decode ops; bytes that are not UTF-8 = rejected, inside the statement).
 - C side = bytes in, bytes out: (pointer, length) buffers, no other conversion outside the statement. Launch C library = base64 (encode + decode at least) with Rust, Python + Node bindings.
 
-Module `Fvdep.Abi.V1_1_0` (strings of 16-bit code units; `build-lib` does not take it yet):
+Module `Fvdep.Abi.V1_1_0` (strings of 16-bit code units; `build-wasm` takes it, `build-lib` does not yet):
 - `utf16le : (List UInt16 → List UInt16) → ByteArray → Option ByteArray` = `fun f b => (stringOf b.data.toList).map fun string => bytesOf (f string)` (`regexp.escape@2.0.0`): two bytes per code unit, the low byte first; an odd number of bytes = rejected; a lone surrogate, 0 + 0xFEFF = code units like all others (no byte order mark, no end mark).
 
 ## Registry (how the library declares entries; fixture libraries follow it)

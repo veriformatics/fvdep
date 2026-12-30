@@ -91,19 +91,21 @@ def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
             runPlan st os as ws (k (.workflow (.guard .busy)))
           else
             runPlan st os as ws (k (.workflow (.guard (.fault e.reason))))
-  | .step (.workflow (.outGuard out)) k => do
-    -- U9 O2: `<out>/.fvdep-build.lock` = a scope over every effect of the plan's rest (the
-    -- removal, the replaces, the output writes), `out` re-checked a directory under it.
-    match ← Workflow.guardNode out FvdepCore.CLib.lockFile with
+  | .step (.workflow (.outGuard out lock)) k => do
+    -- U9 O2: `<out>/<lock>` = a scope over every effect of the plan's rest (the removal, the
+    -- replaces, the output writes), `out` re-checked a directory under it.
+    match ← Workflow.guardNode out lock with
     | .ok (some kind) =>
       runPlan st os as ws (k (.workflow (.guard (.nonregular kind))))
     | .error why =>
       runPlan st os as ws (k (.workflow (.guard (.fault why))))
     | .ok none =>
-      match Sys.Path.ofString? out with
-      | none =>
+      match Sys.Path.ofString? out, Sys.Name.ofString? lock with
+      | none, _ =>
         runPlan st os as ws (k (.workflow (.guard (.fault "the output directory is no path"))))
-      | some d =>
+      | _, none =>
+        runPlan st os as ws (k (.workflow (.guard (.fault "the output lock is no file name"))))
+      | some d, some n =>
         let held : IO α := do
           match ← Workflow.outKind out with
           | .ok () =>
@@ -111,7 +113,7 @@ def runPlan {α : Type} (st : IO.Ref Index.State) (os : IO.Ref Oracle.State)
             runPlan st os as ws (k (.workflow (.guard .held)))
           | .error why =>
             runPlan st os as ws (k (.workflow (.guard (.fault why))))
-        match ← Sys.withLockFile (d.child FvdepCore.CLib.lockFile (by decide)) held with
+        match ← Sys.withLockFile (d.at n) held with
         | .ok a =>
           pure a
         | .error e =>

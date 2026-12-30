@@ -112,6 +112,17 @@
     },
     {
       "customType": "regex",
+      "description": "TypeScript, which reads a WebAssembly build's types (tools/trees.lock); the digest column needs tools/pin-tree.sh",
+      "managerFilePatterns": [
+        "/^tools/trees\\.lock$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\n)(?<depName>typescript) (?<currentValue>\\S+) linux-x86_64 \\S+ https://registry\\.npmjs\\.org/(?<packageName>@typescript/typescript-linux-x64)/"
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
       "description": "The fuzz engine's source tarball (tools/afl.lock); the digest column needs tools/fuzz.sh pin",
       "managerFilePatterns": ["/^tools/afl\\.lock$/"],
       "matchStrings": [

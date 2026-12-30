@@ -329,10 +329,6 @@ def nameCases : List (String × (Unit → Bool)) :=
         buildName none [] == none &&
         (ids [far]).length == 1 &&
         buildName none (ids [far]) == none),
-    ("wasm names: the ids by their texts, in whatever order they come", fun _ =>
-      let want := ["base64.decode", "base64.encode", "regexp.escape"]
-      (sorted (ids ["regexp.escape", "base64.encode", "base64.decode"])).map toString == want &&
-        (sorted (ids want)).map toString == want),
     ("wasm names: the forms of the ABI shapes", fun _ =>
       shapeOf `Fvdep.Abi.V1_0_0.encoder == some .encoder &&
         shapeOf `Fvdep.Abi.V1_0_0.decoder == some .decoder &&

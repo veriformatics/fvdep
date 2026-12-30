@@ -308,10 +308,11 @@ must run with your own copy of fvdep, in a place where the agent cannot write.
 
 ## Use the implementation from another language
 
-Shape `fn` is for Lean programs. Shape `abi` is for a C library that other languages call. Its
+Shape `fn` is for Lean programs. Shape `abi` is for code that other languages call. Its
 implementation takes and returns bytes, and its specification is the same operation over bytes.
-`fvdep brief` prints the template and the `fvdep.toml` entry for both shapes. The module of
-`abi` shape becomes a C library with `fvdep build-lib`: see the README.
+`fvdep brief` prints the template and the `fvdep.toml` entry for both shapes. A module of shape
+`abi` becomes a C library with `fvdep build-lib` (see the README), or a WebAssembly module for
+browsers and Node.js with `fvdep build-wasm` (see [`webassembly.md`](webassembly.md)).
 
 You can have one entry for each operation in one project. When you need both shapes of an operation,
 use two projects.
