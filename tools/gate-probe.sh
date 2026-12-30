@@ -1213,6 +1213,22 @@ with_build=0 probe clib-abi plant_clib_abi "size of fvdep_pthread_mutex_t
 prototype of pthread_cond_signal
 constant FVDEP_SIGPIPE" bash -c 'source tools/gate.sh; clib_abi'
 
+# wasm-runtime: a wrong sign in the numbers + a refusal without its mark in the entry → each lane that
+# must see one, by name. wasm-functions: a function that the lanes ran, not in the table.
+plant_wasm_runtime() {
+    sed -i 's/->negative ? 0 - low : low;/->negative ? low : low;/' c/wasm/number.c
+    sed -i 's/refuses && lean_is_scalar(result)/refuses \&\& 0/' c/wasm/entry.c
+}
+with_build=0 probe wasm-runtime plant_wasm_runtime "FAIL lane:
+FAIL int8_of_int: case
+FAIL plain: FAIL int8_of_int in plain.wasm
+FAIL checked: FAIL int8_of_int in checked.wasm
+FAIL face: FAIL a refusal
+FAIL functions: FAIL int8_of_int in cover.wasm" bash -c 'source tools/gate.sh; wasm_runtime'
+plant_wasm_functions() { sed -i '/^lean_nat_gcd\t/d' c/wasm/functions.tsv; }
+with_build=0 probe wasm-functions plant_wasm_functions "FAIL functions: functions.tsv is not what the lanes ran" \
+    python3 -I tests/wasm-runtime/run.py --only functions
+
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
     sed -i 's/^\(raw\/bad\/002_badDef\.ndjson\t[0-9a-f]*\t\).*/\1accept accept accept/' \

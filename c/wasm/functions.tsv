@@ -1,0 +1,847 @@
+atomic_flag_clear	atomic_flag_clear
+atomic_flag_clear_explicit	atomic_flag_clear_explicit
+atomic_flag_test_and_set	atomic_flag_test_and_set
+atomic_flag_test_and_set_explicit	atomic_flag_test_and_set_explicit
+atomic_signal_fence	atomic_signal_fence
+atomic_thread_fence	atomic_thread_fence
+free	free
+free_sized	
+lean_align	lean_align
+lean_alloc_array	
+lean_alloc_closure	
+lean_alloc_ctor	
+lean_alloc_ctor_memory	
+lean_alloc_external	lean_alloc_external
+lean_alloc_memory	lean_alloc_memory
+lean_alloc_object	
+lean_alloc_sarray	
+lean_alloc_sarray_would_overflow	lean_alloc_sarray_would_overflow
+lean_alloc_small_object	
+lean_alloc_string	
+lean_apply_1	
+lean_apply_10	
+lean_apply_11	
+lean_apply_12	
+lean_apply_13	
+lean_apply_14	
+lean_apply_15	
+lean_apply_16	
+lean_apply_2	
+lean_apply_3	
+lean_apply_4	
+lean_apply_5	
+lean_apply_6	
+lean_apply_7	
+lean_apply_8	
+lean_apply_9	
+lean_apply_m	
+lean_apply_n	
+lean_array_byte_size	lean_array_byte_size
+lean_array_capacity	
+lean_array_cptr	
+lean_array_data_byte_size	lean_array_data_byte_size
+lean_array_fget	
+lean_array_fget_borrowed	
+lean_array_fset	
+lean_array_fswap	
+lean_array_get	
+lean_array_get_borrowed	
+lean_array_get_core	
+lean_array_get_panic	
+lean_array_get_size	
+lean_array_is_marked_linear	
+lean_array_mark_linear	
+lean_array_mark_linear_core	
+lean_array_mk	
+lean_array_pop	
+lean_array_propagate_mark	
+lean_array_push	
+lean_array_set	
+lean_array_set_core	lean_array_set_core
+lean_array_set_panic	
+lean_array_set_size	lean_array_set_size
+lean_array_size	
+lean_array_swap	
+lean_array_sz	lean_array_sz
+lean_array_to_list	
+lean_array_uget	
+lean_array_uget_borrowed	
+lean_array_uset	
+lean_array_uswap	
+lean_big_int64_to_int	
+lean_big_int_to_int	
+lean_big_int_to_nat	
+lean_big_size_t_to_int	
+lean_big_uint64_to_nat	
+lean_big_usize_to_nat	
+lean_bool_to_int16	
+lean_bool_to_int32	
+lean_bool_to_int64	
+lean_bool_to_int8	
+lean_bool_to_isize	lean_bool_to_isize
+lean_bool_to_uint16	
+lean_bool_to_uint32	
+lean_bool_to_uint64	
+lean_bool_to_uint8	
+lean_bool_to_usize	lean_bool_to_usize
+lean_box	
+lean_box_float	lean_box_float
+lean_box_float32	lean_box_float32
+lean_box_uint32	
+lean_box_uint64	
+lean_box_usize	
+lean_byte_array_compare	
+lean_byte_array_copy_slice	
+lean_byte_array_data	
+lean_byte_array_dec_lt	
+lean_byte_array_fget	
+lean_byte_array_fset	
+lean_byte_array_get	
+lean_byte_array_hash	lean_byte_array_hash
+lean_byte_array_lt	
+lean_byte_array_mk	
+lean_byte_array_push	
+lean_byte_array_set	
+lean_byte_array_size	
+lean_byte_array_uget	
+lean_byte_array_uset	
+lean_byteslice_beq	
+lean_char_default_value	
+lean_closure_arg_cptr	
+lean_closure_arity	
+lean_closure_byte_size	lean_closure_byte_size
+lean_closure_data_byte_size	lean_closure_data_byte_size
+lean_closure_fun	
+lean_closure_get	lean_closure_get
+lean_closure_num_fixed	
+lean_closure_set	
+lean_copy_expand_array	lean_copy_expand_array
+lean_copy_expand_array_nonlinear	
+lean_copy_sarray	lean_copy_sarray
+lean_copy_sarray_nonlinear	
+lean_copy_string	lean_copy_string
+lean_copy_string_nonlinear	
+lean_cstr_to_int	lean_cstr_to_int
+lean_cstr_to_nat	
+lean_ctor_get	
+lean_ctor_get_float	lean_ctor_get_float
+lean_ctor_get_float32	lean_ctor_get_float32
+lean_ctor_get_uint16	
+lean_ctor_get_uint32	
+lean_ctor_get_uint64	
+lean_ctor_get_uint8	
+lean_ctor_get_usize	
+lean_ctor_num_objs	
+lean_ctor_obj_cptr	
+lean_ctor_release	
+lean_ctor_scalar_cptr	lean_ctor_scalar_cptr
+lean_ctor_set	
+lean_ctor_set_float	lean_ctor_set_float
+lean_ctor_set_float32	lean_ctor_set_float32
+lean_ctor_set_tag	
+lean_ctor_set_uint16	
+lean_ctor_set_uint32	
+lean_ctor_set_uint64	
+lean_ctor_set_uint8	
+lean_ctor_set_usize	
+lean_dbg_sleep	lean_dbg_sleep
+lean_dbg_trace	lean_dbg_trace
+lean_dbg_trace_if_shared	lean_dbg_trace_if_shared
+lean_dealloc	lean_dealloc
+lean_dec	
+lean_dec_ref	
+lean_dec_ref_cold	
+lean_dec_ref_known	
+lean_decode_io_error	lean_decode_io_error
+lean_decode_uv_error	lean_decode_uv_error
+lean_del_object	
+lean_ensure_exclusive_array	
+lean_expr_data	lean_expr_data
+lean_finalize_task_manager	lean_finalize_task_manager
+lean_float32_add	lean_float32_add
+lean_float32_beq	lean_float32_beq
+lean_float32_decLe	lean_float32_decLe
+lean_float32_decLt	lean_float32_decLt
+lean_float32_div	lean_float32_div
+lean_float32_frexp	lean_float32_frexp
+lean_float32_isfinite	lean_float32_isfinite
+lean_float32_isinf	lean_float32_isinf
+lean_float32_isnan	lean_float32_isnan
+lean_float32_maximum	lean_float32_maximum
+lean_float32_maximum_number	lean_float32_maximum_number
+lean_float32_minimum	lean_float32_minimum
+lean_float32_minimum_number	lean_float32_minimum_number
+lean_float32_mul	lean_float32_mul
+lean_float32_negate	lean_float32_negate
+lean_float32_of_bits	lean_float32_of_bits
+lean_float32_once	lean_float32_once_cold
+lean_float32_once_cold	lean_float32_once_cold
+lean_float32_scaleb	lean_float32_scaleb
+lean_float32_sub	lean_float32_sub
+lean_float32_to_bits	lean_float32_to_bits
+lean_float32_to_float	lean_float32_to_float
+lean_float32_to_int16	lean_float32_isnan
+lean_float32_to_int32	lean_float32_isnan
+lean_float32_to_int64	lean_float32_isnan
+lean_float32_to_int8	lean_float32_isnan
+lean_float32_to_isize	lean_float32_isnan
+lean_float32_to_string	lean_float32_to_string
+lean_float32_to_uint16	lean_float32_to_uint16
+lean_float32_to_uint32	lean_float32_to_uint32
+lean_float32_to_uint64	lean_float32_to_uint64
+lean_float32_to_uint8	lean_float32_to_uint8
+lean_float32_to_usize	lean_float32_to_usize
+lean_float_add	lean_float_add
+lean_float_array_cptr	lean_float_array_cptr
+lean_float_array_data	lean_float_array_data
+lean_float_array_fget	lean_float_array_fget
+lean_float_array_fset	lean_float_array_fset
+lean_float_array_get	lean_float_array_get
+lean_float_array_mk	lean_float_array_mk
+lean_float_array_push	lean_float_array_push
+lean_float_array_set	lean_float_array_set
+lean_float_array_size	lean_float_array_size
+lean_float_array_uget	lean_float_array_uget
+lean_float_array_uset	lean_float_array_uset
+lean_float_beq	lean_float_beq
+lean_float_decLe	lean_float_decLe
+lean_float_decLt	lean_float_decLt
+lean_float_div	lean_float_div
+lean_float_frexp	lean_float_frexp
+lean_float_isfinite	lean_float_isfinite
+lean_float_isinf	lean_float_isinf
+lean_float_isnan	lean_float_isnan
+lean_float_maximum	lean_float_maximum
+lean_float_maximum_number	lean_float_maximum_number
+lean_float_minimum	lean_float_minimum
+lean_float_minimum_number	lean_float_minimum_number
+lean_float_mul	lean_float_mul
+lean_float_negate	lean_float_negate
+lean_float_of_bits	lean_float_of_bits
+lean_float_once	lean_float_once_cold
+lean_float_once_cold	lean_float_once_cold
+lean_float_scaleb	lean_float_scaleb
+lean_float_sub	lean_float_sub
+lean_float_to_bits	lean_float_to_bits
+lean_float_to_float32	lean_float_to_float32
+lean_float_to_int16	lean_float_isnan
+lean_float_to_int32	lean_float_isnan
+lean_float_to_int64	lean_float_isnan
+lean_float_to_int8	lean_float_isnan
+lean_float_to_isize	lean_float_isnan
+lean_float_to_string	lean_float_to_string
+lean_float_to_uint16	lean_float_to_uint16
+lean_float_to_uint32	lean_float_to_uint32
+lean_float_to_uint64	lean_float_to_uint64
+lean_float_to_uint8	lean_float_to_uint8
+lean_float_to_usize	lean_float_to_usize
+lean_free_object	
+lean_free_small_object	
+lean_get_external_class	lean_get_external_class
+lean_get_external_data	lean_get_external_data
+lean_get_max_ctor_num_objs	lean_get_max_ctor_num_objs
+lean_get_max_ctor_scalars_size	lean_get_max_ctor_scalars_size
+lean_get_max_ctor_tag	lean_get_max_ctor_tag
+lean_get_rc_mt_addr	lean_get_rc_mt_addr
+lean_get_slot_idx	lean_get_slot_idx
+lean_get_usize_size	lean_get_usize_size
+lean_has_rc	lean_has_rc
+lean_hashmap_mk_idx	lean_hashmap_mk_idx
+lean_hashset_mk_idx	lean_hashset_mk_idx
+lean_inc	
+lean_inc_heartbeat	
+lean_inc_n	
+lean_inc_ref	
+lean_inc_ref_huge_n	
+lean_inc_ref_n	
+lean_init_task_manager	lean_init_task_manager
+lean_init_task_manager_using	lean_init_task_manager_using
+lean_int16_abs	
+lean_int16_add	
+lean_int16_complement	
+lean_int16_dec_eq	
+lean_int16_dec_le	
+lean_int16_dec_lt	
+lean_int16_div	
+lean_int16_land	
+lean_int16_lor	
+lean_int16_mod	
+lean_int16_mul	
+lean_int16_neg	
+lean_int16_of_big_int	
+lean_int16_of_int	
+lean_int16_of_nat	
+lean_int16_shift_left	
+lean_int16_shift_right	
+lean_int16_sub	
+lean_int16_to_float	lean_int16_to_float
+lean_int16_to_float32	lean_int16_to_float32
+lean_int16_to_int	
+lean_int16_to_int32	
+lean_int16_to_int64	
+lean_int16_to_int8	
+lean_int16_to_isize	lean_int16_to_isize
+lean_int16_xor	
+lean_int32_abs	
+lean_int32_add	
+lean_int32_complement	
+lean_int32_dec_eq	
+lean_int32_dec_le	
+lean_int32_dec_lt	
+lean_int32_div	
+lean_int32_land	
+lean_int32_lor	
+lean_int32_mod	
+lean_int32_mul	
+lean_int32_neg	
+lean_int32_of_big_int	
+lean_int32_of_int	
+lean_int32_of_nat	
+lean_int32_shift_left	
+lean_int32_shift_right	
+lean_int32_sub	
+lean_int32_to_float	lean_int32_to_float
+lean_int32_to_float32	lean_int32_to_float32
+lean_int32_to_int	
+lean_int32_to_int16	
+lean_int32_to_int64	
+lean_int32_to_int8	
+lean_int32_to_isize	lean_int32_to_isize
+lean_int32_xor	
+lean_int64_abs	
+lean_int64_add	
+lean_int64_complement	
+lean_int64_dec_eq	
+lean_int64_dec_le	
+lean_int64_dec_lt	
+lean_int64_div	
+lean_int64_land	
+lean_int64_lor	
+lean_int64_mod	
+lean_int64_mul	
+lean_int64_neg	
+lean_int64_of_big_int	
+lean_int64_of_int	
+lean_int64_of_nat	
+lean_int64_shift_left	
+lean_int64_shift_right	
+lean_int64_sub	
+lean_int64_to_float	lean_int64_to_float
+lean_int64_to_float32	lean_int64_to_float32
+lean_int64_to_int	
+lean_int64_to_int16	
+lean_int64_to_int32	
+lean_int64_to_int8	
+lean_int64_to_int_sint	
+lean_int64_to_isize	lean_int64_to_isize
+lean_int64_xor	
+lean_int8_abs	
+lean_int8_add	
+lean_int8_complement	
+lean_int8_dec_eq	
+lean_int8_dec_le	
+lean_int8_dec_lt	
+lean_int8_div	
+lean_int8_land	
+lean_int8_lor	
+lean_int8_mod	
+lean_int8_mul	
+lean_int8_neg	
+lean_int8_of_big_int	
+lean_int8_of_int	
+lean_int8_of_nat	
+lean_int8_shift_left	
+lean_int8_shift_right	
+lean_int8_sub	
+lean_int8_to_float	lean_int8_to_float
+lean_int8_to_float32	lean_int8_to_float32
+lean_int8_to_int	
+lean_int8_to_int16	
+lean_int8_to_int32	
+lean_int8_to_int64	
+lean_int8_to_isize	lean_int8_to_isize
+lean_int8_xor	
+lean_int_add	
+lean_int_big_add	
+lean_int_big_div	
+lean_int_big_div_exact	
+lean_int_big_ediv	
+lean_int_big_emod	
+lean_int_big_eq	
+lean_int_big_le	
+lean_int_big_lt	
+lean_int_big_mod	
+lean_int_big_mul	
+lean_int_big_neg	
+lean_int_big_nonneg	
+lean_int_big_sub	
+lean_int_dec_eq	
+lean_int_dec_le	
+lean_int_dec_lt	
+lean_int_dec_nonneg	
+lean_int_div	
+lean_int_div_exact	
+lean_int_ediv	
+lean_int_emod	
+lean_int_eq	
+lean_int_le	
+lean_int_lt	
+lean_int_mod	
+lean_int_mul	
+lean_int_ne	lean_int_ne
+lean_int_neg	
+lean_int_neg_succ_of_nat	
+lean_int_sub	
+lean_int_to_int	
+lean_int_to_nat	
+lean_int_trailing_zeros	
+lean_internal_add_rc	
+lean_internal_get_rc	
+lean_internal_is_stage0	lean_internal_is_stage0
+lean_internal_panic	
+lean_internal_panic_out_of_memory	
+lean_internal_panic_overflow	
+lean_internal_panic_rc_overflow	lean_internal_panic_rc_overflow
+lean_internal_panic_unreachable	
+lean_internal_set_rc	
+lean_internal_sub_rc	
+lean_io_cancel_core	lean_io_cancel_core
+lean_io_check_canceled_core	lean_io_check_canceled_core
+lean_io_get_task_state_core	lean_io_get_task_state_core
+lean_io_mark_end_initialization	lean_io_mark_end_initialization
+lean_io_mk_world	lean_io_mk_world
+lean_io_result_get_error	lean_io_result_get_error
+lean_io_result_get_value	lean_io_result_get_value
+lean_io_result_is_error	lean_io_result_is_error
+lean_io_result_is_ok	lean_io_result_is_ok
+lean_io_result_mk_error	lean_io_result_mk_error
+lean_io_result_mk_ok	lean_io_result_mk_ok
+lean_io_result_show_error	lean_io_result_show_error
+lean_io_result_take_value	lean_io_result_take_value
+lean_io_wait_any_core	lean_io_wait_any_core
+lean_is_array	lean_is_array
+lean_is_big_object_tag	lean_is_big_object_tag
+lean_is_closure	lean_is_closure
+lean_is_ctor	lean_is_ctor
+lean_is_exclusive	
+lean_is_exclusive_obj	
+lean_is_external	lean_is_external
+lean_is_marked_linear_core	
+lean_is_mpz	lean_is_mpz
+lean_is_mt	lean_is_mt
+lean_is_never_freed	lean_is_never_freed
+lean_is_persistent	
+lean_is_promise	lean_is_promise
+lean_is_ref	lean_is_ref
+lean_is_sarray	lean_is_sarray
+lean_is_scalar	
+lean_is_shared	lean_is_shared
+lean_is_st	
+lean_is_string	lean_is_string
+lean_is_task	lean_is_task
+lean_is_thunk	lean_is_thunk
+lean_is_unstuck_mt	
+lean_isize_abs	lean_isize_abs
+lean_isize_add	lean_isize_add
+lean_isize_complement	lean_isize_complement
+lean_isize_dec_eq	lean_isize_dec_eq
+lean_isize_dec_le	lean_isize_dec_le
+lean_isize_dec_lt	lean_isize_dec_lt
+lean_isize_div	lean_isize_div
+lean_isize_land	lean_isize_land
+lean_isize_lor	lean_isize_lor
+lean_isize_mod	lean_isize_mod
+lean_isize_mul	lean_isize_mul
+lean_isize_neg	lean_isize_neg
+lean_isize_of_big_int	lean_isize_of_big_int
+lean_isize_of_int	lean_isize_of_big_int
+lean_isize_of_nat	lean_isize_of_big_int
+lean_isize_shift_left	lean_isize_shift_left
+lean_isize_shift_right	lean_isize_shift_right
+lean_isize_sub	lean_isize_sub
+lean_isize_to_float	lean_isize_to_float
+lean_isize_to_float32	lean_isize_to_float32
+lean_isize_to_int	lean_isize_to_int
+lean_isize_to_int16	lean_isize_to_int16
+lean_isize_to_int32	lean_isize_to_int32
+lean_isize_to_int64	lean_isize_to_int64
+lean_isize_to_int8	lean_isize_to_int8
+lean_isize_xor	lean_isize_xor
+lean_manual_get_root	lean_mk_string
+lean_mark_linear_core	
+lean_mark_mt	lean_mark_mt
+lean_mark_persistent	
+lean_mk_array	
+lean_mk_ascii_string_unchecked	lean_mk_ascii_string_unchecked
+lean_mk_empty_array	lean_mk_empty_array
+lean_mk_empty_array_with_capacity	
+lean_mk_empty_byte_array	
+lean_mk_empty_float_array	lean_mk_empty_float_array
+lean_mk_io_error_already_exists	lean_mk_io_error_already_exists
+lean_mk_io_error_already_exists_file	lean_mk_io_error_already_exists_file
+lean_mk_io_error_eof	lean_mk_io_error_eof
+lean_mk_io_error_hardware_fault	lean_mk_io_error_hardware_fault
+lean_mk_io_error_illegal_operation	lean_mk_io_error_illegal_operation
+lean_mk_io_error_inappropriate_type	lean_mk_io_error_inappropriate_type
+lean_mk_io_error_inappropriate_type_file	lean_mk_io_error_inappropriate_type_file
+lean_mk_io_error_interrupted	lean_mk_io_error_interrupted
+lean_mk_io_error_invalid_argument	lean_mk_io_error_invalid_argument
+lean_mk_io_error_invalid_argument_file	lean_mk_io_error_invalid_argument_file
+lean_mk_io_error_no_file_or_directory	lean_mk_io_error_no_file_or_directory
+lean_mk_io_error_no_such_thing	lean_mk_io_error_no_such_thing
+lean_mk_io_error_no_such_thing_file	lean_mk_io_error_no_such_thing_file
+lean_mk_io_error_other_error	lean_mk_io_error_other_error
+lean_mk_io_error_permission_denied	lean_mk_io_error_permission_denied
+lean_mk_io_error_permission_denied_file	lean_mk_io_error_permission_denied_file
+lean_mk_io_error_protocol_error	lean_mk_io_error_protocol_error
+lean_mk_io_error_resource_busy	lean_mk_io_error_resource_busy
+lean_mk_io_error_resource_exhausted	lean_mk_io_error_resource_exhausted
+lean_mk_io_error_resource_exhausted_file	lean_mk_io_error_resource_exhausted_file
+lean_mk_io_error_resource_vanished	lean_mk_io_error_resource_vanished
+lean_mk_io_error_time_expired	lean_mk_io_error_time_expired
+lean_mk_io_error_unsatisfied_constraints	lean_mk_io_error_unsatisfied_constraints
+lean_mk_io_error_unsupported_operation	lean_mk_io_error_unsupported_operation
+lean_mk_io_user_error	lean_mk_io_user_error
+lean_mk_string	lean_mk_string
+lean_mk_string_from_bytes	lean_mk_string_from_bytes
+lean_mk_string_from_bytes_unchecked	lean_mk_string_from_bytes_unchecked
+lean_mk_string_unchecked	
+lean_mk_thunk	
+lean_name_eq	
+lean_name_hash	lean_name_hash
+lean_name_hash_ptr	lean_name_hash_ptr
+lean_nat_abs	
+lean_nat_add	
+lean_nat_big_add	
+lean_nat_big_div	
+lean_nat_big_div_exact	
+lean_nat_big_eq	
+lean_nat_big_hash	lean_nat_big_hash
+lean_nat_big_land	
+lean_nat_big_le	
+lean_nat_big_lor	
+lean_nat_big_lt	
+lean_nat_big_mod	
+lean_nat_big_mul	
+lean_nat_big_shiftl	
+lean_nat_big_shiftr	
+lean_nat_big_sub	
+lean_nat_big_succ	
+lean_nat_big_xor	
+lean_nat_dec_eq	
+lean_nat_dec_le	
+lean_nat_dec_lt	
+lean_nat_div	
+lean_nat_div_exact	
+lean_nat_eq	
+lean_nat_extended_gcd	lean_nat_extended_gcd
+lean_nat_gcd	
+lean_nat_hash	lean_nat_big_hash
+lean_nat_land	
+lean_nat_le	
+lean_nat_log2	
+lean_nat_lor	
+lean_nat_lt	
+lean_nat_lxor	
+lean_nat_mod	
+lean_nat_mul	
+lean_nat_ne	lean_nat_ne
+lean_nat_overflow_mul	
+lean_nat_pow	
+lean_nat_powmod	
+lean_nat_pred	
+lean_nat_shiftl	
+lean_nat_shiftr	
+lean_nat_size_in_bytes	lean_nat_size_in_bytes
+lean_nat_sub	
+lean_nat_succ	
+lean_nat_to_int	
+lean_nat_trailing_zeros	
+lean_obj_once	
+lean_obj_once_cold	
+lean_obj_tag	
+lean_obj_tag_nat	
+lean_object_byte_size	lean_object_byte_size
+lean_object_data_byte_size	lean_object_data_byte_size
+lean_panic	lean_panic
+lean_panic_fn	lean_panic_fn
+lean_panic_fn_borrowed	
+lean_ptr_addr	
+lean_ptr_other	
+lean_ptr_tag	
+lean_register_external_class	lean_register_external_class
+lean_run_main	lean_run_main
+lean_runtime_hold	lean_runtime_hold
+lean_sarray_byte_size	lean_sarray_byte_size
+lean_sarray_capacity	
+lean_sarray_cptr	
+lean_sarray_data_byte_size	lean_sarray_data_byte_size
+lean_sarray_dec_eq	
+lean_sarray_elem_size	
+lean_sarray_ensure_exclusive	
+lean_sarray_eq	
+lean_sarray_eq_cold	
+lean_sarray_is_marked_linear	
+lean_sarray_mark_linear	
+lean_sarray_mark_linear_core	
+lean_sarray_propagate_mark	
+lean_sarray_set_size	
+lean_sarray_size	
+lean_scalar_to_int	
+lean_scalar_to_int64	
+lean_set_exit_on_panic	lean_set_exit_on_panic
+lean_set_external_data	lean_set_external_data
+lean_set_non_heap_header	lean_set_non_heap_header
+lean_set_non_heap_header_for_big	lean_set_non_heap_header_for_big
+lean_set_panic_messages	lean_set_panic_messages
+lean_set_st_header	
+lean_slice_hash	lean_slice_hash
+lean_small_object_size	lean_small_object_size
+lean_st_mk_ref	lean_st_mk_ref
+lean_st_ref_get	lean_st_ref_get
+lean_st_ref_put	lean_st_ref_put
+lean_st_ref_swap	lean_st_ref_swap
+lean_st_ref_take	lean_st_ref_take
+lean_strict_and	
+lean_strict_or	
+lean_string_append	
+lean_string_byte_size	lean_string_byte_size
+lean_string_capacity	
+lean_string_compare	
+lean_string_cstr	
+lean_string_data_byte_size	lean_string_data_byte_size
+lean_string_dec_eq	
+lean_string_dec_lt	
+lean_string_ensure_exclusive	
+lean_string_eq	
+lean_string_eq_cold	
+lean_string_from_utf8_unchecked	
+lean_string_get_byte_fast	
+lean_string_hash	
+lean_string_is_marked_linear	
+lean_string_is_valid_pos	
+lean_string_len	
+lean_string_length	
+lean_string_lt	
+lean_string_mark_linear	
+lean_string_mark_linear_core	
+lean_string_memcmp	
+lean_string_memcmp_compare	
+lean_string_memcmp_lt	
+lean_string_mk	
+lean_string_ne	lean_string_ne
+lean_string_of_usize	
+lean_string_propagate_mark	
+lean_string_push	
+lean_string_push_cold	
+lean_string_size	
+lean_string_to_utf8	
+lean_string_uget_byte_fast	lean_string_uget_byte_fast
+lean_string_utf8_at_end	
+lean_string_utf8_byte_size	
+lean_string_utf8_extract	
+lean_string_utf8_extract_fast	
+lean_string_utf8_get	
+lean_string_utf8_get_bang	
+lean_string_utf8_get_fast	
+lean_string_utf8_get_fast_cold	
+lean_string_utf8_get_opt	
+lean_string_utf8_next	
+lean_string_utf8_next_fast	
+lean_string_utf8_next_fast_cold	
+lean_string_utf8_prev	
+lean_string_utf8_set	
+lean_string_validate_utf8	
+lean_system_platform_nbits	
+lean_system_platform_target	lean_mk_string
+lean_task_bind	
+lean_task_bind_core	
+lean_task_get	
+lean_task_get_own	
+lean_task_map	
+lean_task_map_core	
+lean_task_prio_of_nat	
+lean_task_pure	
+lean_task_spawn	
+lean_task_spawn_core	
+lean_thunk_get	
+lean_thunk_get_core	
+lean_thunk_get_own	
+lean_thunk_pure	
+lean_to_array	
+lean_to_closure	
+lean_to_ctor	
+lean_to_external	lean_to_external
+lean_to_promise	lean_to_promise
+lean_to_ref	lean_to_ref
+lean_to_sarray	
+lean_to_string	
+lean_to_task	
+lean_to_thunk	
+lean_uint16_add	
+lean_uint16_complement	
+lean_uint16_dec_eq	
+lean_uint16_dec_le	
+lean_uint16_dec_lt	
+lean_uint16_div	
+lean_uint16_land	
+lean_uint16_log2	
+lean_uint16_lor	
+lean_uint16_mod	
+lean_uint16_mul	
+lean_uint16_neg	
+lean_uint16_of_big_nat	
+lean_uint16_of_nat	
+lean_uint16_of_nat_mk	
+lean_uint16_once	
+lean_uint16_once_cold	
+lean_uint16_shift_left	
+lean_uint16_shift_right	
+lean_uint16_sub	
+lean_uint16_to_float	lean_uint16_to_float
+lean_uint16_to_float32	lean_uint16_to_float32
+lean_uint16_to_nat	
+lean_uint16_to_uint32	
+lean_uint16_to_uint64	
+lean_uint16_to_uint8	
+lean_uint16_to_usize	
+lean_uint16_xor	
+lean_uint32_add	
+lean_uint32_complement	
+lean_uint32_dec_eq	
+lean_uint32_dec_le	
+lean_uint32_dec_lt	
+lean_uint32_div	
+lean_uint32_land	
+lean_uint32_log2	
+lean_uint32_lor	
+lean_uint32_mix_hash	lean_uint32_mix_hash
+lean_uint32_mod	
+lean_uint32_mul	
+lean_uint32_neg	
+lean_uint32_of_big_nat	
+lean_uint32_of_nat	
+lean_uint32_of_nat_mk	
+lean_uint32_once	
+lean_uint32_once_cold	
+lean_uint32_shift_left	
+lean_uint32_shift_right	
+lean_uint32_sub	
+lean_uint32_to_float	lean_uint32_to_float
+lean_uint32_to_float32	lean_uint32_to_float32
+lean_uint32_to_nat	
+lean_uint32_to_uint16	
+lean_uint32_to_uint64	
+lean_uint32_to_uint8	
+lean_uint32_to_usize	
+lean_uint32_xor	
+lean_uint64_add	
+lean_uint64_add_mod	
+lean_uint64_complement	
+lean_uint64_dec_eq	
+lean_uint64_dec_le	
+lean_uint64_dec_lt	
+lean_uint64_div	
+lean_uint64_land	
+lean_uint64_log2	
+lean_uint64_lor	
+lean_uint64_mix_hash	
+lean_uint64_mod	
+lean_uint64_mul	
+lean_uint64_mul_mod	
+lean_uint64_neg	
+lean_uint64_of_big_nat	
+lean_uint64_of_nat	
+lean_uint64_of_nat_mk	
+lean_uint64_once	
+lean_uint64_once_cold	
+lean_uint64_shift_left	
+lean_uint64_shift_right	
+lean_uint64_sub	
+lean_uint64_to_float	lean_uint64_to_float
+lean_uint64_to_float32	lean_uint64_to_float32
+lean_uint64_to_nat	
+lean_uint64_to_uint16	
+lean_uint64_to_uint32	
+lean_uint64_to_uint8	
+lean_uint64_to_usize	
+lean_uint64_xor	
+lean_uint8_add	
+lean_uint8_complement	
+lean_uint8_dec_eq	
+lean_uint8_dec_le	
+lean_uint8_dec_lt	
+lean_uint8_div	
+lean_uint8_land	
+lean_uint8_log2	
+lean_uint8_lor	
+lean_uint8_mod	
+lean_uint8_mul	
+lean_uint8_neg	
+lean_uint8_of_big_nat	
+lean_uint8_of_nat	
+lean_uint8_of_nat_mk	
+lean_uint8_once	
+lean_uint8_once_cold	
+lean_uint8_shift_left	
+lean_uint8_shift_right	
+lean_uint8_sub	
+lean_uint8_to_float	lean_uint8_to_float
+lean_uint8_to_float32	lean_uint8_to_float32
+lean_uint8_to_nat	
+lean_uint8_to_uint16	
+lean_uint8_to_uint32	
+lean_uint8_to_uint64	
+lean_uint8_to_usize	
+lean_uint8_xor	
+lean_unbox	
+lean_unbox_float	lean_unbox_float
+lean_unbox_float32	lean_unbox_float32
+lean_unbox_uint32	
+lean_unbox_uint64	
+lean_unbox_usize	
+lean_unsigned_to_nat	
+lean_usize_add	
+lean_usize_add_checked	
+lean_usize_add_would_overflow	lean_usize_add_would_overflow
+lean_usize_complement	lean_usize_complement
+lean_usize_dec_eq	
+lean_usize_dec_le	
+lean_usize_dec_lt	
+lean_usize_div	
+lean_usize_land	
+lean_usize_log2	
+lean_usize_lor	
+lean_usize_mod	
+lean_usize_mul	
+lean_usize_mul_checked	
+lean_usize_mul_would_overflow	lean_usize_mul_would_overflow
+lean_usize_neg	lean_usize_neg
+lean_usize_of_big_nat	
+lean_usize_of_nat	
+lean_usize_of_nat_mk	
+lean_usize_once	
+lean_usize_once_cold	
+lean_usize_shift_left	
+lean_usize_shift_right	
+lean_usize_sub	
+lean_usize_to_float	lean_usize_to_float
+lean_usize_to_float32	lean_usize_to_float32
+lean_usize_to_nat	
+lean_usize_to_uint16	
+lean_usize_to_uint32	
+lean_usize_to_uint64	
+lean_usize_to_uint8	
+lean_usize_xor	
+lean_utf8_n_strlen	lean_utf8_n_strlen
+lean_version_get_is_release	lean_version_get_is_release
+lean_version_get_major	lean_version_get_major
+lean_version_get_minor	lean_version_get_minor
+lean_version_get_patch	lean_version_get_patch
+lean_version_get_special_desc	lean_mk_string
+lean_void_mk	lean_void_mk
+malloc	
+memcmp	
+memcpy	
+memmove	
+memset	

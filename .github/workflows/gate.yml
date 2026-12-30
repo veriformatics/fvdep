@@ -26,13 +26,13 @@ jobs:
   # library-building acceptance cases; `steps` = every program of steps/ judged); `checks` = the
   # scanners; `bindings` = the C library's stages `clib` (the example bindings), `clib-sanitize` +
   # `clib-native` + the launch profiles' `profile-check` (the pinned runtime trees): one shard of
-  # their own keeps the rest within 40 min.
+  # their own keeps the rest within 40 min; `wasm` = the WebAssembly delivery's stages.
   gate:
     name: gate (${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        shard: [lean, suites, accept, library-1, library-2, proof, oracle, steps, checks, bindings]
+        shard: [lean, suites, accept, library-1, library-2, proof, oracle, steps, checks, bindings, wasm]
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:

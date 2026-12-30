@@ -12,7 +12,8 @@
 #                                    `fuzz-replay`); an abort or an input past the per-input
 #                                    CPU bound (tests/fuzz/replay.c) names its input; each
 #                                    target's line names its slowest input (c-shim's corpus
-#                                    replays in stage `clib-sanitize`: the exact phase-1 C)
+#                                    replays in stage `clib-sanitize`: the exact phase-1 C;
+#                                    wasm-runtime's in stage `wasm-runtime`)
 #   fuzz.sh campaign TARGET SECONDS [MODE]   build, then an afl-fuzz time box →
 #                                            .gate/fuzz/out/TARGET[-MODE]
 #   fuzz.sh run TARGET SECONDS [MODE]        the time box alone, on the built binary (parallel runs
@@ -27,7 +28,8 @@ cd -- "$root"
 TARGETS=(json-decode lock-decode unframe manifest-decode protocol-request index-decode export-decode
     git-tree git-batch oracle-result profile-record observe-decode protocol-reply sample-read
     lifecycle-decode lifecycle-record scan-cargo scan-uv scan-lake scan-npm scan-pnpm growth-delta
-    growth-refs growth-state growth-ranking growth-registry sha256 sha512 sys-actions c-shim)
+    growth-refs growth-state growth-ranking growth-registry sha256 sha512 sys-actions c-shim
+    wasm-runtime)
 
 die() {
     printf 'fuzz: %s\n' "$*" >&2
@@ -312,6 +314,22 @@ build_c_shim() {
     printf '%s\n' "$bin"
 }
 
+# wasm-runtime (contract docs/contracts/U21-wasm.md W7): the runtime of c/wasm behind the lanes' driver +
+# Lean's own runtime behind the same one, a shared object beside the binary. Its replay = stage
+# wasm-runtime's (the same texts under ASan + UBSan).
+build_wasm_runtime() {
+    local mode="$1" bin="$out/bin/wasm-runtime-$1"
+    [[ $mode == cov ]] || die "build wasm-runtime: mode cov (its corpus replays in stage wasm-runtime)"
+    toolchain
+    mkdir -p "$out/bin"
+    gcc -std=gnu11 -O2 -fPIC -shared -I "$tc/include" tests/wasm-runtime/reference.c \
+        -o "$out/bin/wasm-runtime-reference.so" -L"$tc/lib/lean" -lleanshared \
+        "-Wl,-rpath,$tc/lib/lean" >&2 || die "tests/wasm-runtime/reference.c: build failed"
+    cov_c "$bin" -DNDEBUG -fno-strict-aliasing -I "$tc/include" -I c/wasm -- \
+        tests/fuzz/wasm_runtime.c -- -ldl -lm
+    printf '%s\n' "$bin"
+}
+
 build() {
     if lean_target "$1" >/dev/null; then
         build_lean "$1" "$2"
@@ -321,6 +339,8 @@ build() {
         build_sys_actions "$2"
     elif [[ $1 == c-shim ]]; then
         build_c_shim "$2"
+    elif [[ $1 == wasm-runtime ]]; then
+        build_wasm_runtime "$2"
     else
         die "unknown target $1 (${TARGETS[*]})"
     fi
@@ -353,6 +373,9 @@ replay() {
     for t in "${targets[@]}"; do
         if [[ $t == c-shim ]]; then
             printf 'fuzz-replay: c-shim: replayed by stage clib-sanitize (the exact phase-1 C)\n'
+            continue
+        elif [[ $t == wasm-runtime ]]; then
+            printf 'fuzz-replay: wasm-runtime: replayed by stage wasm-runtime\n'
             continue
         fi
         mapfile -t inputs < <(corpus "$t")
