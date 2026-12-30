@@ -141,6 +141,14 @@ lean_lib FvdepShim where
   roots := #[`FvdepCore.CLib.Shim]
   needs := #[clib_sources]
 
+/-- The WebAssembly runtime's sources (`c/wasm/`, contract U21 W), embedded by
+`FvdepCore.Wasm.Runtime` the same way. -/
+input_dir wasm_sources where path := cDir / "wasm"
+
+lean_lib FvdepWasm where
+  roots := #[`FvdepCore.Wasm.Runtime]
+  needs := #[wasm_sources]
+
 /-- `Main` (the exe root) belongs here too: lib modules (the ledger's rows) import it, and Lake
 tracks an import only into a library's modules. -/
 lean_lib FvdepIO where
@@ -161,9 +169,13 @@ input_file observe_source where path := "FvdepIO" / "Observe.lean"
 
 input_file algebra_source where path := ".." / "Fvdep" / "Profile" / "V1_0_0.lean"
 
+input_file wasm_emit_source where path := "FvdepIO" / "Wasm" / "Emit.lean"
+
 lean_lib FvdepEmbed where
-  roots := #[`FvdepCore.Oracle.Driver, `FvdepCore.Package.Algebra, `FvdepIO.Admit.Driver]
-  needs := #[core_sources, compiled_code_source, observe_source, algebra_source]
+  roots :=
+  #[`FvdepCore.Oracle.Driver, `FvdepCore.Package.Algebra, `FvdepIO.Admit.Driver,
+    `FvdepCore.Wasm.Driver]
+  needs := #[core_sources, compiled_code_source, observe_source, algebra_source, wasm_emit_source]
 
 /-- Target name ≠ `fvdep`: the `require` above already declares that name. -/
 @[default_target] lean_exe «fvdep-cli» where

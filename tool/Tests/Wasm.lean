@@ -307,8 +307,8 @@ def several : List (String × (Unit → Bool)) :=
       match request [fileA, fileB] [row "p.f" "l_P_A_f" both],
         request [fileA, fileB] [row "p.f" "l_P_A_f" ["P/A.c"]] with
       | .ok a, .ok b =>
-        a.map nameText == ["lean_string_length", "initialize_Init"] &&
-          b.map nameText == ["lean_string_length", "l_P_B_g", "l_P_B_late", "initialize_Init"]
+        a.map nameText == ["lean_string_length"] &&
+          b.map nameText == ["l_P_B_g", "lean_string_length", "l_P_B_late"]
       | _, _ => false)]
 
 /-! ## Names -/

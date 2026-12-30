@@ -33,6 +33,7 @@ import FvdepIO.Toml
 import FvdepIO.Toolchain
 import FvdepIO.Workflow
 import Tests.Wasm
+import Tests.WasmBuild
 
 /-! `lake test` driver (contract U1 K3): PASS/FAIL per case, the slowest case, exit = failures.
 Generated cases use a fixed seed (printed; `FVDEP_TEST_SEED` overrides it for exploration), so a
@@ -20326,6 +20327,7 @@ def main : IO UInt32 := do
                   ProfileC.cases ++
                   CLibT.cases ++
                   WasmT.cases ++
+                  WasmBuildT.cases ++
                   BuildLibT.cases ++
                   ProfileAlgT.cases ++
                   LifecycleT.cases ++
@@ -20379,6 +20381,7 @@ def main : IO UInt32 := do
               DiffT.ioCases ++
               GrowIOT.ioCases ++ GrowIOT.startIoCases ++
               ObserveDriverT.ioCases ++
+              WasmBuildT.ioCases ++
               Rules.ioCases ++
               AxiomWalkT.ioCases ++
               JudgeX.ioCases ++

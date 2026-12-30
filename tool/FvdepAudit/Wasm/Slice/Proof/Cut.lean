@@ -436,6 +436,25 @@ theorem slice_stops (table : Table) (found : List Bytes) (files : List File) (ro
 
 theorem slice_text (s : Cut) : s.text = textS s ∧ s.entries = entriesS s := ⟨rfl, rfl⟩
 
+theorem wanted_exact {sources : List Source} {r : Row} {l : List Bytes}
+    (h : wanted sources r = .ok l) (n : Bytes) :
+    n ∈ l ↔ OutsideS sources r n ∧ DeclaredS sources r n := by
+  simp only [wanted, rowDefs_eq] at h
+  split at h
+  · simp at h
+  next mine hmine =>
+    simp only [Except.ok.injEq] at h
+    subst h
+    have hr : ∀ x, mine.contains x = true ↔ ReachS (defsS sources r) r.symbol x := fun x =>
+      (reach_exact hmine x).trans (path_iff _ _ x)
+    rw [List.mem_filter, unknown_iff, mem_ofList, declared_iff]
+    refine and_congr_left fun _ => and_congr_left fun _ => ⟨?_, ?_⟩
+    · rintro ⟨d, hd, hu⟩
+      rw [List.mem_filter] at hd
+      exact ⟨d, ⟨hd.1, (hr _).mp hd.2⟩, hu⟩
+    · rintro ⟨d, ⟨hd, hx⟩, hu⟩
+      exact ⟨d, List.mem_filter.mpr ⟨hd, (hr _).mpr hx⟩, hu⟩
+
 theorem request_exact (files : List File) (rows : List Row) (ns : List Bytes)
     (h : request files rows = .ok ns) :
     ∃ sources, SourcesS files sources ∧ RequestS sources rows ns := by
@@ -443,12 +462,27 @@ theorem request_exact (files : List File) (rows : List Row) (ns : List Bytes)
   split at h
   · simp at h
   next sources hs =>
-    simp only [Except.ok.injEq] at h
-    subst h
-    refine ⟨sources, sources_exact hs, ?_, fun n => ?_⟩
-    · simpa using firsts_nodup id _
-    · simp only [mem_firsts_id, List.mem_flatMap, List.mem_filter, declared_iff, Bool.not_eq_true',
-        Bool.eq_false_iff, ne_eq, mem_ofList, List.mem_map, not_exists, not_and, rowDefs_eq]
-      rfl
+    split at h
+    · simp at h
+    next names hn =>
+      simp only [Except.ok.injEq] at h
+      subst h
+      have hm := mapM_ok hn
+      refine ⟨sources, sources_exact hs, ?_, fun n => ?_⟩
+      · simpa using firsts_nodup id _
+      · rw [mem_firsts_id, List.mem_flatten]
+        constructor
+        · rintro ⟨l, hl, hx⟩
+          have there : Except.ok l ∈ rows.map (wanted sources) := by
+            rw [hm]
+            exact List.mem_map.mpr ⟨l, hl, rfl⟩
+          obtain ⟨r, hr, he⟩ := List.mem_map.mp there
+          exact ⟨r, hr, (wanted_exact he n).mp hx⟩
+        · rintro ⟨r, hr, hx⟩
+          have there : wanted sources r ∈ names.map Except.ok := by
+            rw [← hm]
+            exact List.mem_map.mpr ⟨r, hr, rfl⟩
+          obtain ⟨l, hl, he⟩ := List.mem_map.mp there
+          exact ⟨l, hl, (wanted_exact he.symm n).mpr hx⟩
 
 end FvdepAudit.Wasm.Slice.Proof

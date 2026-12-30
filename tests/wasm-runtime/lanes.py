@@ -3,6 +3,7 @@
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -10,16 +11,18 @@ HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 RUNTIME = ("head", "memory", "object", "array", "string", "number")
 SEED = os.environ.get("FVDEP_TEST_SEED", "20270102")
-COMPILE = [
-    *("--target=wasm32-unknown-unknown", "-Os", "-std=gnu11", "-DNDEBUG", "-fno-strict-aliasing"),
-    *("-ffunction-sections", "-fdata-sections", "-fvisibility=hidden", "-mbulk-memory"),
-    *("-mmutable-globals", "-msign-ext", "-mnontrapping-fptoint", "-fno-ident", "-nostdlibinc"),
-    *("-Wall", "-Wextra", "-Werror"),
-]
-LINK = [
-    *("-flavor", "wasm", "--no-entry", "--gc-sections", "--stack-first", "-O2"),
-    *("-z", "stack-size=1048576", "--max-memory=2147483648"),
-]
+RECIPE = ROOT / "tool/FvdepCore/Wasm/Build.lean"
+
+
+def flags(name: str) -> list[str]:
+    """The flags of one command of the product's recipe; the paths are the lanes' own, + the
+    functions keep their names, which the lane `functions` reads."""
+    body = RECIPE.read_text(encoding="utf-8").split(f"\ndef {name} ", 1)[1].split("\n\n", 1)[0]
+    words = [w for w in re.findall(r'"([^"]*)"', body) if not w.startswith("/")]
+    return [w for w in words if w not in ("-I", "-isystem", "-c", "-o", "--strip-all")]
+
+
+COMPILE, LINK = flags("compile"), flags("link")
 UNDEFINED = ["-fsanitize=undefined", "-fsanitize-trap=undefined", "-fno-sanitize=alignment"]
 HANG = [1800]  # seconds after which a step has no end
 

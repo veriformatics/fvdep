@@ -211,9 +211,24 @@ def stdin (cap : Nat) : IO Response := do
         return .stdin (.bytes acc))
       fun e => return .stdin (.failed (FvdepCore.Doc.escapeControls (toString e)))
 
-/-- V3: `lean --run Driver.lean` over the view (`requests.txt` beside it, both read-only;
-`out/replies.txt` alone framed; deadline `seconds`; each step's sources in a directory of their own:
-U10 C4 runs one per operation) — or the dev seam's substitute bytes. -/
+/-- V3: `lean --run Driver.lean` over the view (`requests.txt` beside it, both read-only below
+`src`; `out/replies.txt` alone framed; deadline `seconds`). An empty `view` = the toolchain alone
+(U21 T1: no library in the search path but its own). -/
+def program (env : FvdepIO.Cache.Env) (run src : System.FilePath) (view driver : String)
+    (requests : ByteArray) (seconds : Nat) : IO (Except Cause ByteArray) := do
+  IO.FS.createDirAll src
+  IO.FS.writeFile (src / "Driver.lean") driver
+  IO.FS.writeBinFile (src / "requests.txt") requests
+  let bare := run / "no-library"
+  if view.isEmpty then
+    IO.FS.createDirAll bare
+  let what := if view.isEmpty then "the toolchain's C step" else "the evaluation"
+  let view := if view.isEmpty then bare.toString else view
+  step env run src view { deadline := seconds } ["--mkdir", "out"] ["lean", "--run", "Driver.lean"]
+      [] ["replies.txt"] "replies.txt" what
+
+/-- V3's step over the view, each one's sources in a directory of their own (U10 C4 runs one per
+operation) — or the dev seam's substitute bytes. -/
 def evaluate (st : IO.Ref State) (view driver : String) (requests : ByteArray) (seconds : Nat) :
     IO Response := do
   let s ← st.get
@@ -222,15 +237,8 @@ def evaluate (st : IO.Ref State) (view driver : String) (requests : ByteArray) (
   let (some env, some run) := (s.env, s.run.map (·.dir))
     | return .evaluate (.error ⟨.io, "no view was built"⟩)
   st.modify fun x => { x with evaluations := x.evaluations + 1 }
-  let src := run / s!"evaluate-{s.evaluations}"
-  IO.FS.createDirAll src
-  IO.FS.writeFile (src / "Driver.lean") driver
-  IO.FS.writeBinFile (src / "requests.txt") requests
-  let lim : Limits := { deadline := seconds }
   return .evaluate
-      (←
-        step env run src view lim ["--mkdir", "out"] ["lean", "--run", "Driver.lean"] []
-            ["replies.txt"] "replies.txt" "the evaluation")
+      (← program env run (run / s!"evaluate-{s.evaluations}") view driver requests seconds)
 
 /-- The end of the command: the cache's pins released, the run directory removed. -/
 def cleanup (st : IO.Ref State) : IO Unit := do

@@ -242,9 +242,9 @@ def DeclarationsS (sources : List Source) (rows : List Row) (s : Cut) : Prop :=
 
 /-! ## The toolchain's C (T1) -/
 
-/-- The names asked for = those that a program's files declare + none of them defines, each once. -/
+/-- The names asked for = those that a program uses, its files declare + none of them defines, each
+once. -/
 def RequestS (sources : List Source) (rows : List Row) (ns : List Bytes) : Prop :=
-  ns.Nodup ∧
-    ∀ n, n ∈ ns ↔ ∃ r ∈ rows, DeclaredS sources r n ∧ ∀ d ∈ defsS sources r, d.item.name ≠ n
+  ns.Nodup ∧ ∀ n, n ∈ ns ↔ ∃ r ∈ rows, OutsideS sources r n ∧ DeclaredS sources r n
 
 end FvdepAudit.Wasm.Slice.Spec

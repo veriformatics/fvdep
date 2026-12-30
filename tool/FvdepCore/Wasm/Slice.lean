@@ -337,16 +337,23 @@ def cut (table : Table) (found : List Bytes) (files : List File) (rows : List Ro
             | some n => .error (.form (pathOf s.kept n) ("a name of two programs, " ++ nameText n))
             | none => .ok s
 
-/-- T1: the names that a program's files declare + none of them defines, each once. -/
+/-- T1 for one program: the names that it uses, its files declare + none of them defines. -/
+def wanted (sources : List Source) (row : Row) : Except Stop (List Bytes) :=
+  let ds := rowDefs sources row
+  match reach (graph ds) row.symbol with
+  | none => .error (.form (pathOf ds row.symbol) "names without an end")
+  | some mine =>
+    let declared := HashSet.ofList (rowDeclared sources row)
+    .ok ((unknown ds (ds.filter fun d => mine.contains d.name)).filter declared.contains)
+
+/-- T1: the same for all programs, each name once. -/
 def request (files : List File) (rows : List Row) : Except Stop (List Bytes) :=
   match files.mapM readSource with
   | .error e => .error e
   | .ok sources =>
-    .ok <|
-      firsts id <|
-        rows.flatMap fun row =>
-          let names := HashSet.ofList ((rowDefs sources row).map Def.name)
-          (rowDeclared sources row).filter fun n => !names.contains n
+    match rows.mapM (wanted sources) with
+    | .error e => .error e
+    | .ok names => .ok (firsts id names.flatten)
 
 /-! ## Its text -/
 

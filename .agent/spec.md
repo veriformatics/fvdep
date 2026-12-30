@@ -79,7 +79,7 @@ Historical machine-specific identity/path labels are redacted; scientific source
 - [x] 6753d6e3 U21 the delivery's contract `docs/contracts/U21-wasm.md` + `docs/interface.md` + rulings.
 - [ ] The blind acceptance suite `tests/wasm/` (tester-20; branch `wt/tester-20` at 65de36d3, kept to the close): in the tree, all 70 cases `unmerged`; U25 turns them green + gives them a stage; characterization = the suites that pin `build-lib` (`docs/rulings/U21.md` U21-B, U21-C).
 - [x] e5df24e7 U22 the runtime `c/wasm/` + its lanes (stage `wasm-runtime`, CI shard `wasm`, fuzz target).
-- [ ] U23 pure core in Lean: slicer with its self-check, module reader, their theorems.
+- [x] 4b851168 U23 pure core in Lean: slicer, module reader, names + record, their theorems.
 - [ ] U24 steps: the driver that lists toolchain modules, their C (+ the equality of four compiled files), compile + link, pins, runtime identity, dev seams.
 - [ ] U25 the command: plan + trace proofs, record, loader + types, trust list, README; the shipped files run in Node, Chrome + Firefox (a missing browser in CI = red); a CI shard of its own.
 - [x] 211a40c7 U26 the fast programs of `regexp.escape@2.0.0` over byte arrays (steps of its series, measured).

@@ -1,0 +1,48 @@
+LEAN_EXPORT lean_object* l_k;
+LEAN_EXPORT lean_object* l_j;
+LEAN_EXPORT uint8_t l_i;
+LEAN_EXPORT lean_object* l_a(lean_object* x_1){
+_start:
+{
+lean_object* x_2; 
+x_2 = l_k;
+return x_2;
+}
+}
+static lean_object* _init_l_k(){
+_start:
+{
+return l_j;
+}
+}
+static lean_object* _init_l_j(){
+_start:
+{
+uint8_t x_1; 
+x_1 = l_i;
+return lean_box(x_1);
+}
+}
+static uint8_t _init_l_i(){
+_start:
+{
+return 7;
+}
+}
+static bool _G_initialized = false;
+lean_object* initialize_Init(uint8_t builtin);
+LEAN_EXPORT lean_object* initialize_A(uint8_t builtin) {
+lean_object * res;
+if (_G_initialized) return lean_io_result_mk_ok(lean_box(0));
+_G_initialized = true;
+ret* l_k;
+Ls = initialize_Init(builtin);
+if (lean_io_result_is_error(res)) return res;
+lean_dec_ref(res);
+l_i = _init_l_i();
+l_j = _iMit_l_j();
+lean_mark_persistent(l_j);
+l_k = _init_l_k();
+lean_mark_persistent(l_k);
+return lean_io_result_mk_ok(lean_box(0));
+}

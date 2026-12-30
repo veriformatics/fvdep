@@ -1,0 +1,30 @@
+uint8_t lean_nat_dec_eq(lean_object*, lean_object*);
+extern lean_object* l_z;
+LEAN_EXPORT lean_object* l_a(lean_object* x_1){
+_s= 0)
+{
+goto _start;
+}
+else
+{
+return l_b(x_1);
+}
+}
+}
+LEAN_EXPORT lean_object* l_b(lean_object* x_1){
+_start:
+{
+return l_a(x_1);
+}
+}
+static bool _G_initialized = false;
+lean_object* initialize_Init(uint8_t builtin);
+LEAN_EXPORT lean_object* initialize_A(uint8_t builtin) {
+lean_object * res;
+if (_G_initialized) return lean_io_result_mk_ok(lean_box(0));
+_G_initialized = true;
+res = initialize_Init(builtin);
+if (lean_io_result_is_error(res)) return res;
+lean_dec_ref(res);
+return lean_io_result_mk_ok(lean_box(0));
+}

@@ -300,19 +300,14 @@ def adapter (as : IO.Ref Admit.State) (i : Nat) (dir : String) (argv : List Stri
                 FvdepIO.Sandbox.firstLine obs.stderr.head⟩)
 
 /-- C7: the pinned oracle's answers for module `i` — U5b V3's evaluation step over its view
-(`Driver.lean` + `requests.txt` under `<run>/m<i>/evaluate`, deadline `seconds`). -/
+(`Driver.lean` + `requests.txt` under `<run>/m<i>/evaluate`, deadline `seconds`) + U21's step T,
+over the toolchain alone (an empty `view`). -/
 def evaluate (as : IO.Ref Admit.State) (i : Nat) (view driver : String) (requests : ByteArray)
     (seconds : Nat) : IO Response := do
   let some env := (← as.get).env | return .evaluate (.error ⟨.io, unprepared⟩)
   let some dir ← modDir as i | return .evaluate (.error ⟨.io, unprepared⟩)
-  let src := dir / "evaluate"
-  IO.FS.createDirAll src
-  IO.FS.writeFile (src / "Driver.lean") driver
-  IO.FS.writeBinFile (src / "requests.txt") requests
   return .evaluate
-      (←
-        FvdepIO.Oracle.step env dir src view { deadline := seconds } ["--mkdir", "out"]
-            ["lean", "--run", "Driver.lean"] [] ["replies.txt"] "replies.txt" "the evaluation")
+      (← FvdepIO.Oracle.program env dir (dir / "evaluate") view driver requests seconds)
 
 /-- U9 O1: `--out` as the plan spells it (`out`) + the cache root — each as `canonical`
 resolves it (the existing prefix resolved, the rest appended; relative = from the working directory)

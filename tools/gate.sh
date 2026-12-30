@@ -201,7 +201,7 @@ FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout ve
 
 # Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
-TOOL_TARGETS=(FvdepCore FvdepShim FvdepIO FvdepEmbed «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepTests FvdepDev «fvdep-dev» FvdepFuzz
+TOOL_TARGETS=(FvdepCore FvdepShim FvdepWasm FvdepIO FvdepEmbed «fvdep-cli» «fvdep-step» «fvdep-grow» «fvdep-parse» «fvdep-tests» FvdepTests FvdepDev «fvdep-dev» FvdepFuzz
     FvdepAudit FvdepLedger «fvdep-ledger» FvdepLedgerFixtures)
 STEPS_TARGETS=(Steps StepsProof Statements statements BenchArms bench)
 
@@ -710,8 +710,8 @@ stage_key() { # NAME
             tool/ParseMain.lean
         ;;
     wasm-runtime)
-        closure_key c/wasm tests/wasm-runtime tests/fuzz/wasm-runtime tools/wasm_names.py tools/trees.lock \
-            tools/fetch-tools.sh
+        closure_key c/wasm tool/FvdepCore/Wasm/Build.lean tests/wasm-runtime tests/fuzz/wasm-runtime \
+            tools/wasm_names.py tools/trees.lock tools/fetch-tools.sh
         ;;
     profile-check)
         sandbox_closure tests/profile-check profiles tools/trees.lock tools/fetch-tools.sh index.json \

@@ -7283,8 +7283,8 @@ def sliceStops : Prop :=
 /-- U21 S1, W: the C text of a slice + the entry's lines = the contract's layout. -/
 def sliceText : Prop := ∀ s : Cut, s.text = textS s ∧ s.entries = entriesS s
 
-/-- U21 T1: the names asked of the toolchain = those that a program's files declare + none defines.
--/
+/-- U21 T1: the names asked of the toolchain = those that a program uses, its files declare + none
+of them defines. -/
 def requestExact : Prop :=
   ∀ (files : List File) (rows : List FvdepCore.Wasm.Slice.Row) (ns : List Bytes),
     request files rows = .ok ns → ∃ sources, SourcesS files sources ∧ RequestS sources rows ns
@@ -13222,8 +13222,8 @@ def sliceRequestRow : Row :=
   { component := `FvdepCore.Wasm.Slice
     contract := "U21 T1"
     claim :=
-      "`request`: the names that the programs' files declare + the files of that program do " ++
-        "not define, each once (`requestExact`)."
+      "`request`: the names that a program uses, its files declare + none of them defines, " ++
+        "each once (`requestExact`)."
     claims := [(``SliceClaims.requestExact, ``FvdepAudit.Wasm.Slice.Proof.request_exact)]
     subject := ``FvdepCore.Wasm.Slice.request
     path := []
