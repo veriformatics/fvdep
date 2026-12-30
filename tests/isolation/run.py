@@ -438,13 +438,20 @@ def poll_failure(tmp: Path) -> None:
         need(holders(marker) != [p.pid], "the step never started")
         flag.touch()
         end = time.monotonic() + 5  # drainGrace
-        while (left := [q for q in holders(marker) if q != p.pid]) and time.monotonic() < end:
+        # A killed process holds no command line before it is reaped + the error is written after
+        # that → the three facts are waited for together, under the one bound.
+        while True:
+            left = [q for q in holders(marker) if q != p.pid]
+            said = "poll: " in (tmp / "err").read_text()
+            children = [t.read_text() for t in Path(f"/proc/{p.pid}/task").glob("*/children")]
+            unreaped = "".join(children).strip()
+            if (not left and said and not unreaped) or time.monotonic() >= end:
+                break
             time.sleep(0.1)
         need(p.poll() is None, "control: the supervisor ended before the check")
         need(not left, f"the step outlived its runner's error: {left}")
-        need("poll: " in (tmp / "err").read_text(), f"stderr: {(tmp / 'err').read_text()[:300]}")
-        children = [t.read_text() for t in Path(f"/proc/{p.pid}/task").glob("*/children")]
-        need(not "".join(children).strip(), f"unreaped children: {children}")
+        need(said, f"stderr: {(tmp / 'err').read_text()[:300]}")
+        need(not unreaped, f"unreaped children: {unreaped}")
     finally:
         p.kill()
         p.wait()
