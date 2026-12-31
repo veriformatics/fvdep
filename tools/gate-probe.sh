@@ -1433,13 +1433,22 @@ probe option-warningAsError plant_marker "rejected only while warningAsError is 
 dupns() { owned linter.extra.dupNamespace 'def Fvdep.Fvdep.probeDup : Nat := 0'; }
 probe option-dupNamespace plant_marker "rejected only while linter.extra.dupNamespace is set" dupns
 
-# lean-build's compiled C: a literal past 2^64 left inline (closed-term extraction off, as before
-# Lean moved such a literal into an _init_ function) → named with its function.
-plant_literal() {
+# What lean-build reads after its builds: a literal past 2^64 left inline (closed-term extraction off,
+# as before Lean moved such a literal into an _init_ function) → named with its function; a library
+# module that Lean compiled with a panic (an `_unsafe_rec` beside a definition breaks its C emitter),
+# built by the plant itself, so the check meets the log that Lake replays → named with its panics; a
+# module that no target builds → named.
+plant_compiled() {
     printf '\n%s\n%s\n' 'set_option compiler.extract_closed false in' \
         'def probeLiteral (n : Nat) : Bool := n == 18446744073709551616' >>tool/Main.lean
+    printf '\n%s\n\n%s\n\n%s\n' 'def probeStep (n : Nat) : Nat := n' \
+        'unsafe def probeStep._unsafe_rec (n : Nat) : Nat := n + 1' \
+        'def probePlan (args : List String) : Nat := probeStep args.length' >>FvdepPreview.lean
+    printf 'def probeOrphan : Nat := 0\n' >tool/ProbeOrphan.lean
+    lake build FvdepPreview
 }
-probe literals plant_literal 'literals: Main.c: lp_fvdeptool_probeLiteral parses a decimal literal' \
+probe literals plant_compiled \
+    $'literals: Main.c: lp_fvdeptool_probeLiteral parses a decimal literal\npanics: FvdepPreview.lean: \npanics: tool/ProbeOrphan.lean: no trace' \
     bash -c 'source tools/gate.sh; lean_build'
 
 # lean-build's source rule: a local csimp theorem (no entry for the ledger to read), an initializer

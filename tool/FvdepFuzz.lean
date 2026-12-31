@@ -12,3 +12,4 @@ import FvdepFuzz.Profile
 import FvdepFuzz.Record
 import FvdepFuzz.Sample
 import FvdepFuzz.Scan
+import FvdepFuzz.Wasm

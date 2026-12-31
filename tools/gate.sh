@@ -264,8 +264,9 @@ source_rule() {
 }
 
 # Type-check + lint in one build: leanOptions carry autoImplicit off, warningAsError + the extra
-# core linters (probes plant one violation per option). Then the compiled C of the shipped modules:
-# no decimal literal parsed per evaluation (tools/check-literals.py), then `source_rule`.
+# core linters (probes plant one violation per option). Then, over a green build: no decimal literal
+# parsed per evaluation in the shipped modules' C (tools/check-literals.py), no module that Lean
+# compiled with a panic (tools/check-panics.py), `source_rule`.
 lean_build() {
     local rc=0
     lake build "${ROOT_TARGETS[@]}" || rc=1
@@ -273,8 +274,10 @@ lean_build() {
     # times (by design, the build goes on), each with 23 frames looked up by name.
     (cd tool && LEAN_BACKTRACE=0 lake build "${TOOL_TARGETS[@]}") || rc=1
     (cd steps && lake build "${STEPS_TARGETS[@]}") || rc=1
-    [[ $rc -ne 0 ]] || python3 -I tools/check-literals.py || rc=1
-    [[ $rc -ne 0 ]] || source_rule || rc=1
+    [[ $rc -eq 0 ]] || return 1
+    python3 -I tools/check-literals.py || rc=1
+    python3 -I tools/check-panics.py || rc=1
+    source_rule || rc=1
     return $rc
 }
 
