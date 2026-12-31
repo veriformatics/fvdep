@@ -44,6 +44,13 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def contents(archive: Path) -> str:
+    """What a tarball holds, whatever npm made of its order + its compression: one digest over each path + its bytes."""
+    with tarfile.open(archive) as tar:
+        held = {member.name: sha256(data.read()) for member in tar if (data := tar.extractfile(member))}
+    return sha256(json.dumps(held, sort_keys=True).encode())
+
+
 def once(text: str, old: str, new: str) -> str:
     if text.count(old) != 1:
         stop(f"{text.count(old)} times {old!r} where one was expected")

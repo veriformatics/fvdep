@@ -268,6 +268,9 @@ fvdep makes free npm packages from proven programs of this library. The director
 - [`@veriformatics/base64`](packages/base64/README.md) encodes and decodes strict base64. It also
   has the form for web addresses.
 
+These packages are not on npm yet: `@veriformatics/regexp-escape` and `@veriformatics/base64`.
+`npm install` finds a package after its first release.
+
 Each package holds its programs, their proofs and the build record. With them, you can check the
 proofs and build the WebAssembly module again.
 

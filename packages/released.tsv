@@ -1,0 +1,2 @@
+# Versions that npm holds (contract docs/contracts/U29-release.md C1): one row per release, made by tools/released.sh.
+# package	version	contents (packages/pack.py)	integrity (npm)	commit

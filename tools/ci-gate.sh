@@ -7,8 +7,9 @@
 # when green, and only while it still names the tested commit. Never pushes main. Before the push:
 # every completed run of the weekly fuzz campaign on main that did not succeed holds a ruling row in
 # tests/fuzz/RUNS.tsv (`fuzz_watch`), else nothing is pushed.
-# Usage: tools/ci-gate.sh <unit>. rc 0 = green, 1 = red (branch kept) or an unruled red campaign, 2 =
-# no run to judge, an unreadable campaign list or ledger, or an invalid call.
+# Usage: tools/ci-gate.sh <unit> | --commit <sha>. rc 0 = green, 1 = red (branch kept) or an unruled red
+# campaign, 2 = no run to judge, an unreadable campaign list or ledger, or an invalid call. --commit =
+# the same verdict on a commit that main holds, nothing pushed (release.yml asks for it).
 set -uo pipefail
 
 # Jobs (arguments: tools/gate.sh `ci_jobs` — each shard, the probes shard's parts `probes k/N`)
@@ -127,22 +128,76 @@ ci_ready() {
     return "$rc"
 }
 
+# The verdict on commit $1 of branch $2 from its gate run $3 + its codeql run $4, both awaited; the rest = the jobs that must
+# have succeeded (tools/gate.sh `ci_jobs`). Prints each job + its wall-clock. rc 0 = green, 1 = red, named, 2 = no verdict (a
+# run that did not complete: a CI job's own timeout ends one within 4 h; an unreadable one). Probed.
+ci_judge() {
+    local sha="$1" branch="$2" gate_id="$3" codeql_id="$4" jobs gate_rc=1 codeql codeql_rc=1 missing head_sha alerts
+    shift 4
+    ci_await "$gate_id" 14400 15 || return 2
+    ci_await "$codeql_id" 14400 15 || return 2
+    jobs="$(gh_read gh run view "$gate_id" --json headSha,conclusion,jobs)" || {
+        printf 'ci-gate: run %s unreadable\n' "$gate_id" >&2
+        return 2
+    }
+    [[ "$(jq -r .conclusion <<<"$jobs")" == success ]] && gate_rc=0
+    codeql="$(gh_read gh run view "$codeql_id" --json conclusion --jq .conclusion)" || {
+        printf 'ci-gate: run %s unreadable\n' "$codeql_id" >&2
+        return 2
+    }
+    [[ "$codeql" == success ]] && codeql_rc=0
+    jq -r '
+        def secs: if .completedAt and .startedAt then ((.completedAt | fromdate) - (.startedAt | fromdate) | tostring) + "s" else "?" end;
+        (.jobs[] | "\(.name) \(.conclusion // .status) \(secs)"),
+        ([.jobs[] | select(.name | startswith("gate")) | select(.completedAt and .startedAt)] |
+            if length > 0 then "gate fan-out \((map(.completedAt | fromdate) | max) - (map(.startedAt | fromdate) | min))s" else empty end)' <<<"$jobs"
+    missing="$(ci_missing "$jobs" "$@")"
+    head_sha="$(jq -r .headSha <<<"$jobs")"
+    alerts="$(gh api "repos/{owner}/{repo}/code-scanning/alerts?ref=refs/heads/$branch&state=open&per_page=100" \
+        --jq 'length' 2>&1)" || alerts="unreadable ($alerts)"
+    printf 'codeql: run rc %d, open alerts on %s: %s\n' "$codeql_rc" "$branch" "$alerts"
+    [[ $gate_rc -ne 0 || -n "$missing" || "$head_sha" != "$sha" || $codeql_rc -ne 0 || "$alerts" != 0 ]] || return 0
+    printf 'ci-gate: red (gate run not success: %d; shards without a successful job: %s; run commit %s; codeql not success: %d; open alerts %s): gh run view %s --log-failed\n' \
+        "$gate_rc" "${missing//$'\n'/ }" "${head_sha:0:7}" "$codeql_rc" "$alerts" "$gate_id" >&2
+    return 1
+}
+
+# --commit: ci_judge over the runs that commit $1 had on main; the rest = the jobs, as there. Probed.
+ci_commit() {
+    local sha="$1" gate_id codeql_id
+    shift
+    gate_id="$(run_id gate "$sha" main 3)"
+    codeql_id="$(run_id codeql "$sha" main 3)"
+    if [[ -z "$gate_id" || -z "$codeql_id" ]]; then
+        printf 'ci-gate: no gate (%s) or codeql (%s) run for %s on main\n' "${gate_id:-none}" "${codeql_id:-none}" "${sha:0:7}" >&2
+        return 2
+    fi
+    ci_judge "$sha" main "$gate_id" "$codeql_id" "$@" || return $?
+    printf 'ci-gate: commit %s of main is green\n' "${sha:0:7}"
+}
+
 main() {
+    local root branch sha tree gate_id codeql_id
+    local -a shards
     root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
     cd -- "$root" || exit 2
-    [[ $# -eq 1 && "$1" =~ ^[A-Za-z0-9._-]+$ ]] || {
-        printf 'usage: tools/ci-gate.sh <unit>   (unit = [A-Za-z0-9._-]+)\n' >&2
+    mapfile -t shards < <(bash -c 'source tools/gate.sh; ci_jobs')
+    [[ ${#shards[@]} -gt 0 ]] || {
+        printf 'ci-gate: tools/gate.sh names no shard\n' >&2
+        exit 2
+    }
+    if [[ $# -eq 2 && "$1" == --commit && "$2" =~ ^[0-9a-f]{40}$ ]]; then
+        ci_commit "$2" "${shards[@]}"
+        exit
+    fi
+    [[ $# -eq 1 && "$1" =~ ^[A-Za-z0-9._][A-Za-z0-9._-]*$ ]] || {
+        printf 'usage: tools/ci-gate.sh <unit> | --commit <sha>   (unit = [A-Za-z0-9._-]+, no "-" first)\n' >&2
         exit 2
     }
     branch="ci/$1"
     ci_ready || exit $?
     sha="$(git rev-parse HEAD)" || exit 2
     tree="$(git rev-parse 'HEAD^{tree}')" || exit 2
-    mapfile -t shards < <(bash -c 'source tools/gate.sh; ci_jobs')
-    [[ ${#shards[@]} -gt 0 ]] || {
-        printf 'ci-gate: tools/gate.sh names no shard\n' >&2
-        exit 2
-    }
     # A red weekly campaign on main without a ruling stops every unit here (nothing pushed).
     fuzz_watch || exit $?
     git push -f -q origin "HEAD:refs/heads/$branch" || exit 2
@@ -157,37 +212,7 @@ main() {
     printf 'ci-gate: gate run %s · codeql run %s · commit %s · tree %s\n' "$gate_id" "$codeql_id" \
         "${sha:0:7}" "$tree"
 
-    # No verdict without a completed run (branch kept): a CI job's own timeout ends a run within 4 h.
-    ci_await "$gate_id" 14400 15 || exit 2
-    ci_await "$codeql_id" 14400 15 || exit 2
-    jobs="$(gh_read gh run view "$gate_id" --json headSha,conclusion,jobs)" || {
-        printf 'ci-gate: run %s unreadable\n' "$gate_id" >&2
-        exit 2
-    }
-    gate_rc=1
-    [[ "$(jq -r .conclusion <<<"$jobs")" == success ]] && gate_rc=0
-    codeql="$(gh_read gh run view "$codeql_id" --json conclusion --jq .conclusion)" || {
-        printf 'ci-gate: run %s unreadable\n' "$codeql_id" >&2
-        exit 2
-    }
-    codeql_rc=1
-    [[ "$codeql" == success ]] && codeql_rc=0
-    jq -r '
-        def secs: if .completedAt and .startedAt then ((.completedAt | fromdate) - (.startedAt | fromdate) | tostring) + "s" else "?" end;
-        (.jobs[] | "\(.name) \(.conclusion // .status) \(secs)"),
-        ([.jobs[] | select(.name | startswith("gate")) | select(.completedAt and .startedAt)] |
-            if length > 0 then "gate fan-out \((map(.completedAt | fromdate) | max) - (map(.startedAt | fromdate) | min))s" else empty end)' <<<"$jobs"
-    missing="$(ci_missing "$jobs" "${shards[@]}")"
-    head_sha="$(jq -r .headSha <<<"$jobs")"
-    alerts="$(gh api "repos/{owner}/{repo}/code-scanning/alerts?ref=refs/heads/$branch&state=open&per_page=100" \
-        --jq 'length' 2>&1)" || alerts="unreadable ($alerts)"
-    printf 'codeql: run rc %d, open alerts on %s: %s\n' "$codeql_rc" "$branch" "$alerts"
-    if [[ $gate_rc -ne 0 || -n "$missing" || "$head_sha" != "$sha" || $codeql_rc -ne 0 ||
-        "$alerts" != 0 ]]; then
-        printf 'ci-gate: red (gate run not success: %d; shards without a successful job: %s; run commit %s; codeql not success: %d; open alerts %s); %s kept (gh run view %s --log-failed)\n' \
-            "$gate_rc" "${missing//$'\n'/ }" "${head_sha:0:7}" "$codeql_rc" "$alerts" "$branch" "$gate_id" >&2
-        exit 1
-    fi
+    ci_judge "$sha" "$branch" "$gate_id" "$codeql_id" "${shards[@]}" || exit $? # the branch stays
     if git push -q --force-with-lease="refs/heads/$branch:$sha" origin ":refs/heads/$branch"; then
         printf 'ci-gate: green; %s deleted\n' "$branch"
     else
@@ -195,7 +220,7 @@ main() {
     fi
 }
 
-# Sourcing exposes ci_missing, ci_await, run_id, fuzz_watch + ci_ready without pushing (tools/gate-probe.sh).
+# Sourcing exposes its functions without a push (tools/gate-probe.sh).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
     main "$@"
 fi

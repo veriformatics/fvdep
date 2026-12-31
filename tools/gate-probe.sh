@@ -1254,6 +1254,45 @@ with_build=0 probe packages plant_packages "FAIL K3.ignore" \
 plant_packages_notice() { sed -i '/^Copyright (c) 2014 Parikshit Khanna/d' packages/NOTICE.md; }
 with_build=0 probe packages-notice plant_packages_notice "notice: packages/NOTICE.md differs" \
     python3 -I packages/notice.py
+# packages-released (contract U29 C1): a version that npm holds, made here with other contents (a tarball of a package.json);
+# a contract version that a package names, retracted.
+packages_released() {
+    local at directory rc
+    at="$(mktemp -d)"
+    mkdir "$at/package"
+    for directory in base64 regexp-escape; do
+        printf '{"name":"@veriformatics/%s","version":"9.9.9"}\n' "$directory" >"$at/package/package.json"
+        tar -czf "$at/veriformatics-$directory-9.9.9.tgz" -C "$at" package/package.json
+    done
+    python3 -I tests/packages/projects.py --release --released "$at"
+    rc=$?
+    rm -rf "$at"
+    return "$rc"
+}
+plant_packages_released() {
+    printf '@veriformatics/base64\t9.9.9\t0\tsha512-0\t0\n' >>packages/released.tsv
+    sed -i 's/"notices":\[\]/"notices":[{"id":"regexp.escape","reason":"planted","replacement":null,"version":"2.0.0"}]/' lifecycle-v1.json
+}
+with_build=0 probe packages-released plant_packages_released \
+    "FAIL C1.base64: npm holds @veriformatics/base64@9.9.9 with other contents
+FAIL C1.regexp-escape: regexp.escape@2.0.0 is retracted (planted): the package needs a version without it
+FAIL C1.readme: packages that README.md calls not on npm yet: missing [], extra ['@veriformatics/base64']" packages_released
+# packages-stage (contract U29 R4): one tarball more than the tests ran over; npm = a stand-in that says what it is asked.
+packages_stage() {
+    local at rc sums
+    at="$(mktemp -d)"
+    mkdir "$at/bin" "$at/dist"
+    printf '#!/bin/sh\necho "npm $*"\n' >"$at/bin/npm"
+    chmod +x "$at/bin/npm"
+    printf 1 >"$at/dist/veriformatics-base64-1.0.0.tgz"
+    sums="$(sha256sum "$at"/dist/*.tgz)"
+    [[ ! -e .planted ]] || printf 2 >"$at/dist/veriformatics-more-1.0.0.tgz"
+    SUMS="$sums" PATH="$at/bin:$PATH" bash tools/stage-packages.sh "$at/dist" base64 2>&1
+    rc=$?
+    rm -rf "$at"
+    return "$rc"
+}
+with_build=0 probe packages-stage plant_marker "does not hold exactly the tarballs that were tested" packages_stage
 
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
@@ -1504,6 +1543,45 @@ STUB
     return 1
 }
 with_build=0 probe ci-lookup plant_marker 'no gate run listed (got "")' ci_lookup
+
+# ci-gate --commit (contract U29 R2, C2): a commit of main whose jobs all succeeded, its codeql run too, no open alert = green
+# (control: a stub `gh`); a job short, a red codeql run + an open alert → each named, red; no run for the commit → no verdict.
+ci_of_commit() {
+    local bin rc
+    bin="$(mktemp -d)"
+    cat >"$bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+"api repos/{owner}/{repo}/actions/runs?head_sha=$SHA&branch=main&per_page=100 "*)
+    doc='{"workflow_runs":[{"id":7,"path":".github/workflows/gate.yml"},{"id":8,"path":".github/workflows/codeql.yml"}]}'
+    [[ $PLANT != none ]] || doc='{"workflow_runs":[]}'
+    jq -r "$4" <<<"$doc"
+    ;;
+"api repos/{owner}/{repo}/actions/workflows/"*) jq -r "$4" <<<'{"workflow_runs":[]}' ;;
+"api repos/{owner}/{repo}/code-scanning/alerts?ref=refs/heads/main&"*) if [[ $PLANT == red ]]; then echo 1; else echo 0; fi ;;
+"run watch "*) ;;
+"run view 7 --json status "* | "run view 8 --json status "*) echo completed ;;
+"run view 8 --json conclusion "*) if [[ $PLANT == red ]]; then echo failure; else echo success; fi ;;
+"run view 7 --json headSha,conclusion,jobs")
+    cd "$OLDPWD" && bash -c 'source tools/gate.sh; ci_jobs' | jq -R '{name: "gate (\(.))", conclusion: "success"}' |
+        jq -s --arg sha "$SHA" --arg plant "$PLANT" '{headSha: $sha, conclusion: "success",
+            jobs: map(select($plant != "red" or .name != "gate (steps)"))}'
+    ;;
+*) exit 1 ;;
+esac
+STUB
+    chmod +x "$bin/gh"
+    SHA=0123456789012345678901234567890123456789 OLDPWD="$PWD" PLANT="$1" PATH="$bin:$PATH" \
+        bash tools/ci-gate.sh --commit 0123456789012345678901234567890123456789 2>&1
+    rc=$?
+    rm -rf "$bin"
+    return "$rc"
+}
+ci_commit_red() { if [[ -e .planted ]]; then ci_of_commit red; else ci_of_commit ''; fi; }
+ci_commit_none() { if [[ -e .planted ]]; then ci_of_commit none; else ci_of_commit ''; fi; }
+with_build=0 probe ci-commit plant_marker "shards without a successful job: steps; run commit
+codeql not success: 1; open alerts 1" ci_commit_red
+with_build=0 probe ci-commit-none plant_marker "no gate (none) or codeql (none) run for 0123456 on main" ci_commit_none
 
 # ci-gate: a red weekly fuzz campaign on main without a ruling row in tests/fuzz/RUNS.tsv refuses the
 # CI gate, named — `fuzz_watch` over a stub `gh` serving the run list (control: the committed

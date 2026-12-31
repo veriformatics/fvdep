@@ -745,7 +745,7 @@ stage_key() { # NAME
         ;;
     packages)
         sandbox_closure packages tests/packages tests/wasm tests/statements/reference.py steps/Steps steps/StepsProof \
-            steps/records/examples.json docs/rulings/U28.md LICENSE tools/trees.lock tools/fetch-tools.sh tool/Main.lean \
+            steps/records/examples.json docs/rulings/U28.md README.md LICENSE tools/trees.lock tools/fetch-tools.sh tool/Main.lean \
             tool/ParseMain.lean
         ;;
     profile-check)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Makes the lock + the build record of the npm packages again on vflab (packages/pack.py --write; the library over the network,
-# as any project takes it) + writes their bytes into this worktree; the tarballs → .gate/packages/. Gate stage `packages`
-# checks lock + record. For a version that npm has: another lock, record or tarball = a new version. Run from the desktop:
+# Makes the lock + the build record of the npm packages again on vflab (packages/pack.py --write; the library as stage `packages`
+# takes it: the pinned commit out of this checkout's history, so one that is not pushed yet serves too) + writes their bytes into
+# this worktree; the tarballs → .gate/packages/. The stage checks lock + record. For a version that npm has: another lock, record or tarball = a new version. Run from the desktop:
 # bash tools/update-packages.sh [--tarballs] [<directory>…]
 #   --tarballs = the committed lock + record stay: the tarballs alone; no directory = every package.
 set -euo pipefail
@@ -20,6 +20,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 # shellcheck disable=SC2016  # the remote shell expands them
 make='write=$1; shift; out=$(mktemp -d); export FVDEP_CACHE=$(mktemp -d)
+url=$(python3 -I tests/packages/projects.py --library "$out.git") || exit
+[[ -z $url ]] || export FVDEP_LIBRARY_URL=$url
 { (cd tool && lake build «fvdep-cli» «fvdep-step» «fvdep-parse») && bash tools/fetch-tools.sh node &&
     for name in "$@"; do
         python3 -I packages/pack.py "$name" --fvdep tool/.lake/build/bin/fvdep --npm .tools/node/bin/npm --out "$out" $write || exit
