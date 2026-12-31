@@ -1,0 +1,9 @@
+---
+paths:
+  - "tests/packages/**"
+  - "packages/**"
+---
+
+# Stage `packages`
+
+- Stage `packages` (shard `wasm`, fast gate too; `tests/packages/suite.sh`; contract U28 T) = the two npm packages: `projects.py` (`B5.notice`: `packages/NOTICE.md` = what the pinned toolchain says; `P3.<directory>` = the package's own project through the built `fvdep check` + `status`, its pinned library commit out of this checkout's own history, no network; `K1.<directory>` = `packages/pack.py` against the committed record → the tarball; `C1.<directory>`, `C1.readme` = contract U29 C1: a version that npm holds has the same contents here, the README names the packages that npm does not hold yet), then `run.py --merged` = tester-21's 42 blind cases (each red before the packages existed: `RED.jsonl`; `--self` = its stand-in + one planted fault per case, by hand) over those tarballs, installed offline: both pinned Node.js by `import` + `require`, Chrome + Firefox (page + module worker, under the strict policy + under one that forbids WebAssembly), TypeScript, esbuild's bundles, the READMEs' programs; the packer's own cases (`K`) over a copy of the tree with a stand-in for fvdep. Verdict reused like the suites' (`FVDEP_PACKAGES_CASE` = one case of `run.py`, a narrowed run writes no mark); refuses a host PID namespace. A host without a browser (vflab) → `SKIP T2.chrome`, `SKIP T2.firefox` by name; `CI` set → red. Its credit over the real glue, types, packer + READMEs = `tests/packages/mutants.py` (36 one-line faults, each found by the case that its row names). Probes `packages` (the packer lets an archive out without one of its files → `FAIL K3.ignore`: no fvdep build), `packages-notice` (a copyright line gone), `packages-released` (a released version with other contents, a retracted contract version in a release), `packages-stage` (one tarball more than the tested ones). How to work on them → `.claude/rules/packages.md`.

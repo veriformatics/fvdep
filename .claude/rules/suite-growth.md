@@ -1,0 +1,8 @@
+---
+paths:
+  - "tests/growth/**"
+---
+
+# Suite `growth-suite`
+
+- Stage `growth-suite` (shard `accept`, fast gate too; `tests/growth/suite.sh` → `run.py`; contract U13 T2 + T3) = tester-16's blind U13 suite (255 cases, every one red at its base: `RED.jsonl`) through the built `fvdep-grow` + `fvdep-dev grow --now <t>[,<t>…]` (the shipped plan + interpreter under a listed clock) over temporary state directories: no live request — a `curl` shim first on `PATH` answers canned registry, download + archive replies + logs each argv —, a local bare growth repository holding a small fixture library (tester-13's generator, `tests/profiles/fixtures.py`: an admission in seconds), git for the session's pushes, the sys suite's fault library (`tests/sys/fault.c`) + `floor.c` (statvfs) as `LD_PRELOAD`: the grammar + root (`cli.`, `root.`), the queue, S4's codec + relations (`codec.`, `relation.`), S5 (`config.`), S7 (`capacity.`), `rank.`, the selection + `start` (`select.`), `input` + `finish` + `attach` (`attempt.`), `admit.` against `fvdep admit`'s own lines, the cuts + faults (`fault.`); `FVDEP_GROWTH_JOBS` cases at once (1–4, default 4; the admissions first); refuses a host PID namespace like the sandbox suites; verdict reused like the suites' (key = the suite, the two borrowed fixtures + the shipped code + the dev driver + `StepMain` + `Main` + `ParseMain` + `GrowMain`; `FVDEP_GROWTH_CASE` = a substring of the case ids, a narrowed run writes no mark). Rulings on the blind text: `codec.end-at-member` reads a refusal as U3 D renders it (`<pointer> <kind> <value>`), `select.listed`'s removed record spells `last_commit` (U4 C6). Probe `growth-suite`: `codec.end-at-member` planted to expect another pointer → `FAIL codec.end-at-member`.
