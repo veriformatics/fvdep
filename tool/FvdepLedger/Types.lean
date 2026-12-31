@@ -18,12 +18,13 @@ structure Residue where
 
 /-- One claim about fvdep's own code. `claims` = (statement, theorem) pairs: the statement is a
 `Prop` definition in the ledger modules (the claim's exact proposition), the theorem's type must be
-it. `path` = a root's `main` → … → `subject` (the executed function), or `[]` while `noCaller`
-names the open unit that wires the subject in, is `support` (a helper inside the closure of a row
-with a path) or `step` (inside a `StepSource`'s reach: run only in a sandbox step, from shipped
-source). `residue` + `unproven` cite `Residue` ids: what the claims still assume, and the residue
-standing in for a part of the component with no theorem. A part tested as presentation (text a
-person reads, which no verdict, exit code or write reads back) is named in `claim`, never here. -/
+it. `path` = a root's `main` → … → `subject` (the executed function), or `[]` while `noCaller` names
+the open unit that wires the subject in, is `support` (a helper inside the closure of a row with a
+path), `step` (inside a `StepSource`'s reach: run only in a sandbox step, from shipped source) or
+`compiled` (inside a `CompiledSource`'s: run only as the C that fvdep ships). `residue` + `unproven`
+cite `Residue` ids: what the claims still assume, and the residue standing in for a part of the
+component with no theorem. A part tested as presentation (text a person reads, which no verdict,
+exit code or write reads back) is named in `claim`, never here. -/
 structure Row where
   component : Lean.Name
   contract : String
@@ -54,11 +55,20 @@ structure StepSource where
   call : Lean.Name
   classes : List Lean.Name
 
+/-- Lean code that fvdep ships as the C that Lean made of it: `text` = the shipped definition that
+holds that C (a root reaches it; `lake test` holds it = Lean's C of `module`, but for its names).
+Its line `Entries: … .` names the functions that other C calls (a lane of the runtime holds it
+against that C), each a definition below `module`'s own name. They run outside this environment →
+each needs a statement of its own: one about a function that calls it does not stand in. -/
+structure CompiledSource where
+  text : Lean.Name
+  module : Lean.Name
+
 /-- The whole ledger: `fvdep`'s root (`main` = `interpreter` applied to `plan args`, checked by
 shape), the shipped lean_lib roots, the rows, the residue, one `Root` per further shipped
 executable (an owned entry its root module's `main` calls whole: a second top-level `main` cannot
-share this environment with `fvdep`'s) + one `StepSource` per sandbox step running shipped
-source. -/
+share this environment with `fvdep`'s), one `StepSource` per sandbox step running shipped source +
+one `CompiledSource` per module that ships as its C. -/
 structure Ledger where
   main : Lean.Name
   interpreter : Lean.Name
@@ -68,5 +78,6 @@ structure Ledger where
   residue : List Residue
   extraRoots : List Root := []
   steps : List StepSource := []
+  compiled : List CompiledSource := []
 
 end FvdepLedger

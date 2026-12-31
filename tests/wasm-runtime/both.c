@@ -8,6 +8,8 @@
 
 #include <string.c>
 
+#include <digits.c>
+
 #include <number.c>
 
 #include "driver.c"

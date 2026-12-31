@@ -255,10 +255,11 @@ pinned() { bash tools/fetch-tools.sh "$1" >&2 && printf '%s' "$root/.tools/bin/$
 
 tools() { bash tools/fetch-tools.sh; }
 
-# U2 L5's source rule over every module the shipped programs import: nothing that changes compiled
-# code without a mark in the environment.
+# U2 L5's source rule over every module the shipped programs import, + those that ship as their C
+# (U27 L3): nothing that changes compiled code without a mark in the environment.
 source_rule() {
-    (cd tool && lake env .lake/build/bin/fvdep-ledger --source Main StepMain ParseMain GrowMain)
+    (cd tool && lake env .lake/build/bin/fvdep-ledger --source \
+        Main StepMain ParseMain GrowMain FvdepCore.Wasm.Number)
 }
 
 # Type-check + lint in one build: leanOptions carry autoImplicit off, warningAsError + the extra

@@ -5,7 +5,8 @@ clang's own syntax tree at the target of the product (contract docs/contracts/U2
     runtime    every function that c/wasm defines, the static ones too
     callable   the runtime's functions with external linkage + the inline functions of lean.h whose
                calls all lead to such functions
-    missing    every other function of lean.h: [name, the first function behind it that nobody defines]"""
+    missing    every other function of lean.h: [name, the first function behind it that nobody defines]
+    numbers    the functions of digits.c that the rest of the runtime names, on both word sizes"""
 
 import json
 import pathlib
@@ -13,7 +14,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-PARTS = ("head", "memory", "object", "array", "string", "number", "entry")
+PARTS = ("head", "memory", "object", "array", "string", "digits", "number", "entry")
+TARGETS = ("wasm32-unknown-unknown", "wasm64-unknown-unknown")
 
 
 def prefix() -> pathlib.Path:
@@ -23,11 +25,11 @@ def prefix() -> pathlib.Path:
     return pathlib.Path(found.stdout.strip())
 
 
-def tree(toolchain: pathlib.Path, text: str) -> list[dict]:
+def tree(toolchain: pathlib.Path, text: str, target: str = TARGETS[0]) -> list[dict]:
     """The top-level declarations of a C text."""
     command = [
         str(toolchain / "bin/clang"),
-        *("--target=wasm32-unknown-unknown", "-std=gnu11", "-DNDEBUG", "-nostdlibinc"),
+        *(f"--target={target}", "-std=gnu11", "-DNDEBUG", "-nostdlibinc"),
         *("-I", str(toolchain / "include"), "-isystem", str(toolchain / "include/clang")),
         *("-w", "-fsyntax-only", "-Xclang", "-ast-dump=json", "-x", "c", "-"),
     ]
@@ -76,7 +78,20 @@ def names(toolchain: pathlib.Path, source: pathlib.Path) -> dict:
     start = "static void fv_start_constants(void) {}\n"
     texts = [f'#include "{source / part}.c"\n' for part in PARTS]
     inline, _, declared = functions(tree(toolchain, head))
-    whole, static, _ = functions(tree(toolchain, "".join([*texts[:-1], start, texts[-1]])))
+    text = "".join([*texts[:-1], start, texts[-1]])
+    whole, static, _ = functions(tree(toolchain, text))
+    numbers = [
+        {
+            called
+            for name, called_there in functions(tree(toolchain, text, target))[0].items()
+            if not name.startswith("fv_num_")
+            for called in called_there
+            if called.startswith("fv_num_")
+        }
+        for target in TARGETS
+    ]
+    if numbers[0] != numbers[1]:
+        sys.exit(f"wasm_names: the word sizes differ: {sorted(numbers[0] ^ numbers[1])}")
     runtime = {name: whole[name] for name in whole if name not in inline}
     runtime.pop("fv_start_constants")
     outside = {name for name in runtime if name not in static}
@@ -101,6 +116,7 @@ def names(toolchain: pathlib.Path, source: pathlib.Path) -> dict:
         "runtime": sorted(runtime),
         "callable": [name for name in offered if name not in lost],
         "missing": missing,
+        "numbers": sorted(numbers[0]),
     }
 
 

@@ -114,6 +114,27 @@ static fv_obj *face_take(fv_obj *bytes) {
   lean_dec(lean_alloc_sarray(1, 0, n));
   return bytes;
 }
+/* Numbers at the end of the memory: 0 = 1 * 2^(2^40), 1 = 2^(2^31), 2 = the same modulo 0; 3 = the same
+   modulo 5, 4 = 0 * 2^(2^34), 5 = 7 / 2^(2^34): these three have an answer, one byte. */
+static fv_obj *face_far(fv_obj *bytes) {
+  size_t which = face_number(bytes);
+  fv_obj *shift = lean_uint64_to_nat((uint64_t)1 << (which ? 34 : 40)), *power = lean_uint64_to_nat((uint64_t)1 << 31);
+  fv_obj *made = 0;
+  lean_dec(bytes);
+  switch (which) {
+  case 0: made = lean_nat_shiftl(lean_box(1), shift); break;
+  case 1: made = lean_nat_pow(lean_box(2), power); break;
+  case 2: made = lean_nat_powmod(lean_box(2), power, lean_box(0)); break;
+  case 3: made = lean_nat_powmod(lean_box(2), power, lean_box(5)); break;
+  case 4: made = lean_nat_shiftl(lean_box(0), shift); break;
+  default: made = lean_nat_shiftr(lean_box(7), shift);
+  }
+  fv_obj *answer = lean_byte_array_push(lean_alloc_sarray(1, 0, 1), lean_uint8_of_nat(made));
+  lean_dec(made);
+  lean_dec(shift);
+  lean_dec(power);
+  return answer;
+}
 /* A row of bytes, a text + an array of objects, each made longer one by one. */
 static fv_obj *face_grow(fv_obj *bytes) {
   size_t n = face_number(bytes);

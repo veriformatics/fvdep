@@ -1270,6 +1270,44 @@ static void do_stuck_references(void) {
   say(" = ");
   show(constant(v));
 }
+/* A number + its negation can share their digits: each lives on without the other. */
+static void do_int_shared(void) {
+  obj a = OWN(int), minus = lean_int_neg(a), sum = lean_int_add(a, minus);
+  result(sum, show_int);
+  if (byte() & 1) {
+    lean_dec(a);
+    a = lean_int_neg(minus);
+  }
+  result(lean_int_mul(minus, minus), show_int);
+  lean_dec(minus);
+  result(lean_int_sub(a, a), show_int);
+  result(lean_int_mul(a, a), show_int);
+  result(lean_int_to_nat(lean_int_mul(a, a)), show_nat);
+  lean_dec(a);
+}
+/* Constants among the operands, shown again after use. */
+static void do_number_constants(void) {
+  obj a = make_nat(), b = make_int();
+  if (!lean_is_scalar(a)) lean_mark_persistent(a);
+  if (!lean_is_scalar(b)) lean_mark_persistent(b);
+  constant(a), constant(b);
+  say(" ");
+  show_nat(a);
+  say(" ");
+  show_int(b);
+  result(lean_nat_mul(a, a), show_nat);
+  result(lean_nat_sub(a, a), show_nat);
+  result(lean_nat_mod(a, a), show_nat);
+  result(lean_nat_gcd(a, a), show_nat);
+  result(lean_nat_shiftr(a, a), show_nat);
+  result(lean_int_neg(b), show_int);
+  result(lean_int_add(b, b), show_int);
+  result(lean_nat_abs(b), show_nat);
+  say(" = ");
+  show_nat(a);
+  say(" ");
+  show_int(b);
+}
 /* A list too long to be freed by a function that calls itself. */
 static void do_long_list(void) {
   obj list = lean_box(0);
@@ -1302,7 +1340,7 @@ static void do_long_list(void) {
   X(text_append) X(text_append_self) X(text_sizes) X(text_compare) X(text_places) X(text_walk) \
   X(text_extract) X(text_set) X(text_parts) X(text_hash) X(text_of_word) X(text_own) X(names_equal) X(apply) \
   X(thunk) X(task) X(task_bind) X(once) X(word_size) X(panic) X(many_references) X(stuck_references) \
-  X(long_list)
+  X(long_list) X(int_shared) X(number_constants)
 
 #define ENTRY(name) {#name, do_##name},
 static const struct {

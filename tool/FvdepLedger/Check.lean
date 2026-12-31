@@ -128,8 +128,12 @@ def stepValue (env : Environment) (e : Expr) : Except String StepSource := do
       call := ← name env fuel a[2]!
       classes := ← list env (name env fuel) fuel a[3]! }
 
+def compiledValue (env : Environment) (e : Expr) : Except String CompiledSource := do
+  let a ← fields env ``CompiledSource.mk 2 e
+  return { text := ← name env fuel a[0]!, module := ← name env fuel a[1]! }
+
 def ledger (env : Environment) (e : Expr) : Except String Ledger := do
-  let a ← fields env ``Ledger.mk 8 e
+  let a ← fields env ``Ledger.mk 9 e
   return {
       main := ← name env fuel a[0]!
       interpreter := ← name env fuel a[1]!
@@ -138,7 +142,8 @@ def ledger (env : Environment) (e : Expr) : Except String Ledger := do
       rows := ← list env (row env) fuel a[4]!
       residue := ← list env (residue env) fuel a[5]!
       extraRoots := ← list env (rootValue env) fuel a[6]!
-      steps := ← list env (stepValue env) fuel a[7]! }
+      steps := ← list env (stepValue env) fuel a[7]!
+      compiled := ← list env (compiledValue env) fuel a[8]! }
 
 /-- `List (Lean.Name × String)`: L1's embedded list type. -/
 def textList (t : Expr) : Bool :=
@@ -257,6 +262,26 @@ def statementOf (env : Environment) (n : Name) : Option Expr :=
   | some (.defnInfo d) => if d.type == .sort .zero then some d.value else none
   | _ => none
 
+def statementsOf (env : Environment) (r : Row) : List Expr :=
+  r.claims.filterMap fun c => statementOf env c.1
+
+/-- The functions of a compiled source that other C calls: the words of its text from `Entries:` to
+the next full stop, below the module's name. -/
+def entriesOf (env : Environment) (s : CompiledSource) : List Name :=
+  let text := ((env.find? s.text).bind (·.value?)).bind fun v => (str env fuel v).toOption
+  match (text.getD "").splitOn "Entries:" with
+  | _ :: rest :: _ =>
+    let line := ((rest.splitOn ".").headD "").replace "\n" " " |>.replace ";" ""
+    (line.splitOn " ").filter (!·.isEmpty) |>.map s.module.str
+  | _ => []
+
+/-- What a row's claims answer for: its subject, + in a row of a compiled source every entry of that
+source which one of its statements names. -/
+def about (env : Environment) (l : Ledger) (r : Row) : List Name :=
+  let stmts := statementsOf env r
+  let sources := l.compiled.filter fun s => r.noCaller == "compiled" && s.module == r.component
+  r.subject :: sources.flatMap fun s => (entriesOf env s).filter fun n => stmts.any (mentions · n)
+
 /-- The spec's `## Decisions` section (rulings count only there; it may open the file). -/
 def decisionsOf (spec : String) : String :=
   match ("\n" ++ spec).splitOn "\n## Decisions\n" with
@@ -270,7 +295,7 @@ def openUnit (spec unit : String) : Bool :=
 /-- L4: a path from a root to the subject whose every edge holds (a root's `main` → its interpreter
 or plan; another edge = reachable + a statement of the row mentioning both ends). -/
 def pathOk (env : Environment) (l : Ledger) (r : Row) : Bool :=
-  let stmts := r.claims.filterMap fun c => statementOf env c.1
+  let stmts := statementsOf env r
   r.path.head?.any (fun h => (roots l).any (·.main == h)) && r.path.getLast? == some r.subject &&
     (r.path.zip r.path.tail).all fun e =>
       match (roots l).find? (·.main == e.1) with
@@ -337,20 +362,46 @@ def stepCheck (env : Environment) (reach : NameSet) (st : StepSource) :
           out := out.push ⟨"root", "step", s!"{c}: no class of the step's modules"⟩
     return (out, stepEntries)
 
-/-- The code fvdep runs: the roots' closure, the steps' (their findings beside). -/
+/-- L1 for one compiled source: its findings. `reach` = the roots' closure. -/
+def sourceCheck (env : Environment) (l : Ledger) (reach : NameSet) (s : CompiledSource) :
+    Array Finding :=
+  Id.run do
+    let mut out : Array Finding := #[]
+    let entries := entriesOf env s
+    let rows := l.rows.filter fun r => r.component == s.module && r.noCaller == "compiled"
+    let stmts := rows.flatMap (statementsOf env)
+    unless reach.contains s.text do
+      out := out.push ⟨"root", "emitted", s!"{s.text}: no root reaches the compiled text"⟩
+    if entries.isEmpty then
+      out := out.push ⟨"root", "emitted", s!"{s.text} names no entry"⟩
+    for n in entries do
+      unless owned env n && env.find? n matches some (.defnInfo _) do
+        out := out.push ⟨"root", "emitted", s!"{n}: no definition of an owned module"⟩
+      unless stmts.any (mentions · n) do
+        out :=
+          out.push ⟨"root", "emitted", s!"{n}: in no statement of a compiled row of {s.module}"⟩
+    return out
+
+/-- The code fvdep runs: the roots' closure, the steps', the compiled sources'; `found` = what is
+wrong with the steps + the sources themselves. -/
 structure Executed where
   reach : NameSet
   stepReach : NameSet
-  steps : Array Finding
+  sourceReach : NameSet
+  found : Array Finding
 
 def executed (env : Environment) (l : Ledger) : Executed :=
   let reach := closure env ((roots l).map (·.main))
   let checks := l.steps.map (stepCheck env reach)
-  { reach, stepReach := closure env (checks.flatMap (·.2.toList))
-    steps := checks.foldl (fun out c => out ++ c.1) #[] }
+  { reach
+    stepReach := closure env (checks.flatMap (·.2.toList))
+    sourceReach := closure env (l.compiled.flatMap (entriesOf env))
+    found :=
+      checks.foldl (fun out c => out ++ c.1) #[] ++
+        l.compiled.toArray.flatMap (sourceCheck env l reach) }
 
 def Executed.contains (x : Executed) (n : Name) : Bool :=
-  x.reach.contains n || x.stepReach.contains n
+  x.reach.contains n || x.stepReach.contains n || x.sourceReach.contains n
 
 /-- L2–L5 for one ledger; `x` = its executed code, `axioms` = each claim theorem's axioms (computed
 in `CoreM`). -/
@@ -370,17 +421,18 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
             out.push ⟨root, "root", s!"{rt.main} is not `fun a => {rt.interpreter} ({rt.plan} a)`"⟩
       | _ =>
         out := out.push ⟨root, "root", s!"{rt.main} is not a definition"⟩
-    let ⟨reach, stepReach, steps⟩ := x
+    let ⟨reach, stepReach, sourceReach, found⟩ := x
     let csimps := FvdepIO.CompiledCode.csimpReach env
-    out := out ++ steps
+    out := out ++ found
     -- Coverage counts definitions (constructors + types are data shapes); auxiliary ones (matchers,
     -- `_proof_`, `_eq_`) sit in their parent's closure.
+    let further := stepReach.toList ++ sourceReach.toList.filter (!stepReach.contains ·)
     let code :=
-      (reach.toList ++ stepReach.toList.filter (!reach.contains ·)).filter fun c =>
+      (reach.toList ++ further.filter (!reach.contains ·)).filter fun c =>
         !mains.contains c && !auxiliary env c && isCode env c
     let residueIds := l.residue.map (·.id)
     -- L2 coverage
-    let covered := closure env ((l.rows.map (·.subject)).filter (!mains.contains ·))
+    let covered := closure env ((l.rows.flatMap (about env l)).filter (!mains.contains ·))
     for c in code do
       unless covered.contains c do
         out := out.push ⟨root, "uncovered", s!"{c}: reachable, outside every row's subject"⟩
@@ -439,22 +491,26 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
           out := out.push ⟨place, "residue", s!"{i} names no residue entry"⟩
       -- L4 path + noCaller
       if r.path.isEmpty then
-        if r.noCaller == "support" then
+        match r.noCaller with
+        | "support" =>
           unless entries.contains r.subject do
             out :=
               out.push ⟨place, "nocaller", s!"support: {r.subject} under no row with a valid path"⟩
-        else
-          if r.noCaller == "step" then
-            unless stepReach.contains r.subject do
-              out := out.push ⟨place, "nocaller", s!"step: {r.subject} inside no step's modules"⟩
-          else
-            if r.noCaller.isEmpty then
-              out := out.push ⟨place, "nocaller", "an empty path needs noCaller"⟩
-            else
-              unless openUnit spec r.noCaller do
-                out := out.push ⟨place, "nocaller", s!"{r.noCaller} has no open Tasks row"⟩
-          if reach.contains r.subject then
-            out := out.push ⟨place, "nocaller", s!"{r.subject} is reachable: list its path"⟩
+        | "step" =>
+          unless stepReach.contains r.subject do
+            out := out.push ⟨place, "nocaller", s!"step: {r.subject} inside no step's modules"⟩
+        | "compiled" =>
+          unless sourceReach.contains r.subject do
+            out := out.push ⟨place, "nocaller", s!"compiled: {r.subject} in no compiled source"⟩
+        | "" =>
+          out := out.push ⟨place, "nocaller", "an empty path needs noCaller"⟩
+        | unit =>
+          unless openUnit spec unit do
+            out := out.push ⟨place, "nocaller", s!"{unit} has no open Tasks row"⟩
+          if stepReach.contains r.subject || sourceReach.contains r.subject then
+            out := out.push ⟨place, "nocaller", s!"{unit}: {r.subject} runs already"⟩
+        if r.noCaller != "support" && reach.contains r.subject then
+          out := out.push ⟨place, "nocaller", s!"{r.subject} is reachable: list its path"⟩
       else
         unless r.noCaller.isEmpty do
           out := out.push ⟨place, "nocaller", "a row with a path has no noCaller"⟩
@@ -478,7 +534,8 @@ def findings (env : Environment) (l : Ledger) (x : Executed) (spec : String)
         let cited := r.residue ++ r.unproven
         let allowed := (l.residue.filter (cited.contains ·.id)).flatMap (·.boundary)
         let starts :=
-          r.subject :: r.path.filter fun p => !rs.any fun rt => p == rt.main || p == rt.interpreter
+          about env l r ++
+            r.path.filter fun p => !rs.any fun rt => p == rt.main || p == rt.interpreter
         -- A boundary `partial def`'s body is its residue's; a boundary definition's callees stay.
         let stop (c : Name) : Bool := allowed.contains c && env.find? c matches some (.opaqueInfo _)
         for c in (closure env starts stop).toList do
@@ -665,31 +722,36 @@ def render (env : Environment) (l : Ledger) (x : Executed) (decl : Name) : IO St
     if xs.isEmpty then "none" else ", ".intercalate (xs.map reason)
   let mut out :=
     "# Coverage ledger (generated; agent-read)\n\n" ++
-      s!"Generated by `fvdep-ledger --write` from `{decl}` (contract " ++
-      "`docs/contracts/U2-core.md` L1–L8); gate stage `coverage` regenerates it + compares the " ++
-      "bytes. Edit the rows, then run `bash tools/ledger-doc.sh`.\n\n" ++
-      "Per row: `Residue` = the residue ids its claims assume; `Unproven (residue)` = the " ++
-      "residue standing in for a part of the component with no theorem; a part tested as " ++
-      "presentation (text a person reads, which no verdict, exit code or write reads back) is " ++
-      "named in the claim. Per statement: `Claim side` = fvdep's own definitions it rests on " ++
-      "outside the executed code, + one hash over their bodies: a moved hash = what the " ++
-      "statement says may have moved, its faithfulness review is owed.\n\n" ++
+        s!"Generated by `fvdep-ledger --write` from `{decl}` (contract " ++
+        "`docs/contracts/U2-core.md` L1–L8); gate stage `coverage` regenerates it + compares " ++
+        "the bytes. Edit the rows, then run `bash tools/ledger-doc.sh`.\n\n" ++
+        "Per row: `Residue` = the residue ids its claims assume; `Unproven (residue)` = the " ++
+        "residue standing in for a part of the component with no theorem; a part tested as " ++
+        "presentation (text a person reads, which no verdict, exit code or write reads back) is " ++
+        "named in the claim. Per statement: `Claim side` = fvdep's own definitions it rests on " ++
+        "outside the executed code, + one hash over their bodies: a moved hash = what the " ++
+        "statement says may have moved, its faithfulness review is owed.\n\n" ++
+        "".intercalate
+          ((roots l).map fun rt =>
+            s!"Root: {code rt.main} = {code rt.interpreter} (interpreter) applied to " ++
+              s!"{code rt.plan} (shape checked).\n") ++
+        "".intercalate
+          (l.steps.map fun st =>
+            let ms :=
+              match embeddedNames env st.embedded with
+              | .ok ms => ", ".intercalate (ms.map code)
+              | .error e => e
+            let c :=
+              match name env fuel (.const st.call []) with
+              | .ok c => code c
+              | .error e => e
+            s!"Step: {code st.driver} writes a sandbox step's program from the texts of {ms} " ++
+              s!"({code st.embedded}; their import lines dropped), calling {c} " ++
+              s!"({code st.call}).\n") ++
       "".intercalate
-        ((roots l).map fun rt =>
-          s!"Root: {code rt.main} = {code rt.interpreter} (interpreter) applied to " ++
-            s!"{code rt.plan} (shape checked).\n") ++
-      "".intercalate
-        (l.steps.map fun st =>
-          let ms :=
-            match embeddedNames env st.embedded with
-            | .ok ms => ", ".intercalate (ms.map code)
-            | .error e => e
-          let c :=
-            match name env fuel (.const st.call []) with
-            | .ok c => code c
-            | .error e => e
-          s!"Step: {code st.driver} writes a sandbox step's program from the texts of {ms} " ++
-            s!"({code st.embedded}; their import lines dropped), calling {c} ({code st.call}).\n")
+        (l.compiled.map fun s =>
+          s!"Compiled: {code s.text} = Lean's C of {code s.module}; other C calls " ++
+            s!"{", ".intercalate ((entriesOf env s).map code)}.\n")
   for r in l.rows do
     out :=
       out ++ s!"\n## {code r.component}\n\n- Contract: {r.contract}\n- Claim: {r.claim}\n" ++
@@ -698,10 +760,11 @@ def render (env : Environment) (l : Ledger) (x : Executed) (decl : Name) : IO St
       out ++
         if !r.path.isEmpty then s!"- Path: {" → ".intercalate (r.path.map code)}\n"
         else
-          if r.noCaller == "support" then "- Path: none (a supporting component)\n"
-          else
-            if r.noCaller == "step" then "- Path: none (run inside a sandbox step)\n"
-            else s!"- Path: none yet (wired by {r.noCaller})\n"
+          match r.noCaller with
+          | "support" => "- Path: none (a supporting component)\n"
+          | "step" => "- Path: none (run inside a sandbox step)\n"
+          | "compiled" => "- Path: none (run as the C that fvdep ships)\n"
+          | unit => s!"- Path: none yet (wired by {unit})\n"
     for (st, th) in r.claims do
       let prop := (statementOf env st).getD (.const st [])
       out :=
@@ -710,7 +773,7 @@ def render (env : Environment) (l : Ledger) (x : Executed) (decl : Name) : IO St
           claimSideLine env x prop
     let cited := r.residue ++ r.unproven
     let boundary := (l.residue.filter (cited.contains ·.id)).flatMap (·.boundary)
-    let uninterpreted := (closure env [r.subject]).toList.filter boundary.contains |>.map code
+    let uninterpreted := (closure env (about env l r)).toList.filter boundary.contains |>.map code
     let uninterpreted := if uninterpreted.isEmpty then "none" else ", ".intercalate uninterpreted
     out :=
       out ++ s!"- Uninterpreted: {uninterpreted}\n" ++

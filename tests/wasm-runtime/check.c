@@ -14,6 +14,20 @@ enum { FV_USED = 0x55736564, FV_FREED = 0x46726565, FV_SIGN = 0x5369676e, FV_TAI
 static fv_mark *fv_all;
 static uint32_t fv_faults;
 
+/* Each number object where it is made (contract docs/contracts/U27-numbers.md F3): an array of bytes, the
+   highest not 0, a value outside the small range (that of integers, the narrower one). */
+#define FV_MADE_NUMBER(digits, negative) fv_look_at_number(digits, negative)
+static void fv_look_at_number(lean_object *digits, bool negative) {
+  size_t n = lean_sarray_size(digits);
+  const uint8_t *p = lean_sarray_cptr(digits);
+  uint64_t value = 0;
+  if (lean_ptr_tag(digits) != LeanScalarArray || lean_ptr_other(digits) != 1 || n == 0 || p[n - 1] == 0)
+    FV_STOP();
+  for (size_t i = n < 8 ? n : 8; i > 0; i--) value = value << 8 | p[i - 1];
+  uint64_t most = negative ? 0 - (uint64_t)LEAN_MIN_SMALL_INT : (uint64_t)LEAN_MAX_SMALL_INT;
+  if (n <= 8 && value <= most) FV_STOP();
+}
+
 static unsigned char *fv_tail(fv_mark *m) { return (unsigned char *)(m + 1) + m->size; }
 void *malloc(size_t n) {
   if (n > FV_LARGEST - 64) return 0;

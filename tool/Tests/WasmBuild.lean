@@ -1,5 +1,6 @@
 import FvdepCore.Wasm.Build
 import FvdepCore.Wasm.Driver
+import FvdepDev.WasmNumbers
 import FvdepIO.Wasm.Emit
 import Tests.Wasm
 
@@ -105,6 +106,28 @@ def steps : List (String × (Unit → Bool)) :=
 def runtimeFile (name : String) : IO String :=
   IO.FS.readFile (System.FilePath.mk ".." / "c" / "wasm" / name)
 
+/-- Lean's C of the runtime's arithmetic, as this build made it. -/
+def numberC : System.FilePath := ".lake" / "build" / "ir" / "FvdepCore" / "Wasm" / "Number.c"
+
+/-- `digits.c` read back, without a word of its maker (contract U27 C2): between the lines that
+change `LEAN_EXPORT` + those that give it back stand the heads of the functions, then the functions
+in the same order, nothing else; with the package's names put back each function stands once in
+Lean's C. -/
+def standsIn (lean made : String) : Bool :=
+  let mark := "LEAN_EXPORT "
+  match made.splitOn "\n#define LEAN_EXPORT static\n" with
+  | [_, rest] =>
+    match rest.splitOn "#pragma pop_macro(\"LEAN_EXPORT\")\n" with
+    | [body, _] =>
+      let back := body.replace "fv_num_" "lp_fvdeptool_FvdepCore_Wasm_Number_"
+      let (heads, whole) := ((back.splitOn mark).drop 1).partition (·.endsWith ");\n")
+      heads.length > 0 && heads.length == whole.length &&
+        back == String.join ((heads ++ whole).map (mark ++ ·)) &&
+        (heads.zip whole).all (fun p => (p.2.splitOn "{").head?.map (· ++ ";\n") == some p.1) &&
+        whole.all fun f => (lean.splitOn (mark ++ f)).length == 2
+    | _ => false
+  | _ => false
+
 /-- A toolchain of two modules, `Toy` + `Abe`: the real `lean`, each source, its compiled form as
 installed. -/
 def withToy (f : System.FilePath → System.FilePath → IO Bool) : IO Bool := do
@@ -143,12 +166,25 @@ def ioCases : List (String × IO Bool) :=
       let there ← (System.FilePath.mk ".." / "c" / "wasm").readDir
       return (← parts.allM fun p => return p.2 == (← runtimeFile p.1)) &&
           (there.map (·.fileName)).toList.isPerm (parts.map (·.1))),
+    ("wasm build: digits.c = what fvdep-dev makes of this build's C of the proven arithmetic", do
+      match FvdepDev.WasmNumbers.text (← IO.FS.readBinFile numberC) with
+      | .ok made =>
+        return packed made == Runtime.digits.toUTF8
+      | .error why =>
+        IO.eprintln why
+        return false),
+    ("wasm build: digits.c with the package's names put back = functions of that C, byte for byte",
+      do
+      let lean ← IO.FS.readFile numberC
+      let changed := Runtime.digits.replace "lean_uint64_add(" "lean_uint64_sub("
+      return standsIn lean Runtime.digits && !standsIn lean changed),
     ("wasm build: one text — the runtime, the slice under its warnings, the entry, the programs", do
       let .ok s :=
         cut table [] [WasmT.fileA, WasmT.fileB] [WasmT.row "p.f" "l_P_A_f" WasmT.both true]
         | return false
       let parts ←
-        ["head.c", "memory.c", "object.c", "array.c", "string.c", "number.c"].mapM runtimeFile
+        ["head.c", "memory.c", "object.c", "array.c", "string.c", "digits.c", "number.c"].mapM
+            runtimeFile
       let own := String.fromUTF8! (packed s.text)
       let whole := String.fromUTF8! (text s)
       let entry ← runtimeFile "entry.c"

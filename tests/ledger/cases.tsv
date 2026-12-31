@@ -99,3 +99,15 @@ T88	a module importing an owned csimp theorem	CsimpImported	1	compiled	open	nega
 T90	what a shipped module's source may hold	CsimpImported	1	source	open	source
 T91	a removed module's .olean below an owned module's name	Clean	0	-	open	stale
 T89	a hand-written _unsafe_rec beside an ordinary definition	UnsafeRecBeside	1	compiled	open	negative
+T92	compiled source: clean, its text + entries in the document	Compiled	0	-	open	compiled
+T93	an entry in no statement, called by one that has one	CompiledUnproved	1	emitted	open	negative
+T94	an entry whose statement stands in a row of the roots	CompiledElsewhere	1	emitted	open	negative
+T95	a compiled text that no root reaches	CompiledDetached	1	emitted	open	negative
+T96	a compiled text that names no entry	CompiledNone	1	emitted	open	negative
+T97	an entry that is no definition	CompiledOpaque	1	emitted	open	negative
+T98	an entry of a module that is not owned	CompiledUnowned	1	emitted	open	negative
+T99	noCaller compiled for a function that a root reaches	CompiledStale	1	nocaller	open	negative
+T100	noCaller compiled for a function of no compiled source	CompiledOutside	1	nocaller	open	negative
+T101	a mark on an entry beside the row subject	CompiledMarked	1	compiled	open	negative
+T102	a module that an entry reaches without a row	CompiledHidden	1	module	open	negative
+T103	a unit named for a function that runs already	CompiledPending	1	nocaller	open	negative

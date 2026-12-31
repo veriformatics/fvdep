@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Regenerate independent U2 L1–L9 fixtures; checker implementation is not an input."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -56,6 +57,8 @@ class Fixture:
     extra_residue: str = ""
     libs: list[str] = field(default_factory=list)
     extra_ledger: str = ""
+    # The module of a compiled source (L1), its text = the fixture's `text`.
+    compiled: str = ""
     # The namespace, when another module's: the same names over an edited body.
     scope: str = ""
 
@@ -107,6 +110,9 @@ def render(fixture: Fixture) -> str:
         )
     rows = ",\n".join(row_term(row, fixture) for row in all_rows)
     libraries = fixture.libs or [f"{PREFIX}.{fixture.name}"]
+    compiled = ""
+    if fixture.compiled:
+        compiled = f"\n  compiled := [{{ text := {name_term('text', fixture)}, module := `{fixture.compiled} }}]"
     return (
         f"{imports}\n\n"
         f"/-! Contract-only fixture: {fixture.name}. Each checker invocation loads this module alone. -/\n\n"
@@ -128,7 +134,7 @@ def render(fixture: Fixture) -> str:
         '    what := "Fixture interpreter and optional primitive boundary."\n'
         '    reason := "The effect-to-primitive mapping is tested residue."\n'
         f'    ruling := "{fixture.ruling}"\n'
-        f"    boundary := {names(fixture.boundary, fixture)} }}{fixture.extra_residue}] }}\n\n"
+        f"    boundary := {names(fixture.boundary, fixture)} }}{fixture.extra_residue}]{compiled} }}\n\n"
         f"{fixture.extra_ledger}\n\n"
         f"end {PREFIX}.{fixture.scope or fixture.name}\n"
     )
@@ -813,6 +819,7 @@ def fixtures() -> list[Fixture]:
             proof=f"theorem proof : {proposition} := by\n  intro args\n  exact And.intro rfl ({deep_proof})",
         )
     )
+    base.extend(compiled_fixtures())
     # L7's claim side: one statement over a claim-side definition that rests on another (`size`); the
     # edits keep every name, the statement's term + the theorem: SpecEdit = `size`'s body, BodyEdit =
     # the executed function's.
@@ -834,6 +841,103 @@ def fixtures() -> list[Fixture]:
             )
         )
     return base
+
+
+def compiled_fixtures() -> list[Fixture]:
+    """L1, L2, L4, L5 of a compiled source: a clean one, then one breach each."""
+
+    def function(name: str, body: str, says: str, mark: str = "") -> str:
+        return (
+            f"{mark}def {name} (n : Nat) : Nat := {body}\n\n"
+            f"def {name}Statement : Prop := ∀ n : Nat, {name} n = {says}\n\n"
+            f"theorem {name}Proof : ∀ n : Nat, {name} n = {says} := by\n  intro n\n  rfl\n\n"
+        )
+
+    def text(*entries: str) -> str:
+        return f'def text : String := "/* Entries: {" ".join(entries)}. */"'
+
+    called = function("inner", "n + 1", "n + 1") + function("outer", "inner (inner n)", "n + 2")
+    apart = function("inner", "n + 1", "n + 1") + function("outer", "n + 2", "n + 2")
+    inner, outer = (("innerStatement", "innerProof"), ("outerStatement", "outerProof"))
+    foreign = f"{PREFIX}.MissingModuleImport"
+
+    def fixture(name: str, plan: str = "args.length + text.length", **rest: Any) -> Fixture:
+        says = f"∀ args : List String, plan args = {plan}"
+        clean = Fixture(
+            name,
+            extra=called + text("inner", "outer"),
+            plan=f"def plan (args : List String) : Nat := {plan}",
+            statement=f"def statement : Prop := {says}",
+            proof=f"theorem proof : {says} := by\n  intro args\n  rfl",
+            rows=[Row(), row([inner, outer])],
+            compiled=f"{PREFIX}.{name}",
+        )
+        return replace(clean, **rest)
+
+    def row(claims: list[tuple[str, str]], subject: str = "outer", **rest: Any) -> Row:
+        return replace(Row(subject, claims, path=[], no_caller="compiled"), **rest)
+
+    applied = "∀ f a : Lean.Expr, Lean.Expr.isApp (.app f a) = true"
+    return [
+        fixture("Compiled"),
+        # `outer` calls it: covered + executed, in no statement.
+        fixture("CompiledUnproved", rows=[Row(), row([outer])]),
+        # Its statement stands in a row that answers for the root's code alone.
+        fixture(
+            "CompiledElsewhere",
+            extra=apart + text("inner", "outer"),
+            rows=[Row(claims=[("statement", "proof"), inner]), row([outer])],
+        ),
+        fixture("CompiledDetached", plan="args.length"),
+        fixture("CompiledNone", extra=text(), rows=[Row()]),
+        # No body to read: the kernel knows `hidden` as a constant alone.
+        fixture(
+            "CompiledOpaque",
+            extra=(
+                "opaque hidden (n : Nat) : Nat := n\n\n"
+                "def hiddenStatement : Prop := ∀ n : Nat, hidden n = hidden n\n\n"
+                "theorem hiddenProof : ∀ n : Nat, hidden n = hidden n := by\n  intro n\n  rfl\n\n"
+                + called
+                + text("inner", "outer", "hidden")
+            ),
+            rows=[Row(), row([inner, outer, ("hiddenStatement", "hiddenProof")])],
+        ),
+        fixture(
+            "CompiledUnowned",
+            imports=["import Lean.Expr"],
+            extra=(
+                f"def isAppStatement : Prop := {applied}\n\n"
+                f"theorem isAppProof : {applied} := by\n  intro f a\n  rfl\n\n{text('isApp')}"
+            ),
+            rows=[Row(), row([("isAppStatement", "isAppProof")], "Lean.Expr.isApp", component="Lean.Expr")],
+            compiled="Lean.Expr",
+        ),
+        # A root runs it too.
+        fixture("CompiledStale", plan="outer (args.length + text.length)"),
+        fixture("CompiledOutside", extra=called + text("inner")),
+        # It runs under `outer` already.
+        fixture(
+            "CompiledPending",
+            extra=called + text("outer"),
+            rows=[Row(), row([outer]), row([inner], "inner", no_caller="U8")],
+        ),
+        # The mark on a function that is no row's subject + that the subject never calls.
+        fixture(
+            "CompiledMarked",
+            extra=(
+                "def replacement (n : Nat) : Nat := n + 2\n\n"
+                + function("inner", "n + 1", "n + 1", "@[implemented_by replacement]\n")
+                + function("outer", "n + 2", "n + 2")
+                + text("inner", "outer")
+            ),
+        ),
+        # What a function reaches needs a row of its module.
+        fixture(
+            "CompiledHidden",
+            extra=function("inner", f"{foreign}.step n", "n") + function("outer", "n + 2", "n + 2") + text("inner", "outer"),
+            imports=[f"import {foreign}"],
+        ),
+    ]
 
 
 def main() -> None:

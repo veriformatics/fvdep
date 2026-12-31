@@ -44,14 +44,21 @@ typedef struct {
   fv_obj *more[2];
 } fv_parts;
 
+/* A big number: the array of its digits, its sign (number.c). */
+typedef struct {
+  fv_obj head;
+  fv_obj *digits;
+  bool negative;
+} fv_big;
+
 static fv_parts fv_parts_of(fv_obj *o) {
   switch (lean_ptr_tag(o)) {
   case LeanClosure:
     return (fv_parts){lean_closure_arg_cptr(o), lean_closure_num_fixed(o), {0, 0}};
   case LeanArray: return (fv_parts){lean_array_cptr(o), lean_array_size(o), {0, 0}};
   case LeanScalarArray:
-  case LeanString:
-  case LeanMPZ: return (fv_parts){0, 0, {0, 0}};
+  case LeanString: return (fv_parts){0, 0, {0, 0}};
+  case LeanMPZ: return (fv_parts){0, 0, {((fv_big *)o)->digits, 0}};
   case LeanThunk:
     return (fv_parts){0, 0, {lean_to_thunk(o)->m_closure, lean_to_thunk(o)->m_value}};
   case LeanTask: return (fv_parts){0, 0, {lean_to_task(o)->m_value, 0}};

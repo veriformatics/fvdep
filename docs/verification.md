@@ -12,6 +12,7 @@ Step: `FvdepCore.Oracle.Driver.driverText` writes a sandbox step's program from 
 Step: `FvdepCore.Oracle.Driver.sampleText` writes a sandbox step's program from the texts of `FvdepCore.Protocol.Types`, `FvdepCore.Oracle.Wire`, `FvdepCore.Oracle.Sample` (`FvdepCore.Oracle.Driver.sampleEmbedded`; their import lines dropped), calling `FvdepCore.Oracle.Sample.emit` (`FvdepCore.Oracle.Driver.sampleCall`).
 Step: `FvdepIO.Admit.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Json.Value`, `FvdepCore.Json.Decode`, `FvdepCore.Json.Print`, `FvdepCore.Index.Alpha`, `FvdepCore.Admit.Wire`, `FvdepIO.CompiledCode`, `FvdepIO.Observe` (`FvdepIO.Admit.Driver.embedded`; their import lines dropped), calling `FvdepIO.Observe.run` (`FvdepIO.Admit.Driver.call`).
 Step: `FvdepCore.Wasm.Driver.driverText` writes a sandbox step's program from the texts of `FvdepCore.Hash.Frame`, `FvdepIO.Wasm.Emit` (`FvdepCore.Wasm.Driver.embedded`; their import lines dropped), calling `FvdepIO.Wasm.Emit.run` (`FvdepCore.Wasm.Driver.call`).
+Compiled: `FvdepCore.Wasm.Runtime.digits` = Lean's C of `FvdepCore.Wasm.Number`; other C calls `FvdepCore.Wasm.Number.of`, `FvdepCore.Wasm.Number.low`, `FvdepCore.Wasm.Number.compare`, `FvdepCore.Wasm.Number.add`, `FvdepCore.Wasm.Number.sub`, `FvdepCore.Wasm.Number.mul`, `FvdepCore.Wasm.Number.divide`, `FvdepCore.Wasm.Number.up`, `FvdepCore.Wasm.Number.down`, `FvdepCore.Wasm.Number.land`, `FvdepCore.Wasm.Number.lor`, `FvdepCore.Wasm.Number.xor`, `FvdepCore.Wasm.Number.log2`, `FvdepCore.Wasm.Number.trailing`, `FvdepCore.Wasm.Number.power`, `FvdepCore.Wasm.Number.gcd`, `FvdepCore.Wasm.Number.decimal`, `FvdepCore.Wasm.Number.iadd`, `FvdepCore.Wasm.Number.isub`, `FvdepCore.Wasm.Number.ineg`, `FvdepCore.Wasm.Number.imul`, `FvdepCore.Wasm.Number.itdiv`, `FvdepCore.Wasm.Number.itmod`, `FvdepCore.Wasm.Number.iediv`, `FvdepCore.Wasm.Number.iemod`, `FvdepCore.Wasm.Number.icompare`, `FvdepCore.Wasm.Number.ilow`.
 
 ## `FvdepCore.Cli`
 
@@ -9943,12 +9944,290 @@ Step: `FvdepCore.Wasm.Driver.driverText` writes a sandbox step's program from th
 ## `FvdepCore.Wasm.Runtime`
 
 - Contract: U21 W1–W7, S5
-- Claim: `before`, `entry`, `functions`: the runtime's C sources + its table, embedded byte for byte (`lake test`: each text = its `c/wasm/` file, none left out).
+- Claim: `before`, `entry`, `functions`: the runtime's C sources + its table, embedded byte for byte (`lake test`: each text = its `c/wasm/` file, none left out); `digits` = Lean's C of `FvdepCore.Wasm.Number`, whose rows hold the claims about it.
 - Subject: `FvdepCore.Wasm.Runtime.before`
 - Path: none (a supporting component)
 - Uninterpreted: none
 - Residue: none
 - Unproven (residue): `wasm-runtime` (`fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the module — memory, reference counts, closures, strings, arrays, numbers, the entry — with `lean.h`'s inline functions in their 32-bit form)
+
+## `FvdepCore.Wasm.Number.Value`
+
+- Contract: U27 F2
+- Claim: `number` = the number that the bytes spell in base 256, the lowest first (`numberExact`): what the long division counts down by + what its invariant speaks of; no part of the C.
+- Subject: `FvdepCore.Wasm.Number.number`
+- Path: none (run as the C that fvdep ships)
+- Statement `FvdepLedger.Rows.WasmNumberClaims.numberExact` (hash 0x8e4b782c), proved by `FvdepAudit.Wasm.Number.Proof.number_spells`:
+
+  ```lean
+  ∀ (b : ByteArray), FvdepCore.Wasm.Number.number b = FvdepAudit.Wasm.Number.Spec.spells b
+  ```
+  Claim side (hash 0xb36f5a74f3a96060): `FvdepAudit.Wasm.Number.Spec.spells`.
+- Uninterpreted: none
+- Residue: none
+- Unproven (residue): none
+
+## `FvdepCore.Wasm.Number`
+
+- Contract: U27 F4, N
+- Claim: The runtime's arithmetic on big numbers, for all of them that a memory of 2^31 bytes holds (`bigExact`), whether a machine word has 32 or 64 bits: the bytes of a word (`ofExact`), a number modulo 2^64 (`lowExact`), order, sum, difference (0 where the second is larger), product, quotient + rest (`compareExact`, `addExact`, `subExact`, `mulExact`, `divideExact`), a shift up by less than 2^34 + down by any number (`upExact`, `downExact`), the three operations on bits (`landExact`, `lorExact`, `xorExact`), the places of the highest + the lowest one bit (`log2Exact`, `trailingExact`) = `Nat`'s; a result of bytes is empty or its highest byte is not 0. That fvdep ships Lean's C of these functions = `lake test`'s `wasm build:` cases; time, memory + the C around them = residue.
+- Subject: `FvdepCore.Wasm.Number.divide`
+- Path: none (run as the C that fvdep ships)
+- Statement `FvdepLedger.Rows.WasmNumberClaims.bigExact` (hash 0xb1ae3648), proved by `FvdepAudit.Wasm.Number.Proof.big_exact`:
+
+  ```lean
+  ∀ (b : ByteArray), (∃ a, a.bytes = b) ↔ FvdepAudit.Wasm.Number.Spec.Top b ∧ b.size + 16 ≤ 2 ^ 31
+  ```
+  Claim side (hash 0xb4b1c46af4fdafef): `FvdepAudit.Wasm.Number.Spec.Top`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.ofExact` (hash 0x3925801d), proved by `FvdepAudit.Wasm.Number.Proof.of_exact`:
+
+  ```lean
+  ∀ (room : USize) (n : UInt64),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.of room n) = n.toNat ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.of room n)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.lowExact` (hash 0xc6c12e06), proved by `FvdepAudit.Wasm.Number.Proof.low_exact`:
+
+  ```lean
+  ∀ (a : FvdepCore.Wasm.Number.Big),
+    (FvdepCore.Wasm.Number.low a).toNat = FvdepAudit.Wasm.Number.Spec.spells a.bytes % 2 ^ 64
+  ```
+  Claim side (hash 0xb36f5a74f3a96060): `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.compareExact` (hash 0x9025edf2), proved by `FvdepAudit.Wasm.Number.Proof.compare_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepCore.Wasm.Number.compare a b =
+      compare (FvdepAudit.Wasm.Number.Spec.spells a.bytes)
+        (FvdepAudit.Wasm.Number.Spec.spells b.bytes)
+  ```
+  Claim side (hash 0xb36f5a74f3a96060): `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.addExact` (hash 0xc914ccbf), proved by `FvdepAudit.Wasm.Number.Proof.add_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.add a b) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes + FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.add a b)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.subExact` (hash 0x14cc943a), proved by `FvdepAudit.Wasm.Number.Proof.sub_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.sub a b) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes - FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.sub a b)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.mulExact` (hash 0x70131664), proved by `FvdepAudit.Wasm.Number.Proof.mul_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.mul a b) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes * FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.mul a b)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.divideExact` (hash 0x72f8e28c), proved by `FvdepAudit.Wasm.Number.Proof.divide_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    (FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.divide a b).quotient =
+          FvdepAudit.Wasm.Number.Spec.spells a.bytes / FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+        FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.divide a b).quotient) ∧
+      FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.divide a b).rest =
+          FvdepAudit.Wasm.Number.Spec.spells a.bytes % FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+        FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.divide a b).rest
+  ```
+  Claim side (hash 0xf23dc034db3d3183): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`, `FvdepCore.Wasm.Number.Division.quotient`, `FvdepCore.Wasm.Number.Division.rest`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.upExact` (hash 0x7b45e525), proved by `FvdepAudit.Wasm.Number.Proof.up_exact`:
+
+  ```lean
+  ∀ (a : FvdepCore.Wasm.Number.Big) (s : UInt64),
+    s.toNat < 2 ^ 34 →
+      FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.up a s) =
+          FvdepAudit.Wasm.Number.Spec.spells a.bytes * 2 ^ s.toNat ∧
+        FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.up a s)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.downExact` (hash 0x659c9e5e), proved by `FvdepAudit.Wasm.Number.Proof.down_exact`:
+
+  ```lean
+  ∀ (a t : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.down a t) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes / 2 ^ FvdepAudit.Wasm.Number.Spec.spells t.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.down a t)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.landExact` (hash 0x23603604), proved by `FvdepAudit.Wasm.Number.Proof.land_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.land a b) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes &&& FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.land a b)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.lorExact` (hash 0x40c8a42d), proved by `FvdepAudit.Wasm.Number.Proof.lor_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.lor a b) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes ||| FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.lor a b)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.xorExact` (hash 0xbc3e82f5), proved by `FvdepAudit.Wasm.Number.Proof.xor_exact`:
+
+  ```lean
+  ∀ (a b : FvdepCore.Wasm.Number.Big),
+    FvdepAudit.Wasm.Number.Spec.spells (FvdepCore.Wasm.Number.xor a b) =
+        FvdepAudit.Wasm.Number.Spec.spells a.bytes ^^^ FvdepAudit.Wasm.Number.Spec.spells b.bytes ∧
+      FvdepAudit.Wasm.Number.Spec.Top (FvdepCore.Wasm.Number.xor a b)
+  ```
+  Claim side (hash 0x6001d5571b9c3dac): `FvdepAudit.Wasm.Number.Spec.Top`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.log2Exact` (hash 0xe6f5f016), proved by `FvdepAudit.Wasm.Number.Proof.log2_exact`:
+
+  ```lean
+  ∀ (a : FvdepCore.Wasm.Number.Big),
+    (FvdepCore.Wasm.Number.log2 a).toNat = (FvdepAudit.Wasm.Number.Spec.spells a.bytes).log2
+  ```
+  Claim side (hash 0xb36f5a74f3a96060): `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.trailingExact` (hash 0x51752303), proved by `FvdepAudit.Wasm.Number.Proof.trailing_exact`:
+
+  ```lean
+  ∀ (a : FvdepCore.Wasm.Number.Big),
+    (FvdepCore.Wasm.Number.trailing a).toNat =
+      (FvdepAudit.Wasm.Number.Spec.spells a.bytes).trailingZeros
+  ```
+  Claim side (hash 0xb36f5a74f3a96060): `FvdepAudit.Wasm.Number.Spec.spells`.
+- Uninterpreted: none
+- Residue: `wasm-build` (recipe `fvdep/wasm-build/1` (U21 T, S3, C): step T's program (`FvdepIO.Wasm.Emit`: which modules of Init + Std the programs' code reaches, their C made anew by the toolchain's compiler), the premise that a set of C definitions closed under its references computes what it computes in the whole files (S3), the toolchain's clang + wasm-ld over the one C text in one sandbox step over P2's closed view (`FvdepCore.Wasm.Build`)), `wasm-runtime` (`fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the module — memory, reference counts, closures, strings, arrays, numbers, the entry — with `lean.h`'s inline functions in their 32-bit form)
+- Unproven (residue): none
+
+## `FvdepCore.Wasm.Number`
+
+- Contract: U27 Z1
+- Claim: `power`: a power modulo m, the power itself where m = 0, for every exponent that a memory of 2^31 bytes holds (`powerExact`); `gcd` = `Nat.gcd` (`gcdExact`); `decimal`: the number that at most 2^31 - 16 decimal digits spell (`decimalExact`).
+- Subject: `FvdepCore.Wasm.Number.power`
+- Path: none (run as the C that fvdep ships)
+- Statement `FvdepLedger.Rows.WasmNumberClaims.powerExact` (hash 0x52952cc9), proved by `FvdepAudit.Wasm.Number.Proof.power_exact`:
+
+  ```lean
+  ∀ (a : Nat) (e : FvdepCore.Wasm.Number.Big) (m : Nat),
+    FvdepCore.Wasm.Number.power a e m = a ^ FvdepAudit.Wasm.Number.Spec.spells e.bytes % m
+  ```
+  Claim side (hash 0xb36f5a74f3a96060): `FvdepAudit.Wasm.Number.Spec.spells`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.gcdExact` (hash 0xacfb0ab3), proved by `FvdepAudit.Wasm.Number.Proof.gcd_exact`:
+
+  ```lean
+  ∀ (a b : Nat), FvdepCore.Wasm.Number.gcd a b = a.gcd b
+  ```
+  Claim side: none.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.decimalExact` (hash 0xa252b4b7), proved by `FvdepAudit.Wasm.Number.Proof.decimal_exact`:
+
+  ```lean
+  ∀ (s : ByteArray),
+    s.size + 16 ≤ 2 ^ 31 →
+      (∀ (c : UInt8), c ∈ s.data.toList → 48 ≤ c.toNat ∧ c.toNat ≤ 57) →
+        FvdepCore.Wasm.Number.decimal s = FvdepAudit.Wasm.Number.Spec.spelled s.data.toList
+  ```
+  Claim side (hash 0xb83066769e3b707e): `FvdepAudit.Wasm.Number.Spec.spelled`.
+- Uninterpreted: none
+- Residue: `wasm-build` (recipe `fvdep/wasm-build/1` (U21 T, S3, C): step T's program (`FvdepIO.Wasm.Emit`: which modules of Init + Std the programs' code reaches, their C made anew by the toolchain's compiler), the premise that a set of C definitions closed under its references computes what it computes in the whole files (S3), the toolchain's clang + wasm-ld over the one C text in one sandbox step over P2's closed view (`FvdepCore.Wasm.Build`)), `wasm-runtime` (`fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the module — memory, reference counts, closures, strings, arrays, numbers, the entry — with `lean.h`'s inline functions in their 32-bit form)
+- Unproven (residue): none
+
+## `FvdepCore.Wasm.Number`
+
+- Contract: U27 Z2
+- Claim: On integers, each a sign + an amount, 0 with either sign: sum, difference, negation, product, the quotient that rounds towards 0 + the one whose rest is not negative, each with its rest (by 0: 0 + the dividend), order, the value modulo 2^64 = `Int`'s (`iaddExact`, `isubExact`, `inegExact`, `imulExact`, `itdivExact`, `itmodExact`, `iedivExact`, `iemodExact`, `icompareExact`, `ilowExact`).
+- Subject: `FvdepCore.Wasm.Number.iediv`
+- Path: none (run as the C that fvdep ships)
+- Statement `FvdepLedger.Rows.WasmNumberClaims.iaddExact` (hash 0x16fec0f7), proved by `FvdepAudit.Wasm.Number.Proof.iadd_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.iadd x a y b) =
+      FvdepAudit.Wasm.Number.Spec.signed x a + FvdepAudit.Wasm.Number.Spec.signed y b
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.isubExact` (hash 0xfc2c0a89), proved by `FvdepAudit.Wasm.Number.Proof.isub_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.isub x a y b) =
+      FvdepAudit.Wasm.Number.Spec.signed x a - FvdepAudit.Wasm.Number.Spec.signed y b
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.inegExact` (hash 0xbfb2abf9), proved by `FvdepAudit.Wasm.Number.Proof.ineg_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.ineg x a) =
+      -FvdepAudit.Wasm.Number.Spec.signed x a
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.imulExact` (hash 0x17573ff5), proved by `FvdepAudit.Wasm.Number.Proof.imul_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.imul x a y b) =
+      FvdepAudit.Wasm.Number.Spec.signed x a * FvdepAudit.Wasm.Number.Spec.signed y b
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.itdivExact` (hash 0x778379b3), proved by `FvdepAudit.Wasm.Number.Proof.itdiv_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.itdiv x a y b) =
+      (FvdepAudit.Wasm.Number.Spec.signed x a).tdiv (FvdepAudit.Wasm.Number.Spec.signed y b)
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.itmodExact` (hash 0x73a8084e), proved by `FvdepAudit.Wasm.Number.Proof.itmod_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.itmod x a b) =
+      (FvdepAudit.Wasm.Number.Spec.signed x a).tmod (FvdepAudit.Wasm.Number.Spec.signed y b)
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.iedivExact` (hash 0x57ba59ce), proved by `FvdepAudit.Wasm.Number.Proof.iediv_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.iediv x a y b) =
+      FvdepAudit.Wasm.Number.Spec.signed x a / FvdepAudit.Wasm.Number.Spec.signed y b
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.iemodExact` (hash 0x55a2024f), proved by `FvdepAudit.Wasm.Number.Proof.iemod_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepAudit.Wasm.Number.Spec.meaning (FvdepCore.Wasm.Number.iemod x a b) =
+      FvdepAudit.Wasm.Number.Spec.signed x a % FvdepAudit.Wasm.Number.Spec.signed y b
+  ```
+  Claim side (hash 0xd1eec39fac76f959): `FvdepAudit.Wasm.Number.Spec.meaning`, `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepCore.Wasm.Number.Signed.amount`, `FvdepCore.Wasm.Number.Signed.negative`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.icompareExact` (hash 0xb1a056dd), proved by `FvdepAudit.Wasm.Number.Proof.icompare_exact`:
+
+  ```lean
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    FvdepCore.Wasm.Number.icompare x a y b =
+      compare (FvdepAudit.Wasm.Number.Spec.signed x a) (FvdepAudit.Wasm.Number.Spec.signed y b)
+  ```
+  Claim side (hash 0xdadac6b6dd2b2a61): `FvdepAudit.Wasm.Number.Spec.signed`.
+- Statement `FvdepLedger.Rows.WasmNumberClaims.ilowExact` (hash 0x8f1d714e), proved by `FvdepAudit.Wasm.Number.Proof.ilow_exact`:
+
+  ```lean
+  ∀ (x : Bool) (d : FvdepCore.Wasm.Number.Big),
+    ↑(FvdepCore.Wasm.Number.ilow x d).toNat =
+      FvdepAudit.Wasm.Number.Spec.signed x (FvdepAudit.Wasm.Number.Spec.spells d.bytes) % 2 ^ 64
+  ```
+  Claim side (hash 0x986c21c8615af6fa): `FvdepAudit.Wasm.Number.Spec.signed`, `FvdepAudit.Wasm.Number.Spec.spells`.
+- Uninterpreted: none
+- Residue: `wasm-build` (recipe `fvdep/wasm-build/1` (U21 T, S3, C): step T's program (`FvdepIO.Wasm.Emit`: which modules of Init + Std the programs' code reaches, their C made anew by the toolchain's compiler), the premise that a set of C definitions closed under its references computes what it computes in the whole files (S3), the toolchain's clang + wasm-ld over the one C text in one sandbox step over P2's closed view (`FvdepCore.Wasm.Build`)), `wasm-runtime` (`fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the module — memory, reference counts, closures, strings, arrays, numbers, the entry — with `lean.h`'s inline functions in their 32-bit form)
+- Unproven (residue): none
 
 ## `FvdepCore.Wasm.Loader`
 
@@ -13305,5 +13584,5 @@ Step: `FvdepCore.Wasm.Driver.driverText` writes a sandbox step's program from th
 - `http` — `fvdep-grow`'s HTTP requests (`FvdepIO.Http`, contract U13 I7): one `curl` from `PATH` per request — argv without a shell, the environment `LANG=C` + `PATH` alone, its own process group (`FvdepIO.Git.spawn`: interrupts forwarded), stdin `/dev/null`, stdout = the written status, stderr's head, a backstop 10 s past `--max-time` while a stream is open (a program that closed both + stayed alive is waited for: `.agent/deferred.md`) — into a staging directory's `answer` file (an earlier one removed first): an external program over the network: no proof covers curl, TLS or the servers; the plan decides over the observation (the status, the accepted set, the answer's cap — `start`'s archives + `input`: `requestShape`; the registry: `fetchShape`; `rank`'s requests = data tier, their effects `fetchAllowed`'s); tested by tester-16's blind growth suite (a curl shim logging each argv + its environment, development evidence until U13-X merges it), `lake test` + a live run against npm + ecosyste.ms (U13-P2); stays out of every `check`, `lock`, `status`, `upgrade` + `build-lib` `Trusted base:` list (fvdep-grow's own effects) (ruling: "residue `http`")
 - `verdict-store` — `<cache>/verdict/v1`'s files (contract U7 K5b): that each was written by an fvdep of this user after the kernel accepted; their reads, temp files + renames: the user's own cache directory: who can write there can replace fvdep itself, + no sandbox step reaches it; what a file can answer is claimed (`keptLocal`: one key; `keptAccepts`; `keptWritten`), the IO tested by `lake test`'s `judge K5b` case (a planted stale, cut or foreign file answers nothing) + `admit.control.kept-verdicts`; read by `fvdep admit` + `fvdep-grow admit` alone, which say so on stderr: consumer checks + the gate's admission (a fresh cache) run every kernel (ruling: "residue `verdict-store`")
 - `wasm-build` — recipe `fvdep/wasm-build/1` (U21 T, S3, C): step T's program (`FvdepIO.Wasm.Emit`: which modules of Init + Std the programs' code reaches, their C made anew by the toolchain's compiler), the premise that a set of C definitions closed under its references computes what it computes in the whole files (S3), the toolchain's clang + wasm-ld over the one C text in one sandbox step over P2's closed view (`FvdepCore.Wasm.Build`): the Lean compiler's assumption extended to its C toolchain: no proof covers compiled code; the files of clang + wasm-ld are pinned by SHA-256 (P2's manifest), the compiled form of every module made anew = the installed one (T2); what the slice holds is proven (`sliceExact`), what the linked bytes may reach is read (M1: `moduleExact`); tested by `lake test`'s `wasm build:` cases, the built modules against the spec oracle in Node + browsers (stage `wasm-suite`) + C4's repeatability; stays out of every other command's trusted base (contract U21 A3); `build-wasm`'s `WebAssembly delivery also trusts` line names it (ruling: "residue `wasm-build`")
-- `wasm-runtime` — `fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the module — memory, reference counts, closures, strings, arrays, numbers, the entry — with `lean.h`'s inline functions in their 32-bit form: C outside fvdep's Lean: no proof covers it (a proof over the compiled file is possible with fva: `.agent/deferred.md`); tested by stage `wasm-runtime` (every function that a program may call against Lean's own runtime, sanitizers, the 32-bit form in Node, one-line faults each found) + a weekly fuzz campaign; a function that no lane runs is refused by name (S5: `sliceStops`) (ruling: "residue `wasm-runtime`")
+- `wasm-runtime` — `fvdep/wasm-runtime/1` (U21 W): `c/wasm/`, fvdep's own C beside every program in the module — memory, reference counts, closures, strings, arrays, numbers, the entry — with `lean.h`'s inline functions in their 32-bit form: C outside fvdep's Lean, but for `digits.c` = Lean's C of `FvdepCore.Wasm.Number`: proofs cover what that arithmetic on big numbers answers (U27), none the C around it, the rest of the runtime, its limits or the compiled file (possible with fva: `.agent/deferred.md`); tested by stage `wasm-runtime` (every function that a program may call against Lean's own runtime, sanitizers, the 32-bit form in Node, one-line faults each found) + a weekly fuzz campaign; a function that no lane runs is refused by name (S5: `sliceStops`) (ruling: "residue `wasm-runtime`")
 - `wasm-loader` — `<name>.mjs` (U21 L: `FvdepCore.Wasm.Loader`, `loader.mjs`): the JavaScript that turns strings + bytes into the module's memory + back, + the engine that runs both files (its WebAssembly, its JavaScript): code outside fvdep's Lean: no proof covers it; tested as written by stage `wasm-suite` (the built files in the oldest supported Node + the newest, Chrome + Firefox: each function against the spec oracle + an independent reference, L1 to L4's rules, a planted fault red) (ruling: "residue `wasm-loader`")

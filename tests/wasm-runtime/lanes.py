@@ -9,7 +9,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-RUNTIME = ("head", "memory", "object", "array", "string", "number")
+RUNTIME = ("head", "memory", "object", "array", "string", "digits", "number")
 SEED = os.environ.get("FVDEP_TEST_SEED", "20270102")
 RECIPE = ROOT / "tool/FvdepCore/Wasm/Build.lean"
 
@@ -133,6 +133,10 @@ class Lanes:
 
     def functions(self, write: bool) -> str:
         names = json.loads(step([sys.executable, "-I", ROOT / "tools/wasm_names.py", self.source]))
+        entries = (self.source / "digits.c").read_text(encoding="utf-8").split("Entries: ")[1]
+        entries = {f"fv_num_{name}" for name in entries.split(". */")[0].replace(";", " ").split()}
+        if entries != set(names["numbers"]):
+            raise Red(f"digits.c names other entries: {sorted(entries ^ set(names['numbers']))}")
         rows = sorted({*names["runtime"], *names["callable"]})
         table = "".join(f"COVER_ROW({name})\n" for name in rows)
         (self.out / "cover-rows.h").write_text(table, encoding="utf-8")

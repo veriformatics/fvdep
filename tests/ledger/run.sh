@@ -50,7 +50,7 @@ judge() {
     if [[ "$code" != - ]]; then
         grep -Eq -- "^ledger: [^:]+: $code: .+" "$ct/err" || return 1
         # Every finding stays on one line and uses an L8 code (kernel errors are quoted details).
-        awk '!/^ledger: [^:]+: (uncovered|module|subject|theorem|statement|axiom|about|waiver|residue|ruling|root|path|edge|nocaller|compiled|replay|doc): .+$/ {bad=1} END {exit bad}' \
+        awk '!/^ledger: [^:]+: (uncovered|module|subject|theorem|statement|axiom|about|waiver|residue|ruling|root|path|edge|nocaller|step|emitted|compiled|replay|doc): .+$/ {bad=1} END {exit bad}' \
             "$ct/err" || return 1
     fi
     if [[ $want -ne 0 ]]; then
@@ -180,6 +180,17 @@ while IFS=$'\t' read -r id label fixture want code spec action; do
                 'The effect-to-primitive mapping is tested residue.'; do
                 grep -Fq -- "$text" "$doc" || ok=0
             done
+        fi
+        ;;
+    compiled)
+        # L7: the line of a compiled source, the row's path; its functions = executed code.
+        if write_clean; then
+            ok=1
+            for text in "Compiled: \`$module.text\` = Lean's C of \`$module\`; other C calls \`$module.inner\`, \`$module.outer\`." \
+                '- Path: none (run as the C that fvdep ships)'; do
+                grep -Fxq -- "$text" "$doc" || ok=0
+            done
+            [[ $(grep -c 'Claim side: none' "$doc") -eq 3 ]] || ok=0
         fi
         ;;
     claim-side)

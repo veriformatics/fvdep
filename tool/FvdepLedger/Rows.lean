@@ -99,6 +99,7 @@ import FvdepAudit.Sys.Proof.Claims
 import FvdepAudit.Sys.Proof.LockAt
 import FvdepAudit.Trust.Json
 import FvdepAudit.Wasm.Module.Proof
+import FvdepAudit.Wasm.Number.Proof
 import FvdepAudit.Wasm.Proof
 import FvdepAudit.Wasm.Slice.Proof.Cut
 import FvdepAudit.Workflow.Adapter.Proof
@@ -7473,6 +7474,128 @@ def moduleExact : Prop :=
 
 end FvdepLedger.Rows.WasmModuleClaims
 
+namespace FvdepLedger.Rows.WasmNumberClaims
+
+open FvdepCore.Wasm.Number FvdepAudit.Wasm.Number.Spec
+
+/-- U27 F2: the measure of the long division = the number that the bytes spell, the lowest first. -/
+def numberExact : Prop := ∀ (b : ByteArray), number b = spells b
+
+/-- U27 F4: what an entry gets = bytes whose highest is not 0, at most 2^31 - 16 of them. -/
+def bigExact : Prop := ∀ b : ByteArray, (∃ a : Big, a.bytes = b) ↔ Top b ∧ b.size + 16 ≤ 2 ^ 31
+
+/-- U27 N `of`: the bytes of a machine word, whatever room is asked for. -/
+def ofExact : Prop := ∀ (room : USize) (n : UInt64), spells (of room n) = n.toNat ∧ Top (of room n)
+
+/-- U27 N `low`: a number modulo 2^64. -/
+def lowExact : Prop := ∀ a : Big, (low a).toNat = spells a.bytes % 2 ^ 64
+
+/-- U27 N `compare`: the order of the numbers. -/
+def compareExact : Prop :=
+  ∀ a b : Big, FvdepCore.Wasm.Number.compare a b = Ord.compare (spells a.bytes) (spells b.bytes)
+
+/-- U27 N `add`: the sum. -/
+def addExact : Prop :=
+  ∀ a b : Big, spells (add a b) = spells a.bytes + spells b.bytes ∧ Top (add a b)
+
+/-- U27 N `sub`: the difference of `Nat`, 0 where the second is larger. -/
+def subExact : Prop :=
+  ∀ a b : Big, spells (sub a b) = spells a.bytes - spells b.bytes ∧ Top (sub a b)
+
+/-- U27 N `mul`: the product. -/
+def mulExact : Prop :=
+  ∀ a b : Big, spells (mul a b) = spells a.bytes * spells b.bytes ∧ Top (mul a b)
+
+/-- U27 N `divide`: quotient + rest of `Nat`, those of the divisor 0 among them. -/
+def divideExact : Prop :=
+  ∀ a b : Big,
+    (spells (divide a b).quotient = spells a.bytes / spells b.bytes ∧ Top (divide a b).quotient) ∧
+      spells (divide a b).rest = spells a.bytes % spells b.bytes ∧ Top (divide a b).rest
+
+/-- U27 N `up`: a number times 2^s, for every count that a memory of 2^31 bytes can hold. -/
+def upExact : Prop :=
+  ∀ (a : Big) (s : UInt64),
+    s.toNat < 2 ^ 34 → spells (up a s) = spells a.bytes * 2 ^ s.toNat ∧ Top (up a s)
+
+/-- U27 N `down`: a number divided by 2^t, whatever the size of t. -/
+def downExact : Prop :=
+  ∀ a t : Big, spells (down a t) = spells a.bytes / 2 ^ spells t.bytes ∧ Top (down a t)
+
+/-- U27 N `land`: the bits that stand in both. -/
+def landExact : Prop :=
+  ∀ a b : Big, spells (land a b) = spells a.bytes &&& spells b.bytes ∧ Top (land a b)
+
+/-- U27 N `lor`: the bits that stand in one or both. -/
+def lorExact : Prop :=
+  ∀ a b : Big, spells (lor a b) = spells a.bytes ||| spells b.bytes ∧ Top (lor a b)
+
+/-- U27 N `xor`: the bits that stand in one alone. -/
+def xorExact : Prop :=
+  ∀ a b : Big, spells (xor a b) = spells a.bytes ^^^ spells b.bytes ∧ Top (xor a b)
+
+/-- U27 N `log2`: the place of the highest one bit, 0 for 0. -/
+def log2Exact : Prop := ∀ a : Big, (log2 a).toNat = (spells a.bytes).log2
+
+/-- U27 N `trailing`: the zeros below the lowest one bit, 0 for 0. -/
+def trailingExact : Prop := ∀ a : Big, (trailing a).toNat = (spells a.bytes).trailingZeros
+
+/-- U27 Z1 `power`: a power modulo m; the power itself where m = 0. -/
+def powerExact : Prop := ∀ (a : Nat) (e : Big) (m : Nat), power a e m = a ^ spells e.bytes % m
+
+/-- U27 Z1 `gcd`: the greatest common divisor. -/
+def gcdExact : Prop := ∀ a b : Nat, FvdepCore.Wasm.Number.gcd a b = Nat.gcd a b
+
+/-- U27 Z1 `decimal`: the number that decimal digits spell; no digit = 0. -/
+def decimalExact : Prop :=
+  ∀ s : ByteArray,
+    s.size + 16 ≤ 2 ^ 31 →
+      (∀ c ∈ s.data.toList, 48 ≤ c.toNat ∧ c.toNat ≤ 57) → decimal s = spelled s.data.toList
+
+/-- U27 Z2 `iadd`: the sum of two integers, each a sign + an amount. -/
+def iaddExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat), meaning (iadd x a y b) = signed x a + signed y b
+
+/-- U27 Z2 `isub`: their difference. -/
+def isubExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat), meaning (isub x a y b) = signed x a - signed y b
+
+/-- U27 Z2 `ineg`: an integer's negation. -/
+def inegExact : Prop := ∀ (x : Bool) (a : Nat), meaning (ineg x a) = -signed x a
+
+/-- U27 Z2 `imul`: the product. -/
+def imulExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat), meaning (imul x a y b) = signed x a * signed y b
+
+/-- U27 Z2 `itdiv`: the quotient rounded towards 0; by 0 = 0. -/
+def itdivExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    meaning (itdiv x a y b) = (signed x a).tdiv (signed y b)
+
+/-- U27 Z2 `itmod`: its rest, whatever the divisor's sign. -/
+def itmodExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    meaning (itmod x a b) = (signed x a).tmod (signed y b)
+
+/-- U27 Z2 `iediv`: the quotient whose rest is not negative; by 0 = 0 (the rest is the dividend). -/
+def iedivExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat), meaning (iediv x a y b) = signed x a / signed y b
+
+/-- U27 Z2 `iemod`: the rest that is not negative, whatever the divisor's sign; by 0 = the dividend.
+-/
+def iemodExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat), meaning (iemod x a b) = signed x a % signed y b
+
+/-- U27 Z2 `icompare`: the order of two integers; both signs of 0 = 0. -/
+def icompareExact : Prop :=
+  ∀ (x : Bool) (a : Nat) (y : Bool) (b : Nat),
+    icompare x a y b = Ord.compare (signed x a) (signed y b)
+
+/-- U27 Z2 `ilow`: an integer modulo 2^64. -/
+def ilowExact : Prop :=
+  ∀ (x : Bool) (d : Big), ((ilow x d).toNat : Int) = signed x (spells d.bytes) % 2 ^ 64
+
+end FvdepLedger.Rows.WasmNumberClaims
+
 namespace FvdepLedger.Rows.ScanTomlClaims
 
 open FvdepCore.Scan.Toml FvdepAudit.Scan.Toml FvdepAudit.Scan.Toml.Spec
@@ -8452,11 +8575,13 @@ def residue : List Residue :=
           "module — memory, reference counts, closures, strings, arrays, numbers, the entry — " ++
           "with `lean.h`'s inline functions in their 32-bit form"
       reason :=
-        "C outside fvdep's Lean: no proof covers it (a proof over the compiled file is possible " ++
-          "with fva: `.agent/deferred.md`); tested by stage `wasm-runtime` (every function that " ++
-          "a program may call against Lean's own runtime, sanitizers, the 32-bit form in Node, " ++
-          "one-line faults each found) + a weekly fuzz campaign; a function that no lane runs " ++
-          "is refused by name (S5: `sliceStops`)"
+        "C outside fvdep's Lean, but for `digits.c` = Lean's C of `FvdepCore.Wasm.Number`: " ++
+          "proofs cover what that arithmetic on big numbers answers (U27), none the C around " ++
+          "it, the rest of the runtime, its limits or the compiled file (possible with fva: " ++
+          "`.agent/deferred.md`); tested by stage `wasm-runtime` (every function that a program " ++
+          "may call against Lean's own runtime, sanitizers, the 32-bit form in Node, one-line " ++
+          "faults each found) + a weekly fuzz campaign; a function that no lane runs is refused " ++
+          "by name (S5: `sliceStops`)"
       ruling := "residue `wasm-runtime`"
       boundary := [] },
     { id := "wasm-loader"
@@ -13735,13 +13860,111 @@ def wasmRuntimeRow : Row :=
     contract := "U21 W1–W7, S5"
     claim :=
       "`before`, `entry`, `functions`: the runtime's C sources + its table, embedded byte for " ++
-        "byte (`lake test`: each text = its `c/wasm/` file, none left out)."
+        "byte (`lake test`: each text = its `c/wasm/` file, none left out); `digits` = Lean's C " ++
+        "of `FvdepCore.Wasm.Number`, whose rows hold the claims about it."
     claims := []
     subject := ``FvdepCore.Wasm.Runtime.before
     path := []
     noCaller := "support"
     residue := []
     unproven := ["wasm-runtime"] }
+
+/-- U27 F2: the measure of the long division. -/
+def wasmValueRow : Row :=
+  { component := `FvdepCore.Wasm.Number.Value
+    contract := "U27 F2"
+    claim :=
+      "`number` = the number that the bytes spell in base 256, the lowest first " ++
+        "(`numberExact`): what the long division counts down by + what its invariant speaks " ++
+        "of; no part of the C."
+    claims := [(``WasmNumberClaims.numberExact, ``FvdepAudit.Wasm.Number.Proof.number_spells)]
+    subject := ``FvdepCore.Wasm.Number.number
+    path := []
+    noCaller := "compiled"
+    residue := []
+    unproven := [] }
+
+/-- U27 F4, N: the runtime's arithmetic on the bytes of a big number. -/
+def wasmDigitsRow : Row :=
+  { component := `FvdepCore.Wasm.Number
+    contract := "U27 F4, N"
+    claim :=
+      "The runtime's arithmetic on big numbers, for all of them that a memory of 2^31 bytes " ++
+        "holds (`bigExact`), whether a machine word has 32 or 64 bits: the bytes of a word " ++
+        "(`ofExact`), a number modulo 2^64 (`lowExact`), order, sum, difference (0 where the " ++
+        "second is larger), product, quotient + rest (`compareExact`, `addExact`, `subExact`, " ++
+        "`mulExact`, `divideExact`), a shift up by less than 2^34 + down by any number " ++
+        "(`upExact`, `downExact`), the three operations on bits (`landExact`, `lorExact`, " ++
+        "`xorExact`), the places of the highest + the lowest one bit (`log2Exact`, " ++
+        "`trailingExact`) = `Nat`'s; a result of bytes is empty or its highest byte is not 0. " ++
+        "That fvdep ships Lean's C of these functions = `lake test`'s `wasm build:` cases; " ++
+        "time, memory + the C around them = residue."
+    claims :=
+      [(``WasmNumberClaims.bigExact, ``FvdepAudit.Wasm.Number.Proof.big_exact),
+        (``WasmNumberClaims.ofExact, ``FvdepAudit.Wasm.Number.Proof.of_exact),
+        (``WasmNumberClaims.lowExact, ``FvdepAudit.Wasm.Number.Proof.low_exact),
+        (``WasmNumberClaims.compareExact, ``FvdepAudit.Wasm.Number.Proof.compare_exact),
+        (``WasmNumberClaims.addExact, ``FvdepAudit.Wasm.Number.Proof.add_exact),
+        (``WasmNumberClaims.subExact, ``FvdepAudit.Wasm.Number.Proof.sub_exact),
+        (``WasmNumberClaims.mulExact, ``FvdepAudit.Wasm.Number.Proof.mul_exact),
+        (``WasmNumberClaims.divideExact, ``FvdepAudit.Wasm.Number.Proof.divide_exact),
+        (``WasmNumberClaims.upExact, ``FvdepAudit.Wasm.Number.Proof.up_exact),
+        (``WasmNumberClaims.downExact, ``FvdepAudit.Wasm.Number.Proof.down_exact),
+        (``WasmNumberClaims.landExact, ``FvdepAudit.Wasm.Number.Proof.land_exact),
+        (``WasmNumberClaims.lorExact, ``FvdepAudit.Wasm.Number.Proof.lor_exact),
+        (``WasmNumberClaims.xorExact, ``FvdepAudit.Wasm.Number.Proof.xor_exact),
+        (``WasmNumberClaims.log2Exact, ``FvdepAudit.Wasm.Number.Proof.log2_exact),
+        (``WasmNumberClaims.trailingExact, ``FvdepAudit.Wasm.Number.Proof.trailing_exact)]
+    subject := ``FvdepCore.Wasm.Number.divide
+    path := []
+    noCaller := "compiled"
+    residue := ["wasm-build", "wasm-runtime"]
+    unproven := [] }
+
+/-- U27 Z1: powers, divisors, decimal digits. -/
+def wasmPowersRow : Row :=
+  { component := `FvdepCore.Wasm.Number
+    contract := "U27 Z1"
+    claim :=
+      "`power`: a power modulo m, the power itself where m = 0, for every exponent that a " ++
+        "memory of 2^31 bytes holds (`powerExact`); `gcd` = `Nat.gcd` (`gcdExact`); `decimal`: " ++
+        "the number that at most 2^31 - 16 decimal digits spell (`decimalExact`)."
+    claims :=
+      [(``WasmNumberClaims.powerExact, ``FvdepAudit.Wasm.Number.Proof.power_exact),
+        (``WasmNumberClaims.gcdExact, ``FvdepAudit.Wasm.Number.Proof.gcd_exact),
+        (``WasmNumberClaims.decimalExact, ``FvdepAudit.Wasm.Number.Proof.decimal_exact)]
+    subject := ``FvdepCore.Wasm.Number.power
+    path := []
+    noCaller := "compiled"
+    residue := ["wasm-build", "wasm-runtime"]
+    unproven := [] }
+
+/-- U27 Z2: integers = a sign + an amount. -/
+def wasmSignsRow : Row :=
+  { component := `FvdepCore.Wasm.Number
+    contract := "U27 Z2"
+    claim :=
+      "On integers, each a sign + an amount, 0 with either sign: sum, difference, negation, " ++
+        "product, the quotient that rounds towards 0 + the one whose rest is not negative, each " ++
+        "with its rest (by 0: 0 + the dividend), order, the value modulo 2^64 = `Int`'s " ++
+        "(`iaddExact`, `isubExact`, `inegExact`, `imulExact`, `itdivExact`, `itmodExact`, " ++
+        "`iedivExact`, `iemodExact`, `icompareExact`, `ilowExact`)."
+    claims :=
+      [(``WasmNumberClaims.iaddExact, ``FvdepAudit.Wasm.Number.Proof.iadd_exact),
+        (``WasmNumberClaims.isubExact, ``FvdepAudit.Wasm.Number.Proof.isub_exact),
+        (``WasmNumberClaims.inegExact, ``FvdepAudit.Wasm.Number.Proof.ineg_exact),
+        (``WasmNumberClaims.imulExact, ``FvdepAudit.Wasm.Number.Proof.imul_exact),
+        (``WasmNumberClaims.itdivExact, ``FvdepAudit.Wasm.Number.Proof.itdiv_exact),
+        (``WasmNumberClaims.itmodExact, ``FvdepAudit.Wasm.Number.Proof.itmod_exact),
+        (``WasmNumberClaims.iedivExact, ``FvdepAudit.Wasm.Number.Proof.iediv_exact),
+        (``WasmNumberClaims.iemodExact, ``FvdepAudit.Wasm.Number.Proof.iemod_exact),
+        (``WasmNumberClaims.icompareExact, ``FvdepAudit.Wasm.Number.Proof.icompare_exact),
+        (``WasmNumberClaims.ilowExact, ``FvdepAudit.Wasm.Number.Proof.ilow_exact)]
+    subject := ``FvdepCore.Wasm.Number.iediv
+    path := []
+    noCaller := "compiled"
+    residue := ["wasm-build", "wasm-runtime"]
+    unproven := [] }
 
 /-- U21 L: the loader + its types. -/
 def wasmLoaderRow : Row :=
@@ -15087,16 +15310,17 @@ def ledger : Ledger :=
         clibNamesRow, qualifyRow, buildRecordRow, clibPinRow, clibRecipeRow, clibNativeRow,
         clibShimRow, clibBuildRow, deliverRow, buildLibPlanRow, buildWasmPlanRow, wasmNamesRow,
         wasmRecordRow, wasmTextRow, sliceRow, sliceRequestRow, wasmModuleRow, wasmRecipeRow,
-        wasmDriverRow, wasmEmitRow, wasmRuntimeRow, wasmLoaderRow, scanTextRow, scanTomlRow,
-        scanRegexRow, scanYamlRow, scanModelRow, scanGraphRow, scanSriRow, scanClassifyRow,
-        scanCandsRow, scanRowsRow, scanBudgetRow, scanLayoutRow, scanCargoRow, scanUvRow,
-        scanLakeRow, scanNpmRow, scanPnpmRow, scanTrieRow, scanPlanRow, growTextRow, growStateRow,
-        growRankingRow, growConfigRow, growBudgetRow, growMoveRow, growSelectRow, growAdmissionRow,
-        growAdmissionTextRow, growClassifyRow, growDeltaReadRow, growDeltaRow, growCliRow,
-        growQueueAddRow, growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow,
-        growBaseRow, growRegistryRow, growRepoRow, growSourceRow, growStartRow, growInputRow,
-        growFinishRow, growDropRow, growAdmitPlanRow, growRefsRow, growStatusRow, growRootRow,
-        growCommitRow, growEmitRow, growExecuteRow, growHttpRow]
+        wasmDriverRow, wasmEmitRow, wasmRuntimeRow, wasmValueRow, wasmDigitsRow, wasmPowersRow,
+        wasmSignsRow, wasmLoaderRow, scanTextRow, scanTomlRow, scanRegexRow, scanYamlRow,
+        scanModelRow, scanGraphRow, scanSriRow, scanClassifyRow, scanCandsRow, scanRowsRow,
+        scanBudgetRow, scanLayoutRow, scanCargoRow, scanUvRow, scanLakeRow, scanNpmRow, scanPnpmRow,
+        scanTrieRow, scanPlanRow, growTextRow, growStateRow, growRankingRow, growConfigRow,
+        growBudgetRow, growMoveRow, growSelectRow, growAdmissionRow, growAdmissionTextRow,
+        growClassifyRow, growDeltaReadRow, growDeltaRow, growCliRow, growQueueAddRow,
+        growQueueRemoveRow, growQueueListRow, growRankRow, growNextRow, growBaseRow,
+        growRegistryRow, growRepoRow, growSourceRow, growStartRow, growInputRow, growFinishRow,
+        growDropRow, growAdmitPlanRow, growRefsRow, growStatusRow, growRootRow, growCommitRow,
+        growEmitRow, growExecuteRow, growHttpRow]
     residue := residue
     extraRoots :=
       [{  main := ``FvdepIO.Step.main
@@ -15128,6 +15352,7 @@ def ledger : Ledger :=
         { driver := ``FvdepCore.Wasm.Driver.driverText
           embedded := ``FvdepCore.Wasm.Driver.embedded
           call := ``FvdepCore.Wasm.Driver.call
-          classes := [] }] }
+          classes := [] }]
+    compiled := [{ text := ``FvdepCore.Wasm.Runtime.digits, module := `FvdepCore.Wasm.Number }] }
 
 end FvdepLedger.Rows

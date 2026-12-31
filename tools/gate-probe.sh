@@ -986,8 +986,16 @@ plant_step_call() {
     sed -i 's/^          call := ``FvdepCore.Oracle.Driver.call$/          call := ``FvdepCore.Oracle.Wire.answer/' \
         tool/FvdepLedger/Rows.lean
 }
-plant_step() { plant_step_instance && plant_step_class && plant_step_nocaller && plant_step_call; }
-probe coverage-step plant_step $'uncovered: FvdepCore.Oracle.Wire.intNative: reachable\nFvdepCore.Protocol.Val: no class of the step\'s modules\nstep: FvdepCore.Oracle.Driver.driverText inside no step\'s modules\nFvdepCore.Oracle.Driver.driverText never reads FvdepCore.Oracle.Wire.answer' \
+# + U27 L1 (the same run): a function that ships as its C loses its statement.
+# shellcheck disable=SC2016
+plant_step_statement() {
+    perl -0pi -e 's/\(``WasmNumberClaims\.imulExact,\s+``FvdepAudit\.Wasm\.Number\.Proof\.imul_exact\),\s+//' \
+        tool/FvdepLedger/Rows.lean
+}
+plant_step() {
+    plant_step_instance && plant_step_class && plant_step_nocaller && plant_step_call && plant_step_statement
+}
+probe coverage-step plant_step $'uncovered: FvdepCore.Oracle.Wire.intNative: reachable\nFvdepCore.Protocol.Val: no class of the step\'s modules\nstep: FvdepCore.Oracle.Driver.driverText inside no step\'s modules\nFvdepCore.Oracle.Driver.driverText never reads FvdepCore.Oracle.Wire.answer\nemitted: FvdepCore.Wasm.Number.imul: in no statement' \
     bash -c 'source tools/gate.sh; coverage'
 plant_step_binding() { plant_step_driver && plant_step_embedded; }
 probe coverage-step-binding plant_step_binding $'FvdepCore.Oracle.Wire.answer: no root reaches the step\'s driver\nFvdepCore.Oracle.Driver.typesText: not a List (Lean.Name × String) definition' \
@@ -1219,7 +1227,7 @@ constant FVDEP_SIGPIPE" bash -c 'source tools/gate.sh; clib_abi'
 # wasm-runtime: a wrong sign in the numbers + a refusal without its mark in the entry → each lane that
 # must see one, by name. wasm-functions: a function that the lanes ran, not in the table.
 plant_wasm_runtime() {
-    sed -i 's/->negative ? 0 - low : low;/->negative ? low : low;/' c/wasm/number.c
+    sed -i 's/fv_num_ilow(fv_negative(a), /fv_num_ilow(false, /' c/wasm/number.c
     sed -i 's/refuses && lean_is_scalar(result)/refuses \&\& 0/' c/wasm/entry.c
 }
 with_build=0 probe wasm-runtime plant_wasm_runtime "FAIL lane:
@@ -1388,11 +1396,17 @@ probe literals plant_literal 'literals: Main.c: lp_fvdeptool_probeLiteral parses
 
 # lean-build's source rule: a local csimp theorem (no entry for the ledger to read), an initializer
 # command behind another, a `where` declaration under the name whose code the compiler takes first.
-plant_source() { sed -i "0,/^def /s//$1\ndef /" tool/FvdepCore/Cli.lean; }
-plant_source_attribute() { plant_source '@[local csimp]\ntheorem planted : @id = @id := rfl\n'; }
+plant_source() { sed -i "0,/^def /s//$1\ndef /" "tool/FvdepCore/${2:-Cli}.lean"; }
+# + the same in a module that ships as its C alone (no program imports it).
+plant_source_attribute() {
+    plant_source '@[local csimp]\ntheorem planted : @id = @id := rfl\n' &&
+        plant_source '@[local csimp]\ntheorem planted : @id = @id := rfl\n' Wasm/Number
+}
 plant_source_command() { plant_source 'open Nat in initialize planted : Nat ← pure 1\n'; }
 plant_source_name() { plant_source 'def planted (n : Nat) : Nat := n\nwhere\n  _unsafe_rec (n : Nat) : Nat := 0\n'; }
-probe source-attribute plant_source_attribute 'attribute local csimp' bash -c 'source tools/gate.sh; source_rule'
+probe source-attribute plant_source_attribute \
+    $'attribute local csimp\nledger: FvdepCore.Cli: source: line\nledger: FvdepCore.Wasm.Number: source: line' \
+    bash -c 'source tools/gate.sh; source_rule'
 probe source-command plant_source_command 'command initialize' bash -c 'source tools/gate.sh; source_rule'
 probe source-name plant_source_name 'name _unsafe_rec' bash -c 'source tools/gate.sh; source_rule'
 

@@ -51,8 +51,8 @@ Tiers: kernel = the functions + their claims (F, N, Z), the ledger's new entry (
 
 ## L Ledger (contract U2, amended)
 
-- L1 A third way to run: `CompiledSource` = {`text` = the shipped definition that embeds the C, `module` = its Lean module, `functions` = the entries}, the same list that C1 reads. Checked: a root reaches `text`; `module` is owned + defines every entry; no entry twice; each entry stands in a proven statement of a row of that module (another entry that calls it does not stand in for that). The entries' closure = executed code, covered by those rows.
-- L2 A row of such a module: `noCaller := "compiled"`, an empty path; its subject inside the closure, reached by no root + no step, else a finding.
+- L1 A third way to run: `CompiledSource` = {`text` = the shipped definition that holds the C, `module` = its Lean module}; its entries = the names in the text's own line `Entries: … .`, which C1 writes + C2 holds against the C that calls them, below the module's name. Checked (code `emitted`): a root reaches `text`; it names an entry; each entry is an owned definition + stands in a proven statement of a compiled row of that module (another entry that calls it does not stand in for that). The entries' closure = executed code, covered by those rows.
+- L2 A row of such a module: `noCaller := "compiled"`, an empty path; its subject inside the closure, reached by no root, else a finding; a unit named for a subject that runs already = a finding too. It answers for its subject + for each entry that its statements name: coverage + L5's marks run over all of them.
 - L3 The source rule (U2 L5) reads the module + what it imports like a shipped one: a compiler attribute there changes the code without a mark.
 - L4 What no theorem says: that the text is Lean's C of the module (C2 tests it), that Lean's compiler + clang keep the meaning.
 
@@ -61,7 +61,7 @@ Tiers: kernel = the functions + their claims (F, N, Z), the ledger's new entry (
 - W1 Every operation of the driver against Lean's own runtime, as before: the claims do not cover G, Lean's compiler, clang. The old C arithmetic goes: that runtime is the better oracle.
 - W2 Mutants: one-line faults of the thin layer (one entry in the place of another among them), each found by a lane. A changed byte of the made text = C2's to find.
 - W3 The checked lane looks at every number object where it is made: F3, tag, sign. Cases of their own: equal arguments, a shared child, a constant, both signs of 0, the bounds of G2, exponent 0, modulus 0 + 1, a shift down by an object.
-- W4 Growth: none of the five trial modules (encode, decode, escape, semver, breadth) is more than 5 % larger than with the C arithmetic (commit `bb202693`), same recipe, same toolchain. Sizes + times = a record in `docs/rulings/U27.md`, no claim anywhere.
+- W4 Growth: none of the five trial modules (encode, decode, escape, semver, breadth) is more than 5 % larger than with the C arithmetic (commit `595e9475`), same recipe, same toolchain. Sizes + times = a record in `docs/rulings/U27.md`, no claim anywhere.
 
 ## O Words
 

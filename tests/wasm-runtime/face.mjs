@@ -107,6 +107,12 @@ test("sizes", () => {
   for (const size of [0xffffffff, 0xc0000000, 0x80000001]) must(`a block of ${size} bytes: 0`, face.face_malloc(size) === 0);
   traps("a program that asks for 2^31 bytes", () => call(make(), "take", number(0x7fffffff)));
 });
+test("numbers at the end of the memory", () => {
+  for (const which of [0, 1, 2]) traps(`number ${which}`, () => call(make(), "far", number(which)));
+  // 2^(2^31) = 2^(0 modulo 4) = 1 modulo 5
+  for (const [which, answer] of [[3, 1], [4, 0], [5, 0]])
+    must(`number ${which}`, same(call(make(), "far", number(which)).bytes, [answer]));
+});
 test("a place is used once, by a size that was asked for", () => {
   traps("no fvdep_alloc before", () => make().fvdep_call_echo(65540, 0));
   traps("a place of 0", () => {

@@ -89,6 +89,10 @@ fvdep tests its runtime and its loader. It compares each function of the runtime
 runtime, and it compares the built files with the specification. `fvdep trust` gives the reason for
 each trusted part. A proof does not cover speed or memory.
 
+Lean proofs cover the results of the runtime's arithmetic on big numbers. Tests check the C code
+around it. The proofs do not cover the compiled WebAssembly file, the rest of the runtime or its
+limits.
+
 The module imports nothing. Under the rules of WebAssembly, it can reach no file, no network, no
 clock and no source of random numbers.
 

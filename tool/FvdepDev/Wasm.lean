@@ -2,6 +2,7 @@ import FvdepCore.Wasm.Build
 import FvdepCore.Wasm.Driver
 import FvdepCore.Wasm.Module
 import FvdepDev.CLib
+import FvdepDev.WasmNumbers
 import FvdepIO.Oracle
 
 /-! `fvdep-dev wasm` (contract `docs/contracts/U21-wasm.md` N1): the parts of `build-wasm` one by
@@ -15,7 +16,8 @@ stderr.
 stderr = its numbers. - `make --name <name> --row <row>… --out <dir> <c root>` = T, S, C + M over
 the C files below `<c root>` → `<dir>/<name>.wasm`, beside it `<name>.c` = the text that was
 compiled. - `recipe <name>` = C2's commands, one JSON array a line. - `module <file> <export>…` =
-M1's reader alone: `ok`, or what is wrong. -/
+M1's reader alone: `ok`, or what is wrong. - `numbers <Number.c>` = the runtime's `digits.c` from
+Lean's C of its arithmetic (contract U27 C1). -/
 
 namespace FvdepDev.Wasm
 
@@ -29,6 +31,7 @@ def usage : String :=
     "       fvdep-dev wasm make --name <name> --row <row>... --out <dir> <c root>\n" ++
     "       fvdep-dev wasm recipe <name>\n" ++
     "       fvdep-dev wasm module <file> <export>...\n" ++
+    "       fvdep-dev wasm numbers <Number.c>\n" ++
     "<row> = <id>=<name>=<symbol>=<0|1>\n"
 
 def rowOf (paths : List String) (s : String) : Option Row :=
@@ -181,6 +184,7 @@ def run (args : List String) : IO UInt32 :=
     | _, _, _ => fail usage
   | ["recipe", name] => recipe name
   | "module" :: file :: calls => module file calls
+  | ["numbers", file] => FvdepDev.WasmNumbers.run file
   | _ => fail usage
 
 end FvdepDev.Wasm

@@ -155,8 +155,10 @@ def residues : List (String × String) :=
         "fvdep takes; tests check the built files."),
     ("wasm-runtime",
       "The small runtime that fvdep build-wasm puts in each WebAssembly file: memory, numbers, " ++
-        "strings and arrays for compiled Lean code. It is fvdep's own C code. Tests compare " ++
-        "each function that your programs can call with Lean's own runtime; no proof covers it."),
+        "strings and arrays for compiled Lean code. Tests compare each function that your " ++
+        "programs can call with Lean's own runtime. Lean proofs cover the results of the " ++
+        "runtime's arithmetic on big numbers. Tests check the C code around it. The proofs do " ++
+        "not cover the compiled WebAssembly file, the rest of the runtime or its limits."),
     ("wasm-loader",
       "The JavaScript file that fvdep build-wasm writes beside each WebAssembly file, and the " ++
         "browser or other engine that runs both files. The JavaScript file turns strings and " ++
