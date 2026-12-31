@@ -57,6 +57,7 @@ ledger_begin() { # KIND
 ledger_start() { # STEP
     local header=""
     [[ -n "$ledger_kind" ]] || return 0
+    rm -f -- "${ledger%/*}/out/$1"{,.time} # what an earlier run of it said is not this one's
     [[ -s "$ledger" ]] || header=$'date\ttree\tkind\tstep\tseconds\tverdict\tclass\n'
     if mkdir -p -- "${ledger%/*}" 2>/dev/null &&
         printf '%s%s\t%s\t%s\t%s\t-\tstarted\tunclassified\n' "$header" "$ledger_date" \

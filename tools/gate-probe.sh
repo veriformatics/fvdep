@@ -515,7 +515,7 @@ output_kept() {
     run_main $'\nstuck-stage probe\nred-stage probe\n' \
         'red_stage() { echo "why it is red"; return 1; }
         stuck_stage() { echo "as far as it came"; printf "%s\n" "$BASHPID" >.gate/stuck; exec sleep 60; }
-        FVDEP_GATE_JOBS=2; printf "%s\n" "$BASHPID" >.gate/pid' --shard probe >.gate/said &
+        FVDEP_GATE_JOBS=2 FVDEP_GATE_MEMORY=2; printf "%s\n" "$BASHPID" >.gate/pid' --shard probe >.gate/said &
     for ((i = 0; i < 300; i++)); do
         [[ -s .gate/stuck ]] && grep -q $'\tred-stage\t.*\tred\t' .gate/ledger.tsv && break
         sleep 0.1
@@ -543,6 +543,22 @@ output_blocked() {
     [[ $rc -eq 1 && "$out" == *$'\nFAILED: ok-stage mid-stage\n'* ]]
 }
 with_build=0 probe gate-output-blocked plant_output_return "gate rc=0" output_blocked
+
+# G5: a stage that prints as it runs (here: any after a red build) leaves no file, an earlier run's included: a
+# reader would take it for this run's. The plant = a start that leaves it.
+# shellcheck disable=SC2016  # tools/gate.sh's own text
+plant_output_stale() { sed -i '/^    rm -f -- "${ledger%\/\*}\/out\/$1"{,.time} /d' tools/gate.sh; }
+output_stale() {
+    local out left
+    mkdir -p .gate/out && printf 'an earlier run\n' >.gate/out/late-stage
+    out="$(run_main $'\nlean-build probe\nlate-stage probe\n' \
+        'lean_build() { return 1; }; late_stage() { echo "this run"; }' --shard probe)"
+    left="$(cat .gate/out/late-stage 2>/dev/null)"
+    rm -f .gate/out/late-stage
+    printf '%s\n.gate/out holds: %s\n' "$out" "${left:-nothing}"
+    [[ "$out" == *$'\nthis run\nlate-stage rc=0'* && -z "$left" ]]
+}
+with_build=0 probe gate-output-stale plant_output_stale "holds: an earlier run" output_stale
 
 # G7: two gates started at once on a host with vflab's workspace directory run one after the other: both
 # green, the second says it waits. The plant = a gate that takes no lock (their stages overlap).

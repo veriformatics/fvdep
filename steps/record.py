@@ -22,7 +22,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,7 +36,8 @@ LIBRARY = ("Fvdep", "FvdepPreview", "FvdepProofs")
 FILES = ("lakefile.lean", "lake-manifest.json", "lean-toolchain", "index.json", "lifecycle-v1.json",
          *(f"{name}.lean" for name in LIBRARY))
 MADE = ("phase1_export", "solution_export")  # digests of what the check built; the others = digests of source files
-AGAIN = 3  # checks more of a step whose kernel passed its time limit
+AGAIN = 3  # checks more of a step whose kernels passed their time limits
+WAIT = 3600  # seconds for one check
 type Answer = tuple[str, dict[str, Any]] | str  # what `judge` returns
 
 
@@ -144,21 +144,25 @@ def project(at: Path, head: str, r: Request) -> None:
 
 
 def check(at: Path, env: dict[str, str], *form: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(FVDEP), "check", *form], cwd=at, env=env, capture_output=True, text=True, timeout=3600,
-                          check=False)
+    """One run of `fvdep check`; without an end in time = an exit code of its own, never an exception: a refusal that
+    this script already holds stands, the other steps go on."""
+    argv = [str(FVDEP), "check", *form]
+    try:
+        return subprocess.run(argv, cwd=at, env=env, capture_output=True, text=True, timeout=WAIT, check=False)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(argv, 124, "", f"steps: no end after {WAIT} s: fvdep {' '.join(argv[1:])}\n")
 
 
 def judge(at: Path, r: Request, env: dict[str, str], retracted: bool, last: bool) -> Answer | None:
     """The verification profile + the lasting part of the receipt, or why there is none. A version that the library
-    retracted fails the policy of a project for that reason alone: its proof still stands, as history. A kernel past its
-    time limit says nothing about the proof (a loaded host runs it more than ten times slower) -> None, but in the
-    `last` check, whose answer stands."""
+    retracted fails the policy of a project for that reason alone: its proof still stands, as history. Kernels past
+    their time limits say nothing about the proof (a loaded host runs them more than ten times slower): a refusal for
+    this reason alone -> None, but in the `last` check, whose answer stands."""
     p = check(at, env, "--json")
-    if not last and '"kernel_timeout"' in p.stdout:  # a reason's code (docs/interface.md §6); in a text its quotes are escaped
-        print(f"AGAIN {r.key}: a kernel passed its time limit", flush=True)
-        return None
     try:
         module = json.loads(p.stdout)["result"]["modules"][0]
+        if not last and {reason["code"] for reason in module["reasons"]} == {"kernel_timeout"}:
+            return None
         receipt = module["receipt"]
         wanted = (1, False, True) if retracted else (0, True, False)
         fine = (p.returncode, module["policy_met"], module["retracted"] is not None) == wanted
@@ -175,14 +179,27 @@ def judge(at: Path, r: Request, env: dict[str, str], retracted: bool, last: bool
         return f"exit {p.returncode}, {error!r}\n{p.stdout}{p.stderr}"
 
 
-def settled(first: list[Answer | None], ask: Callable[[int, bool], Answer | None]) -> list[Answer]:
-    """The answers of the first round; a step without one = asked again once that round is over, alone, at most AGAIN
-    times: right after its first check the host is as loaded as it was."""
-    for n, answer in enumerate(first):
+def judged(chosen: list[Request], base: Path, head: str, env: dict[str, str], retracted: set[tuple[str, str]],
+           jobs: int) -> list[Answer]:
+    """One answer for each step, in their order, each in a project of its own: `jobs` checks at once; a step without
+    an answer = asked again once that round is over, alone, at most AGAIN times: right after its first check the host
+    is as loaded as it was."""
+    def one(n: int, last: bool = False) -> Answer | None:
+        r, at = chosen[n], base / f"p{n}"
+        project(at, head, r)
+        answer = judge(at, r, env, (r.id, r.version) in retracted, last)
+        shutil.rmtree(at)
+        print(f"AGAIN {r.key}: a kernel passed its time limit" if answer is None else
+              f"FAIL {r.key}: {answer}" if isinstance(answer, str) else f"PROVEN {r.key}", flush=True)
+        return answer
+
+    with ThreadPoolExecutor(jobs) as pool:
+        said = list(pool.map(one, range(len(chosen))))
+    for n in range(len(chosen)):
         for left in reversed(range(AGAIN)):
-            if answer is None:
-                answer = first[n] = ask(n, left == 0)
-    return [answer for answer in first if answer is not None]
+            if said[n] is None:
+                said[n] = one(n, last=left == 0)
+    return [answer for answer in said if answer is not None]
 
 
 def answers(target: str, spec: str, args: list[list[Any]], at: Path, env: dict[str, str]) -> list[dict[str, Any]]:
@@ -276,21 +293,9 @@ def main(argv: list[str]) -> int:
         spec = contracts()
         mine = {f"{r.id}@{r.version}" for r in chosen} if write or not only else set()
         told = {s.key: examples(s, spec, here, env) for s in every if s.key in mine}
-
-        def one(n: int, last: bool = False) -> Answer | None:
-            r, at = chosen[n], base / f"p{n}"
-            project(at, head, r)
-            answer = judge(at, r, env, (r.id, r.version) in retracted, last)
-            shutil.rmtree(at)
-            if answer is not None:
-                print(f"FAIL {r.key}: {answer}" if isinstance(answer, str) else f"PROVEN {r.key}", flush=True)
-            return answer
-
-        with ThreadPoolExecutor(int(os.environ.get("FVDEP_STEPS_JOBS", "3"))) as pool:
-            first = list(pool.map(one, range(len(chosen))))
-        judged = settled(first, one)
-    proven = {r.key: a[1] for r, a in zip(chosen, judged, strict=True) if not isinstance(a, str)}
-    profiles = {a[0] for a in judged if not isinstance(a, str)}
+        said = judged(chosen, base, head, env, retracted, int(os.environ.get("FVDEP_STEPS_JOBS", "3")))
+    proven = {r.key: a[1] for r, a in zip(chosen, said, strict=True) if not isinstance(a, str)}
+    profiles = {a[0] for a in said if not isinstance(a, str)}
     if len(proven) != len(chosen) or len(profiles) != 1:
         return 1
     [profile] = profiles
