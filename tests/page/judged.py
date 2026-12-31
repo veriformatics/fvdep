@@ -48,7 +48,7 @@ def refused(*codes: str) -> dict[str, Any]:
         {"verdict": "not_proven", "policy_met": False, "retracted": None, "reasons": reasons, "receipt": None}]}}
 
 
-def answer(*replies: dict[str, Any]) -> tuple[Any, list[str]]:
+def answer(*replies: dict[str, Any], last: bool = False) -> tuple[Any, list[str]]:
     """What the script makes of these replies + its calls; a line on its output counts as one."""
     with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as shown:
         at = Path(tmp)
@@ -56,19 +56,33 @@ def answer(*replies: dict[str, Any]) -> tuple[Any, list[str]]:
         record.FVDEP.write_text(STAND_IN.replace("{python}", sys.executable), encoding="utf-8")
         record.FVDEP.chmod(0o755)
         (at / "replies").write_text(json.dumps(replies), encoding="utf-8")
-        said = record.judge(at, STEP, {}, retracted=False)
+        said = record.judge(at, STEP, {}, retracted=False, last=last)
         calls = (at / "calls").read_text(encoding="utf-8").splitlines()
         return said, calls[:1] + [line.split()[0] for line in shown.getvalue().splitlines()] + calls[1:]
 
 
+def settled(*rounds: list[str | None]) -> tuple[Any, list[str]]:
+    """What becomes of steps whose checks answer these, one after the other + the checks after the first round:
+    <step>, ! = its answer stands."""
+    asked = []
+
+    def ask(n: int, last: bool) -> str | None:
+        asked.append(f"{n}{'!' if last else ''}")
+        return rounds[n][sum(a.startswith(str(n)) for a in asked)]
+
+    return record.settled([answers[0] for answers in rounds], ask), asked
+
+
 ROW = ("v", {"request": STEP.asked, "digests": {**STEP.sources, **MADE}})
 SLOW, WRONG, ONCE, TEXT = refused("kernel_timeout"), refused("kernel_reject"), "check --json", "check"
-TWICE = [ONCE, "AGAIN", ONCE]
 CASES: dict[str, tuple[tuple[Any, list[str]], Any, list[str]]] = {
     "a proof": (answer(proven()), ROW, [ONCE]),
-    "a kernel past its time, then a proof": (answer(SLOW, proven()), ROW, TWICE),
-    "a kernel past its time twice": (answer(SLOW, SLOW, proven()), "exit 1, not_proven (kernel nanoda: kernel_timeout", [*TWICE, TEXT]),
-    "a kernel past its time, then a refusal": (answer(SLOW, WRONG, proven()), "exit 1, not_proven (kernel nanoda: kernel_reject", [*TWICE, TEXT]),
+    "a kernel past its time is no answer": (answer(SLOW, proven()), None, [ONCE, "AGAIN"]),
+    "but in the last check": (answer(SLOW, last=True), "exit 1, not_proven (kernel nanoda: kernel_timeout", [ONCE, TEXT]),
+    "a refusal in the last check": (answer(WRONG, last=True), "exit 1, not_proven (kernel nanoda: kernel_reject", [ONCE, TEXT]),
+    "every step answered": (settled(["p"], ["q"]), ["p", "q"], []),
+    "two steps without an answer, after the others": (settled([None, "p"], ["q"], [None, None, "r"]), ["p", "q", "r"], ["0", "2", "2"]),
+    "a step that never answers in time": (settled([None, None, None, "slow", "p"]), ["slow"], ["0", "0", "0!"]),
     "a refusal is not asked again": (answer(WRONG, proven()), "exit 1, not_proven (kernel nanoda: kernel_reject", [ONCE, TEXT]),
     "a receipt for other sources": (answer(proven(digests={**STEP.sources, **MADE, "impl_sources": "c" * 64})), "a receipt for something else", [ONCE]),
     "another verdict with a receipt": (answer(proven("matched")), "exit 0, matched ()", [ONCE, TEXT]),
@@ -78,7 +92,7 @@ CASES: dict[str, tuple[tuple[Any, list[str]], Any, list[str]]] = {
 if __name__ == "__main__":
     failed = 0
     for name, ((said, calls), wanted, asked) in CASES.items():
-        fine = said == wanted if isinstance(wanted, tuple) else isinstance(said, str) and said.startswith(wanted)
+        fine = isinstance(said, str) and said.startswith(wanted) if isinstance(wanted, str) else said == wanted
         if not fine or calls != asked or (TEXT in asked) != ("the judge's own words" in str(said)):
             failed += 1
             print(f"FAIL {name}: {said!r}, calls {calls}")

@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,8 @@ LIBRARY = ("Fvdep", "FvdepPreview", "FvdepProofs")
 FILES = ("lakefile.lean", "lake-manifest.json", "lean-toolchain", "index.json", "lifecycle-v1.json",
          *(f"{name}.lean" for name in LIBRARY))
 MADE = ("phase1_export", "solution_export")  # digests of what the check built; the others = digests of source files
+AGAIN = 3  # checks more of a step whose kernel passed its time limit
+type Answer = tuple[str, dict[str, Any]] | str  # what `judge` returns
 
 
 @dataclass(frozen=True)
@@ -145,14 +148,15 @@ def check(at: Path, env: dict[str, str], *form: str) -> subprocess.CompletedProc
                           check=False)
 
 
-def judge(at: Path, r: Request, env: dict[str, str], retracted: bool) -> tuple[str, dict[str, Any]] | str:
+def judge(at: Path, r: Request, env: dict[str, str], retracted: bool, last: bool) -> Answer | None:
     """The verification profile + the lasting part of the receipt, or why there is none. A version that the library
     retracted fails the policy of a project for that reason alone: its proof still stands, as history. A kernel past its
-    time limit says nothing about the proof (a loaded host runs it ten times slower): one more check decides."""
+    time limit says nothing about the proof (a loaded host runs it more than ten times slower) -> None, but in the
+    `last` check, whose answer stands."""
     p = check(at, env, "--json")
-    if '"kernel_timeout"' in p.stdout:  # a reason's code (docs/interface.md §6); inside a text its quotes are escaped
+    if not last and '"kernel_timeout"' in p.stdout:  # a reason's code (docs/interface.md §6); in a text its quotes are escaped
         print(f"AGAIN {r.key}: a kernel passed its time limit", flush=True)
-        p = check(at, env, "--json")
+        return None
     try:
         module = json.loads(p.stdout)["result"]["modules"][0]
         receipt = module["receipt"]
@@ -169,6 +173,16 @@ def judge(at: Path, r: Request, env: dict[str, str], retracted: bool) -> tuple[s
         return receipt["verification_profile"], {"request": r.asked, "digests": digests}
     except (ValueError, KeyError, IndexError, TypeError) as error:
         return f"exit {p.returncode}, {error!r}\n{p.stdout}{p.stderr}"
+
+
+def settled(first: list[Answer | None], ask: Callable[[int, bool], Answer | None]) -> list[Answer]:
+    """The answers of the first round; a step without one = asked again once that round is over, alone, at most AGAIN
+    times: right after its first check the host is as loaded as it was."""
+    for n, answer in enumerate(first):
+        for left in reversed(range(AGAIN)):
+            if answer is None:
+                answer = first[n] = ask(n, left == 0)
+    return [answer for answer in first if answer is not None]
 
 
 def answers(target: str, spec: str, args: list[list[Any]], at: Path, env: dict[str, str]) -> list[dict[str, Any]]:
@@ -263,17 +277,18 @@ def main(argv: list[str]) -> int:
         mine = {f"{r.id}@{r.version}" for r in chosen} if write or not only else set()
         told = {s.key: examples(s, spec, here, env) for s in every if s.key in mine}
 
-        def one(item: tuple[int, Request]) -> tuple[str, dict[str, Any]] | str:
-            n, r = item
-            at = base / f"p{n}"
+        def one(n: int, last: bool = False) -> Answer | None:
+            r, at = chosen[n], base / f"p{n}"
             project(at, head, r)
-            answer = judge(at, r, env, (r.id, r.version) in retracted)
+            answer = judge(at, r, env, (r.id, r.version) in retracted, last)
             shutil.rmtree(at)
-            print(f"FAIL {r.key}: {answer}" if isinstance(answer, str) else f"PROVEN {r.key}", flush=True)
+            if answer is not None:
+                print(f"FAIL {r.key}: {answer}" if isinstance(answer, str) else f"PROVEN {r.key}", flush=True)
             return answer
 
         with ThreadPoolExecutor(int(os.environ.get("FVDEP_STEPS_JOBS", "3"))) as pool:
-            judged = list(pool.map(one, enumerate(chosen)))
+            first = list(pool.map(one, range(len(chosen))))
+        judged = settled(first, one)
     proven = {r.key: a[1] for r, a in zip(chosen, judged, strict=True) if not isinstance(a, str)}
     profiles = {a[0] for a in judged if not isinstance(a, str)}
     if len(proven) != len(chosen) or len(profiles) != 1:
