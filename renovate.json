@@ -112,12 +112,12 @@
     },
     {
       "customType": "regex",
-      "description": "TypeScript, which reads a WebAssembly build's types (tools/trees.lock); the digest column needs tools/pin-tree.sh",
+      "description": "TypeScript, which reads the types of a WebAssembly build + of the npm packages, + esbuild, which bundles the packages in their tests (tools/trees.lock); the digest column needs tools/pin-tree.sh",
       "managerFilePatterns": [
         "/^tools/trees\\.lock$/"
       ],
       "matchStrings": [
-        "(?:^|\\n)(?<depName>typescript) (?<currentValue>\\S+) linux-x86_64 \\S+ https://registry\\.npmjs\\.org/(?<packageName>@typescript/typescript-linux-x64)/"
+        "(?:^|\\n)(?<depName>typescript|esbuild) (?<currentValue>\\S+) linux-x86_64 \\S+ https://registry\\.npmjs\\.org/(?<packageName>@typescript/typescript-linux-x64|@esbuild/linux-x64)/"
       ],
       "datasourceTemplate": "npm"
     },

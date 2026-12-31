@@ -1,0 +1,43 @@
+case	fault	red_line
+A.node.oldest	drop-surrogate	FAIL A.node.oldest: node exit 1: Error: regexp.escape "+\ud83d" (2 units): got "\\+�" (3 units), expected "\\+\\ud83d" (8 units)
+A.node.oldest-flag	accept-boxed	FAIL A.node.oldest-flag: node exit 1: Error: escape wrong argument #13: no TypeError
+A.node.current	swap-url-encoder	FAIL A.node.current: node exit 1: Error: view of a buffer (url): got "+/8=" (4 units), expected "-_8=" (4 units)
+A.node.current-flag	swallow-refusal	FAIL A.node.current-flag: node exit 1: Error: base64.decode "TQ" (2 units): got bytes (0), expected null
+A3.paths	private-path	FAIL A3.paths: node exit 1: Error: @veriformatics/base64/index.mjs: no Error
+A4.load	eager-compile	FAIL A4.load: node exit 1: Error: compiled at load: got 1, expected 0
+A4.retry	cache-error	FAIL A4.retry: node exit 1: Error: decode(null): expected TypeError, saw CompileError: compile control
+A4.none	no-engine-fallback	FAIL A4.none: node exit 1: Error: encode without WebAssembly: no Error
+A4.realms	realm-leak	FAIL A4.realms: node exit 1: Error: answer allocated in another realm
+A5.trap	omit-cause	FAIL A5.trap: node exit 1: Error: decode cause: got undefined, expected RuntimeError: trap control
+A6.nodenext	esm-drop-null	FAIL A6.nodenext: tsc exit 2: consumer.mts(12,11): error TS2344: Type 'false' does not satisfy the constraint 'true'. consumer.mts(21,1): error TS2578: Unused '@ts-expect-error' directive.
+A6.bundler	cjs-any-argument	FAIL A6.bundler: tsc exit 2: consumer.cts(8,11): error TS2344: Type 'false' does not satisfy the constraint 'true'. consumer.cts(21,1): error TS2578: Unused '@ts-expect-error' directive.
+B1.files	extra-source	FAIL B1.files: base64 archive paths: missing [], extra ['proof/extra.lean']
+B1.hooks	install-hook	FAIL B1.hooks: package.json has scripts
+B2.whole	different-glue	FAIL B2.whole: base64 ES vs CommonJS body line 102: got 'function encodeUrl(bytes) { return programs()["base64.encode"](bytes); }\n', expected 'function encodeUrl(bytes) { return programs()["base64.encode_url"](bytes); }\n'
+B3.bytes	one-wasm-byte	FAIL B3.bytes: index.cjs module digest line 1: got '5d07cf1ffec16c88c9775825deacc57960348c512dbbd3fda74879bbc82f02f9', expected '41b22f0f2eecfb5b2409e9fcc00b5f5b016ce70343d153087eb55d7869f97127'
+B3.record	wrong-receipt	FAIL B3.record: base64.decode_url record.receipt line 1: got '0000000000000000000000000000000000000000000000000000000000000000', expected '14b36da9878b28c4e5f30a84a0e4b2cc3c88a4925f20ca337f5ddbdead2b0b19'
+B4.exports	default-first	FAIL B4.exports: ordered exports line 1: got '{".": {"default": "./index.mjs", "import": {"types": "./index.d.mts", "default": "./index.mjs"}, "require": {"types": "./index.d.cts", "default": "./index.cjs"}}, "./package.json": "./package.json"}', expected '{".": {"import": {"types": "./index.d.mts", "default": "./index.mjs"}, "require": {"types": "./index.d.cts", "default": "./index.cjs"}, "default": "./index.mjs"}, "./package.json": "./package.json"}'
+B5.licences	short-licence	FAIL B5.licences: incomplete Lean licence
+K1.pack	pack	FAIL K1.pack: npm pack without --offline or --ignore-scripts
+K1.write	write	FAIL K1.write: record not written back: got 'b\'{"built":"2000-01-01T00:00:00Z","fvdep":"0.1.0","library_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","loader":"6bb3943e41fb58918f2ffbd7f9672aca7a5436e870dd77f867b8df6069660ae5","modules":[{"m', expected 'b\'{"built":"2001-01-01T00:00:00Z","fvdep":"0.1.0","library_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","loader":"6bb3943e41fb58918f2ffbd7f9672aca7a5436e870dd77f867b8df6069660ae5","modules":[{"m'
+K2.umask	umask	FAIL K2.umask: archive differs across umasks 022 and 077 line 1: got 'c22a302c0a783a41a9050c21f3be52d0ce96bb0b8dbc8d5bb7cc88162bbefe09', expected '93be98c63b3c9ffdfd3e05f1fcd9dfe4bf93805338cbe7b77b65e729a84f850c'
+K3.record	record	FAIL K3.record: record: packer exit: got '0', expected '1'
+K3.receipt	receipt	FAIL K3.receipt: receipt: packer exit: got '0', expected '1'
+K3.wasm	wasm	FAIL K3.wasm: wasm: packer exit: got '0', expected '1'
+K3.loader	loader	FAIL K3.loader: loader: packer exit: got '0', expected '1'
+K3.types	types	FAIL K3.types: types: packer exit: got '0', expected '1'
+K3.delivery	delivery	FAIL K3.delivery: delivery: packer exit: got '0', expected '1'
+K3.extra	extra	FAIL K3.extra: extra: packer exit: got '0', expected '1'
+K3.ignore	ignore	FAIL K3.ignore: ignore: packer exit: got '0', expected '1'
+K3.duplicate	duplicate	FAIL K3.duplicate: duplicate: packer exit: got '0', expected '1'
+K3.mode	mode	FAIL K3.mode: mode: packer exit: got '0', expected '1'
+K3.link	link	FAIL K3.link: link: packer exit: got '0', expected '1'
+K3.content	content	FAIL K3.content: content: packer exit: got '0', expected '1'
+D.words	omit-arithmetic	FAIL D.words: base64 README: missing U27 O1 sentences
+D.files	dead-link	FAIL D.files: base64 README names absent file proof/Absent.lean
+D.examples	wrong-call	FAIL D.examples: node exit 1: file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:56 if (typeof x !== 'string') throw new TypeError(); ^ TypeError at run (file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:56:40) at api.<computed> [as base
+D.measurements	unrecorded-time	FAIL D.measurements: base64 README: no measurement record for 246.123 ms
+T2.bundle	bundle-glue	FAIL T2.bundle: node exit 1: Error: view of a buffer (url): got "+/8=" (4 units), expected "-_8=" (4 units)
+T2.chrome	eager-decode	FAIL T2.chrome: chrome default-src 'none'; script-src 'self' 'wasm-unsafe-eval': got "['Error: decoded at load: got 1, expected 0']", expected "['OK']"
+T2.firefox	worker-only	FAIL T2.firefox: firefox default-src 'none'; script-src 'self' 'wasm-unsafe-eval': got '[\'worker: Error: encode: got "" (0 units), expected "+w==" (4 units)\']', expected "['OK']"
+T4.versions	shared-compiled-copy	FAIL T4.versions: node exit 1: Error: base64 did not compile before argument check: got 2, expected 3

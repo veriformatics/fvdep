@@ -1,0 +1,15 @@
+schema = 1
+
+[library]
+commit = "7cbcec901777d3549f72aa9c0fe8030eaa25abf6"
+
+[modules."regexp.escape"]
+version = "2.0.0"
+shape = "abi"
+impl_modules = ["Steps.Regexp.Escape.V2_0_0.Runs"]
+proof_modules = [
+  "StepsProof.Regexp.Units",
+  "StepsProof.Regexp.Escape.V2_0_0.Runs",
+]
+impl = "Steps.Regexp.Escape.V2_0_0.Runs.escape"
+proof = "StepsProof.Regexp.Escape.V2_0_0.Runs.escape"

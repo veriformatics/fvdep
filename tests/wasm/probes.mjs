@@ -337,8 +337,10 @@ const loaderCases = {
     }
     const detached = bytes(251);
     structuredClone(detached.buffer, { transfer: [detached.buffer] });
+    const shrunk = new ArrayBuffer(2, { maxByteLength: 2 }), cut = new Uint8Array(shrunk, 1, 1);
+    shrunk.resize(1); // the view's one byte is gone
     const count = made.length;
-    for (const x of [block, [251], undefined, null, 251, 'x', {}, new DataView(block), detached,
+    for (const x of [block, [251], undefined, null, 251, 'x', {}, new DataView(block), detached, cut,
       new Int8Array(block), new Uint16Array(2), new Uint8ClampedArray(block), { [Symbol.toStringTag]: 'Uint8Array' }])
       throws(() => api[enc](x), TypeError, 'invalid encoder argument');
     for (const f of [api[dec], api[fromUrl], other[esc]]) {

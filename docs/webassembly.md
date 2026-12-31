@@ -3,6 +3,9 @@
 `fvdep build-wasm` makes one WebAssembly module from proven implementations. The module runs in
 browsers and in Node.js 22.12 or later. It needs no Lean runtime and no other package.
 
+fvdep makes two npm packages in this way: [`regexp-escape`](../packages/regexp-escape/README.md) and
+[`base64`](../packages/base64/README.md).
+
 ## Build the module
 
 1. Make sure that `fvdep status` shows each implementation as `DELIVERED`. Each one must have the

@@ -1,0 +1,84 @@
+{"case":"A.node.oldest","line":"FAIL A.node.oldest: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A.node.oldest-flag","line":"FAIL A.node.oldest-flag: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A.node.current","line":"FAIL A.node.current: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A.node.current-flag","line":"FAIL A.node.current-flag: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A3.paths","line":"FAIL A3.paths: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A4.load","line":"FAIL A4.load: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A4.retry","line":"FAIL A4.retry: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A4.none","line":"FAIL A4.none: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A4.realms","line":"FAIL A4.realms: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A5.trap","line":"FAIL A5.trap: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A6.nodenext","line":"FAIL A6.nodenext: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A6.bundler","line":"FAIL A6.bundler: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B1.files","line":"FAIL B1.files: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B1.hooks","line":"FAIL B1.hooks: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B2.whole","line":"FAIL B2.whole: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B3.bytes","line":"FAIL B3.bytes: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B3.record","line":"FAIL B3.record: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B4.exports","line":"FAIL B4.exports: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"B5.licences","line":"FAIL B5.licences: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"K1.pack","line":"FAIL K1.pack: no packer at pack.py"}
+{"case":"K1.write","line":"FAIL K1.write: no packer at pack.py"}
+{"case":"K2.umask","line":"FAIL K2.umask: no packer at pack.py"}
+{"case":"K3.record","line":"FAIL K3.record: no packer at pack.py"}
+{"case":"K3.receipt","line":"FAIL K3.receipt: no packer at pack.py"}
+{"case":"K3.wasm","line":"FAIL K3.wasm: no packer at pack.py"}
+{"case":"K3.loader","line":"FAIL K3.loader: no packer at pack.py"}
+{"case":"K3.types","line":"FAIL K3.types: no packer at pack.py"}
+{"case":"K3.delivery","line":"FAIL K3.delivery: no packer at pack.py"}
+{"case":"K3.extra","line":"FAIL K3.extra: no packer at pack.py"}
+{"case":"K3.ignore","line":"FAIL K3.ignore: no packer at pack.py"}
+{"case":"K3.duplicate","line":"FAIL K3.duplicate: no packer at pack.py"}
+{"case":"K3.mode","line":"FAIL K3.mode: no packer at pack.py"}
+{"case":"K3.link","line":"FAIL K3.link: no packer at pack.py"}
+{"case":"K3.content","line":"FAIL K3.content: no packer at pack.py"}
+{"case":"D.words","line":"FAIL D.words: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"D.files","line":"FAIL D.files: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"D.examples","line":"FAIL D.examples: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"D.measurements","line":"FAIL D.measurements: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"T2.bundle","line":"FAIL T2.bundle: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"T2.chrome","line":"FAIL T2.chrome: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"T2.firefox","line":"FAIL T2.firefox: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"T4.versions","line":"FAIL T4.versions: expected one veriformatics-regexp-escape-*.tgz, got 0"}
+{"case":"A.node.oldest","line":"FAIL A.node.oldest: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A.node.oldest-flag","line":"FAIL A.node.oldest-flag: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A.node.current","line":"FAIL A.node.current: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A.node.current-flag","line":"FAIL A.node.current-flag: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A3.paths","line":"FAIL A3.paths: node exit 1: Error: Cannot find module '@veriformatics/regexp-escape'"}
+{"case":"A4.load","line":"FAIL A4.load: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A4.retry","line":"FAIL A4.retry: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A4.none","line":"FAIL A4.none: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A4.realms","line":"FAIL A4.realms: node exit 1: Error: Cannot find module '@veriformatics/regexp-escape'"}
+{"case":"A5.trap","line":"FAIL A5.trap: node exit 1: Error: Cannot find package '<tmp>/clean/consumer/node_modules/@veriformatics/regexp-escape/index.js' imported from <tmp>/clean/consumer/node.mjs"}
+{"case":"A6.nodenext","line":"FAIL A6.nodenext: tsc exit 2: consumer.cts(1,37): error TS2307: Cannot find module '@veriformatics/regexp-escape' or its corresponding type declarations. consumer.cts(2,20): error TS2307: Cannot find module '@veriformatics/base64' or its corresponding type declarations. consumer.cts(7,11): error TS2344: Type 'false' does not satisfy the constraint 'true'. consumer.cts(17,1): error TS2578: Unused '@ts-expect-error' directive. consumer.cts(19,1): error TS2578: Unused '@ts-expect-error' directive"}
+{"case":"A6.bundler","line":"FAIL A6.bundler: tsc exit 2: consumer.cts(1,37): error TS2307: Cannot find module '@veriformatics/regexp-escape' or its corresponding type declarations. consumer.cts(2,20): error TS2307: Cannot find module '@veriformatics/base64' or its corresponding type declarations. consumer.cts(7,11): error TS2344: Type 'false' does not satisfy the constraint 'true'. consumer.cts(17,1): error TS2578: Unused '@ts-expect-error' directive. consumer.cts(19,1): error TS2578: Unused '@ts-expect-error' directive"}
+{"case":"B1.files","line":"FAIL B1.files: missing proof/fvdep.toml"}
+{"case":"B1.hooks","line":"FAIL B1.hooks: missing executable entry points"}
+{"case":"B2.whole","line":"FAIL B2.whole: missing file or field: 'index.mjs'"}
+{"case":"B3.bytes","line":"FAIL B3.bytes: missing file or field: 'regexp-escape.wasm.json'"}
+{"case":"B3.record","line":"FAIL B3.record: missing file or field: 'regexp-escape.wasm.json'"}
+{"case":"B4.exports","line":"FAIL B4.exports: missing file or field: 'exports'"}
+{"case":"B5.licences","line":"FAIL B5.licences: missing file or field: 'LICENSE'"}
+{"case":"K1.pack","line":"FAIL K1.pack: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K1.write","line":"FAIL K1.write: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K2.umask","line":"FAIL K2.umask: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.record","line":"FAIL K3.record: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.receipt","line":"FAIL K3.receipt: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.wasm","line":"FAIL K3.wasm: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.loader","line":"FAIL K3.loader: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.types","line":"FAIL K3.types: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.delivery","line":"FAIL K3.delivery: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.extra","line":"FAIL K3.extra: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.ignore","line":"FAIL K3.ignore: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.duplicate","line":"FAIL K3.duplicate: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.mode","line":"FAIL K3.mode: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.link","line":"FAIL K3.link: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"K3.content","line":"FAIL K3.content: regexp-escape: no packer project at proof/fvdep.toml"}
+{"case":"D.words","line":"FAIL D.words: missing file or field: 'README.md'"}
+{"case":"D.files","line":"FAIL D.files: missing file or field: 'README.md'"}
+{"case":"D.examples","line":"FAIL D.examples: missing file or field: 'README.md'"}
+{"case":"D.measurements","line":"FAIL D.measurements: missing file or field: 'README.md'"}
+{"case":"T2.bundle","line":"FAIL T2.bundle: esbuild exit 1: \u2718 [ERROR] Could not resolve \"@veriformatics/regexp-escape\" user.mjs:1:19: 1 \u2502 import escape from \"@veriformatics/regexp-escape\"; \u2575 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ You can mark the path \"@veriformatics/regexp-escape\" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle. \u2718 [ERROR] Could not resolve \"@veriformatics/base64\" user.mjs:2:24: 2 \u2502 import * as base64 from \"@veriformatics/base"}
+{"case":"T2.chrome","line":"FAIL T2.chrome: esbuild exit 1: \u2718 [ERROR] Could not resolve \"@veriformatics/regexp-escape\" user.mjs:1:19: 1 \u2502 import escape from \"@veriformatics/regexp-escape\"; \u2575 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ You can mark the path \"@veriformatics/regexp-escape\" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle. \u2718 [ERROR] Could not resolve \"@veriformatics/base64\" user.mjs:2:24: 2 \u2502 import * as base64 from \"@veriformatics/base"}
+{"case":"T2.firefox","line":"FAIL T2.firefox: esbuild exit 1: \u2718 [ERROR] Could not resolve \"@veriformatics/regexp-escape\" user.mjs:1:19: 1 \u2502 import escape from \"@veriformatics/regexp-escape\"; \u2575 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ You can mark the path \"@veriformatics/regexp-escape\" as external to exclude it from the bundle, which will remove this error and leave the unresolved path in the bundle. \u2718 [ERROR] Could not resolve \"@veriformatics/base64\" user.mjs:2:24: 2 \u2502 import * as base64 from \"@veriformatics/base"}
+{"case":"T4.versions","line":"FAIL T4.versions: missing file or field: 'index.mjs'"}

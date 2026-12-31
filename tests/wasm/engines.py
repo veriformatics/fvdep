@@ -145,6 +145,7 @@ def guide(lab: Lab, base: Path):
 FAULTS = [
     ('a part of a larger buffer is read from its start', 'ask(offset, value, [])', '0', 'L2.arguments'),
     ("a subclass's own word for its length", 'ask(length, value, [])', 'value.byteLength', 'L2.arguments'),
+    ('a view without its bytes passes', '  ask(values, value, []);\n', '', 'L2.arguments'),
     ('any view passes', 'ask(kind, value, []) === "Uint8Array"', 'ArrayBuffer.isView(value)', 'L2.arguments'),
     ('this realm alone', 'ask(kind, value, []) === "Uint8Array"', 'value instanceof Uint8Array', 'L2.arguments'),
     ('no compiled module passes', '  WebAssembly.Module.exports(source); // a TypeError for all but a compiled module\n',

@@ -1,0 +1,48 @@
+{
+  "name": "@veriformatics/base64",
+  "version": "1.0.0",
+  "description": "Strict base64 (RFC 4648). The encoder and the decoder are proven correct with Lean and compiled to WebAssembly.",
+  "keywords": [
+    "base64",
+    "base64url",
+    "rfc4648",
+    "encode",
+    "decode",
+    "strict",
+    "webassembly",
+    "formal-verification",
+    "lean"
+  ],
+  "homepage": "https://github.com/veriformatics/fvdep/tree/main/packages/base64#readme",
+  "bugs": "https://github.com/veriformatics/fvdep/issues",
+  "license": "(Apache-2.0 WITH LLVM-exception) AND Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veriformatics/fvdep.git",
+    "directory": "packages/base64"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.cjs",
+  "types": "./index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./index.d.mts",
+        "default": "./index.mjs"
+      },
+      "require": {
+        "types": "./index.d.cts",
+        "default": "./index.cjs"
+      },
+      "default": "./index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

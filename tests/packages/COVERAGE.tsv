@@ -1,0 +1,24 @@
+clause	what its cases show	case_ids	status
+A1	ECMA-262 strings, all halves, errors before compilation	A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag T2.bundle T2.chrome T2.firefox A4.retry A4.none	case
+A2	Both RFC 4648 alphabets and octet views, malformed texts, padding bits and TypeError	A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag T2.bundle T2.chrome T2.firefox A4.realms	case
+A3	Entry paths and metadata, import + require together with and without the flag	A3.paths A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag T2.bundle T2.chrome T2.firefox	case
+A4	Load, compile counts, failed retries, engine absence, policy in page + worker	A4.load A4.retry A4.none T4.versions T2.chrome T2.firefox B2.whole A4.realms	partial: observable calls and source scan; private decoding or a transient global write cannot be excluded
+A5	Copies, input unchanged, injected trap + allocator refusal and recovery, over-size	A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag T2.bundle T2.chrome T2.firefox A5.trap	partial: no physical memory exhaustion; a trapped entry and a zero allocation simulate it
+A6	Strict declaration consumers .mts and .cts without DOM, both resolution modes	A6.nodenext A6.bundler	case
+B1	Archive inventory from the manifest, steps bytes, modes, absence of hooks, bins and dependencies	B1.files B1.hooks	case
+B2	Single files, parity, comments, loader source, no external calls	B2.whole K1.pack A4.realms	partial: compare the full loader in K; B lacks the original loader and cannot prove its provenance
+B3	Hash the two embedded modules and canonical receipts; sort and bind records, loader and type bytes	B3.bytes B3.record K1.pack K3.loader K3.types T4.versions	partial: original loader and types absent from the archive; K checks the build boundary
+B4	Package identity, exports in order, repository, engines and licence	B4.exports	case
+B5	Repository licence, Lean licence text, version, notice and copyright	B5.licences	partial: humans check notice attribution and exact scope of the exception
+K1	One isolated build, outputs vs their record, committed time preserved, --write relocks first	K1.pack K1.write	case
+K2	Archive and member equality under umasks 022 and 077	K2.umask	partial: one host; inter-host equality needs the other gate host’s archive
+K3	Exit 1, stderr, no published tarball on build, digest or archive fault	K3.record K3.receipt K3.wasm K3.loader K3.types K3.delivery K3.extra K3.ignore K3.duplicate K3.mode K3.link K3.content	case
+D.common	U27 O1 text; named files; syntax, examples and offline install	D.words D.files D.examples	partial: human meaning is not machine-decidable; P3 checks proof replay, shell here checks grammar + local install
+D.regexp-escape	README program + named proof files + U27 O1	D.words D.files D.examples	partial: differences from the other package and pattern advice need a reader
+D.base64	README program + named proof files + U27 O1	D.words D.files D.examples	partial: padding and comparative advice need a reader
+D.numbers	Compare measurement-shaped numbers in prose with U28 rulings	D.measurements	partial: what a number measures and whether a cited record supports it need a reader
+T1	Install offline into an empty project; inspect archive bytes and exercise readback	A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag B1.files K3.record K3.receipt K3.wasm K3.loader K3.types K3.delivery K3.extra K3.ignore K3.duplicate K3.mode K3.link K3.content	case
+T2	Both pinned Node versions and modes, browser plus module worker with and without wasm-unsafe-eval, minified bundles	A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag T2.bundle T2.chrome T2.firefox	case
+T3	N3 questions, saved examples, independent references, RegExp.escape where present	A.node.oldest A.node.oldest-flag A.node.current A.node.current-flag T2.bundle T2.chrome T2.firefox	partial: full oracle transcript only with FVDEP_PACKAGE_ANSWERS; no fvdep build in this suite
+T4	Count compilation, run two versions side by side, check bytes against the other record	A4.load T4.versions B3.bytes	case
+T5	Planted glue, module, archive, receipt, loader and declaration faults; second umask harmless	A.node.current B3.bytes K3.extra K3.ignore K3.receipt K3.loader K3.types K2.umask	case

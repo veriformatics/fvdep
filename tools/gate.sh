@@ -118,7 +118,7 @@ stage() {
 # one shard run one after the other) + a keyed stage (its marks upload); the library-building
 # acceptance cases = two halves, one shard each (`library-1`, `library-2`: one shard held both past
 # gate.yml's 60-min job bound);
-# `wasm` = the WebAssembly delivery's stages;
+# `wasm` = the WebAssembly delivery's stages + the npm packages made from it;
 # `bindings` = the C library's stages `clib`, `clib-sanitize` + `clib-native` + the launch profiles'
 # `profile-check` (their own runner, the pinned trees: no run shard passes 40 min); `probes` runs after
 # them on their green marks (CI: an artifact; `marks` refuses a missing or stale one), split into
@@ -159,6 +159,7 @@ clib-sanitize bindings
 clib-native bindings
 wasm-runtime wasm
 wasm-suite  wasm
+packages    wasm
 profile-check bindings
 clib-abi    checks
 verification-canaries lean
@@ -193,12 +194,12 @@ tree-clean  lean suites accept library-1 library-2 proof oracle steps probes che
 # Run phase (`run_stages`): the stages over 90 s alone start first (longest first), then the rest in
 # registry order; a stage's weight = its peak memory alone (GiB, anon + tmpfs, rounded up; unlisted
 # = 1). Both from `tools/vflab-run bash tools/gate-measure.sh [STAGE…]` (vflab, no other fvdep job).
-GATE_FIRST='acceptance-library-2 steps acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit wasm-suite clib-suite coverage sandbox-suite statements-suite profiles-suite unchanged clib oracle-suite judge-suite sys-suite profile-suite wasm-runtime'
-GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=2 statements=3 statements-suite=2 steps=3 wasm-suite=5'
+GATE_FIRST='acceptance-library-2 steps acceptance acceptance-library-1 workflow-suite updates-suite index-suite growth-suite admit wasm-suite packages clib-suite coverage sandbox-suite statements-suite profiles-suite unchanged clib oracle-suite judge-suite sys-suite profile-suite wasm-runtime'
+GATE_WEIGHTS='index-suite=9 growth-suite=2 acceptance-library-1=9 acceptance-library-2=8 acceptance=3 coverage=8 lean-style=4 index=4 oracle-suite=4 judge-suite=3 workflow-suite=3 ledger-suite=3 sys-suite=3 admit=9 clib-suite=4 profiles-suite=4 updates-suite=4 lean-test=2 unchanged=2 statements=3 statements-suite=2 steps=3 wasm-suite=5 packages=3'
 
 # The iteration subset tools/fast-gate.sh runs (build-consuming stages after lean-build).
 # shellcheck disable=SC2034
-FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page page-browser probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime wasm-suite profile-check clib-abi verification-canaries admit index index-history statements steps'
+FAST_STAGES='imports preview spec shell python mutants secrets privacy fanout vendor deps renovate meta page page-browser probe-harness lean-build lean-style lean-test cli coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime wasm-suite packages profile-check clib-abi verification-canaries admit index index-history statements steps'
 
 # Every Lake target of the three packages (stage `meta` holds these lists = the lakefiles' declarations).
 ROOT_TARGETS=(Fvdep FvdepPreview FvdepProofs)
@@ -531,6 +532,15 @@ wasm_suite() {
         bash tests/wasm/suite.sh --merged ${FVDEP_WASM_CASE:+--case "$FVDEP_WASM_CASE"}
 }
 
+# The npm packages (contract docs/contracts/U28-packages.md; tests/packages/suite.sh): the notice, each package's own project
+# through `fvdep check` + `status`, its tarball by packages/pack.py against the committed record, then tester-21's blind cases
+# over the tarballs as an installed package. A host without a browser (vflab) → SKIP by name; CI: red. FVDEP_PACKAGES_CASE =
+# one case id of run.py (a narrowed run writes no mark). Its commands run fvdep-step → refused outside a PID namespace.
+packages() {
+    suite packages "$(stage_key packages)" "${FVDEP_PACKAGES_CASE:-}" \
+        bash tests/packages/suite.sh ${FVDEP_PACKAGES_CASE:+--case "$FVDEP_PACKAGES_CASE"}
+}
+
 # clib-abi (contract docs/contracts/U9-clib.md S8): c/clib/fvdep_glibc.h's hand-written glibc ABI vs
 # the system headers under the host gcc (tests/clib-abi/check.c): a storage size or alignment, a
 # prototype or a constant that differs fails the compile naming its row; the static initializers the
@@ -655,7 +665,7 @@ index_key() { shipped_closure index.json tool/Main.lean; }
 
 # Each keyed stage's input-closure key (its `suite` mark holds it): one place, read by the stage +
 # by `marks`.
-KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime wasm-suite profile-check verification-canaries admit index steps'
+KEYED_STAGES='lean-style coverage ledger-suite codec-suite manifest-suite library-suite index-suite fuzz-replay sys-suite sandbox-suite isolation oracle-suite profile-suite profile-witness profiles-suite updates-suite scan-suite growth-suite acceptance acceptance-library-1 acceptance-library-2 unchanged statements-suite judge-suite workflow-suite clib-suite clib clib-sanitize clib-native wasm-runtime wasm-suite packages profile-check verification-canaries admit index steps'
 stage_key() { # NAME
     case "$1" in
     lean-style)
@@ -731,6 +741,11 @@ stage_key() { # NAME
     wasm-suite)
         sandbox_closure tests/wasm tests/statements/reference.py steps/series steps/Steps/Regexp steps/StepsProof/Regexp \
             examples/launch docs/webassembly.md README.md index.json tools/trees.lock tools/fetch-tools.sh tool/Main.lean \
+            tool/ParseMain.lean
+        ;;
+    packages)
+        sandbox_closure packages tests/packages tests/wasm tests/statements/reference.py steps/Steps steps/StepsProof \
+            steps/records/examples.json docs/rulings/U28.md LICENSE tools/trees.lock tools/fetch-tools.sh tool/Main.lean \
             tool/ParseMain.lean
         ;;
     profile-check)

@@ -1246,6 +1246,15 @@ plant_wasm_case() { sed -i 's/No fvdep.toml found/No manifest found/' tests/wasm
 probe wasm-suite plant_wasm_case "FAIL E.project" \
     env FVDEP_WASM_CASE=E.project bash -c 'source tools/gate.sh; wasm_suite'
 
+# packages: a packer that lets an archive out without one of its files → the case of its read-back, named (that case needs no
+# fvdep). packages-notice: a copyright line gone. That the suite finds a wrong line of the glue = tests/packages/mutants.py.
+plant_packages() { sed -i 's/^    if left:$/    if False:/' packages/pack.py; }
+with_build=0 probe packages plant_packages "FAIL K3.ignore" \
+    env FVDEP_PACKAGES_CASE=K3.ignore bash -c 'source tools/gate.sh; packages'
+plant_packages_notice() { sed -i '/^Copyright (c) 2014 Parikshit Khanna/d' packages/NOTICE.md; }
+with_build=0 probe packages-notice plant_packages_notice "notice: packages/NOTICE.md differs" \
+    python3 -I packages/notice.py
+
 # verification-canaries: a bad control expecting acceptance fails, named (one case).
 plant_canary_case() {
     sed -i 's/^\(raw\/bad\/002_badDef\.ndjson\t[0-9a-f]*\t\).*/\1accept accept accept/' \

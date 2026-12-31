@@ -1,0 +1,47 @@
+{
+  "name": "@veriformatics/regexp-escape",
+  "version": "1.0.0",
+  "description": "Escape a string for a regular expression, as RegExp.escape does. The program is proven correct with Lean and compiled to WebAssembly.",
+  "keywords": [
+    "regexp",
+    "regex",
+    "escape",
+    "escape-string-regexp",
+    "string",
+    "webassembly",
+    "formal-verification",
+    "lean"
+  ],
+  "homepage": "https://github.com/veriformatics/fvdep/tree/main/packages/regexp-escape#readme",
+  "bugs": "https://github.com/veriformatics/fvdep/issues",
+  "license": "(Apache-2.0 WITH LLVM-exception) AND Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veriformatics/fvdep.git",
+    "directory": "packages/regexp-escape"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.cjs",
+  "types": "./index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./index.d.mts",
+        "default": "./index.mjs"
+      },
+      "require": {
+        "types": "./index.d.cts",
+        "default": "./index.cjs"
+      },
+      "default": "./index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -1,0 +1,60 @@
+schema = 1
+
+[library]
+commit = "7cbcec901777d3549f72aa9c0fe8030eaa25abf6"
+
+[modules."base64.decode"]
+version = "1.1.0"
+shape = "abi"
+impl_modules = ["Steps.Base64.Decode.InPlace"]
+proof_modules = [
+  "StepsProof.Base64.Text",
+  "StepsProof.Base64.Bytes",
+  "StepsProof.Base64.Numbers",
+  "StepsProof.Base64.Places",
+  "StepsProof.Base64.Whole",
+  "StepsProof.Base64.Decode.InPlace",
+]
+impl = "Steps.Base64.Decode.InPlace.decode"
+proof = "StepsProof.Base64.Decode.InPlace.decode"
+
+[modules."base64.decode_url"]
+version = "1.1.0"
+shape = "abi"
+impl_modules = ["Steps.Base64.Decode.InPlace"]
+proof_modules = [
+  "StepsProof.Base64.Text",
+  "StepsProof.Base64.Bytes",
+  "StepsProof.Base64.Numbers",
+  "StepsProof.Base64.Places",
+  "StepsProof.Base64.Whole",
+  "StepsProof.Base64.Decode.InPlace",
+]
+impl = "Steps.Base64.Decode.InPlace.decodeUrl"
+proof = "StepsProof.Base64.Decode.InPlace.decodeUrl"
+
+[modules."base64.encode"]
+version = "1.1.0"
+shape = "abi"
+impl_modules = ["Steps.Base64.Encode.Table"]
+proof_modules = [
+  "StepsProof.Base64.Text",
+  "StepsProof.Base64.Bytes",
+  "StepsProof.Base64.Places",
+  "StepsProof.Base64.Encode.Table",
+]
+impl = "Steps.Base64.Encode.Table.encode"
+proof = "StepsProof.Base64.Encode.Table.encode"
+
+[modules."base64.encode_url"]
+version = "1.1.0"
+shape = "abi"
+impl_modules = ["Steps.Base64.Encode.Table"]
+proof_modules = [
+  "StepsProof.Base64.Text",
+  "StepsProof.Base64.Bytes",
+  "StepsProof.Base64.Places",
+  "StepsProof.Base64.Encode.Table",
+]
+impl = "Steps.Base64.Encode.Table.encodeUrl"
+proof = "StepsProof.Base64.Encode.Table.encodeUrl"

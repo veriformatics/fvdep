@@ -10,13 +10,16 @@ const kind = getter(arrays, Symbol.toStringTag);
 const buffer = getter(arrays, "buffer");
 const offset = getter(arrays, "byteOffset");
 const length = getter(arrays, "byteLength");
+const { values } = arrays; // it refuses an array that its buffer no longer holds
 const extent = getter(ArrayBuffer.prototype, "byteLength");
 
 const isBytes = (value) => ask(kind, value, []) === "Uint8Array";
 
-/** The bytes of a Uint8Array as a plain view; its buffer detached: a TypeError. */
-const plain = (value) =>
-  new Uint8Array(ask(buffer, value, []), ask(offset, value, []), ask(length, value, []));
+/** The bytes of a Uint8Array as a plain view; its buffer detached or shrunk below it: a TypeError. */
+const plain = (value) => {
+  ask(values, value, []);
+  return new Uint8Array(ask(buffer, value, []), ask(offset, value, []), ask(length, value, []));
+};
 
 /** The compiled module of the bytes, or of the module given. */
 function compile(source) {

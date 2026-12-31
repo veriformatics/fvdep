@@ -257,6 +257,20 @@ implementation. fvdep trusts the compilers, its own WebAssembly runtime, the loa
 without a proof. The guide [`docs/webassembly.md`](docs/webassembly.md) shows the use in a browser,
 the limits and the trusted parts.
 
+## Free npm packages
+
+fvdep makes free npm packages from proven programs of this library. The directory
+[`packages`](packages) holds them:
+
+- [`@veriformatics/regexp-escape`](packages/regexp-escape/README.md) escapes a string for a regular
+  expression, as the standard function `RegExp.escape` does. You call it as you call the package
+  `escape-string-regexp`.
+- [`@veriformatics/base64`](packages/base64/README.md) encodes and decodes strict base64. It also
+  has the form for web addresses.
+
+Each package holds its programs, their proofs and the build record. With them, you can check the
+proofs and build the WebAssembly module again.
+
 ## Settings
 
 - `FVDEP_LIBRARY_URL`: the library repository. The default is

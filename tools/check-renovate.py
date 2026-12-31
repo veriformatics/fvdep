@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = "tests/renovate/lake-manifest.json"
-BUMPED = {"node", "pnpm", "rust", "typescript"}
+BUMPED = {"esbuild", "node", "pnpm", "rust", "typescript"}
 
 
 def py_pattern(js: str) -> str:
