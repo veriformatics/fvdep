@@ -504,6 +504,46 @@ ledger_killed() {
 }
 with_build=0 probe gate-ledger-killed plant_ledger_start "lists: no interrupted stage" ledger_killed
 
+# G5: what a stage said is on disk while the run goes on: a killed gate has not printed the block of a red
+# stage that waits for the stage before it. The plant = a pool that keeps the output in a temporary directory.
+# shellcheck disable=SC2016  # tools/gate.sh's own text
+plant_output_lost() { sed -i 's|^    mkdir -p -- "$out"$|    out="$(mktemp -d)"|' tools/gate.sh; }
+output_kept() {
+    local i said
+    rm -rf .gate && mkdir .gate
+    # shellcheck disable=SC2016  # evaluated inside the run
+    run_main $'\nstuck-stage probe\nred-stage probe\n' \
+        'red_stage() { echo "why it is red"; return 1; }
+        stuck_stage() { echo "as far as it came"; printf "%s\n" "$BASHPID" >.gate/stuck; exec sleep 60; }
+        FVDEP_GATE_JOBS=2; printf "%s\n" "$BASHPID" >.gate/pid' --shard probe >.gate/said &
+    for ((i = 0; i < 300; i++)); do
+        [[ -s .gate/stuck ]] && grep -q $'\tred-stage\t.*\tred\t' .gate/ledger.tsv && break
+        sleep 0.1
+    done
+    kill -KILL "$(cat .gate/pid)" "$(cat .gate/stuck)"
+    wait
+    grep 'why it is red' .gate/said && return 1
+    said="$(cat .gate/out/stuck-stage .gate/out/red-stage 2>/dev/null)"
+    printf 'after the kill, .gate/out holds: %s\n' "${said:-nothing}"
+    [[ "$said" == $'as far as it came\nwhy it is red' ]]
+}
+with_build=0 probe gate-output-kept plant_output_lost "holds: nothing" output_kept
+
+# G5: no place for the stages' output → each stage red, by name. The plant = a pool that gives up there: a
+# green run in which no stage ran.
+# shellcheck disable=SC2016  # tools/gate.sh's own text
+plant_output_return() { sed -i 's|^    mkdir -p -- "$out"$|& \|\| return 1|' tools/gate.sh; }
+output_blocked() {
+    local out rc
+    mkdir -p .gate && rm -rf .gate/out && : >.gate/out
+    out="$(run_main $'\nok-stage probe\nmid-stage probe\n' 'ok_stage() { :; }; mid_stage() { :; }' --shard probe)"
+    rc=$?
+    rm -f .gate/out
+    printf '%s\n' "$out"
+    [[ $rc -eq 1 && "$out" == *$'\nFAILED: ok-stage mid-stage\n'* ]]
+}
+with_build=0 probe gate-output-blocked plant_output_return "gate rc=0" output_blocked
+
 # G7: two gates started at once on a host with vflab's workspace directory run one after the other: both
 # green, the second says it waits. The plant = a gate that takes no lock (their stages overlap).
 plant_host_lock() { sed -i 's/^    host_lock || exit 2$/    :/' tools/gate.sh; }

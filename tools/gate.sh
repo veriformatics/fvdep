@@ -1184,15 +1184,16 @@ part_ok() {
 # STAGE… at once (G1; tools/first-fit.sh): at most `gate_jobs` running, their weights (GATE_WEIGHTS)
 # within `gate_budget`, started GATE_FIRST first, then in the given order; each stage's ledger row is
 # final as it ends, its block + rc line print in the given order once it + every earlier one has ended.
+# Each stage writes into .gate/out/<stage>, which outlives the run: a killed one prints no block of a stage
+# whose turn had not come, a red one's included. No directory → no stage can write = every one red.
 pool() {
-    local names=("$@") order=() name w shown=0 out
+    local names=("$@") order=() name w shown=0 out="${ledger%/*}/out"
     local -A fit_weight=() began=() result=()
     for w in $GATE_WEIGHTS; do fit_weight[${w%=*}]="${w#*=}"; done
     for name in $GATE_FIRST; do [[ " $* " == *" $name "* ]] && order+=("$name"); done
     for name in "$@"; do [[ " $GATE_FIRST " == *" $name "* ]] || order+=("$name"); done
-    out="$(mktemp -d)" || return 1
+    mkdir -p -- "$out"
     first_fit "$(gate_jobs)" "$(gate_budget)" pool_start pool_end "${order[@]}"
-    rm -rf -- "$out"
 }
 # pool's two callbacks (its locals: names, shown, out, began, result).
 pool_start() { # NAME

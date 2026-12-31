@@ -33,8 +33,9 @@ done
     exit 2
 }
 
-log="$(mktemp -d)"
-trap 'rm -rf "$log"' EXIT
+# Their output, where gate.sh's `pool` leaves its stages' (outlives a killed run); beside each its seconds.
+log="${ledger%/*}/out"
+mkdir -p -- "$log"
 pids=()
 for name in "${parallel[@]}"; do
     ledger_start "$name"
