@@ -263,20 +263,30 @@ source_rule() {
         Main StepMain ParseMain GrowMain FvdepCore.Wasm.Number)
 }
 
+# A package's targets + each of its modules by name (tools/check-traces.py): Lake refuses a module
+# outside every library → none escapes the build, + no trace is older than its source.
+build_all() { # DIRECTORY TARGET…
+    local dir="$1" modules
+    shift
+    modules="$(python3 -I tools/check-traces.py --modules "$dir")" && [[ -n $modules ]] || return 1
+    # shellcheck disable=SC2086 # one target a line
+    (cd -- "$dir" && lake build "$@" $modules)
+}
+
 # Type-check + lint in one build: leanOptions carry autoImplicit off, warningAsError + the extra
 # core linters (probes plant one violation per option). Then, over a green build: no decimal literal
-# parsed per evaluation in the shipped modules' C (tools/check-literals.py), no module that Lean
-# compiled with a panic (tools/check-panics.py), `source_rule`.
+# parsed per evaluation in the shipped modules' C (tools/check-literals.py), no word of Lean's while
+# it compiled a module: a panic (tools/check-traces.py), `source_rule`.
 lean_build() {
     local rc=0
-    lake build "${ROOT_TARGETS[@]}" || rc=1
+    build_all . "${ROOT_TARGETS[@]}" || rc=1
     # No backtraces: the ledger fixture UnsafeRecBeside plants a definition that makes Lean's C emitter panic 2,152
     # times (by design, the build goes on), each with 23 frames looked up by name.
-    (cd tool && LEAN_BACKTRACE=0 lake build "${TOOL_TARGETS[@]}") || rc=1
-    (cd steps && lake build "${STEPS_TARGETS[@]}") || rc=1
+    LEAN_BACKTRACE=0 build_all tool "${TOOL_TARGETS[@]}" || rc=1
+    build_all steps "${STEPS_TARGETS[@]}" || rc=1
     [[ $rc -eq 0 ]] || return 1
     python3 -I tools/check-literals.py || rc=1
-    python3 -I tools/check-panics.py || rc=1
+    python3 -I tools/check-traces.py || rc=1
     source_rule || rc=1
     return $rc
 }

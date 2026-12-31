@@ -43,8 +43,8 @@ if [[ -z "$fmt" ]]; then
     fmt="$root/tools/lean-fmt/.lake/packages/lean-fmt/.lake/build/bin/lean-fmt"
 fi
 # lean-fmt stops a file's child after LEAN_FMT_CHILD_TIMEOUT_MS (default 600 s) = an infrastructure
-# failure, rc 1: tool/Tests.lean (one 12.5k-line module) took 523 s alone (`format --check`) + passed
-# 600 s under the full gate's load ⇒ 1,800 s; the bound still stops a hung child.
+# failure, rc 1: tool/Tests.lean (one 20.4k-line module) takes 630 s of CPU time on vflab
+# (`format --check`) → 1,800 s; the bound still stops a hung child.
 export LEAN_FMT_CHILD_TIMEOUT_MS=1800000
 # Both passes run whatever the first returns: a format drift never hides a lint finding.
 for pkg in . tool steps; do

@@ -1436,20 +1436,31 @@ probe option-dupNamespace plant_marker "rejected only while linter.extra.dupName
 # What lean-build reads after its builds: a literal past 2^64 left inline (closed-term extraction off,
 # as before Lean moved such a literal into an _init_ function) → named with its function; a library
 # module that Lean compiled with a panic (an `_unsafe_rec` beside a definition breaks its C emitter),
-# built by the plant itself, so the check meets the log that Lake replays → named with its panics; a
-# module that no target builds → named.
+# built by the plant itself → named with the panic, out of the log that Lake replays; a trace as Lake
+# writes it for artifacts out of its cache, Lean's words lost → named; a word more behind what a fixture
+# must say → named.
 plant_compiled() {
     printf '\n%s\n%s\n' 'set_option compiler.extract_closed false in' \
         'def probeLiteral (n : Nat) : Bool := n == 18446744073709551616' >>tool/Main.lean
     printf '\n%s\n\n%s\n\n%s\n' 'def probeStep (n : Nat) : Nat := n' \
         'unsafe def probeStep._unsafe_rec (n : Nat) : Nat := n + 1' \
         'def probePlan (args : List String) : Nat := probeStep args.length' >>FvdepPreview.lean
-    printf 'def probeOrphan : Nat := 0\n' >tool/ProbeOrphan.lean
-    lake build FvdepPreview
+    # Replayed, never built by the check: a build that fails here takes its plant away.
+    lake build FvdepPreview || git checkout -q -- FvdepPreview.lean
+    sed -i '1s/"synthetic": false/"synthetic": true/' .lake/build/lib/lean/Fvdep/Version.trace
+    sed -i 's/ORACLE_HASH_DECIMAL=[0-9]*/&\\nplanted/' tool/.lake/build/lib/lean/FvdepLedgerFixtures/DocHashOracle.trace
 }
 probe literals plant_compiled \
-    $'literals: Main.c: lp_fvdeptool_probeLiteral parses a decimal literal\npanics: FvdepPreview.lean: \npanics: tool/ProbeOrphan.lean: no trace' \
+    $'literals: Main.c: lp_fvdeptool_probeLiteral parses a decimal literal\nReplayed FvdepPreview\ntraces: FvdepPreview.lean: Lean said while it compiled it: stderr: | PANIC at \ntraces: Fvdep/Version.lean: its artifacts came from a cache\ntraces: tool/FvdepLedgerFixtures/DocHashOracle.lean: Lean said while it compiled it: ' \
     bash -c 'source tools/gate.sh; lean_build'
+
+# lean-build names every module of a package: one outside every library = Lake's error.
+plant_orphan() { printf 'def probeOrphan : Nat := 0\n' >FvdepOrphan.lean; }
+probe module-orphan plant_orphan 'FvdepOrphan' bash -c 'source tools/gate.sh; build_all . "${ROOT_TARGETS[@]}"'
+# A space in a file name makes two targets, each a module that exists.
+plant_spaced() { printf 'def probeSpaced : Nat := 0\n' >'Fvdep/Version Fvdep.lean'; }
+with_build=0 probe module-name plant_spaced 'Fvdep/Version Fvdep.lean: no plain module name' \
+    python3 -I tools/check-traces.py --modules .
 
 # lean-build's source rule: a local csimp theorem (no entry for the ledger to read), an initializer
 # command behind another, a `where` declaration under the name whose code the compiler takes first.
