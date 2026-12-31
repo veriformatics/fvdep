@@ -13,7 +13,7 @@ B5	Repository licence, Lean licence text, version, notice and copyright	B5.licen
 K1	One isolated build, outputs vs their record, committed time preserved, --write relocks first	K1.pack K1.write	case
 K2	Archive and member equality under umasks 022 and 077	K2.umask	partial: one host; inter-host equality needs the other gate host’s archive
 K3	Exit 1, stderr, no published tarball on build, digest or archive fault	K3.record K3.receipt K3.wasm K3.loader K3.types K3.delivery K3.extra K3.ignore K3.duplicate K3.mode K3.link K3.content	case
-D.common	U27 O1 text; named files; syntax, examples and offline install	D.words D.files D.examples	partial: human meaning is not machine-decidable; P3 checks proof replay, shell here checks grammar + local install
+D.common	U27 O1 text; named files; syntax, examples and offline install; the page shown, run in both browsers	D.words D.files D.examples T2.chrome T2.firefox	partial: human meaning is not machine-decidable; P3 checks proof replay, shell here checks grammar + local install
 D.regexp-escape	README program + named proof files + U27 O1	D.words D.files D.examples	partial: differences from the other package and pattern advice need a reader
 D.base64	README program + named proof files + U27 O1	D.words D.files D.examples	partial: padding and comparative advice need a reader
 D.numbers	Compare measurement-shaped numbers in prose with U28 rulings	D.measurements	partial: what a number measures and whether a cited record supports it need a reader

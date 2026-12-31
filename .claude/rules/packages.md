@@ -18,7 +18,7 @@ paths:
 - A new Lean release: fvdep then refuses the old pin (`Library commit … uses Lean …`), + the new one must be a commit on that release → two commits, pushed together: the bump (stage `packages` red there), then both manifests pin it, lock + record made anew (`tools/update-packages.sh` takes an unpushed commit of this checkout); the second one's gate = the pair's.
 - By hand on the desktop (no fvdep build): tarballs from `tools/update-packages.sh --tarballs`, then `FVDEP_CHROME=<program> FVDEP_FIREFOX=<program> python3 -I tests/packages/run.py --tarballs .gate/packages --packer packages/pack.py --esbuild .tools/esbuild/bin/esbuild`; after a change of the glue, the types, the packer or a case: `heavy nice python3 -I tests/packages/mutants.py [<part of a label>…]` (35 s; the module = the stand-in of `tests/wasm`).
 - `tests/packages/` = tester-21's blind cases (`QUESTIONS.md` = its readings; `CONTROLS.tsv` + `RED.jsonl` = each case red once) + MAIN's `projects.py` + `mutants.py`; an expected value changes only on evidence that the case errs against the contract.
-- The texts of the READMEs: a sentence about proof or trust keeps its scope (contract U27 O1's three sentences stand word for word: case `D.words`), a number needs its record in `docs/rulings/U28.md` (`D.measurements`), every program shown runs (`D.examples`).
+- The texts of the READMEs: a sentence about proof or trust keeps its scope (contract U27 O1's three sentences stand word for word: case `D.words`), a number needs its record in `docs/rulings/U28.md` (`D.measurements`), every program shown runs (`D.examples`; the page: `T2.chrome`, `T2.firefox`).
 
 # Release (contract `docs/contracts/U29-release.md`; rulings `docs/rulings/U29.md`)
 

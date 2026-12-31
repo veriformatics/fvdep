@@ -67,7 +67,7 @@ def no_hooks(meta: dict) -> None:
 
 def metadata(pkg: str, meta: dict) -> None:
     same(meta['name'], SCOPE + pkg, 'package name')
-    same(meta['version'], '1.0.0', 'package version')
+    assert re.fullmatch(r'1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)', meta['version']), f"package version {meta['version']}: the contract speaks of 1.x"
     same(json.dumps(meta['exports']), json.dumps(EXPORTS), 'ordered exports')
     same(meta['license'], LICENSE, 'SPDX')
     same(meta['repository']['url'], REPO, 'repository')

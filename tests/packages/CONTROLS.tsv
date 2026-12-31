@@ -20,7 +20,7 @@ B4.exports	default-first	FAIL B4.exports: ordered exports line 1: got '{".": {"d
 B5.licences	short-licence	FAIL B5.licences: incomplete Lean licence
 K1.pack	pack	FAIL K1.pack: npm pack without --offline or --ignore-scripts
 K1.write	write	FAIL K1.write: record not written back: got 'b\'{"built":"2000-01-01T00:00:00Z","fvdep":"0.1.0","library_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","loader":"6bb3943e41fb58918f2ffbd7f9672aca7a5436e870dd77f867b8df6069660ae5","modules":[{"m', expected 'b\'{"built":"2001-01-01T00:00:00Z","fvdep":"0.1.0","library_commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","loader":"6bb3943e41fb58918f2ffbd7f9672aca7a5436e870dd77f867b8df6069660ae5","modules":[{"m'
-K2.umask	umask	FAIL K2.umask: archive differs across umasks 022 and 077 line 1: got 'c22a302c0a783a41a9050c21f3be52d0ce96bb0b8dbc8d5bb7cc88162bbefe09', expected '93be98c63b3c9ffdfd3e05f1fcd9dfe4bf93805338cbe7b77b65e729a84f850c'
+K2.umask	umask	FAIL K2.umask: archive differs across umasks 022 and 077 line 1: got '94d69af651b407af69b62ade076b2431e092baf72e59754acca7a3270f8cacb9', expected 'adc4c52b2bd33fc1ff23c42ac0a8f180cb52e1aa280e4fe36279117734d50712'
 K3.record	record	FAIL K3.record: record: packer exit: got '0', expected '1'
 K3.receipt	receipt	FAIL K3.receipt: receipt: packer exit: got '0', expected '1'
 K3.wasm	wasm	FAIL K3.wasm: wasm: packer exit: got '0', expected '1'
@@ -35,7 +35,7 @@ K3.link	link	FAIL K3.link: link: packer exit: got '0', expected '1'
 K3.content	content	FAIL K3.content: content: packer exit: got '0', expected '1'
 D.words	omit-arithmetic	FAIL D.words: base64 README: missing U27 O1 sentences
 D.files	dead-link	FAIL D.files: base64 README names absent file proof/Absent.lean
-D.examples	wrong-call	FAIL D.examples: node exit 1: file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:56 if (typeof x !== 'string') throw new TypeError(); ^ TypeError at run (file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:56:40) at api.<computed> [as base
+D.examples	wrong-call	FAIL D.examples: node exit 1: file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:56 if (typeof x !== 'string') throw new TypeError(); ^ TypeError at run (file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:56:40) at api.<computed> [as base64.decode_url] (file://<tmp>/run/consumer/node_modules/@veriformatics/base64/index.mjs:
 D.measurements	unrecorded-time	FAIL D.measurements: base64 README: no measurement record for 246.123 ms
 T2.bundle	bundle-glue	FAIL T2.bundle: node exit 1: Error: view of a buffer (url): got "+/8=" (4 units), expected "-_8=" (4 units)
 T2.chrome	eager-decode	FAIL T2.chrome: chrome default-src 'none'; script-src 'self' 'wasm-unsafe-eval': got "['Error: decoded at load: got 1, expected 0']", expected "['OK']"

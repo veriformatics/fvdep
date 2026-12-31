@@ -273,13 +273,36 @@ def browser(kind: str) -> str:
 
 
 def visit(kind: str, lab: Lab, files: dict[str, Path], only: list[str] | None = None, policy: str = STRICT) -> list[str]:
-    """One page in a new browser: what its probes said."""
-    program = browser(kind)
+    """What the probes said in a page of their own."""
     content = {name: (HERE / name).read_bytes() for name in ('page.mjs', 'probes.mjs', 'reference.mjs', 'answers.mjs')}
     content |= {'': PAGE, 'answers.json': answers(lab).read_bytes(),
                 'plan.json': json.dumps({'seed': str(lab.seed), 'paths': list(files), 'only': only}).encode()}
     for name, path in files.items():
         content |= {name + ext: path.with_name(path.name + ext).read_bytes() for ext in ('.wasm', '.mjs')}
+    return browse(kind, content, policy)
+
+
+def shown(kind: str, lab: Lab) -> None:
+    """The lines for a page that the guide + the head of the loader show, as they stand, each in a page of its own."""
+    b = sample(lab, 'launch')
+    [guide] = [block for block in re.findall(r'^```js\n(.*?)^```$', (ROOT / 'docs/webassembly.md').read_text(), re.M | re.S) if 'fetch(' in block]
+    lines = re.search(r'^// A browser: (const programs = .+?;)$', loader_text(b)[0], re.M | re.S)
+    assert lines, 'no lines for a browser'
+    head = f'import {{ instantiate }} from "./{b.name}.mjs";\n' + re.sub(r'\n// *', '\n', lines[1])
+    tell = 'const tell = (line) => fetch("said", { method: "POST", body: line });\n'
+    for name, program in (('base64', guide), (b.name, head)):
+        page = ('<!doctype html><meta charset="utf-8"><title>fvdep</title><script>\n' + tell +
+                'for (const kind of ["error", "unhandledrejection"])\n'
+                '  addEventListener(kind, (e) => tell(String(e.message ?? e.reason)).then(() => tell("end")));\n'
+                '</script><script type="module">\n' + program +
+                '\nawait tell(programs["base64.encode"](new Uint8Array([77, 97, 110])));\nawait tell("end");\n</script>')
+        content = {'': page.encode()} | {name + ext: b.file(ext).read_bytes() for ext in ('.mjs', '.wasm')}
+        same(browse(kind, content, STRICT.replace("'self'", "'self' 'unsafe-inline'", 1)), ['TWFu'], f'the lines for a page over {name}.wasm')
+
+
+def browse(kind: str, content: dict[str, bytes], policy: str) -> list[str]:
+    """One page in a new browser: what it said."""
+    program = browser(kind)
     site = Site(content, policy)
     threading.Thread(target=site.serve_forever, daemon=True).start()
     with tempfile.TemporaryDirectory(prefix='browser.', ignore_cleanup_errors=True) as profile, \
@@ -320,6 +343,7 @@ def everywhere(kind: str):
         assert len(lines) == 1 and lines[0].startswith(probe + ': '), f'{label}: {lines}'
         policy = STRICT.replace(" 'wasm-unsafe-eval'", '')
         same(visit(kind, lab, files, ['L1.policy'], policy), ['OK L1.policy'], 'under a policy without WebAssembly')
+        shown(kind, lab)
 
 
 for engine in ('chrome', 'firefox'):

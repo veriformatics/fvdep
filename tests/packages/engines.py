@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -65,8 +66,11 @@ def versions(lab: Lab) -> None:
             raise AssertionError('accepted bytes with the other record')
         record = pkg + '.wasm.json'
         data[record] = canon(json.loads(data[record]) | {'wasm': digest(new)}) + b'\n'
-        data['package.json'] = json.dumps(json.loads(data['package.json']) | {'version': '1.0.1'}).encode()
-        target = lab.root / f'veriformatics-{pkg}-1.0.1.tgz'
+        about = json.loads(data['package.json'])
+        line, _, last = about['version'].rpartition('.')
+        later = f'{line}.{int(last) + 1}'
+        data['package.json'] = json.dumps(about | {'version': later}).encode()
+        target = lab.root / f'veriformatics-{pkg}-{later}.tgz'
         archive(target, data)
         paths.append(target)
     dest = lab.install(lab.consumer / 'second', paths)
@@ -129,6 +133,19 @@ def visit(program: str, kind: str, files: dict[str, bytes], policy: str) -> None
         same(site.lines, ['OK'], kind + ' ' + policy)
 
 
+def shown(lab: Lab, program: str, kind: str) -> None:
+    """The page that each README shows, as it stands: what it puts on the page = what its comment says."""
+    for pkg in OPS:
+        [block] = re.findall(r'^```html\n(.*?)^```$', members(lab.archive(pkg), modes=False)['README.md'].decode(), re.M | re.S)
+        [text] = re.findall(r'; // (.+)$', block, re.M)
+        name = 'node_modules/' + SCOPE + pkg + '/index.mjs'
+        tell = (f'<script type="module">\nconst text = document.body.innerText.trim();\nlocation.replace("/result?" + '
+                f'encodeURIComponent(text === {json.dumps(text)} ? "OK" : "the page of the README shows " + text));\n</script>')
+        visit(program, kind, {'': ('<!doctype html><meta charset="utf-8"><body>\n' + block + tell).encode(),
+                              name: (lab.consumer / name).read_bytes()},
+              "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'")
+
+
 def page(lab: Lab, kind: str) -> None:
     program = browser(kind)
     bundle(lab, 'browser')
@@ -142,3 +159,4 @@ def page(lab: Lab, kind: str) -> None:
     for allowed in (True, False):
         files['config.mjs'] = f'export const seed = "{lab.seed}", allowed = {json.dumps(allowed)};'.encode()
         visit(program, kind, files, STRICT + (" 'wasm-unsafe-eval'" if allowed else ''))
+    shown(lab, program, kind)

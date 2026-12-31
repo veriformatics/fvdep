@@ -55,6 +55,7 @@ MUTANTS = [
     ('packer: any mode', [(PACK, ' or stat.S_IMODE(member.mode) != 0o644', '')], 'K3.mode'),
     ('packer: any bytes', [(PACK, 'held is None or held.read() != wanted', 'held is None')], 'K3.content'),
     ('README: a sentence of the trust text is gone', [(BASE + 'README.md', 'Tests check the C code\naround it. ', '')], 'D.words'),
+    ('README: a page that shows something else', [(BASE + 'README.md', '.encode("Hello")', '.encode("Hallo")')], 'T2.chrome'),
     ('README: a program that does not run', [(ESCAPE + 'README.md', 'import escapeStringRegexp from "@veriformatics/regexp-escape";', 'import { escapeStringRegexp } from "@veriformatics/regexp-escape";')], 'D.examples'),
 ]
 

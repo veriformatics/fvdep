@@ -41,10 +41,11 @@ def commands(lab: Lab, pkg: str, block: str, folder: Path) -> None:
         cmd, *args = argv
         if cmd == 'npm':
             assert args[0] in ('i', 'install'), f'unexpected npm command: {line}'
-            package = SCOPE + pkg
-            assert package in args or package + '@1.0.0' in args, f'wrong install: {line}'
+            archive = lab.archive(pkg)
+            package = {SCOPE + pkg, SCOPE + pkg + '@' + archive.stem.rpartition('-')[2]}
+            assert package & set(args), f'wrong install: {line}'
             # Resolve the package argument locally, as the registry cannot be an input of this suite.
-            resolved = [lab.archive(pkg) if x in (package, package + '@1.0.0') else x for x in args]
+            resolved = [archive if x in package else x for x in args]
             lab.run([lab.npm, *resolved, '--offline', '--ignore-scripts', '--no-audit', '--no-fund'], folder)
         elif cmd == 'cd':
             assert len(args) == 1, f'bad directory: {line}'

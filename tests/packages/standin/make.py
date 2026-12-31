@@ -43,7 +43,7 @@ def metadata(pkg: str) -> dict:
 def readme(pkg: str) -> str:
     name = '@veriformatics/' + pkg
     base = pkg == 'base64'
-    binding, call = ('{ decodeUrl }', 'decodeUrl("TQ==")') if base else ('escape', 'escape("a.b")')
+    binding, call, answer = ('{ decodeUrl }', 'decodeUrl("TQ==")', '77') if base else ('escape', 'escape("a.b")', r'\x61\.b')
     fence, tick = chr(96) * 3, chr(96)
     return f'''# {name} (test double)
 
@@ -64,9 +64,12 @@ const {binding} = require("{name}");
 {call};
 {fence}
 
-{fence}js
-import {binding} from "./node_modules/{name}/index.mjs";
-{call};
+{fence}html
+<script type="module">
+  import {binding} from "/node_modules/{name}/index.mjs";
+
+  document.body.append(String({call})); // {answer}
+</script>
 {fence}
 '''
 
