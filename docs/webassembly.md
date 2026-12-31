@@ -58,9 +58,11 @@ const programs = instantiate(module);
 
 - Your server must send `base64.wasm` with the type `application/wasm`.
 - If your page has a content security policy, its `script-src` must allow `'wasm-unsafe-eval'`.
+- Each call is synchronous: the page cannot react until the call ends. For a large input, call the
+  function in a worker.
 
-fvdep tests the files in Node.js, in Chrome and in Firefox. Other browsers that run WebAssembly
-should work, but fvdep does not test them.
+The tests of fvdep run such files in Node.js, in Chrome and in Firefox. Other browsers and other
+JavaScript runtimes that have WebAssembly should work, but fvdep does not test them.
 
 ## What a function takes and returns
 
@@ -72,7 +74,8 @@ The shape of the operation decides. The file `base64.d.mts` shows the shape of e
 - `utf16le`: takes a string and returns a string. It accepts every JavaScript string, also one that
   holds half of a character pair.
 
-An argument of another type gives a `TypeError`. Each result is a new value: you can change it.
+An argument of another type gives a `TypeError`. Each result is a new value: you can change it. Each
+call copies its input into the module and its result out of it.
 
 ## When a call cannot finish
 
@@ -88,9 +91,12 @@ the engine. The next call starts with fresh memory.
 - Trusted without a proof: Lean's compiler, the C compiler and the linker that come with Lean,
   fvdep's own WebAssembly runtime, the loader, and the engine that runs the module.
 
-fvdep tests its runtime and its loader. It compares each function of the runtime with Lean's
-runtime, and it compares the built files with the specification. `fvdep trust` gives the reason for
-each trusted part. A proof does not cover speed or memory.
+The tests of fvdep check its runtime and its loader. They compare each function of the runtime with
+Lean's runtime, and they compare files built from fvdep's own examples with the specification.
+`fvdep build-wasm` does not run the module that it makes for you: test your module in the engine that
+you use. The command `fvdep oracle` gives the answers of the specification for your inputs
+([`interface.md`](interface.md), section 8). `fvdep trust` gives the reason for each trusted part. A
+proof does not cover speed or memory.
 
 Lean proofs cover the results of the runtime's arithmetic on big numbers. Tests check the C code
 around it. The proofs do not cover the compiled WebAssembly file, the rest of the runtime or its

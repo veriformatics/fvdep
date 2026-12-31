@@ -152,7 +152,7 @@ def residues : List (String × String) :=
         "compiles them with clang and wasm-ld of the Lean " ++
         "toolchain. fvdep checks the files of clang and wasm-ld against pinned digests. It " ++
         "trusts that the WebAssembly file behaves as the C code says. Proofs cover which code " ++
-        "fvdep takes; tests check the built files."),
+        "fvdep takes. The tests of fvdep run files built from its own examples, not your file."),
     ("wasm-runtime",
       "The small runtime that fvdep build-wasm puts in each WebAssembly file: memory, numbers, " ++
         "strings and arrays for compiled Lean code. Tests compare each function that your " ++

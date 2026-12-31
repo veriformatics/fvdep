@@ -40,7 +40,7 @@ function resolve(hash, sheets) {
 
 const WORDS = new Set(("def theorem abbrev structure inductive where let have if then else match with do for in mut fun by using show return "
   + "termination_by decreasing_by deriving import open namespace end").split(" "));
-const TOKEN = /(\/-[\s\S]*?-\/|--[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.[^']*|[^'\\])')|(\b\d+|\b0x[0-9A-Fa-f]+)|([\p{L}_][\p{L}\p{N}_₀-₉'!?]*)|(\n)|([^\S\n]+)|([^\s])/gu;
+const TOKEN = /(\/-[\s\S]*?-\/|--[^\n]*)|("(?:\\.|[^"\\])*"|'(?:\\.[^']*|[^'\\])')|(\b0x[0-9A-Fa-f]+|\b\d+)|([\p{L}_][\p{L}\p{N}_₀-₉'!?]*)|(\n)|([^\S\n]+)|([^\s])/gu;
 
 /** Lean text → one list of tokens per line. A token = {s: text, a: its column, k: its kind}. */
 function tokenize(code) {

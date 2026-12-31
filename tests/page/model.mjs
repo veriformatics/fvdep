@@ -81,6 +81,7 @@ const CASES = {
     check(textOf(tokenize(code).map((tokens) => ({ tokens }))) === code, "the tokens lose a character");
     equal(tokenize(code)[2].filter((t) => t.k === "literal").map((t) => t.s), ['"a -- b"', '"{y}"'], "texts");
     check(tokenize("a.end")[0].every((t) => t.k !== "keyword"), "a field is a keyword");
+    equal(tokenize("0x20A0 <= u && u < 128")[0].filter((t) => t.k === "literal").map((t) => t.s), ["0x20A0", "128"], "numbers");
   },
   "links.every-place"() {
     for (const s of STEPS.sheets) {

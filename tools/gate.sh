@@ -526,7 +526,7 @@ wasm_runtime() {
 # headless Chrome + Firefox against `fvdep oracle` + an independent reference, the loader's planted faults, its names +
 # types under a pinned TypeScript, the pinned digests of the modules. A host without a browser (vflab) → SKIP by name; a
 # CI runner has both: an absent one = red. FVDEP_WASM_CASE = one case id (a narrowed run writes no mark); FVDEP_WASM_JOBS =
-# cases at once. Its commands run fvdep-step ⇒ tests/wasm/suite.sh refuses outside a PID namespace of the job's own.
+# cases at once. Its commands run fvdep-step → tests/wasm/suite.sh refuses outside a PID namespace of the job's own.
 wasm_suite() {
     suite wasm-suite "$(stage_key wasm-suite)" "${FVDEP_WASM_CASE:-}" \
         bash tests/wasm/suite.sh --merged ${FVDEP_WASM_CASE:+--case "$FVDEP_WASM_CASE"}

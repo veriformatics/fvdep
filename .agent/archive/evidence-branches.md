@@ -158,3 +158,11 @@ Heads of `steps.bundle` beside the first one; it rests on commits of `main`:
 - `wt/builder-1` 677eba9a, `wip/perf` 7a540fb0 (tried programs + orders behind the dropped ideas of contract U15)
 - `wip/steps` 2c590359 (U15's tree before its commit)
 - `wip/measured-tree` 44b0680b (a commit over tree 47d0cbd4, the one the measured run took: U16-R)
+
+# Evidence branches of the scope "WebAssembly delivery + npm packages" (never pushed)
+
+Heads of `wasm.bundle` beside the other two; it rests on commits of `main`:
+
+- `wt/tester-20` 65de36d3 (the blind suite of contract U21 → stage `wasm-suite`; starts at 6753d6e3 = the contract without an implementation: every case red there)
+- `wt/tester-21` 20557a8c (the blind suite of contract U28 → stage `packages`; starts at 7cbcec90)
+- `wip/review83` 15b771c5, `wip/review83b` 908b0031 (U27's trees as reviewer-83 read them: both rounds)

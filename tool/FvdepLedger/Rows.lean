@@ -4861,7 +4861,7 @@ def buildWasmAllowed : Prop :=
 /-- U21 B3 + O2 `buildWasmNoWriteBeforeBuilt`: in every run of `fvdep build-wasm` for at least one
 id (B1), completed or interrupted, the events before an O2 effect hold the C step answered built
 (C3's verdict passes: the module file framed alone), its bytes read by M1 as a module that imports
-nothing + exports the calls of the line's ids alone (`moduleExact`), + the clock answered in UTC ⇒
+nothing + exports the calls of the line's ids alone (`moduleExact`), + the clock answered in UTC →
 every refusal, stop or interruption before them issues no O2 effect (`--out` keeps its files under
 U9 B2's premises). -/
 def buildWasmNoWriteBeforeBuilt : Prop :=
