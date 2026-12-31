@@ -83,7 +83,9 @@ def make (sysroot work : System.FilePath) (m : Name) : IO (Except String ByteArr
         { cmd := (sysroot / "bin" / "lean").toString
           args :=
             #["-R", root.toString, "-o", (new ".olean").toString, "-c", (new ".c").toString,
-              source.toString] }
+              source.toString]
+          -- A panic of the C emitter leaves the compiled form equal + the exit code 0.
+          env := #[("LEAN_ABORT_ON_PANIC", some "1")] }
   unless out.exitCode == 0 do
     return .error s!"differs {m}"
   for f in forms do

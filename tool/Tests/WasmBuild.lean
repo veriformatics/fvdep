@@ -128,6 +128,16 @@ def standsIn (lean made : String) : Bool :=
     | _ => false
   | _ => false
 
+/-- The module `m` of the toolchain `sys` installed: its compiled form, from its source. -/
+def install (sys : System.FilePath) (m : String) : IO Unit := do
+  let (source, lib) := (sys / "src" / "lean", sys / "lib" / "lean")
+  let _ ←
+    IO.Process.run
+        { cmd := (sys / "bin" / "lean").toString
+          args :=
+            #["-R", source.toString, "-o", (lib / (m ++ ".olean")).toString,
+              (source / (m ++ ".lean")).toString] }
+
 /-- A toolchain of two modules, `Toy` + `Abe`: the real `lean`, each source, its compiled form as
 installed. -/
 def withToy (f : System.FilePath → System.FilePath → IO Bool) : IO Bool := do
@@ -141,13 +151,9 @@ def withToy (f : System.FilePath → System.FilePath → IO Bool) : IO Bool := d
     IO.FS.writeFile (sys / "bin" / "lean") s!"#!/bin/sh\nexec {real} \"$@\"\n"
     IO.setAccessRights (sys / "bin" / "lean") { user := { read := true, execution := true } }
     for (m, def_) in [("Toy", "toy"), ("Abe", "abe")] do
-      let path := source / (m ++ ".lean")
-      IO.FS.writeFile path s!"module\npublic def {def_} (n : Nat) : Nat := n + 1\n"
-      let _ ←
-        IO.Process.run
-            { cmd := real.toString
-              args :=
-                #["-R", source.toString, "-o", (lib / (m ++ ".olean")).toString, path.toString] }
+      IO.FS.writeFile (source / (m ++ ".lean"))
+          s!"module\npublic def {def_} (n : Nat) : Nat := n + 1\n"
+      install sys m
     f sys (dir / "work")
   finally
     IO.FS.removeDirAll dir
@@ -221,6 +227,14 @@ def ioCases : List (String × IO Bool) :=
         let gone ← toy sys work
         return good == "made" && changed == "differs Toy" && broken == "differs Toy" &&
             gone == "absent Toy"),
+    ("wasm build: T2 — a source whose C Lean emits with a panic gives none, its code equal",
+      withToy fun sys work => do
+        IO.FS.writeFile (sys / "src" / "lean" / "Toy.lean")
+            ("module\npublic def step (n : Nat) : Nat := n\n" ++
+              "public unsafe def step._unsafe_rec (n : Nat) : Nat := n + 1\n" ++
+              "public def toy (n : Nat) : Nat := step n\n")
+        install sys "Toy"
+        return (← toy sys work) == "differs Toy"),
     ("wasm build: T — the files in their modules' order; of several failures the first of them",
       withToy fun sys work => do
         let all (ms : List Lean.Name) := FvdepIO.Wasm.Emit.makeAll sys work ms
