@@ -9014,7 +9014,7 @@ def sha256DigestRow : Row :=
         "HACL*'s verified C behind the FFI (tested residue `sha`; `digest` itself: S5's " ++
         "blind suite, stage `codec-suite`, against an independent frame encoder). Its hash step " ++
         "`sha256Hex` = `fvdep index`'s (`Cli.sha` over `entryFrame` = `digest .entry` of the " ++
-        "closure files, by `rfl` in `tool/Tests.lean`)."
+        "closure files, by `rfl` in `tool/Tests/Assemble.lean`)."
     claims := []
     subject := ``FvdepIO.Hash.digest
     path := []

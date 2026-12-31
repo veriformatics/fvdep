@@ -1194,7 +1194,7 @@ Compiled: `FvdepCore.Wasm.Runtime.digits` = Lean's C of `FvdepCore.Wasm.Number`;
 ## `FvdepIO.Sha256`
 
 - Contract: U3 S1–S4 + H3
-- Claim: `digest t files` = lowercase hex of SHA-256 over `frame t.spelling files`; SHA-256 = HACL*'s verified C behind the FFI (tested residue `sha`; `digest` itself: S5's blind suite, stage `codec-suite`, against an independent frame encoder). Its hash step `sha256Hex` = `fvdep index`'s (`Cli.sha` over `entryFrame` = `digest .entry` of the closure files, by `rfl` in `tool/Tests.lean`).
+- Claim: `digest t files` = lowercase hex of SHA-256 over `frame t.spelling files`; SHA-256 = HACL*'s verified C behind the FFI (tested residue `sha`; `digest` itself: S5's blind suite, stage `codec-suite`, against an independent frame encoder). Its hash step `sha256Hex` = `fvdep index`'s (`Cli.sha` over `entryFrame` = `digest .entry` of the closure files, by `rfl` in `tool/Tests/Assemble.lean`).
 - Subject: `FvdepIO.Hash.digest`
 - Path: none (a supporting component)
 - Uninterpreted: `FvdepIO.Hash.sha256`

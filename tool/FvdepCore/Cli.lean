@@ -225,7 +225,8 @@ def emit (o : Outcome) : Plan UInt32 :=
   if o.stdout.isEmpty then emitErr o else .step (.out o.stdout) fun _ => emitErr o
 
 /-- C4's digest function = H3's hash step (HACL*, residue `sha`): over an entry's frame it
-equals `FvdepIO.Hash.digest .entry` of the entry's closure files (`tool/Tests.lean`, by `rfl`). -/
+equals `FvdepIO.Hash.digest .entry` of the entry's closure files (by `rfl` in
+`tool/Tests/Assemble.lean`). -/
 def sha (b : ByteArray) : String := FvdepIO.Hash.sha256Hex b
 
 /-- A well-formed `fvdep oracle` line: its target + `--project` (contract U5b E1 + P1), else

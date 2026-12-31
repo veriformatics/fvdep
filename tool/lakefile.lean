@@ -188,7 +188,7 @@ lean_lib FvdepEmbed where
 
 lean_exe «fvdep-tests» where root := `Tests
 
-/-- The driver's case modules (`Tests` itself = one module too large to grow). -/
+/-- The driver's case modules, one per group: lean-fmt elaborates a module whole, within a bound. -/
 lean_lib FvdepTests where globs := #[.submodules `Tests]
 
 /-- The persistence API's dev driver (contract U3 F6: `fvdep-dev sys run OP…`): tests drive the
