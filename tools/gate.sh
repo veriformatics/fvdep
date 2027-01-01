@@ -1124,7 +1124,7 @@ tree_clean() {
     fi
 }
 
-# Concurrent stages: FVDEP_GATE_JOBS, else the CPU count.
+# Concurrent stages: FVDEP_GATE_JOBS, else the CPU count (`pool`: the CPUs that the run gets, where they are fewer).
 gate_jobs() { printf '%s' "${FVDEP_GATE_JOBS:-$(nproc)}"; }
 
 # Memory budget (GiB) of concurrent stages: FVDEP_GATE_MEMORY, else 4/5 of the run's cap (its
@@ -1182,18 +1182,21 @@ part_ok() {
     return 1
 }
 
-# STAGE… at once (G1; tools/first-fit.sh): at most `gate_jobs` running, their weights (GATE_WEIGHTS)
-# within `gate_budget`, started GATE_FIRST first, then in the given order; each stage's ledger row is
-# final as it ends, its block + rc line print in the given order once it + every earlier one has ended.
-# Each stage writes into .gate/out/<stage>, which outlives the run: a killed one prints no block of a stage
-# whose turn had not come, a red one's included. No directory → no stage can write = every one red.
+# STAGE… at once (G1; tools/first-fit.sh): at most `gate_jobs` running, without FVDEP_GATE_JOBS no more than
+# the run gets CPUs (a kernel's time limit is wall-clock: eight stages on two CPUs' worth of a shared host read
+# as proofs refused), their weights (GATE_WEIGHTS) within `gate_budget`, started GATE_FIRST first, then in the
+# given order; each stage's ledger row is final as it ends, its block + rc line print in the given order once it
+# + every earlier one has ended. Each stage writes into .gate/out/<stage>, which outlives the run: a killed one
+# prints no block of a stage whose turn had not come, a red one's included. No directory → no stage can write =
+# every one red.
 pool() {
-    local names=("$@") order=() name w shown=0 out="${ledger%/*}/out"
+    local names=("$@") order=() name w shown=0 out="${ledger%/*}/out" fit_cpus=""
     local -A fit_weight=() began=() result=()
     for w in $GATE_WEIGHTS; do fit_weight[${w%=*}]="${w#*=}"; done
     for name in $GATE_FIRST; do [[ " $* " == *" $name "* ]] && order+=("$name"); done
     for name in "$@"; do [[ " $GATE_FIRST " == *" $name "* ]] || order+=("$name"); done
     mkdir -p -- "$out"
+    [[ -n ${FVDEP_GATE_JOBS:-} ]] || fit_cpus=1
     first_fit "$(gate_jobs)" "$(gate_budget)" pool_start pool_end "${order[@]}"
 }
 # pool's two callbacks (its locals: names, shown, out, began, result).

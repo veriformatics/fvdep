@@ -223,7 +223,9 @@ weight_of() { # CHECK…
 # its check reading README.md alone, reads FAILED with a nonzero restore rc; (3) the pool holds jobs +
 # weights: over six toy items (one above the budget) no more than the jobs run at once, their weights
 # stay within the budget unless one item runs alone, + two do overlap; (4) a check's weight = its stage's
-# GATE_WEIGHTS entry, read through a function + through `bash -c`; 1 for a stage without one.
+# GATE_WEIGHTS entry, read through a function + through `bash -c`; 1 for a stage without one; (5) the CPUs of
+# a look = what the run used + what stood idle since the last one, + the pool runs no more items than that,
+# more once there are more, over times that the check writes itself.
 selftest_check() { cat README.md >/dev/null; }
 selftest_plant() { mkdir -p selftest/locked && touch selftest/locked/f && chmod 0000 selftest/locked && rm README.md; }
 selftest_start() { # ITEM
@@ -238,9 +240,35 @@ selftest_pool() {
     awk '$1 == "+" { n++; w += $2; if (n > 3 || (w > 6 && n > 1)) bad = 1; if (n > 1) shared = 1 }
         $1 == "-" { n--; w -= $2 } END { exit bad || !shared || NR != 12 }' "$log"
 }
+selftest_looks() { # ROW…: seconds, CPU seconds used, idle CPU seconds — one per look; after the last: unreadable
+    awk '{ print $1 "000000", $2 "00000", $3 "00000" }' <<<"$(printf '%s\n' "$@")" >"$times"
+    look_now="" cpus=0
+}
+selftest_most() { awk '$1 == "+" && ++n > max { max = n } $1 == "-" { n-- } END { print max }' "$log"; }
+selftest_cpus() { # sets `said`; in this shell: in a subshell `wait -n` loses a job (bash 5.3)
+    local times="$scratch/selftest.times" log="$scratch/selftest.cpus" fit_cpus=1 fit_tick=0.1
+    local -A fit_weight=()
+    cpu_times() { sed -n 1p "$times" && sed -i 1d "$times"; }
+    said=""
+    # Used + idle in tenths of a CPU second: 1.4 CPUs, 2.0 + 0.6, none, a look 1 s later, 8 since the one before it.
+    selftest_looks "0 0 0" "10 140 0" "20 340 60" "30 340 60" "31 740 60" "40 1140 60"
+    for _ in 1 2 3 4 5 6 7; do cpu_look && said+="$cpus "; done
+    selftest_looks "0 0 0" "10 10 0"
+    cpu_look
+    : >"$log"
+    first_fit 3 6 selftest_start selftest_end a b c d
+    said+="+ $(selftest_most) "
+    selftest_looks "0 0 0" "10 10 0" "20 310 0"
+    cpu_look
+    : >"$log"
+    first_fit 3 6 selftest_start selftest_end a b c d
+    said+="$(selftest_most)"
+    # shellcheck source=tools/first-fit.sh
+    source tools/first-fit.sh # its own cpu_times again
+}
 selftest_weighed() { bash -c 'source tools/gate.sh; coverage'; }
 selftest() {
-    local cfg dir out tmp want rc=0
+    local cfg dir out said tmp want rc=0
     with_build=0
     cfg="$scratch/selftest.gitconfig"
     printf '[gc]\n\tauto = 1\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n' >"$cfg"
@@ -266,6 +294,14 @@ selftest() {
         printf 'SELFTEST pool: jobs + weights held\n'
     else
         printf 'SELFTEST pool: FAILED: the pool passes its jobs or its memory budget\n'
+        rc=1
+    fi
+    want="0 1 3 1 1 8 8 + 1 3"
+    selftest_cpus
+    if [[ $said == "$want" ]]; then
+        printf 'SELFTEST cpus: the pool runs as many items as there are CPUs for it\n'
+    else
+        printf 'SELFTEST cpus: FAILED: the CPUs of seven looks + the most items at once: %s, want %s\n' "$said" "$want"
         rc=1
     fi
     want="$(tr ' ' '\n' <<<"$stage_weights" | sed -n 's/^coverage=//p')"
@@ -591,16 +627,16 @@ with_build=0 probe tree-clean plant_marker "probe-written.txt" tree_written
 
 # probe-harness: copy() without its maintenance settings, run_probe blind to the restore's rsync status
 # (the gc-race unit's two fixes reverted in the copy's harness), every check weighing 1 + a pool blind to
-# its memory budget → each named.
+# its memory budget + to the CPUs it gets → each named.
 probe_harness_stage() { bash -c 'source tools/gate.sh; probe_harness'; }
 plant_probe_harness() {
     # shellcheck disable=SC2016  # the plant's sed patterns name the harness's literal $dir + $?
     sed -i -e 's/ && git -C "\$dir" config gc\.auto 0 && git -C "\$dir" config maintenance\.auto false//' \
         -e 's/^    resynced=\$?$/    resynced=0/' -e 's/^    printf .%s. "\$max"$/    printf 1/' tools/gate-probe.sh
-    sed -i 's/ && used + w <= budget))/))/' tools/first-fit.sh
+    sed -i -e 's/ && used + w <= budget))/))/' -e 's/^            cpu_look$/            :/' tools/first-fit.sh
 }
 with_build=0 probe probe-harness plant_probe_harness \
-    $'a probe copy runs git\'s auto maintenance\na failed restore passed its probe\nthe pool passes its jobs or its memory budget\na check weighs 1 1 1, want' probe_harness_stage
+    $'a probe copy runs git\'s auto maintenance\na failed restore passed its probe\nthe pool passes its jobs or its memory budget\nitems at once: 0 1 3 1 1 8 8 + 3 3, want\na check weighs 1 1 1, want' probe_harness_stage
 
 # G3: a stage whose pinned tool has no lock line fails; a changed cached tool binary is not used:
 # fetch-tools reinstalls it from the verified download (the planted case fails if corrupt bytes

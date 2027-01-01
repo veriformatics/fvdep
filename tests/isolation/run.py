@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 DEV = ROOT / "tool" / ".lake" / "build" / "bin" / "fvdep-dev"
 PY = "/usr/bin/python3"
+HANG = 1200  # seconds for one command: a hang's bound, never a speed limit (one took 264 on vflab at load 50)
 
 Case = tuple[str, str, Callable[[Path], None]]
 CASES: list[Case] = []
@@ -52,7 +53,7 @@ def need(cond: bool, msg: str) -> None:
         raise Fail(msg)
 
 
-def sandbox(script: str, *opts: str, env: dict[str, str] | None = None, timeout: int = 180,
+def sandbox(script: str, *opts: str, env: dict[str, str] | None = None, timeout: int = HANG,
             pass_fds: tuple[int, ...] = ()) -> subprocess.CompletedProcess[str]:
     argv = [str(DEV), "sandbox", "run", *opts, "--", PY, "-I", "-c", script]
     return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=timeout,
@@ -279,8 +280,8 @@ def grandchild(tmp: Path) -> None:
 
 
 def started(marker: str) -> None:
-    """The step's own python runs (30 s at most)."""
-    end = time.monotonic() + 30
+    """The step's own python runs (waited for as long as its callers' steps may take)."""
+    end = time.monotonic() + 120
     while time.monotonic() < end and not any(
             Path(f"/proc/{q}/cmdline").read_bytes().startswith(PY.encode())
             for q in holders(marker) if Path(f"/proc/{q}/cmdline").exists()):
@@ -324,7 +325,7 @@ def interrupted(tmp: Path) -> None:
         before = set(run_dirs(cache / "runs"))
         p = subprocess.Popen([str(DEV), *LAUNCH], cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
-        end = time.monotonic() + 120
+        end = time.monotonic() + HANG
         while time.monotonic() < end and p.poll() is None:
             fresh = [d for d in run_dirs(cache / "runs")
                      if d not in before and not d.endswith(".lock")]
@@ -335,7 +336,7 @@ def interrupted(tmp: Path) -> None:
 
     def following() -> str:
         r = subprocess.run([str(DEV), "judge", "pins"], env=env, capture_output=True, text=True,
-                           timeout=300, check=False)
+                           timeout=HANG, check=False)
         need(r.returncode == 0, f"the next command: exit {r.returncode}: {r.stderr[:300]}")
         return r.stderr
 
@@ -386,7 +387,7 @@ def interrupted(tmp: Path) -> None:
     (dead / "build").mkdir(parents=True)
     dead.with_name("1.1.lock").touch()
     r = subprocess.run([str(DEV.with_name("fvdep")), "index"], cwd=library, env=env,
-                       capture_output=True, text=True, timeout=300, check=False)
+                       capture_output=True, text=True, timeout=HANG, check=False)
     need(r.returncode == 2 and "Build failed" in r.stderr,
          f"index: {r.returncode}: {r.stderr[:300]}")
     need(run_dirs(dead.parent) == [], f"fvdep index left {run_dirs(dead.parent)}")
@@ -506,7 +507,7 @@ def file_cap(tmp: Path) -> None:
     above --work-bytes / 8 is a usage error."""
     argv = [str(DEV), "sandbox", "run", "--file-bytes", "100000", "--", "/bin/sh", "-c",
             "exec head -c 300000 /dev/zero >/fvdep/work/out/big"]
-    r = subprocess.run(argv, capture_output=True, text=True, timeout=180, check=False)
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=HANG, check=False)
     lines = r.stdout.splitlines()
     need("outcome exited 153" in lines, f"head past the cap: {r.stdout[:300]}")
     need(any(s.startswith("file big 100000 ") for s in lines), f"the capped file: {r.stdout[:300]}")
@@ -583,7 +584,7 @@ def helper_alone(tmp: Path, script: str) -> subprocess.CompletedProcess[str]:
             "/lib64", "--symlink", "usr/bin", "/bin", "--ro-bind", str(step), "/fvdep/step",
             "--tmpfs", "/fvdep/work", "--proc", "/proc", "--dev", "/dev", "--", "/bin/sh", "-c",
             script]
-    return subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
+    return subprocess.run(argv, capture_output=True, text=True, timeout=HANG, check=False)
 
 
 @case("G1.killall-guard", "pid2")
@@ -661,7 +662,7 @@ def library_first(tmp: Path) -> None:
     argv = [str(DEV), "phase", "check", str(proj), "base64.encode", "--library", str(ROOT),
             "--spec-module", "Fvdep.Base64.Encode.V1_0_0",
             "--spec", "Fvdep.Base64.Encode.V1_0_0.u5_absent"]
-    r = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=600, check=False)
+    r = subprocess.run(argv, capture_output=True, text=True, env=env, timeout=HANG, check=False)
     lines = r.stdout.splitlines()
     need(r.returncode == 2, f"exit {r.returncode}: {r.stdout[:400]!r}")
     need(any(x.startswith("infra io: ") and "u5_absent" in x for x in lines),
