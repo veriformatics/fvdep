@@ -1,2 +1,4 @@
 # Versions that npm holds (contract docs/contracts/U29-release.md C1): one row per release, made by tools/released.sh.
 # package	version	contents (packages/pack.py)	integrity (npm)	commit
+@veriformatics/base64	1.0.0	210d2f7fc6599cc970e0cafdca5e9554ccc1c9fba48c2c84d9bae223d8908b73	sha512-xTM5MeHBIkiCJYP+8v6NsuzoZ9SuF+5K+QHJHGuqwkVyJud33LBc8rNhKA0qtdsmVo5JOOkmsLQQmcTFgg2hrg==	839bd4c9db9b339339f5fcb361a97db77ebe6320
+@veriformatics/regexp-escape	1.0.0	f1087ee22e0885557faf779f4908853c6f7efb94bc0066bf70df6ba6abacf06a	sha512-Vmzkrv47vpvWhoCy4hrWvw+eYui8VLGwZN+e6dhQN/CdQO1eOgGqFNGKr46QjdLsqVheeXgv6Ya2Y7sOkoAQqw==	839bd4c9db9b339339f5fcb361a97db77ebe6320

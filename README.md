@@ -259,17 +259,14 @@ the limits and the trusted parts.
 
 ## Free npm packages
 
-fvdep makes free npm packages from proven programs of this library. The directory
-[`packages`](packages) holds them:
+fvdep makes free npm packages from proven programs of this library. You can install them from npm. The
+directory [`packages`](packages) holds their sources:
 
 - [`@veriformatics/regexp-escape`](packages/regexp-escape/README.md) escapes a string for a regular
   expression, as the standard function `RegExp.escape` does. You call it as you call the package
   `escape-string-regexp`.
 - [`@veriformatics/base64`](packages/base64/README.md) encodes and decodes strict base64. It also
   has the form for web addresses.
-
-These packages are not on npm yet: `@veriformatics/regexp-escape` and `@veriformatics/base64`.
-`npm install` finds a package after its first release.
 
 Each package holds its programs, their proofs and the build record. With them, you can check the
 proofs and build the WebAssembly module again.

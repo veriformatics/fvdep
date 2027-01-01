@@ -1347,7 +1347,7 @@ plant_packages_notice() { sed -i '/^Copyright (c) 2014 Parikshit Khanna/d' packa
 with_build=0 probe packages-notice plant_packages_notice "notice: packages/NOTICE.md differs" \
     python3 -I packages/notice.py
 # packages-released (contract U29 C1): a version that npm holds, made here with other contents (a tarball of a package.json);
-# a contract version that a package names, retracted.
+# a contract version that a package names, retracted; a package that npm holds, missing there by README.md.
 packages_released() {
     local at directory rc
     at="$(mktemp -d)"
@@ -1364,6 +1364,8 @@ packages_released() {
 plant_packages_released() {
     printf '@veriformatics/base64\t9.9.9\t0\tsha512-0\t0\n' >>packages/released.tsv
     sed -i 's/"notices":\[\]/"notices":[{"id":"regexp.escape","reason":"planted","replacement":null,"version":"2.0.0"}]/' lifecycle-v1.json
+    # shellcheck disable=SC2016  # README.md's own text
+    printf '\nThese packages are not on npm yet: `@veriformatics/base64`.\n' >>README.md
 }
 with_build=0 probe packages-released plant_packages_released \
     "FAIL C1.base64: npm holds @veriformatics/base64@9.9.9 with other contents

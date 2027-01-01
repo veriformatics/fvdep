@@ -20,7 +20,7 @@ Tiers: kernel = which commit + which bytes may enter npm's waiting area (R2 to R
 
 ## P The procedure
 
-- P1 Once per package, the user's key beside it: the name comes to be on npm (npm keeps a settings page + a trusted publisher for an existing package alone; the first staging makes a public placeholder `0.0.0-stage`), then `npm trust github <name> --repo veriformatics/fvdep --file release.yml --env npm --allow-stage-publish`, publishing by token forbidden. A new trusted publisher must be used within 2 days.
+- P1 Once per package, the user's key beside it: the name comes to be on npm (npm keeps a settings page + a trusted publisher for an existing package alone; the first staging makes a public placeholder `0.0.0-stage`), then `npm trust github <name> --repo veriformatics/fvdep --file release.yml --env npm --allow-stage-publish`, publishing by token forbidden. The stand-in version that the name came with is rejected before the release waits beside it. A new trusted publisher must be used within 2 days.
 - P2 A release: `gh workflow run release.yml -f package=<p>` on `main` → the run's summary → the user approves in `Staged Packages` on npmjs.com (the SHASUM = the summary's).
 - P3 A bad version: never removed, never replaced: the fix + a higher version through P2, then `npm deprecate <name>@<bad> "<what is wrong>; use <new>"` (the second factor). A retraction notice of a contract that a package states = such a fix.
 - P4 After the approval: `tools/released.sh <directory> <version> <run>`: npm serves the bytes that the run tested, its statement of origin names the run's commit → the row of C1, committed.
